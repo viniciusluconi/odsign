@@ -70,9 +70,10 @@ class HelpChatTest extends TestCase
 
         $r = $this->actingAs($user)->postJson(route('help-chat.start'), ['text' => 'O Bruno não recebeu', 'tela' => 'Envelopes/Show'])->assertOk();
 
-        $this->assertSame('system.message', $this->agent->events[0]['type']);
-        $this->assertStringContainsString('Carla Remetente', $this->agent->events[0]['text']);
-        $this->assertStringContainsString('[Tela do app: Envelopes/Show]', $this->agent->events[1]['text']);
+        $this->assertSame('user.message', $this->agent->events[0]['type']);
+        $this->assertStringContainsString('[Tela do app: Envelopes/Show]', $this->agent->events[0]['text']);
+        $this->assertSame('system.message', $this->agent->events[1]['type'], 'A API exige o system.message por último.');
+        $this->assertStringContainsString('Carla Remetente', $this->agent->events[1]['text']);
         $this->assertSame('Contrato de locação', $this->agent->results[0]['assunto']);
         $this->assertArrayHasKey('ok', $this->agent->results[1]);
         $c = HelpConversation::first();
@@ -87,7 +88,7 @@ class HelpChatTest extends TestCase
         $this->agent->script = [];
         $this->postJson(route('help-chat.send', $c), ['text' => 'Obrigada!'])->assertOk();
         $this->assertCount(1, $this->agent->sessions);
-        $this->assertSame('user.message', $this->agent->events[0]['type']);
+        $this->assertCount(1, $this->agent->events);
         $this->getJson(route('help-chat.show', $c))->assertOk()->assertJsonPath('conversation.unread', 0);
     }
 

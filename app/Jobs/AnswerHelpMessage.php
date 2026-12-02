@@ -62,14 +62,14 @@ class AnswerHelpMessage implements ShouldQueue
             return;
         }
         $last = $pending->last();
-        $events = [];
+        $screen = $last->screen ? "[Tela do app: {$last->screen}]\n" : '';
+        $events = [['type' => 'user.message', 'text' => $screen.$pending->pluck('body')->implode("\n\n")]];
         if (! $c->agent_session_id) {
+            // O contexto da pessoa vai junto da primeira mensagem; a API exige o system.message como o último evento.
             $events[] = ['type' => 'system.message', 'text' => $chat->context($c, $pending->first()->id)];
             $c->update(['agent_session_id' => $agent->startSession($c)]);
         }
         $c->update(['answered_message_id' => $last->id]);
-        $screen = $last->screen ? "[Tela do app: {$last->screen}]\n" : '';
-        $events[] = ['type' => 'user.message', 'text' => $screen.$pending->pluck('body')->implode("\n\n")];
 
         // As ferramentas agem como a pessoa, na conta dela (trilha, permissões e escopo do tenant).
         Auth::setUser($c->user);
