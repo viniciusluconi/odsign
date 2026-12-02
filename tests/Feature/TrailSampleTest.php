@@ -9,6 +9,7 @@ use App\Models\Field;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Notifier;
 use App\Services\Pdf\PdfService;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
@@ -41,7 +42,7 @@ class TrailSampleTest extends TestCase
 
         // Links da trilha: o FPDI copia as anotações de URI das páginas do DomPDF para o documento assinado; o carimbo das
         // páginas do documento também leva o link da verificação.
-        foreach ([route('verify.show'), 'https://validar.iti.gov.br', 'https://'.config('site.domain').'/termos-de-uso'] as $url) {
+        foreach ([Notifier::url('verify.show'), 'https://validar.iti.gov.br', 'https://'.config('site.domain').'/termos-de-uso'] as $url) {
             // A TCPDF grava as anotações sem compressão: a ação de URI aparece em texto no PDF.
             $this->assertStringContainsString('/URI ('.$url.')', $final, "link {$url} no documento assinado");
         }
