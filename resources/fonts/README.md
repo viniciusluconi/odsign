@@ -1,11 +1,14 @@
 # Fontes do ODSign
 
-Desde 27/11/2026 o app, o Superadmin, as páginas de assinatura, as páginas públicas, os e-mails, tudo o que o ODSign gera
-em PDF e as imagens geradas usam a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1): **Inter** no
+Desde 27/11/2026 o app, o Superadmin, as páginas de assinatura, as páginas públicas, os e-mails e as imagens geradas
+usam a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1): **Inter** no
 texto e **Inter Display** (o corte óptico de títulos da mesma família) nos títulos. Vieram do `Inter-4.1.zip` da página de
 versões oficial (SHA-256 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`).
 
-**Licença.** SIL Open Font License 1.1 (`OFL-Inter.txt`, o `LICENSE.txt` da versão): uso, incorporação em PDF e
+Tudo o que o ODSign gera em PDF usa a **Arial** desde 02/12/2026 (antes, de 27/11 a 02/12/2026, a Inter): veja
+[PDFs gerados](#pdfs-gerados-raiz-desta-pasta).
+
+**Licença.** Inter: SIL Open Font License 1.1 (`OFL-Inter.txt`, o `LICENSE.txt` da versão): uso, incorporação em PDF e
 distribuição livres, inclusive comercial; os arquivos estão sem alteração (a TCPDF converte os TTF para o formato dela,
 como faz com qualquer fonte).
 
@@ -47,16 +50,19 @@ Outlook no Windows mostram a Arial. O tema de `resources/views/vendor/mail/html/
 
 ## PDFs gerados (raiz desta pasta)
 
-`Inter-Regular`, `Inter-Bold` e `Inter-Italic` (`.ttf`): os da pasta `extras/ttf/` da versão, sem alteração.
+`Arial-Regular`, `Arial-Bold` e `Arial-Italic` (`.ttf`, Monotype, versão 2.82, do pacote `ttf-mscorefonts-installer` do Ubuntu), sem
+alteração, desde 02/12/2026. **Licença**: a Arial não é livre; o uso e a incorporação nos PDFs do ODSign são com a
+licença assumida pelo dono, como foi com a Amazon Ember.
 
-- DomPDF (`resources/views/pdf/certificate.blade.php`, família `Inter`): Regular no normal, Bold no negrito e Italic no
-  itálico. Altura da fonte: ascendente 1984 e descendente −494 em 2048 (hhea), 1,21 em; o `PdfService` usa
-  `fontHeightRatio` 2048/2478, e as entrelinhas do CSS valem o que está escrito. O teste do selo (`SealService`) usa a
+- DomPDF (`resources/views/pdf/certificate.blade.php`, família `Arial`): Regular no normal, Bold no negrito e Italic no
+  itálico. Altura da fonte: ascendente 1854 e descendente −434 em 2048 (hhea), 1,117 em; o `PdfService` usa
+  `fontHeightRatio` 2048/2288, e as entrelinhas do CSS valem o que está escrito. O teste do selo (`SealService`) usa a
   Regular. O DomPDF guarda as métricas em `storage/fonts` na primeira vez.
-- TCPDF (`tcpdf/`): `inter` e `interb` (`.php` + `.z` + `.ctg.z`), geradas dos TTF acima (copiados como `inter.ttf` e
-  `interb.ttf`) com `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`.
-  `App\Services\Pdf\PdfFont::register()` as registra como a família `inter` (normal e `B`) no carimbo do envelope, nas
-  rubricas, no selo dos campos de assinatura, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
+- TCPDF (`tcpdf/`): `odsarial` e `odsarialb` (`.php` + `.z` + `.ctg.z`), geradas dos TTF acima (copiados como
+  `odsarial.ttf` e `odsarialb.ttf`) com `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`. O nome não
+  é `arial` porque a TCPDF troca essa família pela Helvetica embutida, que não é incorporada.
+  `App\Services\Pdf\PdfFont::register()` as registra como a família `odsarial` (normal e `B`) no carimbo do envelope,
+  nas rubricas, na assinatura dos campos, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
   (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
 
 ## Imagens geradas

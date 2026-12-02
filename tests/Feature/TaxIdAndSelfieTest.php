@@ -217,7 +217,7 @@ class TaxIdAndSelfieTest extends TestCase
         $env->refresh();
         $this->assertSame('completed', $env->status);
         $html = view('pdf.certificate', ['envelope' => $env, 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        $this->assertStringContainsString('<td class="k">CPF</td><td class="v">123.456.789-09</td>', $html, 'o número completo em Assinaturas');
+        $this->assertStringContainsString('<span class="k">CPF:</span> 123.456.789-09', $html, 'o número completo em Assinaturas');
         $this->assertStringContainsString('<b>Maria Teste</b> informou o CPF •••.456.789-•• para assinar.', $html, 'no histórico, parcialmente oculto');
         $this->assertMatchesRegularExpression('#informou o CPF •••\.456\.789-•• para assinar\.</td><td class="ip">[0-9a-f.:]+</td>#', $html, 'com o IP na coluna própria');
         $this->assertStringContainsString('CPF informado antes de assinar', $r->fresh()->methodLabel());
@@ -338,7 +338,7 @@ class TaxIdAndSelfieTest extends TestCase
         $env->refresh();
         $this->assertSame('completed', $env->status);
         $html = view('pdf.certificate', ['envelope' => $env, 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        foreach (['Selfie com o documento pessoal (CNH reconhecido pelo texto impresso)', 'Selfie com documento · ', 'Selfie · CNH', 'Tirada pela câmera frontal do navegador', 'Selfie com documento pessoal'] as $text) {
+        foreach (['Selfie com o documento pessoal (CNH reconhecido pelo texto impresso)', 'Selfie com documento · ', 'Selfie · CNH', 'tirada pela câmera frontal do navegador'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringContainsString('CNH reconhecido pelo texto impresso', (string) $r->fresh()->authEvidence());

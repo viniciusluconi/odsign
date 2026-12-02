@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Account;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
+use App\Models\Field;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\User;
@@ -19,9 +20,10 @@ use Tests\TestCase;
 /**
  * Trilha de um envelope de teste parecido com o do modelo da identidade visual
  * (docs/identidade-visual/11-assinatura-e-evidencias/modelo-pdf): SMS, documento pessoal fotografado e assinatura
- * desenhada, com dados fictícios. Confere a estrutura (3 ou 4 páginas sem a marca ICP-Brasil: documento e assinaturas,
- * histórico e certificação, anexos) e, com TRAIL_SAMPLE_OUT=<pasta>, grava trilha.pdf, trilha-icp.pdf,
- * documento-assinado.pdf e comprovante.pdf para comparar página a página com o modelo.
+ * desenhada, com dados fictícios, um campo de assinatura e rubricas em todas as páginas (para o carimbo nas páginas do
+ * documento). Confere a estrutura (layout minimalista em Arial, tudo em sequência) e os links da trilha no documento
+ * assinado e, com TRAIL_SAMPLE_OUT=<pasta>, grava trilha.pdf, trilha-icp.pdf, documento-assinado.pdf e comprovante.pdf
+ * para comparar com o modelo.
  */
 class TrailSampleTest extends TestCase
 {
@@ -32,14 +34,21 @@ class TrailSampleTest extends TestCase
         $trail = $pdf->trail($env, $completedAt);
         $withIcp = $pdf->trail($env, $completedAt, $icp);
         $final = $pdf->renderFinal($env->fresh(), $completedAt, $icp);
-        // 3 páginas (documento e assinaturas, histórico e certificação, anexos); a página do histórico fica
-        // quase cheia e, conforme o ID aleatório do envelope quebra a linha, a certificação passa inteira para a seguinte.
-        $this->assertContains($this->pages($trail), [3, 4], 'documento e assinaturas, histórico e certificação, anexos');
+        // Tudo em sequência, sem quebra de página forçada (02/12/2026): 2 páginas; conforme o ID aleatório do envelope
+        // quebra a linha, os anexos passam inteiros para uma terceira.
+        $this->assertContains($this->pages($trail), [2, 3], 'documento, assinaturas, histórico, validade e anexos em sequência');
         $this->assertSame($env->documents->sum('pages') + $this->pages($withIcp), $this->pages($final), 'documento + trilha');
 
+        // Links da trilha: o FPDI copia as anotações de URI das páginas do DomPDF para o documento assinado; o carimbo das
+        // páginas do documento também leva o link da verificação.
+        foreach ([route('verify.show'), 'https://validar.iti.gov.br', 'https://'.config('site.domain').'/termos-de-uso'] as $url) {
+            // A TCPDF grava as anotações sem compressão: a ação de URI aparece em texto no PDF.
+            $this->assertStringContainsString('/URI ('.$url.')', $final, "link {$url} no documento assinado");
+        }
+
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp])->render();
-        foreach (['DOCUMENTO', 'Concluído</b> · 3 de 3 assinaturas', 'Histórico do envelope', 'Certificação e validade jurídica', 'Anexos de autenticação',
-            'Código por SMS', 'Documento pessoal fotografado', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
+        foreach (['Concluído</b> em 10/11/2026 11:03:02 · 3 de 3 assinaturas', 'Histórico', 'Validade jurídica', 'Anexos de autenticação',
+            'Token de 6 dígitos enviado por SMS', 'Documento pessoal (CNH)', 'Assinatura manuscrita desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 
@@ -134,6 +143,14 @@ class TrailSampleTest extends TestCase
         $event('10:55:04', 'opened', "{$carlos->name} abriu o envelope [documentos: {$docs}]", $carlos);
         $event('10:55:30', 'consented', "{$carlos->name} aceitou o termo de uso de assinatura eletrônica", $carlos);
         $event('11:02:55', 'signed', "{$carlos->name} assinou o envelope (assinatura manuscrita)", $carlos);
+
+        // Campo de assinatura na página 1 e rubricas em todas as páginas: o carimbo do envelope, a assinatura com o ID e as
+        // rubricas desenhados pela TCPDF nas páginas do documento.
+        Field::create(['envelope_id' => $env->id, 'document_id' => $doc->id, 'recipient_id' => $carlos->id, 'type' => 'signature', 'page' => 1,
+            'x' => 140, 'y' => 548, 'width' => 150, 'height' => 46, 'value' => 'signed', 'filled_at' => $carlos->signed_at]);
+        foreach ([$thiago, $renata] as $r) {
+            $r->forceFill(['initials' => true, 'initialed_at' => $r->signed_at->copy()->subMinute()])->save();
+        }
 
         $icp = ['subject_name' => 'EMPRESA EXEMPLO LTDA', 'cnpj' => '11222333000181', 'issuer_name' => 'AC CONSULTI RFB', 'development' => false, 'brand' => true];
 

@@ -64,7 +64,7 @@ class DocumentIcpSealTest extends TestCase
 
         $withBrand = $render($icp + ['brand' => true]);
         $this->assertStringContainsString('alt="ICP-Brasil"', $withBrand);
-        $this->assertStringContainsString('Documento assinado digitalmente com certificado ICP-Brasil.', $withBrand);
+        $this->assertStringContainsString('Documento assinado digitalmente com certificado ICP-Brasil</b>', $withBrand);
         $this->assertStringContainsString('EMPRESA LTDA (CNPJ 11.222.333/0001-81)', $withBrand);
 
         $this->assertStringNotContainsString('alt="ICP-Brasil"', $render($icp + ['brand' => false]), 'sem a opção ligada, sem a marca');

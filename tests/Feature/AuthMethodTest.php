@@ -342,7 +342,7 @@ class AuthMethodTest extends TestCase
         $this->assertSame($env->final_sha256, hash('sha256', $storage->get($env->final_document_path)));
         $this->assertTrue((bool) AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->first()->meta['trail']);
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        foreach (['Assinaturas', 'Histórico do envelope', 'Maria Teste', 'Autenticação', 'Assinatura manuscrita desenhada na tela', 'ASSINADO ELETRONICAMENTE', 'Assinatura desenhada na tela', strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
+        foreach (['Assinaturas', 'Histórico', 'Maria Teste', 'Autenticação', 'Assinatura manuscrita desenhada na tela', 'Assinado eletronicamente', strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura manuscrita.', $html, 'o convite no histórico diz a forma de envio e de autenticação');
@@ -369,7 +369,7 @@ class AuthMethodTest extends TestCase
         foreach (range(1, 7) as $i) {
             $this->assertStringContainsString("Pessoa {$i}", $html);
         }
-        $this->assertStringContainsString('ASSINADO ELETRONICAMENTE', $html, 'sem desenho: o selo de assinatura eletrônica');
+        $this->assertStringContainsString('Assinado eletronicamente', $html, 'sem desenho: a marca de assinatura eletrônica');
     }
 
     // ---------------------------------------------------------------- token por SMS
@@ -477,7 +477,6 @@ class AuthMethodTest extends TestCase
         foreach (['Assinatura manuscrita desenhada na tela', 'Documento pessoal', 'Token de 6 dígitos enviado por SMS'] as $text) {
             $this->assertStringContainsString($text, $evidence);
         }
-        $this->assertSame('Assinatura desenhada na tela + Documento pessoal fotografado + Código por SMS', Trail::sealMethod($r, true));
         $this->assertSame(['signature', 'document', 'sms'], AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('meta')['auth_methods']);
     }
 

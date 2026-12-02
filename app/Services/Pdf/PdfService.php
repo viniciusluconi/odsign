@@ -5,6 +5,7 @@ namespace App\Services\Pdf;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Services\Notifier;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
@@ -16,6 +17,7 @@ use Dompdf\FontMetrics;
 use Dompdf\Frame;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
+use setasign\Fpdi\PdfReader\PageBoundaries;
 use Symfony\Component\Process\Process;
 
 class PdfService
@@ -146,7 +148,8 @@ class PdfService
             }
             $count = $pdf->setSourceFile($source);
             for ($i = 1; $i <= $count; $i++) {
-                $tpl = $pdf->importPage($i);
+                // Com os links da trilha (verificação, termos, leis): o FPDI copia as anotações de URI da página.
+                $tpl = $pdf->importPage($i, PageBoundaries::CROP_BOX, true, true);
                 $size = $pdf->getTemplateSize($tpl);
                 $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
                 $pdf->useTemplate($tpl);
@@ -162,41 +165,38 @@ class PdfService
     }
 
     /**
-     * Carimbo do envelope no canto inferior esquerdo de cada página, no estilo do "selo em linha" da identidade visual
-     * (odsign_selo_linha: linhas de cima e da esquerda em nanquim, símbolo de 10 px e texto de 9 px, medidas em px a
-     * 96 px/pol.): o nome do sistema e o ID do envelope, sobre fundo branco para não se misturar ao conteúdo da página.
-     * Devolve a borda direita do carimbo (as rubricas não passam por cima dele).
+     * Carimbo do envelope no canto inferior esquerdo de cada página, minimalista (02/12/2026): uma linha em Arial 6,5 pt,
+     * sem moldura nem símbolo, com o nome do sistema, o ID do envelope e o endereço da verificação como link (anotação da
+     * TCPDF), sobre um fundo branco justo para não se misturar ao conteúdo da página. Devolve a borda direita do carimbo
+     * (as rubricas não passam por cima dele).
      */
     protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): float
     {
         PdfFont::register($pdf);
-        $px = 0.75; // 1 px em pontos
-        $name = (string) config('app.name', 'ODSign');
-        $rest = ' · Envelope '.strtoupper($envelope->id);
-        $size = 9 * $px;
-        $pdf->SetFont(PdfFont::FAMILY, 'B', $size);
-        $w1 = $pdf->GetStringWidth($name);
-        $pdf->SetFont(PdfFont::FAMILY, '', $size);
-        $w2 = $pdf->GetStringWidth($rest);
-        $w = 24 * $px + $w1 + $w2 + 10 * $px;
-        $h = 18 * $px;
+        $size = 6.5;
+        $url = Notifier::url('verify.show');
+        $shown = rtrim((string) preg_replace('#^https?://#', '', $url), '/');
+        $parts = [[(string) config('app.name', 'ODSign'), 'B', [14, 19, 47]], [' · Envelope '.strtoupper($envelope->id).' · Verifique em ', '', [87, 93, 111]], [$shown, '', [47, 75, 227]]];
+        $widths = [];
+        foreach ($parts as [$text, $style]) {
+            $pdf->SetFont(PdfFont::FAMILY, $style, $size);
+            $widths[] = $pdf->GetStringWidth($text);
+        }
+        $pad = 3;
+        $h = 10;
         $x = 18;
-        $y = $pageHeight - 16 - $h;
+        $y = $pageHeight - 14 - $h;
+        $w = array_sum($widths) + 2 * $pad;
         $pdf->SetFillColor(255, 255, 255);
         $pdf->Rect($x, $y, $w, $h, 'F');
-        $pdf->SetLineStyle(['width' => $px, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
-        $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
-        $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
-        $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 8 * $px, $y + 6 * $px, 10 * $px, 10 * $px);
         $paddings = $pdf->getCellPaddings();
         $pdf->setCellPaddings(0, 0, 0, 0);
-        $pdf->SetXY($x + 24 * $px, $y + 5 * $px);
-        $pdf->SetTextColor(14, 19, 47); // nanquim
-        $pdf->SetFont(PdfFont::FAMILY, 'B', $size);
-        $pdf->Cell($w1, 12 * $px, $name, 0, 0, 'L', false, '', 0, false, 'T', 'M');
-        $pdf->SetTextColor(60, 66, 88); // texto secundário dos documentos
-        $pdf->SetFont(PdfFont::FAMILY, '', $size);
-        $pdf->Cell($w2, 12 * $px, $rest, 0, 0, 'L', false, '', 0, false, 'T', 'M');
+        $pdf->SetXY($x + $pad, $y);
+        foreach ($parts as $i => [$text, $style, $rgb]) {
+            $pdf->SetFont(PdfFont::FAMILY, $style, $size);
+            $pdf->SetTextColor(...$rgb);
+            $pdf->Cell($widths[$i], $h, $text, 0, 0, 'L', false, $i === 2 ? $url : '', 0, false, 'T', 'M');
+        }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
 
         return $x + $w;
@@ -204,8 +204,8 @@ class PdfService
 
     /**
      * Rubricas eletrônicas no canto inferior direito da página, uma por pessoa que rubricou, da direita para a esquerda e
-     * na mesma linha de base do carimbo do envelope (subindo uma linha quando não cabem ao lado dele): o selo em linha da
-     * identidade visual, com as iniciais em destaque e a data da rubrica. A trilha diz quem rubricou e quando.
+     * na mesma linha de base do carimbo do envelope (subindo uma linha quando não cabem ao lado dele): as iniciais em
+     * destaque e a data da rubrica, sem moldura (02/12/2026). A trilha diz quem rubricou e quando.
      *
      * @param  Collection<int, Recipient>  $people
      */
@@ -231,9 +231,6 @@ class PdfService
             }
             $pdf->SetFillColor(255, 255, 255);
             $pdf->Rect($x, $y, $w, $h, 'F');
-            $pdf->SetLineStyle(['width' => $px, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
-            $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
-            $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
             $pdf->SetTextColor(14, 19, 47); // nanquim
             $pdf->SetFont(PdfFont::FAMILY, 'B', 12 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 4 * $px);
@@ -241,7 +238,7 @@ class PdfService
             $pdf->SetTextColor(87, 93, 111); // grafite
             $pdf->SetFont(PdfFont::FAMILY, '', 7 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 20 * $px);
-            $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica · '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
+            $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
         }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
     }
@@ -268,28 +265,15 @@ class PdfService
                 }
                 $img = $this->storage->toTemp($imgPath, '.png');
                 try {
-                    // Selo da identidade visual: linhas de cima e da esquerda em nanquim (o canto reto do símbolo); na assinatura,
-                    // o rótulo com o símbolo no alto e o ID embaixo, como no selo da trilha.
-                    $pdf->SetLineStyle(['width' => 1.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
-                    $pdf->Line($x, $y + 0.55, $x + $w, $y + 0.55);
-                    $pdf->Line($x + 0.55, $y, $x + 0.55, $y + $h);
-                    $top = 3;
-                    $bottom = 3;
-                    if ($field->type === 'signature') {
-                        $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 4, $y + 3.5, 5, 5);
-                        $pdf->SetFont(PdfFont::FAMILY, 'B', 4.6);
-                        $pdf->setFontSpacing(0.46);
+                    // Minimalista (02/12/2026): a imagem da assinatura e, embaixo, uma linha fina em cinza com o ID, sem
+                    // moldura nem símbolo; a rubrica fica só com a imagem.
+                    $label = $field->type === 'signature' ? 4.5 : 0;
+                    $pdf->Image($img, $x + 2, $y + 1, $w - 4, $h - 2 - $label, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
+                    if ($label) {
+                        $pdf->SetFont(PdfFont::FAMILY, '', 4.2);
                         $pdf->SetTextColor(87, 93, 111); // grafite
-                        $pdf->Text($x + 11, $y + 2.6, 'ASSINADO ELETRONICAMENTE');
-                        $pdf->setFontSpacing(0);
-                        $top = 10;
-                        $bottom = $recipient->signature_hash ? 8 : 3;
-                    }
-                    $pdf->Image($img, $x + 4, $y + $top, $w - 8, $h - $top - $bottom, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
-                    if ($field->type === 'signature' && $recipient->signature_hash) {
-                        $pdf->SetFont(PdfFont::FAMILY, '', 4.5);
-                        $pdf->SetTextColor(87, 93, 111);
-                        $pdf->Text($x + 4, $y + $h - 7, 'ID '.strtoupper($recipient->signature_hash));
+                        $pdf->SetXY($x, $y + $h - $label);
+                        $pdf->Cell($w, $label, 'Assinado eletronicamente'.($recipient->signature_hash ? ' · ID '.strtoupper($recipient->signature_hash) : ''), 0, 0, 'C', false, '', 1, false, 'T', 'M');
                     }
                 } finally {
                     @unlink($img);
@@ -350,10 +334,10 @@ class PdfService
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
         $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
-            'defaultFont' => 'Inter', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
+            'defaultFont' => 'Arial', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
             // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, (1984 + 494) / 2048 =
             // 1,21 em na Inter) vezes esta razão: com 1/1,21 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
-            'fontHeightRatio' => 2048 / 2478,
+            'fontHeightRatio' => 2048 / 2288, // Arial: (1854 + 434) / 2048 do hhea
         ]);
         $dompdf = $pdf->getDomPDF();
         // Os quadros de cada página somem depois de desenhados: a posição dos marcadores é guardada durante o render
