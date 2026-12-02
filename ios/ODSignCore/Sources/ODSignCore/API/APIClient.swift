@@ -312,6 +312,25 @@ public final class APIClient: Sendable {
         return try await send("POST", "superadmin/support/conversations/\(conversationId)/messages", json: Body(text: text), as: SupportThread.self)
     }
 
+    /// Arquivo da equipe (mensagem de voz, imagem, documento) com legenda opcional; responde como o GET da conversa (422 com
+    /// a mensagem, por exemplo fora da janela de 24 h).
+    public func sendSupportMedia(conversationId: Int, file: Data, filename: String, mimeType: String, caption: String? = nil) async throws -> SupportThread {
+        var form = MultipartForm()
+        form.add("file", file: file, filename: filename, mimeType: mimeType)
+        if let caption = Self.searchTerm(caption) {
+            form.add("caption", caption)
+        }
+        return try await send("POST", "superadmin/support/conversations/\(conversationId)/media", body: form.finished(), contentType: form.contentType, as: SupportThread.self)
+    }
+
+    /// Arquivo de uma mensagem (`key` do item: in-12, out-5), com o nome que o servidor sugere.
+    public func supportFile(conversationId: Int, key: String) async throws -> (data: Data, filename: String, mimeType: String?) {
+        let (data, response) = try await raw("GET", "superadmin/support/conversations/\(conversationId)/files/\(key)")
+        let disposition = response.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        let mime = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first.map { String($0).trimmingCharacters(in: .whitespaces) }
+        return (data, Self.filename(from: disposition) ?? "arquivo", mime)
+    }
+
     /// Assumir: a equipe atende e as respostas automáticas param.
     public func takeSupportConversation(id: Int) async throws -> SupportThread {
         try await send("POST", "superadmin/support/conversations/\(id)/take", as: SupportThread.self)

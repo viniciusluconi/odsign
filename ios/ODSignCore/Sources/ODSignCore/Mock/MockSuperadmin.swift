@@ -100,6 +100,16 @@ extension MockStore {
                 }
                 let text = Self.json("text", in: body) ?? ""
                 items.append(SupportItem(key: "out-\(900 + items.count)", kind: "out", at: Date(), text: text, source: "team", label: me.name, status: "sent", statusLabel: "Enviada"))
+            case ("POST", "media"):
+                guard c.windowOpen else {
+                    let text = "A janela de 24 horas do WhatsApp está fechada: a pessoa precisa mandar uma mensagem antes."
+                    return (422, try encoder.encode(ValidationBody(message: text, errors: ["file": [text]])), ["Content-Type": "application/json"])
+                }
+                let media = SupportMedia(type: "audio", mime: "audio/mp4", name: "mensagem-de-voz.m4a", size: body?.count, voice: true, url: "https://app.odsign.com.br/arquivo")
+                items.append(SupportItem(key: "out-\(900 + items.count)", kind: "out", at: Date(), text: nil, source: "team", label: me.name, typeLabel: "Áudio", status: "sent", statusLabel: "Enviada", media: media))
+            case ("GET", "files"):
+                // A demonstração não guarda arquivos.
+                return try fail(404, "O arquivo não está disponível na demonstração.")
             case ("POST", "take"):
                 conversation = Self.conversation(c, unread: 0, mode: "human", assignee: me)
                 items.append(SupportItem(key: "ev-\(900 + items.count)", kind: "event", at: Date(), text: "\(me.name) assumiu a conversa"))

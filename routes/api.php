@@ -89,6 +89,10 @@ Route::prefix('app')->name('mobile.')->group(function () {
             Route::get('/support/conversations', [Superadmin\WhatsAppChatController::class, 'index'])->name('support.index');
             Route::get('/support/conversations/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('support.show');
             Route::post('/support/conversations/{conversation}/messages', [Superadmin\WhatsAppChatController::class, 'send'])->name('support.send');
+            // Áudio e arquivos do Atendimento no app (02/12/2026): envio com legenda e o arquivo de uma mensagem (in-{id} ou
+            // out-{id}) para tocar ou abrir, com o token do aparelho.
+            Route::post('/support/conversations/{conversation}/media', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:20,1')->name('support.media');
+            Route::get('/support/conversations/{conversation}/files/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('support.file');
             Route::post('/support/conversations/{conversation}/take', [Superadmin\WhatsAppChatController::class, 'take'])->name('support.take');
             Route::post('/support/conversations/{conversation}/release', [Superadmin\WhatsAppChatController::class, 'release'])->name('support.release');
         });

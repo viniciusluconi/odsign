@@ -92,6 +92,36 @@ public enum Formatting {
         return count == 1 ? "1 página" : "\(count) páginas"
     }
 
+    /// 14:05
+    public static func time(_ date: Date?) -> String {
+        guard let date else { return "" }
+        return formatter("HH:mm").string(from: date)
+    }
+
+    /// Chave do dia no fuso de Brasília (2026-12-02), para agrupar as mensagens por dia.
+    public static func dayKey(_ date: Date?) -> String {
+        guard let date else { return "" }
+        return formatter("yyyy-MM-dd").string(from: date)
+    }
+
+    /// Separador de dia da conversa, como o do WhatsApp: "Hoje", "Ontem", o dia da semana nos últimos 7 dias e, antes, a data.
+    public static func chatDay(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return "" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case 0: return "Hoje"
+        case 1: return "Ontem"
+        case 2...6: return formatter("EEEE").string(from: date).capitalized(with: Locale(identifier: "pt_BR"))
+        default: return self.date(date)
+        }
+    }
+
+    /// Duração de áudio: 0:07, 1:32, 12:05.
+    public static func duration(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        return "\(total / 60):" + String(format: "%02d", total % 60)
+    }
+
     /// Número com uma casa decimal e vírgula, sem o ",0": 43,9; 7; 192,7.
     public static func decimal(_ value: Double) -> String {
         let rounded = (value * 10).rounded() / 10

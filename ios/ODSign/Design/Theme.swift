@@ -72,6 +72,20 @@ enum Theme {
     /// Primária no UIKit (barra do Safari dentro do app).
     static let accentUIColor = UIColor(red: 0x2F / 255, green: 0x4B / 255, blue: 0xE3 / 255, alpha: 1)
 
+    // Conversa do Atendimento, nas cores do WhatsApp no iPhone (só nessa tela)
+    static let chatWallpaper = Color(hex: 0xEFEAE2)
+    static let chatDoodle = Color(hex: 0xD9D0C1)
+    static let chatOutgoing = Color(hex: 0xD9FDD3)
+    static let chatIncoming = Color.white
+    static let chatText = Color(hex: 0x111B21)
+    static let chatMeta = Color(hex: 0x667781)
+    static let chatRead = Color(hex: 0x53BDEB)
+    static let chatGreen = Color(hex: 0x00A884)
+    static let chatSystem = Color(hex: 0xFFF5C4)
+    static let chatSystemText = Color(hex: 0x54656F)
+    static let chatBar = Color(hex: 0xF6F6F6)
+    static let chatError = Color(hex: 0xEA0038)
+
     /// Cores de um tom (texto/ícone e fundo).
     static func colors(_ tone: Tone) -> (foreground: Color, background: Color) {
         switch tone {

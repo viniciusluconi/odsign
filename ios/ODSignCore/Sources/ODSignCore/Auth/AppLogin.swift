@@ -54,6 +54,11 @@ public enum DeepLink: Equatable, Sendable {
     case envelope(String)
     case notifications
     case home
+    /// Conversa do Atendimento (push `platform.whatsapp_support`, só para o Superadmin completo).
+    case supportConversation(Int)
+
+    /// Tipo do push de mensagem nova no Atendimento.
+    public static let supportPushType = "platform.whatsapp_support"
 
     /// Universal Link do app.odsign.com.br (os mesmos caminhos do apple-app-site-association).
     public static func from(url: URL) -> DeepLink? {
@@ -72,10 +77,21 @@ public enum DeepLink: Equatable, Sendable {
 
     /// Dados do push (`envelope_id` e `type` do PushNotifications no servidor).
     public static func from(push userInfo: [AnyHashable: Any]) -> DeepLink {
+        if userInfo["type"] as? String == supportPushType, let id = intValue(userInfo["conversation_id"]) {
+            return .supportConversation(id)
+        }
         if let id = userInfo["envelope_id"] as? String, isEnvelopeId(id) {
             return .envelope(id.lowercased())
         }
         return .notifications
+    }
+
+    /// Número do payload (o JSON do APNs chega como NSNumber; aceita também o texto).
+    static func intValue(_ value: Any?) -> Int? {
+        if let number = value as? Int { return number }
+        if let number = value as? NSNumber { return number.intValue }
+        if let text = value as? String { return Int(text) }
+        return nil
     }
 
     static func isEnvelopeId(_ text: String) -> Bool {

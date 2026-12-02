@@ -149,6 +149,54 @@ final class SuperadminTests: XCTestCase {
         XCTAssertEqual(support.requests.first?.url?.query, "fila=nao-lidas")
     }
 
+    func testSupportMediaAndDelivery() throws {
+        let items = #"[{"key":"in-12","kind":"in","at":"2026-12-02T20:12:25+00:00","text":null,"type":"audio","media":{"type":"audio","mime":"audio/ogg","name":null,"size":"5120","voice":true,"url":"https://app.odsign.com.br/superadmin/x","error":null}},{"key":"in-13","kind":"in","at":null,"text":"Foto","media":{"type":"image","url":null,"error":"A Meta só guarda os arquivos recebidos por 7 dias."}},{"key":"in-14","kind":"in","at":null,"text":null,"media":{"type":"location","url":"https://www.google.com/maps/search/?api=1&query=1,2"}},{"key":"out-5","kind":"out","at":null,"text":"Oi","status":"read","media":"estranho"}]"#
+        let decoded = try JSONCoding.decoder().decode([SupportItem].self, from: Data(items.utf8))
+        let voice = try XCTUnwrap(decoded[0].media)
+        XCTAssertEqual(voice.kind, .audio)
+        XCTAssertTrue(voice.voice)
+        XCTAssertEqual(voice.size, 5120)
+        XCTAssertTrue(voice.isAvailable)
+        XCTAssertEqual(voice.displayName, "Mensagem de voz")
+        XCTAssertNil(decoded[0].caption)
+        XCTAssertFalse(decoded[1].media?.isAvailable ?? true)
+        XCTAssertEqual(decoded[1].caption, "Foto")
+        XCTAssertNotNil(decoded[2].media?.locationURL)
+        XCTAssertNil(decoded[3].media, "media em formato inesperado fica de fora")
+        XCTAssertEqual(decoded[3].delivery, .read)
+        XCTAssertEqual(SupportItem(key: "out-1", kind: "out", at: nil, text: nil, status: "accepted").delivery, .pending)
+        XCTAssertEqual(SupportItem(key: "out-2", kind: "out", at: nil, text: nil, status: nil).delivery, .pending)
+        XCTAssertEqual(SupportItem(key: "out-3", kind: "out", at: nil, text: nil, status: "failed").delivery, .failed)
+    }
+
+    func testChatDayLabels() {
+        let now = Date(timeIntervalSince1970: 1_796_242_345) // 02/12/2026 à tarde
+        XCTAssertEqual(Formatting.chatDay(now, now: now), "Hoje")
+        XCTAssertEqual(Formatting.chatDay(now.addingTimeInterval(-86_400), now: now), "Ontem")
+        XCTAssertEqual(Formatting.chatDay(now.addingTimeInterval(-20 * 86_400), now: now), Formatting.date(now.addingTimeInterval(-20 * 86_400)))
+        XCTAssertEqual(Formatting.duration(7.9), "0:07")
+        XCTAssertEqual(Formatting.duration(92), "1:32")
+        XCTAssertEqual(Formatting.dayKey(now).count, 10)
+    }
+
+    func testVoiceUploadIsMultipart() async throws {
+        let transport = RecordingTransport(body: String(decoding: try fixture("superadmin-conversation"), as: UTF8.self))
+        let client = APIClient(baseURL: base, transport: transport, token: { "ods_token" })
+        _ = try await client.sendSupportMedia(conversationId: 1, file: Data("AAC".utf8), filename: "mensagem-de-voz.m4a", mimeType: "audio/mp4")
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.path, "/api/app/superadmin/support/conversations/1/media")
+        XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") ?? false)
+        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+        XCTAssertTrue(body.contains("name=\"file\"; filename=\"mensagem-de-voz.m4a\"\r\nContent-Type: audio/mp4"))
+        XCTAssertFalse(body.contains("name=\"caption\""))
+
+        let file = RecordingTransport(body: "OggS", headers: ["Content-Type": "audio/ogg; codecs=opus", "Content-Disposition": "inline; filename=\"audio.ogg\""])
+        let downloaded = try await APIClient(baseURL: base, transport: file, token: { "ods_token" }).supportFile(conversationId: 1, key: "in-12")
+        XCTAssertEqual(file.requests.first?.url?.path, "/api/app/superadmin/support/conversations/1/files/in-12")
+        XCTAssertEqual(downloaded.filename, "audio.ogg")
+        XCTAssertEqual(downloaded.mimeType, "audio/ogg")
+    }
+
     func testValidationMessageFromSupport() {
         let error = APIClient.error(status: 422, data: Data(#"{"message":"Fora da janela.","errors":{"text":["A janela de 24 horas está fechada."]}}"#.utf8))
         XCTAssertEqual(error.message, "A janela de 24 horas está fechada.")

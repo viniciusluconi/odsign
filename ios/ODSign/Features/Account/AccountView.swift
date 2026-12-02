@@ -13,7 +13,7 @@ struct AccountView: View {
 
     var body: some View {
         @Bindable var app = app
-        NavigationStack {
+        NavigationStack(path: $app.accountPath) {
             List {
                 if let me = app.me {
                     Section {
@@ -140,6 +140,13 @@ struct AccountView: View {
                 }
             } message: {
                 Text("O aparelho é desconectado e deixa de receber as notificações.")
+            }
+            .navigationDestination(for: SuperadminRoute.self) { route in
+                switch route {
+                case .panel: SuperadminView()
+                case .support: SupportListView()
+                case .conversation(let id): SupportConversationView(id: id, title: "Conversa")
+                }
             }
             .sheet(item: $page) { page in
                 SafariView(url: page.url)

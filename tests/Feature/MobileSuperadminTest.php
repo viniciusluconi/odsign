@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendPushNotification;
 use App\Models\Account;
 use App\Models\ApiToken;
 use App\Models\FeatureOverride;
 use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Models\UserNotification;
 use App\Services\FeatureManager;
+use App\Services\Notifications\NotificationCenter;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
@@ -93,5 +97,28 @@ class MobileSuperadminTest extends TestCase
         $this->as($token)->getJson('/api/app/superadmin/support/conversations')->assertOk()->assertJsonPath('conversations.0.id', $conv->id);
         $this->as($token)->getJson("/api/app/superadmin/support/conversations/{$conv->id}")->assertOk()->assertJsonPath('conversation.id', $conv->id);
         $this->assertSame(0, $conv->refresh()->unread);
+    }
+
+    /** Mensagem nova no Atendimento: push só no iPhone do Superadmin completo, com a conversa para abrir ao tocar. */
+    public function test_support_messages_push_only_to_the_full_superadmin_iphone(): void
+    {
+        Queue::fake();
+        $sa = User::factory()->superadmin()->create();
+        $this->device($sa);
+        UserDevice::where('user_id', $sa->id)->update(['platform' => 'ios', 'push_enabled' => true, 'push_token' => str_repeat('ab', 32)]);
+        $android = User::factory()->superadmin()->create();
+        $this->device($android);
+        UserDevice::where('user_id', $android->id)->update(['platform' => 'android', 'push_enabled' => true, 'push_token' => str_repeat('c', 40)]);
+        $partial = User::factory()->superadmin()->create();
+        $this->device($partial);
+        UserDevice::where('user_id', $partial->id)->update(['platform' => 'ios', 'push_enabled' => true, 'push_token' => str_repeat('cd', 32)]);
+        FeatureOverride::create(['scope' => 'user', 'scope_id' => $partial->id, 'feature_key' => 'superadmin.billing', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+
+        $conv = SupportConversation::create(['wa_id' => '5511912345678', 'phone' => '5511912345678', 'name' => 'Maria Souza', 'mode' => 'human', 'last_message_at' => now()]);
+        app(NotificationCenter::class)->send(User::where('is_superadmin', true)->get(), 'platform.whatsapp_support', ['actor' => 'Maria Souza', 'text' => 'Preciso de ajuda'], 'conversation', $conv->id, 'whatsapp:'.$conv->id);
+
+        $pushed = collect(Queue::pushed(SendPushNotification::class))->map(fn ($job) => UserNotification::find($job->notificationId)?->user_id)->all();
+        $this->assertSame([$sa->id], array_values($pushed));
     }
 }

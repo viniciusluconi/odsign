@@ -89,6 +89,13 @@ escopo por conta); o Atendimento usa os endpoints JSON do chat do site (`WhatsAp
 sessões também apaga os tokens dos aparelhos da pessoa. Sem valores em dinheiro, planos, cobranças, integrações, equipe nem
 exclusão (ficam no Superadmin do site; cada detalhe tem "Abrir no site" pelo `web_url`). O Android não tem o painel.
 
+Atendimento no iPhone como o WhatsApp (02/12/2026): sem a barra de abas na conversa, balões e checks nas cores do
+WhatsApp, emojis e mensagem de voz (`.m4a`, `audio/mp4`) por `POST …/support/conversations/{id}/media`; os arquivos das
+mensagens (áudio, imagem, documento) saem por `GET …/support/conversations/{id}/files/{in|out-id}` com o token do aparelho.
+Mensagem nova no Atendimento (`platform.whatsapp_support`, `MobileApp::SUPERADMIN_PUSH_TYPES`) chega como push só no
+iPhone do Superadmin completo, com `conversation_id` (abre a conversa ao tocar; `thread-id` `support-{id}`), pelas mesmas
+regras de texto do push (sem o conteúdo enquanto a Apple não for suboperadora); não entra na central de notificações do app.
+
 A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; WhatsApp e SMS pedem celular; o código
 por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
 

@@ -31,6 +31,13 @@ struct AuditRoute: Hashable {
     let id: String
 }
 
+/// Telas do painel Super Administrador abertas por um push (Conta › Super Administrador › Atendimento › conversa).
+enum SuperadminRoute: Hashable {
+    case panel
+    case support
+    case conversation(Int)
+}
+
 /// Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver).
 struct NewEnvelopeRequest: Identifiable {
     let id = UUID()
@@ -55,6 +62,11 @@ final class AppModel {
     var homePath = NavigationPath()
     var envelopesPath = NavigationPath()
     var notificationsPath = NavigationPath()
+    var accountPath = NavigationPath()
+    /// Conversa do Atendimento na tela agora (o push dela não mostra o banner: a conversa recarrega).
+    @ObservationIgnored var visibleSupportConversation: Int?
+    /// Muda quando chega mensagem nova da conversa aberta, para a tela dela recarregar.
+    var supportPushTick = 0
     /// O filtro da lista de envelopes fica guardado ao trocar de aba ou voltar de um envelope.
     var envelopesFilter: EnvelopeFilter = .all
     var newEnvelope: NewEnvelopeRequest?
@@ -190,6 +202,7 @@ final class AppModel {
         homePath = NavigationPath()
         envelopesPath = NavigationPath()
         notificationsPath = NavigationPath()
+        accountPath = NavigationPath()
         selectedTab = .home
         isLocked = false
         state = .signedOut
@@ -304,7 +317,26 @@ final class AppModel {
             notificationsPath = NavigationPath()
         case .home:
             selectedTab = .home
+        case .supportConversation(let id):
+            // Só o Superadmin completo abre o painel; para os outros, o toque só abre o app.
+            guard me?.user.superadmin == true else { return }
+            selectedTab = .account
+            var path = NavigationPath()
+            path.append(SuperadminRoute.panel)
+            path.append(SuperadminRoute.support)
+            path.append(SuperadminRoute.conversation(id))
+            accountPath = path
         }
+    }
+
+    /// Push com o app aberto: falso quando é da conversa que já está na tela (ela recarrega e o banner não aparece).
+    func shouldPresent(_ link: DeepLink) -> Bool {
+        if case .supportConversation(let id) = link, state == .signedIn, visibleSupportConversation == id {
+            supportPushTick += 1
+            return false
+        }
+        notificationArrived()
+        return true
     }
 
     private func consumePendingLink() {

@@ -40,6 +40,23 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.newEnvelope?.file?.pages, 1)
     }
 
+    func testSupportPushOpensTheConversationForTheSuperadmin() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        XCTAssertEqual(model.me?.user.superadmin, true, "a demonstração entra como Superadmin")
+        model.open(.supportConversation(1))
+        XCTAssertEqual(model.selectedTab, .account)
+        XCTAssertEqual(model.accountPath.count, 3, "Super Administrador › Atendimento › conversa")
+
+        // Push da conversa que está na tela: sem banner, a conversa recarrega.
+        model.visibleSupportConversation = 1
+        let tick = model.supportPushTick
+        XCTAssertFalse(model.shouldPresent(.supportConversation(1)))
+        XCTAssertEqual(model.supportPushTick, tick + 1)
+        XCTAssertTrue(model.shouldPresent(.supportConversation(2)))
+        XCTAssertTrue(model.shouldPresent(.notifications))
+    }
+
     func testShowEnvelopesKeepsTheFilter() async {
         let model = AppModel(mock: true)
         await model.start()

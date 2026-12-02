@@ -563,8 +563,10 @@ public struct SupportItem: Codable, Hashable, Identifiable, Sendable {
     public let status: String?
     public let statusLabel: String?
     public let error: String?
+    /// Arquivo da mensagem (imagem, vídeo, áudio, documento ou localização); nil nas mensagens só de texto.
+    public let media: SupportMedia?
 
-    public init(key: String, kind: String, at: Date?, text: String?, source: String? = nil, label: String? = nil, typeLabel: String? = nil, status: String? = nil, statusLabel: String? = nil, error: String? = nil) {
+    public init(key: String, kind: String, at: Date?, text: String?, source: String? = nil, label: String? = nil, typeLabel: String? = nil, status: String? = nil, statusLabel: String? = nil, error: String? = nil, media: SupportMedia? = nil) {
         self.key = key
         self.kind = kind
         self.at = at
@@ -575,10 +577,11 @@ public struct SupportItem: Codable, Hashable, Identifiable, Sendable {
         self.status = status
         self.statusLabel = statusLabel
         self.error = error
+        self.media = media
     }
 
     enum CodingKeys: String, CodingKey {
-        case key, kind, at, text, source, label, typeLabel, status, statusLabel, error
+        case key, kind, at, text, source, label, typeLabel, status, statusLabel, error, media
     }
 
     public init(from decoder: Decoder) throws {
@@ -593,9 +596,27 @@ public struct SupportItem: Codable, Hashable, Identifiable, Sendable {
         status = try? c.decodeIfPresent(String.self, forKey: .status)
         statusLabel = try? c.decodeIfPresent(String.self, forKey: .statusLabel)
         error = try? c.decodeIfPresent(String.self, forKey: .error)
+        media = try? c.decodeIfPresent(SupportMedia.self, forKey: .media)
     }
 
     public var id: String { key }
+
+    /// O texto da mensagem sem espaços nas pontas (a legenda, nas mensagens com arquivo); nil sem texto.
+    public var caption: String? {
+        let body = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? nil : body
+    }
+
+    /// Situação do envio no formato dos checks do WhatsApp (só nas enviadas).
+    public var delivery: SupportDelivery {
+        switch status {
+        case "read": return .read
+        case "delivered": return .delivered
+        case "sent": return .sent
+        case "failed", "skipped": return .failed
+        default: return .pending
+        }
+    }
     public var itemKind: Kind { Kind(rawValue: kind) ?? .event }
     public var failed: Bool { status == "failed" }
 
@@ -605,6 +626,76 @@ public struct SupportItem: Codable, Hashable, Identifiable, Sendable {
         if !body.isEmpty { return body }
         if let typeLabel, !typeLabel.isEmpty { return "[\(typeLabel)]" }
         return "[Mensagem sem texto]"
+    }
+}
+
+/// Situação do envio de uma mensagem da equipe: na fila (relógio), enviada (um check), entregue (dois checks), lida (dois
+/// checks azuis) ou com falha.
+public enum SupportDelivery: Sendable {
+    case pending
+    case sent
+    case delivered
+    case read
+    case failed
+}
+
+/// Arquivo de uma mensagem do Atendimento. A `url` do servidor é a do site (sessão): o app baixa o arquivo pela rota do
+/// app (`support/conversations/{id}/files/{key}`), com o token do aparelho; a `url` só diz se o arquivo está disponível
+/// (e, na localização, é o link do mapa).
+public struct SupportMedia: Codable, Hashable, Sendable {
+    public enum Kind: String, Sendable {
+        case image, video, audio, document, location, other
+    }
+
+    public let type: String
+    public let mime: String?
+    public let name: String?
+    public let size: Int?
+    public let voice: Bool
+    public let url: String?
+    public let error: String?
+
+    public init(type: String, mime: String? = nil, name: String? = nil, size: Int? = nil, voice: Bool = false, url: String? = nil, error: String? = nil) {
+        self.type = type
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.voice = voice
+        self.url = url
+        self.error = error
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type, mime, name, size, voice, url, error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? "document"
+        mime = try? c.decodeIfPresent(String.self, forKey: .mime)
+        name = try? c.decodeIfPresent(String.self, forKey: .name)
+        size = c.flexibleInt(forKey: .size)
+        voice = c.flexibleBool(forKey: .voice) ?? false
+        url = try? c.decodeIfPresent(String.self, forKey: .url)
+        error = try? c.decodeIfPresent(String.self, forKey: .error)
+    }
+
+    public var kind: Kind { Kind(rawValue: type) ?? .other }
+    /// O arquivo pode ser baixado (sem erro e com o endereço no servidor).
+    public var isAvailable: Bool { url != nil && (error ?? "").isEmpty }
+    /// Link do mapa, só na localização.
+    public var locationURL: URL? { kind == .location ? url.flatMap(URL.init(string:)) : nil }
+
+    /// "Documento", "contrato.pdf"...
+    public var displayName: String {
+        if let name, !name.isEmpty { return name }
+        switch kind {
+        case .image: return "Imagem"
+        case .video: return "Vídeo"
+        case .audio: return voice ? "Mensagem de voz" : "Áudio"
+        case .location: return "Localização"
+        case .document, .other: return "Documento"
+        }
     }
 }
 
