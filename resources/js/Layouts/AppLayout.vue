@@ -207,8 +207,8 @@ const folderModal = ref(false);
             </div>
         </template>
         <template #banner>
-            <!-- O aviso do kit (névoa e ultramar, canto reto), com as duas respostas embaixo do texto. -->
-            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle">
+            <!-- O aviso do kit (névoa e ultramar, canto reto), com as duas respostas embaixo do texto; mt-4 o descola do cabeçalho. -->
+            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle" class="mt-4">
                 <p>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</p>
                 <div class="mt-3 flex flex-wrap gap-2">
                     <UiButton size="sm" variant="secondary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
