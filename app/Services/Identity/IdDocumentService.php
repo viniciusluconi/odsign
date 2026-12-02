@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use App\Services\Storage\DocumentStorage;
 use GdImage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -16,11 +17,11 @@ use Illuminate\Support\Str;
 
 /**
  * Autenticação por documento pessoal: recebe a foto da frente ou do verso tirada pela câmera do navegador (sem
- * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura) e a guarda
- * cifrada, sem os metadados do arquivo. Desde 16/11/2026 qualquer foto é aceita (decisão de produto: o reconhecimento
- * pelo texto impresso recusava documentos reais, como o verso da CNH): o servidor não confere a qualidade nem reconhece
- * o documento, o lado ou a foto repetida. A tela de assinatura segue igual, com a moldura, as orientações ao vivo e as
- * mesmas mensagens. Não verifica a identidade da pessoa.
+ * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura), confere o
+ * mínimo e a guarda cifrada, sem os metadados do arquivo. O mínimo (decisão de 02/12/2026): luz, a forma de um
+ * documento na moldura e a nitidez, com limites tolerantes. O texto não é lido (desde 16/11/2026: o reconhecimento pelo
+ * texto impresso recusava documentos reais, como o verso da CNH), nem o lado, o tipo ou a foto repetida. Não verifica a
+ * identidade da pessoa.
  *
  * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
  * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (bordas retas do
@@ -37,6 +38,33 @@ class IdDocumentService
 
     /** Largura usada no OCR (texto pequeno dos documentos precisa de ~10 px por letra). */
     public const OCR_WIDTH = 1800;
+
+    /** Documento: luminosidade média da área interna abaixo disso é foto escura (lente tapada, quarto apagado). */
+    public const DARK_BELOW = 40;
+
+    /**
+     * Documento: desfoque máximo (ImageAnalyzer::blur, 0 a 1). Calibrado com documentos fictícios do conjunto público
+     * BID borrados de propósito: nítidos ficam entre 0,19 e 0,34; com o texto ainda legível, até perto de 0,48; acima
+     * disso, o texto pequeno some. Nas 34 fotos reais de documento aceitas até 02/12/2026: de 0,16 a 0,41.
+     */
+    public const BLUR_MAX = 0.48;
+
+    /**
+     * Documento: desfoque máximo depois de BLUR_STRIKES recusas por desfoque do mesmo lado na mesma hora (câmera que
+     * não foca de perto): passa a foto um pouco borrada, com o texto grande legível, e só recusa a que não mostra nada.
+     */
+    public const BLUR_MAX_RELAXED = 0.56;
+
+    public const BLUR_STRIKES = 2;
+
+    /**
+     * Documento maior que a moldura (bordas do cartão por fora): partes da moldura com conteúdo (de 12) e bordas fortes.
+     * Nas fotos reais aceitas até 02/12/2026, os documentos sem as bordas visíveis tinham de 10 a 12 partes e de 0,10 a
+     * 0,39 de bordas fortes; rosto, parede com batente e carpete ficam abaixo.
+     */
+    public const FILL_COVERAGE = 8;
+
+    public const FILL_DENSITY = 0.04;
 
     /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
     public const SELFIE_SHARPNESS_MIN = 12;
@@ -63,9 +91,10 @@ class IdDocumentService
     }
 
     /**
-     * Guarda a foto do lado informado (substitui a anterior do mesmo lado). Qualquer foto tirada pela câmera da página
-     * é aceita, sem conferir luz, foco, enquadramento, tamanho, o documento, o lado ou a foto repetida: só o arquivo que
-     * não abre como imagem volta (a página manda de novo). O limite de tentativas continua, contra abuso.
+     * Confere o mínimo e guarda a foto do lado informado (substitui a anterior do mesmo lado). Volta a foto escura, a
+     * que não tem a forma de um documento (looksLikeDocument) e a borrada; o texto, o lado e a foto repetida não são
+     * conferidos. O limite de desfoque afrouxa depois de BLUR_STRIKES recusas por desfoque do mesmo lado, para a câmera
+     * que não foca de perto não travar a assinatura. O limite de tentativas continua, contra abuso.
      *
      * @param  array<string, mixed>  $client  dados da captura informados pelo navegador (câmera, resolução, medidas)
      * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
@@ -87,7 +116,40 @@ class IdDocumentService
             $img = imagescale($img, self::MAX_WIDTH, -1, IMG_BICUBIC) ?: $img;
         }
 
-        return $this->store($r, $side, $type, $img, [], $this->emptyVerdict(), $client);
+        $strikes = "identity-blur:{$r->id}:{$side}";
+        $quality = $this->analyzer->analyze($img, tolerant: true) + [
+            'blur' => $this->analyzer->blur($img),
+            'blur_max' => (int) Cache::get($strikes, 0) >= self::BLUR_STRIKES ? self::BLUR_MAX_RELAXED : self::BLUR_MAX,
+        ];
+        $problem = match (true) {
+            $quality['brightness'] < self::DARK_BELOW => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
+            ! $this->looksLikeDocument($quality) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document'],
+            $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur'],
+            default => null,
+        };
+        if ($problem) {
+            if ($problem[1] === 'blur') {
+                Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
+            }
+
+            return $this->reject($r, $side, $problem[0], $problem[1], $quality);
+        }
+        Cache::forget($strikes);
+
+        return $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client);
+    }
+
+    /**
+     * A forma de um documento na moldura: ao menos 2 bordas retas do cartão junto às linhas dela (um canto ou dois
+     * lados paralelos) ou, com o documento maior que a moldura (bordas por fora), conteúdo forte em quase toda ela. Não
+     * lê o documento: outro objeto retangular também passa (decisão de 02/12/2026); tela preta, parede, teto, rosto, dedo
+     * na lente ou mesa vazia, não.
+     *
+     * @param  array{sides: int, coverage: int, density: float}  $q
+     */
+    protected function looksLikeDocument(array $q): bool
+    {
+        return $q['sides'] >= 2 || ($q['coverage'] >= self::FILL_COVERAGE && $q['density'] >= self::FILL_DENSITY);
     }
 
     /**
@@ -441,7 +503,7 @@ class IdDocumentService
     {
         if ($log) {
             Log::warning('Documento pessoal recusado na assinatura.', ['recipient' => $r->id, 'side' => $side, 'reason' => $reason]
-                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'ocr', 'face', 'card'])->all());
+                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'coverage', 'blur', 'blur_max', 'ocr', 'face', 'card'])->all());
         }
 
         return ['accepted' => false, 'side' => $side, 'message' => $message, 'reason' => $reason];

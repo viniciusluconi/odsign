@@ -15,7 +15,8 @@ import { http } from '@/lib/http';
 import {
     CameraError,
     FrameAnalyzer,
-    captureFrame,
+    captureSharpest,
+    cropFor,
     frameFor,
     frameOk,
     guidance,
@@ -134,15 +135,18 @@ function stop() {
 }
 
 /**
- * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado a moldura fica verde, mas a foto sai apenas
- * quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
+ * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido (o desfoque medido como no servidor)
+ * a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
  */
 function loop() {
     clearTimeout(timer);
     timer = setTimeout(loop, 120);
     const v = video.value;
     if (step.value !== 'camera' || busy.value || rejection.value || !v || v.readyState < 2 || !v.videoWidth) return;
-    report.value = analyzer.analyze(v, toVideoRect(v, frame.value));
+    const guide = toVideoRect(v, frame.value);
+    const r = analyzer.analyze(v, guide);
+    r.blur = analyzer.blur(v, cropFor(v, guide));
+    report.value = r;
 }
 
 async function switchCamera() {
@@ -176,7 +180,10 @@ async function shoot() {
     busy.value = true;
     attempts++;
     try {
-        const shot = await captureFrame(v, toVideoRect(v, frame.value));
+        // Rajada curta a partir do toque: vai o quadro mais nítido (o toque costuma tremer o celular).
+        const shot = await captureSharpest(v, toVideoRect(v, frame.value), analyzer);
+        // Janela fechada ou aba escondida durante a rajada: a câmera parou no meio, então não envia (a foto seria preta).
+        if (unmounted || !camera.value) return;
         if (preview.value) URL.revokeObjectURL(preview.value);
         preview.value = URL.createObjectURL(shot.blob);
         step.value = 'checking';
@@ -193,7 +200,7 @@ async function shoot() {
                 facing: camera.value.facing,
                 video: [v.videoWidth, v.videoHeight],
                 crop: [shot.width, shot.height],
-                metrics: report.value,
+                metrics: report.value ? { ...report.value, shot_blur: Math.round(shot.blur * 1000) / 1000 } : null,
                 attempt: attempts,
                 device: mobile ? 'mobile' : 'desktop',
             }),
@@ -239,6 +246,13 @@ function retry() {
 
 function continueBack() {
     retry();
+}
+
+/** Foto recusada no computador (a câmera dele raramente foca um documento de perto): continuar pelo celular. */
+function handoff() {
+    stop();
+    rejection.value = null;
+    step.value = 'handoff';
 }
 
 /** Refazer um lado já aceito (a nova foto substitui a anterior). */
@@ -400,7 +414,10 @@ const TIPS = [
             <!-- Orientação ao vivo -->
             <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
                 <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-brand-950/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
-                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                <div v-if="rejection" class="mt-3 flex flex-wrap justify-center gap-3">
+                    <UiButton variant="secondary" class="!border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                    <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+                </div>
             </div>
 
             <!-- Verificando -->

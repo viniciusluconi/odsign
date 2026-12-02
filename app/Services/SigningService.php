@@ -543,7 +543,7 @@ class SigningService
         if ($r->hasAuth('document')) {
             $docs = $r->identityDocuments()->get()->keyBy('side');
             $state['document'] = [
-                // Sempre disponível (qualquer foto é aceita, sem nada a instalar no servidor); a tela ainda confere o campo.
+                // Sempre disponível (a conferência mínima é só GD, sem nada a instalar no servidor); a tela ainda confere o campo.
                 'available' => true,
                 'types' => IdentityDocument::TYPES,
                 'front' => $this->capturedSide($docs->get('front')),

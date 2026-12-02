@@ -15,7 +15,9 @@ principalmente no celular de 390 px.
   passo antes do documento, desde 20/11/2026); mais `resources/js/Components/SignatureAdopt.vue` (também em Meu perfil).
 - **Câmera**: `resources/js/lib/idCapture.ts`, `selfieCapture.ts` e `faceDetect.ts`, só a interface em volta. A tela, a
   moldura e as mensagens do documento pessoal são iguais de propósito (decisão de produto de 16/11/2026 no `CLAUDE.md`):
-  nada disso mudou.
+  nada disso mudou. Na conferência mínima de 02/12/2026 (`docs/modulos/auth-document.md`), a moldura passou a medir o
+  desfoque como o servidor, a foto sai do quadro mais nítido de uma rajada e a foto recusada no computador ganhou o
+  **Continuar no celular** ao lado do **Tentar de novo**.
 - **Verificar documento**: `resources/js/Pages/Verify.vue`.
 - **Acesso**: `resources/js/Pages/Auth` (`Login.vue`, `LoginCode.vue`, `GoogleConfirm.vue`, `Signup.vue`,
   `ForgotPassword.vue`, `PasswordCode.vue`, `ResetPassword.vue` e `VerifyPhone.vue`), `Components/Auth`

@@ -504,7 +504,8 @@ class EnvelopeService
             };
         };
         $document = match (true) {
-            // Sem dependência no servidor: desde 16/11/2026 qualquer foto é aceita, sem o reconhecimento pelo texto (OCR).
+            // Sem dependência no servidor: sem o reconhecimento pelo texto (OCR) desde 16/11/2026; a conferência mínima
+            // de 02/12/2026 (luz, forma de documento e nitidez) é só GD.
             ($why = $photo('auth_document')) !== null => ['available' => false, 'reason' => $why],
             default => ['available' => true, 'reason' => null],
         };

@@ -4,8 +4,10 @@
  * própria página (getUserMedia), nunca por <input type="file"> nem pelo aplicativo de câmera do celular, então não há
  * como escolher uma foto da galeria. Uma moldura no formato do cartão guia o enquadramento e cada quadro do vídeo é
  * analisado (bordas do documento na moldura, foco, luz e reflexo) só para orientar: com o documento bem enquadrado a
- * moldura fica verde, mas a foto só sai quando a pessoa toca em "Tirar a foto" (nunca automaticamente). O servidor
- * refaz a análise e reconhece o documento (app/Services/Identity), sem confiar nestas medidas.
+ * moldura fica verde, mas a foto só sai quando a pessoa toca em "Tirar a foto" (nunca automaticamente). Ao toque, a
+ * página tira uma rajada curta e envia o quadro mais nítido (o próprio toque costuma tremer o celular). O servidor refaz
+ * a análise com os mesmos critérios e recusa a foto escura, sem a forma de um documento ou borrada
+ * (app/Services/Identity/IdDocumentService.php), sem confiar nestas medidas.
  */
 
 /** Proporção do cartão ID-1 (RG novo/CIN, CNH em cartão): 85,60 × 53,98 mm. */
@@ -205,6 +207,11 @@ export function expand(r: Rect, fx: number, fy: number, maxW: number, maxH: numb
     return { x, y, w: Math.max(1, x2 - x), h: Math.max(1, y2 - y) };
 }
 
+/** Recorte enviado ao servidor: a moldura (em pixels do vídeo) com 5% de folga. */
+export function cropFor(video: HTMLVideoElement, guide: Rect): Rect {
+    return expand(guide, 0.05, 0.05, video.videoWidth, video.videoHeight);
+}
+
 /** Moldura na tela: cartão deitado, o maior possível sem passar de 90% da largura nem de 42% da altura. */
 export function frameFor(width: number, height: number): Rect {
     let w = Math.min(width * 0.9, 640);
@@ -235,20 +242,99 @@ export interface FrameReport {
     close: boolean;
     /** Diferença média para o quadro anterior: mão tremendo ou documento se mexendo. */
     motion: number;
+    /** Partes da moldura (de 12, numa grade 4 × 3) com bordas fortes: documento maior que a moldura enche quase todas. */
+    coverage: number;
+    /** Desfoque do recorte (0 nítido, 1 borrado), medido como no servidor (FrameAnalyzer.blur); null quando não medido. */
+    blur: number | null;
 }
 
-/** Limites da análise ao vivo (o servidor tem os seus, um pouco mais rígidos no foco). */
-// Tolerantes de propósito (quem assina pode ter pouca prática com a câmera): o verso claro da CNH/CIN sobre mesa clara
-// mostra poucas bordas, e mão tremendo um pouco é normal. O servidor refaz a análise e lê o documento (OCR).
-export const LIVE = { minSides: 2, minDensity: 0.01, darkBelow: 45, brightAbove: 250, maxGlare: 0.1, minSharpness: 20, maxMotion: 18 };
+/**
+ * Limites da análise ao vivo. Tolerantes de propósito (quem assina pode ter pouca prática com a câmera): o verso claro
+ * da CNH/CIN sobre mesa clara mostra poucas bordas, e mão tremendo um pouco é normal. A moldura verde é um pouco mais
+ * exigente que o servidor (IdDocumentService: escura abaixo de 40, desfoque até 0,48, conteúdo em 8 partes com 4% de
+ * bordas), para o quadro verde não ser recusado depois.
+ */
+export const LIVE = { minSides: 2, minDensity: 0.01, darkBelow: 45, brightAbove: 250, maxGlare: 0.1, maxBlur: 0.45, fillCoverage: 9, fillDensity: 0.04, maxMotion: 18 };
+
+/** Largura do recorte na medida do desfoque: a mesma do servidor (ImageAnalyzer::BLUR_WIDTH). */
+export const BLUR_WIDTH = 480;
+
+/** Tamanho da média que borra a foto de novo na medida do desfoque (ImageAnalyzer::BLUR_FILTER). */
+const BLUR_FILTER = 11;
 
 const AW = 320;
 
 /**
+ * Desfoque (0 nítido, 1 todo borrado) da área [x0, x1) × [y0, y1) da luminância, pela métrica de Crété-Roffet et al.
+ * ("The blur effect", SPIE 2007), a mesma do servidor (ImageAnalyzer::blur) e do skimage.measure.blur_effect: compara o
+ * Sobel da foto com o da foto borrada de novo (média de 11 px) em cada direção. Na foto nítida, borrar de novo apaga boa
+ * parte das variações; na já borrada, quase nada muda. É uma razão, então não depende de quanto texto o documento tem.
+ * Vale a pior direção (foto tremida é borrada numa direção só). A área precisa de 7 px de folga para os filtros.
+ */
+export function blurEffect(l: Float32Array, w: number, h: number, x0: number, x1: number, y0: number, y1: number): number {
+    const r = BLUR_FILTER >> 1;
+    const n = 2 * r + 1;
+    const b = new Float32Array(l.length);
+    // Área lisa (sem nenhuma variação): nada a medir, conta como borrada.
+    const ratio = (m1: number, m2: number) => (m1 > 0 ? (m1 - m2) / m1 : 1);
+
+    // Na horizontal: média de 11 px em cada linha e Sobel horizontal.
+    for (let y = y0 - 1; y <= y1; y++) {
+        const row = y * w;
+        let s = 0;
+        for (let i = -r; i <= r; i++) s += l[row + Math.min(w - 1, Math.max(0, x0 - 1 + i))];
+        for (let x = x0 - 1; x <= x1; x++) {
+            b[row + x] = s / n;
+            s += l[row + Math.min(w - 1, x + 1 + r)] - l[row + Math.max(0, x - r)];
+        }
+    }
+    let m1 = 0;
+    let m2 = 0;
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0, i = y * w + x0; x < x1; x++, i++) {
+            const s = Math.abs(l[i - w + 1] + 2 * l[i + 1] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - 1] - l[i + w - 1]);
+            const t = Math.abs(b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1]);
+            m1 += s;
+            if (s > t) m2 += s - t;
+        }
+    }
+    const horizontal = ratio(m1, m2);
+
+    // Na vertical: média de 11 px em cada coluna e Sobel vertical.
+    for (let x = x0 - 1; x <= x1; x++) {
+        let s = 0;
+        for (let i = -r; i <= r; i++) s += l[Math.min(h - 1, Math.max(0, y0 - 1 + i)) * w + x];
+        for (let y = y0 - 1; y <= y1; y++) {
+            b[y * w + x] = s / n;
+            s += l[Math.min(h - 1, y + 1 + r) * w + x] - l[Math.max(0, y - r) * w + x];
+        }
+    }
+    m1 = 0;
+    m2 = 0;
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0, i = y * w + x0; x < x1; x++, i++) {
+            const s = Math.abs(l[i + w - 1] + 2 * l[i + w] + l[i + w + 1] - l[i - w - 1] - 2 * l[i - w] - l[i - w + 1]);
+            const t = Math.abs(b[i + w - 1] + 2 * b[i + w] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - w] - b[i - w + 1]);
+            m1 += s;
+            if (s > t) m2 += s - t;
+        }
+    }
+
+    return Math.max(horizontal, ratio(m1, m2));
+}
+
+/** Luminância (0–255) dos pixels RGBA, como no servidor (inteira). */
+function luminance(px: Uint8ClampedArray, n: number): Float32Array {
+    const l = new Float32Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) l[i] = Math.floor(px[p] * 0.299 + px[p + 1] * 0.587 + px[p + 2] * 0.114);
+    return l;
+}
+
+/**
  * Há uma borda reta paralela ao lado? O trecho [a0, a1] do lado é dividido em 8 partes; em cada uma, a linha (ou
  * coluna) da faixa [from, to] com maior gradiente médio é o pico. É borda quando ao menos `minSeg` partes (4) têm pico
- * nítido e os picos estão alinhados, a até `tol` (metade da faixa) um do outro (mais tolerante que o servidor,
- * ImageAnalyzer::edge, para o verso claro achar a moldura).
+ * nítido e os picos estão alinhados, a até `tol` (metade da faixa) um do outro. Tolerante, para o verso claro achar a
+ * moldura: o servidor usa o mesmo critério no documento pessoal (ImageAnalyzer::edge com `$tolerant`).
  */
 function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: number, to: number, a0: number, a1: number, minSeg = 4, tol?: number): boolean {
     const f = Math.max(1, Math.floor(from));
@@ -287,10 +373,41 @@ function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: 
 export class FrameAnalyzer {
     private canvas = document.createElement('canvas');
     private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+    private focusCanvas = document.createElement('canvas');
+    private focusCtx = this.focusCanvas.getContext('2d', { willReadFrequently: true })!;
     private previous: Float32Array | null = null;
 
     reset(): void {
         this.previous = null;
+    }
+
+    /**
+     * Desfoque do recorte `crop` de `source` (em pixels da fonte: o vídeo ao vivo ou a foto da rajada), medido como o
+     * servidor mede a foto recebida (ImageAnalyzer::blur): a área interna (12–88% da largura, 15–85% da altura) do
+     * recorte reduzido a BLUR_WIDTH de largura, sem ampliar.
+     */
+    blur(source: CanvasImageSource, crop: Rect): number {
+        const w = Math.max(16, Math.min(BLUR_WIDTH, Math.round(crop.w)));
+        const h = Math.max(8, Math.round((w * crop.h) / crop.w));
+        const x0 = Math.max(1, Math.floor(w * 0.12));
+        const x1 = Math.min(w - 2, Math.floor(w * 0.88));
+        const y0 = Math.max(1, Math.floor(h * 0.15));
+        const y1 = Math.min(h - 2, Math.floor(h * 0.85));
+        // Só a área interna, com folga para a média e o Sobel.
+        const m = (BLUR_FILTER >> 1) + 2;
+        const ax = Math.max(0, x0 - m);
+        const ay = Math.max(0, y0 - m);
+        const aw = Math.min(w, x1 + m) - ax;
+        const ah = Math.min(h, y1 + m) - ay;
+        if (this.focusCanvas.width !== aw || this.focusCanvas.height !== ah) {
+            this.focusCanvas.width = aw;
+            this.focusCanvas.height = ah;
+        }
+        const k = crop.w / w;
+        this.focusCtx.imageSmoothingQuality = 'high';
+        this.focusCtx.drawImage(source, crop.x + ax * k, crop.y + ay * k, aw * k, ah * k, 0, 0, aw, ah);
+        const l = luminance(this.focusCtx.getImageData(0, 0, aw, ah).data, aw * ah);
+        return blurEffect(l, aw, ah, x0 - ax, x1 - ax, y0 - ay, y1 - ay);
     }
 
     /**
@@ -392,6 +509,19 @@ export class FrameAnalyzer {
             far = !close && inner.filter((d) => d < 0.012).length >= 3;
         }
 
+        // Conteúdo espalhado (como ImageAnalyzer::coverage): das 12 partes da área do recorte enviado (moldura + 5%,
+        // sem 8% dos lados e 10% de cima e de baixo), quantas têm bordas fortes em ao menos 1% dos pixels.
+        const cx = gx0 - gw * 0.05 + gw * 1.1 * 0.08;
+        const cw = gw * 1.1 * 0.84;
+        const cy = gy0 - gh * 0.05 + gh * 1.1 * 0.1;
+        const ch = gh * 1.1 * 0.8;
+        let coverage = 0;
+        for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 4; col++) {
+                if (density(l, w, cx + (cw * col) / 4, cy + (ch * row) / 3, cx + (cw * (col + 1)) / 4, cy + (ch * (row + 1)) / 3) >= 0.01) coverage++;
+            }
+        }
+
         // Movimento: diferença média para o quadro anterior numa grade 32 × 20.
         const grid = new Float32Array(32 * 20);
         for (let gy = 0; gy < 20; gy++) {
@@ -413,6 +543,8 @@ export class FrameAnalyzer {
             far,
             close,
             motion,
+            coverage,
+            blur: null,
         };
     }
 }
@@ -436,15 +568,24 @@ function density(l: Float32Array, w: number, x0: number, y0: number, x1: number,
     return n ? edges / n : 0;
 }
 
+/**
+ * A forma de um documento na moldura, como o servidor confere (IdDocumentService::looksLikeDocument): 2 bordas retas do
+ * cartão junto às linhas ou, com o documento maior que a moldura, conteúdo forte em quase toda ela.
+ */
+function documentShape(r: FrameReport): boolean {
+    return r.sides >= LIVE.minSides || (r.coverage >= LIVE.fillCoverage && r.density >= LIVE.fillDensity);
+}
+
 /** O quadro está bom para fotografar (documento enquadrado, nítido, sem reflexo e com luz suficiente)? */
 export function frameOk(r: FrameReport): boolean {
     return (
         r.density >= LIVE.minDensity &&
-        (r.sides >= LIVE.minSides || (!r.far && !r.close && r.density >= 0.03)) &&
+        documentShape(r) &&
         r.brightness >= LIVE.darkBelow &&
         r.brightness <= LIVE.brightAbove &&
         r.glare <= LIVE.maxGlare &&
-        r.sharpness >= LIVE.minSharpness
+        r.blur !== null &&
+        r.blur <= LIVE.maxBlur
     );
 }
 
@@ -456,25 +597,53 @@ export function guidance(r: FrameReport | null, side: 'front' | 'back'): string 
     if (r.brightness > LIVE.brightAbove || r.glare > LIVE.maxGlare) return 'Reflexo no documento: incline-o um pouco ou afaste da luz';
     if (r.close) return 'Afaste um pouco: o documento precisa caber inteiro na moldura';
     if (r.far) return 'Aproxime o documento até ele preencher a moldura';
-    if (r.sides < LIVE.minSides && r.density < 0.03) return 'Encaixe o documento inteiro na moldura';
-    if (r.sharpness < LIVE.minSharpness) return 'Imagem desfocada: segure firme e espere focar';
+    if (!documentShape(r)) return 'Encaixe o documento inteiro na moldura';
+    if (r.blur === null || r.blur > LIVE.maxBlur) return 'Imagem desfocada: segure firme e espere focar';
     if (r.motion > LIVE.maxMotion) return 'Segure firme…';
     return 'Documento detectado: toque em Tirar a foto';
 }
 
-/** Recorta a moldura (com 5% de folga) do quadro atual em JPEG de até `maxWidth` pixels de largura. */
-export async function captureFrame(video: HTMLVideoElement, guide: Rect, maxWidth = 1600): Promise<{ blob: Blob; width: number; height: number }> {
-    const crop = expand(guide, 0.05, 0.05, video.videoWidth, video.videoHeight);
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Tira a foto: recorta a moldura (com 5% de folga) numa rajada curta, `shots` quadros a cada `gap` ms a partir do
+ * toque, e devolve em JPEG de até `maxWidth` pixels de largura o quadro menos borrado, pela mesma medida do servidor
+ * (o toque no botão costuma tremer o celular justo no primeiro quadro; um dos seguintes sai firme).
+ */
+export async function captureSharpest(
+    video: HTMLVideoElement,
+    guide: Rect,
+    analyzer: FrameAnalyzer,
+    maxWidth = 1600,
+    shots = 4,
+    gap = 90,
+): Promise<{ blob: Blob; width: number; height: number; blur: number }> {
+    const crop = cropFor(video, guide);
     const width = Math.max(1, Math.min(maxWidth, Math.round(crop.w)));
     const height = Math.max(1, Math.round((width * crop.h) / crop.w));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, width, height);
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Não foi possível gerar a foto.'))), 'image/jpeg', 0.92));
-    return { blob, width, height };
+    let best: HTMLCanvasElement | null = null;
+    let spare: HTMLCanvasElement | null = null;
+    let bestBlur = Infinity;
+    for (let i = 0; i < shots; i++) {
+        if (i) await wait(gap);
+        const canvas: HTMLCanvasElement = spare ?? document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, width, height);
+        const blur = analyzer.blur(canvas, { x: 0, y: 0, w: width, h: height });
+        if (!best || blur < bestBlur) {
+            spare = best;
+            best = canvas;
+            bestBlur = blur;
+        } else {
+            spare = canvas;
+        }
+    }
+    const shot = best!;
+    const blob = await new Promise<Blob>((resolve, reject) => shot.toBlob((b) => (b ? resolve(b) : reject(new Error('Não foi possível gerar a foto.'))), 'image/jpeg', 0.92));
+    return { blob, width, height, blur: bestBlur };
 }
 
 /** Aparelho de toque (celular/tablet): a captura é feita nele; no computador, oferece continuar no celular. */

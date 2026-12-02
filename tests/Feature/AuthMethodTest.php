@@ -117,6 +117,101 @@ class AuthMethodTest extends TestCase
         return new UploadedFile($path, "{$layout}.jpg", 'image/jpeg', null, true);
     }
 
+    /** @var array<int, string> fotos de documentPhoto já geradas, por nível de desfoque */
+    protected static array $documentPhotos = [];
+
+    /**
+     * Documento mais parecido com um real (fundo de segurança com linhas onduladas finas, quadros, foto e texto fino),
+     * como o navegador envia (moldura + folga, em JPEG). $blur: foto fora de foco, em passadas do desfoque gaussiano do
+     * GD sobre a foto reduzida a 1/4 (σ ≈ 4·√(n/2) px; na foto inteira seria lento demais): 4 fica entre o limite
+     * normal e o afrouxado; 8 passa dos dois.
+     */
+    protected function documentPhoto(int $blur = 0): UploadedFile
+    {
+        if (! isset(self::$documentPhotos[$blur])) {
+            [$w, $h] = [1200, 760];
+            $im = imagecreatetruecolor($w, $h);
+            imagefill($im, 0, 0, imagecolorallocate($im, 40, 38, 36));
+            imagefilledrectangle($im, 54, 34, $w - 54, $h - 34, imagecolorallocate($im, 206, 228, 210));
+            $guilloche = imagecolorallocate($im, 150, 190, 165);
+            for ($k = 0; $k < 40; $k++) {
+                $prev = null;
+                for ($x = 60; $x < $w - 60; $x += 4) {
+                    $y = (int) (60 + $k * 16 + 7 * sin($x / 23 + $k));
+                    if ($prev) {
+                        imageline($im, $prev[0], $prev[1], $x, $y, $guilloche);
+                    }
+                    $prev = [$x, $y];
+                }
+            }
+            for ($y = 150; $y < 560; $y++) {
+                $v = (int) (90 + 80 * ($y - 150) / 410);
+                imageline($im, 100, $y, 360, $y, imagecolorallocate($im, $v, $v, $v + 5));
+            }
+            imagefilledellipse($im, 230, 330, 150, 190, imagecolorallocate($im, 190, 150, 125));
+            $ink = imagecolorallocate($im, 25, 30, 40);
+            $box = imagecolorallocate($im, 60, 110, 80);
+            for ($r = 0; $r < 9; $r++) {
+                $y = 110 + $r * 62;
+                imagerectangle($im, 400, $y, $w - 100, $y + 48, $box);
+                imagestring($im, 2, 406, $y + 4, 'NOME / FILIACAO / DATA DE NASCIMENTO', $box);
+                imagestring($im, 5, 406, $y + 22, 'MARIA DA SILVA SANTOS 123.456.789-09', $ink);
+            }
+            if ($blur) {
+                $small = imagecreatetruecolor(intdiv($w, 4), intdiv($h, 4));
+                imagecopyresampled($small, $im, 0, 0, 0, 0, intdiv($w, 4), intdiv($h, 4), $w, $h);
+                for ($i = 0; $i < $blur; $i++) {
+                    imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+                }
+                imagecopyresampled($im, $small, 0, 0, 0, 0, $w, $h, intdiv($w, 4), intdiv($h, 4));
+                imagefilter($im, IMG_FILTER_GAUSSIAN_BLUR);
+                imagefilter($im, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+            ob_start();
+            imagejpeg($im, null, 92);
+            self::$documentPhotos[$blur] = (string) ob_get_clean();
+        }
+        $path = tempnam(sys_get_temp_dir(), 'doc').'.jpg';
+        file_put_contents($path, self::$documentPhotos[$blur]);
+
+        return new UploadedFile($path, 'documento.jpg', 'image/jpeg', null, true);
+    }
+
+    /** Foto lisa de uma cor: lente tapada, parede, teto. */
+    protected function plainPhoto(int $w, int $h, int $r, int $g, int $b): UploadedFile
+    {
+        $im = imagecreatetruecolor($w, $h);
+        imagefill($im, 0, 0, imagecolorallocate($im, $r, $g, $b));
+        $path = tempnam(sys_get_temp_dir(), 'plain').'.jpg';
+        imagejpeg($im, $path);
+
+        return new UploadedFile($path, 'foto.jpg', 'image/jpeg', null, true);
+    }
+
+    /**
+     * Documento perto demais, com as bordas do cartão fora da moldura: fundo claro e "texto" em blocos de altura
+     * desencontrada (sem linha reta que pareça a borda), na moldura inteira ou ($full = false) só no meio dela.
+     */
+    protected function closeUpPhoto(bool $full = true): UploadedFile
+    {
+        mt_srand(5);
+        [$w, $h] = [1200, 760];
+        [$x0, $x1, $y0, $y1] = $full ? [0, $w, 0, $h] : [$w * 0.3, $w * 0.7, $h * 0.3, $h * 0.7];
+        $im = imagecreatetruecolor($w, $h);
+        imagefill($im, 0, 0, imagecolorallocate($im, 214, 228, 214));
+        $ink = imagecolorallocate($im, 30, 34, 44);
+        for ($y = (int) $y0; $y < $y1; $y += 34) {
+            for ($x = (int) $x0 + mt_rand(0, 20); $x < $x1; $x += mt_rand(16, 30)) {
+                $top = $y + mt_rand(-9, 9);
+                imagefilledrectangle($im, $x, $top, $x + mt_rand(5, 12), $top + mt_rand(10, 18), $ink);
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'close').'.jpg';
+        imagejpeg($im, $path, 92);
+
+        return new UploadedFile($path, 'documento.jpg', 'image/jpeg', null, true);
+    }
+
     protected function capture(string $token, string $side, UploadedFile $photo, string $type = 'cnh')
     {
         return $this->post(route('signing.identity.store', $token), ['side' => $side, 'document_type' => $type, 'image' => $photo, 'meta' => json_encode(['source' => 'camera', 'auto' => true])], ['Accept' => 'application/json']);
@@ -490,7 +585,7 @@ class AuthMethodTest extends TestCase
         $jpeg = Crypt::decryptString($stored);
         $this->assertStringStartsWith("\xFF\xD8\xFF", $jpeg);
         $this->assertSame($docs[0]->sha256, hash('sha256', $jpeg));
-        // Qualquer foto é aceita, sem ler o texto: o tipo é o escolhido por quem assina.
+        // O texto não é lido: o tipo é o escolhido por quem assina.
         Process::assertNothingRan();
         $this->assertSame([null, 'cnh'], [$docs[0]->recognized_type, $docs[0]->document_type]);
         $this->assertSame([], $docs[0]->analysis['recognition']['markers']);
@@ -517,7 +612,7 @@ class AuthMethodTest extends TestCase
         $this->actingAs($other)->get(route('envelopes.identity', [$env, $docs[0]]))->assertForbidden();
     }
 
-    public function test_identity_capture_accepts_any_photo_on_either_side(): void
+    public function test_identity_capture_refuses_dark_shapeless_and_blurred_photos_but_not_the_side_or_a_repeated_photo(): void
     {
         $this->fakeOcr([self::CONTRACT, self::CONTRACT]);
         $sender = User::factory()->create();
@@ -526,22 +621,80 @@ class AuthMethodTest extends TestCase
         $t = $env->recipients()->first()->issueToken();
         auth()->logout();
         $this->post(route('signing.consent', $t));
+        $captured = fn () => AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count();
 
-        // Foto vazia, escura, pequena e em pé (antes recusadas): aceita.
-        $blank = imagecreatetruecolor(240, 320);
-        imagefill($blank, 0, 0, imagecolorallocate($blank, 8, 8, 8));
-        $path = tempnam(sys_get_temp_dir(), 'blank').'.jpg';
-        imagejpeg($blank, $path);
-        $this->capture($t, 'front', new UploadedFile($path, 'front.jpg', 'image/jpeg', null, true))->assertOk()->assertJson(['accepted' => true, 'side' => 'front']);
-        // O verso como frente e a mesma foto nos dois lados também valem (a foto nova substitui a anterior do lado).
+        // Lente tapada (tela preta), parede lisa e documento fora de foco voltam com a orientação; nada é guardado e a
+        // trilha não muda.
+        $this->capture($t, 'front', $this->plainPhoto(240, 320, 8, 8, 8))->assertOk()
+            ->assertJson(['accepted' => false, 'side' => 'front', 'reason' => 'dark', 'message' => 'A foto ficou escura. Procure um lugar mais iluminado e tente de novo.']);
+        $this->capture($t, 'front', $this->plainPhoto(1200, 760, 205, 200, 192))->assertOk()
+            ->assertJson(['accepted' => false, 'reason' => 'no_document', 'message' => 'Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.']);
+        $this->capture($t, 'back', $this->documentPhoto(8))->assertOk()
+            ->assertJson(['accepted' => false, 'side' => 'back', 'reason' => 'blur', 'message' => 'A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.']);
+        $this->assertSame(0, IdentityDocument::count());
+        $this->assertSame(0, $captured());
+
+        // O texto não é lido: o verso no lugar da frente e a mesma foto nos dois lados valem (a nova substitui a do lado).
         $this->capture($t, 'front', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => true, 'side' => 'front']);
         $this->capture($t, 'back', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => true, 'side' => 'back']);
-        $this->assertSame(['front', 'back'], IdentityDocument::orderBy('id')->pluck('side')->all(), 'uma foto por lado');
+        $this->capture($t, 'back', $this->documentPhoto())->assertOk()->assertJson(['accepted' => true, 'side' => 'back']);
+        $this->assertSame(['front', 'back'], IdentityDocument::orderBy('side', 'desc')->pluck('side')->all(), 'uma foto por lado');
+        $quality = IdentityDocument::where('side', 'back')->first()->analysis['quality'];
+        $this->assertGreaterThanOrEqual(2, $quality['sides']);
+        $this->assertLessThan(IdDocumentService::BLUR_MAX, $quality['blur']);
+        $this->assertSame(IdDocumentService::BLUR_MAX, $quality['blur_max']);
         Process::assertNothingRan();
         // Só aceita imagem.
         $this->post(route('signing.identity.store', $t), ['side' => 'back', 'document_type' => 'cnh', 'image' => $this->fixturePdf()], ['Accept' => 'application/json'])->assertStatus(422);
         $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
         $this->assertSame('completed', $env->fresh()->status);
+    }
+
+    public function test_blur_limit_relaxes_after_two_blur_refusals_of_the_same_side(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        // Um pouco borrada (só o texto grande legível): acima do limite normal e dentro do afrouxado.
+        $blur = (new ImageAnalyzer)->blur(imagecreatefromjpeg($this->documentPhoto(4)->getRealPath()));
+        $this->assertGreaterThan(IdDocumentService::BLUR_MAX, $blur);
+        $this->assertLessThanOrEqual(IdDocumentService::BLUR_MAX_RELAXED, $blur);
+
+        $this->capture($t, 'front', $this->documentPhoto(4))->assertJson(['accepted' => false, 'reason' => 'blur']);
+        $this->capture($t, 'back', $this->documentPhoto(4))->assertJson(['accepted' => false, 'reason' => 'blur']);
+        $this->capture($t, 'front', $this->documentPhoto(4))->assertJson(['accepted' => false, 'reason' => 'blur']);
+        // Depois de 2 recusas por desfoque do mesmo lado (câmera que não foca de perto), a borrada demais continua
+        // voltando e a um pouco borrada passa.
+        $this->capture($t, 'front', $this->documentPhoto(8))->assertJson(['accepted' => false, 'reason' => 'blur']);
+        $this->capture($t, 'front', $this->documentPhoto(4))->assertJson(['accepted' => true, 'side' => 'front']);
+        $this->assertSame(IdDocumentService::BLUR_MAX_RELAXED, IdentityDocument::where('side', 'front')->first()->analysis['quality']['blur_max']);
+        $this->assertNull(Cache::get("identity-blur:{$r->id}:front"), 'a conta zera com a foto aceita');
+        // Cada lado tem a própria conta: o verso tinha 1 recusa, então ainda volta uma vez antes de afrouxar.
+        $this->capture($t, 'back', $this->documentPhoto(4))->assertJson(['accepted' => false, 'reason' => 'blur']);
+        $this->capture($t, 'back', $this->documentPhoto(4))->assertJson(['accepted' => true, 'side' => 'back']);
+    }
+
+    public function test_document_bigger_than_the_frame_passes_by_the_content_spread_over_it(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        // Sem as bordas do cartão na moldura (o documento perto demais, como em 6 das 34 fotos reais até 02/12/2026),
+        // vale o conteúdo espalhado por ela; o mesmo conteúdo só no meio da moldura não tem a forma de um documento.
+        $this->capture($t, 'front', $this->closeUpPhoto(false))->assertJson(['accepted' => false, 'reason' => 'no_document']);
+        $this->capture($t, 'front', $this->closeUpPhoto())->assertJson(['accepted' => true, 'side' => 'front']);
+        $quality = IdentityDocument::where('side', 'front')->first()->analysis['quality'];
+        $this->assertLessThan(2, $quality['sides']);
+        $this->assertGreaterThanOrEqual(IdDocumentService::FILL_COVERAGE, $quality['coverage']);
     }
 
     public function test_changing_the_auth_method_in_a_correction_discards_identity_photos(): void
@@ -822,9 +975,28 @@ class AuthMethodTest extends TestCase
 
     public function test_image_analyzer_finds_card_edges(): void
     {
-        $q = (new ImageAnalyzer)->analyze(imagecreatefromjpeg($this->cardPhoto('front')->getRealPath()));
+        $an = new ImageAnalyzer;
+        $q = $an->analyze(imagecreatefromjpeg($this->cardPhoto('front')->getRealPath()));
         $this->assertGreaterThanOrEqual(3, $q['sides']);
         $this->assertGreaterThan(60, $q['sharpness']);
         $this->assertGreaterThan(0.01, $q['density']);
+        $this->assertGreaterThanOrEqual(10, $q['coverage']);
+        // Parede lisa: nenhuma borda do cartão nem conteúdo na moldura.
+        $wall = $an->analyze(imagecreatefromjpeg($this->plainPhoto(1200, 760, 205, 200, 192)->getRealPath()), tolerant: true);
+        $this->assertSame([0, 0], [$wall['sides'], $wall['coverage']]);
+    }
+
+    public function test_image_analyzer_blur_grows_with_the_blur_and_not_with_the_amount_of_detail(): void
+    {
+        $an = new ImageAnalyzer;
+        $blur = fn (UploadedFile $photo) => $an->blur(imagecreatefromjpeg($photo->getRealPath()));
+        [$sharp, $soft, $heavy] = [$blur($this->documentPhoto()), $blur($this->documentPhoto(4)), $blur($this->documentPhoto(8))];
+        $this->assertLessThan(0.3, $sharp);
+        $this->assertTrue($sharp < $soft && $soft < $heavy, "desfoque crescente: {$sharp}, {$soft}, {$heavy}");
+        $this->assertGreaterThan(IdDocumentService::BLUR_MAX_RELAXED, $heavy);
+        // Nítido com pouco detalhe fino (verso só com blocos de texto e um QR): também abaixo do limite.
+        $this->assertLessThan(IdDocumentService::BLUR_MAX, $blur($this->cardPhoto('back', 2)));
+        // Área lisa: nada a medir, conta como borrada.
+        $this->assertSame(1.0, $blur($this->plainPhoto(1200, 760, 205, 200, 192)));
     }
 }

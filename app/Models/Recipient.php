@@ -512,7 +512,7 @@ class Recipient extends Model
         $front = $docs->firstWhere('side', 'front');
         $type = $front?->typeLabel();
 
-        // Qualquer foto é aceita desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
+        // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
         return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador';
     }
 

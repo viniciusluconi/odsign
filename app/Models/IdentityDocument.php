@@ -6,8 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Foto do documento pessoal de um signatário (frente ou verso), tirada pela câmera do navegador (desde 16/11/2026
- * qualquer foto é aceita, sem reconhecimento), ou a selfie com o documento (side = 'selfie', forma de autenticação
+ * Foto do documento pessoal de um signatário (frente ou verso), tirada pela câmera do navegador (sem reconhecimento do
+ * texto desde 16/11/2026; desde 02/12/2026 só a conferência mínima de luz, forma de documento e nitidez, cujas medidas
+ * ficam em analysis.quality), ou a selfie com o documento (side = 'selfie', forma de autenticação
  * "Selfie com documento"), tirada pela câmera frontal com o rosto detectado e o documento ao lado. O arquivo fica
  * cifrado (IdDocumentService::read); a análise guarda os dados da captura e, na selfie, os marcadores reconhecidos, a
  * posição do rosto e a qualidade da imagem, nunca o texto lido do documento.
