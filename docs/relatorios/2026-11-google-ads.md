@@ -162,3 +162,16 @@ provavelmente, o Índice de qualidade de [assinatura eletrônica]; as informaç�
 Pendente: subir o orçamento conforme a parcela perdida por orçamento depois dos 7 dias; trocar dois títulos do anúncio por "Plataforma de
 Assinatura" e "Assinar Documento Online" para subir a relevância (o anúncio editado volta à análise); com 7 dias de dados,
 rever parcela perdida por orçamento × classificação, o Índice de qualidade e as informações do leilão.
+
+### Conferência de 02/12/2026
+
+- A campanha "ODSign | Pesquisa | Assinatura eletrônica" (ID 24542708778) foi **removida** em 26/11/2026 às 14:47, pelo
+  painel (Cliente da Web, manual), na conta do dono, junto com uma mudança de orçamento (estava em R$ 15/dia). Rodou só
+  em 25 e 26/11 (cerca de 6 cliques); não houve a semana de teste. Campanha removida não volta: para anunciar de novo é
+  preciso criar outra.
+- Os textos registrados acima estão desatualizados: o Starter passou a ser grátis por 365 dias com 10 envelopes por mês
+  (30/11/2026) e o plano pago mais barato aparece no site a R$ 19,99/mês (antes "a partir de R$ 29"). Uma campanha nova
+  usa a oferta atual do site.
+- Na conta seguem a campanha do Orvya "Orvya | Pesquisa | Software Jurídico" (criada em 29/11/2026, ativa) e o aviso
+  de confirmação da forma de pagamento.
+
