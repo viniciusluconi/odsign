@@ -1,6 +1,6 @@
 # Site e central de ajuda (fora deste repositório, desde 18/11/2026)
 
-O site público (`odsign.com.br`) e a central de ajuda (`docs.odsign.com.br`, com a referência interativa da API) saíram
+O site público (`odsign.com.br`) e a central de ajuda (`odsign.com.br/ajuda` desde a mudança do site; o `docs.odsign.com.br` não tem mais DNS, com a referência interativa da API) saíram
 deste repositório e da VPS: ficam na hospedagem da Hostinger, com código próprio. Este app não tem mais páginas, views,
 CSS, JavaScript, artigos nem rotas do site; ele só entrega o que o site precisa pela API pública e aponta para ele nos
 links.
@@ -31,7 +31,9 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## Configuração
 
-- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links e para reconhecer as visitas) e
+- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links e para reconhecer as visitas; na
+  produção, desde 02/12/2026, `DOCS_DOMAIN=odsign.com.br/ajuda`, com o caminho, porque a central passou para o site e o
+  `docs.` ficou sem DNS: os links do app iam para um endereço que não abria) e
   `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e
   reinicie `queue` e `scheduler`.
 - Planos: `config/plans.php` (comparativo e "Incluído em todos os planos"), com preços e limites de Superadmin › Planos

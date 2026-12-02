@@ -232,3 +232,20 @@ Feito com a autorização do dono:
 Não aplicar as recomendações do Google de ligar Parceiros de pesquisa e a Rede de Display. Com 7 dias: rever o Índice
 de qualidade (efeito da nova página de destino), os termos "assinatura digital" e "assinar digitalmente" (misturam
 gov.br e certificado) e a parcela perdida por orçamento antes de subir a verba.
+
+## 02/12/2026: sitelinks do plano gratuito e da indicação
+
+Na campanha 24579181578 (pelo navegador do dono), além dos sitelinks de 01/12/2026 (Modelos de contrato, Planos e
+preços, Para contabilidade, Segurança e os demais), entraram três novos, em análise pelo Google no mesmo dia, todos
+com o sufixo de UTMs da campanha:
+
+- **Plano grátis por 1 ano** ("5 envelopes por mês, sem cartão" / "30 mensagens de WhatsApp por mês") →
+  `https://odsign.com.br/ajuda/planos-e-cobranca/plano-gratuito`;
+- **Indique e ganhe** ("Indique o ODSign a outra empresa" / "1 mês grátis para os dois") →
+  `https://odsign.com.br/ajuda/planos-e-cobranca/indique-e-ganhe`;
+- **Experimente grátis** ("Crie sua conta em poucos minutos" / "Sem cartão de crédito") → `https://odsign.com.br/cadastro`.
+
+Um quarto, "Planos e preços", repetia o de 01/12/2026 e foi removido (fica o antigo, com histórico). O aviso "Esta
+campanha não tem sitelinks" da tela de Recursos estava errado (a lista mostrava os de 01/12/2026). Segue o aviso da
+conta para confirmar a forma de pagamento.
+

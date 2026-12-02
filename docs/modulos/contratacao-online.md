@@ -63,7 +63,9 @@ programa da plataforma, não um diferencial de plano: com ela desligada, o item 
   mensalidade, Usada ou Cancelada). Não mostra quem se cadastrou (nome ou e-mail de outra empresa).
 - **Log**: `referral_signup`, `referral_blocked`, `referral_qualified`, `referral_revoked` e `referral_reward_applied`
   nas atividades das contas.
-- **Pendente antes de ligar**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
+- **Ligado para todos em 02/12/2026** (decisão do dono, padrão global em Superadmin › Recursos), antes do teste no sandbox do Asaas.
+  Artigo da central: `odsign.com.br/ajuda/planos-e-cobranca/indique-e-ganhe`.
+- **Ainda pendente (o programa já está ligado)**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
   novo (a documentação diz que não) e que o `PUT /payments/{id}` aceita o valor menor na anuidade já gerada.
 - **Testes**: `tests/Feature/ReferralTest.php`.
 - **Privacidade**: nenhum dado novo do cadastro (o código já era guardado na origem desde 18/11/2026); a ligação entre as
