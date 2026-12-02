@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ArrowUp, Bot, ChevronLeft, ExternalLink, MessagesSquare, Zap } from '@/icons';
+import { Bot, ChevronLeft, ExternalLink, Headset, MessagesSquare, SendHorizontal, Zap } from '@/icons';
 import { http, HttpError } from '@/lib/http';
-import { formatDateTime, relativeTime } from '@/lib/format';
+import { formatDate, formatTime, relativeTime } from '@/lib/format';
+import { waDay } from '@/Components/Superadmin/WhatsApp/types';
 import { miniMarkdown } from '@/lib/miniMarkdown';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
 import HelpAvatar from '@/Components/HelpChat/HelpAvatar.vue';
 
@@ -135,6 +138,20 @@ function onKey(e: KeyboardEvent) {
     }
 }
 
+const day = (iso: string | null) => (iso ? formatDate(iso, false) : '');
+const time = (iso: string | null) => (iso ? formatTime(iso) : '');
+const dayChanged = (i: number) => {
+    const list = thread.value?.messages ?? [];
+    return i === 0 || day(list[i - 1].created_at) !== day(list[i].created_at);
+};
+/** Começo de uma sequência do mesmo lado e do mesmo autor (como no WhatsApp, só esse balão leva o nome). */
+function starts(i: number): boolean {
+    const list = thread.value?.messages ?? [];
+    const m = list[i];
+    const prev = list[i - 1];
+    if (!prev || dayChanged(i) || prev.source === 'system') return true;
+    return prev.source !== m.source || prev.author !== m.author;
+}
 const queueCount = (k: string) => (k === 'equipe' ? counts.value.equipe : k === 'ia' ? counts.value.ia : 0);
 const c = computed(() => thread.value?.conversation ?? null);
 let searchTimer: number | null = null;
@@ -218,47 +235,72 @@ onBeforeUnmount(() => {
                         <UiButton v-if="c.status === 'open'" size="sm" variant="ghost" :disabled="busy" @click="act('close')">Encerrar</UiButton>
                     </div>
                 </header>
-                <div ref="list" class="min-h-0 flex-1 space-y-3 overflow-y-auto bg-surface-muted px-4 py-4">
-                    <template v-for="m in thread.messages" :key="m.id">
-                        <p v-if="m.source === 'system'" class="mx-auto max-w-[80%] text-center text-xs text-ink-700">{{ m.body }}</p>
-                        <div v-else class="flex" :class="m.source === 'user' ? 'justify-start' : 'justify-end'">
-                            <div class="max-w-[80%]">
-                                <!-- eslint-disable vue/no-v-html -- miniMarkdown escapa o texto antes de formatar. -->
-                                <div
-                                    class="space-y-2 rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words"
-                                    :class="m.source === 'user' ? 'rounded-bl-md bg-surface text-ink-900 ring-1 ring-panel-edge' : m.source === 'team' ? 'rounded-br-md bg-ultramar text-branco [&_a]:text-branco' : 'rounded-br-md bg-accent-100 text-ink-900'"
-                                    v-html="miniMarkdown(m.body)"
-                                />
-                                <!-- eslint-enable vue/no-v-html -->
-                                <ul v-if="m.actions.length" class="mt-1 space-y-1">
-                                    <li v-for="(a, i) in m.actions" :key="i" class="flex items-center gap-1.5 text-xs text-ink-700"><Zap :size="16" class="shrink-0" /> {{ a.summary }}</li>
-                                </ul>
-                                <p class="mt-1 text-[11px] text-ink-500" :class="m.source === 'user' ? '' : 'text-right'">
-                                    {{ m.source === 'ai' ? 'Assistente de IA' : m.author }} · {{ formatDateTime(m.created_at) }}<template v-if="m.screen"> · {{ m.screen }}</template>
+                <!-- Conversa como a do canal WhatsApp (WaChatThread): fundo do tema, balões de cantos de 24 px (a pessoa em
+                     muted; a IA e a equipe no primary bem claro), quem respondeu no começo de cada sequência, hora dentro do
+                     balão e as datas e os avisos em pílulas no centro. -->
+                <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-background px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
+                    <template v-for="(m, i) in thread.messages" :key="m.id">
+                        <div v-if="dayChanged(i)" class="flex justify-center pt-3 pb-1">
+                            <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 font-medium text-muted-foreground">{{ waDay(m.created_at) }}</span>
+                        </div>
+                        <p v-if="m.source === 'system'" class="flex justify-center" :class="dayChanged(i) ? 'mt-1.5' : 'mt-3'">
+                            <span class="max-w-xl rounded-full bg-muted px-3 py-1 text-center text-xs leading-4 text-muted-foreground">{{ m.body }} · {{ time(m.created_at) }}</span>
+                        </p>
+                        <div v-else class="flex" :class="[m.source === 'user' ? 'justify-start' : 'justify-end', dayChanged(i) ? 'mt-1.5' : starts(i) ? 'mt-3' : 'mt-1']">
+                            <div
+                                class="relative max-w-[85%] rounded-3xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
+                                :class="m.source === 'user' ? 'bg-muted' : 'bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]'"
+                            >
+                                <p v-if="m.source !== 'user' && starts(i)" class="flex items-center gap-1 text-[13px] leading-[22px] font-medium" :class="m.source === 'ai' ? 'text-accent-600' : 'text-ink-700'">
+                                    <component :is="m.source === 'ai' ? Bot : Headset" :size="16" class="shrink-0" aria-hidden="true" />{{ m.source === 'ai' ? 'Assistente de IA' : m.author }}
                                 </p>
+                                <p v-else-if="m.source === 'user' && m.screen && starts(i)" class="text-[13px] leading-[22px] font-medium text-ink-700">Na tela {{ m.screen }}</p>
+                                <div class="flow-root break-words text-ink-900">
+                                    <!-- eslint-disable-next-line vue/no-v-html -- miniMarkdown escapa o texto antes de formatar. -->
+                                    <div class="space-y-2" v-html="miniMarkdown(m.body)" />
+                                    <span class="float-right mt-1 -mb-1 ml-2.5 flex h-[15px] items-center text-[11px] leading-[15px] whitespace-nowrap text-ink-700">{{ time(m.created_at) }}</span>
+                                </div>
+                                <ul v-if="m.actions.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-foreground/10 border-t border-foreground/10">
+                                    <li v-for="(a, k) in m.actions" :key="k" class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-ink-700"><Zap :size="16" class="shrink-0 text-accent-600" aria-hidden="true" />{{ a.summary }}</li>
+                                </ul>
                             </div>
                         </div>
                     </template>
-                    <p v-if="thread.typing" class="text-right text-xs text-ink-700">O assistente está respondendo…</p>
+                    <p v-if="thread.typing" class="mt-3 flex justify-center">
+                        <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 text-muted-foreground">O assistente está respondendo…</span>
+                    </p>
                 </div>
-                <div class="border-t border-ink-100 p-3">
-                    <p v-if="error" class="mb-2 text-xs text-danger-ink" role="alert">{{ error }}</p>
-                    <form class="flex items-end gap-2 rounded-2xl border border-control-edge bg-surface py-1.5 pr-1.5 pl-4" @submit.prevent="act('send')">
-                        <label for="help-inbox-reply" class="sr-only">Resposta da equipe</label>
-                        <textarea
-                            id="help-inbox-reply"
+                <footer class="bg-background px-3 pt-1 pb-3 sm:px-4">
+                    <!-- Caixa de mensagem como a do canal WhatsApp: o UiTextarea em pílula, com a borda de foco e o halo do app no
+                         campo inteiro e o enviar dentro. -->
+                    <form @submit.prevent="act('send')">
+                        <UiTextarea
                             v-model="draft"
-                            rows="2"
+                            pill
+                            :rows="1"
+                            auto-grow
+                            :max-rows="6"
                             maxlength="4000"
-                            :placeholder="c.mode === 'ai' ? 'Responder assume a conversa (a IA para de responder)…' : 'Escreva a resposta…'"
-                            class="max-h-40 min-h-12 flex-1 resize-y bg-transparent py-2 text-sm outline-none placeholder:text-ink-500"
+                            :error="error || null"
+                            :placeholder="c.mode === 'ai' ? 'Responder assume a conversa (a IA para de responder)' : 'Digite uma mensagem'"
+                            aria-label="Resposta da equipe"
                             @keydown="onKey"
-                        />
-                        <button type="submit" class="grid size-9 shrink-0 place-items-center rounded-full bg-ultramar text-branco disabled:opacity-30" :disabled="!draft.trim() || busy" aria-label="Enviar resposta">
-                            <ArrowUp :size="20" />
-                        </button>
+                        >
+                            <template #append>
+                                <button
+                                    type="submit"
+                                    class="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100"
+                                    :class="draft.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-ink-500'"
+                                    :disabled="!draft.trim() || busy"
+                                    aria-label="Enviar resposta"
+                                >
+                                    <UiSpinner v-if="busy" size="sm" />
+                                    <SendHorizontal v-else :size="20" />
+                                </button>
+                            </template>
+                        </UiTextarea>
                     </form>
-                </div>
+                </footer>
             </template>
             <UiEmptyState v-else class="m-auto" title="Chat do app" description="Escolha uma conversa para ver o que o assistente respondeu e fez.">
                 <template #icon><MessagesSquare :size="28" /></template>

@@ -4,6 +4,7 @@ import { usePage } from '@inertiajs/vue3';
 import { ArrowUp, ChevronLeft, CircleCheck } from '@/icons';
 import { formatTime } from '@/lib/format';
 import { miniMarkdown } from '@/lib/miniMarkdown';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import HelpAvatar from './HelpAvatar.vue';
 import { closeConversation, go, helpChat, rate, send } from './helpChatStore';
 
@@ -13,7 +14,7 @@ import { closeConversation, go, helpChat, rate, send } from './helpChatStore';
  */
 const page = usePage();
 const list = ref<HTMLElement | null>(null);
-const input = ref<HTMLTextAreaElement | null>(null);
+const input = ref<InstanceType<typeof UiTextarea> | null>(null);
 
 const team = computed(() => helpChat.conversation?.mode === 'human');
 const closed = computed(() => helpChat.conversation?.status === 'closed');
@@ -52,17 +53,10 @@ function onKey(e: KeyboardEvent) {
         submit();
     }
 }
-function grow() {
-    const el = input.value;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
-}
 function scrollDown() {
     nextTick(() => list.value?.scrollTo({ top: list.value.scrollHeight }));
 }
 watch(() => [helpChat.messages.length, helpChat.typing], scrollDown);
-watch(() => helpChat.draft, () => nextTick(grow));
 onMounted(() => {
     scrollDown();
     input.value?.focus();
@@ -163,27 +157,31 @@ onMounted(() => {
 
         <div class="shrink-0 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <p v-if="helpChat.error" class="mb-2 px-1 text-xs text-danger-ink" role="alert">{{ helpChat.error }}</p>
-            <form class="flex items-end gap-2 rounded-2xl border border-control-edge bg-surface py-1.5 pr-1.5 pl-4 focus-within:border-accent-600" @submit.prevent="submit">
-                <label class="sr-only" for="help-chat-input">Mensagem</label>
-                <textarea
-                    id="help-chat-input"
+            <!-- O UiTextarea em pílula do app (o mesmo do Chat do Superadmin): a borda de foco e o halo ficam no campo inteiro. -->
+            <form @submit.prevent="submit">
+                <UiTextarea
                     ref="input"
                     v-model="helpChat.draft"
-                    rows="1"
+                    pill
+                    :rows="1"
+                    auto-grow
+                    :max-rows="5"
                     maxlength="4000"
                     placeholder="Escreva uma mensagem…"
-                    class="max-h-36 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-ink-500"
+                    aria-label="Mensagem"
                     @keydown="onKey"
-                    @input="grow"
-                />
-                <button
-                    type="submit"
-                    class="grid size-9 shrink-0 place-items-center rounded-full bg-ultramar text-branco transition-opacity disabled:opacity-30"
-                    :disabled="!helpChat.draft.trim() || helpChat.sending"
-                    aria-label="Enviar"
                 >
-                    <ArrowUp :size="20" />
-                </button>
+                    <template #append>
+                        <button
+                            type="submit"
+                            class="flex h-9 w-9 items-center justify-center rounded-full bg-ultramar text-branco transition-opacity disabled:opacity-30"
+                            :disabled="!helpChat.draft.trim() || helpChat.sending"
+                            aria-label="Enviar"
+                        >
+                            <ArrowUp :size="20" />
+                        </button>
+                    </template>
+                </UiTextarea>
             </form>
             <p class="mt-1.5 text-center text-[11px] text-ink-500">{{ team ? 'Você está falando com a equipe do ODSign' : 'Respostas do assistente de IA do ODSign, que pode errar' }}</p>
         </div>
