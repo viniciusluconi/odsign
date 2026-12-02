@@ -29,6 +29,14 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 - **Links**: termos e privacidade do cadastro (`SiteLinks`), Fale conosco da privacidade (`LegalInfo`), site nos e-mails,
   na assinatura e na verificação, central nos links do app, das jornadas e do OAuth (`HelpCenter::url`).
 
+## Botão do WhatsApp (02/12/2026)
+
+O site e a central de ajuda têm um botão flutuante do WhatsApp no canto inferior direito (pedido do dono): o logotipo
+oficial em branco sobre o verde do WhatsApp (#25D366), 60 px (56 no celular), com "Fale com a gente" ao passar o mouse.
+Abre `wa.me/554531890029` — **(45) 3189-0029** — com a mensagem "Olá! Vim pelo site do ODSign e quero saber mais.".
+Fica no componente `resources/views/components/site/whatsapp.blade.php` do site (fora deste repositório), incluído nos
+layouts `layout` e `docs-layout`; para trocar o número, edite `$number` lá e limpe `storage/framework/views`.
+
 ## Configuração
 
 - `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links e para reconhecer as visitas; na
