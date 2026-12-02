@@ -82,7 +82,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   o Search Console foi verificado e recebeu o sitemap em 25/11/2026, `docs/relatorios/2026-11-google-ads.md`). As páginas novas (soluções reescritas e de contabilidade, modelos, guias,
   comparativos e parceiros) foram publicadas em 18/11/2026 a pedido do dono; os comparativos usam dados de 15/11/2026 e
   precisam de nova conferência quando os concorrentes mudarem (a data aparece na página).
-- Textos do site atual a decidir: `resources/site/content.php` e o artigo **Forma de autenticação** dizem que o ODSign
+- ~~Textos do site atual a decidir~~ (resolvido em 02/12/2026, a pedido do dono: os textos do site, dos guias, do blog e da central foram alinhados ao app — exclusão definitiva, só mensal, SMS fora dos planos, login no app, sem IA e o documento pessoal sem leitura; 67 arquivos na Hostinger, cópia antes em `~/backups-site/`). Texto antigo: `resources/site/content.php` e o artigo **Forma de autenticação** dizem que o ODSign
   confere a foto do documento pessoal, o que não acontece desde 16/11/2026 (a tela segue igual de propósito, por decisão
   de produto); e o site cita o convite e o código por SMS, com a cota de SMS zerada em todos os planos à venda.
 - Lacuna de produto (parceiros contadores): um usuário pertence a uma conta só, então o contador não alterna entre as
