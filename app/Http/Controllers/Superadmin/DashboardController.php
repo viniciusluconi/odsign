@@ -62,7 +62,7 @@ class DashboardController extends Controller
     /** Só o que a equipe do Superadmin fez (autores com is_superadmin, também os que saíram da equipe depois não). */
     public static function whereTeam(Builder $q): Builder
     {
-        return $q->whereIn('user_id', User::withTrashed()->where('is_superadmin', true)->select('id'));
+        return $q->whereIn('user_id', User::query()->where('is_superadmin', true)->select('id'));
     }
 
     /** Filtra pelos códigos do grupo (exatos e "prefixo*"). */
@@ -86,8 +86,8 @@ class DashboardController extends Controller
             default => null,
         };
         $actorId = $request->integer('actor') ?: $request->integer('user');
-        $actor = $actorId ? User::withTrashed()->find($actorId, ['id', 'name']) : null;
-        $account = $request->integer('account') ? Account::withTrashed()->find($request->integer('account'), ['id', 'name']) : null;
+        $actor = $actorId ? User::query()->find($actorId, ['id', 'name']) : null;
+        $account = $request->integer('account') ? Account::query()->find($request->integer('account'), ['id', 'name']) : null;
         $base = function () use ($request, $since, $actor, $account) {
             $q = ActivityLog::query();
             if ($since) {

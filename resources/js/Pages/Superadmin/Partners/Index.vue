@@ -21,6 +21,8 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import { money } from '@/lib/format';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
 /**
  * Parceiros (Superadmin › Planos › Parceiros): quem indica clientes pelo link odsign.com.br/?parceiro=CODIGO. A conta
@@ -78,7 +80,18 @@ function save() {
     if (editing.value) form.put(route('superadmin.partners.update', editing.value.id), done);
     else form.post(route('superadmin.partners.store'), done);
 }
-const remove = (p: Partner) => router.delete(route('superadmin.partners.destroy', p.id), { preserveScroll: true });
+/** Excluir é definitivo: confirma antes. As contas indicadas continuam, sem o vínculo com o parceiro. */
+const { request: confirmRequest, ask } = useConfirm();
+function remove(p: Partner) {
+    ask({
+        title: `Excluir ${p.name}?`,
+        details: [{ label: 'Parceiro', value: p.name }, { label: 'Código', value: p.code }],
+        body: ['O parceiro sai de vez e o link de indicação deixa de valer. As contas indicadas continuam, sem o vínculo com ele (e fora da comissão).', 'Não dá para desfazer.'],
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('superadmin.partners.destroy', p.id), { preserveScroll: true, onFinish: close }),
+    });
+}
 const menu = (p: Partner) => [
     { label: 'Editar', action: () => edit(p) },
     { label: 'Excluir', danger: true, action: () => remove(p) },
@@ -176,5 +189,6 @@ const menu = (p: Partner) => [
                 <UiButton type="submit" form="partner-form" variant="primary" :loading="form.processing">Salvar</UiButton>
             </template>
         </UiDrawer>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </SuperadminLayout>
 </template>

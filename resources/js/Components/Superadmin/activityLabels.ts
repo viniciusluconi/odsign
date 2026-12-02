@@ -93,7 +93,7 @@ export const ACTION_LABELS: Record<string, string> = {
 /** Códigos montados com uma parte variável (ex.: 'system_'.$action): o rótulo vale para o prefixo. */
 export const ACTION_PREFIXES: Record<string, string> = {
     system_: 'executou no sistema:',
-    // Ações em lote na caixa ('mail.'.$action: inbox, spam, trash, delete).
+    // Ações em lote na caixa ('mail.'.$action: inbox, spam, delete; trash nos registros antigos).
     'mail.': 'mexeu na caixa de e-mail:',
 };
 

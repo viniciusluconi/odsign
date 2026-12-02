@@ -17,7 +17,7 @@ class WebhookDelivery extends Model
 
     public function webhook(): BelongsTo
     {
-        return $this->belongsTo(Webhook::class)->withTrashed();
+        return $this->belongsTo(Webhook::class);
     }
 
     public function connection(): BelongsTo

@@ -437,7 +437,7 @@ class CheckoutTest extends TestCase
         $this->assertSame(0, Subscription::count());
     }
 
-    public function test_plan_in_the_trash_is_not_purchasable_and_document_reaches_the_existing_customer(): void
+    public function test_a_deleted_plan_is_not_purchasable_and_document_reaches_the_existing_customer(): void
     {
         $this->fakeAsaas('PENDING', 'PIX', ['*/customers/cus_1' => Http::response(['id' => 'cus_1'])]);
         // Cliente do Asaas criado antes, sem CPF/CNPJ (assinatura pelo painel antes do cadastro completo).

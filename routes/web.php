@@ -128,7 +128,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/inicio/primeiros-passos/dispensar', [HomeController::class, 'dismissOnboarding'])->name('home.onboarding.dismiss');
     Route::post('/inicio/sobre', [HomeController::class, 'about'])->name('home.about');
     Route::post('/voltar-superadmin', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
-    Route::get('/avatar/{user}', [AvatarController::class, 'show'])->withTrashed()->name('avatar.show');
+    Route::get('/avatar/{user}', [AvatarController::class, 'show'])->name('avatar.show');
     Route::get('/buscar', SearchController::class)->middleware('throttle:60,1')->name('search');
 
     // Central de notificações (sino do cabeçalho): página, lista e contador do painel (consultado a cada minuto) e
@@ -146,7 +146,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes', [EnvelopeController::class, 'store'])->middleware('can:send')->name('envelopes.store');
     Route::post('/envelopes/lote', [EnvelopeController::class, 'bulk'])->middleware('feature:bulk_actions')->name('envelopes.bulk');
     Route::get('/envelopes/exportar', [EnvelopeController::class, 'export'])->name('envelopes.export');
-    Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->withTrashed()->name('envelopes.show');
+    Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->name('envelopes.show');
     Route::post('/envelopes/{envelope}/assinar-agora', [EnvelopeController::class, 'signNow'])->name('envelopes.sign-now');
     Route::get('/envelopes/{envelope}/preparar', [EnvelopeController::class, 'prepare'])->name('envelopes.prepare');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
@@ -164,28 +164,25 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/copiar', [EnvelopeController::class, 'duplicate'])->middleware('can:send')->name('envelopes.duplicate');
     Route::post('/envelopes/{envelope}/salvar-modelo', [EnvelopeController::class, 'saveAsTemplate'])->middleware(['feature:templates', 'can:send'])->name('envelopes.save-template');
     Route::delete('/envelopes/{envelope}', [EnvelopeController::class, 'destroy'])->name('envelopes.destroy');
-    Route::post('/envelopes/{envelope}/restaurar', [EnvelopeController::class, 'restore'])->withTrashed()->name('envelopes.restore');
-    // Na lixeira (soft delete) os arquivos continuam guardados: a tela do envelope eliminado segue baixando e mostrando.
-    Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->withTrashed()->name('envelopes.download');
-    Route::get('/envelopes/{envelope}/documentos-enviados/{attachment}', [EnvelopeController::class, 'attachment'])->withTrashed()->middleware('throttle:60,1')->name('envelopes.attachments.show');
-    Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->withTrashed()->middleware('throttle:60,1')->name('envelopes.identity');
+    Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->name('envelopes.download');
+    Route::get('/envelopes/{envelope}/documentos-enviados/{attachment}', [EnvelopeController::class, 'attachment'])->middleware('throttle:60,1')->name('envelopes.attachments.show');
+    Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->middleware('throttle:60,1')->name('envelopes.identity');
     Route::post('/envelopes/{envelope}/provas/{kind}/reprocessar', [EnvelopeController::class, 'retryProof'])->middleware('throttle:20,1')->name('envelopes.proofs.retry');
 
     // Documentos do envelope
     Route::post('/envelopes/{envelope}/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::put('/envelopes/{envelope}/documentos/ordem', [DocumentController::class, 'reorder'])->name('documents.reorder');
-    Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->withTrashed()->name('documents.show');
+    Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->name('documents.show');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     // Modelos. Criar, duplicar e usar pedem o portão send (o Visualizador só consulta, como em "Salvar como modelo");
-    // editar, excluir e restaurar seguem com quem criou e os administradores.
+    // editar e excluir seguem com quem criou e os administradores.
     Route::middleware('feature:templates')->group(function () {
         Route::get('/modelos', [TemplateController::class, 'index'])->name('templates.index');
         Route::post('/modelos', [TemplateController::class, 'store'])->middleware('can:send')->name('templates.store');
         Route::post('/modelos/{template}/usar', [TemplateController::class, 'use'])->middleware('can:send')->name('templates.use');
         Route::post('/modelos/{template}/copiar', [TemplateController::class, 'duplicate'])->middleware('can:send')->name('templates.duplicate');
         Route::delete('/modelos/{template}', [TemplateController::class, 'destroy'])->name('templates.destroy');
-        Route::post('/modelos/{template}/restaurar', [TemplateController::class, 'restore'])->withTrashed()->name('templates.restore');
     });
     // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila).
     Route::middleware(['feature:templates', 'feature:bulk_send', 'can:send'])->group(function () {
@@ -204,7 +201,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/pastas', [FolderController::class, 'store'])->middleware('feature:folders')->name('folders.store');
     Route::put('/pastas/{folder}', [FolderController::class, 'update'])->name('folders.update');
     Route::delete('/pastas/{folder}', [FolderController::class, 'destroy'])->name('folders.destroy');
-    Route::post('/pastas/{folder}/restaurar', [FolderController::class, 'restore'])->withTrashed()->name('folders.restore');
     Route::middleware('feature:contacts')->group(function () {
         Route::get('/contatos', [ContactController::class, 'index'])->name('contacts.index');
         Route::get('/contatos/buscar', [ContactController::class, 'search'])->name('contacts.search');
@@ -212,7 +208,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::post('/contatos/lote', [ContactController::class, 'bulk'])->name('contacts.bulk');
         Route::put('/contatos/{contact}', [ContactController::class, 'update'])->name('contacts.update');
         Route::delete('/contatos/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
-        Route::post('/contatos/{contact}/restaurar', [ContactController::class, 'restore'])->withTrashed()->name('contacts.restore');
     });
 
     Route::get('/relatorios', ReportController::class)->middleware('feature:reports')->name('reports.index');
@@ -263,7 +258,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             // Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou).
             Route::post('/usuarios/{user}/link-de-senha', [SettingsController::class, 'sendPasswordLink'])->middleware('throttle:20,1')->name('users.password-link');
             Route::delete('/usuarios/{user}', [SettingsController::class, 'destroyUser'])->name('users.destroy');
-            Route::post('/usuarios/{user}/restaurar', [SettingsController::class, 'restoreUser'])->withTrashed()->name('users.restore');
             // API: tokens de acesso (pessoais) e webhooks de saída (da conta) na mesma página, em abas (?tab=webhooks).
             Route::get('/api', [SettingsController::class, 'api'])->name('api');
             Route::post('/api/tokens', [SettingsController::class, 'storeToken'])->name('tokens.store');
@@ -273,7 +267,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
                 Route::post('/api/webhooks', [SettingsController::class, 'storeWebhook'])->name('webhooks.store');
                 Route::put('/api/webhooks/{webhook}', [SettingsController::class, 'updateWebhook'])->name('webhooks.update');
                 Route::delete('/api/webhooks/{webhook}', [SettingsController::class, 'destroyWebhook'])->name('webhooks.destroy');
-                Route::post('/api/webhooks/{webhook}/restaurar', [SettingsController::class, 'restoreWebhook'])->withTrashed()->name('webhooks.restore');
                 Route::post('/api/webhooks/{webhook}/testar', [SettingsController::class, 'testWebhook'])->middleware('throttle:10,1')->name('webhooks.test');
             });
             // Endereço antigo da página de webhooks (favoritos e links): abre a aba Webhooks da API.
@@ -290,23 +283,21 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:accounts')->group(function () {
             Route::get('/contas', [Superadmin\AccountController::class, 'index'])->name('accounts.index');
             Route::post('/contas', [Superadmin\AccountController::class, 'store'])->name('accounts.store');
-            Route::get('/contas/{account}', [Superadmin\AccountController::class, 'show'])->withTrashed()->name('accounts.show');
+            Route::get('/contas/{account}', [Superadmin\AccountController::class, 'show'])->name('accounts.show');
             Route::put('/contas/{account}', [Superadmin\AccountController::class, 'update'])->name('accounts.update');
             Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'toggleStatus'])->name('accounts.status');
             Route::delete('/contas/{account}', [Superadmin\AccountController::class, 'destroy'])->name('accounts.destroy');
-            Route::post('/contas/{account}/restaurar', [Superadmin\AccountController::class, 'restore'])->withTrashed()->name('accounts.restore');
             Route::post('/contas/lote', [Superadmin\AccountController::class, 'bulk'])->name('accounts.bulk');
         });
         Route::middleware('superadmin:users')->group(function () {
             Route::get('/usuarios', [Superadmin\UserController::class, 'index'])->name('users.index');
             Route::post('/usuarios', [Superadmin\UserController::class, 'store'])->name('users.store');
-            Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->withTrashed()->name('users.update');
+            Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->name('users.update');
             Route::post('/usuarios/{user}/senha-link', [Superadmin\UserController::class, 'sendReset'])->name('users.reset-link');
             Route::post('/usuarios/{user}/encerrar-sessoes', [Superadmin\UserController::class, 'logoutSessions'])->name('users.sessions');
             Route::delete('/usuarios/{user}', [Superadmin\UserController::class, 'destroy'])->name('users.destroy');
-            Route::post('/usuarios/{user}/restaurar', [Superadmin\UserController::class, 'restore'])->withTrashed()->name('users.restore');
             Route::post('/usuarios/lote', [Superadmin\UserController::class, 'bulk'])->name('users.bulk');
-            Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->withTrashed()->name('users.show');
+            Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->name('users.show');
             Route::put('/usuarios/{user}/funcionalidades', [Superadmin\UserController::class, 'features'])->name('users.features');
         });
         Route::middleware('superadmin:team')->group(function () {
@@ -321,20 +312,17 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/planos', [Superadmin\PlanController::class, 'store'])->name('plans.store');
             Route::put('/planos/{plan}', [Superadmin\PlanController::class, 'update'])->name('plans.update');
             Route::delete('/planos/{plan}', [Superadmin\PlanController::class, 'destroy'])->name('plans.destroy');
-            Route::post('/planos/{plan}/restaurar', [Superadmin\PlanController::class, 'restore'])->withTrashed()->name('plans.restore');
             // Cupons de desconto da contratação online: aba Cupons de Planos (mesma permissão).
             Route::get('/planos/cupons', [Superadmin\CouponController::class, 'index'])->name('coupons.index');
             Route::post('/planos/cupons', [Superadmin\CouponController::class, 'store'])->name('coupons.store');
             Route::put('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'update'])->name('coupons.update');
             Route::delete('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'destroy'])->name('coupons.destroy');
-            Route::post('/planos/cupons/{coupon}/restaurar', [Superadmin\CouponController::class, 'restore'])->withTrashed()->name('coupons.restore');
             // Parceiros (programa de indicação de contadores): link, cupom, comissão e o relatório do mês.
             Route::get('/planos/parceiros', [Superadmin\PartnerController::class, 'index'])->name('partners.index');
             Route::get('/planos/parceiros/comissao', [Superadmin\PartnerController::class, 'export'])->name('partners.export');
             Route::post('/planos/parceiros', [Superadmin\PartnerController::class, 'store'])->name('partners.store');
             Route::put('/planos/parceiros/{partner}', [Superadmin\PartnerController::class, 'update'])->name('partners.update');
             Route::delete('/planos/parceiros/{partner}', [Superadmin\PartnerController::class, 'destroy'])->name('partners.destroy');
-            Route::post('/planos/parceiros/{partner}/restaurar', [Superadmin\PartnerController::class, 'restore'])->whereNumber('partner')->name('partners.restore');
         });
         Route::middleware('superadmin:billing')->group(function () {
             Route::get('/cobrancas', [Superadmin\BillingController::class, 'index'])->name('billing.index');
@@ -463,7 +451,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:plans')->group(function () {
             // Plano das novas contas do cadastro público (antes em Configurações gerais).
             Route::put('/planos/cadastro/plano', [Superadmin\PlanController::class, 'signupPlan'])->name('plans.signup');
-            Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->withTrashed()->name('coupons.redemptions');
+            Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->name('coupons.redemptions');
         });
         Route::middleware('superadmin:system')->group(function () {
             // Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da

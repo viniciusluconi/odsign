@@ -17,7 +17,7 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import AccountTimeline, { type TimelineItem } from '@/Components/Superadmin/AccountTimeline.vue';
 import AccountFormDrawer from '@/Components/Superadmin/AccountFormDrawer.vue';
-import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import ExtendDialog, { type ExtendTarget } from '@/Components/Superadmin/ExtendDialog.vue';
@@ -27,9 +27,9 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
-import { confirmSuspend } from '@/Components/Superadmin/accountActions';
+import { confirmDeleteAccount, confirmSuspend } from '@/Components/Superadmin/accountActions';
 import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
-import { useConfirm } from '@/Components/Superadmin/useConfirm';
+import { useConfirm } from '@/composables/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
 import type { AccountSituation, CustomerCan, FeatureRow, Option, UserRow } from '@/Components/Superadmin/types';
 import { formatDate, money, relativeTime } from '@/lib/format';
@@ -38,7 +38,7 @@ import { billingTone } from '@/lib/tones';
 interface Sub { status: string; status_label: string; value: number; next_due_date: string | null; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null; plan_id: number | null; discount: number; courtesy: boolean; billing_type: string | null; cycle: string | null }
 const props = defineProps<{
     account: {
-        id: number; name: string; document: string | null; email: string | null; status: string; plan: string | null; plan_id: number | null; custom_limits: Record<string, number | null>; deleted: boolean; created_at: string; suspended_at: string | null;
+        id: number; name: string; document: string | null; email: string | null; status: string; plan: string | null; plan_id: number | null; custom_limits: Record<string, number | null>; created_at: string; suspended_at: string | null;
         admin_id: number | null; admin: ImpersonateTarget | null; subscription: Sub | null; mrr: number | null; situation: AccountSituation; last_access_at: string | null;
         trial_ended: boolean; free_until: string | null; free_ended: boolean; can_extend_free: boolean; awaiting_plan: boolean; signup_origin: string | null;
     };
@@ -55,10 +55,9 @@ const props = defineProps<{
 }>();
 const me = computed(() => usePage().props.auth.user?.id);
 const tab = useTabUrl(props.tab, ['overview', 'users', 'features', 'billing', 'activity']);
-const activeUsers = computed(() => props.users.filter((u) => !u.deleted));
 const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral', icon: LayoutDashboard },
-    { key: 'users', label: 'Usuários', icon: Users, count: activeUsers.value.length },
+    { key: 'users', label: 'Usuários', icon: Users, count: props.users.length },
     { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
     { key: 'billing', label: 'Cobranças', icon: Receipt, count: props.payments.length },
     { key: 'activity', label: 'Atividade', icon: History },
@@ -92,19 +91,18 @@ function openSubscription(asCourtesy: boolean) {
 }
 const inTrial = computed(() => props.account.subscription?.status === 'trial');
 const actions = computed(() => [
-    { label: 'Trocar plano', hidden: !props.can.billing || props.account.deleted, action: () => openSubscription(false) },
-    { label: 'Dar cortesia', hidden: !props.can.billing || props.account.deleted || props.account.subscription?.status === 'courtesy', action: () => openSubscription(true) },
-    { label: 'Estender teste', hidden: !inTrial.value || props.account.deleted, action: () => (extending.value = { type: 'trial', accountId: props.account.id, until: props.account.subscription?.trial_ends_at ?? null }) },
-    { label: 'Estender dias grátis', hidden: !props.account.can_extend_free || props.account.deleted, action: () => (extending.value = { type: 'free', accountId: props.account.id, until: props.account.free_until, reactivates: props.account.awaiting_plan }) },
+    { label: 'Trocar plano', hidden: !props.can.billing, action: () => openSubscription(false) },
+    { label: 'Dar cortesia', hidden: !props.can.billing || props.account.subscription?.status === 'courtesy', action: () => openSubscription(true) },
+    { label: 'Estender teste', hidden: !inTrial.value, action: () => (extending.value = { type: 'trial', accountId: props.account.id, until: props.account.subscription?.trial_ends_at ?? null }) },
+    { label: 'Estender dias grátis', hidden: !props.account.can_extend_free, action: () => (extending.value = { type: 'free', accountId: props.account.id, until: props.account.free_until, reactivates: props.account.awaiting_plan }) },
     { divider: true, label: '' },
-    { label: 'Acessar como admin', hidden: !props.account.admin || props.account.deleted, action: () => (impersonating.value = props.account.admin) },
-    { label: 'Editar dados da conta', hidden: props.account.deleted, action: () => (editOpen.value = true) },
+    { label: 'Acessar como admin', hidden: !props.account.admin, action: () => (impersonating.value = props.account.admin) },
+    { label: 'Editar dados da conta', action: () => (editOpen.value = true) },
     { label: 'Ver usuários na lista geral', hidden: !props.can.users, action: () => router.visit(route('superadmin.users.index', { account: props.account.id })) },
     { label: 'Ver tudo no Log', action: () => router.visit(route('superadmin.activity', { account: props.account.id, period: 'all' })) },
     { divider: true, label: '' },
-    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', hidden: props.account.deleted, danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : router.post(route('superadmin.accounts.status', props.account.id), {}, { preserveScroll: true })) },
-    { label: 'Excluir conta', danger: true, hidden: props.account.deleted, action: () => router.delete(route('superadmin.accounts.destroy', props.account.id)) },
-    { label: 'Restaurar conta', hidden: !props.account.deleted, action: () => router.post(route('superadmin.accounts.restore', props.account.id), {}, { preserveScroll: true }) },
+    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : router.post(route('superadmin.accounts.status', props.account.id), {}, { preserveScroll: true })) },
+    { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account)) },
 ]);
 const customLimits = computed(() => Object.values(props.account.custom_limits ?? {}).some((v) => v !== null));
 /** Um aviso só, o mais importante, sobre o que acontece com a conta (suspensa aguardando plano, cancelamento, envios pausados). */
@@ -183,7 +181,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">
-                    <template v-if="can.billing && !account.deleted" #actions><UiButton variant="link" @click="openSubscription(false)">Trocar plano</UiButton></template>
+                    <template v-if="can.billing" #actions><UiButton variant="link" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
                         <UiDetail label="Plano"><span class="font-medium">{{ account.plan ?? 'Sem plano' }}</span></UiDetail>
                         <UiDetail v-if="customLimits" label="Limites"><UiBadge tone="accent">personalizados</UiBadge></UiDetail>
@@ -204,9 +202,9 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     <UiAlert v-if="planNote" :tone="planNote.tone" class="mt-4">{{ planNote.text }}</UiAlert>
                 </UiCard>
                 <UiCard title="Pessoas">
-                    <template v-if="activeUsers.length" #actions><UiButton variant="link" @click="tab = 'users'">Ver todos</UiButton></template>
-                    <ul v-if="activeUsers.length" class="space-y-3">
-                        <li v-for="u in activeUsers.slice(0, 5)" :key="u.id" class="flex items-center gap-3">
+                    <template v-if="users.length" #actions><UiButton variant="link" @click="tab = 'users'">Ver todos</UiButton></template>
+                    <ul v-if="users.length" class="space-y-3">
+                        <li v-for="u in users.slice(0, 5)" :key="u.id" class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0 flex-1">
                                 <p class="flex min-w-0 items-center gap-1.5 text-sm">
@@ -235,7 +233,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <table v-if="users.length" class="ods-table">
                     <thead><tr><th>Usuário</th><th class="hidden md:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                     <tbody>
-                        <tr v-for="u in users" :key="u.id" :class="{ 'opacity-60': u.deleted }">
+                        <tr v-for="u in users" :key="u.id">
                             <td class="w-full max-w-0">
                                 <div class="flex items-center gap-3">
                                     <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
@@ -256,7 +254,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                             <td class="hidden whitespace-nowrap text-ink-700 lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                             <td>
-                                <UiRowMenu v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true, impersonate: (x) => (impersonating = x) })" :label="`Ações para ${u.name}`" />
+                                <UiRowMenu v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true, impersonate: (x) => (impersonating = x), ask })" :label="`Ações para ${u.name}`" />
                             </td>
                         </tr>
                     </tbody>
@@ -272,7 +270,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
         <template v-else-if="tab === 'billing'">
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">
                 <UiButton :href="route('superadmin.billing.index', { account: account.id })">Ver em Cobranças</UiButton>
-                <UiButton v-if="!account.deleted" variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                <UiButton variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
             </div>
             <UiDataTable>
                 <table v-if="payments.length" class="ods-table">
@@ -297,7 +295,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiEmptyState v-else title="Nenhuma cobrança" description="As faturas desta conta aparecem aqui.">
                     <div v-if="can.billing" class="flex flex-wrap justify-center gap-2">
                         <UiButton :href="route('superadmin.billing.index', { account: account.id })">Ver em Cobranças</UiButton>
-                        <UiButton v-if="!account.deleted" variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                        <UiButton variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
                     </div>
                 </UiEmptyState>
             </UiDataTable>

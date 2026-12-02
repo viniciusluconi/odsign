@@ -18,8 +18,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Superadmin › Planos › Parceiros (mesma permissão de Planos e Cupons): os parceiros que indicam clientes, com o link,
- * o cupom ligado, o percentual de comissão e o relatório do mês (PartnerCommissions), com CSV. Excluir vai para a
- * lixeira, com Desfazer; as contas seguem ligadas ao parceiro.
+ * o cupom ligado, o percentual de comissão e o relatório do mês (PartnerCommissions), com CSV. Excluir é definitivo:
+ * as contas indicadas deixam de ficar ligadas ao parceiro.
  */
 class PartnerController extends Controller
 {
@@ -59,14 +59,7 @@ class PartnerController extends Controller
     {
         $partner->delete();
 
-        return back()->with('success', 'Parceiro excluído.')->with('undo', ['url' => route('superadmin.partners.restore', $partner->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(int $partner): RedirectResponse
-    {
-        Partner::onlyTrashed()->findOrFail($partner)->restore();
-
-        return back()->with('success', 'Parceiro restaurado.');
+        return back()->with('success', 'Parceiro excluído.');
     }
 
     /** CSV da comissão do mês (pagamento manual). */
@@ -107,7 +100,7 @@ class PartnerController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'code' => ['required', 'regex:'.Coupon::CODE_PATTERN, Rule::unique('partners', 'code')->ignore($partner?->id)],
-            'coupon_id' => ['nullable', 'integer', Rule::exists('coupons', 'id')->whereNull('deleted_at')],
+            'coupon_id' => ['nullable', 'integer', Rule::exists('coupons', 'id')],
             'commission_pct' => ['required', 'numeric', 'min:0', 'max:100'],
             'status' => ['required', Rule::in(array_keys(Partner::STATUSES))],
             'notes' => ['nullable', 'string', 'max:2000'],

@@ -1,20 +1,23 @@
 # Ações em lote — `bulk_actions`
 
 Funcionalidade da área app (clientes). Na lista de envelopes, a pessoa marca vários envelopes da página aberta e, na
-faixa de ações em lote (fixa no rodapé da janela, `UiBulkBar`), **Exclui** (com **Desfazer**), **Restaura** (na
-**Lixeira**) ou **Move para pasta** (ou **Tira da pasta**) todos de uma vez. Um envelope por vez segue valendo sem a
-funcionalidade, pelo menu **⋮** de cada linha (`envelopes.destroy`/`envelopes.restore`/`envelopes.move`). As ações em
-lote de Contatos (`contacts.bulk`) são do módulo `contacts` e não dependem desta funcionalidade.
+faixa de ações em lote (fixa no rodapé da janela, `UiBulkBar`), **Exclui** (de vez, com confirmação antes) ou
+**Move para pasta** (ou **Tira da pasta**) todos de uma vez. Um envelope por vez segue valendo sem a funcionalidade,
+pelo menu **⋮** de cada linha (`envelopes.destroy`/`envelopes.move`). As ações em lote de Contatos (`contacts.bulk`)
+são do módulo `contacts` e não dependem desta funcionalidade.
+
+Exclusão definitiva (02/12/2026): acabaram a Lixeira, o **Restaurar** e o **Desfazer** do excluir. O envelope sai com
+documentos, destinatários, campos, trilha, provas e arquivos; a confirmação diz que não dá para desfazer e sugere
+baixar antes (`docs/modulos/envelopes-send.md`).
 
 ## Pontos de entrada
 
 | Onde | O quê |
 |---|---|
-| `POST /envelopes/lote` → `EnvelopeController::bulk` (`envelopes.bulk`, middleware `feature:bulk_actions`) | `action` `delete` \| `restore` \| `move`, `ids` (1 a 500 UUIDs) e `folder_id` (só no `move`; nulo = tirar da pasta). |
-| `EnvelopeService::softDelete` / `restore` | Mesmas regras do um por vez: em curso (`sent`, `delivered`, `correct`) não é excluído (`ValidationException`, contado como "em curso"); cada exclusão e restauração vai para a trilha (`deleted`/`restored`). |
-| `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar todos** da página), faixa "N envelopes selecionados" com **Restaurar** (na Lixeira) ou **Mover para pasta** (com `folders`) e **Excluir**, **Limpar seleção**. Tudo só com `has('bulk_actions')`. Excluir e Restaurar ficam desativados até a resposta (um clique só). |
+| `POST /envelopes/lote` → `EnvelopeController::bulk` (`envelopes.bulk`, middleware `feature:bulk_actions`) | `action` `delete` \| `move`, `ids` (1 a 500 UUIDs) e `folder_id` (só no `move`; nulo = tirar da pasta). |
+| `EnvelopeService::destroy` → `App\Services\Erasure::envelope` | Mesmas regras do um por vez: em curso (`sent`, `delivered`, `correct`) não é excluído (`ValidationException`, contado como "em curso"); o envelope sai de vez, com a trilha e os arquivos, e o envio já feito continua contando no limite do mês (`DeletedEnvelopeSend`). |
+| `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar todos** da página), faixa "N envelopes selecionados" com **Mover para pasta** (com `folders`), **Excluir** (com a confirmação) e **Limpar seleção**. Tudo só com `has('bulk_actions')`. Excluir fica desativado até a resposta (um clique só). |
 | `resources/js/Components/MoveDialog.vue` | Janela **Mover para pasta**: com um envelope usa `envelopes.move`; com vários, `envelopes.bulk` `action=move`. |
-| `resources/js/Components/ui/UiToaster.vue` | O **Desfazer** do aviso reenvia `envelopes.bulk` com `action=restore` e os ids que o servidor devolve em `flash.undo.data`. |
 | Catálogo | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
 | Central de ajuda e assistente | artigos `organizacao/acoes-em-lote` e `pastas` da central (no site); `resources/assistant/referencia/envelopes-lista.md`. |
 
@@ -27,21 +30,22 @@ lote de Contatos (`contacts.bulk`) são do módulo `contacts` e não dependem de
   um administrador da conta pode alterá-lo. Atualize a página e confira." (nunca o sucesso "0 envelope(s)").
 - **Isolamento**: a consulta usa o escopo da conta (`BelongsToAccount`); usuário sem conta (Superadmin da plataforma,
   sem tenant) recebe 403, senão alcançaria os envelopes de todas as contas. Modelos (`is_template`) ficam de fora.
-- **Desfazer** restaura só os envelopes excluídos por aquele pedido (não os selecionados que já estavam na Lixeira).
+- **Excluir** não tem volta (02/12/2026): sem Lixeira nem Desfazer; o que sai só volta pelo backup (`docs/backup.md`).
 - **Mover**: só para uma pasta da própria pessoa, existente e não excluída; pasta inválida (excluída em outra aba, de
   outra pessoa ou inexistente) não muda nada e avisa "A pasta escolhida não existe mais. Atualize a página e tente de
   novo." Pôr numa pasta exige também `folders` (403 sem ela); tirar da pasta segue permitido, para quem ficou com
   pastas de antes de mudar de plano.
+- **Pasta excluída** (de vez, 02/12/2026): os envelopes dela continuam em **Todos os envelopes**, sem pasta.
 - As pastas são pessoais, mas cada envelope tem uma só pasta (`envelopes.folder_id`): um administrador que move o
   envelope de um colega para a própria pasta o tira da pasta do colega (limitação conhecida, em `docs/pendencias.md`).
-- Avisos: "N envelope(s) excluído(s).", "N envelope(s) restaurado(s).", "N envelope(s) movido(s).", mais "1 em curso
+- Avisos: "N envelope(s) excluído(s).", "N envelope(s) movido(s).", mais "1 em curso
   não foi alterado (anule antes)." ou "N em curso não foram alterados (anule antes)." quando algum em curso ficou de
   fora.
 
 ## Testes
 
-- `tests/Feature/EnvelopeBulkActionsTest.php`: em curso, do colega e modelos ignorados; Desfazer só com o que foi
-  excluído; restaurar; administrador na conta e nunca em outra; nada alterado vira erro (colega, segundo pedido do
+- `tests/Feature/EnvelopeBulkActionsTest.php`: em curso, do colega e modelos ignorados; exclusão definitiva;
+  administrador na conta e nunca em outra; nada alterado vira erro (colega, segundo pedido do
   clique duplo) e o aviso dos em curso no singular e no plural; mover só para pasta própria, sem tirar da pasta quando a
   escolhida não vale; sem `folders` só tirar da pasta; funcionalidade desligada (403 no lote, um por vez continua) e
   entrada inválida; usuário sem conta.
@@ -49,6 +53,9 @@ lote de Contatos (`contacts.bulk`) são do módulo `contacts` e não dependem de
   a funcionalidade.
 
 ## Integridade
+
+As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 e citam a Lixeira, o Restaurar e o Desfazer da
+época.
 
 ### Revisão de 28/11/2026 01:16 — status: íntegro
 

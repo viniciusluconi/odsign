@@ -37,12 +37,12 @@ class SmsMessage extends Model
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function recipient(): BelongsTo

@@ -13,7 +13,7 @@ import { PANEL_EVENT } from '@/lib/panels';
 /**
  * Sino do cabeçalho (app e Superadmin). O contador mostra as novas desde a última abertura ("9+" a partir de 10) e zera
  * ao abrir o painel. O painel encosta à direita, abaixo do cabeçalho, e ocupa a largura disponível no celular.
- * O feed mantém os estados visto, lido e arquivado e fecha junto com a navegação.
+ * O feed mantém os estados visto e lido e fecha junto com a navegação.
  * Os contadores chegam a cada página e são consultados a cada minuto com a aba visível (5 min em segundo plano); o
  * título da aba leva o contador, como "(3) Envelopes · ODSign". No "acessar como", tudo fica só para leitura.
  */

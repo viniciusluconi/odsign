@@ -5,10 +5,10 @@ import { CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogI
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
-import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
-import { useConfirm } from '@/Components/Superadmin/useConfirm';
+import { useConfirm } from '@/composables/useConfirm';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UiBadge from '@/Components/ui/UiBadge.vue';

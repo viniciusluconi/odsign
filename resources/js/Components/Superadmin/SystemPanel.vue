@@ -17,9 +17,9 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { TONE_DOT } from '@/lib/tones';
 import { useFeature } from '@/composables/useFeature';
 import { http, HttpError } from '@/lib/http';
-import ConfirmDialog from './ConfirmDialog.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import LogOutput from './LogOutput.vue';
-import { useConfirm, type ConfirmRequest } from './useConfirm';
+import { useConfirm, type ConfirmRequest } from '@/composables/useConfirm';
 
 /**
  * Blocos do Dashboard (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,

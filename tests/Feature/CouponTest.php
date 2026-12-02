@@ -198,7 +198,7 @@ class CouponTest extends TestCase
         $this->assertSame(['BEMVINDO-10', 10, 5, [$this->firma->id], null, true, $sa->id], [$coupon->code, $coupon->discount_pct, $coupon->max_redemptions, $coupon->plan_ids, $coupon->cycles, $coupon->active, $coupon->created_by]);
         // Horário de Brasília (GMT-3), com o minuto final inteiro.
         $this->assertSame(['2026-11-20 03:00:00', '2027-01-01 02:59:59'], [$coupon->starts_at->utc()->toDateTimeString(), $coupon->ends_at->utc()->toDateTimeString()]);
-        $this->post(route('superadmin.coupons.store'), ['code' => 'BemVindo-10', 'discount_pct' => 20])->assertSessionHasErrors(['code' => 'Já existe um cupom com este código (confira também a lixeira).']);
+        $this->post(route('superadmin.coupons.store'), ['code' => 'BemVindo-10', 'discount_pct' => 20])->assertSessionHasErrors(['code' => 'Já existe um cupom com este código.']);
 
         // Código e desconto não mudam; o resto sim. Desativar pelo menu manda só "active".
         $this->put(route('superadmin.coupons.update', $coupon), ['code' => 'OUTRO', 'discount_pct' => 50, 'description' => 'Parceiros', 'max_redemptions' => null, 'cycles' => ['yearly']])->assertSessionHasNoErrors();
@@ -208,17 +208,13 @@ class CouponTest extends TestCase
         $this->assertSame([false, ['yearly'], [$this->firma->id]], [$coupon->fresh()->active, $coupon->fresh()->cycles, $coupon->fresh()->plan_ids]);
         $this->assertSame('inactive', $this->superadminList()['BEMVINDO-10']['status']);
 
-        // Excluir vai para a lixeira com Desfazer; o código continua reservado.
-        $this->actingAs($sa)->delete(route('superadmin.coupons.destroy', $coupon))->assertSessionHas('undo', ['url' => route('superadmin.coupons.restore', $coupon->id), 'label' => 'Desfazer']);
-        $this->assertSoftDeleted($coupon);
-        $this->post(route('superadmin.coupons.store'), ['code' => 'bemvindo-10', 'discount_pct' => 10])->assertSessionHasErrors('code');
-        $this->get(route('superadmin.coupons.index', ['view' => 'deleted']))->assertInertia(fn (Assert $p) => $p->where('coupons.0.status', 'deleted')->where('counts.deleted', 1));
-        $this->post(route('superadmin.coupons.restore', $coupon->id))->assertSessionHas('success', 'Cupom BEMVINDO-10 restaurado.');
-        $this->assertNotSoftDeleted($coupon);
-        $actions = ActivityLog::where('target_type', 'Coupon')->orderBy('id')->pluck('action')->all();
-        $this->assertSame(['created', 'restored'], [$actions[0], end($actions)]);
-        $this->assertContains('deleted', $actions);
         $this->assertSame(['active' => false], ActivityLog::where('target_type', 'Coupon')->where('action', 'updated')->get()->pluck('changes')->first(fn ($c) => array_key_exists('active', (array) $c)));
+
+        // Excluir é definitivo (sem Desfazer): o código fica livre.
+        $this->actingAs($sa)->delete(route('superadmin.coupons.destroy', $coupon))->assertSessionHas('success', 'Cupom BEMVINDO-10 excluído.')->assertSessionMissing('undo');
+        $this->assertModelMissing($coupon);
+        $this->assertSame(['created', 'deleted'], [ActivityLog::where('target_type', 'Coupon')->orderBy('id')->value('action'), ActivityLog::where('target_type', 'Coupon')->latest('id')->value('action')]);
+        $this->post(route('superadmin.coupons.store'), ['code' => 'bemvindo-10', 'discount_pct' => 10])->assertSessionHasNoErrors();
 
         // Mesma permissão de Planos: sem o módulo, nada de cupons.
         $noPlans = User::factory()->superadmin()->create();
@@ -318,13 +314,11 @@ class CouponTest extends TestCase
         $this->assertSame([215.28, $pending->id], [(float) Payment::where('asaas_payment_id', 'pay_r2')->value('value'), (int) Payment::where('asaas_payment_id', 'pay_r2')->value('subscription_id')]);
         $this->assertSame([$coupon->id, 215.28, '2027-11-20'], [$account->subscription->coupon_id, $account->subscription->effectiveValue(), $account->subscription->fresh()->next_due_date->toDateString()]);
 
-        // Desativar ou excluir o cupom depois não muda quem já assina; e a conta não usa o mesmo cupom de novo.
+        // A conta não usa o mesmo cupom de novo; desativar ou excluir o cupom depois não muda quem já assina.
+        $this->check($admin, $this->seloAnual, 'BEMVINDO10')->assertStatus(422)->assertJsonPath('errors.coupon.0', 'Sua conta já usou este cupom.');
         $coupon->update(['active' => false]);
         $coupon->delete();
         $this->assertSame(215.28, $account->subscription()->first()->effectiveValue());
-        $coupon->restore();
-        $coupon->update(['active' => true]);
-        $this->check($admin, $this->seloAnual, 'BEMVINDO10')->assertStatus(422)->assertJsonPath('errors.coupon.0', 'Sua conta já usou este cupom.');
     }
 
     public function test_usage_limit_counts_orders_awaiting_payment_and_frees_the_slot_when_canceled(): void

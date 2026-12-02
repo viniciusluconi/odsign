@@ -91,7 +91,7 @@ class WebhookDispatcher
             Tenant::withoutScope(fn () => $this->toApps((int) $account->id, 'account.plan_changed', [
                 'event' => 'account.plan_changed',
                 'sent_at' => now()->toIso8601String(),
-                'account' => ['id' => $account->id, 'plan' => $account->plan()->withTrashed()->value('name'), 'status' => app(AccountUsage::class)->status($account)['status']],
+                'account' => ['id' => $account->id, 'plan' => $account->plan()->value('name'), 'status' => app(AccountUsage::class)->status($account)['status']],
             ]));
         } catch (\Throwable $ex) {
             Log::warning('Evento de plano para aplicativos não enfileirado.', ['account' => $account->id, 'error' => $ex::class]);

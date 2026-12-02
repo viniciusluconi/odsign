@@ -355,7 +355,7 @@ class PlanCancellation
     {
         $on = max(Dates::today(), $sub->ends_at ? $sub->ends_at->copy()->addDay()->toDateString() : Dates::today());
 
-        return TrialService::freePlanFor(Account::withTrashed()->find($sub->account_id), $on, (int) $sub->plan_id);
+        return TrialService::freePlanFor(Account::query()->find($sub->account_id), $on, (int) $sub->plan_id);
     }
 
     /**
@@ -409,7 +409,7 @@ class PlanCancellation
             ->each(function (Subscription $sub) use (&$reminded) {
                 // Marcado antes do aviso: uma vez por cancelamento, mesmo que o e-mail falhe.
                 $sub->update(['ending_reminded_at' => now()]);
-                if ($sub->account && ! $sub->account->trashed()) {
+                if ($sub->account) {
                     app(AccountAlerts::class)->planEnding($sub->account, $sub, $this->fallbackPlan($sub));
                     $reminded++;
                 }
@@ -437,8 +437,8 @@ class PlanCancellation
                 return null;
             }
             $sub->update(['status' => 'canceled']);
-            $account = Account::withTrashed()->find($sub->account_id);
-            if (! $account || $account->trashed() || (int) $account->plan_id !== (int) $sub->plan_id) {
+            $account = Account::query()->find($sub->account_id);
+            if (! $account || (int) $account->plan_id !== (int) $sub->plan_id) {
                 return [$sub, $account, null, false];
             }
             $fallback = $this->fallbackPlan($sub);

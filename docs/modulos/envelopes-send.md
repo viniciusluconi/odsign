@@ -44,13 +44,30 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
 
+## Excluir (exclusão definitiva, 02/12/2026)
+
+- Acabaram a Lixeira, o **Restaurar** e o **Desfazer**: **Excluir** (um por vez, `envelopes.destroy`, ou em lote,
+  `docs/modulos/bulk-actions.md`) apaga de vez, com confirmação antes dizendo que não dá para desfazer. Serviço central:
+  `App\Services\Erasure::envelope` (por `EnvelopeService::destroy`).
+- Qualquer envelope pode ser excluído, inclusive concluído: sai com documentos, destinatários, campos, trilha, provas
+  (carimbo do tempo e selo) e todos os arquivos do armazenamento; o ODSign não guarda cópia. A confirmação avisa isso e
+  sugere baixar antes. Em curso (`sent`, `delivered`, `correct`) continua exigindo anular antes.
+- Limite do mês: excluir um envelope enviado **não** devolve o envio ao saldo. Fica só a conta e a data do envio em
+  `deleted_envelope_sends` (`App\Models\DeletedEnvelopeSend`), somada por `App\Support\EnvelopeQuota` (Preparar, envio,
+  uso do plano e avisos de 80% e 100%) e limpa pelo `model:prune` quando o mês já não conta.
+- API v1: o envelope excluído deixa de existir (404); `deleted` (sempre `false`) e `deleted_at` (sempre `null`) seguem
+  só pela compatibilidade. Webhooks já entregues não mudam.
+- Usuário excluído: os envelopes, modelos e pastas dele passam para quem excluiu ou, no Superadmin, para o
+  administrador ativo da conta (`Erasure::user`).
+- O que é excluído só volta pelo backup do banco e do armazenamento (`docs/backup.md`).
+
 ## Modelos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 Modelos são `envelopes` com `is_template = true` (reusa a tela Preparar). Destinatário de modelo usa `role_name`.
 
-Modelos em detalhe (pontos de entrada, quem cria, usa, edita e exclui, lixeira, usos e a integridade):
+Modelos em detalhe (pontos de entrada, quem cria, usa, edita e exclui, usos e a integridade):
 `docs/modulos/templates.md`. Criar, duplicar, usar e "Salvar como modelo" pedem o portão `send` (28/11/2026).
 
 ## Envio sem campos, formas de autenticação e CPF
@@ -87,6 +104,8 @@ Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esq
 Links curtos da assinatura: domínio próprio `ods.li` (`SHORT_DOMAIN`, `routes/short.php`, só redireciona para o app), montados por `App\Support\ShortLink` (nunca encurtador de terceiros nem Sqids). Link pessoal = o próprio token aleatório de 11 caracteres (`Recipient::TOKEN_LENGTH`, 65 bits; guardado só como hash) em `ods.li/{token}`; o link para compartilhar (**Copiar link de assinatura** na página do envelope e o "Assinar" do app e do iPhone) é `Recipient::shareToken`: sempre o mesmo enquanto vale (HMAC da chave do app com `share_nonce`, só o hash em `share_token_hash`, até o prazo do envelope), ao lado do link do convite, que continua valendo, e revogado com ele (`token_hash` nulo), saindo diferente depois; cada cópia fica na trilha (`link_shared`); verificação = `ods.li/v/{código}` (60 bits iniciais do `final_sha256` em base62, resolvido em `VerifyController`). SMS e certificado usam o curto; e-mail segue em `APP_URL/assinar/`; os modelos aprovados do WhatsApp seguem em `APP_URL/s/{{1}}`. Detalhes: `docs/instalacao.md`.
 
 ## Integridade
+
+As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 (citam a restauração da época).
 
 ### Revisão de 28/11/2026 03:08 — íntegro
 

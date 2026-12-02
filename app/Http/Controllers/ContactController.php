@@ -36,36 +36,23 @@ class ContactController extends Controller implements HasMiddleware
         }];
     }
 
-    /** Ações em lote nos contatos selecionados: excluir (com Desfazer) e restaurar. */
+    /** Ação em lote nos contatos selecionados: excluir (de vez). */
     public function bulk(Request $request)
     {
         $data = $request->validate([
-            'action' => ['required', Rule::in(['delete', 'restore'])],
+            'action' => ['required', Rule::in(['delete'])],
             'ids' => ['required', 'array', 'max:500'],
             'ids.*' => ['integer'],
         ]);
-        $q = Contact::query()->whereIn('id', $data['ids']);
-        if ($data['action'] === 'restore') {
-            $q->onlyTrashed();
-        }
-        $contacts = $q->orderBy('id')->get();
-        foreach ($contacts as $c) {
-            $data['action'] === 'delete' ? $c->delete() : $c->restore();
-        }
-        $n = $contacts->count();
-        $back = back()->with('success', $data['action'] === 'delete' ? "{$n} contato(s) excluído(s)." : "{$n} contato(s) restaurado(s).");
+        $contacts = Contact::query()->whereIn('id', $data['ids'])->orderBy('id')->get();
+        $contacts->each(fn (Contact $c) => $c->delete());
 
-        return $data['action'] === 'delete' && $n
-            ? $back->with('undo', ['url' => route('contacts.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $contacts->pluck('id')->values()->all()]])
-            : $back;
+        return back()->with('success', "{$contacts->count()} contato(s) excluído(s).");
     }
 
     public function index(Request $request): Response
     {
         $q = Contact::query();
-        if ($request->input('view') === 'deleted') {
-            $q->onlyTrashed();
-        }
         // Comparado com '' (e não pela verdade do texto): a pesquisa "0" também filtra.
         if (($s = trim((string) $request->input('q'))) !== '') {
             $q->search($s);
@@ -77,7 +64,7 @@ class ContactController extends Controller implements HasMiddleware
 
         return Inertia::render('Contacts/Index', [
             'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]],
-            'filters' => ['q' => $request->input('q', ''), 'view' => $request->input('view', 'all'), 'sort' => $sort, 'dir' => $dir],
+            'filters' => ['q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $dir],
         ]);
     }
 
@@ -121,17 +108,7 @@ class ContactController extends Controller implements HasMiddleware
     {
         $contact->delete();
 
-        return back()->with('success', 'Contato excluído.')->with('undo', ['url' => route('contacts.restore', $contact->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Contact $contact)
-    {
-        // Desfazer clicado duas vezes (ou contato já restaurado em outra aba): nada muda e o log não ganha um "restaurado".
-        if ($contact->trashed()) {
-            $contact->restore();
-        }
-
-        return back()->with('success', 'Contato restaurado.');
+        return back()->with('success', 'Contato excluído.');
     }
 
     /** Nome obrigatório; e-mail, celular, CPF ou CNPJ e empresa opcionais, guardados sem pontuação. */

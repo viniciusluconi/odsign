@@ -198,7 +198,7 @@ class EnvelopeUxTest extends TestCase
         $this->post(route('envelopes.store'));
         $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
         $this->put(route('envelopes.update', $blank), ['close' => true])->assertRedirect(route('envelopes.index'));
-        $this->assertNull(Envelope::withTrashed()->find($blank->id));
+        $this->assertNull(Envelope::query()->find($blank->id));
         $this->assertNotNull($env->fresh());
     }
 

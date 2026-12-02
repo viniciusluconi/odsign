@@ -255,18 +255,16 @@ class NotificationCenterTest extends TestCase
 
         $all = $this->postJson(route('notifications.update'), ['action' => 'read', 'all' => true, 'category' => 'envelopes'])->assertJsonPath('summary.unread', 1);
         $this->assertCount(3, $all->json('ids'));
-        $this->postJson(route('notifications.update'), ['action' => 'archive', 'all' => true])->assertJsonPath('summary.unread', 1, 'arquivar lidas deixa as não lidas');
-        $this->getJson(route('notifications.feed', ['filter' => 'archived']))->assertJsonCount(3, 'items')->assertJsonPath('items.0.archived', true);
-        $this->getJson(route('notifications.feed', ['filter' => 'unread']))->assertJsonCount(1, 'items');
-        $this->postJson(route('notifications.update'), ['action' => 'unarchive', 'ids' => $all->json('ids')]);
-        $this->getJson(route('notifications.feed'))->assertJsonCount(4, 'items');
-        // Arquivar uma não lida dá o aviso por resolvido: sai das não lidas e aparece lida em Arquivadas.
+        // Excluir lidas (de vez) deixa as não lidas.
+        $this->postJson(route('notifications.update'), ['action' => 'delete', 'all' => true])->assertJsonPath('summary.unread', 1)->assertJsonCount(3, 'ids');
+        $this->assertSame(0, UserNotification::whereIn('id', $all->json('ids'))->count());
+        $this->getJson(route('notifications.feed'))->assertJsonCount(1, 'items')->assertJsonPath('items.0.archived', false);
+        // Aba Arquivadas dos apps antigos: vazia; "desarquivar" não faz nada.
+        $this->getJson(route('notifications.feed', ['filter' => 'archived']))->assertJsonCount(0, 'items');
+        $this->postJson(route('notifications.update'), ['action' => 'unarchive', 'ids' => $all->json('ids')])->assertJsonPath('ids', []);
         $warning = UserNotification::where('user_id', $u->id)->where('type', 'plan.limit_warning')->sole();
-        $this->postJson(route('notifications.update'), ['action' => 'archive', 'ids' => [$warning->id]])->assertJsonPath('summary.unread', 0);
-        $this->getJson(route('notifications.feed', ['filter' => 'archived']))->assertJsonPath('items.0.id', $warning->id)->assertJsonPath('items.0.read', true);
-        $this->postJson(route('notifications.update'), ['action' => 'unarchive', 'ids' => [$warning->id]]);
-        $this->postJson(route('notifications.update'), ['action' => 'unread', 'ids' => [$warning->id]])->assertJsonPath('summary.unread', 1);
-        $this->postJson(route('notifications.update'), ['action' => 'delete', 'ids' => [$first->id]])->assertUnprocessable();
+        $this->postJson(route('notifications.update'), ['action' => 'purge', 'ids' => [$warning->id]])->assertUnprocessable();
+        $this->assertModelExists($warning);
 
         $this->get(route('notifications.index', ['filter' => 'unread', 'category' => 'platform']))->assertInertia(fn ($p) => $p->component('Notifications/Index')
             ->where('filter', 'unread')->where('category', null)->where('categories.0.key', 'action')->where('categories.2.key', 'account'));

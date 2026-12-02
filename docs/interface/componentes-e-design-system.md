@@ -7,8 +7,9 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 ## O que a área cobre
 
 - **Kit** em `resources/js/Components/ui` e os cartões `resources/js/Components/StatCard.vue` e `ResourceCard.vue`.
-- **Superadmin** que embrulha o kit: `ViewPills.vue`, `SearchInput.vue`,
-  `ConfirmDialog.vue` + `useConfirm.ts`.
+- **Superadmin** que embrulha o kit: `ViewPills.vue`, `SearchInput.vue`.
+- **Confirmação** (app e Superadmin): `resources/js/Components/ConfirmDialog.vue` + `useConfirm.ts` (saiu de
+  `Components/Superadmin` em 02/12/2026, quando todo Excluir passou a apagar de vez com confirmação antes).
 - **Tokens e estilos**: `resources/css/tokens.css` (espelho em `resources/js/tokens.json`), `theme.css` (o tema do
   Tailwind, só a paleta oficial e as cores de feedback), `app.css` (foco, cursor, barra de rolagem, `.ods-table`) e
   `fields.css` (rótulo, ajuda e erro).
@@ -42,11 +43,11 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`; também o preenchimento do `UiProgress`), `TONE_SOFT` (círculo), `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) e `usageTone` (consumo valor/limite, 25/11/2026) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
 | Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link do kit (`UiButton variant="link"`) de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor; o botão de confirmar desabilitado leva a dica `codeHint` (`lib/validation.ts`) pelo `UiTooltip` (revisão de 20/11/2026); desde 25/11/2026 o botão, a dica e a linha do reenviar com o link ao lado (slot `aside`) são o `ui/UiCodeSubmit.vue`, nas seis telas com o código no formulário (o código na hora de assinar segue na janela, com o botão no rodapé) |
-| Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade"); acima das barras fixas de baixo pela `.ods-toaster` (`app.css`, 27/11/2026) |
+| Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo` (nas ações que têm volta; exclusão é definitiva e confirmada antes, desde 02/12/2026); o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade"); acima das barras fixas de baixo pela `.ods-toaster` (`app.css`, 27/11/2026) |
 | Vazio | `ui/UiEmptyState.vue` | ícone 28 no círculo 56, título, frase e a ação; `compact` nos painéis (sino) |
 | Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"`; `decorative` quando o texto ao lado já diz o que carrega (a região viva fica no texto; revisão "Celular e acessibilidade" de 27/11/2026) |
 | Janela e gaveta | `ui/UiModal.vue`, `ui/UiDrawer.vue`, `composables/useDialogFocus.ts` (novo) | rodapé [Cancelar] [Principal]; folha no celular; foco entra, gira no Tab e volta a quem abriu; Esc fecha |
-| Confirmação do Superadmin | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | impacto em frases curtas, dados do alvo com `UiDetail` |
+| Confirmação (app e Superadmin) | `ConfirmDialog.vue` + `useConfirm.ts` | impacto em frases curtas, dados do alvo com `UiDetail`; toda exclusão (definitiva desde 02/12/2026) passa por ela, com o texto de que não dá para desfazer |
 | Abas | `ui/UiTabs.vue`, `ui/UiPageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only`; `label` obrigatório nos dois (desde 25/11/2026, revisão "Celular e acessibilidade") |
 | Campos | `ui/UiField.vue`, `UiInput`, `UiSelect`, `UiTextarea`, `UiPhoneInput`, `UiAutocomplete`, `UiCheckbox`, `UiRadio`, `UiSwitch` | rótulo ligado por `for`/id (gerado quando a tela não passa), erro e ajuda em aria-describedby (`fieldDescription`), asterisco só visual com aria-required/required; interruptor desligado em ink-500; `UiCheckbox` com `value` marca as linhas das tabelas (lista dos marcados) e põe o `aria-label` na caixa |
 | Dica | `v-tooltip` (`lib/tooltip.ts`) e `ui/UiTooltip.vue` (botão desabilitado), `ui/UiInfoTip.vue` (ⓘ ao lado do rótulo, revisão "Celular e acessibilidade") | nunca o atributo `title`; o texto do `UiTooltip` também em `sr-only` ligado ao controle; a `v-tooltip` aberta pelo foco descreve o controle focado, também dentro de um invólucro |

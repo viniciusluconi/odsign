@@ -49,7 +49,7 @@ class Coupons
             return null;
         }
 
-        return Coupon::withTrashed()->where('code', $code)->first();
+        return Coupon::query()->where('code', $code)->first();
     }
 
     /** Usos confirmados (pagamentos). */
@@ -76,7 +76,7 @@ class Coupons
     public function check(string|Coupon $code, Account $account, Plan $plan): Coupon
     {
         $coupon = $code instanceof Coupon ? $code : $this->find($code);
-        if (! $coupon || $coupon->trashed()) {
+        if (! $coupon) {
             throw new CouponException('Cupom não encontrado. Confira o código.');
         }
         if (! $coupon->active) {

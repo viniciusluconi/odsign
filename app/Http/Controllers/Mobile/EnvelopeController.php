@@ -133,7 +133,7 @@ class EnvelopeController extends Controller
                 foreach ($e->documents()->get() as $doc) {
                     $this->service->removeDocument($e, $doc);
                 }
-                $e->forceDelete();
+                $e->delete();
             }
             throw $ex instanceof ValidationException ? self::neutral($ex) : $ex;
         }

@@ -111,7 +111,7 @@ Autentique dá documentos ilimitados por R$ 99.
 | Canais | E-mail no layout próprio. WhatsApp da plataforma (convite, lembrete, concluído e códigos; ilimitado nos planos à venda). SMS com dois provedores e reserva automática, mas com **cota 0 nos planos à venda** (o cliente não usa hoje). Links curtos `ods.li`. | SMS vendido por crédito |
 | Autenticação | Link pessoal, assinatura manuscrita desenhada, token por e-mail, SMS ou WhatsApp, documento pessoal (frente e verso pela câmera, OCR no próprio servidor), selfie com documento (detecção de rosto local), código de acesso, CPF ou CNPJ antes de assinar (com o CNPJ alfanumérico). | Combinar formas (ex.: token + selfie), comparação facial com prova de vida, base oficial, CPF na Receita, geolocalização, certificado ICP-Brasil de quem assina (hoje a regra é "participantes nunca assinam com ICP-Brasil") |
 | Provas | Trilha A4 anexada ao PDF no padrão da Clicksign. Carimbo do envelope em cada página. SHA-256. Carimbo do tempo RFC 3161 (FreeTSA). Selo eletrônico ICP-Brasil da operadora (PAdES AD-RB) no documento assinado e no comprovante. Verificação pública por hash e por `ods.li/v`. ZIP com a trilha completa. | Carimbo do tempo de ACT ICP-Brasil, validação de longo prazo, PDF/A, `.p7s` |
-| Gestão | Pastas, busca global, filtros, ações em lote, CSV, lixeira com Desfazer, relatórios (enviados, concluídos, taxa e tempo médio), central de notificações. | Etiquetas, vigência e vencimentos, busca no conteúdo do PDF, download em massa, exclusão definitiva pelo cliente, log de atividades para o administrador |
+| Gestão | Pastas, busca global, filtros, ações em lote, CSV, exclusão definitiva com confirmação (02/12/2026; antes, lixeira com Desfazer), relatórios (enviados, concluídos, taxa e tempo médio), central de notificações. | Etiquetas, vigência e vencimentos, busca no conteúdo do PDF, download em massa, exclusão definitiva pelo cliente, log de atividades para o administrador |
 | Equipe e acesso | **Administrador**, **Remetente** e **Visualizador**. Usuários ilimitados nos planos à venda. Login no app com senha, Google ou código por SMS. | 2FA, SSO, grupos/departamentos, perfis personalizados |
 | Desenvolvedores | API REST v1 com 7 rotas (listar, criar, ver, enviar, reenviar e anular envelope; eventos; downloads). Webhooks com 9 eventos e assinatura. OpenAPI 3.1 com console no navegador. | Modelos e destinatários pela API, assinatura embutida, contatos, sandbox, SDKs, idempotência, servidor MCP, Zapier/Make/n8n |
 | Celular | App do iPhone: lista, detalhes, **Assinar agora**, reenviar, anular, enviar pela câmera ou pelo "Abrir com", push. | Android |
@@ -320,7 +320,8 @@ prioridade.
 - **Como:** Configurações › Atividades com o `ActivityLog` da conta (só administradores, filtro por pessoa e ação,
   CSV). **Baixar em massa** na lista (seleção ou período): job gera o ZIP com os assinados e as trilhas e avisa no sino
   e por e-mail, com link válido por 7 dias. **Excluir para sempre** na lixeira, com confirmação e registro (decidir o
-  que fica das provas e da verificação pública).
+  que fica das provas e da verificação pública). Feito de outro jeito em 02/12/2026: a Lixeira saiu e todo Excluir
+  apaga de vez, com as provas e os arquivos (`docs/modulos/envelopes-send.md`).
 
 #### 1.10 Antiabuso nas contas novas · P · Starter
 - **Quem tem:** Documenso (avisos automáticos para contas grátis novas suspeitas, 10/2026), Docusign (botão para

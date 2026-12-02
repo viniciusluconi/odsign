@@ -17,10 +17,12 @@ use App\Models\Subscription;
 use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
 use App\Services\Superadmin\AccountSignals;
 use App\Support\Dates;
+use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
 use App\Support\SuperadminModules;
@@ -30,6 +32,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,9 +47,7 @@ class AccountController extends Controller
             ->withMax('users as last_activity_at', 'last_login_at')
             ->withCount(['envelopes as envelopes_month' => fn ($e) => $e->withoutGlobalScopes()->where('is_template', false)->where('sent_at', '>=', $monthStart)]);
         $view = $request->input('view', 'all');
-        if ($view === 'deleted') {
-            $q->onlyTrashed();
-        } elseif (in_array($view, ['active', 'suspended'], true)) {
+        if (in_array($view, ['active', 'suspended'], true)) {
             $q->where('status', $view);
         } elseif (isset(AccountSignals::VIEWS[$view])) {
             $signals->apply($q, $view);
@@ -76,7 +77,7 @@ class AccountController extends Controller
                     'id' => $a->id, 'name' => $a->name, 'document' => $a->document, 'email' => $a->email, 'status' => $a->status,
                     'plan' => $a->plan?->name, 'plan_id' => $a->plan_id, 'users_count' => $a->users_count, 'envelopes_month' => (int) $a->envelopes_month,
                     'last_activity_at' => $a->last_activity_at ? Carbon::parse($a->last_activity_at)->toIso8601String() : null,
-                    'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(), 'deleted' => (bool) $a->deleted_at,
+                    'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(),
                     'situation' => AccountSignals::situation($a),
                 ]),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
@@ -88,7 +89,6 @@ class AccountController extends Controller
                 'active' => Account::where('status', 'active')->count(),
                 'suspended' => Account::where('status', 'suspended')->count(),
                 ...$signals->counts(),
-                'deleted' => Account::onlyTrashed()->count(),
             ],
             'signalViews' => AccountSignals::VIEWS,
         ]);
@@ -98,11 +98,11 @@ class AccountController extends Controller
     {
         $me = $request->user();
         $account->load(['plan', 'subscription.plan', 'payments' => fn ($q) => $q->with(['subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date')->limit(24)]);
-        $sentMonth = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        $sentMonth = EnvelopeQuota::sentThisMonth($account->id);
         $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
-        $users = User::withTrashed()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
-        $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->deleted_at && ! $u->is_superadmin && $u->status === 'active');
+        $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
+        $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->is_superadmin && $u->status === 'active');
         $sub = $account->subscription;
         $billing = feature('superadmin.billing', $me);
         $activity = ActivityLog::with('user:id,name,avatar_path')->where('account_id', $account->id)->latest('created_at')->limit(30)->get();
@@ -110,7 +110,7 @@ class AccountController extends Controller
         return Inertia::render('Superadmin/Accounts/Show', $this->shell($request) + [
             'account' => [
                 'id' => $account->id, 'name' => $account->name, 'document' => $account->document, 'email' => $account->email, 'status' => $account->status,
-                'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [], 'deleted' => (bool) $account->deleted_at,
+                'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [],
                 'created_at' => $account->created_at?->toIso8601String(), 'suspended_at' => $account->suspended_at?->toIso8601String(),
                 'subscription' => $sub ? [
                     'status' => $sub->status, 'status_label' => Subscription::STATUS_LABELS[$sub->status] ?? $sub->status, 'value' => (float) $sub->effectiveValue(),
@@ -138,7 +138,7 @@ class AccountController extends Controller
                 'signup_origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
             ],
             'usage' => [
-                'users' => $users->whereNull('deleted_at')->count(),
+                'users' => $users->count(),
                 'max_users' => $account->limit('max_users'),
                 'envelopes_month' => $sentMonth,
                 'envelopes_total' => $sentTotal,
@@ -151,7 +151,7 @@ class AccountController extends Controller
             ],
             'users' => $users->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
-                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
+                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(),
             ]),
             'payments' => $account->payments->map(fn (Payment $p) => BillingController::paymentRow($p->setRelation('account', $account))),
             // Por que cada funcionalidade vale o que vale para a conta (ajuste da conta, plano ou padrão global).
@@ -304,38 +304,36 @@ class AccountController extends Controller
         return back()->with('success', $suspend ? 'Conta suspensa.' : 'Conta reativada.');
     }
 
-    public function destroy(Request $request, Account $account)
+    /** Exclusão definitiva da conta, com tudo o que é dela (Erasure::account). */
+    public function destroy(Request $request, Account $account, Erasure $erasure)
     {
         abort_if($account->id === $request->user()->account_id, 422, 'Você não pode excluir a sua própria conta.');
-        $account->delete();
+        $erasure->account($account);
 
-        return back()->with('success', 'Conta excluída.')->with('undo', ['url' => route('superadmin.accounts.restore', $account->id), 'label' => 'Desfazer']);
+        return redirect()->route('superadmin.accounts.index')->with('success', "Conta {$account->name} excluída.");
     }
 
-    public function restore(Account $account)
+    public function bulk(Request $request, Erasure $erasure)
     {
-        $account->restore();
-
-        return back()->with('success', 'Conta restaurada.');
-    }
-
-    public function bulk(Request $request)
-    {
-        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete', 'restore'])], 'ids' => ['required', 'array']]);
+        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete'])], 'ids' => ['required', 'array']]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->account_id);
-        $q = Account::withTrashed()->whereIn('id', $ids);
+        $q = Account::query()->whereIn('id', $ids);
         $n = 0;
+        $skipped = 0;
         foreach ($q->get() as $a) {
-            match ($data['action']) {
-                'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
-                'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
-                'delete' => $a->delete(),
-                'restore' => $a->restore(),
-            };
-            $n++;
+            try {
+                match ($data['action']) {
+                    'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
+                    'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
+                    'delete' => $erasure->account($a),
+                };
+                $n++;
+            } catch (ValidationException) {
+                $skipped++;
+            }
         }
+        $msg = $data['action'] === 'delete' ? "{$n} conta(s) excluída(s)." : "{$n} conta(s) atualizada(s).";
 
-        return back()->with('success', "{$n} conta(s) atualizada(s).")
-            ->with('undo', $data['action'] === 'delete' ? ['url' => route('superadmin.accounts.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $ids->values()]] : null);
+        return back()->with('success', $msg.($skipped ? " {$skipped} com superadmins não foi(ram) excluída(s)." : ''));
     }
 }

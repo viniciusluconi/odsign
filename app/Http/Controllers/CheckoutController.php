@@ -313,7 +313,7 @@ class CheckoutController extends Controller
             }
         };
         $data = $request->validate([
-            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)->whereNull('deleted_at')],
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
             'document' => [Rule::requiredIf(! preg_replace('/\D/', '', (string) $account->document)), 'nullable', 'string', 'max:20', $document],
             'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {

@@ -5,8 +5,8 @@ import { RotateCcw, Trash2 } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
-import ConfirmDialog from './ConfirmDialog.vue';
-import { useConfirm } from './useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 
 export interface FailedJob { id: number; uuid: string; queue: string; job: string; error: string; failed_at: string | null }
 export interface FailedJobsData { total: number; items: FailedJob[] }

@@ -17,7 +17,7 @@ class TemplateController extends Controller implements HasMiddleware
 
     /**
      * Os modelos são sempre de uma conta. Sem conta (ex.: Superadmin da plataforma) não há tenant e o escopo por conta não
-     * vale: a lista, usar, duplicar, excluir e restaurar alcançariam os modelos de todas as contas.
+     * vale: a lista, usar, duplicar e excluir alcançariam os modelos de todas as contas.
      */
     public static function middleware(): array
     {
@@ -32,9 +32,7 @@ class TemplateController extends Controller implements HasMiddleware
     {
         $view = $request->input('view', 'all');
         $q = Envelope::templates()->with(['sender', 'recipients', 'documents']);
-        if ($view === 'deleted') {
-            $q->onlyTrashed();
-        } elseif ($view === 'mine') {
+        if ($view === 'mine') {
             $q->where('sender_id', $request->user()->id);
         }
         if ($s = trim((string) $request->input('q'))) {
@@ -59,7 +57,6 @@ class TemplateController extends Controller implements HasMiddleware
                     'uses' => $t->template_use_count,
                     'created_at' => Presenter::date($t->created_at),
                     'updated_at' => Presenter::date($t->updated_at),
-                    'deleted' => (bool) $t->deleted_at,
                 ])->values(),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             ],
@@ -76,7 +73,6 @@ class TemplateController extends Controller implements HasMiddleware
 
     public function use(Envelope $template)
     {
-        abort_if($template->trashed(), 404);
         // Sem documento o modelo não serve para enviar (a lista desabilita "Usar"; o envio em massa também recusa).
         if (! $template->documents()->exists()) {
             return back()->with('error', 'Adicione um documento ao modelo para usá-lo.');
@@ -88,8 +84,6 @@ class TemplateController extends Controller implements HasMiddleware
 
     public function duplicate(Envelope $template)
     {
-        // A rota aceita a lixeira só por causa do restaurar: modelo excluído não se duplica.
-        abort_if($template->trashed(), 404);
         $copy = $this->service->duplicate($template, auth()->user(), asTemplate: true);
 
         return redirect()->route('envelopes.prepare', $copy)->with('success', 'Modelo duplicado.');
@@ -97,18 +91,9 @@ class TemplateController extends Controller implements HasMiddleware
 
     public function destroy(Envelope $template)
     {
-        abort_if($template->trashed(), 404);
         abort_unless(auth()->user()->isAdmin() || $template->sender_id === auth()->id(), 403);
-        $template->delete();
+        $this->service->destroy($template);
 
-        return back()->with('success', 'Modelo excluído.')->with('undo', ['url' => route('templates.restore', $template->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Envelope $template)
-    {
-        abort_unless(auth()->user()->isAdmin() || $template->sender_id === auth()->id(), 403);
-        $template->restore();
-
-        return back()->with('success', 'Modelo restaurado.');
+        return back()->with('success', 'Modelo excluído.');
     }
 }

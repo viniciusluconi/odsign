@@ -3,11 +3,10 @@ import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
-import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { RotateCcw, Trash2, UserRound } from '@/icons';
+import { Trash2, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -23,15 +22,18 @@ import { formatPhone, phoneFieldValue } from '@/lib/phone';
 import { maskTaxId } from '@/lib/taxId';
 import { useFeature } from '@/composables/useFeature';
 import { useBusyAction } from '@/composables/useBusyAction';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import type { Paginated } from '@/types';
 
 /**
  * Contato da agenda da conta: todos os usuários da conta veem, usam e editam. Celular em dígitos com o DDI; CPF ou CNPJ
  * já formatado (também chega sozinho quando a pessoa o digita ao assinar um envelope enviado a ela). No menu de cada
- * contato, os atalhos Enviar documento (envelope novo com ele como primeiro destinatário) e Ver envelopes.
+ * contato, os atalhos Enviar documento (envelope novo com ele como primeiro destinatário) e Ver envelopes. Excluir
+ * (individual e em lote) é definitivo e pede confirmação; os envelopes já enviados ao contato não mudam.
  */
-interface Contact { id: number; name: string; email: string | null; phone: string | null; tax_id: string | null; company: string | null; deleted_at: string | null }
-const props = defineProps<{ contacts: Paginated<Contact>; filters: { q: string; view: string; sort: string; dir: 'asc' | 'desc' } }>();
+interface Contact { id: number; name: string; email: string | null; phone: string | null; tax_id: string | null; company: string | null }
+const props = defineProps<{ contacts: Paginated<Contact>; filters: { q: string; sort: string; dir: 'asc' | 'desc' } }>();
 const q = ref(props.filters.q);
 const drawer = ref(false);
 const editing = ref<Contact | null>(null);
@@ -39,13 +41,6 @@ const form = useForm({ name: '', email: '', phone: '', tax_id: '', company: '' }
 /** CPF ou CNPJ com a pontuação posta enquanto digita (o CNPJ alfanumérico tem letras). */
 const taxId = computed({ get: () => form.tax_id, set: (v: string | number | null | undefined) => (form.tax_id = maskTaxId(String(v ?? ''), true)) });
 const apply = (p: Record<string, unknown>) => router.get(route('contacts.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
-/** Todos · Lixeira em abas no topo, como em Envelopes e Modelos (o link mantém a pesquisa digitada). */
-const views = computed(() =>
-    [
-        { key: 'all', icon: UserRound, label: 'Todos' },
-        { key: 'deleted', icon: Trash2, label: 'Lixeira' },
-    ].map((v) => ({ ...v, href: route('contacts.index', { ...(v.key === 'deleted' ? { view: 'deleted' } : {}), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
-);
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, (v) => {
     clearTimeout(t);
@@ -67,13 +62,27 @@ const allChecked = computed({
     set: (v: boolean) => (selected.value = v ? [...selectable.value] : []),
 });
 const someChecked = computed(() => !!selected.value.length && !allChecked.value);
-const bulking = ref(false);
-function bulk(action: 'delete' | 'restore') {
-    router.post(route('contacts.bulk'), { action, ids: selected.value }, {
-        preserveScroll: true,
-        onStart: () => (bulking.value = true),
-        onSuccess: () => (selected.value = []),
-        onFinish: () => (bulking.value = false),
+const { request: confirmRequest, ask } = useConfirm();
+const GONE = 'Os envelopes já enviados não mudam. Não dá para desfazer.';
+function bulkDelete() {
+    const ids = [...selected.value];
+    const n = ids.length;
+    ask({
+        title: n === 1 ? 'Excluir 1 contato?' : `Excluir ${n.toLocaleString('pt-BR')} contatos?`,
+        body: `${n === 1 ? 'O contato sai' : 'Os contatos saem'} de vez da agenda da conta. ${GONE}`,
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.post(route('contacts.bulk'), { action: 'delete', ids }, { preserveScroll: true, onSuccess: () => (selected.value = []), onFinish: close }),
+    });
+}
+function remove(c: Contact) {
+    ask({
+        title: 'Excluir o contato?',
+        details: [{ label: 'Contato', value: c.name }],
+        body: `O contato sai de vez da agenda da conta. ${GONE}`,
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('contacts.destroy', c.id), { preserveScroll: true, onFinish: close }),
     });
 }
 function open(c?: Contact) {
@@ -98,20 +107,16 @@ const { run } = useBusyAction();
 const sendTo = (c: Contact) => run('send', route('envelopes.store'), { contact_id: c.id });
 /** Envelopes do contato: a busca da lista pelo e-mail (sem e-mail, pelo nome), em qualquer data. */
 const envelopesOf = (c: Contact) => router.visit(route('envelopes.index', { q: c.email || c.name, date: 'all' }));
-const menu = (c: Contact): MenuItem[] =>
-    c.deleted_at
-        ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id), {}, { preserveScroll: true }) }]
-        : [
-              { label: 'Enviar documento', hidden: !canSend, action: () => sendTo(c) },
-              { label: 'Ver envelopes', action: () => envelopesOf(c) },
-              { label: 'Editar', action: () => open(c) },
-              { divider: true, label: '' },
-              { label: 'Excluir', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) },
-          ];
-/** Lista vazia: o texto muda com a busca e com a visão (lixeira); sem nada, o botão para cadastrar o primeiro. */
+const menu = (c: Contact): MenuItem[] => [
+    { label: 'Enviar documento', hidden: !canSend, action: () => sendTo(c) },
+    { label: 'Ver envelopes', action: () => envelopesOf(c) },
+    { label: 'Editar', action: () => open(c) },
+    { divider: true, label: '' },
+    { label: 'Excluir', danger: true, action: () => remove(c) },
+];
+/** Lista vazia: o texto muda com a busca; sem nada, o botão para cadastrar o primeiro. */
 const empty = computed(() => {
     if (props.filters.q) return { title: 'Nenhum contato encontrado', description: 'Tente outro nome, e-mail, celular, CPF, CNPJ ou empresa.', add: false };
-    if (props.filters.view === 'deleted') return { title: 'A lixeira está vazia', description: 'Os contatos excluídos ficam aqui e podem ser restaurados.', add: false };
     return { title: 'Nenhum contato', description: 'Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta.', add: true };
 });
 </script>
@@ -123,13 +128,11 @@ const empty = computed(() => {
             <UiPageHeader title="Contatos">
                 <UiButton variant="primary" @click="open()">Adicionar contato</UiButton>
             </UiPageHeader>
-            <UiPageTabs class="mt-6" :tabs="views" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" label="Visões dos contatos" />
-            <UiFilterBar class="mt-4">
+            <UiFilterBar class="mt-6">
                 <UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
             </UiFilterBar>
             <UiBulkBar v-if="selected.length" :label="selectedText" @clear="selected = []">
-                <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
-                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
+                <UiButton size="sm" variant="secondary-danger" @click="bulkDelete"><Trash2 :size="18" />Excluir</UiButton>
             </UiBulkBar>
             <UiDataTable :meta="contacts.data.length || contacts.meta.current_page > 1 ? contacts.meta : null" @page="(n) => apply({ page: n })">
                 <table v-if="contacts.data.length" class="ods-table">
@@ -151,9 +154,8 @@ const empty = computed(() => {
                                 <div class="flex min-w-0 items-center gap-3">
                                     <UiAvatar :name="c.name" :color-index="c.id" size="md" />
                                     <div class="min-w-0">
-                                        <!-- O nome abre o cadastro para editar (na lixeira: só Restaurar, no menu). -->
-                                        <button v-if="!c.deleted_at" type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
-                                        <span v-else class="block truncate">{{ c.name }}</span>
+                                        <!-- O nome abre o cadastro para editar. -->
+                                        <button type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
                                         <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->
                                         <span v-if="c.email" class="block truncate text-xs text-ink-700 md:hidden">{{ c.email }}</span>
                                         <span v-if="c.phone" class="block truncate text-xs text-ink-700 tabular-nums xl:hidden">{{ formatPhone(c.phone) }}</span>
@@ -201,5 +203,6 @@ const empty = computed(() => {
                 <UiButton variant="primary" type="submit" form="contact-form" :loading="form.processing">Salvar</UiButton>
             </template>
         </UiDrawer>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </AppLayout>
 </template>

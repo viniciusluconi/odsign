@@ -33,12 +33,12 @@ class SealCertificate extends Model
 
     public function uploader(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'uploaded_by')->withTrashed();
+        return $this->belongsTo(User::class, 'uploaded_by');
     }
 
     public function retiredBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'retired_by')->withTrashed();
+        return $this->belongsTo(User::class, 'retired_by');
     }
 
     public static function current(): ?self

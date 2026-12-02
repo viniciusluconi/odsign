@@ -29,7 +29,6 @@ export interface SharedProps {
     flash: {
         success: string | null;
         error: string | null;
-        undo: { url: string; label: string; data?: Record<string, unknown> } | null;
     };
     errors: Record<string, string>;
     [key: string]: unknown;
@@ -209,7 +208,6 @@ export interface EnvelopeInfo {
     declined_at: string | null;
     expires_at: string | null;
     updated_at: string | null;
-    deleted_at: string | null;
     documents: DocumentInfo[];
     recipients: RecipientInfo[];
     fields: FieldInfo[];
@@ -254,7 +252,6 @@ export interface EnvelopeRow {
     folder_id: number | null;
     updated_at: string | null;
     expires_at: string | null;
-    deleted: boolean;
     /** Telas do app (fora da API): quantos assinaram de quantos e quem tem a vez agora. */
     signed_count?: number;
     total_count?: number;

@@ -99,9 +99,9 @@ class FeatureController extends Controller
         $me = $request->user();
         $rows = FeatureOverride::where('feature_key', $key)->orderBy('scope')->orderBy('scope_id')->limit(500)->get()->groupBy('scope');
         $names = [
-            'plan' => Plan::withTrashed()->whereIn('id', ($rows['plan'] ?? collect())->pluck('scope_id'))->pluck('name', 'id'),
-            'account' => Account::withTrashed()->whereIn('id', ($rows['account'] ?? collect())->pluck('scope_id'))->pluck('name', 'id'),
-            'user' => User::withTrashed()->whereIn('id', ($rows['user'] ?? collect())->pluck('scope_id'))->get(['id', 'name', 'email', 'is_superadmin'])->keyBy('id'),
+            'plan' => Plan::query()->whereIn('id', ($rows['plan'] ?? collect())->pluck('scope_id'))->pluck('name', 'id'),
+            'account' => Account::query()->whereIn('id', ($rows['account'] ?? collect())->pluck('scope_id'))->pluck('name', 'id'),
+            'user' => User::query()->whereIn('id', ($rows['user'] ?? collect())->pluck('scope_id'))->get(['id', 'name', 'email', 'is_superadmin'])->keyBy('id'),
         ];
         $can = ['plan' => feature('superadmin.plans', $me), 'account' => feature('superadmin.accounts', $me), 'user' => feature('superadmin.users', $me), 'team' => feature('superadmin.team', $me)];
         $out = [];

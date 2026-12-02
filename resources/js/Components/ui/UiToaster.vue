@@ -1,26 +1,23 @@
 <script setup lang="ts">
 import { watch } from 'vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { CircleCheck, CircleAlert, Info, X } from '@/icons';
 import { dismiss, hold, release, toast, toasts } from '@/lib/toast';
 
 /**
  * Avisos rápidos (toasts) no canto inferior esquerdo, um por layout (app, Superadmin, assinatura): o `toast()` de
- * `@/lib/toast` e o flash do servidor (`success`, `error` e `undo`, que vira o "Desfazer" de Excluir). Sucesso com o
+ * `@/lib/toast` e o flash do servidor (`success` e `error`; Excluir é definitivo, sem "Desfazer"). Sucesso com o
  * ícone em success, informação em info e erro com a borda e o ícone em danger; o toast igual substitui o anterior.
  * Fica acima das barras fixas de baixo (ações em lote, Assinar, fluxo de Preparar no celular): `.ods-toaster` (app.css).
  */
 const page = usePage();
 
-// Converte flash do backend em toasts (com "Desfazer" quando o backend envia a ação de restauração).
+// Converte o flash do backend em toasts.
 watch(
     () => page.props.flash,
     (f) => {
         if (!f) return;
-        if (f.success) {
-            const undo = f.undo;
-            toast(f.success, 'success', undo ? { label: undo.label, run: () => router.post(undo.url, (undo.data ?? {}) as any, { preserveScroll: true }) } : undefined);
-        }
+        if (f.success) toast(f.success, 'success');
         if (f.error) toast(f.error, 'error');
     },
     { immediate: true, deep: true },

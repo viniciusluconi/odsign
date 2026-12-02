@@ -53,7 +53,7 @@ class CompletionService
             throw $e;
         }
         if (! $claimed) {
-            $winner = Envelope::withoutGlobalScopes()->withTrashed()->whereKey($envelope->id)->value('final_document_path');
+            $winner = Envelope::withoutGlobalScopes()->whereKey($envelope->id)->value('final_document_path');
             if ($winner !== $finalPath) {
                 $this->storage->delete($finalPath);
             }

@@ -36,8 +36,7 @@ export interface AccountRow {
     last_activity_at: string | null;
     custom_limits: Record<string, number | null>;
     created_at: string;
-    deleted: boolean;
-    /** Situação (Ativa, Suspensa, Excluída), o tom e o motivo (da suspensão ou o que pede atenção comercial). */
+    /** Situação (Ativa, Suspensa), o tom e o motivo (da suspensão ou o que pede atenção comercial). */
     situation: AccountSituation;
 }
 
@@ -62,7 +61,6 @@ export interface UserRow {
     account_suspended?: boolean;
     last_login_at: string | null;
     created_at?: string | null;
-    deleted: boolean;
 }
 
 export interface ActivityItem {

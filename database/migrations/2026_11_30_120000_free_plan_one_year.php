@@ -4,6 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Plano gratuito (Starter) de 30/11/2026: grátis por um ano (não mais um mês), com 10 envelopes por mês, só envio por
@@ -22,7 +23,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        $plan = DB::table('plans')->where('name', 'Starter')->whereNull('deleted_at')->where('price', '<=', 0)->first();
+        $plan = DB::table('plans')->where('name', 'Starter')->when(Schema::hasColumn('plans', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->where('price', '<=', 0)->first();
         if (! $plan) {
             return;
         }

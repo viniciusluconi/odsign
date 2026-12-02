@@ -6,13 +6,12 @@ use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Cupom de desconto da contratação online (Superadmin › Planos › Cupons). Regras de uso e de cálculo em
  * App\Services\Billing\Coupons.
  *
- * code: único (também na lixeira), em maiúsculas, de 3 a 30 letras, números, hífen ou sublinhado. discount_pct: desconto
+ * code: único, em maiúsculas, de 3 a 30 letras, números, hífen ou sublinhado. discount_pct: desconto
  * em % (1 a 95) sobre o preço já com o desconto do plano. Os dois não mudam depois de criar: a assinatura guarda o
  * desconto da época, e mudar o cupom nunca altera quem já assina. starts_at / ends_at: vigência (nulo = sem limite).
  * max_redemptions: usos confirmados permitidos (nulo = sem limite; cada conta usa o cupom uma vez). plan_ids: planos base
@@ -20,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Coupon extends Model
 {
-    use HasFactory, LogsActivity, SoftDeletes;
+    use HasFactory, LogsActivity;
 
     public const CYCLES = ['monthly' => 'Mensal', 'yearly' => 'Anual'];
 
@@ -77,13 +76,12 @@ class Coupon extends Model
     }
 
     /**
-     * Situação para a lista do Superadmin: deleted, inactive (desligado), scheduled (ainda não começou), expired,
+     * Situação para a lista do Superadmin: inactive (desligado), scheduled (ainda não começou), expired,
      * exhausted (limite de usos confirmados atingido) ou active (valendo agora).
      */
     public function status(int $used): string
     {
         return match (true) {
-            $this->trashed() => 'deleted',
             ! $this->active => 'inactive',
             $this->starts_at !== null && $this->starts_at->isFuture() => 'scheduled',
             $this->ends_at !== null && $this->ends_at->isPast() => 'expired',

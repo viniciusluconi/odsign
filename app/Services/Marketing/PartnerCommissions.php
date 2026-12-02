@@ -20,8 +20,8 @@ class PartnerCommissions
         $start = CarbonImmutable::createFromFormat('Y-m-d', $month.'-01', Dates::tz())->startOfDay();
         $end = $start->endOfMonth();
         $rows = [];
-        foreach (Partner::withTrashed()->orderBy('name')->get() as $partner) {
-            $accounts = Account::withTrashed()->where('partner_id', $partner->id)->pluck('id');
+        foreach (Partner::query()->orderBy('name')->get() as $partner) {
+            $accounts = Account::query()->where('partner_id', $partner->id)->pluck('id');
             $payments = $accounts->isEmpty() ? collect() : Payment::whereIn('account_id', $accounts)->where('status', 'received')
                 ->whereBetween('paid_at', [$start->utc(), $end->utc()])->get(['account_id', 'value']);
             $revenue = round((float) $payments->sum('value'), 2);

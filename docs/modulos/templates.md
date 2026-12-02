@@ -10,19 +10,19 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
 ## Pontos de entrada
 
 - **Rotas web** (`routes/web.php`, grupo `feature:templates`):
-  - `templates.index` (`GET /modelos`): lista com as visões Todos, Meus e Lixeira (`?view=`), a pesquisa (`?q=`) e a
+  - `templates.index` (`GET /modelos`): lista com as visões Todos e Meus (`?view=`; a Lixeira saiu em 02/12/2026), a pesquisa (`?q=`) e a
     ordenação (`sort`/`dir`).
   - `templates.store` (`POST /modelos`, portão `send`): cria o modelo em branco ("Modelo sem título") e abre Preparar.
   - `templates.use` (`POST /modelos/{template}/usar`, portão `send`): cria o envelope a partir do modelo
     (`EnvelopeService::duplicate` com `fromTemplate`) e soma o uso.
   - `templates.duplicate` (`POST /modelos/{template}/copiar`, portão `send`): cópia do modelo com "(cópia)" no nome.
-  - `templates.destroy` / `templates.restore`: lixeira (soft delete) com o flash `undo` "Desfazer".
+  - `templates.destroy`: exclui de vez (02/12/2026), com confirmação antes; sem Lixeira, Restaurar nem Desfazer. O
+    modelo sai com documentos, destinatários, campos e arquivos (`App\Services\Erasure::envelope`).
   - `envelopes.save-template` (`POST /envelopes/{envelope}/salvar-modelo`, `feature:templates` e portão `send`):
     modelo a partir de um envelope que a pessoa enxerga (`Envelope::visibleTo`).
   - Edição do modelo: `envelopes.prepare`/`envelopes.update` e `documents.*` (mesma tela e regras do envelope; o
     "Enviar" de um modelo só salva e volta à lista com "Modelo salvo.").
-- **Binding**: `{template}` resolve só modelos da conta (`Route::bind('template', …)` em `AppServiceProvider`, com a
-  lixeira, por causa do restaurar).
+- **Binding**: `{template}` resolve só modelos da conta (`Route::bind('template', …)` em `AppServiceProvider`).
 - **Controller**: `App\Http\Controllers\TemplateController`; a busca do cabeçalho em `SearchController`.
 - **Serviço**: `EnvelopeService::createDraft(template: true)`, `duplicate(asTemplate|fromTemplate)`.
 - **Telas**: `resources/js/Pages/Templates/Index.vue`; Preparar (`Pages/Envelopes/Prepare.vue`) para editar; o atalho
@@ -36,7 +36,7 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   há tenant: o `TemplateController` recusa com 403 ("Os modelos pertencem a uma conta.") e a busca do cabeçalho não traz
   modelos, como em Contatos e Envios em massa.
 - **Quem faz o quê**: usar, criar, duplicar e salvar um envelope como modelo pedem o portão `send` (perfil que envia e
-  `envelopes.send`). O Visualizador só consulta a lista. Editar, excluir e restaurar ficam com quem criou o modelo e
+  `envelopes.send`). O Visualizador só consulta a lista. Editar e excluir ficam com quem criou o modelo e
   com os administradores (`isAdmin`), mesmo que quem criou tenha virado Visualizador. A tela segue a mesma regra
   (`canSend` e `canManage` em `Index.vue`), e o menu ⋮ some quando não sobra nenhuma ação.
 - **Usar** só com documento: a lista desabilita o botão e o servidor volta com "Adicione um documento ao modelo para
@@ -44,12 +44,15 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   de autenticação, lembretes e prazo; o número digitado do CPF ou CNPJ e os arquivos enviados por quem assinou, nunca.
 - **Usos** (`template_use_count`, `template_last_used_at`) somam sem mexer na "Última alteração" (`updated_at`), que
   é a data mostrada e a ordenação padrão da lista.
-- **Lixeira**: modelo excluído só é restaurado; usar, duplicar ou excluir de novo dá 404.
+- **Excluir** é definitivo (02/12/2026): o modelo deixa de existir (404 em usar, duplicar ou abrir) e só volta pelo
+  backup (`docs/backup.md`). Os envelopes já criados a partir dele não mudam.
 - **Pesquisa** em nome e descrição, com `%` e `_` tratados como texto (como na busca do cabeçalho).
 - **Busca do cabeçalho**: quem pode editar o modelo abre Preparar; os demais vão para a lista já filtrada pelo nome
   (Preparar daria 403).
 
 ## Integridade
+
+As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 e citam a Lixeira e o Restaurar da época.
 
 ### Revisão de 28/11/2026 03:52: íntegro
 

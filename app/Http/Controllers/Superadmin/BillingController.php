@@ -26,7 +26,7 @@ class BillingController extends Controller
     public function index(Request $request): Response
     {
         $tab = $request->input('tab', 'payments');
-        $account = ($acc = $request->integer('account')) ? Account::withTrashed()->find($acc, ['id', 'name']) : null;
+        $account = ($acc = $request->integer('account')) ? Account::query()->find($acc, ['id', 'name']) : null;
         $period = array_key_exists((string) $request->input('period'), self::PERIODS) ? (string) $request->input('period') : 'all';
         $q = mb_substr(trim((string) $request->input('q')), 0, 100);
         // Busca e período valem também para as contagens das pílulas (a conta, como antes).

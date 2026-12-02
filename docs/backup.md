@@ -80,5 +80,14 @@ nova: depois de colocar o volume na produção, faça um backup base (`systemctl
 - **Um arquivo apagado ou sobrescrito há menos de 30 dias:** está nas versões do próprio `odsign-s3-storage` (`aws s3api list-object-versions --bucket odsign-s3-storage --prefix <caminho>`; copie a versão desejada por cima).
 - **Até 90 dias ou se o bucket principal foi perdido:** use `odsign-s3-bkp` (mesmos caminhos). Arquivos atuais: `aws s3 sync s3://odsign-s3-bkp s3://odsign-s3-storage`. Versões apagadas: `list-object-versions` no `odsign-s3-bkp`.
 
+## Recuperar o que foi excluído (02/12/2026)
+Desde a exclusão definitiva de 02/12/2026 não há Lixeira, Restaurar nem Desfazer no app nem no Superadmin: envelope,
+modelo, contato, pasta, usuário, conta, plano, cupom, parceiro, webhook ou notificação excluídos saem do banco na hora,
+e o envelope sai com todos os arquivos do armazenamento (`App\Services\Erasure`). A única volta é o backup, dentro da
+retenção acima: o registro pelo banco (de preferência o wal-g, a um momento logo antes da exclusão, num volume ou banco
+temporário) e os arquivos pelo armazenamento (versões do bucket, `odsign-s3-bkp` ou o `storage/app` do arquivo diário).
+Restaure à parte e copie só o que foi pedido; nunca volte a produção inteira por causa de uma exclusão. O pedido do
+cliente e o que foi recuperado ficam registrados no atendimento.
+
 ## Teste feito em 10/11/2026
 Dump enviado pelo script, conferido que o perfil `odsign-backup` não consegue ler, restaurado num banco temporário com as mesmas tabelas e contagens do banco de produção. Replicação: arquivo gravado pelo app apareceu no backup (`REPLICA`) e, ao ser apagado, virou marcador de exclusão no backup com a versão preservada.

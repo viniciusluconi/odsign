@@ -92,14 +92,10 @@ class ReviewAccount
             throw new InvalidArgumentException("Plano \"{$planName}\" não encontrado. Planos: ".Plan::orderBy('sort_order')->pluck('name')->implode(', ').'.');
         }
 
-        $user = User::withTrashed()->where('email', $email)->first();
+        $user = User::query()->where('email', $email)->first();
         if ($user && ! ($user->account?->settings[self::MARK] ?? false)) {
             throw new InvalidArgumentException("O e-mail {$email} já é de um usuário de verdade: escolha outro com --email.");
         }
-        if ($user?->trashed()) {
-            $user->restore();
-        }
-
         $created = ! $user;
         $password = $created || $newPassword ? Str::password(16, symbols: false) : null;
         $user ??= $this->create($email, (string) $password);

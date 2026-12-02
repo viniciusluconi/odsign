@@ -92,8 +92,8 @@ class GoogleLogin
         }
         // O e-mail do Google chega em minúsculas; o do ODSign pode ter maiúsculas (Meu perfil troca só a caixa na hora). Sem
         // a comparação sem caixa, a conta existente passaria por e-mail sem conta e viraria um cadastro duplicado.
-        $user = User::withTrashed()->where('email', $profile->email)->first()
-            ?? User::withTrashed()->whereRaw('lower(email) = ?', [$profile->email])->first();
+        $user = User::query()->where('email', $profile->email)->first()
+            ?? User::query()->whereRaw('lower(email) = ?', [$profile->email])->first();
         if (! $user) {
             return match (true) {
                 ! app(SignupService::class)->available() => [self::REFUSE, null, 'Não encontramos uma conta com '.$profile->email.'. Fale com o administrador da sua empresa.'],
@@ -101,9 +101,6 @@ class GoogleLogin
                 ! $this->forNewAccounts() => [self::REFUSE, null, $this->message('signup_off')],
                 default => [self::SIGNUP, null, null],
             };
-        }
-        if ($user->trashed()) {
-            return [self::REFUSE, null, 'Este e-mail pertence a uma conta excluída. Fale com o suporte.'];
         }
         if ($refusal = $this->refusal($user)) {
             return [self::REFUSE, $user, $refusal];

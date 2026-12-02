@@ -102,7 +102,7 @@ class BillingReminders
     protected function send(Payment $p, string $action, string $reference, int $days): int
     {
         $account = $p->account;
-        if (! $account || $account->trashed() || SmsMessage::where('payment_id', $p->id)->where('reference', $reference)->exists()) {
+        if (! $account || SmsMessage::where('payment_id', $p->id)->where('reference', $reference)->exists()) {
             return 0;
         }
         $context = ['account_id' => $account->id, 'payment_id' => $p->id, 'reference' => $reference];

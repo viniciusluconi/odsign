@@ -7,8 +7,8 @@ use App\Models\User;
 use Tests\TestCase;
 
 /**
- * Lista de modelos: as visões Todos · Meus · Lixeira (?view=, em pílulas no topo da página), Usar como ação principal
- * (só quem envia), Duplicar e Excluir com Desfazer.
+ * Lista de modelos: as visões Todos · Meus (?view=, em pílulas no topo da página), Usar como ação principal (só quem
+ * envia), Duplicar e Excluir (de vez).
  */
 class TemplateListTest extends TestCase
 {
@@ -24,7 +24,7 @@ class TemplateListTest extends TestCase
         return $tpl->fresh();
     }
 
-    public function test_views_use_duplicate_and_trash(): void
+    public function test_views_use_duplicate_and_delete(): void
     {
         $admin = User::factory()->create();
         $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
@@ -36,7 +36,6 @@ class TemplateListTest extends TestCase
         $this->actingAs($sender);
         $this->assertSame(['Contrato do remetente', 'Termo do administrador'], $names([]));
         $this->assertSame(['Contrato do remetente'], $names(['view' => 'mine']));
-        $this->assertSame([], $names(['view' => 'deleted']));
 
         // Usar (o botão principal e o nome) cria o envelope a partir do modelo; quem só visualiza não usa.
         $this->post(route('templates.use', $mine))->assertRedirect()->assertSessionHas('success');
@@ -44,10 +43,8 @@ class TemplateListTest extends TestCase
         $this->actingAs($viewer)->post(route('templates.use', $mine))->assertForbidden();
 
         $this->actingAs($sender)->post(route('templates.duplicate', $mine))->assertRedirect()->assertSessionHas('success', 'Modelo duplicado.');
-        $this->delete(route('templates.destroy', $mine))->assertSessionHas('success', 'Modelo excluído.')
-            ->assertSessionHas('undo', fn (array $undo) => $undo['url'] === route('templates.restore', $mine->id));
-        $this->assertSame(['Contrato do remetente'], $names(['view' => 'deleted']));
-        $this->post(route('templates.restore', $mine->id))->assertSessionHas('success', 'Modelo restaurado.');
-        $this->assertSame([], $names(['view' => 'deleted']));
+        $this->delete(route('templates.destroy', $mine))->assertSessionHas('success', 'Modelo excluído.')->assertSessionMissing('undo');
+        $this->assertModelMissing($mine);
+        $this->assertSame(['Contrato do remetente (cópia)', 'Termo do administrador'], $names([]));
     }
 }

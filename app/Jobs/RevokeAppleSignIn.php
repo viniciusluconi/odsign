@@ -2,16 +2,17 @@
 
 namespace App\Jobs;
 
-use App\Models\UserIdentity;
 use App\Services\Auth\AppleSignIn;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Revoga na Apple o Iniciar sessão com a Apple de um usuário excluído (App Store, regra 5.1.1(v); AppleSignIn::revoke).
- * Depois de revogado, o token guardado no vínculo é apagado. Sem credenciais da integração, tenta de novo pela fila.
+ * A exclusão é definitiva (02/12/2026) e o vínculo sai com o usuário: o job leva o refresh token, cifrado na fila. Sem
+ * credenciais da integração, tenta de novo pela fila.
  */
-class RevokeAppleSignIn implements ShouldQueue
+class RevokeAppleSignIn implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
@@ -21,15 +22,10 @@ class RevokeAppleSignIn implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public int $identityId) {}
+    public function __construct(public string $refreshToken) {}
 
     public function handle(AppleSignIn $apple): void
     {
-        $identity = UserIdentity::find($this->identityId);
-        if (! $identity || $identity->provider !== UserIdentity::APPLE || ! $identity->secret) {
-            return;
-        }
-        $apple->revoke($identity->secret);
-        $identity->forceFill(['secret' => null])->save();
+        $apple->revoke($this->refreshToken);
     }
 }

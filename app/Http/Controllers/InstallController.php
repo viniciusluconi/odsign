@@ -46,7 +46,7 @@ class InstallController extends Controller
         abort_unless($lock->get(), 409, 'Instalação em andamento.');
         try {
             DB::transaction(function () use ($data, $features) {
-                abort_if(User::withTrashed()->where('is_superadmin', true)->lockForUpdate()->exists(), 404);
+                abort_if(User::query()->where('is_superadmin', true)->lockForUpdate()->exists(), 404);
                 $plan = Plan::firstOrCreate(['name' => 'Interno'], ['price' => 0, 'cycle' => 'monthly', 'active' => false]);
                 $account = Account::create(['name' => $data['company'], 'email' => $data['email'], 'plan_id' => $plan->id, 'status' => 'active']);
                 User::create([

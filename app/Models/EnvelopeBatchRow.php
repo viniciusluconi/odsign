@@ -26,6 +26,6 @@ class EnvelopeBatchRow extends Model
 
     public function envelope(): BelongsTo
     {
-        return $this->belongsTo(Envelope::class)->withTrashed();
+        return $this->belongsTo(Envelope::class);
     }
 }

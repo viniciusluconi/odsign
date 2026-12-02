@@ -20,6 +20,14 @@ selo eletrônico ICP-Brasil da operadora. Integrações: [../integracoes/freetsa
 
 **Verificações.** A suíte PHP passou com 838 testes aprovados, 14.028 asserções e um teste ignorado. Os testes de provas usaram a PKI e a TSA de desenvolvimento com HTTP simulado. `ApiReferenceTest` conferiu a cópia do contrato OpenAPI. Pint, `vue-tsc --noEmit`, ESLint e build de produção passaram.
 
+## Envelope concluído excluído (02/12/2026)
+
+Qualquer envelope pode ser excluído, inclusive concluído (exclusão definitiva, `docs/modulos/envelopes-send.md`): sai
+com o contrato final, a trilha, o comprovante, o carimbo do tempo, o selo e todos os arquivos do armazenamento; o ODSign
+não guarda cópia. A confirmação avisa isso e sugere baixar o documento assinado e a trilha completa antes. Depois da
+exclusão, a verificação pública (`VerifyController`, pelo código, pelo SHA-256 ou pelo arquivo) não encontra mais o
+envelope; o PDF já baixado continua verificável fora do ODSign pelo carimbo do tempo e pelo selo que leva dentro.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

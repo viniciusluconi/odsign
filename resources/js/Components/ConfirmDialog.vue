@@ -3,10 +3,10 @@ import { computed, ref } from 'vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
-import type { ConfirmRequest } from './useConfirm';
+import type { ConfirmRequest } from '@/composables/useConfirm';
 
 /**
- * Confirmação das ações sem volta do Superadmin: o que acontece (o impacto real, em frases curtas), os dados do alvo
+ * Confirmação das ações sem volta (app e Superadmin; Excluir é sempre definitivo): o que acontece (o impacto real, em frases curtas), os dados do alvo
  * (conta, valor, vencimento...) e o rodapé [Cancelar] [Ação]. A ação roda pelo `run` do pedido, que chama `done` no fim
  * da visita (sucesso ou erro) para fechar a janela.
  */

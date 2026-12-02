@@ -49,7 +49,7 @@ class ConversionTracker
             return true;
         }
         // Consultas novas, sem carregar relações na conta recebida (quem chamou segue usando a mesma instância).
-        if (Plan::withTrashed()->whereKey($account->plan_id)->value('name') === PlanCatalogSeeder::PROTECTED || ! empty($account->settings['app_review'])) {
+        if (Plan::query()->whereKey($account->plan_id)->value('name') === PlanCatalogSeeder::PROTECTED || ! empty($account->settings['app_review'])) {
             return true;
         }
         if ($account->subscription()->first()?->courtesy) {

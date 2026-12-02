@@ -119,7 +119,7 @@ Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app vol
 | `Mobile\DeviceSessions` | Fim de toda entrada dos apps: token do aparelho, `user_devices` e log (também o do login antigo, `SessionController`). |
 | `Auth\IdTokens` | Confere o `id_token` do Google e o `identityToken` da Apple pelas chaves públicas (JWKS em cache por uma hora), o emissor, o destinatário e a validade. |
 | `Auth\GoogleLogin` / `Auth\AppleLogin` | As regras de vínculo do site (pelo `sub`; conta já usada confirma com a senha; o Superadmin também entra, desde 01/12/2026), com o provedor `google` ou `apple` em `user_identities`. |
-| `Auth\AppleSignIn` | Integração `apple` (Superadmin › Integrações › Apple: Team ID, Key ID e a chave .p8 do serviço Sign in with Apple). Troca o `authorizationCode` pelo refresh token (cifrado em `user_identities.secret`) e o revoga quando o usuário é excluído (`RevokeAppleSignIn`, na fila; App Store 5.1.1(v)). Nasce desligada. |
+| `Auth\AppleSignIn` | Integração `apple` (Superadmin › Integrações › Apple: Team ID, Key ID e a chave .p8 do serviço Sign in with Apple). Troca o `authorizationCode` pelo refresh token (cifrado em `user_identities.secret`) e o revoga quando o usuário é excluído (`RevokeAppleSignIn`, na fila; App Store 5.1.1(v)); como a exclusão é definitiva desde 02/12/2026 e o vínculo sai com o usuário, o job leva o refresh token, cifrado na fila (`ShouldBeEncrypted`). Nasce desligada. |
 
 - A funcionalidade `login.apple` é de base, como a `login.google`, e o botão só aparece com a integração ligada.
 - O Continuar com o Google dos apps usa a mesma integração `google`. O Android usa o Client ID de Aplicativo da Web, e

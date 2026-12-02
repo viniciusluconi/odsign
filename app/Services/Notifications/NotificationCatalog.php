@@ -241,7 +241,8 @@ class NotificationCatalog
             'count' => max(1, (int) ($n->data['count'] ?? 1)),
             'read' => $n->read_at !== null,
             'seen' => $n->seen_at !== null,
-            'archived' => $n->archived_at !== null,
+            // Só pela compatibilidade com os apps do celular já publicados: não existe mais arquivar.
+            'archived' => false,
             'created_at' => $n->created_at?->toIso8601String(),
         ];
     }

@@ -61,7 +61,7 @@ class NotificationController extends Controller
         return response()->json($this->center->summary($request->user()));
     }
 
-    /** Lida, não lida, arquivar (também marca como lida), desarquivar; com `all`: "Marcar todas como lidas" e "Arquivar lidas". */
+    /** Lida, não lida ou excluir (de vez); com `all`: "Marcar todas como lidas" e "Excluir lidas". */
     public function update(Request $request): JsonResponse
     {
         abort_if($this->impersonating($request), 403, 'No "acessar como" as notificações ficam só para leitura.');

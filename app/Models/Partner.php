@@ -6,7 +6,6 @@ use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Parceiro que indica clientes (Superadmin › Planos › Parceiros): o link odsign.com.br/?parceiro=CODIGO leva o código na
@@ -15,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Partner extends Model
 {
-    use LogsActivity, SoftDeletes;
+    use LogsActivity;
 
     public const STATUSES = ['active' => 'Ativo', 'inactive' => 'Inativo'];
 
@@ -25,7 +24,7 @@ class Partner extends Model
 
     public function coupon(): BelongsTo
     {
-        return $this->belongsTo(Coupon::class)->withTrashed();
+        return $this->belongsTo(Coupon::class);
     }
 
     public function accounts(): HasMany

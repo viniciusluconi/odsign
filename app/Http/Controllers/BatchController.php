@@ -43,7 +43,7 @@ class BatchController extends Controller implements HasMiddleware
 
     protected function template(Envelope $template): Envelope
     {
-        abort_unless($template->is_template && ! $template->trashed(), 404);
+        abort_unless($template->is_template, 404);
 
         return $template;
     }

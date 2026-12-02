@@ -23,17 +23,16 @@ use Inertia\Response;
 
 /**
  * Superadmin › Planos › Cupons (mesma permissão de Planos): cupons de desconto da contratação online. Código e desconto
- * não mudam depois de criar; excluir vai para a lixeira (com Desfazer) e nunca altera quem já assina. Regras de uso em
+ * não mudam depois de criar; excluir é definitivo e nunca altera o desconto de quem já assina. Regras de uso em
  * App\Services\Billing\Coupons.
  */
 class CouponController extends Controller
 {
     public function index(Request $request): Response
     {
-        $view = in_array($request->input('view'), ['active', 'inactive', 'deleted'], true) ? $request->input('view') : 'all';
+        $view = in_array($request->input('view'), ['active', 'inactive'], true) ? $request->input('view') : 'all';
         $q = Coupon::withCount('redemptions')->withCount(['subscriptions as held_count' => fn ($s) => $s->where('status', 'pending')->where('created_at', '>=', now()->subDays(Coupons::HOLD_DAYS))]);
         match ($view) {
-            'deleted' => $q->onlyTrashed(),
             'active' => $q->where('active', true),
             'inactive' => $q->where('active', false),
             default => null,
@@ -60,7 +59,6 @@ class CouponController extends Controller
                 'used' => (int) $c->redemptions_count,
                 'held' => (int) $c->held_count,
                 'status' => $c->status((int) $c->redemptions_count),
-                'deleted' => (bool) $c->deleted_at,
             ]),
             'plans' => $plans->values(),
             'view' => $view,
@@ -68,7 +66,6 @@ class CouponController extends Controller
                 'all' => Coupon::count(),
                 'active' => Coupon::where('active', true)->count(),
                 'inactive' => Coupon::where('active', false)->count(),
-                'deleted' => Coupon::onlyTrashed()->count(),
             ],
             'maxPct' => Coupons::MAX_PCT,
             'minCharge' => Coupons::MIN_CHARGE,
@@ -151,7 +148,7 @@ class CouponController extends Controller
         }
         $data = $request->validate($rules, [
             'code.regex' => 'Use de 3 a 30 letras, números, hífen ou sublinhado, sem espaços.',
-            'code.unique' => 'Já existe um cupom com este código (confira também a lixeira).',
+            'code.unique' => 'Já existe um cupom com este código.',
             'plan_ids.*.in' => 'Escolha planos pagos da lista.',
         ], ['code' => 'código', 'discount_pct' => 'desconto', 'description' => 'descrição', 'starts_at' => 'válido a partir de', 'ends_at' => 'válido até', 'max_redemptions' => 'limite de usos', 'plan_ids' => 'planos', 'cycles' => 'ciclos']);
 
@@ -201,18 +198,11 @@ class CouponController extends Controller
         return back()->with('success', 'Cupom '.$coupon->code.' atualizado.');
     }
 
-    /** Lixeira (com Desfazer): o código fica reservado e quem já assina com ele continua com o desconto. */
+    /** Exclusão definitiva: o código fica livre e quem já assina com ele continua com o desconto (gravado na assinatura). */
     public function destroy(Coupon $coupon): RedirectResponse
     {
         $coupon->delete();
 
-        return back()->with('success', 'Cupom '.$coupon->code.' excluído.')->with('undo', ['url' => route('superadmin.coupons.restore', $coupon->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Coupon $coupon): RedirectResponse
-    {
-        $coupon->restore();
-
-        return back()->with('success', 'Cupom '.$coupon->code.' restaurado.');
+        return back()->with('success', 'Cupom '.$coupon->code.' excluído.');
     }
 }

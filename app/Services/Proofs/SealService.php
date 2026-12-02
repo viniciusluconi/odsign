@@ -190,7 +190,7 @@ class SealService
             if ($proof->status === 'issued') {
                 return $proof;
             }
-            $envelope = Envelope::withoutGlobalScopes()->withTrashed()->with(['proofs'])->findOrFail($proof->envelope_id);
+            $envelope = Envelope::withoutGlobalScopes()->with(['proofs'])->findOrFail($proof->envelope_id);
             if ($envelope->status !== 'completed' || $envelope->final_sha256 !== $proof->subject_sha256) {
                 throw new ProofException('O contrato final do envelope não é a versão registrada para o selo.');
             }

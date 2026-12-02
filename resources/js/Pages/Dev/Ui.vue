@@ -270,7 +270,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                 </div>
                 <div class="mt-4 flex flex-wrap gap-3">
                     <UiButton @click="modal = true">Modal</UiButton><UiButton @click="drawer = true">Drawer</UiButton>
-                    <UiButton @click="toast('Envelope excluído.', 'success', { label: 'Desfazer', run: () => toast('Restaurado.') })">Toast com Desfazer</UiButton>
+                    <UiButton @click="toast('3 notificações marcadas como lidas.', 'success', { label: 'Desfazer', run: () => toast('Marcadas como não lidas.') })">Toast com Desfazer</UiButton>
                     <UiButton @click="toast('Seu progresso foi salvo.', 'info')">Toast informativo</UiButton>
                     <UiButton @click="toast('Não foi possível salvar.', 'error')">Toast de erro</UiButton>
                 </div>

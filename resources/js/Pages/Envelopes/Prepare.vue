@@ -29,6 +29,9 @@ import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { confirmDeleteEnvelope } from '@/Components/EnvelopeActions';
 import type { AuthMethod, DocumentInfo, EnvelopeInfo, RecipientType } from '@/types';
 
 const props = defineProps<{
@@ -421,9 +424,10 @@ function save(send: boolean, confirmed = false) {
         onFinish: () => (saving.value = false),
     });
 }
+/** Descartar exclui de vez (sem Desfazer): confirma antes; o servidor redireciona para a lista (de envelopes ou de modelos). */
+const { request: confirmRequest, ask } = useConfirm();
 function discard() {
-    // O servidor redireciona para a lista (de envelopes ou de modelos) com o toast de "Desfazer".
-    router.delete(route('envelopes.destroy', props.envelope.id));
+    ask(confirmDeleteEnvelope(props.envelope, { template: isTemplate }));
 }
 // ---------------------------------------------------------------- WhatsApp e SMS da plataforma
 const whatsappOn = computed(() => !isTemplate && !!props.whatsapp?.available);
@@ -988,5 +992,6 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <UiButton variant="accent" :loading="saving" @click="save(true, true)"><Send :size="20" />Enviar correções</UiButton>
             </template>
         </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </FocusLayout>
 </template>

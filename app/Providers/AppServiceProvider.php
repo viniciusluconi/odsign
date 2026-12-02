@@ -55,7 +55,7 @@ class AppServiceProvider extends ServiceProvider
 
         app(IntegrationConfigurator::class)->apply();
 
-        Route::bind('template', fn ($v) => Envelope::templates()->withTrashed()->findOrFail($v));
+        Route::bind('template', fn ($v) => Envelope::templates()->findOrFail($v));
 
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
         Gate::define('account-admin', fn (User $u) => $u->isAdmin());

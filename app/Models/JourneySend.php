@@ -27,7 +27,7 @@ class JourneySend extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function contact(): BelongsTo
@@ -37,7 +37,7 @@ class JourneySend extends Model
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function message(): BelongsTo

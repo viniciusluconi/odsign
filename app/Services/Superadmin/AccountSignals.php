@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
  */
 class AccountSignals
 {
-    /** Filtros comerciais de Clientes (além de Todas, Ativas, Suspensas e Lixeira). */
+    /** Filtros comerciais de Clientes (além de Todas, Ativas e Suspensas). */
     public const VIEWS = [
         'trial' => 'Em teste',
         'ending' => 'Teste ou dias grátis acabando',
@@ -78,7 +78,7 @@ class AccountSignals
     /** Planos gratuitos de entrada (preço zero, menos o Interno da operação). @return list<int> */
     public static function freePlanIds(): array
     {
-        return Plan::withTrashed()->where('price', '<=', 0)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->pluck('id')->all();
+        return Plan::query()->where('price', '<=', 0)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->pluck('id')->all();
     }
 
     /** Cobranças vencidas que contam como inadimplência (a de pedido não pago fica fora, como na suspensão automática). */
@@ -127,9 +127,6 @@ class AccountSignals
      */
     public static function situation(Account $a): array
     {
-        if ($a->trashed()) {
-            return ['label' => 'Excluída', 'tone' => 'neutral', 'reason' => null];
-        }
         if ($a->status === 'suspended') {
             return ['label' => 'Suspensa', 'tone' => 'danger', 'reason' => self::suspensionReason($a)];
         }

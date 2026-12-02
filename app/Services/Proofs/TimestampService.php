@@ -32,7 +32,7 @@ class TimestampService
             if ($proof->status === 'issued') {
                 return $proof; // já emitido: preserva a prova existente
             }
-            $envelope = Envelope::withoutGlobalScopes()->withTrashed()->findOrFail($proof->envelope_id);
+            $envelope = Envelope::withoutGlobalScopes()->findOrFail($proof->envelope_id);
             if (! $envelope->final_document_path || $envelope->final_sha256 !== $proof->subject_sha256) {
                 throw new ProofException('O contrato final do envelope não é a versão registrada para o carimbo.');
             }

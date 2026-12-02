@@ -11,9 +11,9 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import ConfirmDialog from '../ConfirmDialog.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import SaveActions from '../SaveActions.vue';
-import { useConfirm } from '../useConfirm';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDate, money } from '@/lib/format';
 import { TEMPLATE_TONE, type WaJourneySend, type WaJourneyStep, type WaJourneys } from './types';
 

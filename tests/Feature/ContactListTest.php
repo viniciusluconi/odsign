@@ -48,20 +48,14 @@ class ContactListTest extends TestCase
 
         $ids = [$mine->id, $colleague->id, $foreign->id];
         $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => $ids])
-            ->assertSessionHas('success', '2 contato(s) excluído(s).')
-            ->assertSessionHas('undo', fn ($undo) => $undo['data'] === ['action' => 'restore', 'ids' => [$mine->id, $colleague->id]]);
-        $this->assertSame(2, Contact::onlyTrashed()->count());
-        $this->assertNotSoftDeleted($foreign);
+            ->assertSessionHas('success', '2 contato(s) excluído(s).')->assertSessionMissing('undo');
+        $this->assertModelMissing($mine);
+        $this->assertModelMissing($colleague);
+        $this->assertModelExists($foreign);
 
-        $this->post(route('contacts.bulk'), ['action' => 'restore', 'ids' => $ids])->assertSessionHas('success', '2 contato(s) restaurado(s).');
-        $this->assertSame(0, Contact::onlyTrashed()->count());
+        $this->post(route('contacts.bulk'), ['action' => 'restore', 'ids' => $ids])->assertSessionHasErrors('action');
         $this->post(route('contacts.bulk'), ['action' => 'share', 'ids' => $ids])->assertSessionHasErrors('action');
         $this->post(route('contacts.bulk'), ['action' => 'apagar-tudo', 'ids' => $ids])->assertSessionHasErrors('action');
-
-        // Restaurar (também o excluído) de outra conta: não existe para quem não é dela.
-        $foreign->delete();
-        $this->post(route('contacts.restore', $foreign->id))->assertNotFound();
-        $this->assertSoftDeleted($foreign);
     }
 
     public function test_a_user_without_an_account_has_no_contact_book(): void
@@ -78,14 +72,13 @@ class ContactListTest extends TestCase
         $this->put(route('contacts.update', $contact), ['name' => 'Trocado'])->assertForbidden();
         $this->delete(route('contacts.destroy', $contact))->assertForbidden();
         $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => [$contact->id]])->assertForbidden();
-        $this->post(route('contacts.restore', $contact->id))->assertForbidden();
         $this->getJson(route('search', ['q' => 'Ana']))->assertOk()->assertJsonCount(0, 'contacts');
 
-        $this->assertSame(['Ana Lima', null], [$contact->fresh()->name, $contact->fresh()->deleted_at]);
+        $this->assertSame('Ana Lima', $contact->fresh()?->name);
         $this->assertSame(1, Contact::withoutGlobalScopes()->count());
     }
 
-    public function test_searching_for_zero_filters_and_restoring_twice_logs_once(): void
+    public function test_searching_for_zero_filters_and_deleting_is_permanent(): void
     {
         $user = User::factory()->create();
         Contact::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Loja 10', 'email' => 'loja@x.test']);
@@ -97,11 +90,9 @@ class ContactListTest extends TestCase
         $this->assertSame(['Loja 10'], array_column($this->getJson(route('contacts.search', ['q' => '0']))->assertOk()->json(), 'name'));
 
         $ana = Contact::firstWhere('name', 'Ana');
-        $this->delete(route('contacts.destroy', $ana))->assertSessionHas('undo');
-        $this->post(route('contacts.restore', $ana->id))->assertSessionHas('success', 'Contato restaurado.');
-        $this->post(route('contacts.restore', $ana->id))->assertSessionHas('success', 'Contato restaurado.');
-        $this->assertNotSoftDeleted($ana);
-        $this->assertSame(1, ActivityLog::where('target_type', 'Contact')->where('target_id', $ana->id)->where('action', 'restored')->count());
+        $this->delete(route('contacts.destroy', $ana))->assertSessionHas('success', 'Contato excluído.')->assertSessionMissing('undo');
+        $this->assertModelMissing($ana);
+        $this->assertSame(1, ActivityLog::where('target_type', 'Contact')->where('target_id', $ana->id)->where('action', 'deleted')->count());
     }
 
     public function test_send_document_starts_an_envelope_with_the_contact_as_the_first_recipient(): void

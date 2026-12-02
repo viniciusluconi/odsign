@@ -603,7 +603,7 @@ class WhatsAppChat
             $add($sc->phone, $sc->name, 'site', $sc->marketing_whatsapp_stopped_at ? 'não quer ofertas' : null);
         }
         $recipients = $match(Recipient::query()->join('envelopes', 'envelopes.id', '=', 'recipients.envelope_id')->leftJoin('accounts', 'accounts.id', '=', 'envelopes.account_id')
-            ->whereNotNull('recipients.phone')->where('envelopes.is_template', false)->whereNull('envelopes.deleted_at'), ['recipients.name', 'recipients.email'], 'recipients.phone')
+            ->whereNotNull('recipients.phone')->where('envelopes.is_template', false), ['recipients.name', 'recipients.email'], 'recipients.phone')
             ->orderBy('recipients.name')->orderByDesc('recipients.id')->limit(($limit + 1) * 3)->get(['recipients.name', 'recipients.phone', 'accounts.name as account_name']);
         foreach ($recipients as $r) {
             $add($r->phone, $r->name, 'recipient', $r->account_name);
@@ -942,18 +942,18 @@ class WhatsAppChat
                 'name' => $user->name,
                 'email' => $user->email,
                 'last_login_at' => $user->last_login_at?->toIso8601String(),
-                'can_impersonate' => ! $user->trashed() && $user->status === 'active' && ! $user->is_superadmin && $user->id !== $viewer->id,
+                'can_impersonate' => $user->status === 'active' && ! $user->is_superadmin && $user->id !== $viewer->id,
             ],
             'account' => null,
             'billing' => null,
         ];
         if ($account && feature('superadmin.accounts', $viewer)) {
             $usage = app(AccountUsage::class);
-            $status = $account->trashed() ? ['status' => 'deleted', 'status_label' => 'Excluída'] : $usage->status($account);
+            $status = $usage->status($account);
             $summary['account'] = [
                 'id' => $account->id,
                 'name' => $account->name,
-                'active' => $account->status === 'active' && ! $account->trashed(),
+                'active' => $account->status === 'active',
                 'plan' => $account->plan?->name,
                 // Situação do plano (AccountUsage::status, a mesma de Plano e cobrança): em atraso, suspensa, aguardando plano...
                 'status' => $status['status'],

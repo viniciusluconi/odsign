@@ -25,7 +25,7 @@ class FolderAndReportExportTest extends TestCase
         return $envelope->fresh();
     }
 
-    public function test_deleting_a_folder_can_be_undone_and_keeps_its_envelopes(): void
+    public function test_deleting_a_folder_is_permanent_and_keeps_its_envelopes(): void
     {
         $user = User::factory()->create();
         $folder = Folder::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Clientes']);
@@ -33,33 +33,24 @@ class FolderAndReportExportTest extends TestCase
         $envelope->update(['folder_id' => $folder->id]);
 
         $this->actingAs($user)->delete(route('folders.destroy', $folder))
-            ->assertRedirect(route('envelopes.index'))
-            ->assertSessionHas('undo', fn (array $undo) => $undo['url'] === route('folders.restore', $folder->id) && $undo['label'] === 'Desfazer');
-        $this->assertSoftDeleted($folder);
-        // O envelope continua ligado à pasta (aparece em Todos enquanto ela está eliminada).
-        $this->assertSame($folder->id, $envelope->fresh()->folder_id);
-        // Some do menu, e o filtro da pasta eliminada volta para Todos os envelopes.
+            ->assertRedirect(route('envelopes.index'))->assertSessionMissing('undo');
+        $this->assertModelMissing($folder);
+        // O envelope sai da pasta e continua em Todos os envelopes.
+        $this->assertNull($envelope->fresh()->folder_id);
+        // Some do menu, e o filtro da pasta excluída volta para Todos os envelopes.
         $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->where('folders', []));
         $this->get(route('envelopes.index', ['folder' => 'f'.$folder->id]))->assertRedirect(route('envelopes.index'));
         $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->where('envelopes.data.0.subject', 'Contrato da pasta'));
-
-        // Desfazer: a pasta volta com o envelope dentro.
-        $this->post(route('folders.restore', $folder->id))->assertRedirect(route('envelopes.index', ['folder' => 'f'.$folder->id]));
-        $this->assertNotSoftDeleted($folder);
-        $this->get(route('envelopes.index', ['folder' => 'f'.$folder->id]))->assertOk()->assertInertia(fn ($p) => $p->where('envelopes.data.0.id', $envelope->id));
     }
 
-    public function test_only_the_owner_deletes_or_restores_a_folder(): void
+    public function test_only_the_owner_deletes_a_folder(): void
     {
         $owner = User::factory()->create();
         $other = User::factory()->create(['account_id' => $owner->account_id]);
         $folder = Folder::create(['account_id' => $owner->account_id, 'user_id' => $owner->id, 'name' => 'Minha']);
 
         $this->actingAs($other)->delete(route('folders.destroy', $folder))->assertForbidden();
-        $this->assertNotSoftDeleted($folder);
-        $folder->delete();
-        $this->actingAs($other)->post(route('folders.restore', $folder->id))->assertForbidden();
-        $this->assertSoftDeleted($folder);
+        $this->assertModelExists($folder);
     }
 
     public function test_report_export_has_exactly_the_envelopes_counted_in_the_period(): void

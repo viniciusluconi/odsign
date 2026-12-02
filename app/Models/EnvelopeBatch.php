@@ -38,12 +38,12 @@ class EnvelopeBatch extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function template(): BelongsTo
     {
-        return $this->belongsTo(Envelope::class, 'template_id')->withTrashed();
+        return $this->belongsTo(Envelope::class, 'template_id');
     }
 
     public function rows(): HasMany

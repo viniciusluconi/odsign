@@ -3,6 +3,7 @@
 use App\Services\FeatureManager;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Leva o catálogo à venda de 18/11/2026 (Starter, Team, Business e Corporate) ao de 23/11/2026, o mesmo do
@@ -43,7 +44,7 @@ return new class extends Migration
         }
         $ids = [];
         foreach (self::BEFORE as $name => $before) {
-            $rows = DB::table('plans')->where('name', $name)->whereNull('deleted_at')->get();
+            $rows = DB::table('plans')->where('name', $name)->when(Schema::hasColumn('plans', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->get();
             if ($rows->count() !== 1 || $this->snapshot($rows->first()) !== $this->expected($before)) {
                 return;
             }

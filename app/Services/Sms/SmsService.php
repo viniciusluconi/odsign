@@ -296,7 +296,7 @@ class SmsService
         if ($blocking) {
             throw new RuntimeException($test ? $blocking[0] : 'O envio por SMS não está disponível no momento. Tente mais tarde ou fale com o suporte.');
         }
-        $account = isset($context['account_id']) ? Account::withTrashed()->find($context['account_id']) : null;
+        $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
         if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
             throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
         }
@@ -326,7 +326,7 @@ class SmsService
             if (! $def || ! $this->ready($action)) {
                 return null;
             }
-            $account = isset($context['account_id']) ? Account::withTrashed()->find($context['account_id']) : null;
+            $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
             if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
                 return SmsMessage::create($this->base($action, $to, $context) + ['status' => 'skipped', 'error' => 'Limite mensal de SMS do plano atingido.']);
             }

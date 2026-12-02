@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import type { ConfirmRequest } from './useConfirm';
+import type { ConfirmRequest } from '@/composables/useConfirm';
 
 /** O que a suspensão faz (sessões encerradas, API parada), igual na lista, no lote e na página da conta. */
 const SUSPEND_EFFECT = [
@@ -29,5 +29,32 @@ export function confirmBulkSuspend(ids: number[], done?: () => void): ConfirmReq
         confirm: n === 1 ? 'Suspender conta' : 'Suspender contas',
         danger: true,
         run: (close) => router.post(route('superadmin.accounts.bulk'), { action: 'suspend', ids }, { preserveScroll: true, onFinish: () => (close(), done?.()) }),
+    };
+}
+
+/** O que a exclusão leva (AccountController::destroy): tudo, de vez, e a assinatura no Asaas cancelada. */
+const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos, contatos e cobranças. A assinatura no Asaas é cancelada.', 'Não dá para desfazer.'];
+
+/** Excluir uma conta (lista de Clientes e página da conta). */
+export function confirmDeleteAccount(a: { id: number; name: string; plan?: string | null }, done?: () => void): ConfirmRequest {
+    return {
+        title: `Excluir ${a.name}?`,
+        details: [{ label: 'Conta', value: a.name }, ...(a.plan ? [{ label: 'Plano', value: a.plan }] : [])],
+        body: DELETE_EFFECT,
+        confirm: 'Excluir conta',
+        danger: true,
+        run: (close) => router.delete(route('superadmin.accounts.destroy', a.id), { preserveScroll: true, onFinish: () => (close(), done?.()) }),
+    };
+}
+
+/** Excluir várias de uma vez (lote da lista de Clientes). */
+export function confirmBulkDeleteAccounts(ids: number[], done?: () => void): ConfirmRequest {
+    const n = ids.length;
+    return {
+        title: `Excluir ${n === 1 ? '1 conta' : `${n.toLocaleString('pt-BR')} contas`}?`,
+        body: n === 1 ? DELETE_EFFECT : ['As contas saem de vez com os usuários, envelopes, documentos, contatos e cobranças. As assinaturas no Asaas são canceladas.', 'Não dá para desfazer.'],
+        confirm: n === 1 ? 'Excluir conta' : 'Excluir contas',
+        danger: true,
+        run: (close) => router.post(route('superadmin.accounts.bulk'), { action: 'delete', ids }, { preserveScroll: true, onSuccess: () => done?.(), onFinish: close }),
     };
 }

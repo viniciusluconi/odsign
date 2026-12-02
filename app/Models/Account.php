@@ -11,12 +11,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 class Account extends Model
 {
-    use HasFactory, LogsActivity, SoftDeletes;
+    use HasFactory, LogsActivity;
 
     /** Chave em settings: teste grátis encerrado sem plano gratuito para onde voltar ({plan_id, at}; TrialService::end). */
     public const TRIAL_ENDED = 'trial_ended';
@@ -54,7 +53,7 @@ class Account extends Model
             if ($account->free_until || ! $account->plan_id || ! $account->isDirty('plan_id')) {
                 return;
             }
-            $plan = Plan::withTrashed()->find($account->plan_id);
+            $plan = Plan::query()->find($account->plan_id);
             if ($plan?->freeLimited()) {
                 $account->free_until = self::freeUntilFrom(Dates::today(), $plan->freeDays());
             }
@@ -76,12 +75,12 @@ class Account extends Model
     /** Parceiro que indicou a conta (programa de parceiros; gravado no cadastro pelo código do link). */
     public function partner(): BelongsTo
     {
-        return $this->belongsTo(Partner::class)->withTrashed();
+        return $this->belongsTo(Partner::class);
     }
 
     public function plan(): BelongsTo
     {
-        return $this->belongsTo(Plan::class)->withTrashed();
+        return $this->belongsTo(Plan::class);
     }
 
     public function users(): HasMany
@@ -209,7 +208,7 @@ class Account extends Model
     /** Suspensa aguardando um plano pago: o administrador entra só para contratar (SetTenant); ao pagar, reativa sozinha. */
     public function awaitingPlan(): bool
     {
-        return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN)) && ! $this->trashed();
+        return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN));
     }
 
     /**

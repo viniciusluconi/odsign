@@ -28,7 +28,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 |---|---|---|
 | Cabeçalho de lista | `Components/ui/UiPageHeader.vue` | título e as ações da página (uma principal) em todas as listas e em Configurações |
 | Voltar | `Components/ui/UiBackLink.vue` (novo) | página do envelope, envio em massa (detalhe e novo) e `SuperadminLayout` com `back` |
-| Visões da lista | `Components/ui/UiPageTabs.vue` | Envelopes (situações), Modelos, Contatos e Usuários (Todos · Lixeira) |
+| Visões da lista | `Components/ui/UiPageTabs.vue` | Envelopes (situações) e Modelos (Todos · Meus); Contatos e Usuários sem visões desde 02/12/2026, quando a Lixeira saiu (exclusão definitiva) |
 | Filtros | `Components/ui/UiFilterBar.vue`, `UiFilterMenu.vue`, `UiSearchInput.vue`, `UiChip.vue` | busca → filtros → "Limpar filtros" |
 | Tabela | `Components/ui/UiDataTable.vue`, `UiSortHeader.vue`, `UiPagination.vue`, `.ods-table` | célula principal encolhe, colunas secundárias escondidas, o essencial sob o nome |
 | Seleção em lote | `Components/ui/UiCheckbox.vue` (`v-model="selected" :value="id"`) + `UiBulkBar.vue` | Envelopes e Contatos (e as abas de Clientes do Superadmin) |
@@ -51,11 +51,13 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Voltar nas Configurações | `Layouts/SettingsLayout.vue` com `back` (usa o `UiBackLink`) | Contratar plano: "← Plano e cobrança" |
 | Ações de Preparar no celular | `Layouts/FocusLayout.vue` (slot `actions`) | abaixo de 640 px, numa barra fixa embaixo, com a principal por último e na largura que sobra |
 | Avisos na página | `Components/ui/UiAlert.vue` | linha do plano no Início e o convite de dicas e ofertas do `AppLayout` (antes caixas à mão) |
-| Ação de um clique | `resources/js/composables/useBusyAction.ts` (novo em 25/11) | Enviar para assinatura (Início, Envelopes, Primeiros passos), Assinar, Reenviar, Restaurar e Duplicar (linha da lista e página do envelope), Enviar de novo, Usar, Criar e Restaurar modelo, Enviar documento (Contatos): carregamento no botão e um clique só |
+| Ação de um clique | `resources/js/composables/useBusyAction.ts` (novo em 25/11) | Enviar para assinatura (Início, Envelopes, Primeiros passos), Assinar, Reenviar e Duplicar (linha da lista e página do envelope), Enviar de novo, Usar e Criar modelo, Enviar documento (Contatos): carregamento no botão e um clique só |
 | Botão só de ícone | `Components/ui/UiButton.vue` com `variant="ghost" icon size="sm"` | Preparar: subir, descer e excluir documento, tirar papel, remover destinatário e tirar documento pedido |
 | Botão desabilitado com o motivo | `Components/ui/UiTooltip.vue` | Filtrar e Aplicar filtros (período inválido), Salvar de "Conte sobre você", Anular (envelope e envio em massa) sem motivo, Marcar todas como lidas |
 
 ## Integridade
+
+As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026: a Lixeira, o Restaurar e o Desfazer de exclusões que elas citam não existem mais (Excluir apaga de vez, com confirmação antes).
 
 ### Revisão de 27/11/2026 22:38
 

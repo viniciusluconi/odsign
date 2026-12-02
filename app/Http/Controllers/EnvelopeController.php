@@ -65,9 +65,6 @@ class EnvelopeController extends Controller
         $folder = $request->input('folder', 'all');
         $q = Envelope::envelopes()->with(['recipients', 'sender']);
 
-        if ($folder === 'deleted') {
-            $q->onlyTrashed();
-        }
         // Visibilidade: o próprio usuário vê o que enviou e o que recebeu; admin/visualizador podem ver toda a conta.
         $scope = $request->input('sender', self::defaultSender($u, $folder));
         if ($scope === 'me' || ! in_array($u->role, ['admin', 'viewer'], true) && ! $u->is_superadmin) {
@@ -603,28 +600,18 @@ class EnvelopeController extends Controller
     public function destroy(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->softDelete($envelope);
+        $this->service->destroy($envelope);
 
         // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
         $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
         $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
         $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
 
-        return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.')
-            ->with('undo', ['url' => route($envelope->is_template ? 'templates.restore' : 'envelopes.restore', $envelope->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Envelope $envelope)
-    {
-        $this->authorizeManage($envelope);
-        $this->service->restore($envelope);
-
-        return back()->with('success', 'Restaurado.');
+        return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.');
     }
 
     /**
-     * Ações em lote nos envelopes selecionados (funcionalidade `bulk_actions`): excluir (com Desfazer), restaurar e mover
-     * para uma pasta (ou tirar da pasta). Mesma regra de `authorizeManage`: quem não é administrador só altera o que enviou;
+     * Ações em lote nos envelopes selecionados (funcionalidade `bulk_actions`): excluir (de vez) e mover para uma pasta (ou tirar da pasta). Mesma regra de `authorizeManage`: quem não é administrador só altera o que enviou;
      * os demais selecionados são ignorados.
      */
     public function bulk(Request $request)
@@ -633,7 +620,7 @@ class EnvelopeController extends Controller
         // Sem conta (Superadmin da plataforma) não há tenant: a consulta alcançaria os envelopes de todas as contas.
         abort_unless($u->account_id, 403, 'Os envelopes pertencem a uma conta.');
         $data = $request->validate([
-            'action' => ['required', Rule::in(['delete', 'restore', 'move'])],
+            'action' => ['required', Rule::in(['delete', 'move'])],
             'ids' => ['required', 'array', 'max:500'],
             'ids.*' => ['string', 'uuid'],
             'folder_id' => ['nullable', 'integer'],
@@ -653,11 +640,10 @@ class EnvelopeController extends Controller
         }
         $done = [];
         $skipped = 0;
-        foreach (($data['action'] === 'restore' ? $q->onlyTrashed() : $q)->get() as $e) {
+        foreach ($q->get() as $e) {
             try {
                 match ($data['action']) {
-                    'delete' => $this->service->softDelete($e),
-                    'restore' => $this->service->restore($e),
+                    'delete' => $this->service->destroy($e),
                     'move' => $e->update(['folder_id' => $folderId]),
                 };
                 $done[] = $e->id;
@@ -669,17 +655,15 @@ class EnvelopeController extends Controller
         if (! $done && ! $skipped) {
             return back()->with('error', 'Nenhum envelope foi alterado: só quem enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.');
         }
-        // O Desfazer restaura só o que este pedido excluiu (não os selecionados que já estavam na Lixeira).
-        $undo = $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $done]] : null;
         $done = count($done);
         $msg = match ($data['action']) {
-            'delete' => "{$done} envelope(s) excluído(s).", 'restore' => "{$done} envelope(s) restaurado(s).", 'move' => "{$done} envelope(s) movido(s)."
+            'delete' => "{$done} envelope(s) excluído(s).", 'move' => "{$done} envelope(s) movido(s)."
         };
         if ($skipped) {
             $msg .= $skipped === 1 ? ' 1 em curso não foi alterado (anule antes).' : " {$skipped} em curso não foram alterados (anule antes).";
         }
 
-        return back()->with('success', $msg)->with('undo', $undo);
+        return back()->with('success', $msg);
     }
 
     /**

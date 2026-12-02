@@ -11,8 +11,8 @@ import { TONE_TEXT } from '@/lib/tones';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDateTime, relativeTime } from '@/lib/format';
-import ConfirmDialog from '../ConfirmDialog.vue';
-import { useConfirm } from '../useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import SmsProviderFields from './SmsProviderFields.vue';
 import { providerState, type SmsProvider } from './types';
 

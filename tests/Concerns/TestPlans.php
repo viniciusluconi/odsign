@@ -17,10 +17,10 @@ trait TestPlans
 {
     protected function testPlans(): array
     {
-        $old = Plan::withTrashed()->where('name', '<>', 'Interno')->pluck('id');
+        $old = Plan::query()->where('name', '<>', 'Interno')->pluck('id');
         FeatureOverride::where('scope', 'plan')->whereIn('scope_id', $old)->delete();
-        Plan::withTrashed()->whereIn('id', $old)->update(['monthly_plan_id' => null]);
-        Plan::withTrashed()->whereIn('id', $old)->forceDelete();
+        Plan::query()->whereIn('id', $old)->update(['monthly_plan_id' => null]);
+        Plan::query()->whereIn('id', $old)->delete();
 
         $tiers = [
             // nome, mensal, anual, usuários, envelopes/mês, WhatsApp/mês, SMS/mês, ordem, para quem é, selo, desligadas

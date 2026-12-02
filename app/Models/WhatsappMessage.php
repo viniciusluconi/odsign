@@ -46,17 +46,17 @@ class WhatsappMessage extends Model
     /** Quem escreveu a mensagem no Chat (equipe); vazio nas automáticas e nas da IA. */
     public function sender(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'sender_id')->withTrashed();
+        return $this->belongsTo(User::class, 'sender_id');
     }
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function recipient(): BelongsTo

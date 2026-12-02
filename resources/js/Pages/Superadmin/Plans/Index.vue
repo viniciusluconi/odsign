@@ -21,6 +21,8 @@ import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import { useFeature } from '@/composables/useFeature';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { money } from '@/lib/format';
 
 interface P {
@@ -41,7 +43,6 @@ interface P {
     active: boolean;
     accounts_count: number;
     features: Record<string, boolean>;
-    deleted: boolean;
     is_public: boolean;
     purchasable: boolean;
     sort_order: number;
@@ -145,18 +146,26 @@ const views = computed(() => [
     { key: 'all', label: 'Todos', count: props.counts.all },
     { key: 'active', label: 'À venda', count: props.counts.active },
     { key: 'inactive', label: 'Fora de venda', count: props.counts.inactive },
-    { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
 ]);
-const menu = (p: P) =>
-    p.deleted
-        ? [{ label: 'Restaurar', action: () => router.post(route('superadmin.plans.restore', p.id), {}, { preserveScroll: true }) }]
-        : [
-              { label: 'Editar', action: () => open(p) },
-              { label: 'Ver contas neste plano', hidden: !has('superadmin.accounts'), action: () => router.visit(route('superadmin.accounts.index', { plan: p.id })) },
-              { label: p.active ? 'Tirar de venda' : 'Colocar à venda', action: () => toggleActive(p) },
-              { divider: true, label: '' },
-              { label: 'Excluir', danger: true, action: () => router.delete(route('superadmin.plans.destroy', p.id), { preserveScroll: true }) },
-          ];
+/** Excluir é definitivo: confirma antes. O servidor recusa (com o motivo) plano com contas, o Interno e o do cadastro. */
+const { request: confirmRequest, ask } = useConfirm();
+function remove(p: P) {
+    ask({
+        title: `Excluir o plano ${p.name}?`,
+        details: [{ label: 'Plano', value: p.name }],
+        body: ['O plano sai de vez do catálogo e do site.', 'Não dá para desfazer.'],
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('superadmin.plans.destroy', p.id), { preserveScroll: true, onFinish: close }),
+    });
+}
+const menu = (p: P) => [
+    { label: 'Editar', action: () => open(p) },
+    { label: 'Ver contas neste plano', hidden: !has('superadmin.accounts'), action: () => router.visit(route('superadmin.accounts.index', { plan: p.id })) },
+    { label: p.active ? 'Tirar de venda' : 'Colocar à venda', action: () => toggleActive(p) },
+    { divider: true, label: '' },
+    { label: 'Excluir', danger: true, action: () => remove(p) },
+];
 /** Preço com o desconto, como no servidor (Plan::effectivePrice): desconto arredondado em centavos. */
 const discounted = computed(() => {
     const price = Number(form.price) || 0;
@@ -177,11 +186,11 @@ const limits = (p: P) => [
 ];
 const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
 const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
-const situation = (p: P) => (p.deleted ? { label: 'Excluído', tone: 'neutral' as const } : p.active ? { label: 'À venda', tone: 'success' as const } : { label: 'Fora de venda', tone: 'warning' as const });
+const situation = (p: P) => (p.active ? { label: 'À venda', tone: 'success' as const } : { label: 'Fora de venda', tone: 'warning' as const });
 /** Textos do cartão só com "Exibir no site" (ou com erro num deles, para o erro não ficar escondido). */
 const showSite = computed(() => form.is_public || !!(form.errors.monthly_plan_id || form.errors.sort_order || form.errors.badge || form.errors.description || form.errors.benefits || form.errors.cta_label || form.errors.purchasable));
 /** Embaixo da situação: "No site", com o selo do cartão, quando o plano à venda aparece na página de planos. */
-const siteNote = (p: P) => (!p.deleted && p.active && p.is_public ? ['No site', p.badge].filter(Boolean).join(' · ') : '');
+const siteNote = (p: P) => (p.active && p.is_public ? ['No site', p.badge].filter(Boolean).join(' · ') : '');
 // Ajustáveis por plano; as de base (envio, contatos, autenticação por documento e selfie, formas de entrar) valem em todos.
 const planFeatures = computed(() => props.features.filter((f) => !f.base));
 const baseFeatures = computed(() => props.features.filter((f) => f.base).map((f) => f.name));
@@ -220,11 +229,11 @@ const FEATURE_OPTS = [
         <!-- Planos em cartões de preço (01/12/2026; antes uma tabela): nome, ciclo e ações no topo; o preço em destaque; os
              limites e as funcionalidades; no pé, a situação, a nota do site e as contas no plano. -->
         <ul v-if="plans.length" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow" :class="p.deleted ? 'opacity-60' : 'hover:shadow-menu'">
+            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow hover:shadow-menu">
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                     <div class="min-w-0 flex-1">
-                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" :disabled="p.deleted" @click="open(p)">{{ p.name }}</button>
+                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" @click="open(p)">{{ p.name }}</button>
                         <p class="text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
                     </div>
                     <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
@@ -258,8 +267,8 @@ const FEATURE_OPTS = [
             </li>
         </ul>
         <div v-else class="ods-panel mt-4">
-            <UiEmptyState :title="view === 'deleted' ? 'A lixeira está vazia' : 'Nenhum plano aqui'" :description="view === 'deleted' ? 'Planos excluídos ficam aqui e podem ser restaurados.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
-                <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
+            <UiEmptyState title="Nenhum plano aqui" description="Crie planos com preço, ciclo, limites e funcionalidades.">
+                <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
             </UiEmptyState>
         </div>
         <p v-if="plans.length" class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam.</p>
@@ -364,5 +373,6 @@ const FEATURE_OPTS = [
             </form>
             <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="p-form" :loading="form.processing">{{ editing ? 'Salvar' : 'Criar plano' }}</UiButton></template>
         </UiDrawer>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </SuperadminLayout>
 </template>

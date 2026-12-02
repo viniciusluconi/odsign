@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Archive, Bell, CheckCheck } from '@/icons';
+import { Bell, CheckCheck } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import NotificationItem from './NotificationItem.vue';
@@ -29,7 +29,6 @@ const empty = computed(
         ({
             all: { icon: Bell, title: 'Nenhuma notificação por aqui', text: 'Aberturas, assinaturas, prazos e avisos da conta aparecem aqui assim que acontecerem.' },
             unread: { icon: CheckCheck, title: 'Tudo em dia', text: 'Você não tem notificações não lidas.' },
-            archived: { icon: Archive, title: 'Nada arquivado', text: 'Arquive o que já resolveu para manter a caixa de entrada só com o que falta fazer.' },
         })[props.feed.filter],
 );
 </script>

@@ -61,9 +61,9 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(0, FeatureOverride::where('scope', 'plan')->whereIn('scope_id', [$plans['Corporate']->id, $plans['Enterprise']->id])->count());
 
         // db:seed numa instalação já alinhada (como a produção) não cria nem muda nada.
-        $before = Plan::withTrashed()->orderBy('id')->get()->toArray();
+        $before = Plan::query()->orderBy('id')->get()->toArray();
         $this->seed(PlanCatalogSeeder::class);
-        $this->assertSame($before, Plan::withTrashed()->orderBy('id')->get()->toArray());
+        $this->assertSame($before, Plan::query()->orderBy('id')->get()->toArray());
     }
 
     public function test_catalog_cards_show_each_step_and_what_every_plan_includes(): void
@@ -93,7 +93,7 @@ class PlanCatalogTest extends TestCase
 
     public function test_seeder_renames_legacy_plans_never_changes_values_and_never_touches_interno(): void
     {
-        Plan::query()->withTrashed()->forceDelete();
+        Plan::query()->delete();
         $legacy = Plan::create(['name' => 'Firma', 'price' => 39.90, 'cycle' => 'monthly', 'max_users' => 2, 'active' => true]);
         $older = Plan::create(['name' => 'Essencial', 'price' => 19.90, 'cycle' => 'monthly', 'active' => true]);
         $interno = Plan::create(['name' => 'Interno', 'price' => 0, 'cycle' => 'monthly', 'active' => false]);
@@ -113,7 +113,7 @@ class PlanCatalogTest extends TestCase
 
     public function test_alignment_migration_skips_installs_whose_catalog_was_already_changed(): void
     {
-        Plan::query()->withTrashed()->forceDelete();
+        Plan::query()->delete();
         $starter = Plan::create(['name' => 'Starter', 'price' => 0, 'cycle' => 'monthly', 'active' => true, 'max_envelopes_month' => 7]);
         $rubrica = Plan::create(['name' => 'Rubrica', 'price' => 0, 'cycle' => 'monthly', 'active' => true]);
 
@@ -162,11 +162,11 @@ class PlanCatalogTest extends TestCase
         foreach ($changes as $label => $change) {
             $plans = $this->catalogOf1811();
             $change($plans);
-            $before = [Plan::withTrashed()->orderBy('id')->get()->toArray(), FeatureOverride::orderBy('id')->get()->toArray()];
+            $before = [Plan::query()->orderBy('id')->get()->toArray(), FeatureOverride::orderBy('id')->get()->toArray()];
 
             (require database_path(self::CATALOG_MIGRATION))->up();
 
-            $this->assertSame($before, [Plan::withTrashed()->orderBy('id')->get()->toArray(), FeatureOverride::orderBy('id')->get()->toArray()], $label);
+            $this->assertSame($before, [Plan::query()->orderBy('id')->get()->toArray(), FeatureOverride::orderBy('id')->get()->toArray()], $label);
         }
     }
 
@@ -178,7 +178,7 @@ class PlanCatalogTest extends TestCase
     protected function catalogOf1811(): array
     {
         FeatureOverride::where('scope', 'plan')->delete();
-        Plan::query()->withTrashed()->forceDelete();
+        Plan::query()->delete();
         $tiers = [
             'Starter' => [0, 0, 30, 5, 0, null, null, null, null, ['bulk_actions', 'access_code', 'docx_conversion', 'reminders', 'templates', 'folders', 'reports', 'webhooks']],
             'Team' => [34.52, 16, 0, 40, 30, 'Para autônomos, profissionais liberais e MEI.', null, ['Suporte com Agente IA'], 'Contratar', ['bulk_actions', 'access_code', 'docx_conversion', 'reminders', 'templates', 'folders', 'reports', 'webhooks']],

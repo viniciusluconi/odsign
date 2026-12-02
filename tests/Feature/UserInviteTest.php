@@ -124,10 +124,11 @@ class UserInviteTest extends TestCase
         $this->put(route('settings.users.update', $never), ['name' => $never->name, 'email' => $never->email, 'role' => 'sender', 'status' => 'active', 'password' => 'definida1'])->assertSessionHasNoErrors();
         $this->assertSame($before, $never->fresh()->password);
 
-        // Na lixeira, sem convite (nem para reenviar).
-        $this->delete(route('settings.users.destroy', $never));
-        $this->get(route('settings.users', ['view' => 'deleted']))->assertInertia(fn ($p) => $p->where('users.0.id', $never->id)->where('users.0.invite', null));
-        $this->post(route('settings.users.password-link', $never))->assertNotFound();
+        // Excluído (de vez): some da lista e não há convite para reenviar.
+        $this->delete(route('settings.users.destroy', $never))->assertSessionMissing('undo');
+        $this->assertModelMissing($never);
+        $this->get(route('settings.users'))->assertInertia(fn ($p) => $p->where('users', fn ($users) => collect($users)->doesntContain('id', $never->id)));
+        $this->post(route('settings.users.password-link', $never->id))->assertNotFound();
     }
 
     public function test_profile_sends_the_link_to_the_own_email_but_not_while_impersonating(): void

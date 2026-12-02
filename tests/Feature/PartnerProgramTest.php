@@ -54,9 +54,8 @@ class PartnerProgramTest extends TestCase
         $csv = $this->get(route('superadmin.partners.export', ['mes' => '2026-11']))->assertOk()->streamedContent();
         $this->assertStringContainsString('"Contabilidade Exemplo";CONTAB-ABC;20,00;2;2;2;98,00;19,60', $csv);
 
-        $this->delete(route('superadmin.partners.destroy', $partner))->assertSessionHas('undo');
-        $this->post(route('superadmin.partners.restore', $partner->id))->assertSessionHas('success');
-        $this->assertNotNull(Partner::find($partner->id));
+        $this->delete(route('superadmin.partners.destroy', $partner))->assertSessionHas('success', 'Parceiro excluído.')->assertSessionMissing('undo');
+        $this->assertNull(Partner::find($partner->id));
     }
 
     public function test_signup_through_the_partner_link_ties_the_account_and_applies_the_partner_coupon(): void

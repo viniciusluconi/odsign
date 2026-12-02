@@ -42,7 +42,8 @@ class Presenter
             'folder_id' => $e->folder_id,
             'updated_at' => self::date($e->updated_at),
             'expires_at' => self::date($e->expires_at),
-            'deleted' => (bool) $e->deleted_at,
+            // A exclusão é definitiva (02/12/2026): o campo fica na API v1 só pela compatibilidade.
+            'deleted' => false,
         ];
     }
 
@@ -105,7 +106,7 @@ class Presenter
             'declined_at' => self::date($e->declined_at),
             'expires_at' => self::date($e->expires_at),
             'updated_at' => self::date($e->updated_at),
-            'deleted_at' => self::date($e->deleted_at),
+            'deleted_at' => null,
             'documents' => $e->documents->map(fn (Document $d) => self::document($d))->values(),
             'recipients' => $e->recipients->map(fn (Recipient $r) => self::recipient($r))->values(),
             'fields' => $e->fields->map(fn (Field $f) => self::field($f))->values(),

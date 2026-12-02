@@ -17,7 +17,8 @@ class MailboxService
 {
     public const FOLDERS = ['INBOX' => 'Entrada', 'INBOX.Sent' => 'Enviados', 'INBOX.Junk' => 'Spam', 'INBOX.Trash' => 'Lixeira', 'INBOX.Drafts' => 'Rascunhos'];
 
-    public const ACTIONS = ['read', 'unread', 'flag', 'unflag', 'inbox', 'spam', 'trash', 'delete'];
+    /** Excluir é definitivo em qualquer pasta (02/12/2026): nada é movido para a Lixeira. */
+    public const ACTIONS = ['read', 'unread', 'flag', 'unflag', 'inbox', 'spam', 'delete'];
 
     public const LIBRARY_SETTING = 'mail.library';
 
@@ -138,10 +139,9 @@ class MailboxService
             'unflag' => $client->bulkFlags($mailbox, $folder, $uids, [], ['\\Flagged']),
             'inbox' => $folder === 'INBOX' ? null : $client->bulkMove($mailbox, $folder, $uids, 'INBOX'),
             'spam' => $folder === 'INBOX.Junk' ? null : $client->bulkMove($mailbox, $folder, $uids, 'INBOX.Junk'),
-            'trash' => $folder === 'INBOX.Trash' ? null : $client->bulkMove($mailbox, $folder, $uids, 'INBOX.Trash'),
-            'delete' => $folder === 'INBOX.Trash' ? $client->bulkDelete($mailbox, $folder, $uids) : throw new MailApiException(422, 'Excluir de vez só vale na Lixeira. Mova para a Lixeira primeiro.'),
+            'delete' => $client->bulkDelete($mailbox, $folder, $uids),
         };
-        if (in_array($action, ['delete', 'trash', 'spam', 'inbox'], true)) {
+        if (in_array($action, ['delete', 'spam', 'inbox'], true)) {
             ActivityLog::record('mail.'.$action, null, [], 'Caixa de e-mail: '.count($uids).' mensagem(ns) ('.$action.')');
         }
 

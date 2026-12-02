@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, LogsActivity, Notifiable, SoftDeletes;
+    use HasFactory, LogsActivity, Notifiable;
 
     public const ROLES = ['admin' => 'Administrador', 'sender' => 'Remetente', 'viewer' => 'Visualizador'];
 
@@ -73,9 +72,10 @@ class User extends Authenticatable
         });
 
         // Usuário excluído com Iniciar sessão com a Apple: revoga o acesso na Apple (App Store, regra 5.1.1(v)).
-        static::deleted(function (User $u) {
-            $u->identities()->where('provider', UserIdentity::APPLE)->whereNotNull('secret')->pluck('id')
-                ->each(fn ($id) => RevokeAppleSignIn::dispatch($id)->afterCommit());
+        // A exclusão é definitiva e o vínculo sai junto (cascata): o token é lido antes e vai no job, cifrado.
+        static::deleting(function (User $u) {
+            $u->identities()->where('provider', UserIdentity::APPLE)->whereNotNull('secret')->get()
+                ->each(fn (UserIdentity $i) => RevokeAppleSignIn::dispatch($i->secret)->afterCommit());
         });
 
         // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.
@@ -94,7 +94,7 @@ class User extends Authenticatable
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function signatures(): HasMany

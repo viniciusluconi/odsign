@@ -18,7 +18,7 @@ class Payment extends Model
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function subscription(): BelongsTo

@@ -28,7 +28,7 @@ class SuperadminTest extends TestCase
         $this->actingAs($this->sa);
     }
 
-    public function test_accounts_crud_with_trash(): void
+    public function test_accounts_crud_and_permanent_delete(): void
     {
         $plan = Plan::factory()->create();
         $this->post(route('superadmin.accounts.store'), ['name' => 'Cliente SA', 'email' => 'c@sa.test', 'plan_id' => $plan->id, 'admin_name' => 'Dono', 'admin_email' => 'dono@sa.test', 'admin_password' => '123456'])->assertSessionHas('success');
@@ -41,12 +41,12 @@ class SuperadminTest extends TestCase
         $this->post(route('superadmin.accounts.status', $acc));
         $this->assertSame('suspended', $acc->fresh()->status);
 
-        $this->delete(route('superadmin.accounts.destroy', $acc))->assertSessionHas('undo');
-        $this->assertSoftDeleted($acc);
-        $this->post(route('superadmin.accounts.restore', $acc->id));
-        $this->assertNotSoftDeleted($acc);
-
         $this->get(route('superadmin.accounts.show', $acc))->assertOk();
+
+        $this->delete(route('superadmin.accounts.destroy', $acc))->assertRedirect(route('superadmin.accounts.index'))->assertSessionMissing('undo');
+        $this->assertModelMissing($acc);
+        $this->assertNull(User::where('email', 'dono@sa.test')->first(), 'os usuários saem com a conta');
+        $this->get(route('superadmin.accounts.show', $acc->id))->assertNotFound();
     }
 
     public function test_users_crud_bulk_and_impersonation(): void
@@ -59,16 +59,15 @@ class SuperadminTest extends TestCase
         $this->assertSame('blocked', $u->fresh()->status);
         $this->post(route('superadmin.users.bulk'), ['action' => 'unblock', 'ids' => [$u->id]]);
 
-        $this->delete(route('superadmin.users.destroy', $u));
-        $this->assertSoftDeleted($u);
-        $this->post(route('superadmin.users.restore', $u->id));
-
         $this->post(route('superadmin.impersonate', $u))->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($u->fresh());
         $this->get(route('home'))->assertInertia(fn ($p) => $p->where('auth.impersonating.by', $this->sa->name));
         $this->get(route('superadmin.dashboard'))->assertForbidden();
         $this->post(route('impersonate.stop'))->assertRedirect(route('superadmin.system.dashboard'));
         $this->assertAuthenticatedAs($this->sa);
+
+        $this->delete(route('superadmin.users.destroy', $u))->assertSessionMissing('undo');
+        $this->assertModelMissing($u);
     }
 
     public function test_cannot_remove_own_superadmin(): void
@@ -77,7 +76,7 @@ class SuperadminTest extends TestCase
         $this->assertTrue($this->sa->fresh()->is_superadmin);
     }
 
-    public function test_plans_crud_with_features_and_trash(): void
+    public function test_plans_crud_with_features_and_permanent_delete(): void
     {
         $this->post(route('superadmin.plans.store'), ['name' => 'Pro', 'price' => 99.9, 'cycle' => 'monthly', 'max_users' => 10, 'active' => true, 'features' => ['webhooks' => false]])->assertSessionHas('success');
         $plan = Plan::where('name', 'Pro')->first();
@@ -88,10 +87,12 @@ class SuperadminTest extends TestCase
         app(FeatureManager::class)->flush();
         $this->assertFalse(feature('webhooks', $user->fresh()));
 
-        $this->delete(route('superadmin.plans.destroy', $plan));
-        $this->assertSoftDeleted($plan);
-        $this->post(route('superadmin.plans.restore', $plan->id));
-        $this->assertNotSoftDeleted($plan);
+        // Em uso por uma conta: não sai.
+        $this->delete(route('superadmin.plans.destroy', $plan))->assertSessionHas('error');
+        $this->assertModelExists($plan);
+        $user->account->update(['plan_id' => null]);
+        $this->delete(route('superadmin.plans.destroy', $plan))->assertSessionHas('success', 'Plano Pro excluído.');
+        $this->assertModelMissing($plan);
     }
 
     public function test_billing_local_and_asaas_webhook_with_auto_suspension(): void
@@ -355,7 +356,7 @@ class SuperadminTest extends TestCase
 
     public function test_area_stats_live_on_their_own_pages(): void
     {
-        $this->get(route('superadmin.accounts.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Customers/Index')->where('tab', 'accounts')->has('kpis.accounts_active')->has('kpis.accounts_suspended')->has('counts.deleted'));
+        $this->get(route('superadmin.accounts.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Customers/Index')->where('tab', 'accounts')->has('kpis.accounts_active')->has('kpis.accounts_suspended')->missing('counts.deleted'));
         $this->get(route('superadmin.users.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Customers/Index')->where('tab', 'users')->has('kpis.users')->has('kpis.envelopes_month'));
         $this->get(route('superadmin.billing.index'))->assertOk()->assertInertia(fn ($p) => $p->has('stats.mrr')->has('stats.overdue_count')->has('stats.overdue_value'));
         $this->get(route('superadmin.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->missing('stats')->missing('activity'));
@@ -435,7 +436,7 @@ class SuperadminTest extends TestCase
 
     public function test_plans_billing_features_and_activity_pages_expose_overview_data(): void
     {
-        Plan::query()->forceDelete(); // sem o catálogo de lançamento, para os KPIs serem só deste plano
+        Plan::query()->delete(); // sem o catálogo de lançamento, para os KPIs serem só deste plano
         $plan = Plan::factory()->create(['price' => 120, 'cycle' => 'yearly', 'active' => true]);
         Account::factory()->count(2)->create(['plan_id' => $plan->id]);
         $this->get(route('superadmin.plans.index'))->assertInertia(fn ($p) => $p->where('kpis.accounts', 2)->where('kpis.forecast', 20)->where('kpis.ticket', 10)->where('plans.0.monthly', 10)->has('counts.inactive'));

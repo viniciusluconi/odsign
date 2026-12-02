@@ -6,11 +6,12 @@ import { TZ, badgeLabel } from '@/lib/format';
 /**
  * Central de notificações (sino do cabeçalho): contadores compartilhados, listas do painel e da página e as marcações,
  * todas otimistas (a tela muda na hora e volta se o servidor recusar). "Novas" (unseen) é o contador do sino e zera ao
- * abrir o painel; "não lidas" (unread) continuam até a pessoa abrir o aviso, marcar como lida ou arquivar.
+ * abrir o painel; "não lidas" (unread) continuam até a pessoa abrir o aviso, marcar como lida ou excluir. Excluir é de
+ * vez (sem Desfazer); só "Marcar todas como lidas" tem Desfazer.
  */
 
 export type NotificationTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
-export type NotificationFilter = 'all' | 'unread' | 'archived';
+export type NotificationFilter = 'all' | 'unread';
 
 export interface AppNotification {
     id: number;
@@ -30,7 +31,6 @@ export interface AppNotification {
     count: number;
     read: boolean;
     seen: boolean;
-    archived: boolean;
     created_at: string | null;
 }
 
@@ -138,7 +138,8 @@ export function useNotificationFeed(filter: NotificationFilter = 'all', category
 
 // ---------------------------------------------------------------- marcações
 
-type Action = 'read' | 'unread' | 'archive' | 'unarchive';
+// O servidor ainda aceita archive/unarchive só pelos apps antigos; o web usa read, unread e delete.
+type Action = 'read' | 'unread' | 'delete';
 
 async function send(action: Action, body: { ids?: number[]; all?: boolean; category?: string | null }): Promise<UpdateResponse> {
     const data = await http<UpdateResponse>(route('notifications.update'), 'POST', { action, ...body, category: body.category ?? undefined });
@@ -180,7 +181,7 @@ function patch(id: number, changes: Partial<AppNotification>): void {
 export async function markRead(n: AppNotification): Promise<void> {
     if (n.read) return;
     const restore = snapshot();
-    if (!n.archived) summary.unread = Math.max(0, summary.unread - 1);
+    summary.unread = Math.max(0, summary.unread - 1);
     patch(n.id, { read: true, seen: true });
     try {
         await send('read', { ids: [n.id] });
@@ -192,7 +193,7 @@ export async function markRead(n: AppNotification): Promise<void> {
 export async function toggleRead(n: AppNotification): Promise<void> {
     if (!n.read) return markRead(n);
     const restore = snapshot();
-    if (!n.archived) summary.unread++;
+    summary.unread++;
     patch(n.id, { read: false });
     try {
         await send('unread', { ids: [n.id] });
@@ -201,30 +202,14 @@ export async function toggleRead(n: AppNotification): Promise<void> {
     }
 }
 
-/**
- * Arquiva (dá o aviso por resolvido: sai da caixa de entrada e conta como lido) ou devolve à caixa de entrada; com
- * "Desfazer", que também devolve o "não lida" de quem estava assim.
- */
-export async function setArchived(n: AppNotification, archived: boolean): Promise<void> {
+/** Exclui o aviso de vez (sai de todas as listas abertas), sem Desfazer. */
+export async function remove(n: AppNotification): Promise<void> {
     const restore = snapshot();
-    const wasUnread = !n.read;
-    feeds.forEach((_, feed) => {
-        if ((feed.filter === 'archived') !== archived) feed.items = feed.items.filter((x) => x.id !== n.id);
-        else feed.items.forEach((x) => x.id === n.id && Object.assign(x, archived ? { archived, read: true, seen: true } : { archived }));
-    });
-    if (archived && wasUnread) summary.unread = Math.max(0, summary.unread - 1);
+    feeds.forEach((_, feed) => (feed.items = feed.items.filter((x) => x.id !== n.id)));
+    if (!n.read) summary.unread = Math.max(0, summary.unread - 1);
     try {
-        await send(archived ? 'archive' : 'unarchive', { ids: [n.id] });
-        toast(archived ? 'Notificação arquivada.' : 'Notificação devolvida à caixa de entrada.', 'success', {
-            label: 'Desfazer',
-            run: () =>
-                archived
-                    ? send('unarchive', { ids: [n.id] })
-                          .then(() => (wasUnread ? send('unread', { ids: [n.id] }) : undefined))
-                          .then(reloadAll)
-                          .catch(() => toast('Não foi possível desfazer. Tente de novo.', 'error'))
-                    : undo('archive', [n.id]),
-        });
+        await send('delete', { ids: [n.id] });
+        toast('Notificação excluída.', 'success');
     } catch (e) {
         failed(e, restore);
     }
@@ -236,7 +221,7 @@ export async function markAllRead(category: string | null = null): Promise<void>
     const restore = snapshot();
     feeds.forEach((_, feed) =>
         feed.items.forEach((n) => {
-            if (!n.archived && (!category || n.category === category)) Object.assign(n, { read: true, seen: true });
+            if (!category || n.category === category) Object.assign(n, { read: true, seen: true });
         }),
     );
     if (!category) summary.unread = 0;
@@ -250,19 +235,17 @@ export async function markAllRead(category: string | null = null): Promise<void>
     }
 }
 
-/** "Arquivar lidas" (na categoria, se houver), com "Desfazer". */
-export async function archiveRead(category: string | null = null): Promise<void> {
+/** "Excluir lidas" (na categoria, se houver): saem de vez, sem Desfazer. */
+export async function deleteRead(category: string | null = null): Promise<void> {
     const restore = snapshot();
-    feeds.forEach((_, feed) => {
-        if (feed.filter !== 'archived') feed.items = feed.items.filter((n) => !n.read || (category !== null && n.category !== category));
-    });
+    feeds.forEach((_, feed) => (feed.items = feed.items.filter((n) => !n.read || (category !== null && n.category !== category))));
     try {
-        const { ids } = await send('archive', { all: true, category });
+        const { ids } = await send('delete', { all: true, category });
         if (!ids.length) {
-            toast('Não há notificações lidas para arquivar.', 'info');
+            toast('Não há notificações lidas para excluir.', 'info');
             return;
         }
-        toast(ids.length === 1 ? '1 notificação arquivada.' : `${ids.length} notificações arquivadas.`, 'success', { label: 'Desfazer', run: () => undo('unarchive', ids) });
+        toast(ids.length === 1 ? '1 notificação excluída.' : `${ids.length} notificações excluídas.`, 'success');
         reloadAll();
     } catch (e) {
         failed(e, restore);

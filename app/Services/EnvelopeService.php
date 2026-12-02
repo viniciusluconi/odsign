@@ -19,6 +19,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
 use Illuminate\Http\UploadedFile;
@@ -848,23 +849,10 @@ class EnvelopeService
         return $r->signAsLabel() ? ', papel: '.$r->signAsLabel() : '';
     }
 
-    public function softDelete(Envelope $envelope): void
+    /** Exclusão definitiva, com os arquivos (Erasure::envelope); em curso, só depois de anulado. */
+    public function destroy(Envelope $envelope): void
     {
-        if ($envelope->isInProgress()) {
-            throw ValidationException::withMessages(['envelope' => 'Anule o envelope antes de excluí-lo.']);
-        }
-        $envelope->delete();
-        if (! $envelope->is_template) {
-            $this->audit->log($envelope, 'deleted', 'O envelope foi movido para a lixeira');
-        }
-    }
-
-    public function restore(Envelope $envelope): void
-    {
-        $envelope->restore();
-        if (! $envelope->is_template) {
-            $this->audit->log($envelope, 'restored', 'O envelope foi restaurado da lixeira');
-        }
+        app(Erasure::class)->envelope($envelope);
     }
 
     // ---------------------------------------------------------------- cópia / modelos
@@ -992,15 +980,14 @@ class EnvelopeService
         if ($limit === null) {
             return null;
         }
-        $sent = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)
-            ->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        $sent = EnvelopeQuota::sentThisMonth($account->id);
 
         return max(0, $limit - $sent);
     }
 
     /**
-     * Apaga de vez um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
-     * registro, sem passar pela lixeira.
+     * Apaga um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
+     * registro.
      */
     public function discardDraft(Envelope $envelope): void
     {
@@ -1009,7 +996,7 @@ class EnvelopeService
         }
         $envelope->loadMissing('documents');
         $paths = $envelope->documents->flatMap(fn (Document $d) => array_filter([$d->pdf_path, $d->original_path]))->all();
-        $envelope->forceDelete();
+        $envelope->delete();
         foreach ($paths as $path) {
             $this->storage->delete($path);
         }
@@ -1026,8 +1013,7 @@ class EnvelopeService
             throw ValidationException::withMessages(['envelope' => ($account->trialEnded() ? 'Seu teste grátis terminou.' : 'Os dias grátis da conta terminaram.')
                 .' Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.']);
         }
-        $sent = Envelope::withoutGlobalScopes()->where('account_id', $envelope->account_id)->where('is_template', false)
-            ->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        $sent = EnvelopeQuota::sentThisMonth($envelope->account_id);
         if ($sent >= $limit) {
             throw ValidationException::withMessages(['envelope' => "Limite de {$limit} envelopes por mês do seu plano atingido."]);
         }

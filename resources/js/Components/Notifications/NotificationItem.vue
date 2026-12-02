@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore, ArrowRight, Check } from '@/icons';
+import { ArrowRight, Check, Trash2 } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import { TONE_SOFT } from '@/lib/tones';
 import { notificationIcon } from '@/lib/notificationIcons';
-import { markRead, setArchived, toggleRead, type AppNotification } from '@/lib/notifications';
+import { markRead, remove, toggleRead, type AppNotification } from '@/lib/notifications';
 
 /**
  * Um aviso da central de notificações: ícone do tipo no círculo da cor da situação, título com quem agiu em negrito,
  * texto de apoio e há quanto tempo. A linha inteira abre o destino (e marca como lida); à direita, a caixa marca e
- * desliga "não lida" e o arquivo tira da caixa de entrada. readonly: "acessar como" (só leitura).
+ * desliga "não lida" e a lixeira exclui o aviso de vez (sem Desfazer). readonly: "acessar como" (só leitura).
  */
 const props = defineProps<{ notification: AppNotification; compact?: boolean; readonly?: boolean; showCategory?: boolean }>();
 const emit = defineEmits<{ navigate: [] }>();
@@ -68,11 +68,11 @@ function open() {
             <button
                 type="button"
                 class="flex h-[26px] w-[26px] items-center justify-center rounded-full text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10 [@media(hover:none)]:opacity-100"
-                :aria-label="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
-                v-tooltip="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
-                @click="setArchived(n, !n.archived)"
+                aria-label="Excluir"
+                v-tooltip="'Excluir'"
+                @click="remove(n)"
             >
-                <component :is="n.archived ? ArchiveRestore : Archive" :size="18" />
+                <Trash2 :size="18" />
             </button>
         </div>
         <span v-else-if="!n.read" class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-accent-600" aria-hidden="true" />

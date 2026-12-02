@@ -411,7 +411,7 @@ class S3StorageTest extends TestCase
         $this->get(route('envelopes.download', [$env, 'final']))->assertOk();
     }
 
-    public function test_soft_delete_keeps_files_and_definitive_document_removal_deletes_them(): void
+    public function test_deleting_an_envelope_or_a_document_removes_the_files(): void
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender);
@@ -419,21 +419,15 @@ class S3StorageTest extends TestCase
         $env->refresh()->load('documents');
         $files = [$env->final_document_path, $env->certificate_path, $env->documents[0]->pdf_path, $env->documents[0]->original_path];
 
-        $this->actingAs($sender)->delete(route('envelopes.destroy', $env))->assertSessionHas('undo');
-        Storage::disk('local')->assertExists($files);
-        // Na lixeira, a tela do envelope eliminado continua mostrando e baixando (antes: links que davam 404).
-        $this->get(route('envelopes.show', $env))->assertOk();
-        $this->get(route('envelopes.download', [$env, 'signed']))->assertOk()->assertHeader('content-type', 'application/pdf');
-        $this->get(route('envelopes.download', [$env, 'package']))->assertOk();
-        $this->get(route('documents.show', [$env, $env->documents[0]]))->assertOk();
-        // ...com a mesma regra de acesso: colega com papel "remetente" não baixa; outra conta não encontra.
+        // Colega com papel "remetente" não exclui o envelope de outra pessoa.
         $this->actingAs(User::factory()->role('sender')->create(['account_id' => $sender->account_id]))
-            ->get(route('envelopes.download', [$env, 'signed']))->assertForbidden();
-        $this->actingAs(User::factory()->create())->get(route('envelopes.download', [$env, 'signed']))->assertNotFound();
-        $this->get(route('documents.show', [$env, $env->documents[0]]))->assertNotFound();
-        $this->actingAs($sender);
-        $this->post(route('envelopes.restore', $env->id))->assertSessionHas('success');
-        $this->get(route('envelopes.download', [$env, 'final']))->assertOk();
+            ->delete(route('envelopes.destroy', $env))->assertForbidden();
+        Storage::disk('local')->assertExists($files);
+        // Excluído (de vez): os arquivos saem do armazenamento e as telas e downloads deixam de existir.
+        $this->actingAs($sender)->delete(route('envelopes.destroy', $env))->assertSessionMissing('undo');
+        Storage::disk('local')->assertMissing($files);
+        $this->get(route('envelopes.show', $env->id))->assertNotFound();
+        $this->get(route('envelopes.download', [$env->id, 'signed']))->assertNotFound();
 
         // Remoção de documento no rascunho é definitiva: apaga PDF e original.
         $this->post(route('envelopes.store'));
@@ -443,7 +437,6 @@ class S3StorageTest extends TestCase
         $this->deleteJson(route('documents.destroy', [$draft, $doc]))->assertNoContent();
         Storage::disk('local')->assertMissing([$doc->pdf_path, $doc->original_path]);
         $this->assertNull($doc->fresh());
-        Storage::disk('local')->assertExists($files);
     }
 
     public function test_logo_storage_failure_keeps_current_logo_and_shows_error(): void
@@ -634,10 +627,6 @@ class S3StorageTest extends TestCase
         $this->get(route('envelopes.identity', [$env, $photo]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->assertSame(1, $viewed());
 
-        // Envelope na lixeira: as fotos continuam acessíveis a quem gerencia (e cada visualização segue na trilha).
-        $env->delete();
-        $this->get(route('envelopes.identity', [$env, $photo]))->assertOk();
-        $this->assertSame(2, $viewed());
     }
 
     public function test_s3_credentials_are_validated_and_activation_requires_a_bucket(): void
@@ -714,8 +703,8 @@ class S3StorageTest extends TestCase
             'send' => true,
         ], ['Accept' => 'application/json'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'Não foi possível gravar o documento'));
 
-        // O cliente não recebeu o id: nada fica nos Rascunhos (nem na lixeira) nem no disco.
-        $this->assertSame(0, Envelope::withoutGlobalScopes()->withTrashed()->count());
+        // O cliente não recebeu o id: nada fica nos Rascunhos nem no disco.
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->count());
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 }

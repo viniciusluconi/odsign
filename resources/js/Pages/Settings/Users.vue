@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
@@ -18,11 +17,14 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
 /**
  * Usuários da conta. Convidar pede só nome, e-mail e papel: a pessoa recebe por e-mail o convite com o link para criar a
  * própria senha (vale por `linkDays` dias e uma vez só). Ninguém define a senha de outra pessoa: na edição, o
- * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou).
+ * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou). Excluir é definitivo
+ * (com confirmação): os envelopes, modelos e pastas da pessoa passam para quem exclui.
  */
 interface U {
     id: number;
@@ -37,9 +39,8 @@ interface U {
     /** Último convite enviado e a situação dele (só para quem ainda não entrou). */
     invited_at: string | null;
     invite: 'sent' | 'expired' | null;
-    deleted_at: string | null;
 }
-const props = defineProps<{ users: U[]; roles: Record<string, string>; view: string; limit: number | null; linkDays: number }>();
+const props = defineProps<{ users: U[]; roles: Record<string, string>; limit: number | null; linkDays: number }>();
 const page = usePage();
 const appName = computed(() => page.props.app.name);
 const meId = computed(() => page.props.auth.user?.id);
@@ -84,16 +85,10 @@ const passwordHelp = computed(() => {
     return `Só a pessoa conhece a senha. Ela recebe por e-mail um link para criar uma nova (vale por ${props.linkDays} dias); a atual continua valendo até lá.`;
 });
 
-const deleted = computed(() => props.view === 'deleted');
-const views = [
-    { key: 'all', label: 'Todos', href: route('settings.users') },
-    { key: 'deleted', label: 'Lixeira', href: route('settings.users', { view: 'deleted' }) },
-];
-// Limite do plano: conta só os usuários da lista Ativos (os excluídos não contam; os bloqueados, sim).
-const atLimit = computed(() => !deleted.value && props.limit !== null && props.users.length >= props.limit);
+// Limite do plano: conta todos os usuários da lista (os bloqueados também).
+const atLimit = computed(() => props.limit !== null && props.users.length >= props.limit);
 const countLabel = computed(() => {
     const n = props.users.length;
-    if (deleted.value) return n === 1 ? '1 usuário na lixeira' : `${n} usuários na lixeira`;
     if (props.limit !== null) return `${n} de ${props.limit} ${props.limit === 1 ? 'usuário' : 'usuários'} do plano`;
     return n === 1 ? '1 usuário' : `${n} usuários`;
 });
@@ -105,12 +100,23 @@ function status(u: U): { tone: 'success' | 'danger' | 'warning' | 'accent'; labe
     if (u.invite === 'expired') return { tone: 'warning', label: 'Convite vencido', tip: `${sent} O link venceu: reenvie o convite pelo menu de ações.` };
     return { tone: 'success', label: 'Ativo', tip: null };
 }
+/** Excluir é definitivo (sem Lixeira nem Desfazer): confirma, dizendo para onde vão os envelopes da pessoa. */
+const { request: confirmRequest, ask } = useConfirm();
+function remove(u: U) {
+    ask({
+        title: `Excluir ${u.name}?`,
+        details: [{ label: 'Usuário', value: u.name }, { label: 'E-mail', value: u.email }],
+        body: [`${u.name} sai de vez da conta e não entra mais. Os envelopes, modelos e pastas de ${u.name} passam para você.`, 'Não dá para desfazer.'],
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('settings.users.destroy', u.id), { preserveScroll: true, onFinish: close }),
+    });
+}
 function actions(u: U) {
-    if (u.deleted_at) return [{ label: 'Restaurar', action: () => router.post(route('settings.users.restore', u.id)) }];
     return [
         { label: 'Editar', action: () => open(u) },
         { label: linkLabel(u), hidden: !neverIn(u) || u.status !== 'active', action: () => sendLink(u) },
-        { label: 'Excluir', danger: true, hidden: u.id === meId.value, action: () => router.delete(route('settings.users.destroy', u.id), { preserveScroll: true }) },
+        { label: 'Excluir', danger: true, hidden: u.id === meId.value, action: () => remove(u) },
     ];
 }
 </script>
@@ -124,12 +130,10 @@ function actions(u: U) {
             </UiTooltip>
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
-        <!-- Todos · Lixeira nas abas de página, como nas outras listas; à direita, quantos usuários o plano permite. -->
-        <UiPageTabs :tabs="views" :model-value="deleted ? 'deleted' : 'all'" label="Visões dos usuários">
-            <template #end><span class="text-sm whitespace-nowrap text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span></template>
-        </UiPageTabs>
+        <!-- Quantos usuários a conta tem e quantos o plano permite. -->
+        <p class="text-right text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</p>
         <UiDataTable>
-            <UiEmptyState v-if="!users.length" :title="deleted ? 'A lixeira está vazia' : 'Nenhum usuário'" :description="deleted ? 'Os usuários excluídos ficam aqui e podem ser restaurados.' : 'Convide as pessoas da sua equipe que vão usar a conta.'">
+            <UiEmptyState v-if="!users.length" title="Nenhum usuário" description="Convide as pessoas da sua equipe que vão usar a conta.">
                 <template #icon><UsersIcon :size="28" /></template>
             </UiEmptyState>
             <table v-else class="ods-table">
@@ -208,5 +212,6 @@ function actions(u: U) {
                 <UiButton variant="primary" type="submit" form="user-form" :loading="form.processing">{{ editing ? 'Salvar' : 'Enviar convite' }}</UiButton>
             </template>
         </UiDrawer>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </SettingsLayout>
 </template>

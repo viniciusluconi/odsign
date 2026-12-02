@@ -176,7 +176,7 @@ class MarketingConsent
     {
         $candidates = $this->candidates($number);
 
-        return ($candidates && (User::withTrashed()->whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->exists()
+        return ($candidates && (User::query()->whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->exists()
                 || SupportContact::whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->exists()))
             || $this->conversations($number, $bsuid)->whereNotNull('marketing_stopped_at')->exists();
     }
@@ -231,7 +231,7 @@ class MarketingConsent
     {
         if ($candidates = $this->candidates($number)) {
             if ($users) {
-                User::withTrashed()->whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->update(['marketing_whatsapp_stopped_at' => null]);
+                User::query()->whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->update(['marketing_whatsapp_stopped_at' => null]);
             }
             SupportContact::whereIn('phone', $candidates)->whereNotNull('marketing_whatsapp_stopped_at')->update(['marketing_whatsapp_stopped_at' => null]);
         }

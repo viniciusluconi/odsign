@@ -240,7 +240,7 @@ class EnvelopeAlerts
     {
         $u = $e->sender;
 
-        return $u && ! $u->trashed() && $u->status === 'active' && (int) $u->account_id === (int) $e->account_id ? $u : null;
+        return $u && $u->status === 'active' && (int) $u->account_id === (int) $e->account_id ? $u : null;
     }
 
     /** Remetente, menos quando foi ele mesmo quem agiu (o remetente que também assina). */

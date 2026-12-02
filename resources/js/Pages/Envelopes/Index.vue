@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Clock, Download, FileCheck, FilePen, Folder, Mail, Pencil, PenLine, RotateCcw, Settings2, Trash2 } from '@/icons';
+import { AlarmClock, Clock, Download, FileCheck, FilePen, Folder, Mail, Pencil, PenLine, Settings2, Trash2 } from '@/icons';
 import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
@@ -22,7 +22,9 @@ import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
 import MoveDialog from '@/Components/MoveDialog.vue';
-import { envelopeMenu } from '@/Components/EnvelopeActions';
+import { confirmBulkDeleteEnvelopes, confirmDeleteEnvelope, envelopeMenu } from '@/Components/EnvelopeActions';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { relativeTime } from '@/lib/format';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
@@ -52,7 +54,7 @@ const correctOpen = ref(false);
 const moveIds = ref<string[]>([]);
 const moveOpen = ref(false);
 const canSend = computed(() => has('envelopes.send') && user.value.role !== 'viewer');
-/** Ações em lote (excluir, restaurar, mover para pasta): sem a funcionalidade no plano, nem as caixas de seleção aparecem. */
+/** Ações em lote (excluir, mover para pasta): sem a funcionalidade no plano, nem as caixas de seleção aparecem. */
 const bulkEnabled = computed(() => has('bulk_actions'));
 const canManage = (e: EnvelopeRow) => user.value.role === 'admin' || e.sender_id === user.value.id;
 
@@ -65,7 +67,6 @@ const views = computed(() =>
         { key: 'inprogress', icon: Clock, label: 'Em curso' },
         { key: 'completed', icon: FileCheck, label: 'Concluídos' },
         { key: 'expiring', icon: AlarmClock, label: 'Expiram em breve' },
-        { key: 'deleted', icon: Trash2, label: 'Lixeira' },
     ].map((v) => ({ ...v, href: route('envelopes.index', v.key === 'all' ? {} : { folder: v.key }) })),
 );
 const currentFolder = computed(() => (props.filters.folder.startsWith('f') ? (props.folders.find((f) => `f${f.id}` === props.filters.folder) ?? null) : null));
@@ -131,11 +132,10 @@ const dirOf = (col: string): 'asc' | 'desc' | null => (props.filters.sort === co
  * A ação principal da linha, pela situação e pelo que a pessoa pode fazer (quem só recebeu o envelope ou é Visualizador
  * não vê Reenviar nem Editar): Assinar quando é a sua vez, senão abrir o envelope.
  */
-/** Restaurar, Assinar, Reenviar, Duplicar e criar o envelope: o carregamento no botão e um clique só (useBusyAction). */
+/** Assinar, Reenviar, Duplicar e criar o envelope: o carregamento no botão e um clique só (useBusyAction). */
 const { busy, run: post } = useBusyAction();
 function primary(e: EnvelopeRow): { label: string; run: () => void; primary?: boolean } {
     const open = { label: 'Abrir', run: () => router.visit(route('envelopes.show', e.id)) };
-    if (e.deleted) return canManage(e) ? { label: 'Restaurar', run: () => post(e.id, route('envelopes.restore', e.id), {}, { preserveScroll: true }) } : open;
     // Em correção ninguém assina (waiting_for continua "me"): a ação é continuar a correção.
     if (e.waiting_for === 'me' && e.status !== 'correct') return { label: 'Assinar', run: () => post(e.id, route('envelopes.sign-now', e.id)), primary: true };
     if (e.status === 'created') return canManage(e) ? { label: 'Editar', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
@@ -154,18 +154,15 @@ function rowMenu(e: EnvelopeRow) {
         onVoid: () => ((voidId.value = e.id), (voidOpen.value = true)),
         onCorrect: () => ((correctId.value = e.id), (correctOpen.value = true)),
         onMove: has('folders') ? () => ((moveIds.value = [e.id]), (moveOpen.value = true)) : undefined,
+        onDelete: () => ask(confirmDeleteEnvelope(e)),
     });
 }
-/** Excluir e Restaurar em lote: um clique só até a resposta (o segundo pedido avisava "0" e o aviso perdia o Desfazer). */
-const bulking = ref(false);
-function bulk(action: 'delete' | 'restore') {
-    if (bulking.value) return;
-    router.post(route('envelopes.bulk'), { action, ids: selected.value }, {
-        preserveScroll: true,
-        onStart: () => (bulking.value = true),
-        onSuccess: () => (selected.value = []),
-        onFinish: () => (bulking.value = false),
-    });
+/** Excluir (de vez, sem Desfazer) pede confirmação, individual e em lote; a janela fica ocupada até a resposta. */
+const { request: confirmRequest, ask } = useConfirm();
+function bulkDelete() {
+    const ids = [...selected.value];
+    const hasCompleted = props.envelopes.data.some((e) => ids.includes(e.id) && e.status === 'completed');
+    ask(confirmBulkDeleteEnvelopes(ids, hasCompleted, () => (selected.value = [])));
 }
 const exportUrl = computed(() => route('envelopes.export', { ...props.filters }));
 /** Limpar mantém a aba e a ordenação, inclusive quando a lista está vazia. */
@@ -177,7 +174,6 @@ function clearFilters() {
 /** Lista vazia: com filtros, o caminho é limpá-los; sem filtros, o texto e o botão de cada aba. */
 const empty = computed(() => {
     if (clearable.value) return { title: 'Nenhum resultado', description: 'Tente outro termo ou limpe os filtros.', send: false };
-    if (props.filters.folder === 'deleted') return { title: 'A lixeira está vazia', description: 'Os envelopes excluídos ficam aqui e podem ser restaurados.', send: false };
     if (props.filters.folder === 'action') return { title: 'Nada para você assinar', description: 'Quando alguém enviar um documento para você, ele aparece aqui.', send: false };
     if (props.filters.folder === 'drafts') return { title: 'Nenhum rascunho', description: 'Os envelopes que você começa a preparar e ainda não enviou ficam aqui.', send: canSend.value };
     return { title: 'Nenhum envelope aqui', description: 'Envie um documento para assinatura para começar.', send: canSend.value };
@@ -189,9 +185,18 @@ const renameOpen = ref(false);
 function openRename() {
     renameOpen.value = true;
 }
-/** Excluir pasta: vale na hora e o aviso traz o Desfazer (os envelopes não saem de Todos). */
+/** Excluir pasta: sai de vez, com confirmação; os envelopes não saem de Todos. */
 function deleteFolder() {
-    router.delete(route('folders.destroy', props.filters.folder.slice(1)));
+    const folder = currentFolder.value;
+    if (!folder) return;
+    ask({
+        title: 'Excluir a pasta?',
+        details: [{ label: 'Pasta', value: folder.name }],
+        body: 'A pasta sai de vez. Os envelopes dela continuam em Todos. Não dá para desfazer.',
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('folders.destroy', folder.id), { onFinish: close }),
+    });
 }
 const headerMenu = computed(() => [
     { label: 'Exportar CSV', icon: Download, action: () => (window.location.href = exportUrl.value) },
@@ -225,13 +230,8 @@ const showSender = computed(() => user.value.role !== 'sender');
                 </UiFilterBar>
 
                 <UiBulkBar v-if="bulkEnabled && selected.length" :label="selectedText" @clear="selected = []">
-                    <template v-if="filters.folder === 'deleted'">
-                        <UiButton size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
-                    </template>
-                    <template v-else>
-                        <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))"><Folder :size="18" />Mover para pasta</UiButton>
-                        <UiButton size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
-                    </template>
+                    <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))"><Folder :size="18" />Mover para pasta</UiButton>
+                    <UiButton size="sm" variant="secondary-danger" @click="bulkDelete"><Trash2 :size="18" />Excluir</UiButton>
                 </UiBulkBar>
 
                 <!-- Sem resultados, nem a paginação "0 resultados" (a não ser numa página depois da primeira, para poder voltar). -->
@@ -297,5 +297,6 @@ const showSender = computed(() => user.value.role !== 'sender');
         <CorrectDialog v-model:open="correctOpen" :envelope-id="correctId" />
         <MoveDialog v-model:open="moveOpen" :ids="moveIds" @done="selected = []" />
         <FolderNameDialog v-if="currentFolder" v-model:open="renameOpen" :folder="currentFolder" />
+        <ConfirmDialog v-model:request="confirmRequest" />
     </AppLayout>
 </template>

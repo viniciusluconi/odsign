@@ -242,7 +242,7 @@ class BulkSend
             return false;
         }
         $user = $batch->user;
-        $template = Envelope::withoutGlobalScopes()->withTrashed()->find($batch->template_id);
+        $template = Envelope::withoutGlobalScopes()->find($batch->template_id);
         // Quem iniciou precisa seguir na conta do lote e podendo enviar: movido para outra conta, os envelopes nasceriam
         // nela (EnvelopeService::createDraft usa a conta da pessoa) com os documentos e as pessoas desta.
         if (! $user || ! $template || ! $user->isActive() || $user->account_id !== $batch->account_id || ! $user->canSend()) {

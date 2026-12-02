@@ -4,7 +4,7 @@ Funcionalidade da área app (clientes) e **de base** (`FeatureManager::BASE`, de
 plano; o plano não liga nem desliga, só o padrão global e os ajustes de conta e de usuário (casos especiais).
 
 Agenda de contatos **da conta**: não há contato pessoal nem compartilhado. Todos os usuários da conta (inclusive
-visualizadores) veem, usam, editam, excluem e restauram qualquer contato; `contacts.user_id` só registra quem
+visualizadores) veem, usam, editam e excluem qualquer contato; `contacts.user_id` só registra quem
 cadastrou. Só o **Nome** é obrigatório; **E-mail**, **Celular** (`App\Support\Phone`, dígitos com o DDI), **CPF ou
 CNPJ** (`App\Support\TaxId`, sem pontuação, aceita o CNPJ alfanumérico) e **Empresa** são opcionais. A agenda também
 se completa sozinha no envio pela tela Preparar e depois da assinatura.
@@ -13,15 +13,15 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 
 | Onde | O quê |
 |---|---|
-| `routes/web.php` (grupo `feature:contacts`, dentro de `auth` + `phone.verified`) | `contacts.index` `GET /contatos`, `contacts.search` `GET /contatos/buscar` (JSON das sugestões), `contacts.store` `POST /contatos`, `contacts.bulk` `POST /contatos/lote`, `contacts.update` `PUT /contatos/{contact}`, `contacts.destroy` `DELETE /contatos/{contact}`, `contacts.restore` `POST /contatos/{contact}/restaurar` (`withTrashed`). |
-| `App\Http\Controllers\ContactController` | Lista (pesquisa, `view=deleted`, ordenação por `SORTS` com o id de desempate, 25 por página), sugestões de Preparar (até 8: contatos da conta e destinatários recentes de quem prepara, o mesmo e-mail uma vez, o contato antes), cadastro e edição (`validated`: nome com espaços normalizados, e-mail minúsculo, celular e CPF ou CNPJ normalizados, mensagens próprias do CPF/CNPJ), excluir com **Desfazer**, restaurar e lote (`delete`/`restore`, até 500 ids). Barreira `middleware()`: sem conta, 403 em todas as rotas. |
-| `App\Models\Contact` | `BelongsToAccount`, `LogsActivity`, `SoftDeletes`; `present()` (linha da lista, CPF ou CNPJ formatado), `scopeSearch` (nome, e-mail, empresa e, com 3 ou mais dígitos, CPF ou CNPJ e, se o texto não tem letras nem `@`, celular), `nameKey`, `normalizedEmail`/`normalizedPhone`, `activityChanges` (CPF ou CNPJ mascarado no log de atividades). |
+| `routes/web.php` (grupo `feature:contacts`, dentro de `auth` + `phone.verified`) | `contacts.index` `GET /contatos`, `contacts.search` `GET /contatos/buscar` (JSON das sugestões), `contacts.store` `POST /contatos`, `contacts.bulk` `POST /contatos/lote`, `contacts.update` `PUT /contatos/{contact}`, `contacts.destroy` `DELETE /contatos/{contact}`. |
+| `App\Http\Controllers\ContactController` | Lista (pesquisa, ordenação por `SORTS` com o id de desempate, 25 por página), sugestões de Preparar (até 8: contatos da conta e destinatários recentes de quem prepara, o mesmo e-mail uma vez, o contato antes), cadastro e edição (`validated`: nome com espaços normalizados, e-mail minúsculo, celular e CPF ou CNPJ normalizados, mensagens próprias do CPF/CNPJ), excluir de vez e lote (`delete`, até 500 ids). Barreira `middleware()`: sem conta, 403 em todas as rotas. |
+| `App\Models\Contact` | `BelongsToAccount`, `LogsActivity`; `present()` (linha da lista, CPF ou CNPJ formatado), `scopeSearch` (nome, e-mail, empresa e, com 3 ou mais dígitos, CPF ou CNPJ e, se o texto não tem letras nem `@`, celular), `nameKey`, `normalizedEmail`/`normalizedPhone`, `activityChanges` (CPF ou CNPJ mascarado no log de atividades). |
 | `App\Services\ContactBook` | `remember` (no envio pela tela Preparar e no envio em massa, nunca pela API), `samePerson` (a regra da ligação: mesmo `nameKey` e nenhum e-mail ou celular diferente), `match` (contato de mesmo nome que é a mesma pessoa; o banco filtra pelas palavras com as letras que podem ter acento como `_`, porque o PostgreSQL e o SQLite não ignoram acentos) e `signed` (CPF ou CNPJ digitado ao assinar vai para o contato ligado que ainda é a pessoa e ainda não tem número). Falhas só vão para o `report`. |
 | `EnvelopeController::store` + `EnvelopeService::createDraft` | **Enviar documento** (menu da linha em Contatos, para quem envia): envelope novo com o contato da conta como primeiro destinatário, ligado a ele. |
 | `App\Services\BulkSend::sendRow` | Envio em massa: a opção **Adicionar as pessoas aos contatos** do lote vira o `save_contact` de cada destinatário (a do modelo não decide) e, ligada, chama `ContactBook::remember`. |
 | `EnvelopeController::withContacts` / `EnvelopeService::syncRecipients` | Preparar recebe `contact_id`, `contact_name`, `contact_email`, `contact_phone` e `save_contact` de cada destinatário (fora do `Presenter`, que serve a API e o app iOS); o rascunho guarda o `contact_id` escolhido, só se for um contato da conta do envelope. |
 | `SearchController` (busca global do cabeçalho) | Grupo **Contatos** (até 5), com a funcionalidade e só com conta. |
-| `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, abas **Todos** e **Lixeira** (a pesquisa segue na troca), seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (na Lixeira, só **Restaurar**). |
+| `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (com a confirmação, também no lote). |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
 | Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). A referência do assistente (`resources/assistant/referencia/contatos.md`, `ProductReference`) saiu com o assistente em 01/12/2026. |
@@ -30,7 +30,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 
 - **Isolamento**: o escopo `BelongsToAccount` depende do tenant da sessão. Usuário sem conta (Superadmin da
   plataforma) não tem tenant, então a agenda recusa (403) e a busca global não traz contatos; `ContactBook::remember`
-  ignora envelope sem conta. Contato de outra conta dá 404 (binding com o escopo), também no restaurar e no lote.
+  ignora envelope sem conta. Contato de outra conta dá 404 (binding com o escopo), também no lote.
 - **Ligação com o destinatário** (`recipients.contact_id`): vale enquanto o nome é o mesmo (`nameKey`: sem acentos,
   maiúsculas e espaços extras) e nenhum e-mail ou celular **que vai no envio** difere do contato (a regra de
   `ContactBook::match`, igual à do `linked` de Preparar). Escolher a sugestão troca a pessoa toda; contato só com
@@ -44,10 +44,10 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   faltam, nunca troca o que está cadastrado e nunca duplica. Quem envia nunca entra sozinho (`Notifier::sameEmail`).
 - **Depois da assinatura** (`ContactBook::signed`): só com o CPF ou CNPJ pedido e válido, contato ligado e sem número
   válido; ação do sistema no log, com o número mascarado. Na trilha vale o que a pessoa digitou.
-- **Log de atividades**: criar, alterar, excluir e restaurar entram no log; o CPF ou CNPJ sempre mascarado. Restaurar
-  um contato que já está ativo (Desfazer clicado duas vezes) não grava nada.
-- **Excluir** é soft delete com o toast **Desfazer** (um contato ou o lote); os excluídos ficam na **Lixeira**. Contatos
-  excluídos não aparecem nas sugestões nem na busca global e não são usados pelo envio.
+- **Log de atividades**: criar, alterar e excluir entram no log; o CPF ou CNPJ sempre mascarado.
+- **Excluir** é definitivo (02/12/2026): um contato ou o lote, com confirmação antes dizendo que não dá para desfazer;
+  sem Lixeira, Restaurar nem Desfazer. Os destinatários ligados a ele ficam sem a ligação (`recipients.contact_id`
+  nulo) e os envelopes não mudam. O contato excluído só volta pelo backup (`docs/backup.md`).
 - **Pesquisa**: qualquer texto não vazio filtra (inclusive "0"); `%` e `_` são escapados. O celular só é procurado com
   um texto sem letras nem `@` (os números de "joao123@…" não trazem quem tem 123 no celular).
 - Modelos (`is_template`) não usam a agenda: definem funções, não pessoas.
@@ -57,13 +57,15 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 - `tests/Feature/ContactBookTest.php` (cadastro e validação, log mascarado, pesquisa e sugestões, envio com e sem a
   opção, contato de mesmo nome sem duplicar, também sem acentos e em maiúsculas, contato escolhido e de outra conta,
   ligação que já não é a pessoa, sem a funcionalidade, CPF depois da assinatura, cópia do envelope).
-- `tests/Feature/ContactListTest.php` (ordenação, agenda da conta toda e isolamento entre contas, lote com Desfazer,
-  restaurar de outra conta, usuário sem conta, pesquisa "0", restaurar duas vezes e **Enviar documento**).
+- `tests/Feature/ContactListTest.php` (ordenação, agenda da conta toda e isolamento entre contas, exclusão em lote,
+  usuário sem conta, pesquisa "0" e **Enviar documento**).
 - `tests/Feature/BulkSendTest.php` (`test_add_to_contacts_of_the_batch_decides_whatever_the_template_had`).
 - `tests/Feature/GlobalSearchTest.php`, `tests/Feature/LegalContactsTest.php`, `tests/Feature/PlanPresentationTest.php`
   (funcionalidade de base).
 
 ## Integridade
+
+As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 e citam a Lixeira e o Restaurar da época.
 
 ### Revisão de 28/11/2026 02:08 — status: íntegro
 

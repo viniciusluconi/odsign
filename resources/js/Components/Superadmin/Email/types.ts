@@ -13,7 +13,7 @@ export interface MailMessage {
 export interface MailSignature { id: string; name: string; html: string; default: boolean }
 export interface MailTemplate { id: string; name: string; subject: string; html: string }
 export interface MailLibrary { signatures: MailSignature[]; templates: MailTemplate[] }
-export type MailAction = 'read' | 'unread' | 'flag' | 'unflag' | 'inbox' | 'spam' | 'trash' | 'delete';
+export type MailAction = 'read' | 'unread' | 'flag' | 'unflag' | 'inbox' | 'spam' | 'delete';
 export type ComposeMode = 'new' | 'reply' | 'replyAll' | 'forward';
 export interface ComposeSeed { mode: ComposeMode; source?: MailMessage }
 export interface MailOverview {

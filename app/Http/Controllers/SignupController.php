@@ -129,7 +129,7 @@ class SignupController extends Controller
         if ($google = $this->google($request)) {
             $email = (string) $google['email'];
         }
-        if (User::withTrashed()->where('email', $email)->exists()) {
+        if (User::query()->where('email', $email)->exists()) {
             $request->session()->forget([self::SESSION, 'signup.editing']);
 
             return redirect()->route('signup')->with('signup_existing', $email);

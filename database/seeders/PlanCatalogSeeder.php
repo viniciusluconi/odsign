@@ -86,12 +86,12 @@ class PlanCatalogSeeder extends Seeder
     public function run(): void
     {
         foreach (self::LEGACY as $old => $new) {
-            if (! Plan::withTrashed()->where('name', $new)->exists()) {
-                Plan::withTrashed()->where('name', $old)->first()?->forceFill(['name' => $new])->save();
+            if (! Plan::query()->where('name', $new)->exists()) {
+                Plan::query()->where('name', $old)->first()?->forceFill(['name' => $new])->save();
             }
         }
         foreach (self::catalog() as $p) {
-            $plan = Plan::withTrashed()->firstOrCreate(['name' => $p['name']], $this->attributes($p));
+            $plan = Plan::query()->firstOrCreate(['name' => $p['name']], $this->attributes($p));
             if ($plan->wasRecentlyCreated) {
                 $this->features($plan, $p['off']);
             }

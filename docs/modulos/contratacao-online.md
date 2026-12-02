@@ -28,6 +28,18 @@ pagamento, que é manual. O percentual padrão é decisão do dono (a estratégi
 `/parceiros` (com o formulário do Fale conosco, assunto Parcerias) fica no site, fora deste repositório. Lacuna de produto: um
 usuário pertence a uma conta só, então o contador não alterna entre as contas dos clientes.
 
+## Exclusão de planos, cupons e parceiros (02/12/2026)
+
+Excluir é definitivo no Superadmin (sem Lixeira nem Restaurar; `docs/superadmin.md`), com a confirmação antes:
+
+- **Plano**: o Interno nunca sai; plano com contas ou assinaturas em vigor, ou que é o plano das novas contas do
+  cadastro, não pode ser excluído (desative ou mude as contas de plano antes). Na migração
+  `2026_12_02_120000_hard_delete_everything`, os planos que estavam na Lixeira e ainda tinham contas ficaram inativos e
+  fora do site, em vez de sair.
+- **Cupom**: o código fica livre para outro cupom; quem já assina mantém o desconto gravado na assinatura
+  (`coupon_discount`); os usos registrados (`coupon_redemptions`) saem com ele.
+- **Parceiro**: as contas indicadas deixam de ficar ligadas a ele (`accounts.partner_id` nulo) e saem da comissão.
+
 O cupom do `/contratar/{plano}?cupom=` também segue na origem até a conta nova (antes, ficava só no `url.intended`, que o
 cadastro apagava): a página do plano abre com ele depois do cadastro (`CouponSignupTest`).
 
@@ -38,7 +50,7 @@ pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, bole
 
 | Onde | O quê |
 |---|---|
-| `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`route('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou na lixeira não segue (Plano e cobrança sem escolha, o site ou 404) |
+| `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`route('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou excluído não segue (Plano e cobrança sem escolha, o site ou 404) |
 | Configurações › Plano e cobrança (`show`, `settings.plan`, `Pages/Settings/Plan.vue`) | plano atual (preço da assinatura em vigor ou do plano), uso do mês (`AccountUsage::usage`, os mesmos limites de `Account::limit` que barram os envios e os convites), as 12 últimas cobranças, o pedido aguardando pagamento, teste grátis, cancelamento e o catálogo (`PlanCatalog::toArray`, ciclo anual/mensal) |
 | Página de pagamento (`payment`, `pay`, `status`, `coupon`; `Pages/Settings/Checkout.vue`) | cartão, Pix ou boleto pelo Asaas; `pay` com `throttle:10,1`, `coupon` com `throttle:20,1`, `status` com `throttle:60,1` |
 | `POST /configuracoes/plano/cancelar` (`cancel`) | desiste do pedido ainda não pago |
@@ -48,7 +60,7 @@ pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, bole
 **Regras importantes**
 
 - Só administradores contratam; pedidos e situação só da própria conta (`status` responde 404 para pedido de outra conta; `cancel` age só no pedido da conta de quem chamou).
-- Contratável é só o plano `selfServiceAvailable()`: ativo, público, contratável, fora da lixeira e pago (o Interno e o gratuito, de preço zero, nunca). A página de pagamento ainda exige que o plano esteja num cartão do catálogo.
+- Contratável é só o plano `selfServiceAvailable()`: ativo, público, contratável e pago (o Interno e o gratuito, de preço zero, nunca). A página de pagamento ainda exige que o plano esteja num cartão do catálogo.
 - O valor e o ciclo vêm do plano: preço de tabela em `value`, desconto do plano e do cupom em `discount`, ciclo `YEARLY`/`MONTHLY` conforme `plans.cycle`; o cartão do catálogo junta o mensal e o anual ligado a ele (`monthly_plan_id`).
 - Um pedido por conta de cada vez (trava `checkout:ID`, 20/11/2026); a ativação cancela qualquer outro pedido que tenha sobrado. Pedido cancelado ou descartado nunca ativa (`activatePending` só aceita `pending`; o pagamento que chega mesmo assim fica no log `checkout_paid_after_cancel`). Reentrega do webhook não muda nada.
 - CPF ou CNPJ com dígitos verificadores (`validDocument`), gravado formatado (`formatDocument`) e enviado também ao cliente do Asaas que já existia sem ele. Mensagens do Asaas sem o prefixo técnico, sem a API key e, para falhas de configuração, rede ou serviço, um texto genérico.

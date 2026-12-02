@@ -3,6 +3,7 @@
 use App\Services\FeatureManager;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Leva o catálogo de lançamento (Rubrica, Firma, Selo, Chancela e os anuais) ao catálogo à venda em 18/11/2026
@@ -38,8 +39,12 @@ return new class extends Migration
             return;
         }
         $now = now();
+        // A lixeira acabou em 02/12/2026 (sem deleted_at): rodada de novo, a migração não depende dela.
+        $trash = Schema::hasColumn('plans', 'deleted_at');
         foreach (self::YEARLY as $name) {
-            DB::table('plans')->where('name', $name)->whereNull('deleted_at')->update(['deleted_at' => $now, 'updated_at' => $now]);
+            $trash
+                ? DB::table('plans')->where('name', $name)->whereNull('deleted_at')->update(['deleted_at' => $now, 'updated_at' => $now])
+                : DB::table('plans')->where('name', $name)->update(['active' => false, 'is_public' => false, 'updated_at' => $now]);
         }
         foreach (self::RENAME as $old => $new) {
             $id = DB::table('plans')->where('name', $old)->value('id');
@@ -52,8 +57,8 @@ return new class extends Migration
                 'max_users' => null, 'max_envelopes_month' => $envelopes, 'max_whatsapp_month' => null, 'max_sms_month' => 0,
                 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => $order, 'badge' => $badge,
                 'description' => $description, 'benefits' => $benefits ? json_encode($benefits, JSON_UNESCAPED_UNICODE) : null,
-                'cta_label' => $cta, 'monthly_plan_id' => null, 'deleted_at' => null, 'updated_at' => $now,
-            ]);
+                'cta_label' => $cta, 'monthly_plan_id' => null, 'updated_at' => $now,
+            ] + ($trash ? ['deleted_at' => null] : []));
             DB::table('feature_overrides')->where(['scope' => 'plan', 'scope_id' => $id])->delete();
             foreach (self::OFF[$new] ?? [] as $key) {
                 DB::table('feature_overrides')->insert(['feature_key' => $key, 'scope' => 'plan', 'scope_id' => $id, 'enabled' => false, 'created_at' => $now, 'updated_at' => $now]);

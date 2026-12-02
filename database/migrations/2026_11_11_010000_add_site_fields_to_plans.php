@@ -32,7 +32,7 @@ return new class extends Migration
             $table->foreignId('monthly_plan_id')->nullable()->after('cta_label')->constrained('plans')->nullOnDelete();
         });
 
-        $plans = DB::table('plans')->whereNull('deleted_at')->get();
+        $plans = DB::table('plans')->when(Schema::hasColumn('plans', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->get();
         $byName = $plans->keyBy(fn ($p) => mb_strtolower(trim($p->name)));
         foreach ($plans->where('cycle', 'yearly') as $yearly) {
             $base = preg_replace('/\s+anual$/iu', '', trim($yearly->name));
@@ -51,7 +51,7 @@ return new class extends Migration
             $order += 10;
         }
 
-        DB::table('plans')->whereNull('deleted_at')->where('active', true)->where('name', '<>', 'Interno')->update(['is_public' => true]);
+        DB::table('plans')->when(Schema::hasColumn('plans', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->where('active', true)->where('name', '<>', 'Interno')->update(['is_public' => true]);
 
         // Para quem é cada faixa do catálogo de lançamento (docs/estrategia-comercial.md), pelo preço mensal.
         $audience = [

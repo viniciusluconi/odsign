@@ -32,18 +32,18 @@ class Subscription extends Model
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function plan(): BelongsTo
     {
-        return $this->belongsTo(Plan::class)->withTrashed();
+        return $this->belongsTo(Plan::class);
     }
 
     /** Cupom da contratação online (também o excluído depois: a assinatura segue com o desconto da época). */
     public function coupon(): BelongsTo
     {
-        return $this->belongsTo(Coupon::class)->withTrashed();
+        return $this->belongsTo(Coupon::class);
     }
 
     /** Dias que faltam no teste grátis, contando hoje (último dia = 1); null fora do teste. */

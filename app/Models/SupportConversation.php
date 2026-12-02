@@ -39,17 +39,17 @@ class SupportConversation extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to')->withTrashed();
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function messages(): HasMany

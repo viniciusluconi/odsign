@@ -18,12 +18,12 @@ class CouponRedemption extends Model
 
     public function coupon(): BelongsTo
     {
-        return $this->belongsTo(Coupon::class)->withTrashed();
+        return $this->belongsTo(Coupon::class);
     }
 
     public function account(): BelongsTo
     {
-        return $this->belongsTo(Account::class)->withTrashed();
+        return $this->belongsTo(Account::class);
     }
 
     public function subscription(): BelongsTo
@@ -33,6 +33,6 @@ class CouponRedemption extends Model
 
     public function plan(): BelongsTo
     {
-        return $this->belongsTo(Plan::class)->withTrashed();
+        return $this->belongsTo(Plan::class);
     }
 }

@@ -11,8 +11,8 @@ import UiField, { fieldDescription } from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatCnpj } from '@/lib/cnpj';
-import ConfirmDialog from '../ConfirmDialog.vue';
-import { useConfirm } from '../useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDate, formatDateTime } from '@/lib/format';
 
 export interface SealCertificateInfo {

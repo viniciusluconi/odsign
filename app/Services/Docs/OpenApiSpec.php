@@ -177,8 +177,8 @@ class OpenApiSpec
                     'summary' => 'Listar envelopes',
                     'description' => self::md(<<<'MD'
                         Lista os envelopes do mais recentemente alterado para o mais antigo. Com token de administrador,
-                        traz os envelopes da conta toda; com os demais perfis, só os que o usuário enviou. Modelos e
-                        envelopes excluídos (na Lixeira) não aparecem. Use `meta.last_page` para percorrer as páginas.
+                        traz os envelopes da conta toda; com os demais perfis, só os que o usuário enviou. Modelos não
+                        aparecem, e um envelope excluído deixa de existir. Use `meta.last_page` para percorrer as páginas.
 
                         Para sincronizar o seu sistema, combine `from_date` com os webhooks: o webhook avisa na hora e a
                         listagem confere de tempos em tempos o que possa ter se perdido.
@@ -506,7 +506,7 @@ class OpenApiSpec
                     'folder_id' => ['type' => ['integer', 'null'], 'description' => 'Pasta do app (organização interna).'],
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
                     'expires_at' => $date('Quando expira, se a validade estiver ligada.'),
-                    'deleted' => ['type' => 'boolean', 'description' => 'Sempre `false` na API (os excluídos não são listados).'],
+                    'deleted' => ['type' => 'boolean', 'description' => 'Sempre `false`: a exclusão é definitiva e o envelope excluído deixa de existir.'],
                 ],
             ],
             'EnvelopeList' => [
@@ -563,7 +563,7 @@ class OpenApiSpec
                     'declined_at' => $date('Recusa.'),
                     'expires_at' => $date('Expiração prevista.'),
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
-                    'deleted_at' => $date('Sempre `null` na API.'),
+                    'deleted_at' => $date('Sempre `null`: a exclusão é definitiva.'),
                     'documents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Document']],
                     'recipients' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Recipient']],
                     'fields' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Field'], 'description' => 'Campos posicionados (vazio quando todos assinam pela forma de autenticação).'],

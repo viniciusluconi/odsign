@@ -122,7 +122,7 @@ class DeliverWebhook implements ShouldQueue
         }
         $webhook = $delivery->webhook;
         // O teste manual (test.ping) vale também para webhook desligado.
-        if (! $webhook || $webhook->trashed() || (! $webhook->active && $delivery->event !== 'test.ping')) {
+        if (! $webhook || (! $webhook->active && $delivery->event !== 'test.ping')) {
             return null;
         }
 

@@ -81,7 +81,7 @@ class OriginReport
         // Contas criadas pelo cadastro no período (fuso de exibição) e os marcos delas até hoje.
         $start = $from->timezone(Dates::tz())->startOfDay()->utc();
         $end = $to->timezone(Dates::tz())->endOfDay()->utc();
-        $accounts = Account::withTrashed()->whereBetween('created_at', [$start, $end])->get(['id', 'settings', 'plan_id', 'created_at'])
+        $accounts = Account::query()->whereBetween('created_at', [$start, $end])->get(['id', 'settings', 'plan_id', 'created_at'])
             ->filter(fn (Account $a) => ! empty($a->settings['signup']['at']) && ! ConversionTracker::excluded($a));
         $ids = $accounts->pluck('id')->all();
         $events = MarketingEvent::whereIn('account_id', $ids)->get()->groupBy('account_id');

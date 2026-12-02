@@ -3,7 +3,6 @@
 namespace App\Services\Notifications;
 
 use App\Models\Account;
-use App\Models\Envelope;
 use App\Models\OauthConnection;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -11,6 +10,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Notifier;
 use App\Support\Dates;
+use App\Support\EnvelopeQuota;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -33,8 +33,7 @@ class AccountAlerts
                 return;
             }
             $month = now()->startOfMonth();
-            $used = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)
-                ->whereNotNull('sent_at')->where('sent_at', '>=', $month)->count();
+            $used = EnvelopeQuota::sentSince($account->id, $month);
             $ym = $month->format('Y-m');
             $data = ['used' => $used, 'limit' => $limit, 'month' => $ym];
             if ($used >= $limit) {

@@ -11,9 +11,9 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
-import ConfirmDialog from '../ConfirmDialog.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import SetupSteps from '../SetupSteps.vue';
-import { useConfirm } from '../useConfirm';
+import { useConfirm } from '@/composables/useConfirm';
 import { NUMBER_STATUS, QUALITY, tierLabel, type WaAction, type WaConnection, type WaNumber, type WaTemplate } from './types';
 
 /**

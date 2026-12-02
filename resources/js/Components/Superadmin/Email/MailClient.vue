@@ -92,16 +92,16 @@ function toggle(uid: number) {
 }
 const DONE: Record<MailAction, [string, string]> = {
     read: ['Marcada como lida.', 'marcadas como lidas.'], unread: ['Marcada como não lida.', 'marcadas como não lidas.'], flag: ['Sinalizada.', 'sinalizadas.'], unflag: ['Sinal removido.', 'sem sinal.'],
-    inbox: ['Movida para a Entrada.', 'movidas para a Entrada.'], spam: ['Movida para o Spam.', 'movidas para o Spam.'], trash: ['Movida para a Lixeira.', 'movidas para a Lixeira.'], delete: ['Excluída de vez.', 'excluídas de vez.'],
+    inbox: ['Movida para a Entrada.', 'movidas para a Entrada.'], spam: ['Movida para o Spam.', 'movidas para o Spam.'], delete: ['Excluída.', 'excluídas.'],
 };
 async function act(action: MailAction, uids: number[]) {
     if (!uids.length) return;
-    if (action === 'delete' && !window.confirm(uids.length === 1 ? 'Excluir de vez esta mensagem? Não dá para desfazer.' : `Excluir de vez ${uids.length} mensagens? Não dá para desfazer.`)) return;
+    if (action === 'delete' && !window.confirm(uids.length === 1 ? 'Excluir esta mensagem? Ela sai da caixa de vez e não dá para desfazer.' : `Excluir ${uids.length} mensagens? Elas saem da caixa de vez e não dá para desfazer.`)) return;
     try {
         await http(route('superadmin.email.action'), 'POST', { folder: folder.value, uids, action });
         toast(uids.length === 1 ? DONE[action][0] : `${uids.length} ${DONE[action][1]}`);
         selected.value = [];
-        if (openUid.value !== null && uids.includes(openUid.value) && ['trash', 'spam', 'inbox', 'delete'].includes(action)) openUid.value = null;
+        if (openUid.value !== null && uids.includes(openUid.value) && ['spam', 'inbox', 'delete'].includes(action)) openUid.value = null;
         load();
     } catch (e) {
         toast(e instanceof HttpError ? e.message : 'Não foi possível concluir a ação.', 'error');
@@ -143,7 +143,7 @@ function download(a: MailMessage['attachments'][number]) {
                         <button type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" :aria-label="anyUnflagged ? 'Sinalizar' : 'Remover sinal'" v-tooltip="anyUnflagged ? 'Sinalizar' : 'Remover sinal'" @click="act(anyUnflagged ? 'flag' : 'unflag', selected)"><Flag :size="18" /></button>
                         <button v-if="inSpam || inTrash" type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" aria-label="Mover para a Entrada" v-tooltip="'Mover para a Entrada'" @click="act('inbox', selected)"><Inbox :size="18" /></button>
                         <button v-else type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" aria-label="Marcar como spam" v-tooltip="'Marcar como spam'" @click="act('spam', selected)"><Ban :size="18" /></button>
-                        <button type="button" class="rounded-md p-1.5 hover:bg-ink-050" :class="inTrash ? 'text-danger-600' : 'text-ink-700'" :aria-label="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" v-tooltip="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" @click="act(inTrash ? 'delete' : 'trash', selected)"><Trash2 :size="18" /></button>
+                        <button type="button" class="rounded-md p-1.5 text-danger-600 hover:bg-ink-050" aria-label="Excluir" v-tooltip="'Excluir'" @click="act('delete', selected)"><Trash2 :size="18" /></button>
                     </template>
                     <template v-else>
                         <span class="mr-auto pl-2 text-sm text-ink-700">{{ data ? `${data.total.toLocaleString('pt-BR')} ${data.total === 1 ? 'mensagem' : 'mensagens'}` : '' }}</span>
@@ -176,7 +176,7 @@ function download(a: MailMessage['attachments'][number]) {
                         <div class="absolute top-2 right-2 hidden items-center gap-0.5 rounded-lg bg-white shadow-sm ring-1 ring-ink-100 group-hover:flex group-focus-within:flex">
                             <button type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" :aria-label="m.unseen ? 'Marcar como lida' : 'Marcar como não lida'" v-tooltip="m.unseen ? 'Marcar como lida' : 'Marcar como não lida'" @click="act(m.unseen ? 'read' : 'unread', [m.uid])"><component :is="m.unseen ? MailOpen : Mail" :size="16" /></button>
                             <button type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" :aria-label="m.flagged ? 'Remover sinal' : 'Sinalizar'" v-tooltip="m.flagged ? 'Remover sinal' : 'Sinalizar'" @click="act(m.flagged ? 'unflag' : 'flag', [m.uid])"><Flag :size="16" /></button>
-                            <button type="button" class="rounded-md p-1.5 hover:bg-ink-050" :class="inTrash ? 'text-danger-600' : 'text-ink-700'" :aria-label="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" v-tooltip="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" @click="act(inTrash ? 'delete' : 'trash', [m.uid])"><Trash2 :size="16" /></button>
+                            <button type="button" class="rounded-md p-1.5 text-danger-600 hover:bg-ink-050" aria-label="Excluir" v-tooltip="'Excluir'" @click="act('delete', [m.uid])"><Trash2 :size="16" /></button>
                         </div>
                     </li>
                 </ul>
@@ -200,7 +200,7 @@ function download(a: MailMessage['attachments'][number]) {
                             <button type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" aria-label="Sinalizar" v-tooltip="'Sinalizar'" @click="act('flag', [message.uid])"><Flag :size="18" /></button>
                             <button v-if="inSpam || inTrash" type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" aria-label="Mover para a Entrada" v-tooltip="'Mover para a Entrada'" @click="act('inbox', [message.uid])"><Inbox :size="18" /></button>
                             <button v-else type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" aria-label="Marcar como spam" v-tooltip="'Marcar como spam'" @click="act('spam', [message.uid])"><Ban :size="18" /></button>
-                            <button type="button" class="rounded-md p-1.5 hover:bg-ink-050" :class="inTrash ? 'text-danger-600' : 'text-ink-700'" :aria-label="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" v-tooltip="inTrash ? 'Excluir de vez' : 'Mover para a Lixeira'" @click="act(inTrash ? 'delete' : 'trash', [message.uid])"><Trash2 :size="18" /></button>
+                            <button type="button" class="rounded-md p-1.5 text-danger-600 hover:bg-ink-050" aria-label="Excluir" v-tooltip="'Excluir'" @click="act('delete', [message.uid])"><Trash2 :size="18" /></button>
                         </span>
                     </div>
                     <header class="px-5 pt-4 pb-3">

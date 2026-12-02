@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Jobs\DeliverWebhook;
 use App\Models\ActivityLog;
 use App\Models\ApiToken;
+use App\Models\Envelope;
 use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
@@ -15,6 +16,7 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Erasure;
 use App\Services\Notifier;
 use App\Services\OAuth\OAuthConnections;
 use App\Services\OAuth\OAuthServer;
@@ -296,21 +298,17 @@ class SettingsController extends Controller
     public function users(Request $request): Response
     {
         $q = User::where('account_id', $request->user()->account_id);
-        if ($request->input('view') === 'deleted') {
-            $q->onlyTrashed();
-        }
 
         return Inertia::render('Settings/Users', [
-            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'invited_at', 'deleted_at'])
-                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at', 'deleted_at']) + [
+            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'invited_at'])
+                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at']) + [
                     'avatar_url' => $u->avatarUrl(),
                     'phone_verified' => (bool) $u->phone_verified_at,
-                    // Quem ainda não entrou: o último convite e se o link dele ainda vale (PasswordLinks::DAYS). Na lixeira, nada.
+                    // Quem ainda não entrou: o último convite e se o link dele ainda vale (PasswordLinks::DAYS).
                     'invited_at' => $u->invited_at?->toIso8601String(),
-                    'invite' => $u->trashed() ? null : PasswordLinks::inviteStatus($u),
+                    'invite' => PasswordLinks::inviteStatus($u),
                 ]),
             'roles' => User::ROLES,
-            'view' => $request->input('view', 'all'),
             'limit' => $request->user()->account->limit('max_users'),
             'linkDays' => PasswordLinks::DAYS,
         ]);
@@ -375,21 +373,15 @@ class SettingsController extends Controller
         return back()->with('success', $invite ? "Convite reenviado para {$user->email}." : "Link para criar nova senha enviado para {$user->email}.");
     }
 
-    public function destroyUser(Request $request, User $user)
+    /** Exclusão definitiva: os envelopes, modelos e pastas do usuário passam para quem excluiu (Erasure::user). */
+    public function destroyUser(Request $request, User $user, Erasure $erasure)
     {
         abort_unless($user->account_id === $request->user()->account_id, 404);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
-        $user->delete();
+        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
+        $erasure->user($user, $request->user());
 
-        return back()->with('success', 'Usuário excluído.')->with('undo', ['url' => route('settings.users.restore', $user->id), 'label' => 'Desfazer']);
-    }
-
-    public function restoreUser(Request $request, User $user)
-    {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
-        $user->restore();
-
-        return back()->with('success', 'Usuário restaurado.');
+        return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');
     }
 
     // ---------------------------------------------------------------- API: tokens e webhooks
@@ -535,15 +527,7 @@ class SettingsController extends Controller
         $this->apiAccountId($request, $webhook);
         $webhook->delete();
 
-        return $this->toApi('webhooks')->with('success', 'Webhook excluído.')->with('undo', ['url' => route('settings.webhooks.restore', $webhook->id), 'label' => 'Desfazer']);
-    }
-
-    public function restoreWebhook(Request $request, Webhook $webhook)
-    {
-        $this->apiAccountId($request, $webhook);
-        $webhook->restore();
-
-        return $this->toApi('webhooks')->with('success', 'Webhook restaurado.');
+        return $this->toApi('webhooks')->with('success', 'Webhook excluído.');
     }
 
     public function testWebhook(Request $request, Webhook $webhook)

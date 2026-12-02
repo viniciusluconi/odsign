@@ -389,14 +389,13 @@ class GoogleLoginTest extends TestCase
         // Na tela de entrada, o motivo fica fixo no cartão (prop notice), sem o toast que some.
         $this->get(route('login'))->assertInertia(fn ($p) => $p->where('notice.text', LoginController::NOTICES['suspensa'])->where('notice.tone', 'warning')->where('flash.error', null));
 
+        // Excluído é de vez: o vínculo sai junto e o e-mail deixa de existir (como quem nunca teve conta).
         $deleted = User::factory()->create(['last_login_at' => now()->subDay()]);
         $link($deleted, 'sub-d');
         $deleted->delete();
-        $this->viaGoogle(['sub' => 'sub-d', 'email' => $deleted->email])->assertSessionHas('error', 'Não encontramos a conta ligada a este Google. Fale com o suporte.');
-        $gone = User::factory()->create(['last_login_at' => null]);
-        $gone->delete();
-        $this->viaGoogle(['sub' => 'sub-g', 'email' => $gone->email])->assertSessionHas('error', 'Este e-mail pertence a uma conta excluída. Fale com o suporte.');
-        $this->assertFalse(UserIdentity::where('subject', 'sub-g')->exists(), 'excluído não ganha vínculo');
+        $this->assertFalse(UserIdentity::where('subject', 'sub-d')->exists());
+        $this->viaGoogle(['sub' => 'sub-d', 'email' => $deleted->email])->assertSessionHas('error', fn ($e) => str_starts_with($e, 'Não encontramos uma conta com '.$deleted->email));
+        $this->assertFalse(UserIdentity::where('subject', 'sub-d')->exists(), 'excluído não ganha vínculo');
 
         // Outro Google com o mesmo e-mail (domínio comprado por outra pessoa): o vínculo antigo continua.
         $ana = User::factory()->create(['last_login_at' => null]);

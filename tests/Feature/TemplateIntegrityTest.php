@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 /**
  * Integridade dos Modelos (revisão de 28/11/2026): a barreira de quem não tem conta, o portão send para criar e duplicar,
- * a lixeira, "Usar" sem documento, a "Última alteração" que não muda ao usar, a busca com curingas e o link da busca do
+ * a exclusão definitiva, "Usar" sem documento, a "Última alteração" que não muda ao usar, a busca com curingas e o link da busca do
  * cabeçalho para quem não edita o modelo.
  */
 class TemplateIntegrityTest extends TestCase
@@ -38,11 +38,9 @@ class TemplateIntegrityTest extends TestCase
         $this->post(route('templates.use', $tpl))->assertForbidden();
         $this->post(route('templates.duplicate', $tpl))->assertForbidden();
         $this->delete(route('templates.destroy', $tpl))->assertForbidden();
-        $this->post(route('templates.restore', $tpl->id))->assertForbidden();
         $this->getJson(route('search', ['q' => 'delta']))->assertOk()->assertJsonCount(0, 'templates');
 
         $this->assertSame($before, Envelope::withoutGlobalScopes()->count());
-        $this->assertNull($tpl->fresh()->deleted_at);
         $this->assertSame(0, (int) $tpl->fresh()->template_use_count);
     }
 
@@ -72,24 +70,18 @@ class TemplateIntegrityTest extends TestCase
         $this->actingAs($admin)->post(route('templates.duplicate', $tpl))->assertRedirect()->assertSessionHas('success', 'Modelo duplicado.');
     }
 
-    public function test_a_template_in_the_trash_is_only_restored(): void
+    public function test_a_deleted_template_is_gone_for_good(): void
     {
         $admin = User::factory()->create();
-        $tpl = $this->template($admin, 'Modelo na lixeira');
-        $this->delete(route('templates.destroy', $tpl))->assertSessionHas('undo');
-        $deletedAt = $tpl->fresh()->deleted_at;
+        $tpl = $this->template($admin, 'Modelo excluído');
+        $this->actingAs($admin)->delete(route('templates.destroy', $tpl))->assertSessionHas('success', 'Modelo excluído.')->assertSessionMissing('undo');
+        $this->assertModelMissing($tpl);
         $before = Envelope::withoutGlobalScopes()->count();
-        $this->travel(1)->minutes();
 
         $this->post(route('templates.use', $tpl->id))->assertNotFound();
         $this->post(route('templates.duplicate', $tpl->id))->assertNotFound();
-        // Excluir de novo não troca a data nem oferece outro "Desfazer".
         $this->delete(route('templates.destroy', $tpl->id))->assertNotFound();
         $this->assertSame($before, Envelope::withoutGlobalScopes()->count());
-        $this->assertTrue($deletedAt->equalTo(Envelope::templates()->withTrashed()->find($tpl->id)->deleted_at));
-
-        $this->post(route('templates.restore', $tpl->id))->assertSessionHas('success', 'Modelo restaurado.');
-        $this->assertNull($tpl->fresh()->deleted_at);
     }
 
     public function test_using_needs_a_document_and_does_not_change_the_last_edit(): void

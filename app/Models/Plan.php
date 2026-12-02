@@ -7,11 +7,10 @@ use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Plan extends Model
 {
-    use HasFactory, LogsActivity, SoftDeletes;
+    use HasFactory, LogsActivity;
 
     protected $fillable = [
         'name', 'price', 'discount_pct', 'trial_days', 'cycle', 'max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month', 'active',
@@ -37,7 +36,7 @@ class Plan extends Model
     /** Pode ser contratado online agora: à venda, público, contratável e pago. */
     public function selfServiceAvailable(): bool
     {
-        return $this->active && $this->is_public && $this->purchasable && ! $this->trashed() && (float) $this->price > 0;
+        return $this->active && $this->is_public && $this->purchasable && (float) $this->price > 0;
     }
 
     /** Desconto do plano em reais (price × discount_pct, em centavos). */

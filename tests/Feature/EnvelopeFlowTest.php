@@ -233,16 +233,14 @@ class EnvelopeFlowTest extends TestCase
         $this->assertSame('created', $env->fresh()->status);
     }
 
-    public function test_soft_delete_with_undo_and_trash(): void
+    public function test_delete_is_permanent_without_undo(): void
     {
         $sender = User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'));
         $env = Envelope::latest()->first();
-        $this->delete(route('envelopes.destroy', $env))->assertSessionHas('undo');
-        $this->assertSoftDeleted($env);
-        $this->get(route('envelopes.index', ['folder' => 'deleted', 'date' => 'all']))->assertInertia(fn ($p) => $p->has('envelopes.data', 1));
-        $this->post(route('envelopes.restore', $env->id))->assertSessionHas('success');
-        $this->assertNotSoftDeleted($env);
+        $this->delete(route('envelopes.destroy', $env))->assertSessionMissing('undo');
+        $this->assertModelMissing($env);
+        $this->get(route('envelopes.show', $env->id))->assertNotFound();
     }
 
     public function test_discarding_from_own_page_redirects_to_list_instead_of_404(): void
@@ -251,11 +249,12 @@ class EnvelopeFlowTest extends TestCase
         $this->actingAs($sender)->post(route('envelopes.store'));
         $env = Envelope::latest()->first();
 
-        $this->from(route('envelopes.prepare', $env))->delete(route('envelopes.destroy', $env))
-            ->assertRedirect(route('envelopes.index'))->assertSessionHas('undo');
-        $this->post(route('envelopes.restore', $env->id));
+        $this->from(route('envelopes.prepare', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
+        $this->post(route('envelopes.store'));
+        $env = Envelope::latest()->first();
         $this->from(route('envelopes.editor', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
-        $this->post(route('envelopes.restore', $env->id));
+        $this->post(route('envelopes.store'));
+        $env = Envelope::latest()->first();
         $this->from(route('envelopes.index'))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
 
         $this->post(route('templates.store'));

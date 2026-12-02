@@ -18,6 +18,7 @@ use App\Http\Middleware\SuperadminViteDevServer;
 use App\Jobs\SyncMailInbox;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
+use App\Models\DeletedEnvelopeSend;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Services\Mail\MailApi;
@@ -116,8 +117,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('signup:prune')->dailyAt('04:00');
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
-        // tokens vencidos, gastos ou revogados.
-        $schedule->command('model:prune', ['--model' => [AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class]])->dailyAt('04:10');
+        // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite.
+        $schedule->command('model:prune', ['--model' => [AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');

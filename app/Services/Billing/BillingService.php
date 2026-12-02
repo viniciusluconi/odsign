@@ -361,7 +361,7 @@ class BillingService
     {
         try {
             return Cache::lock('coupon:'.$coupon->id, 10)->block(5, function () use ($coupon, $account, $plan, $order) {
-                app(Coupons::class)->check(Coupon::withTrashed()->find($coupon->id) ?? $coupon, $account, $plan);
+                app(Coupons::class)->check(Coupon::query()->find($coupon->id) ?? $coupon, $account, $plan);
 
                 return Subscription::create($order);
             });
@@ -948,7 +948,7 @@ class BillingService
     /** Só desfaz a suspensão automática; conta suspensa manualmente pelo Superadmin continua suspensa. */
     protected function reactivateIfClear(?Account $account): void
     {
-        if (! $account || $account->trashed() || $account->status !== 'suspended' || ! $account->suspended_at) {
+        if (! $account || $account->status !== 'suspended' || ! $account->suspended_at) {
             return;
         }
         if ($account->setting(self::SUSPENSION_MARK) !== $account->suspended_at->toIso8601String()) {

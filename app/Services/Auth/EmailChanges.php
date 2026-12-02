@@ -93,7 +93,7 @@ class EmailChanges
 
         return DB::transaction(function () use ($user) {
             $email = (string) $user->pending_email;
-            if (User::withTrashed()->where('email', $email)->whereKeyNot($user->getKey())->lockForUpdate()->exists()) {
+            if (User::query()->where('email', $email)->whereKeyNot($user->getKey())->lockForUpdate()->exists()) {
                 $user->forceFill(['pending_email' => null, 'pending_email_at' => null])->save();
 
                 return 'taken';

@@ -119,7 +119,7 @@ class SignupService
             if ($enabled?->value !== '1') {
                 throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
             }
-            if (User::withTrashed()->where('email', $signup->email)->exists()) {
+            if (User::query()->where('email', $signup->email)->exists()) {
                 throw new RuntimeException('Este e-mail já tem uma conta. Entre com ele ou recupere a senha.');
             }
             if (! $signup->phone || User::where('phone', $signup->phone)->whereNotNull('phone_verified_at')->exists()) {
@@ -129,7 +129,7 @@ class SignupService
             // Parceiro do link (?parceiro=CODIGO): a conta nasce ligada a ele e, sem outro cupom no link, com o cupom dele.
             $origin = SignupOrigin::normalize($signup->origin);
             $partner = Partner::byCode($origin['partner'] ?? null);
-            if ($partner && empty($origin['coupon']) && ($code = $partner->coupon()->whereNull('deleted_at')->value('code'))) {
+            if ($partner && empty($origin['coupon']) && ($code = $partner->coupon()->value('code'))) {
                 $origin['coupon'] = $code;
             }
             $account = Account::create([

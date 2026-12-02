@@ -198,7 +198,7 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
   servida só pelo próprio envelope; limite de tentativas por signatário), downloads (documento assinado, original e trilha
   completa; envelopes anteriores à trilha), classificador e analisador de imagem. OCR (`Process::fake`) e SMS simulados.
 - `tests/Feature/S3StorageTest.php`: foto da trilha com o armazenamento fora do ar ou com arquivo que não decifra e
-  visualização registrada só depois da leitura (também com o envelope na lixeira).
+  visualização registrada só depois da leitura.
 
 ## Integridade
 

@@ -206,7 +206,7 @@ class PlatformAlerts
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.proof_failed', [
             'kind' => $proof->kind === 'seal' ? 'selo eletrônico' : 'carimbo do tempo',
-            'account' => Account::withTrashed()->whereKey($proof->account_id)->value('name'),
+            'account' => Account::query()->whereKey($proof->account_id)->value('name'),
             'error' => $proof->last_error,
         ], 'envelope_proof', $proof->id, 'proofs-failed'));
     }

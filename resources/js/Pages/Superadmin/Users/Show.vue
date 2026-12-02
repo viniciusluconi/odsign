@@ -20,6 +20,8 @@ import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import type { ActivityItem, CustomerCan, FeatureRow, UserRow } from '@/Components/Superadmin/types';
 import { formatDate, relativeTime } from '@/lib/format';
 import { formatPhone } from '@/lib/phone';
@@ -39,11 +41,12 @@ const tab = useTabUrl('activity', ['activity', 'sessions', 'features']);
 const editOpen = ref(false);
 const impersonating = ref<ImpersonateTarget | null>(null);
 const status = computed(() => userStatus(props.user));
-const canImpersonate = computed(() => !props.user.deleted && props.user.status === 'active' && props.user.id !== me.value && !props.user.is_superadmin);
+const { request: confirmRequest, ask } = useConfirm();
+const canImpersonate = computed(() => props.user.status === 'active' && props.user.id !== me.value && !props.user.is_superadmin);
 const menu = computed(() => [
-    ...userMenu(props.user, me.value, { edit: () => (editOpen.value = true) }).filter((i) => !['Editar', 'Acessar como'].includes(i.label)),
-    { divider: true, label: '', hidden: !props.can.team || props.user.deleted },
-    { label: 'Promover à equipe Superadmin', hidden: !props.can.team || props.user.deleted || props.user.status !== 'active', action: () => router.post(route('superadmin.team.store'), { user_id: props.user.id }) },
+    ...userMenu(props.user, me.value, { edit: () => (editOpen.value = true), ask }).filter((i) => !['Editar', 'Acessar como'].includes(i.label)),
+    { divider: true, label: '', hidden: !props.can.team },
+    { label: 'Promover à equipe Superadmin', hidden: !props.can.team || props.user.status !== 'active', action: () => router.post(route('superadmin.team.store'), { user_id: props.user.id }) },
 ]);
 function saveFeatures(values: Record<string, string>) {
     router.put(route('superadmin.users.features', props.user.id), { features: values }, { preserveScroll: true });
@@ -71,7 +74,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             <p class="mt-0.5 text-xs text-ink-500">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
             <template #actions>
                 <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="20" />Acessar como</UiButton>
-                <UiButton v-if="!user.deleted" @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
+                <UiButton @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
                 <UiRowMenu :items="menu" label="Mais ações do usuário" bordered />
             </template>
         </DetailHeader>
@@ -145,5 +148,6 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
 
         <UserFormDrawer v-model:open="editOpen" :user="user" :roles="roles" />
         <ImpersonateDialog v-model:target="impersonating" />
+        <ConfirmDialog v-model:request="confirmRequest" />
     </SuperadminLayout>
 </template>

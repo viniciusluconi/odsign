@@ -71,7 +71,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `GET …/{id}/audit-events` | Histórico (só quem gerencia) |
 | `GET …/{id}/documents/{document}` | PDF do documento enviado |
 | `GET …/{id}/files/signed\|original\|package` | Arquivos da conclusão (`ProofPackage`) |
-| `GET /api/app/notifications?filter=&cursor=`, `GET …/summary`, `POST …/seen`, `POST …/update` | Central de notificações só com os avisos de envelopes, com `envelope_id` |
+| `GET /api/app/notifications?filter=&cursor=`, `GET …/summary`, `POST …/seen`, `POST …/update` | Central de notificações só com os avisos de envelopes, com `envelope_id`; `action` `delete` exclui de vez (02/12/2026); o app ainda manda `archive`, que o servidor trata como `delete`, e a aba Arquivadas (`filter=archived`) vem vazia, por compatibilidade (pendência em `docs/pendencias.md`) |
 
 Regras do app em `App\Support\MobileApp`: tipos de aviso que o app lista (`NOTIFICATION_TYPES`, os de envelopes: os de
 conta, plano e cobrança falam em contratar), mensagens sem caminho de contratação (`neutral`, `neutralReason`, sem a

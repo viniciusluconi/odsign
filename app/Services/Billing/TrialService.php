@@ -52,7 +52,7 @@ class TrialService
         if ($account->awaitingPlan()) {
             return 'A conta está suspensa: contrate um plano pago para reativá-la.';
         }
-        if ($account->trashed() || $account->status !== 'active') {
+        if ($account->status !== 'active') {
             return 'A conta não está ativa.';
         }
         if ($account->freeEnded()) {
@@ -92,7 +92,7 @@ class TrialService
                     'account_id' => $account->id,
                     'plan_id' => $plan->id,
                     // Volta para o plano de antes só quando ele é gratuito (o teste é para quem não assina um pago).
-                    'previous_plan_id' => $previous && (int) $previous->id !== (int) $plan->id && ! $previous->trashed() && $previous->effectivePrice() <= 0 ? $previous->id : null,
+                    'previous_plan_id' => $previous && (int) $previous->id !== (int) $plan->id && $previous->effectivePrice() <= 0 ? $previous->id : null,
                     'status' => 'trial',
                     'value' => 0,
                     'discount' => 0,
@@ -122,7 +122,7 @@ class TrialService
     {
         $on = max(Dates::today(), $sub->trial_ends_at ? $sub->trial_ends_at->copy()->addDay()->toDateString() : Dates::today());
 
-        return self::freePlanFor(Account::withTrashed()->find($sub->account_id), $on, (int) $sub->plan_id, $sub->previous_plan_id);
+        return self::freePlanFor(Account::query()->find($sub->account_id), $on, (int) $sub->plan_id, $sub->previous_plan_id);
     }
 
     /**
@@ -164,7 +164,7 @@ class TrialService
             ->each(function (Subscription $sub) use (&$reminded) {
                 // Marcado antes do aviso: uma vez por teste, mesmo que o e-mail falhe.
                 $sub->update(['trial_reminded_at' => now()]);
-                if ($sub->account && ! $sub->account->trashed()) {
+                if ($sub->account) {
                     app(AccountAlerts::class)->trialEnding($sub->account, $sub, $this->fallbackPlan($sub));
                     $reminded++;
                 }
@@ -192,8 +192,8 @@ class TrialService
                 return null;
             }
             $sub->update(['status' => 'canceled']);
-            $account = Account::withTrashed()->find($sub->account_id);
-            if (! $account || $account->trashed() || (int) $account->plan_id !== (int) $sub->plan_id) {
+            $account = Account::query()->find($sub->account_id);
+            if (! $account || (int) $account->plan_id !== (int) $sub->plan_id) {
                 return [$sub, $account, null, false];
             }
             $fallback = $this->fallbackPlan($sub);

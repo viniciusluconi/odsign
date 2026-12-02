@@ -47,7 +47,10 @@ class NotificationController extends Controller
         return response()->json(['data' => $this->center->summary($request->user(), MobileApp::NOTIFICATION_TYPES)]);
     }
 
-    /** Lida, não lida, arquivar ou desarquivar; com `all`, "Marcar todas como lidas" e "Arquivar lidas". */
+    /**
+     * Lida, não lida ou excluir (de vez); com `all`, "Marcar todas como lidas" e "Excluir lidas". `archive` vale como
+     * excluir para os apps já publicados.
+     */
     public function update(Request $request): JsonResponse
     {
         $data = $request->validate([

@@ -10,11 +10,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Envelope extends Model
 {
-    use BelongsToAccount, HasFactory, HasUuids, LogsActivity, SoftDeletes;
+    use BelongsToAccount, HasFactory, HasUuids, LogsActivity;
 
     public const STATUS_LABELS = [
         'created' => 'Rascunho',
@@ -53,7 +52,7 @@ class Envelope extends Model
 
     public function sender(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'sender_id')->withTrashed();
+        return $this->belongsTo(User::class, 'sender_id');
     }
 
     public function folder(): BelongsTo

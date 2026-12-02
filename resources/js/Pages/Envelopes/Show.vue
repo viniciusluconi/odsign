@@ -25,7 +25,9 @@ import { copyText } from '@/lib/clipboard';
 import { useFeature } from '@/composables/useFeature';
 import { useBusyAction } from '@/composables/useBusyAction';
 import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
-import { envelopeMenu } from '@/Components/EnvelopeActions';
+import { confirmDeleteEnvelope, envelopeMenu } from '@/Components/EnvelopeActions';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { formatPhone } from '@/lib/phone';
 import { toast } from '@/lib/toast';
@@ -62,17 +64,18 @@ const e = computed(() => props.envelope);
 const inProgress = computed(() => ['sent', 'delivered', 'correct'].includes(e.value.status));
 
 const headerStatus = computed(() => {
-    if (e.value.deleted_at) return 'Na lixeira';
     // Em correção ninguém assina: o estado é "A corrigir", não "Aguardando".
     if (e.value.status === 'correct') return e.value.status_label;
     if (inProgress.value) return props.can.sign_now ? 'Aguardando você' : 'Aguardando outras pessoas';
     return e.value.status_label;
 });
+/** Excluir é definitivo (sem Lixeira nem Desfazer): confirma antes, com o aviso do documento assinado quando concluído. */
+const { request: confirmRequest, ask } = useConfirm();
 const correctOpen = ref(false);
 const moveOpen = ref(false);
 const menu = computed(() =>
     envelopeMenu(
-        { id: e.value.id, status: e.value.status, deleted: !!e.value.deleted_at },
+        { id: e.value.id, status: e.value.status },
         {
             canManage: props.can.manage,
             canSend: canSend.value,
@@ -81,6 +84,7 @@ const menu = computed(() =>
             onCorrect: () => (correctOpen.value = true),
             onMove: has('folders') ? () => (moveOpen.value = true) : undefined,
             onHistory: () => (historyOpen.value = true),
+            onDelete: () => ask(confirmDeleteEnvelope(e.value)),
         },
     ),
 );
@@ -120,7 +124,7 @@ async function shareLink(r: RecipientInfo) {
         sharing.value = null;
     }
 }
-/** Assinar, Restaurar, Reenviar e Enviar de novo: o carregamento no botão e um clique só. */
+/** Assinar, Reenviar e Enviar de novo: o carregamento no botão e um clique só. */
 const { busy, run } = useBusyAction();
 const cancelling = ref(false);
 function cancelCorrection() {
@@ -183,8 +187,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <div class="min-w-[12rem] flex-1">
                     <!-- Situação em pílula, como na lista e no Início. -->
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-700">
-                        <UiBadge v-if="e.deleted_at" tone="rascunho">{{ headerStatus }}</UiBadge>
-                        <UiStatus v-else :status="e.status" :label="headerStatus" />
+                        <UiStatus :status="e.status" :label="headerStatus" />
                         <span v-if="missingText" class="min-w-0"><template v-if="waiting && waiting.total_count > 1">{{ waiting.signed_count }} de {{ waiting.total_count }} · </template>{{ missingText }}</span>
                         <span v-if="inProgress && e.expires_at">{{ missingText ? '· ' : '' }}Expira em {{ formatDate(e.expires_at, false) }}</span>
                     </div>
@@ -196,25 +199,22 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 </div>
                 <!-- Uma ação por situação; o resto no menu ⋮. -->
                 <div class="flex items-center gap-2">
-                    <UiButton v-if="e.deleted_at && can.manage" variant="secondary" :loading="busy === 'restore'" @click="run('restore', route('envelopes.restore', e.id), {}, { preserveScroll: true })">Restaurar</UiButton>
-                    <template v-else-if="!e.deleted_at">
-                        <UiButton v-if="can.sign_now" variant="primary" :loading="busy === 'sign'" @click="run('sign', route('envelopes.sign-now', e.id))">Assinar</UiButton>
-                        <UiButton v-else-if="e.status === 'created' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar editando</UiButton>
-                        <UiButton v-else-if="e.status === 'correct' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar correção</UiButton>
-                        <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" :loading="busy === 'resend'" @click="run('resend', route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
-                        <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="20" />Baixar</UiButton>
-                    </template>
+                    <UiButton v-if="can.sign_now" variant="primary" :loading="busy === 'sign'" @click="run('sign', route('envelopes.sign-now', e.id))">Assinar</UiButton>
+                    <UiButton v-else-if="e.status === 'created' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar editando</UiButton>
+                    <UiButton v-else-if="e.status === 'correct' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar correção</UiButton>
+                    <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" :loading="busy === 'resend'" @click="run('resend', route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
+                    <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="20" />Baixar</UiButton>
                     <UiRowMenu :items="menu" :label="`Mais ações para ${e.subject}`" bordered />
                 </div>
             </div>
 
             <UiAlert v-if="e.status === 'voided'" tone="warning" class="mt-6" title="Envelope anulado">Motivo: {{ e.void_reason }}</UiAlert>
             <!-- Recusado ou expirado: o motivo e o caminho para mandar de novo (uma cópia, já com os destinatários). -->
-            <UiAlert v-if="e.status === 'declined' && !e.deleted_at" tone="danger" class="mt-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
+            <UiAlert v-if="e.status === 'declined'" tone="danger" class="mt-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
                 <p v-if="declinedBy?.decline_reason">Motivo: {{ declinedBy.decline_reason }}</p>
                 <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
             </UiAlert>
-            <UiAlert v-if="e.status === 'expired' && !e.deleted_at" tone="warning" class="mt-6" title="O prazo para assinar terminou">
+            <UiAlert v-if="e.status === 'expired'" tone="warning" class="mt-6" title="O prazo para assinar terminou">
                 <p v-if="e.expires_at">O envelope expirou em {{ formatDate(e.expires_at, false) }}.</p>
                 <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
             </UiAlert>
@@ -412,6 +412,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
         <VoidDialog v-model:open="voidOpen" :envelope-id="e.id" />
         <CorrectDialog v-model:open="correctOpen" :envelope-id="e.id" />
         <MoveDialog v-model:open="moveOpen" :ids="[e.id]" />
+        <ConfirmDialog v-model:request="confirmRequest" />
         <!-- Link de assinatura copiado: o endereço à vista, para copiar de novo ou conferir. -->
         <UiModal v-model:open="sharedOpen" :title="`Link de assinatura de ${shared?.name ?? ''}`" size="sm">
             <p class="text-sm text-ink-700">Envie este link apenas para {{ shared?.name || 'o destinatário' }}, pelo WhatsApp ou por e-mail. O link do convite continua valendo.</p>

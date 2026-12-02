@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
-import { Archive, Bell, CheckCheck, Mail, Settings } from '@/icons';
+import { Bell, CheckCheck, Mail, Settings, Trash2 } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
@@ -12,24 +12,24 @@ import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import NotificationList from '@/Components/Notifications/NotificationList.vue';
-import { archiveRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
+import { deleteRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 
 /**
- * Página "Notificações": a caixa de entrada completa do sino, com Todas, Não lidas e Arquivadas, filtro por categoria,
- * "Marcar todas como lidas" e "Arquivar lidas" (com Desfazer). A aba e a categoria ficam no endereço. Abas, filtro e
+ * Página "Notificações": a caixa de entrada completa do sino, com Todas e Não lidas, filtro por categoria,
+ * "Marcar todas como lidas" (com Desfazer) e "Excluir lidas" (de vez, sem Desfazer). A aba e a categoria ficam no endereço. Abas, filtro e
  * lista num painel só, como em Envelopes (UiPageTabs → UiFilterBar → UiListPanel).
  */
 const props = defineProps<{ categories: { key: string; label: string }[]; filter: NotificationFilter; category: string | null }>();
 const page = usePage();
 const readonly = computed(() => !!page.props.auth.impersonating);
-const filter = ref<NotificationFilter>(props.filter);
+// Um endereço antigo com ?filter=archived abre em Todas (as Arquivadas saíram: Excluir é definitivo).
+const filter = ref<NotificationFilter>(props.filter === 'unread' ? 'unread' : 'all');
 const category = ref<string | null>(props.category);
-const { state: feed, load, more } = useNotificationFeed(props.filter, props.category, 25);
+const { state: feed, load, more } = useNotificationFeed(filter.value, props.category, 25);
 
 const tabs = computed(() => [
     { key: 'all', label: 'Todas', icon: Bell },
     { key: 'unread', label: 'Não lidas', icon: Mail, count: summary.unread || undefined },
-    { key: 'archived', label: 'Arquivadas', icon: Archive },
 ]);
 const categoryOptions = computed(() => [{ value: null, label: 'Todas as categorias' }, ...props.categories.map((c) => ({ value: c.key, label: c.label }))]);
 
@@ -58,7 +58,7 @@ onMounted(() => {
             <UiPageHeader title="Notificações">
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
             </UiPageHeader>
-            <UiAlert v-if="readonly" tone="info" class="mt-6">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</UiAlert>
+            <UiAlert v-if="readonly" tone="info" class="mt-6">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido nem excluído.</UiAlert>
             <UiPageTabs v-model="filter" class="mt-6" :tabs="tabs" label="Filtrar notificações" />
             <UiFilterBar v-if="categories.length > 1 || !readonly">
                 <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
@@ -66,7 +66,7 @@ onMounted(() => {
                     <UiTooltip :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
                         <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
                     </UiTooltip>
-                    <UiButton v-if="filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
+                    <UiButton size="sm" variant="ghost" @click="deleteRead(category)"><Trash2 :size="18" />Excluir lidas</UiButton>
                 </div>
             </UiFilterBar>
             <UiListPanel class="py-1">

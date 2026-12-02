@@ -8,7 +8,6 @@ use App\Support\Phone;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 /**
@@ -18,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class Contact extends Model
 {
-    use BelongsToAccount, LogsActivity, SoftDeletes;
+    use BelongsToAccount, LogsActivity;
 
     protected $fillable = ['account_id', 'user_id', 'name', 'email', 'phone', 'tax_id', 'company'];
 
@@ -32,7 +31,6 @@ class Contact extends Model
             'phone' => $this->phone,
             'tax_id' => $this->tax_id ? TaxId::format($this->tax_id) : null,
             'company' => $this->company,
-            'deleted_at' => $this->deleted_at?->toIso8601String(),
         ];
     }
 

@@ -34,7 +34,7 @@ class OauthConnection extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class)->withTrashed();
+        return $this->belongsTo(User::class);
     }
 
     public function scopeActive(Builder $q): Builder
@@ -54,7 +54,7 @@ class OauthConnection extends Model
      */
     public function authorizedBy(?User $user): bool
     {
-        return $user !== null && ! $user->trashed() && (int) $user->id === (int) $this->user_id
+        return $user !== null && (int) $user->id === (int) $this->user_id
             && (int) $user->account_id === (int) $this->account_id && $user->role === 'admin';
     }
 

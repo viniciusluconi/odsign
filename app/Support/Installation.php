@@ -19,7 +19,7 @@ class Installation
             if (! Schema::hasTable('users')) {
                 return false;
             }
-            static::$done = Setting::get('installed_at') !== null || User::withTrashed()->where('is_superadmin', true)->exists();
+            static::$done = Setting::get('installed_at') !== null || User::query()->where('is_superadmin', true)->exists();
         } catch (\Throwable) {
             return false;
         }

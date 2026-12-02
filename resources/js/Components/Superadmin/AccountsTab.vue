@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Ban, Building2, CircleCheck, Plus, RotateCcw, Trash2 } from '@/icons';
+import { Ban, Building2, CircleCheck, Plus, Trash2 } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -15,9 +15,9 @@ import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import AccountFormDrawer from './AccountFormDrawer.vue';
-import ConfirmDialog from './ConfirmDialog.vue';
-import { confirmBulkSuspend, confirmSuspend } from './accountActions';
-import { useConfirm } from './useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { confirmBulkDeleteAccounts, confirmBulkSuspend, confirmDeleteAccount, confirmSuspend } from './accountActions';
+import { useConfirm } from '@/composables/useConfirm';
 import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
 import type { AccountRow, Option } from './types';
@@ -62,27 +62,24 @@ defineExpose({ create: () => open() });
 const { request: confirmRequest, ask } = useConfirm();
 function bulk(action: string) {
     if (action === 'suspend') return void ask(confirmBulkSuspend([...selected.value], () => (selected.value = [])));
+    if (action === 'delete') return void ask(confirmBulkDeleteAccounts([...selected.value], () => (selected.value = [])));
     router.post(route('superadmin.accounts.bulk'), { action, ids: selected.value }, { preserveScroll: true, onSuccess: () => (selected.value = []) });
 }
 const allChecked = computed({ get: () => !!props.accounts.data.length && selected.value.length === props.accounts.data.length, set: (v: boolean) => (selected.value = v ? props.accounts.data.map((a) => a.id) : []) });
 const post = (name: string, id: number) => () => router.post(route(name, id), {}, { preserveScroll: true });
-const menu = (a: AccountRow) =>
-    a.deleted
-        ? [{ label: 'Restaurar', action: post('superadmin.accounts.restore', a.id) }]
-        : [
-              { label: 'Abrir conta', action: () => router.visit(route('superadmin.accounts.show', a.id)) },
-              { label: 'Editar', action: () => open(a) },
-              { label: 'Ver usuários', hidden: !props.canUsers, action: () => router.visit(route('superadmin.users.index', { account: a.id })) },
-              { divider: true, label: '' },
-              { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: a.status === 'active' ? () => ask(confirmSuspend(a)) : post('superadmin.accounts.status', a.id) },
-              { label: 'Excluir', danger: true, action: () => router.delete(route('superadmin.accounts.destroy', a.id), { preserveScroll: true }) },
-          ];
+const menu = (a: AccountRow) => [
+    { label: 'Abrir conta', action: () => router.visit(route('superadmin.accounts.show', a.id)) },
+    { label: 'Editar', action: () => open(a) },
+    { label: 'Ver usuários', hidden: !props.canUsers, action: () => router.visit(route('superadmin.users.index', { account: a.id })) },
+    { divider: true, label: '' },
+    { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: a.status === 'active' ? () => ask(confirmSuspend(a)) : post('superadmin.accounts.status', a.id) },
+    { label: 'Excluir', danger: true, action: () => ask(confirmDeleteAccount(a)) },
+];
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
     { key: 'active', label: 'Ativas', count: props.counts.active },
     { key: 'suspended', label: 'Suspensas', count: props.counts.suspended },
     ...Object.entries(props.signalViews).map(([key, label]) => ({ key, label: key === 'ending' ? `${label} (até 3 dias)` : key === 'near_limit' ? `${label} (80% ou mais)` : label, count: props.counts[key] ?? 0 })),
-    { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
 ]);
 const sorts = [
     { value: 'recent', label: 'Mais recentes' },
@@ -100,12 +97,9 @@ const sorts = [
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
     <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'conta selecionada', 'contas selecionadas')" @clear="selected = []">
-        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
-        <template v-else>
-            <UiButton size="sm" @click="bulk('suspend')"><Ban :size="18" />Suspender</UiButton>
-            <UiButton size="sm" @click="bulk('activate')"><CircleCheck :size="18" />Reativar</UiButton>
-            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
-        </template>
+        <UiButton size="sm" @click="bulk('suspend')"><Ban :size="18" />Suspender</UiButton>
+        <UiButton size="sm" @click="bulk('activate')"><CircleCheck :size="18" />Reativar</UiButton>
+        <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
     </UiBulkBar>
     <UiDataTable :meta="accounts.meta" @page="(n) => apply({ page: n })">
         <table v-if="accounts.data.length" class="ods-table">
@@ -113,7 +107,7 @@ const sorts = [
                 <tr><th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="!!selected.length && !allChecked" aria-label="Selecionar tudo" /></th><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="hidden text-right xl:table-cell">Usuários</th><th class="hidden text-right xl:table-cell">Envelopes/mês</th><th class="hidden md:table-cell">Atividade</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr>
             </thead>
             <tbody>
-                <tr v-for="a in accounts.data" :key="a.id" :class="{ 'opacity-60': a.deleted }">
+                <tr v-for="a in accounts.data" :key="a.id">
                     <td><UiCheckbox v-model="selected" :value="a.id" :aria-label="`Selecionar ${a.name}`" /></td>
                     <!-- A célula da conta encolhe em qualquer largura: as colunas que aparecem com a tela cabem sem rolar de lado. -->
                     <td class="w-full max-w-0">
@@ -149,7 +143,6 @@ const sorts = [
                 </tr>
             </tbody>
         </table>
-        <UiEmptyState v-else-if="filters.view === 'deleted' && !filters.q && !filters.plan" title="A lixeira está vazia" description="Contas excluídas ficam aqui e podem ser restauradas." />
         <UiEmptyState v-else-if="filtered" title="Nenhuma conta encontrada" description="Nenhuma conta com essa busca ou esses filtros.">
             <UiButton @click="clearFilters">Limpar filtros</UiButton>
         </UiEmptyState>

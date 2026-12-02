@@ -10,8 +10,8 @@ use App\Services\FeatureManager;
 use Tests\TestCase;
 
 /**
- * Ações em lote nos envelopes (funcionalidade `bulk_actions`, `envelopes.bulk`): excluir com Desfazer só do que este
- * pedido excluiu, restaurar, mover para uma pasta própria (sem tirar da pasta quando a escolhida não vale), a regra de
+ * Ações em lote nos envelopes (funcionalidade `bulk_actions`, `envelopes.bulk`): excluir de vez (sem Desfazer), mover
+ * para uma pasta própria (sem tirar da pasta quando a escolhida não vale), a regra de
  * quem altera (remetente ou administrador) e o isolamento entre contas.
  */
 class EnvelopeBulkActionsTest extends TestCase
@@ -23,7 +23,7 @@ class EnvelopeBulkActionsTest extends TestCase
         return Envelope::forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => $subject, 'status' => $status, 'is_template' => $template]);
     }
 
-    public function test_delete_skips_in_progress_and_others_and_undo_restores_only_what_was_deleted(): void
+    public function test_delete_is_permanent_and_skips_in_progress_and_others(): void
     {
         $sender = User::factory()->role('sender')->create();
         $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id]);
@@ -32,33 +32,20 @@ class EnvelopeBulkActionsTest extends TestCase
         $sent = $this->envelope($sender, 'Em curso', 'sent');
         $theirs = $this->envelope($colleague, 'Do colega');
         $template = $this->envelope($sender, 'Modelo', template: true);
-        // Já estava em Eliminados: o Desfazer deste lote não pode trazê-lo de volta.
-        $old = $this->envelope($sender, 'Eliminado antes');
-        $old->delete();
 
-        $ids = [$draft->id, $completed->id, $sent->id, $theirs->id, $template->id, $old->id];
+        $ids = [$draft->id, $completed->id, $sent->id, $theirs->id, $template->id];
         $this->actingAs($sender)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => $ids])
             ->assertSessionHas('success', '2 envelope(s) excluído(s). 1 em curso não foi alterado (anule antes).')
-            ->assertSessionHas('undo', fn (array $undo) => $undo['url'] === route('envelopes.bulk') && $undo['data']['action'] === 'restore'
-                && collect($undo['data']['ids'])->sort()->values()->all() === collect([$draft->id, $completed->id])->sort()->values()->all());
-        $this->assertSoftDeleted($draft);
-        $this->assertSoftDeleted($completed);
-        $this->assertNotSoftDeleted($sent);
-        $this->assertNotSoftDeleted($theirs);
-        $this->assertNotSoftDeleted($template);
-        $this->assertSame(1, $draft->auditEvents()->where('action', 'deleted')->count());
+            ->assertSessionMissing('undo');
+        $this->assertModelMissing($draft);
+        $this->assertModelMissing($completed);
+        $this->assertModelExists($sent);
+        $this->assertModelExists($theirs);
+        $this->assertModelExists($template);
+        $this->assertSame(0, $draft->auditEvents()->count(), 'a trilha sai com o envelope');
 
-        // Desfazer (o que o aviso manda): volta só o que foi eliminado agora.
-        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$draft->id, $completed->id]])->assertSessionHas('success', '2 envelope(s) restaurado(s).');
-        $this->assertNotSoftDeleted($draft);
-        $this->assertNotSoftDeleted($completed);
-        $this->assertSoftDeleted($old);
-
-        // Restaurar da pasta Eliminados: o próprio sim, o do colega não.
-        $theirs->delete();
-        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$old->id, $theirs->id]])->assertSessionHas('success', '1 envelope(s) restaurado(s).');
-        $this->assertNotSoftDeleted($old);
-        $this->assertSoftDeleted($theirs);
+        // Restaurar não existe mais.
+        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$draft->id]])->assertSessionHasErrors('action');
     }
 
     public function test_an_admin_changes_any_envelope_of_the_account_but_never_of_another_account(): void
@@ -71,13 +58,8 @@ class EnvelopeBulkActionsTest extends TestCase
 
         $this->actingAs($admin)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$ours->id, $foreign->id]])
             ->assertSessionHas('success', '1 envelope(s) excluído(s).');
-        $this->assertSoftDeleted($ours);
-        $this->assertNotSoftDeleted($foreign);
-
-        $foreign->delete();
-        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$foreign->id]])
-            ->assertSessionHas('error', self::NOTHING_CHANGED)->assertSessionMissing('success');
-        $this->assertSoftDeleted($foreign);
+        $this->assertModelMissing($ours);
+        $this->assertModelExists($foreign);
     }
 
     public function test_nothing_changed_is_an_error_and_not_a_zero_success(): void
@@ -93,21 +75,21 @@ class EnvelopeBulkActionsTest extends TestCase
             ->assertSessionHas('error', self::NOTHING_CHANGED)->assertSessionMissing('success')->assertSessionMissing('undo');
         $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$theirs->id], 'folder_id' => $folder->id])
             ->assertSessionHas('error', self::NOTHING_CHANGED);
-        $this->assertNotSoftDeleted($theirs);
+        $this->assertModelExists($theirs);
         $this->assertNull($theirs->fresh()->folder_id);
 
-        // O segundo pedido de um clique duplo (já excluídos): o primeiro aviso, com o Desfazer, não é trocado por "0".
-        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('undo');
+        // O segundo pedido de um clique duplo (já excluídos): erro, e não o sucesso "0".
+        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('success', '1 envelope(s) excluído(s).');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('error', self::NOTHING_CHANGED);
-        $this->assertSoftDeleted($mine);
+        $this->assertModelMissing($mine);
 
         // Só envelopes em curso: o aviso conta os que ficaram de fora, no plural.
         $a = $this->envelope($sender, 'A', 'sent');
         $b = $this->envelope($sender, 'B', 'correct');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$a->id, $b->id]])
             ->assertSessionHas('success', '0 envelope(s) excluído(s). 2 em curso não foram alterados (anule antes).')->assertSessionMissing('undo');
-        $this->assertNotSoftDeleted($a);
-        $this->assertNotSoftDeleted($b);
+        $this->assertModelExists($a);
+        $this->assertModelExists($b);
     }
 
     public function test_move_only_to_an_own_folder_and_remove_from_folder(): void
@@ -166,16 +148,16 @@ class EnvelopeBulkActionsTest extends TestCase
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => []])->assertSessionHasErrors('ids');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [['x' => $envelope->id]]])->assertSessionHasErrors('ids.0');
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => ['1 or 1=1']])->assertSessionHasErrors('ids.0');
-        $this->assertNotSoftDeleted($envelope);
+        $this->assertModelExists($envelope);
 
         FeatureOverride::create(['scope' => 'account', 'scope_id' => $user->account_id, 'feature_key' => 'bulk_actions', 'enabled' => false]);
         app(FeatureManager::class)->flush();
         $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->where('features.bulk_actions', false));
         $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$envelope->id]])->assertForbidden();
-        $this->assertNotSoftDeleted($envelope);
+        $this->assertModelExists($envelope);
         // Um por vez continua valendo, pelo menu de cada linha.
         $this->delete(route('envelopes.destroy', $envelope))->assertRedirect();
-        $this->assertSoftDeleted($envelope);
+        $this->assertModelMissing($envelope);
     }
 
     public function test_a_user_without_an_account_cannot_reach_envelopes_of_any_account(): void
@@ -186,6 +168,6 @@ class EnvelopeBulkActionsTest extends TestCase
         $sa = User::factory()->superadmin()->create(['account_id' => null]);
 
         $this->actingAs($sa)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$envelope->id]])->assertForbidden();
-        $this->assertNotSoftDeleted($envelope);
+        $this->assertModelExists($envelope);
     }
 }

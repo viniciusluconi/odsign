@@ -3,9 +3,9 @@
 namespace App\Services\Billing;
 
 use App\Models\Account;
-use App\Models\Envelope;
 use App\Models\SmsMessage;
 use App\Models\WhatsappMessage;
+use App\Support\EnvelopeQuota;
 
 /**
  * Plano, situação e uso do mês de uma conta, numa fonte só: Plano e cobrança (CheckoutController::show), a tela de
@@ -32,7 +32,7 @@ class AccountUsage
         $month = now()->startOfMonth();
 
         return [
-            'envelopes' => ['used' => Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', $month)->count(), 'limit' => $account->limit('max_envelopes_month')],
+            'envelopes' => ['used' => EnvelopeQuota::sentSince($account->id, $month), 'limit' => $account->limit('max_envelopes_month')],
             'users' => ['used' => $account->users()->count(), 'limit' => $account->limit('max_users')],
             'whatsapp' => ['used' => WhatsappMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_whatsapp_month')],
             'sms' => ['used' => SmsMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_sms_month')],

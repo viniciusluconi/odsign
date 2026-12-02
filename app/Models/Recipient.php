@@ -135,7 +135,7 @@ class Recipient extends Model
 
     public function envelope(): BelongsTo
     {
-        return $this->belongsTo(Envelope::class)->withTrashed();
+        return $this->belongsTo(Envelope::class);
     }
 
     /** Contato da agenda da conta ligado ao destinatário em Preparar (App\Services\ContactBook). */

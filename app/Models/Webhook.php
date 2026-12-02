@@ -6,11 +6,10 @@ use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Webhook extends Model
 {
-    use BelongsToAccount, LogsActivity, SoftDeletes;
+    use BelongsToAccount, LogsActivity;
 
     public const EVENTS = [
         'envelope.sent', 'envelope.delivered', 'envelope.completed', 'envelope.declined', 'envelope.voided',

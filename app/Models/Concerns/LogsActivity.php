@@ -4,7 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\ActivityLog;
 
-/** Registra automaticamente criação, alteração, exclusão e restauração no activity_log. */
+/** Registra automaticamente criação, alteração e exclusão (definitiva) no activity_log. */
 trait LogsActivity
 {
     public static function bootLogsActivity(): void
@@ -21,9 +21,6 @@ trait LogsActivity
             }
         });
         static::deleted(fn ($m) => ActivityLog::record('deleted', $m));
-        if (method_exists(static::class, 'restored')) {
-            static::restored(fn ($m) => ActivityLog::record('restored', $m));
-        }
     }
 
     public function activityLabel(): string

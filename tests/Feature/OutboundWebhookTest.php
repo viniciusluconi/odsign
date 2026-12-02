@@ -315,7 +315,7 @@ class OutboundWebhookTest extends TestCase
         (new DeliverWebhook($dDisabled->id))->handle();
 
         Http::assertNothingSent();
-        $this->assertSame(0, $dDeleted->fresh()->attempts);
+        $this->assertNull($dDeleted->fresh(), 'as entregas saem com o webhook');
         $this->assertSame(0, $dDisabled->fresh()->attempts);
     }
 
@@ -392,8 +392,7 @@ class OutboundWebhookTest extends TestCase
         $this->put(route('settings.webhooks.update', $w), ['url' => 'https://x.cliente.test', 'events' => ['envelope.sent']])->assertNotFound();
         $this->post(route('settings.webhooks.test', $w))->assertNotFound();
         $this->delete(route('settings.webhooks.destroy', $w))->assertNotFound();
-        $this->post(route('settings.webhooks.restore', $w))->assertNotFound();
-        $this->assertFalse($w->fresh()->trashed());
+        $this->assertModelExists($w);
         Http::assertNothingSent();
     }
 
@@ -435,13 +434,9 @@ class OutboundWebhookTest extends TestCase
         $u = User::factory()->create();
         $w = $this->webhook($u);
         $this->actingAs($u)->delete(route('settings.webhooks.destroy', $w))
-            ->assertSessionHas('success', 'Webhook excluído.')
-            ->assertSessionHas('undo', ['url' => route('settings.webhooks.restore', $w->id), 'label' => 'Desfazer'])
+            ->assertSessionHas('success', 'Webhook excluído.')->assertSessionMissing('undo')
             ->assertRedirect(route('settings.api', ['tab' => 'webhooks']));
-        $this->assertSoftDeleted($w);
-
-        $this->post(route('settings.webhooks.restore', $w->id))->assertSessionHas('success', 'Webhook restaurado.');
-        $this->assertFalse($w->fresh()->trashed());
+        $this->assertModelMissing($w);
     }
 
     public function test_manual_test_sends_a_signed_ping_and_reports_the_result(): void

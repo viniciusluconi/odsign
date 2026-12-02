@@ -23,6 +23,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use App\Support\AccountProfile;
 use App\Support\BusinessHours;
 use App\Support\Dates;
+use App\Support\EnvelopeQuota;
 use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -273,8 +274,7 @@ class JourneyService
     protected function discoverLimits(Carbon $now): void
     {
         $month = $now->copy()->startOfMonth();
-        $usage = Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', $month)
-            ->selectRaw('account_id, count(*) as total')->groupBy('account_id')->pluck('total', 'account_id');
+        $usage = EnvelopeQuota::sentSinceByAccount($month);
         foreach ($usage as $accountId => $used) {
             $account = Account::with('plan')->where('status', 'active')->find($accountId);
             $limit = $account?->limit('max_envelopes_month');
@@ -380,13 +380,13 @@ class JourneyService
     /** Quem nunca recebe (ou não recebe esta etapa). */
     protected function audienceProblem(?User $user, ?Account $account, array $step): ?string
     {
-        if (! $user || $user->trashed() || $user->status !== 'active') {
+        if (! $user || $user->status !== 'active') {
             return 'Usuário inativo ou excluído.';
         }
         if ($user->is_superadmin) {
             return 'Superadmins não recebem as jornadas.';
         }
-        if (! $account || $account->trashed() || $account->status !== 'active' || $account->suspended_at) {
+        if (! $account || $account->status !== 'active' || $account->suspended_at) {
             return 'Conta suspensa, cancelada ou excluída.';
         }
         if ($account->plan?->name === PlanCatalogSeeder::PROTECTED) {
@@ -967,7 +967,7 @@ class JourneyService
     /** @return list<array<string, mixed>> últimas etapas (para conferir o que saiu e por que algo não saiu) */
     public function recent(int $limit = 40): array
     {
-        return JourneySend::with(['user:id,name,deleted_at', 'account:id,name,deleted_at', 'contact:id,name'])->latest('id')->limit($limit)->get()->map(fn (JourneySend $r) => [
+        return JourneySend::with(['user:id,name', 'account:id,name', 'contact:id,name'])->latest('id')->limit($limit)->get()->map(fn (JourneySend $r) => [
             'id' => $r->id,
             'step' => $r->step,
             'step_label' => WhatsAppActions::label($r->step),

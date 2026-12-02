@@ -13,29 +13,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class UserNotification extends Model
 {
-    protected $fillable = ['user_id', 'type', 'category', 'subject_type', 'subject_id', 'group_key', 'data', 'seen_at', 'read_at', 'archived_at', 'created_at'];
+    protected $fillable = ['user_id', 'type', 'category', 'subject_type', 'subject_id', 'group_key', 'data', 'seen_at', 'read_at', 'created_at'];
 
-    protected $casts = ['data' => 'array', 'seen_at' => 'datetime', 'read_at' => 'datetime', 'archived_at' => 'datetime'];
+    protected $casts = ['data' => 'array', 'seen_at' => 'datetime', 'read_at' => 'datetime'];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** Caixa de entrada: tudo o que não foi arquivado. */
-    public function scopeInbox(Builder $q): Builder
-    {
-        return $q->whereNull('archived_at');
-    }
-
     public function scopeUnread(Builder $q): Builder
     {
-        return $q->whereNull('archived_at')->whereNull('read_at');
+        return $q->whereNull('read_at');
     }
 
     /** Contador do sino: não lidas que a pessoa ainda não viu no painel. */
     public function scopeUnseen(Builder $q): Builder
     {
-        return $q->whereNull('archived_at')->whereNull('read_at')->whereNull('seen_at');
+        return $q->whereNull('read_at')->whereNull('seen_at');
     }
 }

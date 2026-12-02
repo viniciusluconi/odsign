@@ -7,8 +7,8 @@ import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, relativeTime } from '@/lib/format';
-import ConfirmDialog from './ConfirmDialog.vue';
-import { useConfirm } from './useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 
 /**
  * Aplicativos OAuth (aplicativos conectados) em Superadmin › Integrações: os cadastrados pelo `php artisan

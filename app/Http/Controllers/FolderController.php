@@ -23,25 +23,13 @@ class FolderController extends Controller
         return back()->with('success', 'Pasta renomeada.');
     }
 
-    /**
-     * Exclusão reversível, como o resto do app (Desfazer no aviso): os envelopes continuam ligados à pasta, aparecem em
-     * "Todos os envelopes" enquanto ela está eliminada e voltam com ela.
-     */
+    /** Exclusão definitiva: os envelopes da pasta saem dela e continuam em "Todos os envelopes". */
     public function destroy(Request $request, Folder $folder)
     {
         abort_unless($folder->user_id === $request->user()->id, 403);
         $folder->delete();
 
         return redirect()->route('envelopes.index')
-            ->with('success', 'Pasta excluída. Os envelopes continuam em "Todos os envelopes".')
-            ->with('undo', ['url' => route('folders.restore', $folder->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Request $request, Folder $folder)
-    {
-        abort_unless($folder->user_id === $request->user()->id, 403);
-        $folder->restore();
-
-        return redirect()->route('envelopes.index', ['folder' => 'f'.$folder->id])->with('success', 'Pasta restaurada.');
+            ->with('success', 'Pasta excluída. Os envelopes continuam em "Todos os envelopes".');
     }
 }

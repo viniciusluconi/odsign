@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeftRight, Ban, CircleCheck, KeyRound, Plus, RotateCcw, Trash2 } from '@/icons';
+import { ArrowLeftRight, Ban, CircleCheck, KeyRound, Plus, Trash2 } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -22,7 +22,9 @@ import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
 import RemotePicker, { type PickItem } from './RemotePicker.vue';
 import { picked, searchAccounts } from './lookups';
-import { userMenu, userStatus } from './userActions';
+import { confirmBulkDeleteUsers, userMenu, userStatus } from './userActions';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import type { UserRow } from './types';
 
 const props = defineProps<{
@@ -66,7 +68,10 @@ function open(u?: UserRow) {
     drawer.value = true;
 }
 defineExpose({ create: () => open() });
+/** Excluir (individual e em lote) é definitivo: confirma antes (ConfirmDialog). */
+const { request: confirmRequest, ask } = useConfirm();
 function bulk(action: string, extra: Record<string, unknown> = {}) {
+    if (action === 'delete') return void ask(confirmBulkDeleteUsers([...selected.value], () => (selected.value = [])));
     router.post(route('superadmin.users.bulk'), { action, ids: selected.value, ...extra } as Record<string, any>, { preserveScroll: true, onSuccess: () => ((selected.value = []), (moveOpen.value = false)) });
 }
 const allChecked = computed({ get: () => !!props.users.data.length && selected.value.length === props.users.data.length, set: (v: boolean) => (selected.value = v ? props.users.data.map((u) => u.id) : []) });
@@ -79,7 +84,6 @@ const views = computed(() => [
     { key: 'active', label: 'Ativos', count: props.counts.active },
     { key: 'blocked', label: 'Bloqueados', count: props.counts.blocked },
     { key: 'never', label: 'Nunca acessaram', count: props.counts.never },
-    { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
 ]);
 const sorts = [
     { value: 'recent', label: 'Mais recentes' },
@@ -97,20 +101,17 @@ const sorts = [
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
     <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'usuário selecionado', 'usuários selecionados')" @clear="selected = []">
-        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
-        <template v-else>
-            <UiButton size="sm" @click="bulk('block')"><Ban :size="18" />Bloquear</UiButton>
-            <UiButton size="sm" @click="bulk('unblock')"><CircleCheck :size="18" />Desbloquear</UiButton>
-            <UiButton size="sm" @click="openMove"><ArrowLeftRight :size="18" />Mover de conta</UiButton>
-            <UiButton size="sm" @click="bulk('logout')"><KeyRound :size="18" />Encerrar sessões</UiButton>
-            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
-        </template>
+        <UiButton size="sm" @click="bulk('block')"><Ban :size="18" />Bloquear</UiButton>
+        <UiButton size="sm" @click="bulk('unblock')"><CircleCheck :size="18" />Desbloquear</UiButton>
+        <UiButton size="sm" @click="openMove"><ArrowLeftRight :size="18" />Mover de conta</UiButton>
+        <UiButton size="sm" @click="bulk('logout')"><KeyRound :size="18" />Encerrar sessões</UiButton>
+        <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
     </UiBulkBar>
     <UiDataTable :meta="users.meta" @page="(n) => apply({ page: n })">
         <table v-if="users.data.length" class="ods-table">
             <thead><tr><th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="!!selected.length && !allChecked" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden xl:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
             <tbody>
-                <tr v-for="u in users.data" :key="u.id" :class="{ 'opacity-60': u.deleted }">
+                <tr v-for="u in users.data" :key="u.id">
                     <td><UiCheckbox v-model="selected" :value="u.id" :aria-label="`Selecionar ${u.name}`" /></td>
                     <!-- A célula do usuário encolhe em qualquer largura: as colunas que aparecem com a tela cabem sem rolar de lado. -->
                     <td class="w-full max-w-0">
@@ -133,11 +134,10 @@ const sorts = [
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                     <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
-                    <td><UiRowMenu :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x) })" :label="`Ações para ${u.name}`" /></td>
+                    <td><UiRowMenu :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x), ask })" :label="`Ações para ${u.name}`" /></td>
                 </tr>
             </tbody>
         </table>
-        <UiEmptyState v-else-if="filters.view === 'deleted' && !filters.q && !filters.account && !filters.role" title="A lixeira está vazia" description="Usuários excluídos ficam aqui e podem ser restaurados." />
         <UiEmptyState v-else-if="filtered" title="Nenhum usuário encontrado" description="Nenhum usuário com essa busca ou esses filtros.">
             <UiButton @click="clearFilters">Limpar filtros</UiButton>
         </UiEmptyState>
@@ -148,6 +148,7 @@ const sorts = [
 
     <UserFormDrawer v-model:open="drawer" :user="editing" :roles="roles" :default-account="accountFilter" />
     <ImpersonateDialog v-model:target="impersonating" />
+    <ConfirmDialog v-model:request="confirmRequest" />
     <UiModal v-model:open="moveOpen" title="Mover para outra conta" size="sm">
         <p class="mb-4 text-sm text-ink-700">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
         <RemotePicker id="move-account" v-model:selected="moveTo" variant="field" label="Conta de destino" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />

@@ -15,13 +15,15 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import HelpLinks from './HelpLinks.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDate } from '@/lib/format';
 import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types';
 
 /**
  * Aba Webhooks de Configurações › API (funcionalidade `webhooks` do plano): webhooks da conta com as últimas 10 entregas,
  * criar (botão do cabeçalho da página, `openCreate`) e editar numa gaveta (eventos com a descrição da referência da API),
- * testar (`test.ping`), editar e excluir com Desfazer no menu ⋮ e o segredo exibido uma única vez num aviso fixo. Ao lado,
+ * testar (`test.ping`), editar e excluir (de vez, com confirmação) no menu ⋮ e o segredo exibido uma única vez num aviso fixo. Ao lado,
  * como as entregas chegam e a ajuda.
  */
 const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs | null }>();
@@ -54,8 +56,16 @@ const testing = ref<number | null>(null);
 function test(w: WebhookRow) {
     router.post(route('settings.webhooks.test', w.id), {}, { preserveScroll: true, onStart: () => (testing.value = w.id), onFinish: () => (testing.value = null) });
 }
+const { request: confirmRequest, ask } = useConfirm();
 function destroy(w: WebhookRow) {
-    router.delete(route('settings.webhooks.destroy', w.id), { preserveScroll: true });
+    ask({
+        title: 'Excluir o webhook?',
+        details: [{ label: 'URL', value: w.url }],
+        body: 'O webhook sai de vez e o seu sistema deixa de receber os eventos. Não dá para desfazer.',
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('settings.webhooks.destroy', w.id), { preserveScroll: true, onFinish: close }),
+    });
 }
 
 defineExpose({ openCreate: () => open() });
@@ -191,5 +201,6 @@ const links = computed(() =>
                 <UiButton variant="primary" type="submit" form="wh-form" :loading="form.processing">Salvar</UiButton>
             </template>
         </UiDrawer>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </div>
 </template>

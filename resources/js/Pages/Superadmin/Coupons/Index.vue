@@ -20,13 +20,15 @@ import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
+import { useConfirm } from '@/composables/useConfirm';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
 /**
  * Superadmin › Planos › Cupons: cupons de desconto da contratação online (a pessoa informa o código na página de
  * pagamento). Código e desconto não mudam depois de criar; o desconto incide sobre o preço já com o desconto do plano e
  * vale em todas as renovações enquanto plano e ciclo forem mantidos (App\Services\Billing\Coupons).
  */
-type Status = 'active' | 'inactive' | 'scheduled' | 'expired' | 'exhausted' | 'deleted';
+type Status = 'active' | 'inactive' | 'scheduled' | 'expired' | 'exhausted';
 interface Coupon {
     id: number;
     code: string;
@@ -45,7 +47,6 @@ interface Coupon {
     used: number;
     held: number;
     status: Status;
-    deleted: boolean;
 }
 interface PlanOption {
     id: number;
@@ -62,7 +63,6 @@ const STATUS: Record<Status, { label: string; tone: 'success' | 'neutral' | 'inf
     scheduled: { label: 'Agendado', tone: 'info' },
     expired: { label: 'Expirado', tone: 'warning' },
     exhausted: { label: 'Esgotado', tone: 'warning' },
-    deleted: { label: 'Excluído', tone: 'neutral' },
 };
 const CYCLES = [
     { value: 'monthly', label: 'Mensal' },
@@ -74,7 +74,6 @@ const views = computed(() => [
     { key: 'all', label: 'Todos', count: props.counts.all },
     { key: 'active', label: 'Ativos', count: props.counts.active },
     { key: 'inactive', label: 'Inativos', count: props.counts.inactive },
-    { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
 ]);
 
 const plansLabel = (c: Coupon) => (c.plan_ids.length ? c.plan_names.join(', ') || 'Planos excluídos' : 'Todos os planos');
@@ -155,20 +154,26 @@ const tooLow = computed(() => examples.value.filter((e) => e.to < props.minCharg
 // ---- Ações da linha ----
 const copy = (c: Coupon) => copyText(c.code, `Código ${c.code}`);
 const usesOf = ref<Coupon | null>(null);
-const menu = (c: Coupon) =>
-    c.deleted
-        ? [
-              { label: 'Ver usos', hidden: !c.used && !c.held, action: () => (usesOf.value = c) },
-              { label: 'Restaurar', action: () => router.post(route('superadmin.coupons.restore', c.id), {}, { preserveScroll: true }) },
-          ]
-        : [
-              { label: 'Editar', action: () => open(c) },
-              { label: 'Ver usos', action: () => (usesOf.value = c) },
-              { label: 'Copiar código', action: () => copy(c) },
-              { label: c.active ? 'Desativar' : 'Ativar', action: () => router.put(route('superadmin.coupons.update', c.id), { active: !c.active }, { preserveScroll: true }) },
-              { divider: true, label: '' },
-              { label: 'Excluir', danger: true, action: () => router.delete(route('superadmin.coupons.destroy', c.id), { preserveScroll: true }) },
-          ];
+/** Excluir é definitivo: confirma antes. Quem já assina com o cupom continua com o desconto. */
+const { request: confirmRequest, ask } = useConfirm();
+function remove(c: Coupon) {
+    ask({
+        title: `Excluir o cupom ${c.code}?`,
+        details: [{ label: 'Cupom', value: c.code }, { label: 'Desconto', value: `${c.discount_pct}%` }],
+        body: ['O cupom sai de vez e o código deixa de valer na página de pagamento. Quem já assina com ele continua com o desconto.', 'Não dá para desfazer.'],
+        confirm: 'Excluir',
+        danger: true,
+        run: (close) => router.delete(route('superadmin.coupons.destroy', c.id), { preserveScroll: true, onFinish: close }),
+    });
+}
+const menu = (c: Coupon) => [
+    { label: 'Editar', action: () => open(c) },
+    { label: 'Ver usos', action: () => (usesOf.value = c) },
+    { label: 'Copiar código', action: () => copy(c) },
+    { label: c.active ? 'Desativar' : 'Ativar', action: () => router.put(route('superadmin.coupons.update', c.id), { active: !c.active }, { preserveScroll: true }) },
+    { divider: true, label: '' },
+    { label: 'Excluir', danger: true, action: () => remove(c) },
+];
 </script>
 
 <template>
@@ -178,8 +183,8 @@ const menu = (c: Coupon) =>
 
         <PageTabs model-value="coupons" :tabs="planTabs()" label="Planos" />
 
-        <!-- Sem nenhum cupom (nem na lixeira), o filtro não tem o que filtrar. -->
-        <UiFilterBar v-if="counts.all || counts.deleted"><ViewPills v-model="view" :views="views" /></UiFilterBar>
+        <!-- Sem nenhum cupom, o filtro não tem o que filtrar. -->
+        <UiFilterBar v-if="counts.all"><ViewPills v-model="view" :views="views" /></UiFilterBar>
 
         <UiDataTable>
             <table v-if="coupons.length" class="ods-table">
@@ -195,9 +200,9 @@ const menu = (c: Coupon) =>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="c in coupons" :key="c.id" :class="{ 'opacity-60': c.deleted }">
+                    <tr v-for="c in coupons" :key="c.id">
                         <td class="w-full max-w-0">
-                            <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" :disabled="c.deleted" @click="open(c)">
+                            <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" @click="open(c)">
                                 <UiIconAvatar :icon="BadgePercent" :color-index="c.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block font-medium break-all tabular-nums hover:underline">{{ c.code }}</span>
@@ -221,7 +226,7 @@ const menu = (c: Coupon) =>
                         <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
                             <button type="button" class="text-right hover:underline" :aria-label="`Ver os usos do cupom ${c.code}`" @click="usesOf = c">
                                 <span class="block">{{ usesLabel(c) }}</span>
-                                <span v-if="c.held && !c.deleted" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
+                                <span v-if="c.held" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
                             </button>
                         </td>
                         <td class="whitespace-nowrap">
@@ -233,9 +238,9 @@ const menu = (c: Coupon) =>
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else :title="view === 'deleted' ? 'A lixeira está vazia' : view === 'all' ? 'Nenhum cupom ainda' : 'Nenhum cupom aqui'" :description="view === 'deleted' ? 'Cupons excluídos ficam aqui e podem ser restaurados.' : 'Crie um código de desconto para a pessoa informar na página de pagamento ao contratar um plano.'">
+            <UiEmptyState v-else :title="view === 'all' ? 'Nenhum cupom ainda' : 'Nenhum cupom aqui'" description="Crie um código de desconto para a pessoa informar na página de pagamento ao contratar um plano.">
                 <template #icon><BadgePercent :size="28" /></template>
-                <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton>
+                <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton>
             </UiEmptyState>
         </UiDataTable>
         <p v-if="coupons.length" class="mt-3 text-xs text-ink-700">
@@ -335,5 +340,6 @@ const menu = (c: Coupon) =>
             </template>
         </UiDrawer>
         <CouponUsesDrawer :coupon="usesOf" @close="usesOf = null" />
+        <ConfirmDialog v-model:request="confirmRequest" />
     </SuperadminLayout>
 </template>

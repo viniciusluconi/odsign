@@ -11,6 +11,7 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\User;
+use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
 use App\Support\Phone;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,7 +38,6 @@ class UserController extends Controller
         $q = $base()->with('account:id,name,status');
         $view = $request->input('view', 'all');
         match ($view) {
-            'deleted' => $q->onlyTrashed(),
             'active' => $q->where('status', 'active'),
             'blocked' => $q->where('status', 'blocked'),
             'never' => $q->whereNull('last_login_at'),
@@ -46,7 +47,7 @@ class UserController extends Controller
         if (($s = trim((string) $request->input('q'))) !== '') {
             SearchController::userQuery(mb_substr($s, 0, 100), $q);
         }
-        $account = ($acc = $request->integer('account')) ? Account::withTrashed()->find($acc, ['id', 'name']) : null;
+        $account = ($acc = $request->integer('account')) ? Account::query()->find($acc, ['id', 'name']) : null;
         if ($acc) {
             $q->where('account_id', $acc);
         }
@@ -75,7 +76,6 @@ class UserController extends Controller
                 'active' => $base()->where('status', 'active')->count(),
                 'blocked' => $base()->where('status', 'blocked')->count(),
                 'never' => $base()->whereNull('last_login_at')->count(),
-                'deleted' => $base()->onlyTrashed()->count(),
             ],
         ]);
     }
@@ -134,7 +134,7 @@ class UserController extends Controller
         return [
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
             'account_id' => $u->account_id, 'account' => $u->account?->name, 'account_suspended' => $u->account?->status === 'suspended',
-            'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
+            'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(),
         ];
     }
 
@@ -209,51 +209,61 @@ class UserController extends Controller
         $this->killSessions($user);
     }
 
+    protected function erase(User $user, Erasure $erasure): void
+    {
+        $this->killSessions($user);
+        $erasure->user($user, $erasure->heirFor($user));
+    }
+
     protected function killSessions(User $user): void
     {
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
     }
 
-    public function destroy(Request $request, User $user)
+    /** Exclusão definitiva: os envelopes, modelos e pastas passam para o administrador da conta (Erasure::user). */
+    public function destroy(Request $request, User $user, Erasure $erasure)
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         abort_if($user->is_superadmin && ! feature('superadmin.team', $request->user()), 403, 'Superadmins são gerenciados em Equipe.');
         $this->killSessions($user);
-        $user->delete();
+        $heir = $erasure->heirFor($user);
+        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
+        $erasure->user($user, $heir);
+        $msg = $moved && $heir ? "Usuário excluído. Os envelopes e modelos passaram para {$heir->name}." : 'Usuário excluído.';
 
-        return back()->with('success', 'Usuário excluído.')->with('undo', ['url' => route('superadmin.users.restore', $user->id), 'label' => 'Desfazer']);
+        // Excluído na própria página do usuário: "voltar" cairia num 404.
+        return str_contains(url()->previous(), '/usuarios/'.$user->id)
+            ? redirect()->route('superadmin.users.index')->with('success', $msg)
+            : back()->with('success', $msg);
     }
 
-    public function restore(User $user)
-    {
-        $user->restore();
-
-        return back()->with('success', 'Usuário restaurado.');
-    }
-
-    public function bulk(Request $request)
+    public function bulk(Request $request, Erasure $erasure)
     {
         $data = $request->validate([
-            'action' => ['required', Rule::in(['block', 'unblock', 'delete', 'restore', 'move', 'logout'])],
+            'action' => ['required', Rule::in(['block', 'unblock', 'delete', 'move', 'logout'])],
             'ids' => ['required', 'array'],
             'account_id' => ['nullable', 'required_if:action,move', 'exists:accounts,id'],
         ]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->id);
         $n = 0;
-        foreach (User::withTrashed()->where('is_superadmin', false)->whereIn('id', $ids)->get() as $u) {
-            match ($data['action']) {
-                'block' => $this->block($u),
-                'unblock' => $u->update(['status' => 'active']),
-                'delete' => $u->delete(),
-                'restore' => $u->restore(),
-                'move' => $u->update(['account_id' => $data['account_id']]),
-                'logout' => $this->killSessions($u),
-            };
-            $n++;
+        $skipped = 0;
+        foreach (User::query()->where('is_superadmin', false)->whereIn('id', $ids)->get() as $u) {
+            try {
+                match ($data['action']) {
+                    'block' => $this->block($u),
+                    'unblock' => $u->update(['status' => 'active']),
+                    'delete' => $this->erase($u, $erasure),
+                    'move' => $u->update(['account_id' => $data['account_id']]),
+                    'logout' => $this->killSessions($u),
+                };
+                $n++;
+            } catch (ValidationException) {
+                $skipped++;
+            }
         }
+        $msg = $data['action'] === 'delete' ? "{$n} usuário(s) excluído(s)." : "{$n} usuário(s) atualizado(s).";
 
-        return back()->with('success', "{$n} usuário(s) atualizado(s).")
-            ->with('undo', $data['action'] === 'delete' ? ['url' => route('superadmin.users.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $ids->values()]] : null);
+        return back()->with('success', $msg.($skipped ? " {$skipped} com envelopes e sem outro usuário na conta não foi(ram) excluído(s)." : ''));
     }
 }

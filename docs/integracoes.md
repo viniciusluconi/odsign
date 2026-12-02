@@ -21,12 +21,13 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 - Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga". Uma assinatura em vigor por conta (pedido pendente ou cancelado nunca é a "em vigor"); a troca de plano e a ativação do pedido pago cancelam as outras aqui e no Asaas. O próximo vencimento acompanha as mensalidades do Asaas.
 - Webhook: `POST /webhooks/asaas`, cabeçalho `asaas-access-token` igual ao token configurado (sem token configurado, tudo é recusado). Eventos `PAYMENT_*` atualizam a cobrança (pelo evento ou por `payment.status`), de forma idempotente (paga não volta a vencida; estornada é final); vencida → assinatura inadimplente; quitada → assinatura ativa e conta reativada se a suspensão foi a automática.
 - Comando `billing:suspend-overdue` (diário, 03:00) suspende contas com cobrança vencida há mais de N dias, exceto a conta da equipe do Superadmin. Os dias valem também com o Asaas desligado: antes, o comando marca como vencidas (e a assinatura como inadimplente) as cobranças só locais pendentes com vencimento anterior a hoje.
+- Conta excluída no Superadmin (exclusão definitiva, 02/12/2026): a assinatura no Asaas é cancelada pela fila (`App\Jobs\CancelAsaasSubscription`); falha lá nunca impede a exclusão.
 - Detalhes, regras e registro de integridade: [integracoes/asaas.md](integracoes/asaas.md).
 
 ## S3 / compatível
 - Disco de documentos (`config('filesystems.documents')`): `local` por padrão; `s3` com a integração ativa **e com bucket** ou com `DOCUMENTS_DISK=s3`. Todo acesso passa por `App\Services\Storage\DocumentStorage`; falha do S3 vira erro claro (503 / toast) e nunca deixa registro apontando para arquivo não gravado. A conclusão que falhar por armazenamento é refeita por `envelopes:process-schedules`.
 - Credenciais: região (código, como `sa-east-1` ou `auto`), bucket (só o nome) e endpoint (endereço completo com `https://`) validados ao salvar; ativar exige bucket.
-- Downloads e visualização de documentos seguem a visibilidade da listagem (`Envelope::visibleTo`), também com o envelope na lixeira (os arquivos não saem); o download do signatário exige o código de acesso, quando houver.
+- Downloads e visualização de documentos seguem a visibilidade da listagem (`Envelope::visibleTo`); envelope excluído sai com todos os arquivos (exclusão definitiva, 02/12/2026); o download do signatário exige o código de acesso, quando houver.
 - A trilha de assinaturas e o comprovante nunca saem sem a imagem da assinatura ou as fotos do documento pessoal: falha ao lê-las interrompe a conclusão, refeita depois.
 - Detalhes, regras e registro de integridade: [integracoes/s3.md](integracoes/s3.md).
 
@@ -40,7 +41,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|delivered|signed|declined`. Corpo JSON assinado com HMAC-SHA256 (`X-Signature`) e evento em `X-Event`, 3 tentativas com backoff, histórico de entregas por webhook.
 - Cada webhook só recebe eventos da própria conta e só os marcados; segredo exibido uma vez ao criar (cifrado, nunca listado).
 - URLs só `http/https` públicas (sem localhost, IPs privados, metadados de nuvem), conferidas no cadastro e em cada entrega; redirecionamentos não são seguidos.
-- Excluir tem Desfazer; o botão Testar envia um `test.ping` assinado (até 10 por minuto).
+- Excluir é definitivo (02/12/2026), com confirmação antes, e leva as entregas do webhook; o botão Testar envia um `test.ping` assinado (até 10 por minuto).
 - Detalhes, regras e registro de integridade: [integracoes/webhooks.md](integracoes/webhooks.md).
 
 ## Aplicativos conectados (OAuth 2.0)
@@ -84,6 +85,8 @@ O modal "Alterar versão" mostra a situação do código pelo `git fetch` com o 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 API REST v1 e webhooks: contrato em `App\Services\Docs\OpenApiSpec` (fonte única; `php artisan api:spec` grava `docs/openapi.yaml`, conferido por `tests/Feature/ApiReferenceTest.php`), servido em `/api/openapi.json` e `/api/openapi.yaml`; a referência interativa com console de testes (`docs.odsign.com.br/api`) e os guias de integração ficam na central de ajuda, no site (fora deste repositório). Tokens (pessoais; Revogar vale na hora, sem Desfazer) e webhooks da conta ficam em Configurações › API (`settings.api`, `Pages/Settings/Api.vue` + `Components/Settings`, abas com `?tab=webhooks`; `/configuracoes/webhooks` só redireciona); a API é sempre de uma conta (usuário sem `account_id`: 403 na página e 401 no token). Rota, campo, estado ou evento novo na API = atualizar o contrato e rodar `api:spec`. Erros da API em português e sem nomes internos (`bootstrap/app.php`). Documentos legais (Termos, Privacidade, Acordo de tratamento de dados em `/tratamento-de-dados`): views em `resources/views/site/legal`, prestador/CNPJ/encarregado de `App\Support\LegalInfo` (`.env` `LEGAL_*`).
+
+Exclusão definitiva (02/12/2026): um envelope excluído deixa de existir na API v1 (404 em `GET /api/v1/envelopes/{id}` e fora das listas); os campos `deleted` (sempre `false`) e `deleted_at` (sempre `null`) continuam só pela compatibilidade.
 
 ## Integrações que saíram (01/12/2026)
 

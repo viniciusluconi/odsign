@@ -2,7 +2,7 @@ import { Ban, Building2, CircleCheck, ExternalLink, Send } from '@/icons';
 import { router } from '@inertiajs/vue3';
 import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
 import { formatDate, money } from '@/lib/format';
-import type { ConfirmRequest } from './useConfirm';
+import type { ConfirmRequest } from '@/composables/useConfirm';
 
 /** Cobrança como as listas do Superadmin mostram (Cobranças › Faturas e a aba Cobranças da conta). */
 export interface PaymentRow {

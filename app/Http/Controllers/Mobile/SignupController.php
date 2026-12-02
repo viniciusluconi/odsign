@@ -57,7 +57,7 @@ class SignupController extends Controller
             }
         }
         $email = $identity ? $identity['profile']->email : mb_strtolower(trim((string) $data['email']));
-        if (User::withTrashed()->where('email', $email)->exists() || User::withTrashed()->whereRaw('lower(email) = ?', [$email])->exists()) {
+        if (User::query()->where('email', $email)->exists() || User::query()->whereRaw('lower(email) = ?', [$email])->exists()) {
             return $this->fail('exists', 'email', 'Este e-mail já tem conta no ODSign. Entre com ele.');
         }
         $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255), 'marketing_opt_in' => (bool) ($data['marketing'] ?? false)]);

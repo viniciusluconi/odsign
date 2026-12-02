@@ -248,10 +248,10 @@ class MobileAppNativeAuthTest extends TestCase
 
         Queue::fake();
         $user->delete();
-        Queue::assertPushed(RevokeAppleSignIn::class, fn ($job) => $job->identityId === $identity->id);
-        (new RevokeAppleSignIn($identity->id))->handle(app(AppleSignIn::class));
+        Queue::assertPushed(RevokeAppleSignIn::class, fn ($job) => $job->refreshToken === 'r.apple-refresh');
+        $this->assertNull($identity->fresh(), 'o vínculo sai com o usuário');
+        (new RevokeAppleSignIn('r.apple-refresh'))->handle(app(AppleSignIn::class));
         Http::assertSent(fn ($r) => $r->url() === AppleSignIn::REVOKE_URL && $r['token'] === 'r.apple-refresh');
-        $this->assertNull($identity->fresh()->secret);
     }
 
     public function test_the_superadmin_with_an_account_signs_in_with_apple_after_the_password(): void

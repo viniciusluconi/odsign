@@ -24,9 +24,14 @@ class NotificationCenter
     /** Janela em que um novo evento do mesmo assunto se junta ao aviso ainda não lido. */
     public const GROUP_DAYS = 7;
 
+    /** `archived` só pela compatibilidade com os apps do celular já publicados: a lista vem vazia. */
     public const FILTERS = ['all', 'unread', 'archived'];
 
-    public const ACTIONS = ['read', 'unread', 'archive', 'unarchive'];
+    /**
+     * Excluir é definitivo (02/12/2026). `archive` (= excluir) e `unarchive` (nada a fazer) só pela compatibilidade com
+     * os apps do celular já publicados.
+     */
+    public const ACTIONS = ['read', 'unread', 'delete', 'archive', 'unarchive'];
 
     /** Roda o disparo sem deixar a falha subir (fica no log); nos testes a falha aparece. */
     public static function safely(callable $fn): void
@@ -56,7 +61,7 @@ class NotificationCenter
         $count = 0;
         $seen = [];
         foreach ($users instanceof User ? [$users] : ($users ?? []) as $user) {
-            if (! $user instanceof User || isset($seen[$user->id]) || $user->trashed() || $user->status !== 'active'
+            if (! $user instanceof User || isset($seen[$user->id]) || $user->status !== 'active'
                 || ! NotificationCatalog::relevant($user, $type) || ! NotificationCatalog::wants($user, $type)) {
                 continue;
             }
@@ -92,7 +97,7 @@ class NotificationCenter
                     if ($same->exists()) {
                         return null;
                     }
-                } elseif ($open = $same->when(! $silent, fn ($q) => $q->whereNull('read_at'))->whereNull('archived_at')->where('created_at', '>=', now()->subDays(self::GROUP_DAYS))->latest('id')->lockForUpdate()->first()) {
+                } elseif ($open = $same->when(! $silent, fn ($q) => $q->whereNull('read_at'))->where('created_at', '>=', now()->subDays(self::GROUP_DAYS))->latest('id')->lockForUpdate()->first()) {
                     $open->forceFill(['data' => self::merge($open->data ?? [], $data), 'created_at' => now(), 'seen_at' => $silent])->save();
 
                     return $open;
@@ -144,7 +149,7 @@ class NotificationCenter
      */
     public function summary(User $user, ?array $types = null): array
     {
-        $row = UserNotification::where('user_id', $user->id)->whereNull('archived_at')->whereNull('read_at')
+        $row = UserNotification::where('user_id', $user->id)->whereNull('read_at')
             ->whereIn('type', $this->visible($user, $types))
             ->selectRaw('count(*) as unread, sum(case when seen_at is null then 1 else 0 end) as unseen')->first();
 
@@ -162,9 +167,9 @@ class NotificationCenter
     {
         $q = UserNotification::where('user_id', $user->id)->whereIn('type', $this->visible($user, $types));
         match ($filter) {
-            'unread' => $q->whereNull('archived_at')->whereNull('read_at'),
-            'archived' => $q->whereNotNull('archived_at'),
-            default => $q->whereNull('archived_at'),
+            'unread' => $q->whereNull('read_at'),
+            'archived' => $q->whereRaw('1 = 0'),
+            default => null,
         };
         if ($category !== null && isset(NotificationCatalog::CATEGORIES[$category])) {
             $q->where('category', $category);
@@ -222,27 +227,30 @@ class NotificationCenter
     }
 
     /**
-     * Marca lidas, não lidas, arquiva ou desarquiva. Sem $ids: "Marcar todas como lidas" (read) ou "Arquivar lidas"
-     * (archive), na categoria quando informada.
+     * Marca lidas, não lidas ou exclui de vez. Sem $ids: "Marcar todas como lidas" (read) ou "Excluir lidas" (delete), na
+     * categoria quando informada.
      *
      * @param  list<int>|null  $ids
      * @param  list<string>|null  $types  só estes tipos (no app do celular, os que ele lista)
-     * @return list<int> avisos alterados (o "Desfazer" do front usa a lista)
+     * @return list<int> avisos alterados ou excluídos
      */
     public function apply(User $user, string $action, ?array $ids = null, ?string $category = null, ?array $types = null): array
     {
         if (! in_array($action, self::ACTIONS, true)) {
             throw new \InvalidArgumentException("Ação desconhecida: {$action}");
         }
+        $action = $action === 'archive' ? 'delete' : $action;
+        if ($action === 'unarchive') {
+            return [];
+        }
         $q = UserNotification::where('user_id', $user->id)->whereIn('type', $this->visible($user, $types));
         if ($ids !== null) {
             $q->whereIn('id', array_slice(array_map('intval', $ids), 0, 500));
-        } elseif (in_array($action, ['read', 'archive'], true)) {
-            $q->whereNull('archived_at');
+        } elseif (in_array($action, ['read', 'delete'], true)) {
             if ($category !== null && isset(NotificationCatalog::CATEGORIES[$category])) {
                 $q->where('category', $category);
             }
-            if ($action === 'archive') {
+            if ($action === 'delete') {
                 $q->whereNotNull('read_at');
             }
         } else {
@@ -251,8 +259,7 @@ class NotificationCenter
         match ($action) {
             'read' => $q->whereNull('read_at'),
             'unread' => $q->whereNotNull('read_at'),
-            'archive' => $q->whereNull('archived_at'),
-            'unarchive' => $q->whereNotNull('archived_at'),
+            'delete' => null,
         };
         $changed = $q->pluck('id')->map(fn ($id) => (int) $id)->all();
         foreach (array_chunk($changed, 500) as $chunk) {
@@ -260,16 +267,11 @@ class NotificationCenter
             match ($action) {
                 'read' => $rows->update(['read_at' => now()]),
                 'unread' => $rows->update(['read_at' => null]),
-                'archive' => $rows->update(['archived_at' => now()]),
-                'unarchive' => $rows->update(['archived_at' => null]),
+                'delete' => $rows->delete(),
             };
-            // Lida ou arquivada também conta como vista (não volta a acender o sino); arquivar é dar o aviso por
-            // resolvido, então também marca como lida (o "Desfazer" do front devolve "não lida" quando era o caso).
-            if (in_array($action, ['read', 'archive'], true)) {
+            // Lida também conta como vista (não volta a acender o sino).
+            if ($action === 'read') {
                 UserNotification::whereIn('id', $chunk)->whereNull('seen_at')->update(['seen_at' => now()]);
-            }
-            if ($action === 'archive') {
-                UserNotification::whereIn('id', $chunk)->whereNull('read_at')->update(['read_at' => now()]);
             }
         }
 

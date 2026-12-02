@@ -36,7 +36,7 @@ class SearchController extends Controller
         if (feature('superadmin.accounts', $me)) {
             $out['accounts'] = self::accountQuery($s)->with('plan:id,name')->orderBy('name')->limit(self::LIMIT)->get()->map(fn (Account $a) => [
                 'id' => $a->id, 'title' => $a->name,
-                'subtitle' => implode(' · ', array_filter([$a->email, $a->document ? TaxId::format($a->document) : null, $a->plan?->name, $a->trashed() ? 'na lixeira' : ($a->status === 'suspended' ? 'suspensa' : null)])),
+                'subtitle' => implode(' · ', array_filter([$a->email, $a->document ? TaxId::format($a->document) : null, $a->plan?->name, $a->status === 'suspended' ? 'suspensa' : null])),
                 'url' => route('superadmin.accounts.show', $a->id),
             ]);
             $out['envelopes'] = self::envelopes($s);
@@ -85,7 +85,7 @@ class SearchController extends Controller
             return response()->json([]);
         }
 
-        return response()->json(self::userQuery($s)->withTrashed()->with('account:id,name')->orderByDesc('is_superadmin')->orderBy('name')->limit(10)->get()->map(fn (User $u) => [
+        return response()->json(self::userQuery($s)->with('account:id,name')->orderByDesc('is_superadmin')->orderBy('name')->limit(10)->get()->map(fn (User $u) => [
             'id' => $u->id, 'name' => $u->name, 'detail' => implode(' · ', array_filter([$u->email, $u->is_superadmin ? 'Equipe' : $u->account?->name])),
         ]));
     }

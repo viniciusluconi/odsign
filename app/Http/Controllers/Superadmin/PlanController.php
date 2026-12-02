@@ -9,6 +9,7 @@ use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\Setting;
+use App\Models\Subscription;
 use App\Services\FeatureManager;
 use App\Services\SignupService;
 use Database\Seeders\PlanCatalogSeeder;
@@ -26,7 +27,6 @@ class PlanController extends Controller
         $view = $request->input('view', 'all');
         $q = Plan::withCount('accounts');
         match ($view) {
-            'deleted' => $q->onlyTrashed(),
             'active' => $q->where('active', true),
             'inactive' => $q->where('active', false),
             default => null,
@@ -45,7 +45,6 @@ class PlanController extends Controller
                 'effective' => $p->effectivePrice(),
                 // Plano gratuito de entrada: por quantos dias ele vale para a conta (null nos pagos e no Interno).
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
-                'deleted' => (bool) $p->deleted_at,
             ]),
             // base: em todos os planos (FeatureManager::BASE), sem ajuste por plano.
             'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
@@ -64,7 +63,6 @@ class PlanController extends Controller
                 'all' => $live->count(),
                 'active' => $live->where('active', true)->count(),
                 'inactive' => $live->where('active', false)->count(),
-                'deleted' => Plan::onlyTrashed()->count(),
             ],
             'kpis' => [
                 'active' => $live->where('active', true)->count(),
@@ -82,7 +80,7 @@ class PlanController extends Controller
      */
     public function signupPlan(Request $request): RedirectResponse
     {
-        $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)->whereNull('deleted_at')]], [], ['plan_id' => 'plano do cadastro']);
+        $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)]], [], ['plan_id' => 'plano do cadastro']);
         $id = $data['plan_id'] ?? null;
         Setting::put('signup.plan_id', $id ? (string) $id : null);
         $name = app(SignupService::class)->plan()?->name;
@@ -190,17 +188,24 @@ class PlanController extends Controller
         return back()->with('success', 'Plano atualizado.');
     }
 
+    /**
+     * Exclusão definitiva. O Interno nunca sai; plano com contas ou assinaturas em vigor também não (desative-o ou mude
+     * as contas de plano antes), nem o plano das novas contas do cadastro.
+     */
     public function destroy(Plan $plan)
     {
+        abort_if($plan->name === PlanCatalogSeeder::PROTECTED, 422, 'O plano Interno não pode ser excluído.');
+        $accounts = $plan->accounts()->count();
+        if ($accounts || Subscription::where('plan_id', $plan->id)->whereIn('status', ['active', 'pending', 'overdue', 'trial'])->exists()) {
+            return back()->with('error', $accounts
+                ? "O plano {$plan->name} está em {$accounts} conta(s): mude as contas de plano ou desative o plano."
+                : "O plano {$plan->name} tem assinaturas em vigor: desative o plano em vez de excluí-lo.");
+        }
+        if ((int) Setting::get('signup.plan_id') === $plan->id) {
+            return back()->with('error', "O plano {$plan->name} é o das novas contas do cadastro: escolha outro antes de excluí-lo.");
+        }
         $plan->delete();
 
-        return back()->with('success', 'Plano excluído.')->with('undo', ['url' => route('superadmin.plans.restore', $plan->id), 'label' => 'Desfazer']);
-    }
-
-    public function restore(Plan $plan)
-    {
-        $plan->restore();
-
-        return back()->with('success', 'Plano restaurado.');
+        return back()->with('success', "Plano {$plan->name} excluído.");
     }
 }

@@ -26,7 +26,7 @@ class VerifyController extends Controller
         // Código curto do link de verificação (ods.li/v/{código}): início do SHA-256 do contrato final em base62.
         if ($hash && ($prefix = ShortLink::verifyPrefix($hash))) {
             Tenant::clear();
-            $hash = Envelope::withTrashed()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
+            $hash = Envelope::query()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
         }
 
         return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash, 'siteUrl' => self::siteUrl()]);
@@ -53,11 +53,11 @@ class VerifyController extends Controller
         $hash = strtolower($hash);
         $valid = preg_match('/^[a-f0-9]{64}$/', $hash) === 1;
         $match = null;
-        $e = $valid ? Envelope::withTrashed()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs'])->first() : null;
+        $e = $valid ? Envelope::query()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs'])->first() : null;
         if ($e) {
             $match = 'contract';
         } elseif ($valid && ($p = EnvelopeProof::where('kind', 'seal')->where('status', 'issued')->where('sha256', $hash)->first())) {
-            $e = Envelope::withTrashed()->with(['recipients', 'proofs'])->find($p->envelope_id);
+            $e = Envelope::query()->with(['recipients', 'proofs'])->find($p->envelope_id);
             $match = $e ? 'certificate' : null;
         }
 
