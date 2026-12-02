@@ -9,12 +9,14 @@ na central de ajuda, nos apps do celular ou nas páginas de assinatura.
 ## Pontos de entrada
 
 - Agente: **criado e editado na plataforma da Anthropic** (platform.claude.com › Managed Agents, workspace Default):
-  agente "ODSign — Chat de ajuda" (`agent_01DKUeDcvteKoKN5NgwypPKj`, Claude Opus 5.5 com esforço médio) e ambiente
+  agente "ODSign — Chat de ajuda" (`agent_01DKUeDcvteKoKN5NgwypPKj`; versão 2, de 02/12/2026: Claude Sonnet 5.5 com
+  esforço baixo, escolhido pelo custo; a versão 1 era o Opus 5.5 com esforço médio) e ambiente
   `odsign-chat-de-ajuda` (`env_01BLc6cyY4wpkVGNwkHdQfrk`, nuvem, rede limitada sem hosts, sem pacotes nem MCP). Prompt,
   modelo e a declaração das ferramentas ficam lá, com as versões (as sessões abertas seguem na versão em que
   começaram). O agente não tem as ferramentas integradas (bash, arquivos, web): só as próprias (custom tools), que o app
   executa. A configuração da versão 1 fica em [chat-de-ajuda-agente-v1.json](chat-de-ajuda-agente-v1.json) só como
-  registro; a fonte é a plataforma.
+  registro (a 2 só troca o modelo e o esforço); a fonte é a plataforma. Antes de subir o modelo ou o esforço, veja o custo
+  por sessão no Console (Managed Agents › Sessões) e as notas em Atendimento › Chat do app.
 - Integração `anthropic` em Superadmin › Integrações (grupo Atendimento): `api_key` (cifrada, mascarada na tela),
   `agent_id` e `environment_id`. O **Testar** confere a chave, o agente, o ambiente e se o agente declara as ferramentas
   de `HelpTools::definitions` (o contrato; mudou lá, atualize o agente no Console). O app nunca cria nem muda o agente.
