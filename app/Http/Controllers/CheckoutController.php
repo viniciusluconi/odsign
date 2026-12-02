@@ -18,6 +18,7 @@ use App\Services\Billing\CouponException;
 use App\Services\Billing\Coupons;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
 use App\Services\Journeys\JourneyService;
 use App\Support\Dates;
@@ -180,6 +181,8 @@ class CheckoutController extends Controller
                 'ended' => $account->freeEnded(),
             ] : null,
             'trialAvailable' => $trials->accountBlocker($account) === null,
+            // Chegou por uma indicação que vale no primeiro pagamento: o aviso do mês grátis (Indique e ganhe).
+            'referralWelcome' => $this->referralWelcome($account),
             'pending' => $pending ? [
                 'id' => $pending->id,
                 'plan' => $pending->plan?->name,
@@ -674,5 +677,17 @@ class CheckoutController extends Controller
         return strlen($d) === 11
             ? preg_replace('/(\d{3})(\d{3})(\d{3})(\d{2})/', '$1.$2.$3-$4', $d)
             : preg_replace('/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/', '$1.$2.$3/$4-$5', $d);
+    }
+
+    /** Aviso do mês grátis para a conta indicada (nunca impede a tela). */
+    protected function referralWelcome(Account $account): bool
+    {
+        try {
+            return app(Referrals::class)->pendingWelcome($account);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 }

@@ -103,8 +103,8 @@ const items = computed<NavItem[]>(() => {
                 icon: Settings,
                 href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes'),
-                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e
-                // API e automações; as da conta inteira só para os administradores (sem títulos de bloco).
+                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários,
+                // API e automações e Indique e ganhe; as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
                     settings('settings.profile', 'Meu perfil'),
                     settings('settings.signature', 'Assinatura'),
@@ -112,6 +112,8 @@ const items = computed<NavItem[]>(() => {
                     ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
                     settings('settings.notifications', 'Notificações'),
                     ...(admin.value ? [settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários'), settings('settings.api', 'API e automações')] : []),
+                    // Indique e ganhe (02/12/2026): programa da plataforma, não do plano; só aparece com a funcionalidade ligada.
+                    ...(admin.value && has('referral') ? [settings('settings.referral', 'Indique e ganhe')] : []),
                 ],
             },
         ] as NavItem[]

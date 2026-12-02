@@ -170,6 +170,12 @@ class AsaasClient
         return $this->call('get', "/payments/{$id}");
     }
 
+    /** PUT /payments/{id} ("Atualizar cobrança existente"): só os campos enviados mudam (ex.: value, description). */
+    public function updatePayment(string $id, array $data): array
+    {
+        return $this->call('put', "/payments/{$id}", $data);
+    }
+
     public function cancelPayment(string $id): array
     {
         return $this->call('delete', "/payments/{$id}");

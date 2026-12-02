@@ -97,7 +97,7 @@ Integrações e a Política 2.11 (`docs/legal/privacidade-2.11.md`, rascunho par
 | 6.3 | Parceiros em Superadmin › Planos › Parceiros, link `?parceiro=`, conta ligada com o cupom, comissão do mês com CSV (pagamento manual) e `/parceiros` em rascunho | `8f44ae2` |
 | 6.4 | Logotipo e nome no rodapé dos e-mails, "Tecnologia ODSign" na assinatura e "Verificado pelo ODSign" na verificação, com UTM; nada de oferta a quem só assina | `390c8d0` |
 | 6.5 | Jornadas com o segmento por ramo e a etapa de boas-vindas de parceiro, **desligadas** | `8f44ae2` |
-| 6.6 | **Pendente**: a indicação espera a recompensa do dono | — |
+| 6.6 | Indique e ganhe (02/12/2026): código e link `?indicacao=` por conta, tela em Configurações, 1 mês grátis para os dois no primeiro pagamento do indicado (pelo Asaas, na fila) e antifraude mínima; funcionalidade `referral` **desligada** até o dono ligar (`docs/modulos/contratacao-online.md`) | branch `claude/indicacao-80b40b` |
 
 ### SEO e páginas novas (seção 5)
 
@@ -138,7 +138,6 @@ ao mudar aquelas classes).
 | Pendência | Por quê |
 |---|---|
 | 3.1 `/orvya` no Caddy | Depende de o dono confirmar que a página de links está no domínio do Orvya |
-| 6.6 Indicação | Só depois dos itens 1 a 5 e com a recompensa decidida pelo dono |
 | Ligar identificadores de clique e conversões | Só depois da Política 2.11 publicada (texto legal: o dono revisa) |
 | Publicar as páginas novas | Textos de modelos, soluções, guias e comparativos precisam da revisão do dono (e, nos modelos, de um profissional) |
 | Troca para o PHP-FPM | Plano escrito; a troca pede janela de manutenção e teste de carga |
@@ -150,7 +149,8 @@ ao mudar aquelas classes).
 1. **Catálogo de planos:** o seeder agora repete o que está à venda; confirmar que Starter, Team, Business e Corporate
    (só mensais, 16% de desconto, SMS zerado) é o catálogo da divulgação.
 2. **Comissão de parceiros:** o percentual padrão (a estratégia sugere 20% recorrente) e a forma de pagamento (manual).
-3. **Recompensa da indicação:** para o indicador e o indicado, no primeiro pagamento.
+3. **Recompensa da indicação:** decidida em 02/12/2026 (1 mês grátis para os dois, no primeiro pagamento do indicado) e
+   implementada (6.6); falta só ligar a funcionalidade `referral` em Superadmin › Recursos.
 4. **Endereço no e-mail:** se a razão social e o endereço (`LEGAL_ADDRESS`) vão no rodapé dos e-mails transacionais.
 5. **CNPJ próprio:** hoje a razão social vem do certificado do selo; definir `LEGAL_COMPANY` e `LEGAL_CNPJ` próprios.
 6. **Arquivo das evidências:** guardar ou descartar `/root/odsign-arquivo/2026-11-18-engenharia-reversa-e-capturas.tar.gz`.

@@ -600,6 +600,21 @@ class BillingService
         });
     }
 
+    /**
+     * Programa de indicação (Referrals): o 1º pagamento da conta (cobrança de assinatura) concede o mês grátis às duas
+     * contas, já com o plano ativado; o estorno dele revoga o que não foi usado. Nunca interrompe a baixa.
+     */
+    protected function trackReferral(Payment $payment, string $to): void
+    {
+        if (! in_array($to, ['received', 'refunded'], true)) {
+            return;
+        }
+        Referrals::safely(function (Referrals $r) use ($payment, $to) {
+            $first = $to === 'received' && ! Payment::where('account_id', $payment->account_id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
+            $r->paymentChanged($payment->fresh() ?? $payment, $to, $first);
+        });
+    }
+
     /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
     public function oneOff(Account $account, float $value, string $dueDate, string $description, string $billingType = 'UNDEFINED'): Payment
     {
@@ -658,6 +673,7 @@ class BillingService
         $payment->update(['status' => 'received', 'paid_at' => now()]);
         $this->trackPayment($payment->fresh(), 'received');
         $activated = $this->activatePending($payment);
+        $this->trackReferral($payment, 'received');
         $this->settle($payment);
         if (! $activated) {
             app(AccountAlerts::class)->paymentConfirmed($payment);
@@ -721,6 +737,7 @@ class BillingService
             if ($to === 'received' && ! $this->activatePending($payment)) {
                 app(AccountAlerts::class)->paymentConfirmed($payment);
             }
+            $this->trackReferral($payment, $to);
             if ($to === 'overdue') {
                 $sub = $payment->subscription;
                 if ($sub?->status === 'active') {
@@ -732,6 +749,10 @@ class BillingService
             }
         }
         $this->trackNextDue($payment, $data);
+        // Mensalidade nova em aberto: a recompensa da indicação que espera por ela é aplicada (pela fila).
+        if ($payment->status === 'pending' && $payment->subscription_id) {
+            Referrals::safely(fn (Referrals $r) => $r->retryPending((int) $payment->account_id));
+        }
     }
 
     /**

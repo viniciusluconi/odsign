@@ -28,6 +28,48 @@ pagamento, que é manual. O percentual padrão é decisão do dono (a estratégi
 `/parceiros` (com o formulário do Fale conosco, assunto Parcerias) fica no site, fora deste repositório. Lacuna de produto: um
 usuário pertence a uma conta só, então o contador não alterna entre as contas dos clientes.
 
+## Indique e ganhe (02/12/2026)
+
+Programa de indicação (`App\Services\Billing\Referrals`, decisão do dono de 02/12/2026; regras comerciais em
+`docs/estrategia-comercial.md`, seção 6, item 9). Funcionalidade **`referral`**, nasce **desligada** (migração
+`2026_12_02_200000_create_referrals_tables`): ligar em Superadmin › Recursos (padrão global, ou por conta/plano). É um
+programa da plataforma, não um diferencial de plano: com ela desligada, o item some do menu (não leva cadeado).
+
+- **Código e link**: `accounts.referral_code` (8 letras e algarismos sem os que se confundem, `Referrals::ALPHABET`),
+  criado na primeira vez que o administrador abre **Configurações › Indique e ganhe** (`/configuracoes/indique-e-ganhe`,
+  `ReferralController`, `can:account-admin` + `feature:referral`, `Pages/Settings/Referral.vue`). O link é
+  `https://{site.domain}/?indicacao=CODIGO`: o site leva o parâmetro até o `/cadastro` do app, como o `?parceiro=`; o
+  código vai na origem (`SignupOrigin`, chave `referral`) e aparece no relatório Origem.
+- **Cadastro**: `SignupService::complete` chama `Referrals::attach` depois de criar a conta (nunca impede o cadastro):
+  código de uma conta com o programa ligado → `referrals` (uma por conta indicada, índice único), `signed_up`, ou
+  `blocked` com o motivo. A conta indicada vê em Plano e cobrança o aviso **Você chegou por uma indicação**.
+- **Recompensa**: no **primeiro pagamento** real da conta indicada (a primeira cobrança recebida da conta, de assinatura,
+  com valor; `BillingService::trackReferral`, depois de ativar o plano, no webhook e no "marcar como paga"), a indicação
+  vira `qualified` e cada lado ganha um `referral_rewards` (`referrer` e `referred`, um de cada por indicação),
+  aplicado pela fila (`ApplyReferralReward`, 5 tentativas): na **próxima mensalidade em aberto** da assinatura paga em
+  vigor (conferida antes no Asaas, `GET /subscriptions/{id}/payments?status=PENDING`), mensal → a cobrança é excluída
+  (`DELETE /payments/{id}`) e o próximo vencimento passa um mês; anual → a anuidade seguinte sai com o valor de um mês
+  descontado (`PUT /payments/{id}`, `AsaasClient::updatePayment`, nunca abaixo de R$ 5,00). Para o indicado, o mês
+  grátis é o seguinte ao primeiro pago (o primeiro já foi pago quando a recompensa nasce). Sem assinatura paga (quem
+  indicou está no Starter, em teste ou cortesia) ou sem mensalidade gerada, fica `pending` até a cobrança chegar pelo
+  webhook (`Referrals::retryPending`). O programa desligado na hora do pagamento não concede nada.
+- **Antifraude mínima** (`Referrals::sameOwner`, no cadastro e de novo no pagamento, quando o CPF ou CNPJ já foi
+  informado): não vale a própria conta, o mesmo CPF ou CNPJ, um mesmo e-mail (sem o `+apelido` e, no Gmail, sem os
+  pontos), um mesmo domínio próprio de e-mail (os de provedores pessoais, `PUBLIC_DOMAINS`, não contam) ou um mesmo
+  celular, entre a conta e todos os usuários de cada lado. Estorno do pagamento que valeu → `revoked` e as recompensas
+  ainda não usadas são canceladas; outra cobrança paga depois nunca conta de novo.
+- **Tela**: o link para copiar (e o código), **Cadastros pelo link** (sem os que não valem), **Fizeram o primeiro
+  pagamento**, **Meses grátis ganhos** e a lista das recompensas da conta com a situação (Aguardando a próxima
+  mensalidade, Usada ou Cancelada). Não mostra quem se cadastrou (nome ou e-mail de outra empresa).
+- **Log**: `referral_signup`, `referral_blocked`, `referral_qualified`, `referral_revoked` e `referral_reward_applied`
+  nas atividades das contas.
+- **Pendente antes de ligar**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
+  novo (a documentação diz que não) e que o `PUT /payments/{id}` aceita o valor menor na anuidade já gerada.
+- **Testes**: `tests/Feature/ReferralTest.php`.
+- **Privacidade**: nenhum dado novo do cadastro (o código já era guardado na origem desde 18/11/2026); a ligação entre as
+  contas e o uso do e-mail, domínio, celular e CPF/CNPJ para barrar a autoindicação devem ser citados na próxima revisão
+  da Política de privacidade (texto legal: o dono revisa).
+
 ## Exclusão de planos, cupons e parceiros (02/12/2026)
 
 Excluir é definitivo no Superadmin (sem Lixeira nem Restaurar; `docs/superadmin.md`), com a confirmação antes:

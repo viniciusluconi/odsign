@@ -45,6 +45,8 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
+        // Programa de indicação (02/12/2026): nasce desligado (recurso novo), ligado no padrão global quando o dono decidir.
+        ['key' => 'referral', 'name' => 'Indique e ganhe', 'area' => 'app', 'default_enabled' => false],
         // Formas de entrar no login (conferidas depois que a pessoa é identificada; valem também para o Superadmin).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.

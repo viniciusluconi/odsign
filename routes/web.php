@@ -21,6 +21,7 @@ use App\Http\Controllers\MailPublicController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OAuth\AuthorizeController as OAuthAuthorizeController;
+use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SearchController;
@@ -253,6 +254,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/plano/desfazer-cancelamento', [CheckoutController::class, 'resumePlan'])->middleware('throttle:10,1')->name('plan.resume');
             // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
             Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
+            // Indique e ganhe: o link de indicação da conta e as recompensas (1 mês grátis para os dois lados).
+            Route::get('/indique-e-ganhe', [ReferralController::class, 'show'])->middleware('feature:referral')->name('referral');
             Route::get('/conta', [SettingsController::class, 'account'])->name('account');
             Route::put('/conta', [SettingsController::class, 'updateAccount'])->name('account.update');
             Route::get('/usuarios', [SettingsController::class, 'users'])->name('users');

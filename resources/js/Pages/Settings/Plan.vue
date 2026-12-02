@@ -62,6 +62,8 @@ const props = defineProps<{
     trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
     trialEnded: { plan: string | null } | null;
     trialAvailable: boolean;
+    /** Chegou por uma indicação: no primeiro pagamento de um plano pago, a mensalidade seguinte sai grátis. */
+    referralWelcome: boolean;
     freePeriod: { until: string; days_left: number | null; ended: boolean } | null;
     awaitingPlan: { reason: string | null; plan: string | null } | null;
     // Cancelar plano: até quando o plano segue (o vencimento já pago; com a mensalidade vencida, hoje) e o que vem depois.
@@ -243,6 +245,10 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     O plano {{ plan?.name }} é grátis até <b>{{ formatDate(freePeriod.until) }}</b><template v-if="freePeriod.days_left === 1"> (hoje é o último dia)</template> e
                     não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.
                 </p>
+            </UiAlert>
+
+            <UiAlert v-if="referralWelcome" tone="accent" title="Você chegou por uma indicação">
+                <p>Ao fazer o primeiro pagamento de um plano pago, você e quem indicou ganham 1 mês grátis, na mensalidade seguinte.</p>
             </UiAlert>
 
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">

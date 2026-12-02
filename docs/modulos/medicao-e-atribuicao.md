@@ -12,7 +12,7 @@ real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem
 | `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
 | `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
 | `ts`: momento da chegada (UTC) | idem | idem |
-| `parceiro`, `indicacao`, `cupom` (regra dos códigos de cupom, em maiúsculas) | na URL | idem |
+| `parceiro`, `indicacao`, `cupom` (regra dos códigos de cupom, em maiúsculas; `indicacao` também liga a conta a quem indicou, `docs/modulos/contratacao-online.md`, Indique e ganhe) | na URL | idem |
 | Visitas, entradas e cliques nos botões de chamada, somados por dia | `CountSiteVisit` e `POST /medicao/clique` | `site_metrics` |
 | Marcos do funil por conta (com valor) | `ConversionTracker` | `marketing_events` |
 

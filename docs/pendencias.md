@@ -75,8 +75,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
 
-- Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); a recompensa da indicação (o código por conta e a antifraude
-  só depois dela); o percentual padrão da comissão de parceiros; revisar e publicar a Política de privacidade 2.11
+- Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); ligar o Indique e ganhe (funcionalidade `referral`, pronta e
+  desligada desde 02/12/2026; antes, conferir no sandbox do Asaas que a mensalidade excluída não é gerada de novo); o percentual padrão da comissão de parceiros; revisar e publicar a Política de privacidade 2.11
   (`docs/legal/privacidade-2.11.md`, revista em 01/12/2026: sem o envio de conversões e com a saída da Anthropic, do assistente e dos chats) e só então ligar os
   identificadores de clique (`marketing.click_ids`); verificar o domínio no Bing (IndexNow fica como opção;
   o Search Console foi verificado e recebeu o sitemap em 25/11/2026, `docs/relatorios/2026-11-google-ads.md`). As páginas novas (soluções reescritas e de contabilidade, modelos, guias,

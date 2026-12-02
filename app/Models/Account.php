@@ -83,6 +83,24 @@ class Account extends Model
         return $this->belongsTo(Plan::class);
     }
 
+    /** Indicações feitas por esta conta (programa Indique e ganhe). */
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(Referral::class, 'referrer_account_id');
+    }
+
+    /** A indicação pela qual esta conta se cadastrou, se houver. */
+    public function referredBy(): HasOne
+    {
+        return $this->hasOne(Referral::class, 'referred_account_id');
+    }
+
+    /** Recompensas da indicação desta conta (como quem indicou ou como indicada). */
+    public function referralRewards(): HasMany
+    {
+        return $this->hasMany(ReferralReward::class);
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

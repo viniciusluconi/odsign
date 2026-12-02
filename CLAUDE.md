@@ -71,6 +71,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 02/12/2026 | Convite a quem assinou sem conta: bloco na tela depois de assinar e uma linha no e-mail de documento concluído, com a origem na URL (nunca pelo WhatsApp ou SMS, nem ao remetente) | `docs/modulos/medicao-e-atribuicao.md` |
 | 02/12/2026 | Plano gratuito (Starter) com 30 mensagens de WhatsApp por mês (estava ilimitado na produção; a decisão de 30/11/2026 era 0) | `docs/estrategia-comercial.md` |
 | 02/12/2026 | Início com a faixa do plano na largura toda (site) e os **Últimos envelopes** (os 5 mais recentes enviados ou assinados) no site e nos apps; nos apps, só o uso do mês, sem plano; painel Super Administrador nativo só no iPhone, para o Superadmin com todos os módulos (sem dinheiro nem exclusão) | `docs/design-system.md`, `docs/modulos/app-ios.md` |
+| 02/12/2026 | Indique e ganhe: link de indicação por conta (Configurações, `?indicacao=`) e 1 mês grátis para quem indicou e para o indicado no primeiro pagamento real do indicado (próxima mensalidade pelo Asaas, na fila; no anual, 1/12 da anuidade), sem a mesma pessoa ou empresa e sem estorno; funcionalidade `referral` desligada até o dono ligar | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
@@ -78,7 +79,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Preparar, envio, assinatura, correção, modelos, envio em massa, links curtos, lembretes automáticos | `docs/modulos/envelopes-send.md`, `reminders.md` |
 | Formas de autenticação e pedidos a quem assina | `docs/modulos/auth-document.md`, `auth-selfie.md`, `access-code.md`, `signer-attachments.md` |
 | Trilha em PDF, downloads, carimbo do tempo e selo ICP-Brasil | `docs/modulos/provas-do-envelope.md`, `docs/integracoes/freetsa.md`, `selo-icp-brasil.md` |
-| Planos, contratação, cupons, parceiros, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
+| Planos, contratação, cupons, parceiros, indicação, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
 | Login, cadastro, senha, Google e código por SMS | `docs/estrategia-login.md`, `docs/modulos/login-google.md`, `login-sms.md` |
 | Contatos e central de notificações | `docs/modulos/contacts.md`, `central-de-notificacoes.md` |
 | Atendimento: chat do WhatsApp com a equipe | `docs/modulos/superadmin-support.md` |

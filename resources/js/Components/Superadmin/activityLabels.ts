@@ -55,6 +55,12 @@ export const ACTION_LABELS: Record<string, string> = {
     checkout_paid: 'ativou o plano pago na',
     checkout_paid_after_cancel: 'recebeu o pagamento de um pedido já cancelado na',
     plan_canceled: 'cancelou o plano da',
+    // Indique e ganhe (a descrição traz quem indicou e a mensalidade grátis).
+    referral_signup: 'registrou o cadastro pela indicação na',
+    referral_blocked: 'recusou a indicação (mesma pessoa ou empresa) na',
+    referral_qualified: 'concedeu o mês grátis da indicação na',
+    referral_revoked: 'cancelou o mês grátis da indicação (estorno) na',
+    referral_reward_applied: 'aplicou o mês grátis da indicação na',
     plan_resumed: 'desfez o cancelamento do plano da',
     plan_ended: 'encerrou o plano cancelado da',
     trial_started: 'começou o teste grátis na',

@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\Billing\Referrals;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\ConversionTracker;
@@ -156,6 +157,10 @@ class SignupService
 
             return $user;
         });
+        // Indique e ganhe: a conta criada pelo link de indicação fica ligada a quem indicou (nunca impede o cadastro).
+        if ($user->account) {
+            Referrals::safely(fn (Referrals $r) => $r->attach($user->account, $user->account->setting('signup.origin')));
+        }
         // Funil (relatório Origem e conversões): a conta criada pelo cadastro.
         if ($user->account) {
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($user->account, 'cadastro'));
