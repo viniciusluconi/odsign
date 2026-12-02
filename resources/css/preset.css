@@ -449,8 +449,10 @@
 :root .ods-table tbody tr:has(+ tr:is(:hover, :focus-within, [data-selected])) > td { border-bottom-color: transparent; }
 :root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) > td:first-child { border-start-start-radius: var(--ui-radius-row); border-end-start-radius: var(--ui-radius-row); }
 :root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) > td:last-child { border-start-end-radius: var(--ui-radius-row); border-end-end-radius: var(--ui-radius-row); }
-.divide-y > :is(.rounded-row:hover, :has(> .rounded-row:hover), :has(+ .rounded-row:hover), :has(+ :has(> .rounded-row:hover))),
-.divide-y > :is(:has(> .ods-summary-row:hover, > .ods-activity-row:hover), :has(+ :has(> .ods-summary-row:hover, > .ods-activity-row:hover))) { border-color: transparent; }
+/* A divisória de cima é a borda de baixo da linha anterior: ela é achada por `:has(+ * > …)`, nunca por um :has() dentro
+   de outro (inválido no CSS: o navegador descartava esse caso, e o traço de cima ficava encostado no fundo da linha). */
+.divide-y > :is(.rounded-row:is(:hover, :focus-visible), :has(> .rounded-row:is(:hover, :focus-visible)), :has(+ .rounded-row:is(:hover, :focus-visible)), :has(+ * > .rounded-row:is(:hover, :focus-visible))),
+.divide-y > :is(:has(> :is(.ods-summary-row, .ods-activity-row):is(:hover, :focus-visible)), :has(+ * > :is(.ods-summary-row, .ods-activity-row):is(:hover, :focus-visible))) { border-color: transparent; }
 
 /* Caixa desenhada (.ods-check-mark: notificações, listas de seleção): o ✓ e o − do Checkbox do Luma, com 12 px dentro da
    caixa de 16 e traço de 3, centralizados (o ícone de 16 px enchia a caixa). */
