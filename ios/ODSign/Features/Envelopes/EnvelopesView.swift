@@ -150,8 +150,8 @@ struct FilterBar: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(selection == filter ? Color.white : Theme.ink900)
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(selection == filter ? Theme.accent : Color.white))
+                            .frame(minHeight: 36)
+                            .background(Capsule().fill(selection == filter ? Theme.accent : Theme.card))
                             .overlay(Capsule().stroke(selection == filter ? Theme.accent : Theme.linha, lineWidth: 1))
                     }
                     .buttonStyle(.plain)

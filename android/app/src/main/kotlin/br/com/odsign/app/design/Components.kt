@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -89,7 +90,7 @@ fun PrimaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 44.dp)
             .alpha(pressedAlpha(interaction, 0.85f))
             .clip(RoundedCornerShape(Theme.radiusControl))
             .background(tone.copy(alpha = if (enabled) 1f else 0.45f))
@@ -124,11 +125,10 @@ fun SecondaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 44.dp)
             .alpha(pressedAlpha(interaction, 0.8f))
             .clip(shape)
-            .background(Color.White)
-            .border(1.dp, Theme.linha, shape)
+            .background(Theme.secondary)
             .clickable(interaction, null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
             .then(if (testTag != null) Modifier.testTagged(testTag) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -152,7 +152,7 @@ private fun ButtonLabel(text: String, icon: String?, color: Color, leading: (@Co
             Icon(icon, size = 20.dp, tint = color)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = Type.headline, color = color, textAlign = TextAlign.Center)
+        Text(text, style = Type.callout.medium(), color = color, textAlign = TextAlign.Center)
     }
 }
 
@@ -240,6 +240,8 @@ fun RecipientStatusBadge(status: RecipientStatus) {
 
 fun Modifier.card(padding: Dp = 16.dp): Modifier = this
     .fillMaxWidth()
+    // A sombra do cartão do web (shadow-md), leve.
+    .shadow(3.dp, RoundedCornerShape(Theme.radiusCard), ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.08f))
     .clip(RoundedCornerShape(Theme.radiusCard))
     .background(Color.White)
     .border(1.dp, Theme.linha, RoundedCornerShape(Theme.radiusCard))
@@ -248,7 +250,7 @@ fun Modifier.card(padding: Dp = 16.dp): Modifier = this
 @Composable
 fun SectionTitle(text: String, trailing: String? = null, action: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Type.headline, color = Theme.ink900, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(text, style = Type.headline.medium(), color = Theme.ink900, modifier = Modifier.weight(1f).semantics { heading() })
         if (trailing != null && action != null) {
             TextButton(trailing, action)
         }
@@ -379,7 +381,7 @@ fun FormSection(header: String? = null, footer: String? = null, modifier: Modifi
         if (header != null) {
             Text(header.uppercase(), style = Type.footnote, color = Theme.ink700, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics { heading() })
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusCard)).background(Color.White), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusCard)).background(Color.White).border(1.dp, Theme.border, RoundedCornerShape(Theme.radiusCard)), content = content)
         if (footer != null) {
             Text(footer, style = Type.footnote, color = Theme.ink700, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
         }
@@ -402,7 +404,7 @@ fun FormRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .background(if (pressed) Theme.linhaTabela else Color.Transparent)
+            .background(if (pressed) Theme.muted else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = padding, vertical = vertical),
         verticalAlignment = Alignment.CenterVertically,

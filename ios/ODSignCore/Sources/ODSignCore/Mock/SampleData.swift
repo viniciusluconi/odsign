@@ -125,7 +125,8 @@ public enum SampleData {
         return HomeData(
             overview: HomeOverview(action: all.filter(\.isWaitingForMe).count, waiting: all.filter { $0.envelopeStatus.isInProgress && $0.sender == me.user.name }.count, expiring: 1, completed: all.filter { $0.envelopeStatus == .completed }.count, drafts: all.filter { $0.envelopeStatus == .created }.count),
             tasks: all.filter(\.isWaitingForMe),
-            recent: Array(all.filter { $0.envelopeStatus != .created }.prefix(6))
+            recent: Array(all.filter { $0.envelopeStatus != .created }.prefix(5)),
+            usage: HomeUsage(used: 3, limit: 10)
         )
     }
 

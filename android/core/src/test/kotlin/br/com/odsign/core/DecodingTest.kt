@@ -103,6 +103,9 @@ class DecodingTest {
         val home = decodeApi<DataEnvelope<HomeData>>(fixture("home")).data
         assertEquals(1, home.overview.waiting)
         assertEquals(row.id, home.recent.first().id)
+        // Uso do mês (02/12/2026), sem plano nem preço.
+        assertEquals(40, home.usage?.limit)
+        assertEquals(false, home.usage?.full)
     }
 
     @Test

@@ -19,33 +19,46 @@ import br.com.odsign.app.R
 import br.com.odsign.core.domain.Tone
 
 /**
- * Identidade visual v2 no app, a mesma do Theme.swift do iPhone: só a paleta oficial (mais as cores de feedback), raio 8
- * em botões e campos, 10 em cartões. Tipografia Inter (a do ODSign; a fonte do sistema do Android é a Roboto, que a marca
- * não usa) com a escala dos estilos do iPhone, em sp para seguir o tamanho de fonte escolhido no Android.
+ * Design system do app web (preset shadcn "Luma", 02/12/2026; docs/design-system.md), o mesmo do Theme.swift do iPhone:
+ * a primária é o ultramar do logotipo, os neutros do preset (texto #0A0A0A, secundário #737373, bordas #E5E5E5, muted
+ * #F5F5F5, fundo #FAFAFA), botões e campos em pílula (44 dp no toque), cartões com raio 20, borda e sombra leve, e as
+ * cores de feedback de antes. Tipografia Inter (a do ODSign) com a escala dos estilos do iPhone, em sp.
  */
 object Theme {
-    // Paleta oficial
+    // Marca
     val branco = Color.White
     val nanquim = Color(0xFF0E132F)
     val ultramar = Color(0xFF2F4BE3)
     val luz = Color(0xFF8EA5FD)
-    val nevoa = Color(0xFFE9EEFF)
-    val grafite = Color(0xFF575D6F)
     val selo = Color(0xFF098356)
-    val linha = Color(0xFFE4E3E4)
 
-    // Cores de apoio do handoff
-    val linhaTabela = Color(0xFFF0EEF4)
-    val rascunho = Color(0xFFF0EFF0)
-    val surfaceMuted = Color(0xFFF4F7FF)
+    // Neutros do preset (shadcn Luma)
+    val foreground = Color(0xFF0A0A0A)
+    val mutedForeground = Color(0xFF737373)
+    val border = Color(0xFFE5E5E5)
+    val muted = Color(0xFFF5F5F5)
+    val secondary = Color(0xFFF4F4F5)
+    val page = Color(0xFFFAFAFA)
+
+    /** Primária a 8% sobre o branco (atalhos e destaques do Início) e a 14% (pressionado). */
+    val primaryTint = Color(0xFFEEF1FD)
+    val primaryTintPressed = Color(0xFFE2E6FB)
+
+    // Nomes de sempre, ligados ao preset
+    val nevoa = primaryTint
+    val grafite = mutedForeground
+    val linha = border
+    val linhaTabela = border
+    val rascunho = muted
+    val surfaceMuted = page
 
     // Papéis
     val accent = ultramar
-    val ink900 = nanquim
-    val ink700 = grafite
-    val ink500 = grafite.copy(alpha = 0.7f)
-    val ink300 = grafite.copy(alpha = 0.35f)
-    val background = surfaceMuted
+    val ink900 = foreground
+    val ink700 = mutedForeground
+    val ink500 = mutedForeground.copy(alpha = 0.8f)
+    val ink300 = mutedForeground.copy(alpha = 0.4f)
+    val background = page
 
     // Feedback (alertas, avisos, situação)
     val success600 = Color(0xFF00875C)
@@ -57,8 +70,11 @@ object Theme {
     val info600 = Color(0xFF2463D1)
     val info100 = Color(0xFFE7EEFB)
 
-    val radiusControl = 8.dp
-    val radiusCard = 10.dp
+    /** Pílula: metade da altura mínima de toque (44 dp). */
+    val radiusControl = 22.dp
+    val radiusCard = 20.dp
+    /** Linhas de lista e menus (o rounded-row do web). */
+    val radiusRow = 12.dp
 
     /** Cores de um tom (texto/ícone e fundo). */
     fun colors(tone: Tone): Pair<Color, Color> = when (tone) {

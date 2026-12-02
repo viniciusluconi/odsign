@@ -32,7 +32,8 @@ final class NativeAuthTests: XCTestCase {
     func testLoginSendsTheDeviceAndDecodesTheSession() async throws {
         let (api, transport) = try client(fixture: "auth-signed-in")
         let result = try await api.login(email: "carla@empresa.test", password: "segredo", device: DeviceUpdate(name: "iPhone"))
-        XCTAssertEqual(result.session?.token, "ods_exemplo_do_app")
+        // O token da fixture muda a cada geração (MobileAppFixturesTest): basta o formato do token do aparelho.
+        XCTAssertTrue(result.session?.token.hasPrefix("ods_") ?? false)
         XCTAssertEqual(result.session?.data.user.email, "carla@empresa.test")
         let body = try XCTUnwrap(transport.requests.first?.httpBody)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])

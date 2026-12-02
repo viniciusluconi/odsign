@@ -10,7 +10,7 @@ Comandos: [`android/README.md`](../../android/README.md).
 ## 1. O que é igual ao iPhone
 
 - Telas: Login (e-mail e senha, Continuar com o Google, Esqueci minha senha), Criar conta (as três etapas do site),
-  Início (os quatro números, o que aguarda a assinatura e a atividade recente), Envelopes (filtros, busca,
+  Início (o uso do mês do administrador, sem plano, os quatro números, o que aguarda a assinatura e os Últimos envelopes, desde 02/12/2026), Envelopes (filtros, busca,
   páginas sob demanda), Envelope (situação, Assinar agora, documentos com prévia, destinatários com forma de envio,
   autenticação e cada etapa, mensagem, arquivos da conclusão, reenviar, histórico, anular com motivo, SHA-256 e
   carimbo do tempo), Enviar documento (arquivos, digitalização, fotos, assunto e mensagem, destinatários, ordem e as

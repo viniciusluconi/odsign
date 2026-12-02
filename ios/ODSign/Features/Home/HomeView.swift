@@ -21,7 +21,8 @@ final class HomeModel {
     }
 }
 
-/// Início: o que aguarda a assinatura da pessoa, os números do momento (cada um abre a lista filtrada) e o que mudou.
+/// Início: uso do mês (administrador com limite), saudação, o atalho de envio, o que aguarda a assinatura da pessoa, os
+/// últimos envelopes e a visão geral (cada número abre a lista filtrada).
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @State private var model = HomeModel()
@@ -31,18 +32,26 @@ struct HomeView: View {
         NavigationStack(path: $app.homePath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    if let usage = model.data?.usage {
+                        UsageCard(usage: usage)
+                    }
                     greeting
+                    if app.me?.user.canSend ?? false {
+                        SendShortcut {
+                            app.startNewEnvelope()
+                        }
+                    }
                     if let error = model.error {
                         NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                             Task { await model.load(app) }
                         }
                     }
                     if let data = model.data {
-                        stats(data.overview)
                         if !data.tasks.isEmpty {
                             tasks(data.tasks)
                         }
                         recent(data.recent)
+                        overview(data.overview)
                     } else if model.loading {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 200)
@@ -55,15 +64,6 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HeaderBrandPill()
-                }
-                if app.me?.user.canSend ?? false {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        HeaderPillButton(title: "Enviar") {
-                            app.startNewEnvelope()
-                        }
-                        .accessibilityLabel("Enviar documento para assinatura")
-                        .accessibilityIdentifier("home-send")
-                    }
                 }
             }
             .refreshable { await model.load(app) }
@@ -99,21 +99,32 @@ struct HomeView: View {
         return first.isEmpty ? "Olá" : "Olá, \(first)"
     }
 
-    private func stats(_ overview: HomeOverview) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Para você assinar", value: overview.action, icon: "FilePen", tone: overview.action > 0 ? .accent : .neutral) {
+    /// Visão geral: as quatro contagens do momento em linhas (cada uma abre a lista filtrada), como o cartão do site.
+    private func overview(_ overview: HomeOverview) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Visão geral")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Theme.ink900)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
+            OverviewRow(title: "Para você assinar", value: overview.action, icon: "FilePen") {
                 app.showEnvelopes(.action)
             }
-            StatCard(title: "Em curso", value: overview.waiting, icon: "Hourglass", tone: .accent) {
+            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
+            OverviewRow(title: "Aguardando outras pessoas", value: overview.waiting, icon: "Hourglass") {
                 app.showEnvelopes(.waiting)
             }
-            StatCard(title: "Expiram em 7 dias", value: overview.expiring, icon: "AlarmClock", tone: overview.expiring > 0 ? .warning : .neutral) {
+            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
+            OverviewRow(title: "Expiram em 7 dias", value: overview.expiring, icon: "AlarmClock") {
                 app.showEnvelopes(.waiting)
             }
-            StatCard(title: "Concluídos (6 meses)", value: overview.completed, icon: "CircleCheck", tone: .success) {
+            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
+            OverviewRow(title: "Concluídos (6 meses)", value: overview.completed, icon: "CircleCheck") {
                 app.showEnvelopes(.completed)
             }
         }
+        .card(padding: 8)
     }
 
     private func tasks(_ rows: [EnvelopeRow]) -> some View {
@@ -138,11 +149,11 @@ struct HomeView: View {
 
     private func recent(_ rows: [EnvelopeRow]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Atividade recente", trailing: rows.isEmpty ? nil : "Ver todos") {
+            SectionTitle(text: "Últimos envelopes", trailing: rows.isEmpty ? nil : "Ver todos") {
                 app.showEnvelopes(.all)
             }
             if rows.isEmpty {
-                EmptyStateView(icon: "FileText", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou receber aparecem aqui.")
+                EmptyStateView(icon: "FileText", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou assinar aparecem aqui.")
                     .card()
             } else {
                 VStack(spacing: 0) {
@@ -160,30 +171,6 @@ struct HomeView: View {
                 }
                 .card(padding: 0)
             }
-        }
-    }
-}
-
-/// Botão de texto em pílula no cabeçalho, sem ícone: Liquid Glass na cor da marca no iOS 26 e, antes dele, a pílula
-/// preenchida do sistema na mesma cor.
-struct HeaderPillButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Button(action: action) {
-                Text(title).fontWeight(.semibold)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(Theme.accent)
-        } else {
-            Button(action: action) {
-                Text(title).fontWeight(.semibold)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Theme.accent)
         }
     }
 }
@@ -210,36 +197,123 @@ struct HeaderBrandPill: View {
     }
 }
 
-/// Indicador do Início (2 colunas), com o número grande em semibold.
-struct StatCard: View {
-    let title: String
-    let value: Int
-    let icon: String
-    let tone: Tone
+/// Uso do mês no topo do Início (02/12/2026, como a faixa do plano do site, mas sem plano, data, preço nem botão de
+/// contratar, pela regra das lojas): ícone num quadrado na primária, a contagem em destaque na cor do estado e a barra
+/// (primária; âmbar a partir de 80%; vermelha e o cartão em âmbar no limite).
+struct UsageCard: View {
+    let usage: HomeUsage
+
+    private var meter: Color {
+        usage.isFull ? Theme.danger600 : (usage.isNear ? Theme.warning600 : Theme.accent)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Icon(usage.isFull ? "TriangleAlert" : "Send", size: 24)
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(RoundedRectangle(cornerRadius: Theme.radiusRow, style: .continuous).fill(usage.isFull ? Theme.warning600 : Theme.accent))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(Text("\(usage.used)").font(.title3.weight(.bold)).foregroundStyle(meter)) de \(usage.limit) envelopes usados neste mês")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink700)
+                    .fixedSize(horizontal: false, vertical: true)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(meter.opacity(0.14))
+                        Capsule().fill(meter)
+                            .frame(width: usage.used > 0 ? max(0.04, usage.ratio) * proxy.size.width : 0)
+                    }
+                }
+                .frame(height: 8)
+            }
+        }
+        .card(padding: 14, fill: usage.isFull ? Theme.warning100 : Theme.card, stroke: usage.isFull ? Theme.warning600.opacity(0.25) : Theme.linha)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(usage.used) de \(usage.limit) envelopes usados neste mês")
+        .accessibilityIdentifier("home-usage")
+    }
+}
+
+/// Atalho em destaque para enviar, no tom primary bem claro (ícone na primária e o texto).
+struct SendShortcut: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                let colors = Theme.colors(tone)
-                Icon(icon, size: 20)
-                    .foregroundStyle(colors.foreground)
+            HStack(spacing: 12) {
+                Icon("FileUp", size: 20)
+                    .foregroundStyle(Theme.accent)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(colors.background))
-                Text("\(value)")
-                    .font(.title.weight(.semibold))
+                    .background(Circle().fill(Theme.card))
+                Text("Enviar documento")
+                    .font(.headline.weight(.medium))
                     .foregroundStyle(Theme.ink900)
-                Text(title)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Theme.ink700)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Icon("ChevronRight", size: 18)
+                    .foregroundStyle(Theme.accent)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 14)
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SoftTileStyle())
+        .accessibilityLabel("Enviar documento para assinatura")
+        .accessibilityIdentifier("home-send")
+    }
+}
+
+/// Bloco no tom primary bem claro (8%), mais forte ao tocar (14%).
+struct SoftTileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
+                    .fill(configuration.isPressed ? Theme.accentSoftPressed : Theme.accentSoft)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
+    }
+}
+
+/// Linha da Visão geral: ícone em muted-foreground, rótulo, número em semibold e a seta.
+struct OverviewRow: View {
+    let title: String
+    let value: Int
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Icon(icon, size: 20)
+                    .foregroundStyle(Theme.ink500)
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink900)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text("\(value)")
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.ink900)
+                Icon("ChevronRight", size: 18)
+                    .foregroundStyle(Theme.ink500)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
+        }
+        .buttonStyle(RowHighlightStyle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
+    }
+}
+
+/// Linha tocável com o destaque em muted e raio 12 ao pressionar.
+struct RowHighlightStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radiusRow, style: .continuous)
+                    .fill(configuration.isPressed ? Theme.muted : Color.clear)
+            )
+            .contentShape(Rectangle())
     }
 }

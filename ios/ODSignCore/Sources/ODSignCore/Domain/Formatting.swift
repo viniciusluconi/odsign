@@ -92,6 +92,15 @@ public enum Formatting {
         return count == 1 ? "1 página" : "\(count) páginas"
     }
 
+    /// Número com uma casa decimal e vírgula, sem o ",0": 43,9; 7; 192,7.
+    public static func decimal(_ value: Double) -> String {
+        let rounded = (value * 10).rounded() / 10
+        if rounded == rounded.rounded() {
+            return String(Int(rounded))
+        }
+        return String(format: "%.1f", rounded).replacingOccurrences(of: ".", with: ",")
+    }
+
     /// Número no ícone da aba e do app: até 99, depois "99+".
     public static func badge(_ count: Int) -> String? {
         count <= 0 ? nil : (count > 99 ? "99+" : String(count))

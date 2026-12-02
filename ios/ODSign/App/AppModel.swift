@@ -92,7 +92,9 @@ final class AppModel {
         let tokens = TokenBox()
         self.tokens = tokens
         if mock {
-            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
+            // A demonstração mostra o painel Super Administrador; as capturas da loja, não (conta comum).
+            let store = MockStore(superadmin: !AppConfig.isScreenshotRun)
+            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: store, latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
         } else {
             api = APIClient(baseURL: AppConfig.baseURL, userAgent: AppConfig.userAgent) { tokens.value }
         }
@@ -104,8 +106,8 @@ final class AppModel {
     func start() async {
         guard state == .launching else { return }
         if isMock {
-            me = SampleData.me
-            summary = SampleData.me.notifications
+            me = (try? await api.me()) ?? SampleData.me
+            summary = me?.notifications ?? SampleData.me.notifications
             state = .signedIn
             return
         }

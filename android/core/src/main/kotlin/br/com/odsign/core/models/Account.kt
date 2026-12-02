@@ -55,7 +55,22 @@ data class AppLinks(val web: String, val help: String, val terms: String, val pr
 
 /** Início (`GET /api/app/home`). */
 @Serializable
-data class HomeData(val overview: HomeOverview, val tasks: List<EnvelopeRow>, val recent: List<EnvelopeRow>)
+data class HomeData(
+    val overview: HomeOverview,
+    val tasks: List<EnvelopeRow>,
+    /** Últimos envelopes (desde 02/12/2026): os 5 mais recentes que a pessoa enviou ou assinou. */
+    val recent: List<EnvelopeRow>,
+    /** Uso do mês do administrador de conta com limite, sem plano nem preço (regra das lojas); null nos demais. */
+    val usage: HomeUsage? = null,
+)
+
+/** Envelopes enviados no mês e o limite da conta. */
+@Serializable
+data class HomeUsage(val used: Int, val limit: Int) {
+    val ratio: Float get() = if (limit <= 0) 0f else (used.toFloat() / limit).coerceIn(0f, 1f)
+    val full: Boolean get() = limit > 0 && used >= limit
+    val near: Boolean get() = !full && ratio >= 0.8f
+}
 
 @Serializable
 data class HomeOverview(val action: Int, val waiting: Int, val expiring: Int, val completed: Int, val drafts: Int)

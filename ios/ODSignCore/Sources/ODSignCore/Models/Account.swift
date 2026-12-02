@@ -25,8 +25,11 @@ public struct MeUser: Codable, Hashable, Sendable {
     public let roleLabel: String
     public let isAdmin: Bool
     public let canSend: Bool
+    /// Superadmin com todos os módulos: abre o painel Super Administrador em Configurações (desde 02/12/2026; o servidor
+    /// antigo não manda o campo e vale false).
+    public let superadmin: Bool
 
-    public init(id: Int, name: String, email: String, role: String, roleLabel: String, isAdmin: Bool, canSend: Bool) {
+    public init(id: Int, name: String, email: String, role: String, roleLabel: String, isAdmin: Bool, canSend: Bool, superadmin: Bool = false) {
         self.id = id
         self.name = name
         self.email = email
@@ -34,6 +37,23 @@ public struct MeUser: Codable, Hashable, Sendable {
         self.roleLabel = roleLabel
         self.isAdmin = isAdmin
         self.canSend = canSend
+        self.superadmin = superadmin
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, email, role, roleLabel, isAdmin, canSend, superadmin
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        email = try container.decode(String.self, forKey: .email)
+        role = try container.decode(String.self, forKey: .role)
+        roleLabel = try container.decode(String.self, forKey: .roleLabel)
+        isAdmin = try container.decode(Bool.self, forKey: .isAdmin)
+        canSend = try container.decode(Bool.self, forKey: .canSend)
+        superadmin = container.flexibleBool(forKey: .superadmin) ?? false
     }
 
     /// Até duas iniciais, para o avatar.
@@ -117,13 +137,35 @@ public struct AppLinks: Codable, Hashable, Sendable {
 public struct HomeData: Codable, Hashable, Sendable {
     public let overview: HomeOverview
     public let tasks: [EnvelopeRow]
+    /// Últimos envelopes (desde 02/12/2026): os 5 mais recentes que a pessoa enviou ou assinou.
     public let recent: [EnvelopeRow]
+    /// Uso do mês do administrador de conta com limite, sem plano nem preço (regra das lojas); nil para os demais.
+    public let usage: HomeUsage?
 
-    public init(overview: HomeOverview, tasks: [EnvelopeRow], recent: [EnvelopeRow]) {
+    public init(overview: HomeOverview, tasks: [EnvelopeRow], recent: [EnvelopeRow], usage: HomeUsage? = nil) {
         self.overview = overview
         self.tasks = tasks
         self.recent = recent
+        self.usage = usage
     }
+}
+
+/// Envelopes enviados no mês e o limite da conta.
+public struct HomeUsage: Codable, Hashable, Sendable {
+    public let used: Int
+    public let limit: Int
+
+    public init(used: Int, limit: Int) {
+        self.used = used
+        self.limit = limit
+    }
+
+    /// Fração usada, de 0 a 1.
+    public var ratio: Double { limit <= 0 ? 0 : min(1, max(0, Double(used) / Double(limit))) }
+    /// No limite (ou acima dele).
+    public var isFull: Bool { limit > 0 && used >= limit }
+    /// A partir de 80%, antes do limite.
+    public var isNear: Bool { !isFull && ratio >= 0.8 }
 }
 
 public struct HomeOverview: Codable, Hashable, Sendable {

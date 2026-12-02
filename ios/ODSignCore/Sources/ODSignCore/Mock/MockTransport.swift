@@ -10,10 +10,19 @@ public actor MockStore {
     var details: [String: EnvelopeDetail] = [:]
     var notifications: [AppNotification]
     var created = 0
+    // Painel Super Administrador (só com `superadmin`; as capturas da loja usam a conta comum).
+    let superadmin: Bool
+    var saAccounts: [SuperadminAccount]
+    var saUsers: [SuperadminUser]
+    var supportThreads: [SupportThread]
 
-    public init(now: Date = Date()) {
+    public init(now: Date = Date(), superadmin: Bool = false) {
         rows = SampleData.rows(now: now)
         notifications = SampleData.notifications(now: now)
+        self.superadmin = superadmin
+        saAccounts = SampleData.superadminAccounts(now: now)
+        saUsers = SampleData.superadminUsers(now: now)
+        supportThreads = SampleData.supportThreads(now: now)
         for row in rows {
             details[row.id] = SampleData.detail(id: row.id, now: now)
         }
@@ -57,7 +66,7 @@ public actor MockStore {
             return try ok(DataEnvelope(data: DeviceState(pushEnabled: true, pushRegistered: true)))
         case ("GET", "home", 1):
             let home = SampleData.home()
-            return try ok(DataEnvelope(data: HomeData(overview: home.overview, tasks: rows.filter(\.isWaitingForMe), recent: Array(rows.filter { $0.envelopeStatus != .created }.prefix(6)))))
+            return try ok(DataEnvelope(data: HomeData(overview: home.overview, tasks: rows.filter(\.isWaitingForMe), recent: Array(rows.filter { $0.envelopeStatus != .created }.prefix(5)), usage: home.usage)))
         case ("GET", "recipients", 1):
             return try ok(DataEnvelope(data: SampleData.recentRecipients))
         case ("POST", "account-deletion", 1):
@@ -114,6 +123,8 @@ public actor MockStore {
             default:
                 return try fail(404, "Endpoint não encontrado.")
             }
+        case (_, "superadmin", _):
+            return try handleSuperadmin(method: method, parts: Array(parts.dropFirst()), query: query, body: body)
         case ("GET", "notifications", 1):
             let filter = NotificationFilter(rawValue: query["filter"] ?? "all") ?? .all
             let list = notifications.filter { item in
@@ -152,7 +163,9 @@ public actor MockStore {
     }
 
     func me() -> Me {
-        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links)
+        let base = SampleData.me.user
+        let user = MeUser(id: base.id, name: base.name, email: base.email, role: base.role, roleLabel: base.roleLabel, isAdmin: base.isAdmin, canSend: base.canSend, superadmin: superadmin)
+        return Me(user: user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links)
     }
 
     static func field(_ name: String, in body: Data?) -> String? {

@@ -352,7 +352,7 @@ struct DraftRecipientRow: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(Theme.nanquim))
+                    .background(Circle().fill(Theme.nanquim))
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(recipient.name.isEmpty ? "Sem nome" : recipient.name)

@@ -229,6 +229,104 @@ public final class APIClient: Sendable {
         return try await send("POST", "notifications/update", json: Body(action: action.rawValue, ids: ids, all: ids == nil ? true : nil), as: NotificationUpdate.self)
     }
 
+    // MARK: - Painel Super Administrador (só com `me.user.superadmin`; para os demais, 403)
+
+    public func superadminSummary() async throws -> SuperadminSummary {
+        try await send("GET", "superadmin/summary", as: DataEnvelope<SuperadminSummary>.self).data
+    }
+
+    public func superadminHealth() async throws -> ServerHealth {
+        try await send("GET", "superadmin/health", as: DataEnvelope<ServerHealth>.self).data
+    }
+
+    public func superadminAccounts(filter: SuperadminAccountFilter = .all, search: String? = nil, page: Int = 1) async throws -> SuperadminPage<SuperadminAccount> {
+        var query = [URLQueryItem(name: "view", value: filter.rawValue), URLQueryItem(name: "page", value: String(page))]
+        if let q = Self.searchTerm(search) {
+            query.append(URLQueryItem(name: "q", value: q))
+        }
+        return try await send("GET", "superadmin/accounts", query: query, as: SuperadminPage<SuperadminAccount>.self)
+    }
+
+    public func superadminAccount(id: Int) async throws -> SuperadminAccount {
+        try await send("GET", "superadmin/accounts/\(id)", as: DataEnvelope<SuperadminAccount>.self).data
+    }
+
+    /// Suspender (true) ou reativar (false) a conta; 422 ao tentar suspender a própria.
+    public func setSuperadminAccountSuspended(id: Int, suspended: Bool) async throws -> SuperadminUpdate<SuperadminAccount> {
+        struct Body: Encodable { let status: String }
+        return try await send("POST", "superadmin/accounts/\(id)/status", json: Body(status: suspended ? "suspended" : "active"), as: SuperadminUpdate<SuperadminAccount>.self)
+    }
+
+    public func superadminUsers(filter: SuperadminUserFilter = .all, search: String? = nil, accountId: Int? = nil, page: Int = 1) async throws -> SuperadminPage<SuperadminUser> {
+        var query = [URLQueryItem(name: "view", value: filter.rawValue), URLQueryItem(name: "page", value: String(page))]
+        if let q = Self.searchTerm(search) {
+            query.append(URLQueryItem(name: "q", value: q))
+        }
+        if let accountId {
+            query.append(URLQueryItem(name: "account", value: String(accountId)))
+        }
+        return try await send("GET", "superadmin/users", query: query, as: SuperadminPage<SuperadminUser>.self)
+    }
+
+    public func superadminUser(id: Int) async throws -> SuperadminUser {
+        try await send("GET", "superadmin/users/\(id)", as: DataEnvelope<SuperadminUser>.self).data
+    }
+
+    /// Bloquear (true; encerra as sessões e os acessos pelos apps) ou desbloquear (false).
+    public func setSuperadminUserBlocked(id: Int, blocked: Bool) async throws -> SuperadminUpdate<SuperadminUser> {
+        struct Body: Encodable { let status: String }
+        return try await send("POST", "superadmin/users/\(id)/status", json: Body(status: blocked ? "blocked" : "active"), as: SuperadminUpdate<SuperadminUser>.self)
+    }
+
+    /// Link de nova senha por e-mail; devolve a mensagem para a pessoa (422 se repetido em menos de 1 minuto).
+    public func sendSuperadminPasswordLink(userId: Int) async throws -> String {
+        try await send("POST", "superadmin/users/\(userId)/password-link", as: MessageResponse.self).message
+    }
+
+    /// Encerra as sessões do site e os acessos pelos apps.
+    public func endSuperadminUserSessions(userId: Int) async throws -> SuperadminUpdate<SuperadminUser> {
+        try await send("POST", "superadmin/users/\(userId)/sessions/end", as: SuperadminUpdate<SuperadminUser>.self)
+    }
+
+    // MARK: - Atendimento (WhatsApp com a equipe)
+
+    public func supportConversations(queue: SupportQueue = .all, search: String? = nil) async throws -> SupportConversationList {
+        var query: [URLQueryItem] = []
+        if queue != .all {
+            query.append(URLQueryItem(name: "fila", value: queue.rawValue))
+        }
+        if let q = Self.searchTerm(search) {
+            query.append(URLQueryItem(name: "q", value: q))
+        }
+        return try await send("GET", "superadmin/support/conversations", query: query, as: SupportConversationList.self)
+    }
+
+    /// Abre a conversa (e marca como lida).
+    public func supportConversation(id: Int) async throws -> SupportThread {
+        try await send("GET", "superadmin/support/conversations/\(id)", as: SupportThread.self)
+    }
+
+    /// Responde pela equipe (422 com a mensagem, por exemplo fora da janela de 24 h do WhatsApp).
+    public func sendSupportMessage(conversationId: Int, text: String) async throws -> SupportThread {
+        struct Body: Encodable { let text: String }
+        return try await send("POST", "superadmin/support/conversations/\(conversationId)/messages", json: Body(text: text), as: SupportThread.self)
+    }
+
+    /// Assumir: a equipe atende e as respostas automáticas param.
+    public func takeSupportConversation(id: Int) async throws -> SupportThread {
+        try await send("POST", "superadmin/support/conversations/\(id)/take", as: SupportThread.self)
+    }
+
+    /// Devolver às respostas automáticas.
+    public func releaseSupportConversation(id: Int) async throws -> SupportThread {
+        try await send("POST", "superadmin/support/conversations/\(id)/release", as: SupportThread.self)
+    }
+
+    static func searchTerm(_ search: String?) -> String? {
+        let text = (search ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     // MARK: - HTTP
 
     func request(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil) -> URLRequest {

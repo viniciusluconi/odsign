@@ -225,7 +225,7 @@ struct EnvelopeDetailView: View {
             .accessibilityIdentifier("sign-now")
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: Theme.radiusCard).fill(Theme.nevoa))
+        .background(RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).fill(Theme.accentSoft))
     }
 
     private func endedNotice(_ detail: EnvelopeDetail) -> some View {
@@ -448,7 +448,7 @@ struct RecipientRow: View {
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Theme.nanquim))
+                        .background(Circle().fill(Theme.nanquim))
                         .offset(x: 4, y: 4)
                         .accessibilityLabel("Ordem \(order)")
                 }

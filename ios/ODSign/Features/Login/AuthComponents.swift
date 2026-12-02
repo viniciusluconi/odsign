@@ -192,11 +192,18 @@ struct AuthField: View {
             }
             .padding(.horizontal, 20)
             .frame(minHeight: 58)
-            .background(Capsule().fill(Theme.rascunho))
-            .overlay(
-                Capsule().stroke(error != nil ? Theme.danger600 : Theme.accent, lineWidth: 1.5)
+            // Campo preenchido do preset: muted a 50%, sem borda até o foco; no foco (ou com erro), borda na cor e halo de
+            // 3 pt por fora a 20%.
+            .background(Capsule().fill(Theme.field))
+            .background(
+                Capsule().stroke((error != nil ? Theme.danger600 : Theme.accent).opacity(0.2), lineWidth: 6)
                     .opacity(focused || error != nil ? 1 : 0)
             )
+            .overlay(
+                Capsule().stroke(error != nil ? Theme.danger600 : Theme.accent, lineWidth: 1)
+                    .opacity(focused || error != nil ? 1 : 0)
+            )
+            .animation(.easeOut(duration: 0.15), value: focused)
             .contentShape(Capsule())
             .onTapGesture { focused = true }
             if let error {
@@ -240,7 +247,7 @@ struct AuthPrimaryButton: View {
                     Text(title)
                 }
             }
-            .font(.headline.weight(.semibold))
+            .font(.headline.weight(.medium))
             .foregroundStyle(enabled ? Color.white : Theme.ink300)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(Capsule().fill(enabled ? Theme.accent : Theme.rascunho))

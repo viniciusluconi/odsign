@@ -2,7 +2,7 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-// MARK: - Botões (raio 8, rótulo sem caixa-alta)
+// MARK: - Botões em pílula (preset Luma: altura mínima de toque 44, rótulo em peso médio, sem caixa-alta)
 
 struct PrimaryButtonStyle: ButtonStyle {
     var tone: Color = Theme.accent
@@ -10,30 +10,29 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline.weight(.semibold))
+            .font(.headline.weight(.medium))
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight + 4)
             .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusControl).fill(tone.opacity(isEnabled ? 1 : 0.45)))
+            .background(Capsule().fill(tone.opacity(isEnabled ? 1 : 0.45)))
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
     }
 }
 
+/// Secundário do preset: fundo secondary, sem borda.
 struct SecondaryButtonStyle: ButtonStyle {
     var tone: Color = Theme.ink900
     @Environment(\.isEnabled) var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline.weight(.semibold))
+            .font(.headline.weight(.medium))
             .foregroundStyle(tone.opacity(isEnabled ? 1 : 0.45))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight + 4)
             .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusControl).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusControl).stroke(Theme.linha, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .contentShape(Rectangle())
+            .background(Capsule().fill(configuration.isPressed ? Theme.linha : Theme.secondary))
+            .contentShape(Capsule())
     }
 }
 
@@ -44,14 +43,14 @@ struct PillButtonStyle: ButtonStyle {
 
     var kind: Kind = .prominent
     var tone: Color = Theme.accent
-    var weight: Font.Weight = .semibold
+    var weight: Font.Weight = .medium
     @Environment(\.isEnabled) var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
             .font(.headline.weight(weight))
             .foregroundStyle(kind == .prominent ? Color.white : Theme.ink900.opacity(isEnabled ? 1 : 0.45))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight + 4)
             .padding(.horizontal, 20)
             .contentShape(Capsule())
         return Group {
@@ -67,7 +66,7 @@ struct PillButtonStyle: ButtonStyle {
                 label.background(Capsule().fill(tone.opacity(isEnabled ? 1 : 0.45)))
             } else {
                 label
-                    .background(Capsule().fill(Color.white))
+                    .background(Capsule().fill(Theme.card))
                     .overlay(Capsule().stroke(Theme.linha, lineWidth: 1))
             }
         }
@@ -122,21 +121,28 @@ struct RecipientStatusBadge: View {
 
 // MARK: - Cartão, títulos, barra de progresso
 
+/// Cartão do preset: branco, raio 20, borda de 1 px e sombra leve.
 struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
+    var fill: Color = Theme.card
+    var stroke: Color = Theme.linha
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusCard).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusCard).stroke(Theme.linha, lineWidth: 1))
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
+                    .fill(fill)
+                    .shadow(color: Theme.shadowColor, radius: Theme.shadowRadius, x: 0, y: Theme.shadowY)
+            )
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).stroke(stroke, lineWidth: 1))
     }
 }
 
 extension View {
-    func card(padding: CGFloat = 16) -> some View {
-        modifier(CardModifier(padding: padding))
+    func card(padding: CGFloat = 16, fill: Color = Theme.card, stroke: Color = Theme.linha) -> some View {
+        modifier(CardModifier(padding: padding, fill: fill, stroke: stroke))
     }
 }
 
@@ -167,7 +173,7 @@ struct ProgressBar: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.nevoa)
+                Capsule().fill(Theme.muted)
                 Capsule().fill(value >= 1 ? Theme.selo : Theme.ultramar)
                     .frame(width: max(0, min(1, value)) * proxy.size.width)
             }
@@ -216,8 +222,10 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Icon(icon, size: 40)
+            Icon(icon, size: 28)
                 .foregroundStyle(Theme.ink500)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Theme.muted))
             Text(title)
                 .font(.headline.weight(.medium))
                 .foregroundStyle(Theme.ink900)
@@ -240,7 +248,7 @@ struct EmptyStateView: View {
     }
 }
 
-/// Alerta com canto reto (identidade v2), nas cores de feedback.
+/// Alerta nas cores de feedback, com o raio das linhas (cabe dentro de um cartão sem passar o raio dele).
 struct NoticeBanner: View {
     let message: String
     var tone: Tone = .danger
@@ -266,7 +274,7 @@ struct NoticeBanner: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 2).fill(colors.background))
+        .background(RoundedRectangle(cornerRadius: Theme.radiusRow, style: .continuous).fill(colors.background))
     }
 }
 

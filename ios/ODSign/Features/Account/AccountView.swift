@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Conta: quem está no app, bloqueio com Face ID, notificações, ajuda e documentos legais, sair e excluir a conta.
+/// Conta: quem está no app, o painel Super Administrador (só para o Superadmin completo), bloqueio com Face ID, notificações, ajuda e documentos legais, sair e excluir a conta.
 /// Sem plano, preço ou contratação (o app é igual para todos; ver docs/estrategia-app-ios.md).
 struct AccountView: View {
     @Environment(AppModel.self) private var app
@@ -32,6 +32,24 @@ struct AccountView: View {
                             }
                         }
                         .padding(.vertical, 6)
+                    }
+                    if me.user.superadmin {
+                        Section {
+                            NavigationLink {
+                                SuperadminView()
+                            } label: {
+                                Label {
+                                    Text("Super Administrador")
+                                        .foregroundStyle(Theme.ink900)
+                                } icon: {
+                                    Icon("ShieldCheck", size: 20).foregroundStyle(Theme.accent)
+                                }
+                                .font(.body)
+                            }
+                            .accessibilityIdentifier("superadmin")
+                        } footer: {
+                            Text("Resumo, contas, usuários e atendimento da plataforma.")
+                        }
                     }
                 }
                 Section {

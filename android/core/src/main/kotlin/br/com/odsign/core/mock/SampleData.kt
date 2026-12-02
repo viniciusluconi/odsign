@@ -15,6 +15,7 @@ import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeRow
 import br.com.odsign.core.models.HomeData
 import br.com.odsign.core.models.HomeOverview
+import br.com.odsign.core.models.HomeUsage
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.MeAccount
 import br.com.odsign.core.models.MeUser
@@ -194,7 +195,8 @@ object SampleData {
                 drafts = all.count { it.envelopeStatus == EnvelopeStatus.CREATED },
             ),
             tasks = all.filter { it.isWaitingForMe },
-            recent = all.filter { it.envelopeStatus != EnvelopeStatus.CREATED }.take(6),
+            recent = all.filter { it.envelopeStatus != EnvelopeStatus.CREATED }.take(5),
+            usage = HomeUsage(used = 3, limit = 10),
         )
     }
 

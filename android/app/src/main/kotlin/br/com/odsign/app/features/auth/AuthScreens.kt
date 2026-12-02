@@ -771,7 +771,7 @@ private fun PillField(
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .clip(CircleShape)
-                        .background(if (readOnly) Theme.rascunho else Theme.linha)
+                        .background(if (readOnly) Theme.rascunho else Theme.muted)
                         .then(if (borderColor != null) Modifier.border(1.5.dp, borderColor, CircleShape) else Modifier)
                         .padding(start = 20.dp, end = if (password) 6.dp else 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
