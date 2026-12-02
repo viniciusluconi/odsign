@@ -2,12 +2,7 @@
 
 namespace App\Services\HelpChat;
 
-use Anthropic\Beta\Agents\BetaManagedAgentsCustomToolInputSchema;
-use Anthropic\Beta\Agents\BetaManagedAgentsCustomToolParams;
-use Anthropic\Beta\Agents\BetaManagedAgentsModelConfigParams;
 use Anthropic\Beta\BetaMonetaryAmount;
-use Anthropic\Beta\Environments\BetaCloudConfigParams;
-use Anthropic\Beta\Environments\BetaLimitedNetworkParams;
 use Anthropic\Beta\Sessions\BetaManagedAgentsBudgetLimit;
 use Anthropic\Beta\Sessions\Events\ManagedAgentsSystemMessageEventParams;
 use Anthropic\Beta\Sessions\Events\ManagedAgentsUserCustomToolResultEventParams;
@@ -23,25 +18,18 @@ use Illuminate\Support\Facades\Log;
  * Agente do chat de ajuda nos Managed Agents da Anthropic (beta managed-agents-2026-04-01, posto pelo SDK).
  *
  * - Credenciais só da integração "anthropic" do Superadmin (api_key), lidas na hora; nunca no código nem em log.
- * - O agente e o ambiente são criados e atualizados por `php artisan help:agent` (sync), que guarda os ids na mesma
- *   integração (agent_id, agent_version, environment_id). Atualizar o agente cria uma versão nova; sessões abertas
- *   seguem na versão em que começaram.
- * - O agente só tem as ferramentas próprias (custom tools, HelpTools): nada de bash, arquivos ou web no contêiner. O
- *   ambiente tem a rede limitada e sem hosts.
+ * - O agente e o ambiente moram na plataforma da Anthropic (platform.claude.com › Managed Agents): prompt, modelo e a
+ *   declaração das ferramentas são editados lá, e cada edição vira uma versão nova (as sessões abertas seguem na versão
+ *   em que começaram). O app só guarda os ids na integração (agent_id, environment_id), abre as sessões com a versão
+ *   mais recente e executa as ferramentas. O Testar da integração confere a chave, o agente, o ambiente e se as
+ *   ferramentas declaradas lá são as que o app executa (HelpTools::definitions é o contrato).
+ * - O agente só tem as ferramentas próprias (custom tools): nada de bash, arquivos ou web no contêiner; o ambiente tem a
+ *   rede limitada e sem hosts.
  * - Cada conversa tem uma sessão (com teto de gasto BUDGET_CENTS); o turno acompanha o stream de eventos até o agente
  *   ficar parado (end_turn), respondendo às ferramentas, com um limite de tempo (TURN_SECONDS).
  */
 class HelpAgent implements HelpAgentGateway
 {
-    public const MODEL = 'claude-opus-5-5';
-
-    public const EFFORT = 'medium';
-
-    /** Modelos que o Superadmin pode escolher (vazio: MODEL). */
-    public const MODELS = ['claude-opus-5-5' => 'Claude Opus 5.5', 'claude-sonnet-5-5' => 'Claude Sonnet 5.5', 'claude-haiku-5-5' => 'Claude Haiku 5.5'];
-
-    public const NAME = 'ODSign — Chat de ajuda';
-
     /** Teto de gasto por sessão (conversa), em centavos de dólar pelo preço de tabela. */
     public const BUDGET_CENTS = 300;
 
@@ -181,42 +169,33 @@ class HelpAgent implements HelpAgentGateway
     }
 
     /**
-     * Cria ou atualiza o ambiente e o agente com o prompt e as ferramentas de HelpAgentDefinition e guarda os ids na
-     * integração. Atualizar sem mudança nenhuma não cria versão.
+     * Confere a integração na Anthropic: a chave abre o agente e o ambiente, e as ferramentas declaradas no agente são as
+     * que o app executa. Não muda nada na plataforma.
      *
-     * @return array{agent_id: string, agent_version: int, environment_id: string, created: bool}
+     * @return array{agent: string, version: int, model: string, environment: string, missing: list<string>, extra: list<string>}
      */
-    public function sync(): array
+    public function check(): array
     {
-        $integration = Integration::where('type', 'anthropic')->first();
-        $c = $integration?->credentials ?? [];
-        if (($c['api_key'] ?? '') === '') {
-            throw new \RuntimeException('Cadastre a API key em Superadmin › Integrações › Anthropic.');
+        $c = $this->credentials();
+        foreach (['api_key' => 'a API key', 'agent_id' => 'o ID do agente', 'environment_id' => 'o ID do ambiente'] as $k => $label) {
+            if (($c[$k] ?? '') === '') {
+                throw new \RuntimeException("Informe {$label} e salve antes de testar.");
+            }
         }
-        $client = $this->client((string) $c['api_key']);
-        $model = BetaManagedAgentsModelConfigParams::with(id: (string) ($c['model'] ?? '') ?: self::MODEL, effort: self::EFFORT);
-        $tools = array_map(fn (array $t) => BetaManagedAgentsCustomToolParams::with(
-            description: $t['description'],
-            inputSchema: BetaManagedAgentsCustomToolInputSchema::with(properties: $t['input_schema']['properties'], required: $t['input_schema']['required']),
-            name: $t['name'],
-        ), HelpTools::definitions());
+        $client = $this->client();
+        $agent = $client->beta->agents->retrieve((string) $c['agent_id']);
+        $env = $client->beta->environments->retrieve((string) $c['environment_id']);
+        $declared = collect($agent->tools ?? [])->filter(fn ($t) => ($t->type ?? null) === 'custom')->map(fn ($t) => (string) $t->name)->values()->all();
+        $expected = array_column(HelpTools::definitions(), 'name');
+        $model = $agent->model;
 
-        $envId = (string) ($c['environment_id'] ?? '');
-        if ($envId === '') {
-            $envId = $client->beta->environments->create(
-                name: 'odsign-chat-de-ajuda',
-                config: BetaCloudConfigParams::with(networking: BetaLimitedNetworkParams::with(allowMCPServers: false, allowPackageManagers: false, allowedHosts: [])),
-            )->id;
-        }
-
-        $agentId = (string) ($c['agent_id'] ?? '');
-        $created = $agentId === '';
-        $agent = $created
-            ? $client->beta->agents->create(model: $model, name: self::NAME, description: 'Atende quem usa o app web do ODSign: tira dúvidas, diagnostica e resolve problemas da conta.', system: HelpAgentDefinition::system(), tools: $tools, metadata: ['app' => 'odsign', 'module' => 'help_chat'])
-            : $client->beta->agents->update($agentId, model: $model, name: self::NAME, system: HelpAgentDefinition::system(), tools: $tools);
-
-        $integration->update(['credentials' => array_merge($c, ['agent_id' => $agent->id, 'agent_version' => $agent->version, 'environment_id' => $envId])]);
-
-        return ['agent_id' => $agent->id, 'agent_version' => (int) $agent->version, 'environment_id' => $envId, 'created' => $created];
+        return [
+            'agent' => $agent->name,
+            'version' => (int) $agent->version,
+            'model' => is_string($model) ? $model : (string) ($model->id ?? ''),
+            'environment' => $env->name,
+            'missing' => array_values(array_diff($expected, $declared)),
+            'extra' => array_values(array_diff($declared, $expected)),
+        ];
     }
 }

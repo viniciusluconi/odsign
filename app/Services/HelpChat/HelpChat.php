@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * vê tudo em Superadmin › Atendimento › App e assume quando quiser ou quando o agente chama.
  *
  * - Só no app web, para quem está logado com uma conta, fora do "acessar como". Liga com a integração Anthropic ativa
- *   e o agente criado (`php artisan help:agent`); sem isso, o botão mostra só a central de ajuda.
+ *   e os ids do agente criado na plataforma da Anthropic; sem isso, o botão não aparece (só o Superadmin testa).
  * - Cada conversa tem a sessão própria do agente. Mensagens seguidas da pessoa vão juntas no próximo turno
  *   (AnswerHelpMessage, uma conversa por vez).
  * - A equipe respondeu ou assumiu: o agente fica quieto até a equipe devolver a conversa à IA.

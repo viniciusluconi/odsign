@@ -11,7 +11,7 @@ use App\Models\HelpConversation;
 interface HelpAgentGateway
 {
     /**
-     * Há API key, agente e ambiente (Superadmin › Integrações › Anthropic e `php artisan help:agent`) e a integração está
+     * Há API key, agente e ambiente (Superadmin › Integrações › Anthropic, com os ids do agente e do ambiente criados na plataforma) e a integração está
      * ativa; com $preview (Superadmin testando), basta estar pronta, mesmo desligada.
      */
     public function configured(bool $preview = false): bool;

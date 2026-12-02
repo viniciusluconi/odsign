@@ -173,9 +173,10 @@ class HelpChatTest extends TestCase
     public function test_anthropic_integration_keeps_the_key_masked(): void
     {
         $admin = User::factory()->create(['is_superadmin' => true]);
-        $this->actingAs($admin)->put(route('superadmin.integrations.update', 'anthropic'), ['active' => true, 'credentials' => ['api_key' => 'sk-ant-api03-segredo-1234', 'model' => 'claude-opus-5-5']])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route('superadmin.integrations.update', 'anthropic'), ['active' => true, 'credentials' => ['api_key' => 'sk-ant-api03-segredo-1234', 'agent_id' => 'agent_01ABC', 'environment_id' => 'env_01ABC']])->assertSessionHasNoErrors();
         $this->assertSame('sk-ant-api03-segredo-1234', Integration::where('type', 'anthropic')->first()->credential('api_key'));
-        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.anthropic.credentials.api_key', '••••1234'));
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.anthropic.credentials.api_key', '••••1234')->where('integrations.anthropic.credentials.agent_id', 'agent_01ABC'));
+        $this->put(route('superadmin.integrations.update', 'anthropic'), ['credentials' => ['agent_id' => 'qualquer coisa']])->assertSessionHasErrors('credentials.agent_id');
     }
 }
 

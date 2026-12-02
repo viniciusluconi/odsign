@@ -57,7 +57,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
-    { type: 'anthropic', group: 'support', name: 'Anthropic', title: 'Anthropic (chat de ajuda com IA)', description: 'Assistente de IA do chat de ajuda do app web, nos Managed Agents da Anthropic: tira dúvidas, diagnostica e resolve problemas da conta.', icon: Bot },
+    { type: 'anthropic', group: 'support', name: 'Anthropic', title: 'Anthropic (chat de ajuda com IA)', description: 'Assistente de IA do chat de ajuda do app web: o agente criado nos Managed Agents da Anthropic, que tira dúvidas, diagnostica e resolve problemas da conta.', icon: Bot },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -278,8 +278,15 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'anthropic'">
                             <UiInput v-model="forms.anthropic.credentials.api_key" label="API key" placeholder="sk-ant-api03-..." autocomplete="off" :error="credError('api_key')" help="Chave do Console da Anthropic (platform.claude.com › Chaves de API). Fica cifrada no banco e nunca aparece de novo." />
-                            <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" class="sm:max-w-xs" :options="[{ value: '', label: 'Padrão (Claude Opus 5.5)' }, { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }, { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }]" :error="credError('model')" />
-                            <p class="text-xs text-ink-700">Salve a chave e clique em <b>Testar</b>: o ODSign cria (ou atualiza) o agente e o ambiente nos Managed Agents da Anthropic, com o prompt e as ferramentas do código. Enquanto desligada, só o Superadmin vê o botão no app (para testar); ative para ligar o chat para os clientes. Cada conversa tem um teto de gasto de US$ 3.</p>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <UiInput v-model="forms.anthropic.credentials.agent_id" label="ID do agente" placeholder="agent_..." autocomplete="off" :error="credError('agent_id')" />
+                                <UiInput v-model="forms.anthropic.credentials.environment_id" label="ID do ambiente" placeholder="env_..." autocomplete="off" :error="credError('environment_id')" />
+                            </div>
+                            <p class="text-xs text-ink-700">
+                                O agente e o ambiente são criados e editados na plataforma da Anthropic (<a href="https://platform.claude.com/workspaces/default/agents" target="_blank" rel="noopener" class="text-accent-600 underline">Console › Managed Agents</a>): prompt, modelo e as ferramentas
+                                declaradas ficam lá, com as versões. Aqui ficam só a chave e os IDs. O <b>Testar</b> confere a chave, o agente, o ambiente e se o agente declara as ferramentas que o ODSign executa. Enquanto desligada,
+                                só o Superadmin vê o botão no app (para testar); ative para ligar o chat para os clientes. Cada conversa tem um teto de gasto de US$ 3.
+                            </p>
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />

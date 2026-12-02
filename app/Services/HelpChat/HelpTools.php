@@ -43,7 +43,12 @@ class HelpTools
         protected User $user,
     ) {}
 
-    /** Definições das ferramentas para o agente (POST /v1/agents, tools). @return list<array<string, mixed>> */
+    /**
+     * Contrato das ferramentas: o que o agente na plataforma da Anthropic precisa declarar (custom tools) para o app
+     * executar. Mudou aqui, atualize o agente no Console (nova versão); o Testar da integração aponta o que falta.
+     *
+     * @return list<array<string, mixed>>
+     */
     public static function definitions(): array
     {
         $obj = fn (array $props, array $required = []) => ['type' => 'object', 'properties' => $props, 'required' => $required];

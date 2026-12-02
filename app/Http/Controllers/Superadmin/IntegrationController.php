@@ -50,8 +50,8 @@ class IntegrationController extends Controller
         'webhooks' => ['timeout'],
         'github' => ['token'],
         // Chat de ajuda do app (assistente de IA nos Managed Agents da Anthropic, docs/modulos/chat-de-ajuda.md): a API
-        // key e o modelo. O Testar cria ou atualiza o agente e o ambiente (HelpAgent::sync), que guardam os ids aqui.
-        'anthropic' => ['api_key', 'model'],
+        // key e os ids do agente e do ambiente criados na plataforma (o prompt e o modelo ficam lá). O Testar só confere.
+        'anthropic' => ['api_key', 'agent_id', 'environment_id'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
         // SMS da plataforma (exclusivo do Superadmin): SMS Mais (principal) e Comtele ("sms", reserva); ordem e
@@ -235,7 +235,8 @@ class IntegrationController extends Controller
             ],
             'anthropic' => [
                 'credentials.api_key' => ['nullable', 'string', 'max:255'],
-                'credentials.model' => ['nullable', 'in:'.implode(',', array_keys(HelpAgent::MODELS))],
+                'credentials.agent_id' => ['nullable', 'string', 'max:80', 'regex:/^(agent_[A-Za-z0-9]+)?$/'],
+                'credentials.environment_id' => ['nullable', 'string', 'max:80', 'regex:/^(env_[A-Za-z0-9]+)?$/'],
             ],
             'apple' => [
                 'credentials.team_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
@@ -248,7 +249,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.agent_id.regex' => 'Cole o ID como o Console mostra (agent_...).', 'credentials.environment_id.regex' => 'Cole o ID como o Console mostra (env_...).', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.agent_id' => 'ID do agente', 'credentials.environment_id' => 'ID do ambiente']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -507,12 +508,12 @@ class IntegrationController extends Controller
                     }
                     break;
                 case 'anthropic':
-                    // Confere a API key criando ou atualizando o agente e o ambiente nos Managed Agents.
-                    abort_unless($i->exists && ! empty($c['api_key']), 422, 'Informe e salve a API key antes de testar.');
-                    $agent = app(HelpAgent::class)->sync();
-                    $i->refresh();
+                    // Confere a chave, o agente e o ambiente na plataforma e as ferramentas declaradas no agente.
+                    abort_unless($i->exists, 422, 'Informe e salve a API key e os IDs antes de testar.');
+                    $r = app(HelpAgent::class)->check();
+                    abort_if($r['missing'] !== [], 422, 'O agente na plataforma não declara as ferramentas: '.implode(', ', $r['missing']).'.');
                     $ok = true;
-                    $msg = ($agent['created'] ? 'Agente criado' : 'Agente atualizado').": {$agent['agent_id']} (versão {$agent['agent_version']}).";
+                    $msg = "Conectado: {$r['agent']} (versão {$r['version']}, {$r['model']}), ambiente {$r['environment']}.".($r['extra'] ? ' Ferramentas que o app não executa: '.implode(', ', $r['extra']).'.' : '');
                     break;
                 case 'github':
                     // Testa o token salvo (mesmo com a integração desligada), no repositório do aplicativo.

@@ -8,18 +8,20 @@ na central de ajuda, nos apps do celular ou nas páginas de assinatura.
 
 ## Pontos de entrada
 
-- Agente: Managed Agents da Anthropic (beta `managed-agents-2026-04-01`, SDK `anthropic-ai/sdk` para PHP). Modelo padrão
-  Claude Opus 5.5 com esforço médio; o Superadmin pode trocar para Sonnet 5.5 ou Haiku 5.5. Só ferramentas próprias
-  (custom tools, executadas no servidor do ODSign): nada de bash, arquivos ou web no contêiner, e o ambiente tem a rede
-  limitada e sem hosts.
-- Integração `anthropic` em Superadmin › Integrações (grupo Atendimento): `api_key` (cifrada, mascarada na tela) e
-  `model`. O **Testar** cria ou atualiza o ambiente e o agente (`HelpAgent::sync`) e guarda `agent_id`, `agent_version` e
-  `environment_id` na mesma integração; `php artisan help:agent` faz o mesmo (rode depois de mudar o prompt ou as
-  ferramentas). Recurso novo nasce desligado: com a integração desligada o botão não aparece para os clientes, só para o
-  Superadmin (com o agente pronto, para testar); ativar liga o chat para todos.
-- Código: `App\Services\HelpChat\HelpChat` (conversas, equipe, avisos), `HelpAgent` (SDK, sessão, turno e sync; a
-  interface `HelpAgentGateway` é trocada por uma falsa nos testes), `HelpAgentDefinition` (prompt), `HelpTools`
-  (ferramentas), job `AnswerHelpMessage`, modelos `HelpConversation` e `HelpMessage` (migração
+- Agente: **criado e editado na plataforma da Anthropic** (platform.claude.com › Managed Agents, workspace Default):
+  agente "ODSign — Chat de ajuda" (`agent_01DKUeDcvteKoKN5NgwypPKj`, Claude Opus 5.5 com esforço médio) e ambiente
+  `odsign-chat-de-ajuda` (`env_01BLc6cyY4wpkVGNwkHdQfrk`, nuvem, rede limitada sem hosts, sem pacotes nem MCP). Prompt,
+  modelo e a declaração das ferramentas ficam lá, com as versões (as sessões abertas seguem na versão em que
+  começaram). O agente não tem as ferramentas integradas (bash, arquivos, web): só as próprias (custom tools), que o app
+  executa. A configuração da versão 1 fica em [chat-de-ajuda-agente-v1.json](chat-de-ajuda-agente-v1.json) só como
+  registro; a fonte é a plataforma.
+- Integração `anthropic` em Superadmin › Integrações (grupo Atendimento): `api_key` (cifrada, mascarada na tela),
+  `agent_id` e `environment_id`. O **Testar** confere a chave, o agente, o ambiente e se o agente declara as ferramentas
+  de `HelpTools::definitions` (o contrato; mudou lá, atualize o agente no Console). O app nunca cria nem muda o agente.
+  Recurso novo nasce desligado: com a integração desligada o botão não aparece para os clientes, só para o
+  Superadmin (para testar); ativar liga o chat para todos.
+- Código: `App\Services\HelpChat\HelpChat` (conversas, equipe, avisos), `HelpAgent` (SDK, sessão, turno e o teste da
+  integração; a interface `HelpAgentGateway` é trocada por uma falsa nos testes), `HelpTools` (ferramentas), job `AnswerHelpMessage`, modelos `HelpConversation` e `HelpMessage` (migração
   `2026_12_02_230000_create_help_chat_tables`). Controllers `HelpChatController` (rotas `help-chat.*`, `/ajuda/chat`) e
   `Superadmin\HelpInboxController` (rotas `superadmin.help-inbox.*`, módulo `superadmin:support`).
 - Telas: `Components/HelpChat/*` (montado no `AppLayout`, só no app; o `FocusLayout` do preparo fica sem o botão),
