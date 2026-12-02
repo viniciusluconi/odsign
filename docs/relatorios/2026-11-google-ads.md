@@ -210,3 +210,25 @@ exata (as amplas traziam buscas informativas); não mexer sem dados.
   com 7 dias de dados, rever termos de pesquisa, parcela de impressões e Índice de qualidade antes de mexer no
   orçamento.
 
+
+### Primeiro dia da campanha nova e ajustes (02/12/2026, 16:30)
+
+Até 16:30: 58 impressões, 8 cliques (CTR 13,8%), CPC médio R$ 2,34, R$ 18,70 (o Google pode gastar até 2× o
+orçamento diário num dia e compensa no mês). Anúncio e os 4 sitelinks qualificados (o cartão "Esta campanha não tem
+sitelinks" do painel está desatualizado). Índice de qualidade de [assinatura eletrônica] 5/10: CTR esperado na média,
+relevância do anúncio acima da média, **experiência na página de destino abaixo da média**. Termos de pesquisa quase
+todos "assinatura digital" e variantes (casados como variante da exata/frase).
+
+Encontrado: "assinatura eletrônica de contratos" não estava na campanha (8 palavras-chave no ar, não 9).
+
+Feito com a autorização do dono:
+
+- palavra-chave "assinatura eletrônica de contratos" (frase) adicionada; a campanha passou de "Qualificada
+  (limitada)" para "Qualificada";
+- 3 negativas novas (57 no total): corrompida, "assinar com br", "modelo de contrato";
+- URL final do anúncio trocada de `https://odsign.com.br/` para `https://odsign.com.br/recursos/assinatura-eletronica`
+  (caminho de exibição e sufixo de UTMs sem mudança); aprovado na hora pelo Google.
+
+Não aplicar as recomendações do Google de ligar Parceiros de pesquisa e a Rede de Display. Com 7 dias: rever o Índice
+de qualidade (efeito da nova página de destino), os termos "assinatura digital" e "assinar digitalmente" (misturam
+gov.br e certificado) e a parcela perdida por orçamento antes de subir a verba.
