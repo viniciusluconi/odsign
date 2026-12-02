@@ -12,6 +12,7 @@ use App\Services\Storage\StorageError;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
+use App\Support\SignerInvite;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -217,6 +218,7 @@ class Notifier
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
             unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
+            inviteUrl: $r && $r->type === 'signer' && $r->email ? SignerInvite::url(SignerInvite::EMAIL, $r->email) : null,
         ));
         if ($r) {
             $this->mobileCompleted($e, $r, $token);

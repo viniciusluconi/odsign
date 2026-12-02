@@ -120,6 +120,8 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public ?string $illustration = null,
         /** Descadastro em um clique do aviso ao remetente (rodapé e List-Unsubscribe). */
         public ?string $unsubscribeUrl = null,
+        /** Convite discreto a quem assinou sem conta (App\Support\SignerInvite): endereço do cadastro. */
+        public ?string $inviteUrl = null,
     ) {
         $this->locale = 'pt_BR';
         if (! isset(self::ICONS[$this->icon])) {

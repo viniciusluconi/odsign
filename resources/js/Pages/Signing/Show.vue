@@ -705,10 +705,14 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <p class="mt-0.5 text-ink-700">Enviado por {{ envelope.sender.name }}</p>
                     <p v-if="envelope.sender.email" class="text-ink-700 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</p>
                 </div>
-                <!-- Convite discreto (cadastro público ligado, quem assina sem conta aberta). -->
-                <p v-if="signupUrl" class="mt-4 text-sm text-ink-700">
-                    Também precisa colher assinaturas? <a :href="signupUrl" class="ods-hit font-medium text-accent-600 hover:underline">Experimente o {{ appName }} grátis</a>
-                </p>
+                <!-- Convite a quem assinou sem conta (App\Support\SignerInvite): abaixo de tudo, um bloco só, sem janela. -->
+                <div v-if="signupUrl" class="mt-6 flex flex-col gap-3 rounded-md border border-ink-100 p-4 sm:flex-row sm:items-center">
+                    <p class="min-w-0 flex-1 text-sm">
+                        <span class="block font-medium text-ink-900">Também precisa colher assinaturas?</span>
+                        <span class="block text-ink-700">Envie seus documentos pelo {{ appName }}. Comece grátis, sem cartão de crédito.</span>
+                    </p>
+                    <UiButton variant="secondary" external :href="signupUrl" class="shrink-0">Criar conta grátis</UiButton>
+                </div>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
                 <PdfDocument :url="envelope.final_url" :scale="zoom" :document-id="0" />

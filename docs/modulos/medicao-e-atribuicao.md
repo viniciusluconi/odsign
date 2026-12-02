@@ -80,6 +80,12 @@ com `utm_source=email-assinatura` e `utm_campaign` convite, lembrete, concluido 
 o "Tecnologia ODSign" da página de assinatura e o "Verificado pelo ODSign · conheça a plataforma" da verificação pública
 também. Nunca oferta por WhatsApp ou SMS a quem só assina, nem lista de anúncios com signatários.
 
+Convite a quem assinou sem conta (02/12/2026, `App\Support\SignerInvite`): um bloco "Também precisa colher
+assinaturas?" com **Criar conta grátis** na tela depois de assinar e uma linha no e-mail de documento concluído, só com o
+site e o cadastro público ligados e quando o e-mail não é de um usuário; o remetente e as cópias nunca recebem. O cadastro
+chega com `utm_source=assinatura`, `utm_campaign=convite` e `utm_medium` `pagina-de-assinatura` ou `email-concluido`
+(relatório Origem). Nunca pelo WhatsApp ou SMS.
+
 ## Envio às plataformas de anúncio (saiu em 01/12/2026)
 
 As integrações Google Ads, Meta (Conversions API) e Microsoft Ads saíram por decisão do dono, com a tabela

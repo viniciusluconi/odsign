@@ -21,6 +21,7 @@ use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
 use App\Support\ShortLink;
+use App\Support\SignerInvite;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -115,9 +116,7 @@ class SigningController extends Controller
             'savedSignature' => $default ? ['full_name' => $default->full_name, 'initials' => $default->initials, 'type' => $default->type, 'font' => $default->font] : null,
             // Depois de assinar, um convite discreto para conhecer o ODSign (só com o cadastro público ligado e para quem
             // não tem conta aberta), com a origem na UTM.
-            'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user && filled(config('site.domain')) && app(SignupService::class)->available()
-                ? 'https://'.config('site.domain').'/cadastro?utm_source=assinatura&utm_medium=pagina-de-assinatura'
-                : null,
+            'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user ? SignerInvite::url(SignerInvite::PAGE, $r->email) : null,
             // "Tecnologia ODSign" do rodapé: o site, com a campanha da página de assinatura (nunca oferta a quem assina).
             'siteUrl' => filled(config('site.domain')) ? 'https://'.config('site.domain').'/?utm_source=assinatura&utm_medium=pagina-de-assinatura&utm_campaign=tecnologia' : null,
         ]);
