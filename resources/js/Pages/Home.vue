@@ -233,11 +233,11 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                             </li>
                         </ul>
                     </UiCard>
-                    <UiCard title="Atividade recente" :padded="false" class="min-w-0">
+                    <UiCard title="Últimos envelopes" :padded="false" class="min-w-0">
                         <template v-if="activity.length" #actions>
                             <UiButton variant="link" :href="route('envelopes.index')">Ver todos</UiButton>
                         </template>
-                        <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes enviados por você ou para você aparecem aqui.'">
+                        <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes que você enviar ou assinar aparecem aqui.'">
                             <template #icon><Mail :size="28" /></template>
                         </UiEmptyState>
                         <ul v-else class="divide-y divide-ink-100">

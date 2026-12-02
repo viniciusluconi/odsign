@@ -229,6 +229,20 @@ class EnvelopeUxTest extends TestCase
         $this->get(route('home'))->assertInertia(fn ($p) => $p->where('onboarding', null));
     }
 
+    public function test_home_last_envelopes_are_the_ones_sent_or_signed(): void
+    {
+        $sender = User::factory()->create();
+        $signer = User::factory()->create(['email' => 'bia@teste.test', 'account_id' => $sender->account_id]);
+        $env = $this->sent($sender, [['name' => 'Bia Souza', 'email' => 'bia@teste.test']]);
+
+        $this->actingAs($sender)->get(route('home'))->assertInertia(fn ($p) => $p->has('activity', 1)->where('activity.0.id', $env->id));
+        // Só recebeu e ainda não assinou: fica em "Aguardando você", não em Últimos envelopes.
+        $this->actingAs($signer)->get(route('home'))->assertInertia(fn ($p) => $p->has('activity', 0)->has('tasks', 1));
+
+        $env->recipients()->update(['status' => 'signed']);
+        $this->actingAs($signer)->get(route('home'))->assertInertia(fn ($p) => $p->has('activity', 1)->where('activity.0.id', $env->id));
+    }
+
     public function test_who_signed_their_part_downloads_the_original_and_sees_the_signup_invite(): void
     {
         $sender = User::factory()->create();
