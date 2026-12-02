@@ -194,6 +194,43 @@
     .ods-summary-row:hover { background: var(--surface-tint); }
     .ods-summary-row svg { flex: none; color: var(--accent-600); }
     .ods-summary-row strong { margin-left: auto; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+    /* Faixa do plano no Início (02/12/2026): largura toda acima da saudação, primary bem claro com a borda e o brilho no
+       canto; ícone de 28 num quadrado primary; data e contagem em destaque; barra do uso do mês; no celular, o botão desce. */
+    .ods-plan-banner {
+        --plan: var(--primary); --plan-ink: var(--accent-600);
+        position: relative; isolation: isolate; overflow: hidden;
+        display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .875rem 1rem;
+        margin-bottom: 1.25rem; padding: 1rem;
+        border: 1px solid color-mix(in oklab, var(--plan) 22%, transparent); border-radius: var(--ui-radius-panel);
+        background:
+            radial-gradient(120% 160% at 100% 0%, color-mix(in oklab, var(--plan) 16%, transparent) 0%, transparent 55%),
+            color-mix(in oklab, var(--plan) 6%, var(--background));
+    }
+    .ods-plan-banner[data-tone='warning'] { --plan: var(--warning-600); --plan-ink: var(--warning-ink); }
+    .ods-plan-banner-icon {
+        display: inline-flex; width: 3.25rem; height: 3.25rem; align-items: center; justify-content: center; align-self: start;
+        border-radius: var(--ui-radius-panel); background: var(--plan); color: var(--primary-foreground);
+        box-shadow: 0 6px 16px -6px color-mix(in oklab, var(--plan) 70%, transparent);
+    }
+    .ods-plan-banner-body { display: grid; gap: .625rem; min-width: 0; }
+    .ods-plan-banner-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; font-size: 1rem; font-weight: 600; line-height: 1.4; color: var(--ink-900); }
+    .ods-plan-banner-date { color: var(--plan-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .ods-plan-banner-chip {
+        display: inline-flex; align-items: center; height: 1.5rem; padding-inline: .625rem; border-radius: 999px;
+        font-size: .75rem; font-weight: 600; color: var(--plan-ink); background: color-mix(in oklab, var(--plan) 12%, transparent);
+    }
+    .ods-plan-banner-usage { --meter: var(--primary); --meter-ink: var(--accent-600); display: grid; gap: .375rem; max-width: 26rem; font-size: .875rem; color: var(--ink-700); }
+    .ods-plan-banner-usage[data-tone='warning'] { --meter: var(--warning-600); --meter-ink: var(--warning-ink); }
+    .ods-plan-banner-usage[data-tone='danger'] { --meter: var(--danger-600); --meter-ink: var(--danger-ink); }
+    .ods-plan-banner-usage strong { font-size: 1.125rem; font-weight: 700; color: var(--meter-ink); font-variant-numeric: tabular-nums; }
+    .ods-plan-banner-meter { display: block; height: .5rem; border-radius: 999px; overflow: hidden; background: color-mix(in oklab, var(--meter) 14%, transparent); }
+    .ods-plan-banner-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--meter); transition: width .4s ease; }
+    .ods-plan-banner-action { grid-column: 1 / -1; width: 100%; gap: .5rem; }
+    @media (min-width: 640px) {
+        .ods-plan-banner { grid-template-columns: auto minmax(0, 1fr) auto; padding: 1.125rem 1.25rem; gap: 1.25rem; }
+        .ods-plan-banner-icon { align-self: center; }
+        .ods-plan-banner-action { grid-column: auto; width: auto; }
+    }
     @media (min-width: 1200px) {
         .ods-home-grid { grid-template-columns: minmax(0, 1fr) minmax(15rem, min(23%, 19.5rem)); }
     }

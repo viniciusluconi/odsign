@@ -50,7 +50,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Link de texto | `Components/ui/UiButton.vue` com `variant="link"` | "Ver todos", "Dispensar", "Ver detalhes", "Ver todas as notificações", "Pagar", "Abrir", "Remover" (cupom), "ou contratar agora" |
 | Voltar nas Configurações | `Layouts/SettingsLayout.vue` com `back` (usa o `UiBackLink`) | Contratar plano: "← Plano e cobrança" |
 | Ações de Preparar no celular | `Layouts/FocusLayout.vue` (slot `actions`) | abaixo de 640 px, numa barra fixa embaixo, com a principal por último e na largura que sobra |
-| Avisos na página | `Components/ui/UiAlert.vue` | linha do plano no Início e o convite de dicas e ofertas do `AppLayout` (antes caixas à mão) |
+| Avisos na página | `Components/ui/UiAlert.vue` | convite de dicas e ofertas do `AppLayout` (antes caixa à mão; a linha do plano do Início virou a faixa `.ods-plan-banner` em 02/12/2026) |
 | Ação de um clique | `resources/js/composables/useBusyAction.ts` (novo em 25/11) | Enviar para assinatura (Início, Envelopes, Primeiros passos), Assinar, Reenviar e Duplicar (linha da lista e página do envelope), Enviar de novo, Usar e Criar modelo, Enviar documento (Contatos): carregamento no botão e um clique só |
 | Botão só de ícone | `Components/ui/UiButton.vue` com `variant="ghost" icon size="sm"` | Preparar: subir, descer e excluir documento, tirar papel, remover destinatário e tirar documento pedido |
 | Botão desabilitado com o motivo | `Components/ui/UiTooltip.vue` | Filtrar e Aplicar filtros (período inválido), Salvar de "Conte sobre você", Anular (envelope e envio em massa) sem motivo, Marcar todas como lidas |

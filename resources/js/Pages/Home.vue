@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, UserRound } from '@/icons';
+import { ArrowRight, BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, Rocket, Sparkles, TriangleAlert, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -11,7 +11,6 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
 import { toast } from '@/lib/toast';
@@ -122,20 +121,39 @@ const doneCount = computed(() => steps.value.filter((s) => s.done).length);
 /** Dispensar: o carregamento no link e um clique só, como as outras ações de um clique da página. */
 const dismiss = () => run('dismiss', route('home.onboarding.dismiss'), {}, { preserveScroll: true });
 
-// ---------------------------------------------------------------- linha do plano (administrador)
-const planLine = computed(() => {
+// ---------------------------------------------------------------- faixa do plano (administrador)
+// Desde 02/12/2026 na largura toda, acima da saudação: o ícone grande, a data em destaque, os dias que faltam, o uso do
+// mês com a barra (primary; âmbar a partir de 80%; vermelho no limite) e o botão para Plano e cobrança.
+const DAY = 86_400_000;
+const planBanner = computed(() => {
     const p = props.plan;
     if (!p) return null;
-    const usage = p.limit !== null ? `${p.used} de ${p.limit} envelopes usados neste mês` : null;
-    const parts: Record<string, string> = {
-        free: `Plano ${p.name}${p.until ? `, grátis até ${formatDateTime(p.until)}` : ''}`,
-        free_ended: `Os dias grátis do plano ${p.name} terminaram`,
-        trial: `Teste grátis do plano ${p.name}${p.until ? ` até ${formatDateTime(p.until)}` : ''}`,
-        canceled: `Plano ${p.name} cancelado${p.until ? `: acesso até ${formatDateTime(p.until)}` : ''}`,
-        overdue: `Pagamento do plano ${p.name} em atraso`,
+    const until = p.until ? formatDate(p.until, false) : null;
+    const daysLeft = p.until && ['free', 'trial', 'canceled'].includes(p.status) ? Math.max(0, Math.ceil((new Date(p.until).getTime() - Date.now()) / DAY)) : null;
+    const heads: Record<string, { lead: string; tail?: string; icon: typeof Sparkles }> = {
+        free: { lead: `Plano ${p.name}`, tail: until ? 'grátis até' : 'grátis', icon: Sparkles },
+        free_ended: { lead: `Os dias grátis do plano ${p.name} terminaram`, icon: TriangleAlert },
+        trial: { lead: `Teste grátis do plano ${p.name}`, tail: until ? 'até' : undefined, icon: Rocket },
+        canceled: { lead: `Plano ${p.name} cancelado`, tail: until ? 'acesso até' : undefined, icon: Clock },
+        overdue: { lead: `Pagamento do plano ${p.name} em atraso`, icon: TriangleAlert },
     };
-    const head = parts[p.status] ?? `Plano ${p.name}`;
-    return { text: [head, usage].filter(Boolean).join(' · '), warn: ['free_ended', 'overdue'].includes(p.status) || (p.limit !== null && p.used >= p.limit), action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos' };
+    const head = heads[p.status] ?? { lead: `Plano ${p.name}`, icon: Sparkles };
+    const ratio = p.limit ? Math.min(1, p.used / p.limit) : null;
+    const full = p.limit !== null && p.used >= p.limit;
+    const usageTone = full ? 'danger' : ratio !== null && ratio >= 0.8 ? 'warning' : 'primary';
+    const warn = ['free_ended', 'overdue'].includes(p.status) || full;
+    return {
+        ...head,
+        until: head.tail && until ? until : null,
+        daysLeft,
+        used: p.used,
+        limit: p.limit,
+        percent: ratio !== null ? Math.round(ratio * 100) : null,
+        usageTone,
+        tone: warn ? 'warning' : 'primary',
+        icon: warn ? TriangleAlert : head.icon,
+        action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos',
+    };
 });
 /** Modelos fora do plano: o atalho fica com cadeado e leva o administrador a Plano e cobrança (o mesmo do menu lateral). */
 const templatesLock = computed(() => locked('templates'));
@@ -151,6 +169,26 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
     <Head title="Início" />
     <AppLayout>
         <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
+            <!-- Faixa do plano (administrador), só quando importa: na largura toda, acima da saudação. -->
+            <section v-if="planBanner" class="ods-plan-banner" :data-tone="planBanner.tone" aria-labelledby="plano-atual">
+                <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="28" /></span>
+                <div class="ods-plan-banner-body">
+                    <p id="plano-atual" class="ods-plan-banner-title">
+                        {{ planBanner.lead }}<template v-if="planBanner.tail"> {{ planBanner.tail }}</template>
+                        <time v-if="planBanner.until" :datetime="plan?.until ?? undefined" class="ods-plan-banner-date">{{ planBanner.until }}</time>
+                        <span v-if="planBanner.daysLeft !== null" class="ods-plan-banner-chip">{{ planBanner.daysLeft === 1 ? 'falta 1 dia' : `faltam ${planBanner.daysLeft} dias` }}</span>
+                    </p>
+                    <div v-if="planBanner.limit !== null" class="ods-plan-banner-usage" :data-tone="planBanner.usageTone">
+                        <p><strong>{{ planBanner.used }}</strong> de {{ planBanner.limit }} envelopes usados neste mês</p>
+                        <span class="ods-plan-banner-meter" role="progressbar" :aria-valuenow="planBanner.used" aria-valuemin="0" :aria-valuemax="planBanner.limit" aria-label="Envelopes usados neste mês">
+                            <span :style="{ width: `${Math.max(planBanner.percent ?? 0, planBanner.used ? 4 : 0)}%` }" />
+                        </span>
+                    </div>
+                </div>
+                <UiButton class="ods-plan-banner-action" :href="route('settings.plan')">
+                    {{ planBanner.action }}<ArrowRight :size="16" aria-hidden="true" />
+                </UiButton>
+            </section>
             <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <div class="ods-greeting-row">
                 <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
@@ -221,11 +259,6 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     </UiCard>
                 </div>
                 <aside class="ods-home-column" aria-label="Resumo e atalhos">
-                    <!-- Linha do plano (administrador), só quando importa. -->
-                    <UiAlert v-if="planLine" :tone="planLine.warn ? 'warning' : 'accent'">
-                        <p>{{ planLine.text }}</p>
-                        <UiButton variant="link" class="mt-1" :href="route('settings.plan')">{{ planLine.action }}</UiButton>
-                    </UiAlert>
                     <UiCard title="Visão geral" :padded="false">
                         <ul class="divide-y divide-linha-tabela">
                             <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-summary-row">
