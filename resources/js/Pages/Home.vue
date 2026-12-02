@@ -174,7 +174,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                 <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="28" /></span>
                 <div class="ods-plan-banner-body">
                     <p id="plano-atual" class="ods-plan-banner-title">
-                        {{ planBanner.lead }}<template v-if="planBanner.tail"> {{ planBanner.tail }}</template>
+                        <span>{{ planBanner.tail ? `${planBanner.lead} ${planBanner.tail}` : planBanner.lead }}</span>
                         <time v-if="planBanner.until" :datetime="plan?.until ?? undefined" class="ods-plan-banner-date">{{ planBanner.until }}</time>
                         <span v-if="planBanner.daysLeft !== null" class="ods-plan-banner-chip">{{ planBanner.daysLeft === 1 ? 'falta 1 dia' : `faltam ${planBanner.daysLeft} dias` }}</span>
                     </p>
@@ -185,7 +185,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                         </span>
                     </div>
                 </div>
-                <UiButton class="ods-plan-banner-action" :href="route('settings.plan')">
+                <UiButton variant="primary" class="ods-plan-banner-action" :href="route('settings.plan')">
                     {{ planBanner.action }}<ArrowRight :size="16" aria-hidden="true" />
                 </UiButton>
             </section>
