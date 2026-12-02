@@ -33,7 +33,7 @@ SELO DE ASSINATURA
 
 TRILHA DE EVIDÊNCIAS (MODELO)
   Página 1  Documento, status, dados do envelope, hash SHA-256 do original com QR Code para
-            app.odsign.com.br/verificar e as assinaturas (dados de cada signatário + selo).
+            verificar.odsign.com.br e as assinaturas (dados de cada signatário + selo).
   Página 2  Histórico do envelope (data e hora · evento · IP), certificação ICP-Brasil da
             plataforma e validade jurídica. O quadro de certificação leva a marca oficial
             ICP-Brasil (versão vertical positiva) com 62 px (16,4 mm) de largura. Não mude cores

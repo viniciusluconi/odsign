@@ -49,6 +49,13 @@ return Application::configure(basePath: dirname(__DIR__))
             if (trim((string) config('site.short_domain')) !== '') {
                 Route::middleware('short')->domain(config('site.short_domain'))->name('short.')->group(base_path('routes/short.php'));
             }
+            // Verificação pública no domínio próprio (verificar.odsign.com.br), com o grupo 'web' e o próprio "pega-tudo";
+            // sem o domínio, em /verificar no APP_URL (routes/verify.php).
+            if (filled(config('site.verify_domain'))) {
+                Route::middleware('web')->domain(config('site.verify_domain'))->group(base_path('routes/verify.php'));
+            } else {
+                Route::middleware('web')->prefix('verificar')->group(base_path('routes/verify.php'));
+            }
             Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
             // Troca de código, renovação e revogação do OAuth (aplicativos conectados): servidor a servidor, sem sessão.
             Route::middleware('api')->group(base_path('routes/oauth.php'));

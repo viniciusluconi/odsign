@@ -10,9 +10,10 @@ use App\Services\Notifier;
  * - assinatura: https://ods.li/{token}: o próprio token aleatório do link pessoal (11 caracteres, ver
  *   Recipient::TOKEN_LENGTH), sem tabela de encurtador; redireciona para APP_URL/assinar/{token}.
  * - verificação: https://ods.li/v/{código}: os primeiros 60 bits do SHA-256 do contrato final em base62
- *   (11 caracteres, determinístico, sem coluna nova); redireciona para APP_URL/verificar/{código}.
+ *   (11 caracteres, determinístico, sem coluna nova); redireciona para a verificação pública
+ *   (verificar.odsign.com.br/{código}, config('site.verify_domain')).
  *
- * Sem domínio curto configurado, cai nos endereços do APP_URL (/s/{token} e /verificar/{sha256}).
+ * Sem domínio curto configurado, cai no APP_URL/s/{token} e na verificação pública (verificar.odsign.com.br/{sha256}).
  */
 final class ShortLink
 {

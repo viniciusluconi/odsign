@@ -26,13 +26,22 @@ class AppHeaders
         }
         // Buscadores: o app fica fora, menos o cadastro, o login e a verificação sem código (a
         // verificação com o hash mostra o assunto e os nomes de quem assinou: dado pessoal, nunca indexado).
-        if (! in_array('/'.trim($request->getPathInfo(), '/'), self::INDEXABLE, true)) {
+        if (! self::indexable($request)) {
             $headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 
         return $response;
     }
 
-    /** Caminhos do app que os buscadores podem indexar. */
+    /** Caminhos do app que os buscadores podem indexar (a verificação, sem o domínio próprio, em /verificar). */
     public const INDEXABLE = ['/cadastro', '/login', '/entrar', '/verificar'];
+
+    /** Página que os buscadores podem indexar: um dos INDEXABLE ou a raiz do domínio da verificação (verificar.odsign.com.br). */
+    protected static function indexable(Request $request): bool
+    {
+        $path = '/'.trim($request->getPathInfo(), '/');
+        $verifyDomain = (string) config('site.verify_domain');
+
+        return $verifyDomain !== '' && strcasecmp($request->getHost(), $verifyDomain) === 0 ? $path === '/' : in_array($path, self::INDEXABLE, true);
+    }
 }

@@ -41,7 +41,7 @@ class PublicSiteApiTest extends TestCase
         $res = $this->getJson('/api/public/site')->assertOk()->assertHeader('Cache-Control', 'max-age=60, public');
         $res->assertJsonStructure([
             'brand' => ['name', 'logo_url', 'favicon_url'],
-            'links' => ['app_url', 'support_url', 'contact_url'],
+            'links' => ['app_url', 'verify_url', 'support_url', 'contact_url'],
             'legal' => ['company', 'cnpj', 'address', 'dpo_name', 'dpo_email', 'report', 'report_url'],
             'free_plan' => ['name', 'days'],
             'plans' => ['offers', 'max_savings', 'unlimited', 'comparison', 'included'],

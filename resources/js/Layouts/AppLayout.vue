@@ -222,7 +222,7 @@ const folderModal = ref(false);
                 class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 pr-4 text-xs text-ink-700 sm:pr-6"
             >
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
-                <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
+                <a :href="route('verify.show')" class="hover:underline">Verificar autenticidade</a>
             </footer>
         </template>
         <template #overlays>

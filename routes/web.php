@@ -29,9 +29,9 @@ use App\Http\Controllers\SigningController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
-use App\Http\Controllers\VerifyController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Services\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -92,9 +92,12 @@ Route::get('/w/{code}', JourneyLinkController::class)->where('code', '[A-Za-z0-9
 Route::get('/robots.txt', [RobotsController::class, 'app'])->name('robots');
 // Contratação vinda do site (botões de odsign.com.br/planos): cadastro ou Plano e cobrança.
 Route::get('/contratar/{plan}', [CheckoutController::class, 'start'])->whereNumber('plan')->name('checkout.start');
-Route::get('/verificar/{hash?}', [VerifyController::class, 'show'])->name('verify.show');
-// Verificação de arquivo enviado (público): confere carimbo e selo com o OpenSSL sobre até 30 MB; limitado por IP.
-Route::post('/verificar', [VerifyController::class, 'check'])->middleware('throttle:20,1')->name('verify.check');
+// Verificação pública: no domínio próprio (verificar.odsign.com.br, routes/verify.php); os endereços antigos do app,
+// impressos nos PDFs e QR codes já emitidos, levam para lá com o mesmo hash ou código.
+if (filled(config('site.verify_domain'))) {
+    Route::get('/verificar/{hash?}', fn (?string $hash = null) => redirect()->away(Notifier::url('verify.show', array_filter(['hash' => $hash])), 301))
+        ->where('hash', '[0-9A-Za-z]{11}|[0-9A-Fa-f]{64}')->name('verify.legacy');
+}
 Route::get('/marca/logo', [BrandingController::class, 'logo'])->name('branding.logo');
 Route::get('/marca/logo-superadmin', [BrandingController::class, 'superadminLogo'])->name('branding.superadmin_logo');
 Route::get('/marca/favicon', [BrandingController::class, 'favicon'])->name('branding.favicon');

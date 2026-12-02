@@ -35,7 +35,7 @@
     $verifyUrl = $envelope->final_sha256 ? \App\Support\ShortLink::verify($envelope->final_sha256) : $verifyPage;
     // A trilha vai dentro do arquivo que recebe o SHA-256: o QR leva à página de verificação; o comprovante, ao documento.
     $qrTarget = $isTrail ? $verifyPage : $verifyUrl;
-    $bare = fn (string $url) => preg_replace('#^https?://#', '', $url);
+    $bare = fn (string $url) => rtrim((string) preg_replace('#^https?://#', '', $url), '/');
     $terms = 'https://'.config('site.domain').'/termos-de-uso';
     $ts = $timestamp ?? null;
     $tsIssued = $ts && $ts->isIssued();

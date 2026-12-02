@@ -1,6 +1,6 @@
 # ODSign — notas para agentes
 
-Assinatura eletrônica: app (`app.`, com o login), links
+Assinatura eletrônica: app (`app.`, com o login), verificação pública (`verificar.`, `routes/verify.php`), links
 curtos (`ods.li`) e os apps do iPhone (`ios/`) e do Android (`android/`). Roda na VPS (Docker Compose e PostgreSQL 19) ou na hospedagem compartilhada da Hostinger
 (`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
 repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
@@ -36,7 +36,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 
 - Sem IA no produto (01/12/2026): saíram as Revisões de IA, as integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, o chat do app (painel Ajuda), o chat do site e o assistente de IA do atendimento. O Atendimento é só o WhatsApp com a equipe e as respostas automáticas; o commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`, migração `2026_12_01_120000_remove_ai_modules`).
 
-- Produção (01/12/2026) no servidor da Orvya Digital (`179.198.98.94`): o nginx do host termina o TLS de `app.odsign.com.br` (`docker/nginx/odsign-app.conf`, certbot) e encaminha ao WAF em `127.0.0.1:8090`; o Caddy fica desligado (profile `caddy`) e nada do ODSign mexe no nginx, no firewall ou nos containers do Orvya. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
+- Produção (01/12/2026) no servidor da Orvya Digital (`179.198.98.94`): o nginx do host termina o TLS de `app.odsign.com.br` e `verificar.odsign.com.br` (`docker/nginx/odsign-app.conf`, certbot) e encaminha ao WAF em `127.0.0.1:8090`; o Caddy fica desligado (profile `caddy`) e nada do ODSign mexe no nginx, no firewall ou nos containers do Orvya. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
 
 ## Decisões de produto
 | Data | Decisão | Onde |
@@ -66,6 +66,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 02/12/2026 | Cor primária do app, Superadmin, assinatura e páginas públicas igual ao ultramar do logotipo (`#2f4be3`); botão que cria o envelope chamado "Enviar documento", só o texto, sem ícone nem carregamento (o ícone só no menu recolhido) | `docs/design-system.md` |
 | 02/12/2026 | Documento pessoal com conferência mínima no servidor, sem ler o documento: volta a foto escura, sem a forma de um documento ou borrada (limites tolerantes; outro objeto retangular passa); a foto sai do quadro mais nítido de uma rajada e, no computador, a recusada oferece Continuar no celular | `docs/modulos/auth-document.md` |
 | 02/12/2026 | Exclusão definitiva em todo o app e no Superadmin (envelopes, inclusive assinados, modelos, pastas, contatos, usuários, contas, planos, cupons, parceiros, webhooks e notificações): fim da Lixeira, do Desfazer e do Arquivar; o envio excluído segue contando no limite; os envelopes do usuário excluído passam para quem excluiu | `docs/design-system.md`, `docs/modulos/bulk-actions.md`, `docs/modulos/envelopes-send.md` |
+| 02/12/2026 | Verificação pública em `https://verificar.odsign.com.br` (QR e texto dos PDFs, rodapé da assinatura, pacote de provas, links do app e `links.verify_url` da API pública para o site, os termos e a privacidade); o `app.odsign.com.br/verificar` antigo redireciona com 301 | `docs/instalacao.md`, `docs/modulos/provas-do-envelope.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

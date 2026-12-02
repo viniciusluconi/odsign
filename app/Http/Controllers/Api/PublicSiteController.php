@@ -57,6 +57,8 @@ class PublicSiteController extends Controller
             ],
             'links' => [
                 'app_url' => rtrim((string) config('app.url'), '/'),
+                // Verificação pública (verificar.odsign.com.br): o endereço que o site, os termos e a privacidade mostram.
+                'verify_url' => rtrim(Notifier::url('verify.show'), '/'),
                 'support_url' => CheckoutController::supportUrl(),
                 'contact_url' => $contact === '' ? null : (filter_var($contact, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$contact : $contact),
             ],

@@ -237,7 +237,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                         <div class="ods-quick-links">
                             <Link :href="route('settings.signature')"><span><PenLine :size="20" /></span>Minha assinatura</Link>
                             <Link :href="route('notifications.index')"><span><Bell :size="20" /></span>Notificações</Link>
-                            <a href="/verificar"><span><ShieldCheck :size="20" /></span>Verificar</a>
+                            <a :href="route('verify.show')"><span><ShieldCheck :size="20" /></span>Verificar</a>
                         </div>
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">

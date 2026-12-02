@@ -92,6 +92,9 @@ Cada domínio a mais é um site (ou subdomínio) do hPanel com o `public_html` a
 
 - `SHORT_DOMAIN` (ex.: `ods.li`): links curtos da assinatura e da verificação. O domínio curto responde só aos formatos
   de `routes/short.php` e devolve 404 no resto (na VPS, o Caddy leva o resto para o app).
+- `VERIFY_DOMAIN` (ex.: `verificar.odsign.com.br`): verificação pública no subdomínio próprio (`routes/verify.php`); o
+  `APP_URL/verificar` antigo redireciona para lá. Vazio (o padrão do `scripts/hostinger/env.example`), a verificação
+  fica em `APP_URL/verificar`.
 
 Criar um subdomínio no hPanel cria o registro DNS dele na zona da Hostinger: não crie `app.` de um domínio
 que aponta para a VPS sem antes migrar os dados.

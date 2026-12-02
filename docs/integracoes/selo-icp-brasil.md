@@ -89,8 +89,8 @@ Envio: `POST /superadmin/integracoes/selo/certificado` (permissão `superadmin:i
    com motivo e **Reprocessar** (também numa pendente à espera da próxima tentativa: roda na hora, sem esperar o
    atraso; `ProofManager::retry`, revisão da FreeTSA de 11/11/2026).
 
-## Verificação pública (`/verificar`)
-Com o arquivo enviado (`POST /verificar`, até 30 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
+## Verificação pública (`verificar.odsign.com.br`)
+Com o arquivo enviado (`POST /` no subdomínio da verificação, até 30 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
 SHA-256 (e o carimbo FreeTSA conferido de novo sobre ele); a assinatura ICP-Brasil dele não é refeita na página (confira
 no leitor de PDF ou no VALIDAR do ITI). Um PDF com `/ByteRange` que não seja o contrato final (o comprovante selado)
 passa pelo `PadesVerifier` sobre os bytes recebidos: integridade, cobertura do arquivo inteiro, perfil
@@ -147,7 +147,7 @@ fictícia `DevPki` e `Http::fake` (LCR, AIA e TSA simuladas); nenhum certificado
   na janela **Baixar arquivos** e na tela do signatário) e em **Baixar comprovante** (janela do histórico, `certificate`):
   `GET /envelopes/{id}/baixar/{certificate|package}` (o antigo `combined` vira ZIP quando há prova emitida),
   `POST /envelopes/{id}/provas/seal/reprocessar`, `GET /assinar/{token}/baixar/{kind}`,
-  `GET /api/v1/envelopes/{id}/documents/{kind}`, `/verificar` (show/check).
+  `GET /api/v1/envelopes/{id}/documents/{kind}`, `verificar.odsign.com.br` (`verify.show`/`verify.check`).
 - Telas: Superadmin › Integrações › Selo ICP-Brasil (`Superadmin/Integrations.vue`,
   `Components/Superadmin/Proofs/SealCertificatePanel.vue`), página do envelope (`ProofStatus`), verificação pública
   (`Verify.vue`), comprovante (`resources/views/pdf/certificate.blade.php`).

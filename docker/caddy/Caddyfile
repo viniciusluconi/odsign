@@ -1,4 +1,5 @@
-app.odsign.com.br {
+# verificar.odsign.com.br: a verificação pública (routes/verify.php), no mesmo app.
+app.odsign.com.br, verificar.odsign.com.br {
     encode zstd gzip
     request_body {
         max_size 30MB

@@ -47,7 +47,7 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
   comando: `openssl ts -verify -data contrato.pdf -in contrato.pdf.tsr -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt`.
   As rotas `GET /envelopes/{id}/baixar/timestamp` (remetente), `/assinar/{token}/baixar/timestamp` (signatário) e
   `GET /api/v1/envelopes/{id}/documents/timestamp` (API) continuam entregando só o `.tsr` (`application/timestamp-reply`).
-- `/verificar`: com o PDF enviado (`POST /verificar`, 20 por minuto por IP), o carimbo é conferido de novo sobre os bytes recebidos (`FreeTsa::verifyFile`,
+- Verificação pública (`verificar.odsign.com.br`, `routes/verify.php`): com o PDF enviado (`POST /`, 20 por minuto por IP), o carimbo é conferido de novo sobre os bytes recebidos (`FreeTsa::verifyFile`,
   `-attime genTime`). Se o `.tsr` ou os certificados não puderem ser lidos no servidor, a página responde normalmente
   com "verificação do carimbo indisponível no momento" (nunca erro 500).
 - Acesso: downloads e Reprocessar passam pelo tenant (outra conta = 404) e por `authorizeView`/`authorizeManage`
@@ -76,7 +76,7 @@ respondendo no lugar da FreeTSA, sob a PKI fictícia); `FreeTsaLiveTest.php` usa
 - Filas: `App\Jobs\IssueTimestamp` (único por prova, tentativas contadas na prova, `Concerns\ProcessesProof`),
   `App\Jobs\TestFreeTsa`; comando `proofs:sweep` (agendado a cada 10 min em `bootstrap/app.php`).
 - Rotas: `GET /envelopes/{envelope}/baixar/{kind}`, `POST /envelopes/{envelope}/provas/{kind}/reprocessar`,
-  `GET /assinar/{token}/baixar/{kind}`, `GET /api/v1/envelopes/{id}/documents/{kind}`, `/verificar` (show/check),
+  `GET /assinar/{token}/baixar/{kind}`, `GET /api/v1/envelopes/{id}/documents/{kind}`, `verificar.odsign.com.br` (`verify.show`/`verify.check`),
   `POST /superadmin/integracoes/freetsa/testar`.
 - Telas: Superadmin › Integrações › FreeTSA (`Superadmin/Integrations.vue`), página do envelope (`Envelopes/Show.vue`,
   `ProofStatus`), assinatura concluída, verificação pública (`Verify.vue`), comprovante (`pdf/certificate.blade.php`).

@@ -116,12 +116,12 @@ class EnvelopeFlowTest extends TestCase
         $this->assertSame($env->final_sha256, AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->value('document_sha256'));
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('copia@teste.test'));
 
-        // Verificação pública pelo hash
-        $this->get(route('verify.show', $env->final_sha256))->assertInertia(fn ($p) => $p->where('result.valid', true));
-        $this->get(route('verify.show', str_repeat('0', 64)))->assertInertia(fn ($p) => $p->where('result.valid', false));
-
         // Downloads do remetente
         $this->actingAs($sender)->get(route('envelopes.download', [$env, 'combined']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Verificação pública pelo hash (no subdomínio próprio: por último, porque o route() do teste passa a usar o host dela)
+        $this->get(route('verify.show', $env->final_sha256))->assertInertia(fn ($p) => $p->where('result.valid', true));
+        $this->get(route('verify.show', str_repeat('0', 64)))->assertInertia(fn ($p) => $p->where('result.valid', false));
     }
 
     public function test_last_signer_stays_on_the_same_page_and_sees_the_signed_document(): void

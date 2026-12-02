@@ -134,7 +134,7 @@ Envelope {id}" à esquerda e "Página X de Y da trilha" à direita (7,1 pt, Graf
 status (marcador Selo + "Concluído · N de N assinaturas"), grade com Envelope, Remetente, Conta,
 Páginas ("N do documento + Y desta trilha"), Criado em e Concluído em. Caixa `#F4F5F9` com canto reto:
 hash SHA-256 do documento original, texto de verificação e QR Code (19 mm) para
-`https://app.odsign.com.br/verificar` (na TCPDF: `write2DBarcode(..., 'QRCODE,M', ...)`). Seção
+`https://verificar.odsign.com.br` (na TCPDF: `write2DBarcode(..., 'QRCODE,M', ...)`). Seção
 "Assinaturas" (título 11,25 pt 700 com linha Nanquim de 1,5 px): para cada signatário, à esquerda
 nome, papel · contato e as linhas Autenticação, Assinou em, IP e Navegador; à direita, o selo.
 

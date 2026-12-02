@@ -107,11 +107,12 @@ O que muda em relação ao resto deste documento:
 
 - **TLS pelo nginx do host**, que já atende o Orvya nas portas 80 e 443: o site `/etc/nginx/sites-available/10-odsign-app`
   (modelo em `docker/nginx/odsign-app.conf`, com a `HMR_KEY` do `.env` no lugar de `__HMR_KEY__`) responde só por
-  `app.odsign.com.br`, redireciona o HTTP com 308, põe o HSTS e o limite de 30 MB e encaminha ao WAF em `127.0.0.1:8090`
+  `app.odsign.com.br` e `verificar.odsign.com.br` (a verificação pública, desde 02/12/2026), redireciona o HTTP com 308, põe o HSTS e o limite de 30 MB e encaminha ao WAF em `127.0.0.1:8090`
   com o IP de quem acessa em `X-ODSign-Client`, como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
   pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
-- **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`), renovado pelo `certbot.timer` do
-  host, com o gancho que recarrega o nginx.
+- **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
+  `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
+  renovado pelo `certbot.timer` do host, com o gancho que recarrega o nginx.
 - **Caddy desligado** pelo `profiles: [caddy]` no `docker-compose.override.yml`; o WAF e o Vite publicam só em
   `127.0.0.1`. O `Caddyfile` fica para uma VPS só do ODSign.
 - **Firewall:** o `ufw` do servidor e a unidade `odsign-docker-firewall` não são usados (as regras valeriam também para
@@ -193,10 +194,27 @@ Os links de assinatura no SMS (`ods.li/{token}`) e o endereço de verificação 
 o domínio curto (`routes/short.php`, só redirecionamentos para o app; formatos em `App\Support\ShortLink`).
 
 1. DNS: `ods.li` e `www.ods.li` apontando (registro A) para a VPS.
-2. `.env`: `SHORT_DOMAIN=ods.li` (vazio: os links voltam para `APP_URL/s/{token}` e `APP_URL/verificar/{sha256}`).
+2. `.env`: `SHORT_DOMAIN=ods.li` (vazio: os links voltam para `APP_URL/s/{token}` e para a verificação pública,
+   `verificar.odsign.com.br/{sha256}`).
    Só preencha depois que o certificado do Caddy for emitido, para nenhum SMS sair com um link que ainda não abre.
 3. Caddy: blocos `ods.li` e `www.ods.li` (já no `Caddyfile`), `caddy reload`.
 4. `php artisan optimize` e confira: `php artisan route:list | grep -c ods.li` (maior que zero).
+
+### Verificação pública (verificar.odsign.com.br, 02/12/2026)
+
+A página de verificação (hash, código curto ou envio do PDF) responde no subdomínio próprio (`routes/verify.php`, rotas
+`verify.show` e `verify.check`): é o endereço do QR e do texto da trilha e do comprovante, do rodapé da assinatura, do
+pacote de provas e dos links do app; o site, os termos e a privacidade leem o mesmo endereço em `links.verify_url` da
+API pública. Os endereços antigos (`APP_URL/verificar` e `APP_URL/verificar/{hash}`, impressos nos PDFs já emitidos)
+redirecionam com 301 para o subdomínio, com o mesmo hash ou código. No subdomínio, qualquer outro caminho vai ao mesmo
+caminho no `APP_URL` (nenhuma tela do app abre ali) e o `robots.txt` libera a página; o resultado de cada hash segue
+com `noindex`.
+
+1. DNS: `verificar.odsign.com.br` (registro A) apontando para a VPS.
+2. nginx do host com o nome no `server_name` (`docker/nginx/odsign-app.conf`) e o certificado com os dois nomes (acima).
+3. `.env`: `VERIFY_DOMAIN=verificar.odsign.com.br` (o padrão de `config/site.php`; vazio, a verificação volta para
+   `APP_URL/verificar`). Só preencha com o certificado emitido, para nenhum PDF sair com um endereço que ainda não abre.
+4. `php artisan optimize` e `npm run build` (os links do app passam a apontar para o subdomínio).
 
 ### Login
 

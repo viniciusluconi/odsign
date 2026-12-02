@@ -15,7 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Verificação pública: por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
+ * Verificação pública (verificar.odsign.com.br, routes/verify.php): por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
  * (contrato final ou comprovante selado registrados), verificação do carimbo FreeTSA e verificação do selo.
  * Com o arquivo enviado, carimbo e selo são conferidos de novo, agora, sobre os bytes recebidos.
  */
