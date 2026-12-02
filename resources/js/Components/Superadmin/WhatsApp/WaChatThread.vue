@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, IdCard, Maximize2, Minimize2, Pencil, SendHorizontal, UserPlus, UserRound, Zap } from '@/icons';
+import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, IdCard, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Pencil, SendHorizontal, UserPlus, UserRound, Zap } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -20,9 +20,10 @@ import { modeBadge, waDay, waFormat, type WaChatItem, type WaChatThread, type Wa
  * de entrega, e a resposta da equipe: texto, emoji e arquivo só dentro da janela de 24 h da Meta; fora dela (e para
  * começar a conversa), um modelo aprovado. Arquivo arrastado para a conversa vai para a caixa de mensagem. Os dados e as
  * ações ficam no WaChat. Conversa ligada a um usuário: o resumo da conta, com o "Acessar como", fica ao
- * lado (no WaChat, a partir do 2xl) ou no botão Resumo da conta do cabeçalho (emite `summary`).
+ * lado (no WaChat, a partir do 2xl, recolhido e aberto de novo pelo botão do cabeçalho, que emite `summaryToggle`) ou,
+ * abaixo do 2xl, na gaveta do botão Resumo da conta do cabeçalho (emite `summary`).
  */
-const props = defineProps<{ thread: WaChatThread; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean; replies: WaQuickReply[]; media: WaMediaRules }>();
+const props = defineProps<{ thread: WaChatThread; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean; replies: WaQuickReply[]; media: WaMediaRules; summaryShown: boolean }>();
 const emit = defineEmits<{
     back: [];
     send: [string];
@@ -36,6 +37,7 @@ const emit = defineEmits<{
     older: [];
     fullscreen: [];
     summary: [];
+    summaryToggle: [];
 }>();
 const { has } = useFeature();
 
@@ -142,6 +144,18 @@ const windowText = computed(() => {
             </div>
             <UiBadge :tone="badge.tone">{{ badge.label }}</UiBadge>
             <UiButton v-if="thread.summary" icon size="sm" variant="ghost" class="2xl:hidden" aria-label="Resumo da conta" v-tooltip="'Resumo da conta'" @click="emit('summary')"><IdCard :size="20" /></UiButton>
+            <!-- 2xl: o resumo fica numa coluna ao lado; o botão a recolhe e a abre de novo (a escolha fica neste navegador). -->
+            <span v-if="thread.summary" class="hidden 2xl:contents">
+                <UiButton
+                    icon
+                    size="sm"
+                    variant="ghost"
+                    :aria-label="summaryShown ? 'Recolher o resumo da conta' : 'Mostrar o resumo da conta'"
+                    :aria-pressed="summaryShown"
+                    v-tooltip="summaryShown ? 'Recolher o resumo da conta' : 'Mostrar o resumo da conta'"
+                    @click="emit('summaryToggle')"
+                ><component :is="summaryShown ? PanelRightClose : PanelRightOpen" :size="20" /></UiButton>
+            </span>
             <!-- Aguardando a equipe (com a equipe, sem ninguém): assumir ou devolver; com alguém, só devolver. -->
             <UiButton v-if="c.mode === 'ai' || !c.assignee" size="sm" variant="primary" :loading="busy === 'take'" @click="emit('take')"><Headset :size="18" />Assumir conversa</UiButton>
             <UiButton v-if="c.mode !== 'ai'" size="sm" :loading="busy === 'release'" @click="emit('release')"><Zap :size="18" />Devolver para o automático</UiButton>

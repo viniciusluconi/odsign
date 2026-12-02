@@ -98,6 +98,8 @@ import {
     Palette as LucidePalette,
     PanelLeftClose as LucidePanelLeftClose,
     PanelLeftOpen as LucidePanelLeftOpen,
+    PanelRightClose as LucidePanelRightClose,
+    PanelRightOpen as LucidePanelRightOpen,
     Pencil as LucidePencil,
     PenLine as LucidePenLine,
     Plug as LucidePlug,
@@ -252,6 +254,8 @@ export const Package = /* @__PURE__ */ lucide('Package', LucidePackage);
 export const Palette = /* @__PURE__ */ lucide('Palette', LucidePalette);
 export const PanelLeftClose = /* @__PURE__ */ lucide('PanelLeftClose', LucidePanelLeftClose);
 export const PanelLeftOpen = /* @__PURE__ */ lucide('PanelLeftOpen', LucidePanelLeftOpen);
+export const PanelRightClose = /* @__PURE__ */ lucide('PanelRightClose', LucidePanelRightClose);
+export const PanelRightOpen = /* @__PURE__ */ lucide('PanelRightOpen', LucidePanelRightOpen);
 export const Pencil = /* @__PURE__ */ lucide('Pencil', LucidePencil);
 export const PenLine = /* @__PURE__ */ lucide('PenLine', LucidePenLine);
 export const Plug = /* @__PURE__ */ lucide('Plug', LucidePlug);

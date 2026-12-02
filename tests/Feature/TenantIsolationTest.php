@@ -31,8 +31,11 @@ use Tests\TestCase;
  */
 class TenantIsolationTest extends TestCase
 {
-    /** Fora da varredura: assinatura por token (pública), API e app do iPhone (token próprio), Superadmin e a contratação. */
-    protected const SKIP_PREFIXES = ['superadmin.', 'signing.', 'api.', 'mobile.', 'checkout.', 'short.', 'site.', 'docs.'];
+    /**
+     * Fora da varredura: assinatura por token (pública), API e app do iPhone (token próprio), Superadmin, a contratação e
+     * o descadastro dos avisos por e-mail (link público assinado, sem login: a assinatura da URL é que protege o usuário).
+     */
+    protected const SKIP_PREFIXES = ['superadmin.', 'signing.', 'api.', 'mobile.', 'checkout.', 'short.', 'site.', 'docs.', 'email.unsubscribe'];
 
     public function test_every_route_with_another_accounts_record_is_refused(): void
     {

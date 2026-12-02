@@ -29,8 +29,9 @@ import { modeBadge, waDay, type WaChat, type WaChatCounts, type WaChatList, type
  * param) e devolve quando terminar. Nova conversa: a agenda (contatos e cadastros com celular) ou um número, começando
  * por um modelo aprovado. Triagem em pílulas (UiTogglePill): Todas · Aguardando equipe · Comigo · Não lidas (com os
  * contadores e ?fila= no endereço). Conversa ligada
- * a um usuário: o resumo da conta (WaAccountSummary) numa terceira coluna a partir do 2xl e, abaixo dele, numa gaveta
- * aberta pelo botão Resumo da conta do cabeçalho da conversa.
+ * a um usuário: o resumo da conta (WaAccountSummary) numa terceira coluna a partir do 2xl, que o botão do cabeçalho da
+ * conversa recolhe e abre de novo (a escolha fica neste navegador), e, abaixo dele, numa gaveta aberta pelo botão Resumo
+ * da conta do cabeçalho da conversa.
  */
 const props = defineProps<{ chat: WaChat; configured: boolean }>();
 const emit = defineEmits<{ counts: [WaChatCounts] }>();
@@ -119,6 +120,24 @@ watch(
     () => thread.value?.conversation.id,
     () => (summaryOpen.value = false),
 );
+// Tela larga (2xl): a coluna do resumo aberta ou recolhida, guardada neste navegador como o menu recolhido.
+const SUMMARY_KEY = 'odsign.chat-resumo-recolhido';
+const summaryHidden = ref(readSummaryHidden());
+function readSummaryHidden(): boolean {
+    try {
+        return window.localStorage.getItem(SUMMARY_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+function toggleSummary() {
+    summaryHidden.value = !summaryHidden.value;
+    try {
+        window.localStorage.setItem(SUMMARY_KEY, summaryHidden.value ? '1' : '0');
+    } catch {
+        // sem armazenamento (janela anônima ou bloqueado): vale só nesta página
+    }
+}
 const opening = ref<number | null>(null);
 const busy = ref<string | null>(null);
 const error = ref<string | null>(null);
@@ -290,7 +309,7 @@ function when(iso: string | null) {
              até a direita, com o canto de baixo do painel; no celular, abaixo do cabeçalho, na largura toda. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
-            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
+            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
             <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
@@ -381,10 +400,12 @@ function when(iso: string | null) {
                 @release="act({ kind: 'release' })"
                 @older="older"
                 @fullscreen="full = !full"
+                :summary-shown="!summaryHidden"
                 @summary="summaryOpen = true"
+                @summary-toggle="toggleSummary"
             />
             <!-- Tela larga: o resumo da conta numa terceira coluna, ao lado da conversa. -->
-            <aside v-if="thread.summary" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-surface p-4 2xl:block" aria-label="Resumo da conta">
+            <aside v-if="thread.summary && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-surface p-4 2xl:block" aria-label="Resumo da conta">
                 <h2 class="mb-4 text-base font-medium">Resumo da conta</h2>
                 <WaAccountSummary :summary="thread.summary" />
             </aside>

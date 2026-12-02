@@ -51,6 +51,7 @@ class DashboardController extends Controller
         'support' => [
             'whatsapp_takeover', 'whatsapp_handback', 'whatsapp_handoff', 'whatsapp_verified', 'whatsapp_identity_code', 'whatsapp_password_link', 'whatsapp_nudge', 'whatsapp_rating',
             'whatsapp_closed', 'whatsapp_reopened', 'whatsapp_contact', 'support_team_requested', 'support_offers_accepted', 'support_offers_declined',
+            'mail.*',
         ],
         'system' => [
             'system_*', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',

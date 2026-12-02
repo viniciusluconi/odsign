@@ -11,8 +11,8 @@ defineProps<{ chat: WaChatData; configured: boolean }>();
 </script>
 
 <template>
-    <Head title="Atendimento" />
-    <SuperadminLayout title="Atendimento">
+    <Head title="Chat" />
+    <SuperadminLayout title="Chat">
         <WaChat :chat="chat" :configured="configured" />
     </SuperadminLayout>
 </template>

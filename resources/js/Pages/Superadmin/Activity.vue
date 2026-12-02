@@ -6,6 +6,8 @@ import { computed, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronRight, History, Settings2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
+import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -97,7 +99,8 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 
 <template>
     <Head title="Log de atividades" />
-    <SuperadminLayout title="Log de atividades">
+    <SuperadminLayout title="Configurações">
+        <PageTabs model-value="activity" :tabs="settingsTabs(has)" label="Configurações" />
         <StatGrid>
             <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week.toLocaleString('pt-BR')} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
             <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="com eventos em 30 dias" />

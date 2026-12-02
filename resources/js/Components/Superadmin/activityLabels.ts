@@ -82,11 +82,19 @@ export const ACTION_LABELS: Record<string, string> = {
     job_retried: 'reprocessou o job com falha',
     job_discarded: 'descartou o job com falha',
     proof_reissued: 'pediu de novo a',
+    // Superadmin › E-mail (caixa pela Mail API da Hostinger e endereços bloqueados).
+    'mail.send': 'enviou pela caixa de e-mail:',
+    'mail.library': 'atualizou na caixa de e-mail:',
+    'mail.block': 'bloqueou para e-mails:',
+    'mail.release': 'liberou para e-mails:',
+    'mail.connect': 'conectou a caixa de e-mail:',
 };
 
 /** Códigos montados com uma parte variável (ex.: 'system_'.$action): o rótulo vale para o prefixo. */
 export const ACTION_PREFIXES: Record<string, string> = {
     system_: 'executou no sistema:',
+    // Ações em lote na caixa ('mail.'.$action: inbox, spam, trash, delete).
+    'mail.': 'mexeu na caixa de e-mail:',
 };
 
 /** Rótulo do código (exato, depois o prefixo); sem rótulo, o próprio código. */

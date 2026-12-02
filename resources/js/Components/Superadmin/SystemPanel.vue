@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { Building2, Headset, History, ChevronDown, RefreshCw, Rocket } from '@/icons';
+import { Building2, History, MessagesSquare, ChevronDown, RefreshCw, Rocket } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -367,7 +367,7 @@ const showGitFiles = ref(false);
                 <UiCard title="Acesso rápido">
                     <div class="ods-quick-links">
                         <Link v-if="has('superadmin.accounts') || has('superadmin.users')" :href="route(has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index')"><span><Building2 :size="20" /></span>Clientes</Link>
-                        <Link v-if="has('superadmin.support')" :href="route('superadmin.support.index')"><span><Headset :size="20" /></span>Atendimento</Link>
+                        <Link v-if="has('superadmin.support')" :href="route('superadmin.support.index')"><span><MessagesSquare :size="20" /></span>Chat</Link>
                         <Link :href="route('superadmin.activity')"><span><History :size="20" /></span>Atividades</Link>
                     </div>
                 </UiCard>

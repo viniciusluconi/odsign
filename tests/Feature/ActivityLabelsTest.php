@@ -69,7 +69,7 @@ class ActivityLabelsTest extends TestCase
         $ts = (string) file_get_contents(resource_path('js/Components/Superadmin/activityLabels.ts'));
         $this->assertMatchesRegularExpression('/export const '.$const.'[^=]*= \{(.*?)\n\};/s', $ts);
         preg_match('/export const '.$const.'[^=]*= \{(.*?)\n\};/s', $ts, $m);
-        preg_match_all("/^\s*'?([a-z0-9_\-]+)'?\s*:/mi", $m[1], $keys);
+        preg_match_all("/^\s*'?([a-z0-9_.\-]+)'?\s*:/mi", $m[1], $keys);
 
         return $keys[1];
     }
