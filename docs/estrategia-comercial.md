@@ -1,8 +1,31 @@
-# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026)
+# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 02/12/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
 `App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
 instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
+
+## Catálogo na produção (conferido em 02/12/2026)
+
+O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a tabela da seção seguinte fica como histórico). Valores
+lidos da API pública (`/api/public/plans`) em 02/12/2026:
+
+| | Starter | Team | Business | Corporate | Enterprise |
+|---|---|---|---|---|---|
+| Preço de tabela | grátis (365 dias, só no cadastro) | R$ 23,80/mês | R$ 59,51/mês | R$ 141,67/mês | R$ 226,19/mês |
+| Com o desconto do plano (16%) | — | **R$ 19,99/mês** | **R$ 49,99/mês** | **R$ 119,00/mês** | **R$ 190,00/mês** |
+| Envelopes/mês | 5 | 20 | 60 | 120 | 300 |
+| WhatsApp/mês | **30** (02/12/2026) | ilimitado | ilimitado | ilimitado | ilimitado |
+| SMS/mês | 0 | 0 | 0 | 0 | 0 |
+
+- **WhatsApp no gratuito (decisão do dono, 02/12/2026):** o Starter estava com o WhatsApp ilimitado na produção (a
+  migração de 30/11/2026 tinha posto 0; alguém o mudou no Superadmin). Passou a **30 mensagens por mês**, para quem
+  experimenta sentir o diferencial (convite, lembrete e concluído pelo WhatsApp em uns 5 a 7 envelopes) com o custo
+  limitado a cerca de R$ 1 por conta por mês. Consequência: como o WhatsApp deixou de ser ilimitado em **todos** os
+  planos, o site e Plano e cobrança param sozinhos de mostrar o destaque "Usuários e WhatsApp ilimitados em todos os
+  planos" (item 5 das táticas) e passam a mostrar só "Usuários ilimitados" nesse lugar; os pagos seguem com
+  "WhatsApp ilimitado" nos cartões.
+- Os preços e envelopes dos pagos acima são os da produção; o `PlanCatalogSeeder` (instalações novas) ainda repete o
+  catálogo de 23/11/2026.
 
 ## Catálogo à venda (23/11/2026, aplicado na produção no mesmo dia)
 
