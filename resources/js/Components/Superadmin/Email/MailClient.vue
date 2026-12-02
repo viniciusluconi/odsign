@@ -124,7 +124,7 @@ function download(a: MailMessage['attachments'][number]) {
             <nav aria-label="Pastas">
                 <ul class="flex gap-1 overflow-x-auto lg:flex-col">
                     <li v-for="f in data?.folders ?? [{ path: 'INBOX', label: 'Entrada', total: 0, unread: 0 }]" :key="f.path" class="shrink-0">
-                        <button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-ink-050" :class="folder === f.path ? 'bg-ink-050 font-medium text-ink-900' : 'text-ink-700'" :aria-current="folder === f.path ? 'page' : undefined" @click="pick(f.path)">
+                        <button type="button" class="flex w-full items-center gap-2.5 rounded-row px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-ink-050" :class="folder === f.path ? 'bg-ink-050 font-medium text-ink-900' : 'text-ink-700'" :aria-current="folder === f.path ? 'page' : undefined" @click="pick(f.path)">
                             <component :is="FOLDER_ICON[f.path] ?? Inbox" :size="16" />
                             <span class="min-w-0 flex-1 truncate">{{ f.label }}</span>
                             <span v-if="f.unread" class="text-xs font-semibold text-accent-600">{{ f.unread }}</span>
@@ -152,8 +152,8 @@ function download(a: MailMessage['attachments'][number]) {
                 </div>
                 <div v-if="!data" class="flex flex-1 items-center justify-center"><UiSpinner /></div>
                 <div v-else-if="!rows.length" class="flex flex-1 items-center justify-center p-8"><UiEmptyState title="Nenhuma mensagem nesta pasta" compact /></div>
-                <ul v-else class="min-h-0 flex-1 divide-y divide-ink-100 overflow-y-auto">
-                    <li v-for="m in rows" :key="m.uid" class="group relative flex items-start gap-2 pr-3 pl-2" :class="openUid === m.uid ? 'bg-ink-050 shadow-[inset_3px_0_0_var(--color-ultramar)]' : selected.includes(m.uid) ? 'bg-ink-050/60' : 'hover:bg-ink-050/60'">
+                <ul v-else class="min-h-0 flex-1 space-y-1 overflow-y-auto p-1.5">
+                    <li v-for="m in rows" :key="m.uid" class="group relative flex items-start gap-2 rounded-row pr-3 pl-2" :class="openUid === m.uid ? 'bg-ink-050 shadow-[inset_3px_0_0_var(--color-ultramar)]' : selected.includes(m.uid) ? 'bg-ink-050/60' : 'hover:bg-ink-050/60'">
                         <div class="pt-4"><UiCheckbox :model-value="selected.includes(m.uid)" :aria-label="`Selecionar: ${m.subject || '(sem assunto)'}`" @update:model-value="toggle(m.uid)" /></div>
                         <button type="button" class="flex min-w-0 flex-1 gap-3 py-3 text-left" :aria-current="openUid === m.uid ? 'true' : undefined" @click="open(m.uid)">
                             <span class="relative">

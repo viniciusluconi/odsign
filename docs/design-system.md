@@ -44,9 +44,15 @@ Icons.
   O tema escuro do app (`data-ods-workspace='dark'`) usa o `.dark` do preset, e a variante `dark:` vale nos dois.
 - **Formas do Luma.** Botões e campos em pílula (`--ui-radius-control`, rounded-4xl), raios em camadas, o de dentro
   nunca maior que o de fora: painel do conteúdo 25 px, cartões e painéis 20 px (`--ui-radius-panel`), blocos dentro deles,
-  itens de menu e da navegação 14 px, janelas soltas 36 px; campos preenchidos (`input` a 50%) sem borda
+  itens da navegação 14 px, janelas soltas 36 px; campos preenchidos (`input` a 50%) sem borda
   visível até o foco, com a borda no `--ring` e o anel de 3 px (`--field-halo`); cartão com shadow-md, menu shadow-lg e
   janela shadow-xl; rótulo do botão com peso 500.
+- **Raio das linhas (02/12/2026).** Toda linha de lista, tabela e menu usa o raio das linhas da lista de notificações:
+  12 px, `--ui-radius-row` (`rounded-row`; itens de menu e opções do `UiSelect` também). O fundo da linha (hover, foco,
+  aberta ou escolhida) fica arredondado e as divisórias encostadas nela somem (`preset.css`): na `.ods-table` o fundo vai
+  nas células e a linha escolhida usa `data-selected` (nunca uma classe `bg-*` no `<tr>`, que não arredonda); nas listas
+  com `divide-y`, a linha ou o link/botão dentro dela leva `rounded-row`; lista sem divisória, como a das notificações e a
+  caixa de e-mail do Superadmin, separa as linhas com 4 px.
 - **Abas, tabelas e janelas (etapa 2).** `UiPageTabs` na trilha em pílula do Tabs do Luma (fundo muted, 4 px de
   respiro, aba ativa em background com shadow-sm), acima do painel da lista e separada dele por 16 px: o painel tem os
   quatro cantos arredondados (filtros, seleção em lote e lista continuam um painel só, com a sombra do cartão nas partes,

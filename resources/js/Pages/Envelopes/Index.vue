@@ -247,7 +247,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="e in envelopes.data" :key="e.id" :class="{ 'bg-accent-100/40': selected.includes(e.id) }">
+                            <tr v-for="e in envelopes.data" :key="e.id" :data-selected="selected.includes(e.id) || undefined">
                                 <td v-if="bulkEnabled"><UiCheckbox v-model="selected" :value="e.id" :aria-label="`Selecionar ${e.subject}`" /></td>
                                 <!-- O nome encolhe e corta com "…": a tabela cabe na largura de notebooks com o menu lateral aberto. -->
                                 <td class="w-full max-w-0">

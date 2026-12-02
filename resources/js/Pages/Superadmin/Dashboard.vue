@@ -31,7 +31,7 @@ const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, Fi
         <UiCard title="Precisa de atenção" :padded="false">
             <ul v-if="attention.length" class="divide-y divide-linha-tabela">
                 <li v-for="a in attention" :key="a.key">
-                    <Link :href="a.href" class="flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-ink-050 sm:px-5">
+                    <Link :href="a.href" class="flex min-h-[64px] items-center gap-3 rounded-row px-4 py-3 hover:bg-ink-050 sm:px-5">
                         <UiIconAvatar :icon="ICONS[a.icon] ?? TriangleAlert" :tone="a.tone" />
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm font-medium text-ink-900">{{ a.label }}</span>

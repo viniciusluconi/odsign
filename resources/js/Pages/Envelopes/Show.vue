@@ -141,7 +141,8 @@ const proofs = computed(() => e.value.proofs ?? null);
 const hasProofs = computed(() => !!proofs.value && (!!proofs.value.timestamp || !!proofs.value.seal));
 /**
  * Arquivos para baixar, na ordem da área Documentos (antes da conclusão só existe o original). O original e o assinado
- * levam o nome do documento no botão (o cartão do arquivo, que abria o mesmo original, saiu).
+ * levam o nome do documento na segunda linha (os outros, a dica) e o ícone de baixar fica à direita; o carimbo e o selo
+ * ficam só na aba Detalhes (o cartão Provas da lateral saiu em 02/12/2026).
  */
 type DownloadItem = { kind: string; label: string; hint: string; file?: string };
 const downloads = computed<DownloadItem[]>(() => {
@@ -318,27 +319,16 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <UiCard v-if="downloads.length" title="Documentos" :padded="false">
                         <ul class="divide-y divide-ink-100">
                             <li v-for="d in downloads" :key="d.kind">
-                                <a :href="route('envelopes.download', [e.id, d.kind])" class="flex items-start gap-3 px-4 py-3 hover:bg-ink-050 sm:px-5">
-                                    <Download :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
+                                <a :href="route('envelopes.download', [e.id, d.kind])" class="flex items-center gap-3 rounded-row px-4 py-3 hover:bg-ink-050 sm:px-5">
                                     <span class="min-w-0 flex-1">
                                         <span class="block text-sm text-accent-600">{{ d.label }}</span>
                                         <span v-if="d.file" class="flex min-w-0 items-center gap-1 text-xs font-medium text-ink-900">
                                             <FileText :size="16" class="shrink-0" aria-hidden="true" /><span class="min-w-0 truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>
                                         </span>
-                                        <span class="block text-xs text-ink-700">{{ d.hint }}</span>
+                                        <span v-else class="block text-xs text-ink-700">{{ d.hint }}</span>
                                     </span>
+                                    <Download :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
                                 </a>
-                            </li>
-                        </ul>
-                    </UiCard>
-                    <UiCard v-if="e.status === 'completed' && proofs && hasProofs" title="Provas">
-                        <template #actions><UiButton variant="link" @click="tab = 'details'">Ver detalhes</UiButton></template>
-                        <ul class="space-y-3 text-sm">
-                            <li v-for="k in (['timestamp', 'seal'] as const)" :key="k" class="flex items-center justify-between gap-2">
-                                <span>{{ k === 'timestamp' ? 'Carimbo FreeTSA' : 'Selo ICP-Brasil' }}</span>
-                                <UiBadge :tone="!proofs[k] ? 'neutral' : proofs[k]!.issued ? 'success' : proofs[k]!.status === 'failed' ? 'danger' : 'warning'">
-                                    {{ !proofs[k] ? 'Não aplicado' : proofs[k]!.issued ? formatDate(proofs[k]!.issued_at, false) : proofs[k]!.status === 'failed' ? 'Falhou' : 'Pendente' }}
-                                </UiBadge>
                             </li>
                         </ul>
                     </UiCard>

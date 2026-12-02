@@ -26,11 +26,11 @@ function move(folderId: number | null) {
     <UiModal v-model:open="open" title="Mover para pasta" size="sm">
         <p v-if="!folders.length" class="mb-2 text-sm text-ink-700">Você ainda não tem pastas. Crie uma no menu, em Envelopes › Pastas › Nova pasta.</p>
         <div class="space-y-1">
-            <button v-for="f in folders" :key="f.id" type="button" class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left hover:bg-ink-050" @click="move(f.id)">
+            <button v-for="f in folders" :key="f.id" type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-ink-050" @click="move(f.id)">
                 <Folder :size="20" class="shrink-0 text-ink-700" />{{ f.name }}
             </button>
             <div v-if="folders.length" class="my-1 border-t border-ink-100" />
-            <button type="button" class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left text-ink-700 hover:bg-ink-050" @click="move(null)">Tirar da pasta</button>
+            <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left text-ink-700 hover:bg-ink-050" @click="move(null)">Tirar da pasta</button>
         </div>
     </UiModal>
 </template>

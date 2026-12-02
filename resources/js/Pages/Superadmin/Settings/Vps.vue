@@ -199,7 +199,7 @@ watch(
                 <UiCard title="Histórico de alterações" :padded="false">
                     <ul v-if="requests.length" class="divide-y divide-ink-100 text-sm">
                         <li v-for="r in requests" :key="r.id">
-                            <button type="button" class="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-ink-050 sm:px-5" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
+                            <button type="button" class="flex w-full items-start gap-2 rounded-row px-4 py-3 text-left hover:bg-ink-050 sm:px-5" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-medium">{{ r.label }}</span>
                                     <span class="block truncate font-medium tabular-nums text-xs text-ink-700">{{ r.value }}</span>

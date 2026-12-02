@@ -118,7 +118,7 @@ function onKey(e: KeyboardEvent) {
                     :key="i"
                     role="option"
                     :aria-selected="i === active"
-                    class="flex min-h-10 items-center gap-2 px-3 py-2 text-sm hover:bg-surface-tint"
+                    class="flex min-h-10 items-center gap-2 rounded-row px-3 py-2 text-sm hover:bg-surface-tint"
                     :class="{ 'bg-surface-tint': i === active }"
                     @mousedown.prevent
                     @click="choose(s)"

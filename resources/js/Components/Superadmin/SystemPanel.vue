@@ -415,7 +415,7 @@ const showGitFiles = ref(false);
                     <li v-for="r in releases" :key="r.id">
                         <button
                             type="button"
-                            class="flex w-full items-center gap-2 px-5 py-2.5 text-left hover:bg-ink-050"
+                            class="flex w-full items-center gap-2 rounded-row px-5 py-2.5 text-left hover:bg-ink-050"
                             :aria-expanded="expanded === r.id"
                             @click="expanded = expanded === r.id ? null : r.id"
                         >

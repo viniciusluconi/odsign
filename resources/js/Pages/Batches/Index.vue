@@ -78,7 +78,7 @@ const shown = computed(() => {
                         v-for="t in shown"
                         :key="t.id"
                         :href="route('batches.create', t.id)"
-                        class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left hover:bg-ink-050"
+                        class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-ink-050"
                         @click="choosing = false"
                     >
                         <LayoutTemplate :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />

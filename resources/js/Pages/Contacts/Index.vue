@@ -148,7 +148,7 @@ const empty = computed(() => {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="c in contacts.data" :key="c.id" :class="{ 'bg-accent-100/40': selected.includes(c.id) }">
+                        <tr v-for="c in contacts.data" :key="c.id" :data-selected="selected.includes(c.id) || undefined">
                             <td><UiCheckbox v-model="selected" :value="c.id" :aria-label="`Selecionar ${c.name}`" /></td>
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                 <div class="flex min-w-0 items-center gap-3">

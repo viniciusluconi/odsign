@@ -73,7 +73,7 @@ async function save() {
             <div class="flex flex-col gap-2">
                 <ul class="flex flex-col gap-1">
                     <li v-for="i in items" :key="i.id">
-                        <button type="button" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-ink-050" :class="current?.id === i.id ? 'bg-ink-050 font-medium' : 'text-ink-700'" @click="selected = i.id">
+                        <button type="button" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm hover:bg-ink-050" :class="current?.id === i.id ? 'bg-ink-050 font-medium' : 'text-ink-700'" @click="selected = i.id">
                             <component :is="tab === 'signatures' ? PenLine : FileText" :size="16" />
                             <span class="min-w-0 flex-1 truncate">{{ i.name || 'Sem nome' }}</span>
                             <UiBadge v-if="'default' in i && i.default" tone="info">Padrão</UiBadge>

@@ -196,9 +196,9 @@ onMounted(() => {
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />
                             <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando usuários…</p>
                             <UiSearchError v-else-if="failed" @retry="retry" />
-                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100">
+                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100 p-1">
                                 <li v-for="c in results" :key="c.id">
-                                    <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-ink-050" @click="picked = c">
+                                    <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left hover:bg-ink-050" @click="picked = c">
                                         <UiAvatar :name="c.name" :src="c.avatar_url" :color-index="c.id" size="md" />
                                         <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ c.name }}</span><span class="block truncate text-xs text-ink-700">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>
                                     </button>

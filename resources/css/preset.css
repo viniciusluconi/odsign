@@ -67,6 +67,8 @@
     --ui-radius-small: var(--radius);
     --ui-radius-control: calc(var(--radius) * 2.6);
     --ui-radius-panel: calc(var(--radius) * 1.4);
+    /* Linhas de lista, tabela e menu (02/12/2026): o raio das linhas da lista de notificações (12 px, rounded-row). */
+    --ui-radius-row: .75rem;
 
     /* Sombras do Luma: cartão shadow-md, menu shadow-lg, janela shadow-xl. */
     --ui-shadow-card: 0 4px 6px -1px oklch(0 0 0 / 0.1), 0 2px 4px -2px oklch(0 0 0 / 0.1);
@@ -105,7 +107,7 @@
         box-shadow: var(--ui-shadow-menu);
     }
     .ods-menu .ods-menu-item:hover { background: var(--accent); }
-    .ods-menu-item { border-radius: var(--radius); font-weight: 500; }
+    .ods-menu-item { border-radius: var(--ui-radius-row); font-weight: 500; }
     .ods-nav-item { border-radius: var(--radius); }
     .ods-nav-item:hover { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
     .ods-nav-item[aria-current='page'],
@@ -362,11 +364,11 @@
 .ods-date-field button { color: var(--muted-foreground); }
 
 /* Tamanho e espaçamento do menu do Luma (DropdownMenu/Select): lista com 4 px de respiro, itens de 36 px com 8 × 12 px,
-   cantos de 11 px e 8 px entre o indicador e o texto; caixa de seleção de 16 px com o traço de 12 px (size-4, também
+   cantos de 12 px (o raio das linhas) e 8 px entre o indicador e o texto; caixa de seleção de 16 px com o traço de 12 px (size-4, também
    nas tabelas). O mínimo de 44 px no toque (components.css) continua. */
 @layer components { .ods-menu-item { gap: .5rem; min-height: 2.25rem; padding: .5rem .75rem; } }
 :root[data-ods-workspace] .ods-choice-menu { padding: .25rem; border-radius: calc(var(--radius) * 1.4); }
-:root[data-ods-workspace] .ods-choice-menu .ods-menu-item { min-height: 2.25rem; padding: .5rem .75rem; border-radius: calc(var(--radius) * 0.8); }
+:root[data-ods-workspace] .ods-choice-menu .ods-menu-item { min-height: 2.25rem; padding: .5rem .75rem; border-radius: var(--ui-radius-row); }
 :root[data-ods-workspace] .ods-choice-menu [role='separator'] { margin: .25rem -.25rem; }
 .ods-menu:has(.ods-profile-card) .ods-menu-item { min-height: 2.25rem; }
 .ods-check-mark, :root[data-ods-workspace] .ods-checkbox-input, :root[data-ods-workspace] .ods-radio-input { width: 1rem; height: 1rem; }
@@ -431,7 +433,24 @@
 @layer components {
     .ods-activity-row { padding-inline: .75rem; }
     .ods-summary-row { padding-inline: .75rem; }
+    .ods-activity-row, .ods-summary-row { border-radius: var(--ui-radius-row); }
 }
+
+/* Linhas com o raio da lista de notificações (02/12/2026): o fundo da linha (hover, foco, aberta) fica arredondado com
+   --ui-radius-row e as divisórias encostadas nela somem, para a pílula não encostar em traço reto. Na tabela, o fundo
+   vai nas células (separate com espaço 0 desenha igual ao collapse, só com a divisória de baixo) e só a linha com fundo
+   (hover, foco ou escolhida, `data-selected`) arredonda as pontas: com o raio sempre ligado, a divisória entortaria nos cantos. Nas listas com divisórias, a linha
+   (ou o link/botão dentro dela) leva rounded-row; as regras ficam fora da camada para vencer o divide-* do Tailwind. */
+:root .ods-table { border-collapse: separate; border-spacing: 0; }
+:root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) { background: transparent; }
+:root .ods-table tbody tr:is(:hover, :focus-within) > td { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+:root .ods-table tbody tr[data-selected] > td { background: color-mix(in oklab, var(--accent-100) 40%, transparent); }
+:root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) > td,
+:root .ods-table tbody tr:has(+ tr:is(:hover, :focus-within, [data-selected])) > td { border-bottom-color: transparent; }
+:root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) > td:first-child { border-start-start-radius: var(--ui-radius-row); border-end-start-radius: var(--ui-radius-row); }
+:root .ods-table tbody tr:is(:hover, :focus-within, [data-selected]) > td:last-child { border-start-end-radius: var(--ui-radius-row); border-end-end-radius: var(--ui-radius-row); }
+.divide-y > :is(.rounded-row:hover, :has(> .rounded-row:hover), :has(+ .rounded-row:hover), :has(+ :has(> .rounded-row:hover))),
+.divide-y > :is(:has(> .ods-summary-row:hover, > .ods-activity-row:hover), :has(+ :has(> .ods-summary-row:hover, > .ods-activity-row:hover))) { border-color: transparent; }
 
 /* Caixa desenhada (.ods-check-mark: notificações, listas de seleção): o ✓ e o − do Checkbox do Luma, com 12 px dentro da
    caixa de 16 e traço de 3, centralizados (o ícone de 16 px enchia a caixa). */

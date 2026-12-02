@@ -109,13 +109,13 @@ const empty = computed(() => !loading.value && !data.value.contacts.length && !d
         </div>
         <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
             <li>
-                <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-ink-050/60" @click="newContact">
+                <button type="button" class="flex w-full items-center gap-3 rounded-row px-2 py-2.5 text-left hover:bg-ink-050/60" @click="newContact">
                     <UiIconAvatar :icon="UserPlus" tone="selo" />
                     <span class="text-sm font-semibold text-ink-900">Novo contato</span>
                 </button>
             </li>
             <li v-if="data.typed">
-                <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-ink-050/60" @click="typed(data.typed.number)">
+                <button type="button" class="flex w-full items-center gap-3 rounded-row px-2 py-2.5 text-left hover:bg-ink-050/60" @click="typed(data.typed.number)">
                     <UiIconAvatar :icon="MessageSquarePlus" tone="selo" />
                     <span class="min-w-0">
                         <span class="block text-sm font-semibold text-ink-900">Conversar com <span class="whitespace-nowrap">{{ data.typed.phone }}</span></span>
@@ -125,7 +125,7 @@ const empty = computed(() => !loading.value && !data.value.contacts.length && !d
             </li>
             <li v-if="data.contacts.length" class="px-2 pt-4 pb-2 text-sm font-medium text-selo">Contatos</li>
             <li v-for="c in data.contacts" :key="c.number">
-                <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-ink-050/60" @click="pick(c)">
+                <button type="button" class="flex w-full items-center gap-3 rounded-row px-2 py-2.5 text-left hover:bg-ink-050/60" @click="pick(c)">
                     <UiAvatar :name="c.name" :src="c.avatar_url" :color-index="colorIndex(c)" />
                     <span class="min-w-0 flex-1">
                         <span class="block truncate text-sm font-semibold text-ink-900" v-tooltip.truncated="c.name">{{ c.name }}</span>

@@ -339,7 +339,7 @@ function when(iso: string | null) {
                     <li v-for="c in list" :key="c.id">
                         <button
                             type="button"
-                            class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors"
+                            class="flex w-full items-center gap-3 rounded-row px-3 py-3 text-left transition-colors"
                             :class="thread?.conversation.id === c.id ? 'bg-muted' : 'hover:bg-muted/50'"
                             :aria-current="thread?.conversation.id === c.id ? 'true' : undefined"
                             @click="open(c.id)"

@@ -76,6 +76,7 @@
     --ui-radius-small: .5rem;
     --ui-radius-control: .6875rem;
     --ui-radius-panel: 1rem;
+    --ui-radius-row: .75rem;
     --ui-shadow-card: 0 2px 8px -5px color-mix(in srgb, var(--nanquim) 15%, transparent);
     --ui-shadow-menu: 0 8px 28px -9px color-mix(in srgb, var(--nanquim) 24%, transparent);
     --ui-shadow-modal: 0 22px 70px -16px color-mix(in srgb, var(--nanquim) 32%, transparent);

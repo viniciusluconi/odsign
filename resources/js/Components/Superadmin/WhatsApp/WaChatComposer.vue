@@ -204,7 +204,7 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
     <form class="relative" @submit.prevent="submit">
         <!-- Menu do "+" e emojis abrem acima da caixa, como no WhatsApp. -->
         <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-2xl border border-border bg-popover p-1 shadow-menu" role="menu" aria-label="Anexar">
-            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink-900 hover:bg-accent" @click="m.run">
+            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm font-medium text-ink-900 hover:bg-accent" @click="m.run">
                 <component :is="m.icon" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />{{ m.label }}
                 <kbd v-if="'hint' in m" class="ml-auto rounded-sm border border-ink-100 px-1.5 font-sans text-xs text-ink-700" v-tooltip="'Digite / na caixa de mensagem'">{{ m.hint }}</kbd>
             </button>

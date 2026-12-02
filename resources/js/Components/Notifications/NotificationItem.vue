@@ -32,7 +32,7 @@ function open() {
 </script>
 
 <template>
-    <li class="group relative mx-1.5 flex gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-surface-tint" :class="{ 'bg-workspace': !n.read, 'ods-feed-item': compact }">
+    <li class="group relative mx-1.5 flex gap-3 rounded-row px-2.5 py-3 transition-colors hover:bg-surface-tint" :class="{ 'bg-workspace': !n.read, 'ods-feed-item': compact }">
         <UiIconAvatar v-if="!compact" :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" />
         <div class="min-w-0 flex-1">
             <component

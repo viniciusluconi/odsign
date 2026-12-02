@@ -146,7 +146,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                     :key="o ? o.id : 'all'"
                     role="option"
                     :aria-selected="i === active"
-                    class="min-h-10 rounded-sm px-2 py-2 text-sm hover:bg-ink-050"
+                    class="min-h-10 rounded-row px-2 py-2 text-sm hover:bg-ink-050"
                     :class="{ 'bg-ink-050': i === active }"
                     @mousedown.prevent
                     @click="choose(o)"
@@ -195,7 +195,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 @keydown="onKey"
             />
             <!-- A lista fica no fluxo (empurra o resto, como a busca de candidatos da Equipe): nada é cortado na gaveta ou na janela. -->
-            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-ink-100 bg-surface py-1">
+            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-ink-100 bg-surface p-1">
                 <ul :id="listId" role="listbox" :aria-label="label" class="max-h-64 overflow-y-auto">
                     <li
                         v-for="(o, i) in items"
@@ -203,7 +203,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                         :key="o.id"
                         role="option"
                         :aria-selected="i === active"
-                        class="min-h-10 px-3 py-2 text-sm hover:bg-ink-050"
+                        class="min-h-10 rounded-row px-3 py-2 text-sm hover:bg-ink-050"
                         :class="{ 'bg-ink-050': i === active }"
                         @mousedown.prevent
                         @click="choose(o)"
