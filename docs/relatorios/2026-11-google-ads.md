@@ -175,3 +175,38 @@ rever parcela perdida por orçamento × classificação, o Índice de qualidade 
 - Na conta seguem a campanha do Orvya "Orvya | Pesquisa | Software Jurídico" (criada em 29/11/2026, ativa) e o aviso
   de confirmação da forma de pagamento.
 
+### Campanha nova "ODSign | Pesquisa | Assinatura eletrônica | 2026-12" (ID 24579181578, no ar desde 01/12/2026, 21:52 de Brasília)
+
+Criada a pedido do dono, com R$ 10/dia (campanha removida não pode ser copiada, então foi montada do zero). Status
+"Ativada · Qualificada (limitada)": o "limitada" é o aviso do Google de poucas palavras-chave, esperado com só frase e
+exata (as amplas traziam buscas informativas); não mexer sem dados.
+
+- Pesquisa, só a Rede de Pesquisa do Google (Parceiros e Display desligados); Brasil, só "presença"; segunda a sexta,
+  08:00 às 19:00 (Brasília); AI Max, personalização de texto e expansão de URL final desligados.
+- Lance **Maximizar cliques com CPC máximo de R$ 3,50**; orçamento **R$ 10,00/dia** (estimativa do Google: 29
+  cliques/semana a R$ 2,41). Meta da campanha: só "Inscrições" (a "Compras" do site do Orvya saiu; sem efeito com
+  lance por cliques). A tag do Google oferecida no fim do assistente **não** foi instalada (cookies; a origem é só pela URL).
+- URL final `https://odsign.com.br/`, caminho `assinatura/eletronica`, o mesmo sufixo de UTMs de antes.
+- Um grupo de anúncios, 9 palavras-chave: [assinatura eletrônica], "assinatura eletrônica online", "plataforma de
+  assinatura eletrônica", "assinatura eletrônica de documentos", "assinatura eletrônica de contratos", "sistema de
+  assinatura eletrônica", "assinar contrato online", "plataforma de assinatura digital", "assinatura digital de
+  documentos". 54 negativas na campanha (as duas listas de 25/11 juntas).
+- Anúncio responsivo, títulos: Assinatura Eletrônica Online · Grátis por 1 Ano no ODSign · Comece Grátis, Sem Cartão ·
+  Com Validade Jurídica · Plataforma de Assinatura · Assinar Contrato Online · Planos a Partir de R$ 19,99 · Assine
+  Contratos no Celular · Usuários Ilimitados · Quem Assina Não Cria Conta · Trilha e Carimbo do Tempo · Modelos e Envio
+  em Massa · Para Contadores e Advogados · 10 Envelopes Grátis por Mês · Acompanhe Cada Assinatura. Sem "WhatsApp" nos
+  títulos e frases, porque o Starter grátis só envia por e-mail.
+- Descrições: "Envie, assine e guarde documentos em minutos. Comece grátis por 1 ano, sem cartão." · "Quem assina
+  recebe o link e assina pelo celular, sem criar conta nem baixar app." · "Validade jurídica (MP 2.200-2 e Lei 14.063),
+  trilha com IP, data, hora e carimbo do tempo." · "Modelos, lembretes, envio em massa e API. Planos pagos a partir de
+  R$ 19,99/mês."
+- Sitelinks (em análise na criação): Planos e preços (`/planos`), Modelos de contrato (`/modelos`), Segurança
+  (`/seguranca`), Para contabilidade (`/solucoes/contabilidade`). Frases de destaque: Grátis por 1 ano · Sem cartão de
+  crédito · Usuários ilimitados · Com validade jurídica. Recurso de local: **Nenhum** nesta campanha (o da conta traz o
+  Perfil da Empresa com o endereço do escritório). Nome e logotipo da empresa dependem da verificação do anunciante.
+- Os R$ 19,99 são o preço com o desconto de 16% mostrado no site em 02/12/2026; mudou o preço ou o desconto, troque o
+  título 7, a descrição 4 e o sitelink de planos.
+- Pendente: o dono confirmar a forma de pagamento da conta (aviso no topo do painel; sem isso os anúncios podem parar);
+  com 7 dias de dados, rever termos de pesquisa, parcela de impressões e Índice de qualidade antes de mexer no
+  orçamento.
+

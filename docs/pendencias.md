@@ -65,7 +65,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Feito: descrição nova do Perfil da Empresa do ODSign (sem "Orvya Digital", selo ICP-Brasil da plataforma, sem foto do
   documento nem SMS); campanha de pesquisa de R$ 10/dia no ar (ID 24542708778, Maximizar cliques com CPC máximo de
   R$ 2,50, 13 palavras-chave e negativas, um anúncio responsivo, quatro sitelinks, cinco frases de destaque, sem recurso
-  de local; **removida em 26/11/2026** pelo painel, conferido em 02/12/2026). Falta: confirmar a forma de pagamento da conta (aviso do Google); verificação do anunciante (nome e
+  de local; **removida em 26/11/2026** pelo painel; no lugar dela, a campanha nova ID 24579181578, R$ 10/dia, no ar desde
+  01/12/2026 com a oferta de 1 ano grátis, ver o relatório). Falta: confirmar a forma de pagamento da conta (aviso do Google); verificação do anunciante (nome e
   logotipo nos anúncios); redes sociais e serviços no Perfil; no site, trocar o telefone e tirar o endereço do escritório
   do JSON-LD Organization.
 - A integração Google Ads (importação programada do `google.csv`), a da Meta e a da Microsoft Ads saíram em 01/12/2026:

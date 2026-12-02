@@ -1,5 +1,25 @@
 # Histórico de versões
 
+## [1.2.0] — 01/12/2026
+
+### Notas da revisão
+
+Esta versão leva os e-mails do ODSign para a Mail API da Hostinger, com o SMTP de reserva, e cria a página Superadmin › E-mail: a caixa da plataforma como um cliente de e-mail, com escrever, responder, encaminhar, anexos, assinaturas e modelos.
+
+As devoluções passam a ser lidas da caixa e bloqueiam os endereços inválidos, e os avisos ao remetente ganham o descadastro em um clique.
+
+No deploy, rode as migrações (tabelas email_suppressions e email_inbounds).
+
+### Alterações realizadas
+
+- E-mail: envio pela Mail API da Hostinger, com failover para o SMTP
+- E-mail: devoluções lidas da caixa e endereços bloqueados no envio
+- E-mail: descadastro em um clique nos avisos de concluído, recusado e visualizado
+- Superadmin › E-mail: caixa de entrada, escrever, responder, encaminhar, anexos, assinaturas e modelos
+- Superadmin › E-mail: seleção de várias mensagens e ações rápidas, bloqueados e configuração
+- Integrações › E-mail: opção Hostinger (Mail API)
+- Ajustes de layout, Contatos, Envelopes e Início
+
 ## [1.1.9] — 30/11/2026
 
 ### Notas da revisão
