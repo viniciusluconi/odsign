@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -45,7 +45,7 @@ type GroupKey = (typeof GROUPS)[number]['key'];
  * teste e o liga/desliga, e Configurar leva para lá.
  */
 const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
-    { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
+    { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (Hostinger, SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
     { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: códigos, convites, avisos e lembretes de cobrança. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'sms', group: 'messages', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar. Credenciais em SMS › Conexão.', icon: MessagesSquare, page: 'superadmin.sms.index' },
@@ -256,8 +256,9 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
                         <template v-else-if="current.type === 'mail'">
-                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
-                            <template v-if="(forms.mail.credentials.driver ?? 'smtp') === 'smtp'">
+                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
+                            <p v-if="forms.mail.credentials.driver === 'hostinger'" class="text-sm text-ink-700">Os e-mails saem pela Mail API da caixa conectada em <Link :href="route('superadmin.email.index', { tab: 'configuracao' })" class="font-medium underline">Superadmin › E-mail › Configuração</Link>, que também lê as devoluções. O SMTP abaixo, quando preenchido, fica de reserva.</p>
+                            <template v-if="['smtp', 'hostinger'].includes(forms.mail.credentials.driver ?? 'smtp')">
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <div class="sm:col-span-2"><UiInput v-model="forms.mail.credentials.host" label="Servidor" /></div>
                                     <UiInput v-model="forms.mail.credentials.port" label="Porta" placeholder="587" :error="credError('port')" />

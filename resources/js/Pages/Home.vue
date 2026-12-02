@@ -13,7 +13,6 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
@@ -90,7 +89,7 @@ function onDragOver(ev: DragEvent) {
 
 // ---------------------------------------------------------------- primeiros passos
 const STEPS = {
-    send: { title: 'Envie seu primeiro documento', text: 'Pode ser para você mesmo, para ver como chega a quem assina.', action: 'Enviar para assinatura', href: null as string | null },
+    send: { title: 'Envie seu primeiro documento', text: 'Pode ser para você mesmo, para ver como chega a quem assina.', action: 'Enviar documento', href: null as string | null },
     signature: { title: 'Guarde a sua assinatura', text: 'Desenhe uma vez e use em todos os documentos que você assinar.', action: 'Abrir Assinatura', href: route('settings.signature') },
     team: { title: 'Chame a sua equipe', text: 'Os usuários são ilimitados: cada pessoa envia e acompanha os seus envelopes.', action: 'Convidar usuário', href: route('settings.users') },
     company: { title: 'Complete os dados da empresa', text: 'O CNPJ e o nome da empresa aparecem para quem assina.', action: 'Abrir dados da empresa', href: route('settings.account') },
@@ -152,7 +151,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
     <Head title="Início" />
     <AppLayout>
         <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
-            <!-- Saudação; desde 01/12/2026 sem o "Enviar para assinatura" ao lado (ele fica no topo do menu lateral e na faixa). -->
+            <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <div class="ods-greeting-row">
                 <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
             </div>
@@ -161,8 +160,8 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     <section v-if="canSend || has('templates') || canContacts || has('reports') || reportsLock" class="ods-action-band" aria-labelledby="enviar-documentos">
                         <h2 id="enviar-documentos" class="sr-only">Documentos</h2>
                         <div class="ods-action-tiles">
-                            <button v-if="canSend" type="button" class="ods-action-tile" :disabled="busy === 'start' || uploading" :aria-busy="busy === 'start' || undefined" @click="start">
-                                <UiSpinner v-if="busy === 'start'" size="sm" /><FilePlus2 v-else :size="20" />Enviar para assinatura
+                            <button v-if="canSend" type="button" class="ods-action-tile" :disabled="uploading" @click="start">
+                                <FilePlus2 :size="20" />Enviar documento
                             </button>
                             <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="20" />Usar modelo</Link>
                             <!-- Fora do plano: o mesmo ícone do recurso e o cadeado no fim, como no menu lateral. -->
@@ -255,7 +254,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                                     <p v-if="!s.done" class="text-sm text-ink-700">{{ s.text }}</p>
                                 </div>
                                 <template v-if="!s.done">
-                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" :loading="busy === 'start'" @click="start">{{ s.action }}</UiButton>
+                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
                                     <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
                                     <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
                                         <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>

@@ -34,10 +34,13 @@ Icons.
 
 - **Cores do preset.** As variáveis do shadcn (`--primary`, `--foreground`, `--muted`, `--border`, `--ring`, `--destructive`
   etc., claro e escuro) ficam no fim de `resources/css/app.css`. Em `resources/css/preset.css`, os nomes do ODSign
-  apontam para elas: `ultramar`/`accent-600` → primary (índigo), `ink-900` → foreground, `ink-700`/`grafite` →
+  apontam para elas: `ultramar`/`accent-600` → primary, `ink-900` → foreground, `ink-700`/`grafite` →
   muted-foreground, `nevoa`/`surface-tint` → muted/accent, `linha`/`ink-100` → border, `danger-600` → destructive,
   `focus-ring` → ring. As classes de sempre (`bg-accent-600`, `text-ink-700`…) continuam valendo e já saem nas cores do
   preset; nada de hex solto. Selo e as cores de aviso, sucesso e informação seguem os tons de antes (o preset não tem).
+  O `--primary` e o `--sidebar-primary` são o ultramar do logotipo (`#2f4be3`, em oklch `0.499 0.23 268`), no claro e
+  no escuro, no lugar do índigo do preset (02/12/2026); o resto do preset (gráficos, neutros) não muda. Texto branco sobre
+  ele: 6,5:1.
   O tema escuro do app (`data-ods-workspace='dark'`) usa o `.dark` do preset, e a variante `dark:` vale nos dois.
 - **Formas do Luma.** Botões e campos em pílula (`--ui-radius-control`, rounded-4xl), raios em camadas, o de dentro
   nunca maior que o de fora: painel do conteúdo 25 px, cartões e painéis 20 px (`--ui-radius-panel`), blocos dentro deles,
@@ -66,7 +69,7 @@ Icons.
   `--sidebar-accent`; o ativo no mesmo fundo com o texto e o ícone no primary (`accent-600`), sem a barra vertical (num
   grupo aberto, o ativo é o subitem e o grupo fica no foreground). Subitens e o "Nova pasta" em muted-foreground (o
   foreground no hover). No topo do menu lateral do app, o botão primário
-  "Enviar para assinatura", com 16 px acima e abaixo (só o ícone no menu recolhido; só para quem envia); o bloco da empresa (ou do Superadmin), com
+  "Enviar documento", só o texto, sem ícone nem carregamento ao clicar (02/12/2026), com 16 px acima e abaixo (só o ícone no menu recolhido; só para quem envia); o bloco da empresa (ou do Superadmin), com
   48 px, sem fundo (`--sidebar-accent` no hover e aberto) e o ícone num quadrado `--sidebar-primary`, fica no rodapé, com a lista abrindo para cima na largura do botão; o
   link do Superadmin fica no menu do perfil do cabeçalho (fora do "acessar como"). Painel lateral (`UiDrawer`) com o fundo desfocado e o fechar em pílula;
   avisos (`UiToaster`) com raio 16, fundo `--popover` e, no erro, texto e borda em destructive. Páginas de entrar e
@@ -77,7 +80,7 @@ Icons.
 - **Cores neutras nos detalhes.** O primary fica para a ação principal, os links, o escolhido (aba, caixa, dia) e o foco;
   ícones de listas, resumos e menus de ação em muted-foreground, os dos atalhos em foreground. Rótulos de campos e filtros
   como o Label do Luma (14/500 em foreground, sem mudar de cor no foco); títulos de cartão (`.ods-section-title`), de
-  janela e de painel em 500. No Início (sem o "Enviar para assinatura" ao lado da saudação), a faixa Documentos (sem o bloco: só os atalhos, com o
+  janela e de painel em 500. No Início (sem o "Enviar documento" ao lado da saudação), a faixa Documentos (sem o bloco: só os atalhos, com o
   título em `sr-only`) traz também Contatos e Relatórios (com o cadeado fora do plano), com os atalhos no primary bem claro (8%; 14% e a sombra do cartão no hover) e o ícone no primary, e o círculo do Acesso rápido fica no primary no hover. Paginação e ações da linha em pílula ghost; barra em lote translúcida; calendário como o Calendar do Luma (dias de 32
   px em pílula, dias da semana em 12 px muted-foreground, hoje em muted, escolhido no primary) e o botão do campo de data
   sem fundo, com o ícone em muted-foreground.
@@ -201,7 +204,7 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 | Voltar | `UiBackLink` no topo das páginas de detalhe (app e Superadmin): "← Envelopes", 14 px em grafite, seta de 18; nas Configurações, pelo `back` do `SettingsLayout` (o pagamento: "← Plano e cobrança"; desde 20/11/2026, revisão "App dos clientes") |
 | Data e hora em tabela | `UiDateCell` (desde 20/11/2026, revisão "App dos clientes"): a data em cima e a hora embaixo em 12 px grafite, num `<time>`, nas colunas Última alteração e Data (Envelopes, Modelos, Envios em massa); "—" sem data |
 | Link de texto | `UiButton variant="link"` (14 px 600 ultramar, área de toque de 40 px) para "Ver todos", "Dispensar", "Ver detalhes", "Pagar", "Abrir" nos cabeçalhos de cartão e nas linhas, e para as ações de texto soltas (em Preparar: "Mais opções", "Adicionar papel", "Pedir documentos", "Remover código", "Adicionar instrução", "Ver planos"; "Marcar todas como lidas" no sino; "Cancelar troca" e o link da senha no Perfil; o cupom no pagamento), nunca o `<a class="text-sm text-accent-600 hover:underline">` escrito à mão; o link dentro de uma frase segue `<a>` (desde 25/11/2026, revisão "App dos clientes") |
-| Ação de um clique | `useBusyAction()` (`resources/js/composables/useBusyAction.ts`, desde 25/11/2026, revisão "App dos clientes"): o POST que abre outra página ou recarrega (Enviar para assinatura, Assinar, Reenviar, Restaurar, Duplicar, Enviar de novo, Usar e Criar modelo) com `run(chave, url)`; o botão mostra `:loading="busy === chave"` e outro clique é ignorado até a resposta (o clique duplo criava dois rascunhos). Nunca `router.post` solto num `@click` desses |
+| Ação de um clique | `useBusyAction()` (`resources/js/composables/useBusyAction.ts`, desde 25/11/2026, revisão "App dos clientes"): o POST que abre outra página ou recarrega (Assinar, Reenviar, Restaurar, Duplicar, Enviar de novo, Usar e Criar modelo) com `run(chave, url)`; o botão mostra `:loading="busy === chave"` e outro clique é ignorado até a resposta (o clique duplo criava dois rascunhos). O **Enviar documento**, que cria o envelope (menu lateral, Início e Envelopes), usa o mesmo `run`, mas sem `:loading` nem ícone de carregamento (02/12/2026); no Início, o atalho mantém o ícone como os outros da faixa. Nunca `router.post` solto num `@click` desses |
 | Foco do botão que fica indisponível | `UiButton` (desde 25/11/2026, revisão "Celular e acessibilidade"): o botão focado que passa a `loading` ou `disabled` não deixa mais o foco cair no início da página. Com `loading`, o foco volta a ele quando a resposta chega, se nada mais o pegou (uma janela, um campo). Desabilitado por um instante, o foco vai ao controle seguinte e volta ao botão quando ele se libera. Desabilitado de vez ("Marcar todas como lidas", subir no topo), o foco fica no seguinte (`focusNear` de `composables/useDialogFocus.ts`, dentro da janela em que o botão está). Os botões escritos à mão que se desabilitam pelo uso fazem o mesmo: a paginação (`UiPagination`) e o tamanho do texto (`WorkspaceAppearance`) |
 | Título que abre e fecha | `UiCollapseHeading` (desde 27/11/2026, revisão "App dos clientes"), com o `UiCollapse` logo abaixo (`controls` = o id dele): o botão dentro do título (`h2`/`h3`), nunca o título dentro do botão, que some da lista de títulos do leitor de tela; `section` nas seções de Preparar (Adicionar documentos, destinatários e mensagem) e `card` no cabeçalho de um `UiCard :padded="false"` (Incluído em todos os planos e Compare os planos, com a linha `description`) |
 | Recurso fora do plano | `PlanLock` (`Components/Plans`): o cadeado e o nome do plano; o administrador vê o botão para Plano e cobrança (cabeçalhos e cartões) ou, com `inline` (desde 27/11/2026), a frase do slot e "Ver planos" em outra aba, para o formulário em andamento ficar onde está (Preparar: documentos pedidos, código de acesso e lembretes). O atalho com cadeado (menu lateral, Usar modelo do Início) usa `useFeature().openLocked(chave, nome)`: o administrador vai a Plano e cobrança e os outros recebem o aviso de quem pode contratar |

@@ -7,7 +7,7 @@ repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, 
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.
 
 ## Stack e portões
-- Laravel 13 (PHP 8.5), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante. Design system do preset shadcn-vue `a3yk6PkB` (Luma, Reka UI, 01/12/2026) no app, Superadmin, assinatura e páginas públicas: cores e formas por `resources/css/preset.css`, componentes do shadcn-vue só como base dos `Ui*` (`docs/design-system.md`).
+- Laravel 13 (PHP 8.5), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante. Design system do preset shadcn-vue `a3yk6PkB` (Luma, Reka UI, 01/12/2026) no app, Superadmin, assinatura e páginas públicas: cores e formas por `resources/css/preset.css` (primary = ultramar do logotipo, 02/12/2026), componentes do shadcn-vue só como base dos `Ui*` (`docs/design-system.md`).
 - Antes de concluir: `php artisan test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vendor/bin/pint --test` (o CI `.github/workflows/web.yml` roda os mesmos a cada push). Mudou a API v1: `php artisan api:spec`. Mudou a API do app: fixtures do núcleo do iOS (o do Android lê as mesmas). Mudou o app Android: `android/scripts/docker-gradle.sh :core:test :app:testDebugUnitTest` (tudo no Linux, sem GitHub Actions).
 - Ajuste de design ao vivo (HMR) no app e no Superadmin, só para quem entra como superadmin e com o resto em produção: `docker compose --profile hmr up -d vite` (`SuperadminViteDevServer`, cookie `ods_hmr` com a `HMR_KEY` conferido pelo Caddy); nunca `public/hot`; para os clientes, `npm run build` (`docs/instalacao.md`).
 
@@ -63,6 +63,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 01/12/2026 | Superadmin também entra com o Google e com a Apple (mesmas regras de vínculo; sem o código por SMS) | `docs/estrategia-login.md`, `docs/modulos/login-google.md` |
 | 01/12/2026 | Fim da regra de independência do Orvya: os dois são produtos da Orvya Digital e podem dividir servidor, infraestrutura e contas | `docs/identidade-visual/README.md` |
 | 01/12/2026 | Design system do preset shadcn-vue `a3yk6PkB` (Luma) no app, Superadmin, assinatura e páginas públicas: cores do preset, controles em pílula de 36 px, cartões de 36 px, layout inset do Sidebar (menu lateral na altura toda e o cabeçalho no painel do conteúdo) e ícones Lucide nas telas (e-mails, PDFs e apps sem mudança) | `docs/design-system.md` |
+| 02/12/2026 | Cor primária do app, Superadmin, assinatura e páginas públicas igual ao ultramar do logotipo (`#2f4be3`); botão que cria o envelope chamado "Enviar documento", só o texto, sem ícone nem carregamento (o ícone só no menu recolhido) | `docs/design-system.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

@@ -209,7 +209,7 @@ const showSender = computed(() => user.value.role !== 'sender');
         <div class="flex">
             <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader :title="title">
-                    <UiButton v-if="canSend" variant="primary" :loading="busy === 'start'" @click="start">Enviar para assinatura</UiButton>
+                    <UiButton v-if="canSend" variant="primary" @click="start">Enviar documento</UiButton>
                     <UiRowMenu :items="headerMenu" label="Mais ações da lista" bordered />
                 </UiPageHeader>
 
@@ -276,7 +276,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <UiButton v-if="clearable" variant="secondary" @click="clearFilters">Limpar filtros</UiButton>
-                        <UiButton v-else-if="empty.send" variant="primary" :loading="busy === 'start'" @click="start">Enviar para assinatura</UiButton>
+                        <UiButton v-else-if="empty.send" variant="primary" @click="start">Enviar documento</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>

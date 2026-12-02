@@ -125,7 +125,7 @@ class ContactListTest extends TestCase
         $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->component('Envelopes/Prepare')
             ->where('envelope.recipients.0.contact_id', $contact->id)->where('envelope.recipients.0.contact_name', 'Ana Lima'));
 
-        // Contato de outra conta ou na lixeira: só o envelope vazio, como o botão Enviar para assinatura.
+        // Contato de outra conta ou na lixeira: só o envelope vazio, como o botão Enviar documento.
         $this->assertSame(0, $created(['contact_id' => $foreign->id])->recipients()->count());
         $contact->delete();
         $this->assertSame(0, $created(['contact_id' => $contact->id])->recipients()->count());

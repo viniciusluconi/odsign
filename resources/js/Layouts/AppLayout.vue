@@ -49,9 +49,9 @@ const user = computed(() => page.props.auth.user);
 const imp = computed(() => page.props.auth.impersonating);
 // Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
 const { has, locked, openLocked } = useFeature();
-// "Enviar para assinatura" no topo do menu lateral (01/12/2026): cria o envelope, como o botão do Início e de Envelopes.
+// "Enviar documento" no topo do menu lateral (01/12/2026; texto sem ícone nem carregamento em 02/12/2026, o ícone só no menu recolhido): cria o envelope, como o botão do Início e de Envelopes. O clique duplo já é ignorado pelo useBusyAction.
 const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
-const { busy, run } = useBusyAction();
+const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
@@ -199,11 +199,10 @@ const folderModal = ref(false);
                     variant="primary"
                     :block="!mini"
                     :icon="mini"
-                    :loading="busy === 'start'"
-                    :aria-label="mini ? 'Enviar para assinatura' : undefined"
-                    v-tooltip.right="mini ? 'Enviar para assinatura' : null"
+                    :aria-label="mini ? 'Enviar documento' : undefined"
+                    v-tooltip.right="mini ? 'Enviar documento' : null"
                     @click="start"
-                    ><FilePlus2 :size="18" aria-hidden="true" /><template v-if="!mini">Enviar para assinatura</template></UiButton
+                    ><FilePlus2 v-if="mini" :size="18" aria-hidden="true" /><template v-else>Enviar documento</template></UiButton
                 >
             </div>
         </template>

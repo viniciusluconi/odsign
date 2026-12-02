@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 /**
@@ -117,6 +118,8 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public ?string $code = null,
         public string $noteTitle = self::NOTE_TITLE,
         public ?string $illustration = null,
+        /** Descadastro em um clique do aviso ao remetente (rodapé e List-Unsubscribe). */
+        public ?string $unsubscribeUrl = null,
     ) {
         $this->locale = 'pt_BR';
         if (! isset(self::ICONS[$this->icon])) {
@@ -171,6 +174,15 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
             subject: $this->mailSubject,
             replyTo: $this->replyToEmail ? [$this->replyToEmail] : [],
         );
+    }
+
+    /** List-Unsubscribe (RFC 8058) nos avisos ao remetente: o Gmail e o Yahoo mostram o "Cancelar inscrição". */
+    public function headers(): Headers
+    {
+        // `??`: e-mails já na fila antes desta versão chegam sem a propriedade.
+        $url = $this->unsubscribeUrl ?? null;
+
+        return new Headers(text: $url ? ['List-Unsubscribe' => '<'.$url.'>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click'] : []);
     }
 
     public function content(): Content

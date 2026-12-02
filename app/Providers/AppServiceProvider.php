@@ -13,13 +13,18 @@ use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
+use App\Services\Mail\HostingerMailClient;
+use App\Services\Mail\HostingerTransport;
+use App\Services\Mail\SuppressionGuard;
 use App\Services\OAuth\OAuthServer;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -37,6 +42,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Transporte da Mail API da Hostinger (Superadmin › Integrações › E-mail, envio "Hostinger").
+        Mail::extend('hostinger', fn (array $config) => new HostingerTransport(
+            new HostingerMailClient((string) ($config['token'] ?? '')),
+            (string) ($config['mailbox'] ?? ''),
+            (string) ($config['from_name'] ?? config('app.name')),
+            (bool) ($config['fallback'] ?? false),
+        ));
+        Event::listen(MessageSending::class, SuppressionGuard::class);
         // Decisão de produto: senha com no mínimo 6 caracteres e nenhuma outra regra.
         Password::defaults(fn () => Password::min(6));
 

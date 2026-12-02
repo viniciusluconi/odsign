@@ -91,7 +91,7 @@ function submit() {
 const selectedText = computed(() => (selected.value.length === 1 ? '1 contato selecionado' : `${selected.value.length} contatos selecionados`));
 const { has } = useFeature();
 const user = usePage().props.auth.user;
-/** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar para assinatura). */
+/** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar documento do menu lateral). */
 const canSend = has('envelopes.send') && user?.role !== 'viewer';
 /** Envelope novo já com o contato como primeiro destinatário (ligado à agenda), aberto em Preparar. */
 const { run } = useBusyAction();

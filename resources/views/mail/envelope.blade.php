@@ -144,6 +144,9 @@
                 Esta mensagem foi enviada automaticamente pelo <a href="{{ $siteUrl }}" target="_blank" style="color:#575D6F;text-decoration:underline;">{{ $appName }}</a>, plataforma de assinatura eletrônica.
                 @endif
             </p>
+            @if (! empty($unsubscribeUrl))
+            <p style="margin:16px 0 0;line-height:20px;"><a href="{{ $unsubscribeUrl }}" target="_blank" style="color:#0E132F;text-decoration:underline;">Parar de receber este aviso por e-mail</a></p>
+            @endif
             @if ($legalLinks)
             <p style="margin:16px 0 0;line-height:20px;">
                 @foreach ($legalLinks as $label => $href)

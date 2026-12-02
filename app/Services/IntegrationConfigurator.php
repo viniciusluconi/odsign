@@ -42,9 +42,25 @@ class IntegrationConfigurator
      */
     public static function mailConfig(array $c): array
     {
-        $driver = ($c['driver'] ?? null) === 'ses' ? 'ses' : 'smtp';
+        $driver = in_array($c['driver'] ?? null, ['ses', 'hostinger'], true) ? $c['driver'] : 'smtp';
         $config = ['mail.default' => $driver];
-        if ($driver === 'smtp') {
+        // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva (failover), para a recusa antes de aceitar e
+        // para a mensagem com Reply-To de outro domínio, que a API não aceita (HostingerTransport).
+        $hasSmtp = $driver === 'hostinger' && trim((string) ($c['host'] ?? '')) !== '';
+        if ($driver === 'hostinger') {
+            $config = [
+                'mail.default' => $hasSmtp ? 'failover' : 'hostinger',
+                'mail.mailers.failover.mailers' => ['hostinger', 'smtp'],
+                'mail.mailers.hostinger' => [
+                    'transport' => 'hostinger',
+                    'token' => ($c['api_token'] ?? null) ?: null,
+                    'mailbox' => ($c['mailbox_id'] ?? null) ?: null,
+                    'from_name' => trim((string) ($c['from_name'] ?? '')) ?: (string) config('app.name'),
+                    'fallback' => $hasSmtp,
+                ],
+            ];
+        }
+        if ($driver === 'smtp' || $hasSmtp) {
             $encryption = $c['encryption'] ?? null;
             $config += [
                 'mail.mailers.smtp.host' => trim((string) ($c['host'] ?? '')) ?: null,
@@ -57,12 +73,15 @@ class IntegrationConfigurator
                 'mail.mailers.smtp.require_tls' => $encryption === 'tls',
                 'mail.mailers.smtp.auto_tls' => $encryption !== 'none',
             ];
-        } else {
+        } elseif ($driver === 'ses') {
             $config += [
                 'services.ses.key' => ($c['key'] ?? null) ?: null,
                 'services.ses.secret' => ($c['secret'] ?? null) ?: null,
                 'services.ses.region' => trim((string) ($c['region'] ?? '')) ?: 'us-east-1',
             ];
+        }
+        if ($driver === 'hostinger' && ($address = trim((string) ($c['address'] ?? '')))) {
+            $c['from_address'] = $address;
         }
         if ($from = trim((string) ($c['from_address'] ?? ''))) {
             $config['mail.from.address'] = $from;

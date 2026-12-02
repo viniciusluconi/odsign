@@ -17,6 +17,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\JourneyLinkController;
+use App\Http\Controllers\MailPublicController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OAuth\AuthorizeController as OAuthAuthorizeController;
@@ -103,6 +104,10 @@ Route::post('/webhooks/teste', WebhookTestController::class)->middleware('thrott
 // WhatsApp (Meta): GET verifica o endereço; POST traz status das mensagens e mudanças em modelos/números.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
+// Mail API da Hostinger: aviso de mensagem recebida (devoluções e atendimento) e descadastro em um clique dos avisos.
+Route::post('/webhooks/hostinger-mail', [MailPublicController::class, 'webhook'])->middleware('throttle:120,1')->name('webhooks.hostinger-mail');
+Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'form'])->where('type', 'envelope\\.[a-z_]+')->name('email.unsubscribe');
+Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
 // SMS: situação de entrega (e respostas, na Comtele); o token secreto da URL substitui a assinatura que os provedores não têm.
 Route::post('/webhooks/sms/{token}', SmsWebhookController::class)->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.sms');
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
@@ -369,9 +374,26 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
             Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
             Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
+
+            // E-mail: a caixa da plataforma pela Mail API da Hostinger (Superadmin › E-mail).
+            Route::get('/email', [Superadmin\EmailController::class, 'page'])->name('email.index');
+            Route::get('/email/situacao', [Superadmin\EmailController::class, 'overview'])->name('email.overview');
+            Route::get('/email/caixa', [Superadmin\EmailController::class, 'mailbox'])->name('email.mailbox');
+            Route::post('/email/caixa/acoes', [Superadmin\EmailController::class, 'action'])->middleware('throttle:60,1')->name('email.action');
+            Route::post('/email/caixa/ler', [Superadmin\EmailController::class, 'sync'])->middleware('throttle:10,1')->name('email.sync');
+            Route::get('/email/caixa/{uid}', [Superadmin\EmailController::class, 'message'])->whereNumber('uid')->name('email.message');
+            Route::get('/email/caixa/{uid}/anexos/{attachment}', [Superadmin\EmailController::class, 'attachment'])->whereNumber('uid')->name('email.attachment');
+            Route::post('/email/enviar', [Superadmin\EmailController::class, 'send'])->middleware('throttle:30,1')->name('email.send');
+            Route::get('/email/biblioteca', [Superadmin\EmailController::class, 'library'])->name('email.library');
+            Route::put('/email/biblioteca', [Superadmin\EmailController::class, 'saveLibrary'])->name('email.library.save');
+            Route::get('/email/bloqueados', [Superadmin\EmailController::class, 'suppressions'])->name('email.suppressions');
+            Route::post('/email/bloqueados', [Superadmin\EmailController::class, 'block'])->name('email.block');
+            Route::delete('/email/bloqueados/{suppression}', [Superadmin\EmailController::class, 'release'])->name('email.release');
         });
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
+            Route::post('/email/conexao', [Superadmin\EmailController::class, 'connect'])->middleware('throttle:10,1')->name('email.connect');
+            Route::post('/email/webhook', [Superadmin\EmailController::class, 'webhook'])->middleware('throttle:10,1')->name('email.webhook');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
             Route::post('/integracoes/oauth/{oauthClient}/ativo', [Superadmin\OAuthClientController::class, 'toggle'])->name('integrations.oauth.toggle');
             Route::post('/integracoes/{type}/testar', [Superadmin\IntegrationController::class, 'test'])->middleware('throttle:30,1')->name('integrations.test');

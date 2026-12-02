@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, Settings, Headset } from '@/icons';
+import { ArrowLeft, Building2, Headset, History, LayoutDashboard, Mail, Package, Plug, Receipt, Settings, ToggleRight } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -29,6 +29,7 @@ const items = computed(() => {
         { label: 'Dashboard', route: 'superadmin.system.dashboard', prefix: '/superadmin/dashboard', icon: LayoutDashboard, show: has('superadmin.system') },
         { label: 'Clientes', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
         { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: withSupportWaiting(Headset), show: has('superadmin.support') },
+        { label: 'E-mail', route: 'superadmin.email.index', prefix: '/superadmin/email', icon: Mail, show: has('superadmin.support') },
         { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, show: has('superadmin.plans') },
         // Cobranças inclui a Origem dos clientes (o funil por campanha, aba de Cobranças): o menu segue cabendo sem rolar.
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: ['/superadmin/cobrancas', '/superadmin/origem'], icon: Receipt, show: has('superadmin.billing') },

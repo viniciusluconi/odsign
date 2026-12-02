@@ -98,7 +98,7 @@ function toggleNav() {
                         <AppLogo :superadmin="superadmin" :dark="dark && !superadmin" :name="mini ? '' : page.props.app.name" />
                     </Link>
                 </div>
-                <!-- Topo do menu lateral: a ação principal da área (no app, "Enviar para assinatura"; 01/12/2026). -->
+                <!-- Topo do menu lateral: a ação principal da área (no app, "Enviar documento"; 01/12/2026). -->
                 <slot name="rail-top" :mini="mini" />
                 <slot name="navigation" :mini="mini" />
                 <slot name="rail-footer" :mini="mini" />

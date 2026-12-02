@@ -194,7 +194,7 @@ class EnvelopeUxTest extends TestCase
         $this->assertSame(1, $env->documents()->count());
         $this->assertSame('locacao', $env->subject, 'o nome sugerido é o do documento, sem a extensão');
 
-        // "Enviar para assinatura" e fechar sem fazer nada: o rascunho vazio não fica.
+        // "Enviar documento" e fechar sem fazer nada: o rascunho vazio não fica.
         $this->post(route('envelopes.store'));
         $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
         $this->put(route('envelopes.update', $blank), ['close' => true])->assertRedirect(route('envelopes.index'));

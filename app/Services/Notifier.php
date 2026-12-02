@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\EnvelopeNotification;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Services\Mail\Unsubscribe;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
@@ -52,6 +53,20 @@ class Notifier
         $domain = Route::getRoutes()->getByName($name)?->getDomain();
 
         return $domain ? (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https').'://'.$domain : rtrim((string) config('app.url'), '/');
+    }
+
+    /** Link de descadastro do aviso por e-mail ao remetente (MailPublicController); sem remetente, nenhum. */
+    protected static function unsubscribe(Envelope $e, string $type): ?string
+    {
+        // Sem a rota (cache de rotas anterior à versão), o aviso sai sem o link: nunca derruba o envio.
+        if (! $e->sender || ! Route::has('email.unsubscribe')) {
+            return null;
+        }
+        try {
+            return Unsubscribe::url($e->sender, $type);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** Mesmo endereço, ignorando maiúsculas e espaços (evita mandar o mesmo aviso duas vezes para a mesma pessoa). */
@@ -201,6 +216,7 @@ class Notifier
             fromName: $r ? $e->sender->name : null,
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
+            unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
         ));
         if ($r) {
             $this->mobileCompleted($e, $r, $token);
@@ -246,6 +262,7 @@ class Notifier
             fromLabel: 'Recusado por',
             messages: self::message('Motivo da recusa', $by->decline_reason ?: 'Não informado'),
             details: self::details($e, 'Recusado', 'danger', [['label' => 'Recusado em', 'value' => self::when($by->declined_at)]]),
+            unsubscribeUrl: $to ? null : self::unsubscribe($e, 'envelope.declined'),
         ));
     }
 
@@ -283,6 +300,7 @@ class Notifier
             fromEmail: $r->email,
             fromLabel: 'Visualizado por',
             details: self::details($e, 'Visualizado', null, [['label' => 'Visualizado em', 'value' => self::when(now())]]),
+            unsubscribeUrl: self::unsubscribe($e, 'envelope.viewed'),
         ));
     }
 

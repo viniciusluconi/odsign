@@ -192,7 +192,7 @@ class IntegrationController extends Controller
             ],
             // Remetente inválido ou porta fora da faixa derrubariam todos os envios (convites, lembretes, senha).
             'mail' => [
-                'credentials.driver' => ['nullable', 'in:smtp,ses'],
+                'credentials.driver' => ['nullable', 'in:smtp,ses,hostinger'],
                 'credentials.port' => ['nullable', 'integer', 'min:1', 'max:65535'],
                 'credentials.encryption' => ['nullable', 'in:tls,ssl,none'],
                 'credentials.from_address' => ['nullable', 'email'],

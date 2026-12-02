@@ -43,6 +43,9 @@ Esta mensagem foi enviada por {!! $fromName !!} por meio do {!! $appName !!}, pl
 Esta mensagem foi enviada automaticamente pelo {!! $appName !!}, plataforma de assinatura eletrônica.
 @endif
 Conheça o {!! $appName !!}: {!! $siteUrl !!}
+@if (! empty($unsubscribeUrl))
+Parar de receber este aviso por e-mail: {!! $unsubscribeUrl !!}
+@endif
 @foreach ($legalLinks as $label => $href)
 {!! $label !!}: {!! $href !!}
 @endforeach

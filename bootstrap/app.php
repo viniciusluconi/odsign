@@ -15,10 +15,12 @@ use App\Http\Middleware\PublicHeaders;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
+use App\Jobs\SyncMailInbox;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
+use App\Services\Mail\MailApi;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Hosting;
 use App\Support\Queues;
@@ -77,7 +79,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
-        $middleware->validateCsrfTokens(except: ['webhooks/*']);
+        $middleware->validateCsrfTokens(except: ['webhooks/*', 'email/descadastrar/*']);
         // A chave do HMR vai pura no cookie: o Caddy compara o valor (SuperadminViteDevServer).
         $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE]);
         $middleware->alias([
@@ -97,6 +99,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
+        // Mail API da Hostinger: devoluções e mensagens novas da caixa (o webhook adianta; isto cobre o que ele perder).
+        $schedule->call(fn () => MailApi::connected() && SyncMailInbox::dispatch())->everyTenMinutes()->name('mail-inbox-sync');
         // Jornadas de relacionamento (boas-vindas, ativação, limite do plano, pedido): descobre e envia as etapas vencidas.
         $schedule->command('whatsapp:journeys')->everyFiveMinutes()->withoutOverlapping();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
