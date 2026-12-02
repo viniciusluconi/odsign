@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Bot, ChevronLeft, ExternalLink, Headset, MessagesSquare, SendHorizontal, Zap } from '@/icons';
+import { Bot, ChevronLeft, ExternalLink, Headset, MessagesSquare, PanelRightClose, PanelRightOpen, SendHorizontal, Zap } from '@/icons';
 import { http, HttpError } from '@/lib/http';
 import { formatDate, formatTime, relativeTime } from '@/lib/format';
 import { waDay } from '@/Components/Superadmin/WhatsApp/types';
@@ -152,6 +152,25 @@ function starts(i: number): boolean {
     if (!prev || dayChanged(i) || prev.source === 'system') return true;
     return prev.source !== m.source || prev.author !== m.author;
 }
+// Tela larga (2xl): a coluna do cliente aberta ou recolhida, guardada neste navegador com a mesma chave do canal
+// WhatsApp (WaChat), para a escolha valer nos dois canais.
+const SUMMARY_KEY = 'odsign.chat-resumo-recolhido';
+const summaryHidden = ref(readSummaryHidden());
+function readSummaryHidden(): boolean {
+    try {
+        return window.localStorage.getItem(SUMMARY_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+function toggleSummary() {
+    summaryHidden.value = !summaryHidden.value;
+    try {
+        window.localStorage.setItem(SUMMARY_KEY, summaryHidden.value ? '1' : '0');
+    } catch {
+        // sem armazenamento (janela anônima ou bloqueado): vale só nesta página
+    }
+}
 const queueCount = (k: string) => (k === 'equipe' ? counts.value.equipe : k === 'ia' ? counts.value.ia : 0);
 const c = computed(() => thread.value?.conversation ?? null);
 let searchTimer: number | null = null;
@@ -174,7 +193,8 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="fixed inset-x-0 top-[calc(var(--header-h)+1px)] bottom-0 z-20 grid grid-cols-1 overflow-hidden bg-surface lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:grid-cols-[340px_1fr] lg:rounded-b-[calc(var(--radius)*1.8-1px)] 2xl:grid-cols-[340px_1fr_300px]"
+        class="fixed inset-x-0 top-[calc(var(--header-h)+1px)] bottom-0 z-20 grid grid-cols-1 overflow-hidden bg-surface lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:grid-cols-[340px_1fr] lg:rounded-b-[calc(var(--radius)*1.8-1px)]"
+        :class="thread && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : ''"
     >
         <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas do app">
             <slot name="channel" />
@@ -232,6 +252,18 @@ onBeforeUnmount(() => {
                     <div class="flex shrink-0 flex-wrap justify-end gap-2">
                         <UiButton v-if="c.status === 'open' && c.mode === 'ai'" size="sm" variant="secondary" :disabled="busy" @click="act('take')">Assumir</UiButton>
                         <UiButton v-if="c.status === 'open' && c.mode === 'human'" size="sm" variant="secondary" :disabled="busy || !enabled" @click="act('release')"><Bot :size="16" /> Devolver à IA</UiButton>
+                        <!-- 2xl: os dados do cliente ficam numa coluna ao lado; o botão (à direita do Assumir) a recolhe e a abre de novo. -->
+                        <UiButton
+                            icon
+                            size="sm"
+                            variant="ghost"
+                            class="hidden 2xl:inline-flex"
+                            :aria-label="summaryHidden ? 'Mostrar os dados do cliente' : 'Recolher os dados do cliente'"
+                            :aria-pressed="!summaryHidden"
+                            v-tooltip="summaryHidden ? 'Mostrar os dados do cliente' : 'Recolher os dados do cliente'"
+                            @click="toggleSummary"
+                        ><component :is="summaryHidden ? PanelRightOpen : PanelRightClose" :size="20"
+                        /></UiButton>
                         <UiButton v-if="c.status === 'open'" size="sm" variant="ghost" :disabled="busy" @click="act('close')">Encerrar</UiButton>
                     </div>
                 </header>
@@ -307,7 +339,7 @@ onBeforeUnmount(() => {
             </UiEmptyState>
         </section>
 
-        <aside v-if="thread && c" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 p-4 text-sm 2xl:block" aria-label="Cliente">
+        <aside v-if="thread && c && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 p-4 text-sm 2xl:block" aria-label="Cliente">
             <p class="font-medium">{{ c.customer.name }}</p>
             <p class="text-ink-700">{{ c.customer.email }}</p>
             <p v-if="c.customer.phone" class="text-ink-700">{{ c.customer.phone }}</p>

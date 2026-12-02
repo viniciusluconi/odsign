@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronLeft, ChevronRight, ExternalLink, Search } from '@/icons';
+import { ChevronLeft, ChevronRight, ExternalLink } from '@/icons';
+import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { helpChat, openArticle, openCategory, search } from './helpChatStore';
 
@@ -19,17 +20,15 @@ function back() {
             <div class="flex h-9 items-center justify-center px-10">
                 <h2 class="text-base font-semibold">Ajuda</h2>
             </div>
-            <label class="mt-3 flex h-10 items-center gap-2 rounded-lg bg-surface-muted px-3">
-                <span class="sr-only">Buscar na central de ajuda</span>
-                <input
-                    :value="helpChat.query"
-                    type="search"
-                    placeholder="Buscar ajuda"
-                    class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-500"
-                    @input="search(($event.target as HTMLInputElement).value)"
-                />
-                <Search :size="18" class="text-accent-600" />
-            </label>
+            <!-- Campo de pesquisa padrão do app (pílula, com a borda de foco e o halo no campo inteiro). -->
+            <UiSearchInput
+                :model-value="helpChat.query"
+                pill
+                class="mt-3 w-full"
+                label="Buscar na central de ajuda"
+                placeholder="Buscar ajuda"
+                @update:model-value="(v) => search(v ?? '')"
+            />
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto">
             <template v-if="listing">
