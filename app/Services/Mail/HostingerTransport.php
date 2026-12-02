@@ -2,6 +2,7 @@
 
 namespace App\Services\Mail;
 
+use App\Services\IntegrationConfigurator;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
@@ -72,9 +73,7 @@ class HostingerTransport extends AbstractTransport
     /** Nome de exibição sem o endereço nem aspas ("ODSign <noreply@...>" vira "ODSign"): a API recusa esses sinais. */
     public static function displayName(string $name, string $fallback): string
     {
-        $clean = static fn (string $n) => mb_substr(trim((string) preg_replace(['/<[^>]*>/', '/["<>]/', '/\s+/'], ['', '', ' '], $n)), 0, 100);
-
-        return $clean($name) ?: ($clean($fallback) ?: 'ODSign');
+        return IntegrationConfigurator::senderName($name) ?? IntegrationConfigurator::senderName($fallback) ?? 'ODSign';
     }
 
     public function __toString(): string

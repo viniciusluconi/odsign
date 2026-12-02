@@ -34,6 +34,17 @@ class IntegrationConfigurator
     }
 
     /**
+     * Nome de exibição do remetente sem endereço, sinais de < > nem aspas ("ODSign <noreply@odsign.com.br>" vira
+     * "ODSign"): o From com um endereço dentro do nome é sinal de spam e manda o e-mail para o lixo eletrônico.
+     */
+    public static function senderName(mixed $name): ?string
+    {
+        $clean = trim((string) preg_replace(['/<[^>]*>/', '/\S+@\S+/', '/["<>]/', '/\s+/'], ['', '', '', ' '], (string) $name));
+
+        return $clean === '' ? null : mb_substr($clean, 0, 100);
+    }
+
+    /**
      * Configuração do envio de e-mail a partir das credenciais da integração (mesma usada pelo teste em
      * Superadmin › Integrações). Driver smtp (padrão) ou ses; porta vazia vira 587; região vazia vira us-east-1.
      *
@@ -55,7 +66,7 @@ class IntegrationConfigurator
                     'transport' => 'hostinger',
                     'token' => ($c['api_token'] ?? null) ?: null,
                     'mailbox' => ($c['mailbox_id'] ?? null) ?: null,
-                    'from_name' => trim((string) ($c['from_name'] ?? '')) ?: (string) config('app.name'),
+                    'from_name' => self::senderName($c['from_name'] ?? null) ?? (string) config('app.name'),
                     'fallback' => $hasSmtp,
                 ],
             ];
@@ -87,7 +98,7 @@ class IntegrationConfigurator
             $config['mail.from.address'] = $from;
             $config['mail.from.name'] = config('app.name');
         }
-        if ($name = trim((string) ($c['from_name'] ?? ''))) {
+        if ($name = self::senderName($c['from_name'] ?? null)) {
             $config['mail.from.name'] = $name;
         }
 
@@ -124,7 +135,7 @@ class IntegrationConfigurator
         if ($from = Setting::get('mail.from_address')) {
             config(['mail.from.address' => $from]);
         }
-        if ($fromName = Setting::get('mail.from_name')) {
+        if ($fromName = self::senderName(Setting::get('mail.from_name'))) {
             config(['mail.from.name' => $fromName]);
         }
 

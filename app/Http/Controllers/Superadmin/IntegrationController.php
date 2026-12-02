@@ -451,7 +451,7 @@ class IntegrationController extends Controller
                     if ($from = Setting::get('mail.from_address')) {
                         config(['mail.from.address' => $from]);
                     }
-                    if ($fromName = Setting::get('mail.from_name')) {
+                    if ($fromName = IntegrationConfigurator::senderName(Setting::get('mail.from_name'))) {
                         config(['mail.from.name' => $fromName]);
                     }
                     Mail::purge(config('mail.default'));

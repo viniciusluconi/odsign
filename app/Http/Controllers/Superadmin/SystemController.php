@@ -130,7 +130,8 @@ class SystemController extends Controller
         $data = $request->validate([
             'app_name' => ['required', 'string', 'max:60'],
             'mail_from_address' => ['nullable', 'email'],
-            'mail_from_name' => ['nullable', 'string', 'max:100'],
+            // Só o nome: um endereço no nome de exibição ("ODSign <noreply@...>") manda o e-mail para o lixo eletrônico.
+            'mail_from_name' => ['nullable', 'string', 'max:100', 'not_regex:/[<>"@]/'],
             'logo' => ['nullable', 'file', 'max:1024', 'extensions:png,svg'],
             'remove_logo' => ['boolean'],
             'superadmin_logo' => ['nullable', 'file', 'max:1024', 'extensions:png,svg'],
@@ -147,7 +148,7 @@ class SystemController extends Controller
             'mail_contact_url' => ['nullable', 'string', 'max:255', $footerLink],
             'mail_support_url' => ['nullable', 'string', 'max:255', $footerLink],
             'mail_report_url' => ['nullable', 'string', 'max:255', $footerLink],
-        ], [], ['mail_contact_url' => 'link do Fale conosco', 'mail_support_url' => 'link do Suporte', 'mail_report_url' => 'link do Denunciar e-mail', 'logo' => 'logotipo', 'superadmin_logo' => 'logotipo do Superadmin', 'favicon' => 'favicon', 'superadmin_favicon' => 'favicon do Superadmin', 'signup_terms_url' => 'link dos Termos de Uso', 'signup_privacy_url' => 'link da Política de Privacidade']);
+        ], ['mail_from_name.not_regex' => 'Informe só o nome do remetente, sem o endereço de e-mail.'], ['mail_contact_url' => 'link do Fale conosco', 'mail_support_url' => 'link do Suporte', 'mail_report_url' => 'link do Denunciar e-mail', 'logo' => 'logotipo', 'superadmin_logo' => 'logotipo do Superadmin', 'favicon' => 'favicon', 'superadmin_favicon' => 'favicon do Superadmin', 'signup_terms_url' => 'link dos Termos de Uso', 'signup_privacy_url' => 'link da Política de Privacidade']);
 
         // campo do formulário => [slot, campo de remoção]
         $fields = [

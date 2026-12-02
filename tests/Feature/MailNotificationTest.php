@@ -587,6 +587,19 @@ class MailNotificationTest extends TestCase
         $this->assertSame('geral@exemplo.test', config('mail.from.address'));
         $this->assertSame('Nome Geral', config('mail.from.name'), 'nome de Configurações gerais é aplicado');
 
+        // Endereço no nome de exibição é sinal de spam: o From sai só com o nome.
+        Setting::put('mail.from_name', 'ODSign <noreply@odsign.com.br>');
+        app(IntegrationConfigurator::class)->apply();
+        $this->assertSame('ODSign', config('mail.from.name'));
+        $this->assertSame('ODSign', IntegrationConfigurator::senderName('"ODSign" noreply@odsign.com.br'));
+        $this->assertNull(IntegrationConfigurator::senderName('<noreply@odsign.com.br>'));
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->post(route('superadmin.system.settings'), ['app_name' => 'Marca Painel', 'mail_from_address' => null, 'mail_from_name' => 'ODSign <noreply@odsign.com.br>'])
+            ->assertSessionHasErrors('mail_from_name');
+        $this->assertSame('ODSign <noreply@odsign.com.br>', Setting::get('mail.from_name'));
+        Setting::put('mail.from_name', 'Nome Geral');
+        app(IntegrationConfigurator::class)->apply();
+
         $ses = IntegrationConfigurator::mailConfig(['driver' => 'ses', 'key' => 'k', 'secret' => 's', 'region' => '']);
         $this->assertSame(['ses', 'us-east-1'], [$ses['mail.default'], $ses['services.ses.region']]);
 
