@@ -4,6 +4,7 @@ use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\EnsureAppSuperadmin;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
@@ -92,6 +93,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE]);
         $middleware->alias([
             'superadmin' => EnsureSuperadmin::class,
+            'app.superadmin' => EnsureAppSuperadmin::class,
             'feature' => EnsureFeature::class,
             'tenant' => SetTenant::class,
             'auth.token' => AuthenticateToken::class,

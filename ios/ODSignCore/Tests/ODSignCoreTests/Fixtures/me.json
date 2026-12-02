@@ -7,11 +7,12 @@
             "role": "admin",
             "role_label": "Administrador",
             "is_admin": true,
-            "can_send": true
+            "can_send": true,
+            "superadmin": false
         },
         "account": {
             "id": 1,
-            "name": "Dias S.A."
+            "name": "Cervantes S.A."
         },
         "capabilities": {
             "auth_methods": [

@@ -1,0 +1,41 @@
+{
+    "data": {
+        "kpis": [
+            {
+                "key": "paying",
+                "label": "Contas pagantes",
+                "value": 0,
+                "detail": "com assinatura paga"
+            },
+            {
+                "key": "trials",
+                "label": "Testes ativos",
+                "value": 0,
+                "detail": "teste grátis de plano pago"
+            },
+            {
+                "key": "signups",
+                "label": "Cadastros",
+                "value": 2,
+                "detail": "contas novas em 7 dias"
+            }
+        ],
+        "attention": [
+            {
+                "key": "support_waiting",
+                "label": "Conversas aguardando a equipe",
+                "count": 1,
+                "detail": null,
+                "tone": "warning"
+            }
+        ],
+        "totals": {
+            "accounts": 2,
+            "accounts_suspended": 0,
+            "users": 1,
+            "envelopes_today": 0,
+            "envelopes_month": 0,
+            "signups_today": 2
+        }
+    }
+}

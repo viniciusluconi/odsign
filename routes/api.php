@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Mobile;
+use App\Http\Controllers\Superadmin;
 use App\Http\Middleware\SiteApiKey;
 use App\Services\Billing\PlanCatalog;
 use Illuminate\Support\Facades\Route;
@@ -72,5 +73,24 @@ Route::prefix('app')->name('mobile.')->group(function () {
         Route::get('/notifications/summary', [Mobile\NotificationController::class, 'summary'])->name('notifications.summary');
         Route::post('/notifications/seen', [Mobile\NotificationController::class, 'seen'])->name('notifications.seen');
         Route::post('/notifications/update', [Mobile\NotificationController::class, 'update'])->name('notifications.update');
+        // Painel Super Administrador do app do iPhone (02/12/2026): só o Superadmin completo; o Atendimento usa os mesmos
+        // endpoints JSON do chat do site (WhatsAppChatController).
+        Route::middleware('app.superadmin')->prefix('superadmin')->name('superadmin.')->group(function () {
+            Route::get('/summary', [Mobile\SuperadminController::class, 'summary'])->name('summary');
+            Route::get('/health', [Mobile\SuperadminController::class, 'health'])->name('health');
+            Route::get('/accounts', [Mobile\SuperadminController::class, 'accounts'])->name('accounts.index');
+            Route::get('/accounts/{account}', [Mobile\SuperadminController::class, 'account'])->whereNumber('account')->name('accounts.show');
+            Route::post('/accounts/{account}/status', [Mobile\SuperadminController::class, 'accountStatus'])->whereNumber('account')->name('accounts.status');
+            Route::get('/users', [Mobile\SuperadminController::class, 'users'])->name('users.index');
+            Route::get('/users/{user}', [Mobile\SuperadminController::class, 'user'])->whereNumber('user')->name('users.show');
+            Route::post('/users/{user}/status', [Mobile\SuperadminController::class, 'userStatus'])->whereNumber('user')->name('users.status');
+            Route::post('/users/{user}/password-link', [Mobile\SuperadminController::class, 'passwordLink'])->whereNumber('user')->middleware('throttle:10,1')->name('users.password-link');
+            Route::post('/users/{user}/sessions/end', [Mobile\SuperadminController::class, 'endUserSessions'])->whereNumber('user')->name('users.sessions.end');
+            Route::get('/support/conversations', [Superadmin\WhatsAppChatController::class, 'index'])->name('support.index');
+            Route::get('/support/conversations/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('support.show');
+            Route::post('/support/conversations/{conversation}/messages', [Superadmin\WhatsAppChatController::class, 'send'])->name('support.send');
+            Route::post('/support/conversations/{conversation}/take', [Superadmin\WhatsAppChatController::class, 'take'])->name('support.take');
+            Route::post('/support/conversations/{conversation}/release', [Superadmin\WhatsAppChatController::class, 'release'])->name('support.release');
+        });
     });
 });

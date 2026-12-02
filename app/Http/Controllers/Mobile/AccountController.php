@@ -9,6 +9,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Billing\AccountUsage;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -16,6 +17,7 @@ use App\Services\Notifier;
 use App\Services\SendingCapabilities;
 use App\Support\MobileApp;
 use App\Support\Presenter;
+use App\Support\SuperadminModules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -51,6 +53,8 @@ class AccountController extends Controller
                 'role_label' => User::ROLES[$user->role] ?? $user->role,
                 'is_admin' => $user->isAdmin(),
                 'can_send' => $user->can('send'),
+                // Painel Super Administrador do app do iPhone (02/12/2026): só com todos os módulos do Superadmin.
+                'superadmin' => SuperadminModules::full($user),
             ],
             'account' => ['id' => $account?->id, 'name' => $account?->name],
             // As mesmas regras do GET /api/v1/account, com os motivos neutros (sem a palavra "plano", MobileApp).
@@ -155,7 +159,11 @@ class AccountController extends Controller
         return response()->json(['message' => self::DELETION_MESSAGE]);
     }
 
-    /** Início: o que aguarda a assinatura da pessoa, os números e o que mudou por último. */
+    /**
+     * Início: o que aguarda a assinatura da pessoa, os números, os últimos envelopes (desde 02/12/2026, os 5 mais recentes
+     * que a pessoa enviou ou assinou, como no site) e, para o administrador de conta com limite, o uso do mês, sem plano
+     * nem preço (as lojas: docs/modulos/app-login.md).
+     */
     public function home(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -164,7 +172,25 @@ class AccountController extends Controller
         return response()->json(['data' => [
             'overview' => MobileEnvelopes::overview($user),
             'tasks' => MobileEnvelopes::filtered($user, 'action')->limit(10)->get()->map($row)->values(),
-            'recent' => MobileEnvelopes::visible($user)->with(['recipients', 'sender'])->where('status', '!=', 'created')->orderByDesc('updated_at')->limit(8)->get()->map($row)->values(),
+            'recent' => MobileEnvelopes::visible($user)->with(['recipients', 'sender'])->where('status', '!=', 'created')
+                ->where(fn ($w) => $w->where('sender_id', $user->id)
+                    ->orWhereHas('recipients', fn ($r) => $r->where('email', $user->email)->whereIn('status', ['signed', 'completed'])))
+                ->orderByDesc('updated_at')->limit(5)->get()->map($row)->values(),
+            'usage' => $this->usage($user),
         ]]);
+    }
+
+    /** @return array{used: int, limit: int}|null */
+    protected function usage(User $user): ?array
+    {
+        if (! $user->isAdmin() || ! $user->account) {
+            return null;
+        }
+        $env = app(AccountUsage::class)->summary($user->account)['usage']['envelopes'] ?? null;
+        if (! $env || $env['limit'] === null || (int) $env['limit'] <= 0) {
+            return null;
+        }
+
+        return ['used' => (int) $env['used'], 'limit' => (int) $env['limit']];
     }
 }

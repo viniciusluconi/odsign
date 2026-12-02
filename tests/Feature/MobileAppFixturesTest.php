@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\Account;
 use App\Models\ApiToken;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Models\WhatsappReply;
 use App\Services\Notifications\NotificationCenter;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LoginHelpers;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -17,7 +21,7 @@ use Tests\TestCase;
  */
 class MobileAppFixturesTest extends TestCase
 {
-    use LoginHelpers;
+    use LoginHelpers, TestPlans;
 
     protected array $written = [];
 
@@ -37,6 +41,8 @@ class MobileAppFixturesTest extends TestCase
     public function test_api_shapes_for_the_ios_app(): void
     {
         $sender = User::factory()->create(['name' => 'Carla Dias', 'email' => 'carla@empresa.test']);
+        // Conta com limite de envelopes: o Início mostra o uso do mês (sem o nome do plano).
+        $sender->account->update(['plan_id' => $this->testPlans()['Team']->id]);
         $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'name' => 'Bruno Lima', 'email' => 'bruno@empresa.test']);
         [$token, $plain] = ApiToken::issue($sender, 'App do celular (iPhone)', 'device');
         UserDevice::create(['user_id' => $sender->id, 'api_token_id' => $token->id, 'name' => 'iPhone']);
@@ -107,6 +113,33 @@ class MobileAppFixturesTest extends TestCase
         $this->save('signup-expired', $this->postJson('/api/app/signup/verify', ['signup' => 'vencido', 'code' => '123456'])->assertStatus(422));
         if (getenv('MOBILE_FIXTURES_OUT')) {
             $this->assertCount(8, $this->written);
+        }
+    }
+
+    /** Painel Super Administrador do app do iPhone (02/12/2026): só o Superadmin completo. */
+    public function test_superadmin_shapes_for_the_ios_app(): void
+    {
+        $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte', 'email' => 'ana@odsign.test']);
+        $account = Account::factory()->create(['name' => 'Imobiliária Exemplo', 'email' => 'contato@exemplo.test']);
+        $client = User::factory()->create(['account_id' => $account->id, 'name' => 'Maria Souza', 'email' => 'maria@exemplo.test', 'last_login_at' => now()->subHour()]);
+        [$token, $plain] = ApiToken::issue($sa, 'App do celular (iPhone)', 'device');
+        UserDevice::create(['user_id' => $sa->id, 'api_token_id' => $token->id, 'name' => 'iPhone']);
+        $this->withHeaders(['Authorization' => "Bearer {$plain}", 'Accept' => 'application/json']);
+        $conv = SupportConversation::create(['wa_id' => '5511912345678', 'phone' => '5511912345678', 'name' => 'Maria Souza', 'mode' => 'human', 'unread' => 1, 'last_message_at' => now(), 'user_id' => $client->id, 'account_id' => $account->id]);
+        WhatsappReply::create(['wamid' => 'wamid.FIXTURE', 'from' => '5511912345678', 'conversation_id' => $conv->id, 'type' => 'text', 'text' => 'Olá, preciso de ajuda com um envelope.']);
+
+        $this->save('superadmin-me', $this->getJson('/api/app/me')->assertOk());
+        $this->save('superadmin-summary', $this->getJson('/api/app/superadmin/summary')->assertOk());
+        $this->save('superadmin-health', $this->getJson('/api/app/superadmin/health')->assertOk());
+        $this->save('superadmin-accounts', $this->getJson('/api/app/superadmin/accounts')->assertOk());
+        $this->save('superadmin-account', $this->getJson("/api/app/superadmin/accounts/{$account->id}")->assertOk());
+        $this->save('superadmin-account-status', $this->postJson("/api/app/superadmin/accounts/{$account->id}/status", ['status' => 'suspended'])->assertOk());
+        $this->save('superadmin-users', $this->getJson('/api/app/superadmin/users')->assertOk());
+        $this->save('superadmin-user', $this->getJson("/api/app/superadmin/users/{$client->id}")->assertOk());
+        $this->save('superadmin-conversations', $this->getJson('/api/app/superadmin/support/conversations')->assertOk());
+        $this->save('superadmin-conversation', $this->getJson("/api/app/superadmin/support/conversations/{$conv->id}")->assertOk());
+        if (getenv('MOBILE_FIXTURES_OUT')) {
+            $this->assertCount(10, $this->written);
         }
     }
 }

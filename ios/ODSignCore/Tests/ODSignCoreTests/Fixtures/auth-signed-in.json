@@ -1,6 +1,6 @@
 {
     "status": "signed_in",
-    "token": "ods_exemplo_do_app",
+    "token": "ods_QrYFG61J1gAWyO7rGTcp3qqJfarmdLzvcMGl3Q4UX0QI7cUw",
     "data": {
         "user": {
             "id": 1,
@@ -9,11 +9,12 @@
             "role": "admin",
             "role_label": "Administrador",
             "is_admin": true,
-            "can_send": true
+            "can_send": true,
+            "superadmin": false
         },
         "account": {
             "id": 1,
-            "name": "Cordeiro Comercial Ltda."
+            "name": "Soares-Delgado"
         },
         "capabilities": {
             "auth_methods": [
