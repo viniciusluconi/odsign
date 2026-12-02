@@ -103,10 +103,8 @@ chamada ao Google real.
 
 **Observações (fora do módulo)**
 
-- O cadastro com e-mail e senha (`SignupController::start` e `SignupService::complete`) e o login com senha também comparam
-  o e-mail com diferença de caixa. Pelo cadastro comum, alguém pode criar "ana@empresa.test" ao lado de um
-  "Ana@Empresa.test" já existente. Vale uma revisão do módulo de cadastro/login (comparar por `lower(email)` ou gravar
-  sempre em minúsculas, inclusive em `updateProfile` e `updateUser`).
+- ~~E-mail com diferença de caixa no cadastro comum, no login com senha e em Meu perfil~~ (resolvido em 02/12/2026:
+  gravado sempre em minúsculas em `User` e `Signup`, procurado assim por `App\Auth\EmailUserProvider`; `docs/pendencias.md`).
 - Continua a observação de 16/11/2026: `App\Services\Review\IntegrationReviewCatalog` (mecanismo de revisão, somente
   leitura) ainda descreve o convite como "usuário que nunca entrou"; o certo é "nunca entrou e sem celular confirmado".
 - Continuam as pendências de `docs/integracoes/google.md` (verificação da marca e público Em produção no Google Cloud;

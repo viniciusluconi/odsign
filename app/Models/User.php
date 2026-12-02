@@ -87,6 +87,17 @@ class User extends Authenticatable
     }
 
     /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
+    /** E-mail de login (e o pedido de troca) sempre sem espaços e em minúsculas: "Ana@Empresa.test" é a mesma conta. */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => is_string($value) ? mb_strtolower(trim($value)) : $value);
+    }
+
+    protected function pendingEmail(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => is_string($value) ? mb_strtolower(trim($value)) : $value);
+    }
+
     protected function phone(): Attribute
     {
         return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));

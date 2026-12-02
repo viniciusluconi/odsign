@@ -151,6 +151,7 @@ class SettingsController extends Controller
     public function updateProfile(Request $request, EmailChanges $changes)
     {
         $u = $request->user();
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($u->id)],
@@ -342,6 +343,7 @@ class SettingsController extends Controller
     public function updateUser(Request $request, User $user)
     {
         abort_unless($user->account_id === $request->user()->account_id, 404);
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],

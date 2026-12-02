@@ -597,7 +597,7 @@ class GoogleLoginTest extends TestCase
         $ana = User::factory()->create(['email' => 'Ana.Souza@Empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek()]);
         $this->viaGoogle(['sub' => 'sub-ana', 'email' => 'ana.souza@empresa.test'], 'signup')->assertRedirect(route('google.confirm'));
         $this->assertNull(session(GoogleController::SIGNUP), 'não vira cadastro');
-        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('email', 'Ana.Souza@Empresa.test'));
+        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('email', 'ana.souza@empresa.test')); // gravado em minúsculas desde 02/12/2026
         $this->entered($this->inertiaPost(route('google.confirm.password'), ['password' => '123456']));
         $this->assertAuthenticatedAs($ana);
         $this->assertSame($ana->id, UserIdentity::where('subject', 'sub-ana')->sole()->user_id);

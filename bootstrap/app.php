@@ -24,6 +24,7 @@ use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Services\Mail\MailApi;
 use App\Services\Storage\DocumentStorageException;
+use App\Support\ErrorPage;
 use App\Support\Hosting;
 use App\Support\Queues;
 use Illuminate\Console\Scheduling\Schedule;
@@ -37,6 +38,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -182,4 +184,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 return back()->with('error', $e->getMessage());
             }
         });
+        // Telas: páginas de erro em português (App\Support\ErrorPage), no lugar das do Laravel em inglês.
+        $exceptions->respond(fn (Response $response, Throwable $e, Request $request) => ErrorPage::respond($response, $e, $request));
     })->create();

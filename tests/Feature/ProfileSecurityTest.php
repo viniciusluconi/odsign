@@ -132,9 +132,10 @@ class ProfileSecurityTest extends TestCase
         $this->assertNull($u->fresh()->pending_email);
         $this->get($url)->assertSessionHas('error');
 
-        // Só maiúsculas e minúsculas: a mesma caixa de entrada, troca na hora e sem senha.
+        // Só maiúsculas e minúsculas: a mesma caixa de entrada, sem senha nem link (o e-mail fica em minúsculas).
         $this->withSession([RecentPassword::KEY => 0])->put(route('settings.profile.update'), $this->profile($u, ['email' => 'Ana@Empresa.com.br']))->assertSessionHasNoErrors();
-        $this->assertSame('Ana@Empresa.com.br', $u->fresh()->email);
+        $this->assertSame('ana@empresa.com.br', $u->fresh()->email);
+        $this->assertNull($u->fresh()->pending_email);
     }
 
     public function test_impersonation_cannot_change_email_or_phone(): void

@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import AuthLayout from '@/Layouts/AuthLayout.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+
+/**
+ * Página de erro das telas (não da API): no lugar das páginas em inglês do Laravel. `message` é o texto do abort()
+ * quando o app deu um (ex.: "Este link expirou. Peça ao remetente para reenviar."); sem ele, o texto padrão do código.
+ * Montada por bootstrap/app.php (ErrorPage).
+ */
+const props = defineProps<{ status: number; message?: string | null }>();
+
+const texts: Record<number, { title: string; subtitle: string }> = {
+    403: { title: 'Acesso não permitido', subtitle: 'Você não tem permissão para abrir esta página.' },
+    404: { title: 'Página não encontrada', subtitle: 'O endereço pode estar incompleto ou o conteúdo foi excluído. Se você recebeu um link para assinar, peça ao remetente para enviar de novo.' },
+    410: { title: 'Link expirado', subtitle: 'Este link não vale mais. Peça ao remetente para enviar de novo.' },
+    419: { title: 'Sua sessão expirou', subtitle: 'A página ficou aberta por muito tempo. Recarregue e tente de novo.' },
+    429: { title: 'Muitas tentativas', subtitle: 'Aguarde um minuto e tente de novo.' },
+    500: { title: 'Algo deu errado', subtitle: 'Não foi possível concluir agora. Tente de novo em alguns minutos.' },
+    503: { title: 'Voltamos em instantes', subtitle: 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.' },
+};
+
+const text = computed(() => texts[props.status] ?? texts[500]);
+const subtitle = computed(() => props.message || text.value.subtitle);
+function retry() {
+    window.location.reload();
+}
+const reload = computed(() => props.status === 419 || props.status === 429 || props.status >= 500);
+</script>
+
+<template>
+    <Head :title="text.title" />
+    <AuthLayout :title="text.title" :subtitle="subtitle">
+        <UiButton v-if="reload" variant="primary" block @click="retry">Tentar de novo</UiButton>
+        <UiButton v-else variant="primary" block external href="/">Ir para o início</UiButton>
+        <template #below>
+            <span class="text-ink-500">Erro {{ status }}</span>
+        </template>
+    </AuthLayout>
+</template>

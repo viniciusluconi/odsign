@@ -22,6 +22,12 @@ class Signup extends Model
 
     protected $casts = ['marketing_opt_in' => 'boolean', 'origin' => 'array', 'phone_verified_at' => 'datetime', 'completed_at' => 'datetime', 'password' => 'hashed'];
 
+    /** E-mail sempre sem espaços e em minúsculas, como o do usuário que o cadastro cria. */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => is_string($value) ? mb_strtolower(trim($value)) : $value);
+    }
+
     /** Celular sempre só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute
     {

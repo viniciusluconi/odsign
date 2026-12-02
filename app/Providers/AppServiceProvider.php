@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Auth\EmailUserProvider;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
@@ -22,6 +23,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
@@ -42,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Login e nova senha procuram o e-mail em minúsculas (App\Auth\EmailUserProvider).
+        Auth::provider('eloquent-email', fn ($app, array $config) => new EmailUserProvider($app['hash'], $config['model']));
         // Transporte da Mail API da Hostinger (Superadmin › Integrações › E-mail, envio "Hostinger").
         Mail::extend('hostinger', fn (array $config) => new HostingerTransport(
             new HostingerMailClient((string) ($config['token'] ?? '')),

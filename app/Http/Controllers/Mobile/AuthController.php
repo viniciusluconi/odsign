@@ -67,7 +67,7 @@ class AuthController extends Controller
     {
         $data = $request->validate(['email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string', 'max:200']] + DeviceSessions::rules(), [], ['email' => 'e-mail', 'password' => 'senha']);
         $guard = Auth::guard('web');
-        $credentials = ['email' => trim($data['email']), 'password' => $data['password']];
+        $credentials = ['email' => mb_strtolower(trim($data['email'])), 'password' => $data['password']];
         if (! $guard->validate($credentials + ['status' => 'active'])) {
             $user = User::where('email', $credentials['email'])->first();
             // Usuário bloqueado com a senha certa: diz o motivo, como o site.
