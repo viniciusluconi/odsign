@@ -249,3 +249,30 @@ Um quarto, "Planos e preços", repetia o de 01/12/2026 e foi removido (fica o an
 campanha não tem sitelinks" da tela de Recursos estava errado (a lista mostrava os de 01/12/2026). Segue o aviso da
 conta para confirmar a forma de pagamento.
 
+
+## 03/12/2026: aviso "Não há palavras-chave relevantes suficientes"
+
+Pedido do dono: resolver o aviso e melhorar o desempenho da campanha 24579181578. Dados de 02/12/2026: 61 impressões,
+8 cliques (CTR 13,1%), CPC médio R$ 2,34, R$ 18,70. Parcela de impressões < 10% em todas as palavras-chave, com só 15 a
+29% perdidos por classificação: **o resto se perde por orçamento** (R$ 10/dia, segunda a sexta). Termos reais: quase todos
+"assinatura digital" e variantes. Diagnóstico da campanha também mostra **"Há pouco fundo pré-pago na conta"** (os
+anúncios param quando o saldo acaba; só o dono adiciona fundos) e segue o aviso de confirmação da forma de pagamento.
+
+Feito (pelo navegador do dono):
+
+- 20 palavras-chave novas em frase (29 no total), de intenção comercial e em geral com lance mais baixo que
+  [assinatura eletrônica]: "assinar documento online", "assinar pdf online", "assinatura digital online",
+  "assinatura eletrônica gratuita", "assinatura eletrônica grátis", "assinar documento online grátis", "assinar contrato
+  digitalmente", "assinatura de contrato online", "software de assinatura eletrônica", "programa de assinatura
+  eletrônica", "aplicativo de assinatura eletrônica", "app para assinar documentos", "site para assinar documentos",
+  "assinatura eletrônica para empresas", "assinatura eletrônica com validade jurídica", "assinatura eletrônica de
+  contrato", "assinatura eletrônica para imobiliárias", "assinatura eletrônica para contadores", "assinatura eletrônica
+  para advogados", "coletar assinaturas online". As quatro pausadas em 25/11/2026 voltaram porque agora o orçamento é o
+  limite e elas são as mais baratas (com o plano grátis por 1 ano, "grátis" passou a ser intenção certa).
+- 18 negativas novas (75 no total): ilovepdf, smallpdf, canva, foxit, pdf24, sejda, baixar, download, png, "fundo
+  transparente", imagem, "assinatura manual", desenhar, caligrafia, "o que é", significado, "para que serve", diferença.
+- Anúncio: "10 Envelopes Grátis por Mês" (errado: o Starter no ar tem **5** envelopes) → "Assinatura Eletrônica Grátis";
+  "Acompanhe Cada Assinatura" → "Assinar Documento Online". Força do anúncio de Médio para Bom; aprovado na hora.
+
+Pendente: o dono adicionar fundos pré-pagos e confirmar a forma de pagamento; decidir o orçamento (a parcela perdida é
+quase toda por orçamento); com 7 dias, rever os termos das 20 palavras novas e pausar as que gastarem sem cadastro.
