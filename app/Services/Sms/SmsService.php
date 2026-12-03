@@ -16,6 +16,8 @@ use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\ShortLink;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -31,6 +33,8 @@ use RuntimeException;
  *   longo demais) passa para o próximo na hora; sem confirmação (tempo esgotado depois do envio) para tudo e não
  *   reenvia por outro provedor: reconcile() consulta a situação depois e só envia de novo se o provedor não
  *   recebeu (com o mesmo identificador, que a SMS Mais não duplica).
+ * - Código que a operadora não entregou (falha avisada pelo provedor depois de aceitar, ex.: "Undelivered" da SMS
+ *   Mais segundos depois): sai uma vez pela reserva, enquanto o código vale (retryElsewhere).
  * - Cota mensal por plano (Account::limit('max_sms_month')): só as ações de envelope contam.
  */
 class SmsService
@@ -40,6 +44,12 @@ class SmsService
 
     /** Segundos até conferir um código sem confirmação (a consulta da situação resolve a dúvida). */
     public const RECHECK_SECONDS = 60;
+
+    /**
+     * Texto de um código (cifrado, enquanto ele vale) para a reserva enviar quando a operadora não entregar. Só o
+     * cache guarda: o histórico tem o texto mascarado e o código, no banco, só o hash.
+     */
+    public const RETRY_KEY = 'sms.retry.';
 
     /** Onde fica o retrato (saldo, rotas) de cada provedor; o da Comtele mantém a chave original. */
     public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais', 'comtele' => 'sms.snapshot'];
@@ -301,8 +311,15 @@ class SmsService
             throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
         }
         [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'] && ! $test);
+        // Guardado antes do envio: o aviso de falha da operadora pode chegar segundos depois. O teste do Superadmin
+        // confere um provedor e não passa para outro.
+        $retryable = ! $test && ($values['codigo'] ?? '') !== '' && $this->keepForRetry($message, $text);
         $error = $this->deliver($message, $text);
         if ($error && ! $error->uncertain()) {
+            if ($retryable) {
+                $this->forgetRetry($message);
+            }
+
             throw new RuntimeException($test ? $error->getMessage() : $error->publicMessage());
         }
         if ($error) {
@@ -545,6 +562,58 @@ class SmsService
         return $message->status === 'queued' ? $this->deliver($message, $text, $retry, prefer: $key) : null;
     }
 
+    /** Guarda o texto do código para a reserva (falha do cache só desliga a reserva deste código). */
+    protected function keepForRetry(SmsMessage $message, string $text): bool
+    {
+        try {
+            return Cache::put(self::RETRY_KEY.$message->id, Crypt::encryptString($text), now()->addMinutes(VerificationCodes::TTL_MINUTES));
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    protected function forgetRetry(SmsMessage $message): void
+    {
+        try {
+            Cache::forget(self::RETRY_KEY.$message->id);
+        } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * Código aceito por um provedor que avisou depois que a operadora não entregou (RETRY_ELSEWHERE do provedor):
+     * volta para a fila e sai pela reserva, uma vez só (o texto sai do cache) e só enquanto o código vale. Sem outro
+     * provedor pronto, fica como "Falhou". Nunca em dobro: a falha avisada diz que o SMS não chegou ao aparelho.
+     */
+    protected function retryElsewhere(SmsMessage $message, string $provider, string $status): void
+    {
+        $retry = $provider === 'smsmais' ? SmsMaisClient::RETRY_ELSEWHERE : ComteleClient::RETRY_ELSEWHERE;
+        if (! in_array($status, $retry, true)) {
+            return;
+        }
+        try {
+            $sealed = Cache::pull(self::RETRY_KEY.$message->id);
+            $text = is_string($sealed) ? Crypt::decryptString($sealed) : null;
+        } catch (\Throwable) {
+            $text = null;
+        }
+        if ($text === null) {
+            return;
+        }
+        $others = array_filter($this->providers->route(), fn ($client, $key) => $key !== $provider && $message->lastOutcome($key) !== SmsException::REJECTED, ARRAY_FILTER_USE_BOTH);
+        if (! $others) {
+            return;
+        }
+        $message->recordAttempt($provider, SmsException::REJECTED, "A operadora não entregou ({$status}): o código vai pela reserva.");
+        $message->save();
+        $reset = SmsMessage::whereKey($message->id)->where('status', 'failed')
+            ->update(['status' => 'queued', 'failed_at' => null, 'provider_status' => null, 'status_detail' => null]);
+        $message->refresh();
+        if ($reset) {
+            SendSmsMessage::dispatch($message->id, $text);
+        }
+    }
+
     /** Código sem confirmação: a fila confere a situação daqui a pouco (só com provedor que tem consulta). */
     protected function recheckLater(SmsMessage $message, string $text): void
     {
@@ -769,7 +838,8 @@ class SmsService
         // Situação do provedor guardada só quando o evento vale (falha ou avanço): um "Sent" atrasado não apaga o "Delivered".
         $fields = ['provider_status' => Str::limit($status, 30, ''), 'status_detail' => $detail];
         if (isset($failures[$status])) {
-            if (! in_array($message->status, ['delivered', 'read'], true)) {
+            // Na fila (indo pela reserva depois da falha): um aviso repetido do provedor anterior não a derruba.
+            if (! in_array($message->status, ['delivered', 'read', 'queued'], true)) {
                 $data += $fields + ['status' => 'failed', 'failed_at' => $message->failed_at ?? $at, 'error' => $failures[$status].($detail ? " ({$detail})" : '')];
             }
         } elseif (($local = $map[$status] ?? null) && $message->status !== 'failed') {
@@ -796,6 +866,9 @@ class SmsService
         }
         if ($data) {
             $message->update($data);
+            if (($data['status'] ?? null) === 'failed') {
+                $this->retryElsewhere($message, $provider, $status);
+            }
         }
     }
 

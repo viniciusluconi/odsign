@@ -42,6 +42,9 @@ class ComteleClient implements SmsProvider
         'LimitExceeded' => 'Limite de tentativas de entrega atingido.',
     ];
 
+    /** Falhas depois do envio em que a reserva pode entregar (problema da rota, da operadora ou da conta, não do número). */
+    public const RETRY_ELSEWHERE = ['Expired', 'Failed', 'Rejected', 'Undeliverable', 'LowBalance', 'LimitExceeded'];
+
     public const APIS = ['v4' => 'Painel Novo (api.comtele.com.br)', 'legacy' => 'Painel Antigo (sms.comtele.com.br)'];
 
     public const BASE_URLS = ['v4' => 'https://api.comtele.com.br', 'legacy' => 'https://sms.comtele.com.br/api/v2'];

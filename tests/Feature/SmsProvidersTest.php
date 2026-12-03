@@ -11,6 +11,7 @@ use App\Models\SmsCode;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Sms\SmsActions;
+use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsException;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
@@ -19,6 +20,7 @@ use GuzzleHttp\Exception\NetworkTimeoutException;
 use GuzzleHttp\Promise\Create;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -353,9 +355,70 @@ class SmsProvidersTest extends TestCase
         $viaComtele = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511900000001', 'status' => 'accepted', 'provider' => 'comtele']);
         $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => $failed->externalId(), 'delivery' => 'Undelivered'], ['externalid' => $viaComtele->externalId(), 'delivery' => 'Delivered']])->assertNoContent();
         $this->assertSame('failed', $failed->fresh()->status);
-        $this->assertStringContainsString('aparelho desligado', (string) $failed->fresh()->error);
+        $this->assertStringContainsString('não informa o motivo', (string) $failed->fresh()->error, 'sem adivinhar "fora de área"');
         $this->assertSame('accepted', $viaComtele->fresh()->status, 'aviso da SMS Mais não vale para SMS que saiu pela Comtele');
         $this->assertSame(1, SmsMessage::countingQuota($account->id)->count(), 'falha não conta na cota');
+    }
+
+    public function test_code_the_operator_did_not_deliver_goes_once_through_the_fallback_while_it_is_valid(): void
+    {
+        $this->providersReady();
+        $this->fake($this->accepts());
+        $user = User::factory()->create(['phone' => '5511987654321']);
+        $this->actingAs($user);
+        $undelivered = fn (SmsMessage $m) => $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => $m->externalId(), 'to' => $m->to, 'delivery' => 'Undelivered', 'data_entrega' => '2026-12-03 18:16:33']])->assertNoContent();
+
+        // SMS Mais aceitou e avisou "Undelivered" segundos depois: o mesmo código sai pela Comtele (a fila roda na hora).
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-4321', 'channel' => 'sms'])->assertSessionHas('success');
+        $m = SmsMessage::latest('id')->first();
+        $code = $this->lastCode('smsmais');
+        $this->assertSame(['smsmais', 'accepted'], [$m->provider, $m->status]);
+        $undelivered($m);
+        $m->refresh();
+        $this->assertSame(['comtele', 'accepted', true, null], [$m->provider, $m->status, $m->usedFallback(), $m->failed_at]);
+        $this->assertSame([['smsmais', 'accepted'], ['smsmais', 'rejected'], ['comtele', 'accepted']], collect($m->attempts)->map(fn ($a) => [$a['provider'], $a['outcome']])->all());
+        $this->assertCount(1, $this->sends('comtele'));
+        $this->assertStringContainsString($code, (string) $this->sends('comtele')[0]['message'], 'o mesmo código, que continua valendo');
+        $this->assertNull(Cache::get(SmsService::RETRY_KEY.$m->id), 'uma vez só');
+
+        // Aviso repetido ou atrasado da SMS Mais não derruba nem reenvia o que saiu pela Comtele.
+        $undelivered($m);
+        $this->assertSame(['comtele', 'accepted'], [$m->fresh()->provider, $m->fresh()->status]);
+        $this->assertCount(1, $this->sends('comtele'));
+        $this->post(route('phone.verify'), ['code' => $code])->assertRedirect(route('home'));
+
+        // Número inválido não vai para a reserva (o problema é do número).
+        $this->travel(2)->minutes();
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-1111', 'channel' => 'sms', 'current_password' => 'password'])->assertSessionHas('success');
+        $invalid = SmsMessage::latest('id')->first();
+        $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => $invalid->externalId(), 'delivery' => 'Invalid']])->assertNoContent();
+        $this->assertSame(['failed', 'smsmais'], [$invalid->fresh()->status, $invalid->fresh()->provider]);
+        $this->assertCount(1, $this->sends('comtele'));
+
+        // Falha avisada depois que o código expirou: fica como "Falhou", sem reserva.
+        $this->travel(2)->minutes();
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-2222', 'channel' => 'sms', 'current_password' => 'password'])->assertSessionHas('success');
+        $late = SmsMessage::latest('id')->first();
+        $this->travel(SmsCodes::TTL_MINUTES + 1)->minutes();
+        $undelivered($late);
+        $this->assertSame('failed', $late->fresh()->status);
+        $this->assertCount(1, $this->sends('comtele'));
+
+        // Aviso de envelope (não é código) não volta por outro provedor.
+        $notice = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'accepted', 'provider' => 'smsmais', 'attempts' => [['provider' => 'smsmais', 'outcome' => 'accepted']]]);
+        $undelivered($notice);
+        $this->assertSame('failed', $notice->fresh()->status);
+        $this->assertCount(1, $this->sends('comtele'));
+
+        // Sem reserva pronta, o código fica como "Falhou" com o motivo da SMS Mais.
+        Integration::where('type', 'sms')->update(['active' => false]);
+        $this->travel(2)->minutes();
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-3333', 'channel' => 'sms', 'current_password' => 'password'])->assertSessionHas('success');
+        $alone = SmsMessage::latest('id')->first();
+        $undelivered($alone);
+        $this->assertSame(['failed', 'smsmais'], [$alone->fresh()->status, $alone->fresh()->provider]);
+        $this->assertStringContainsString('não entregou', (string) $alone->fresh()->error);
+        $this->assertCount(1, $this->sends('comtele'));
     }
 
     public function test_sync_reads_balance_statuses_without_webhook_and_replies(): void

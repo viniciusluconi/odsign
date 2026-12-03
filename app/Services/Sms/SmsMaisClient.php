@@ -29,13 +29,20 @@ class SmsMaisClient implements SmsProvider
 
     public const MAX_CHARS = 160;
 
+    /** Falhas depois do envio em que a reserva pode entregar (problema da rota ou da operadora, não do número). */
+    public const RETRY_ELSEWHERE = ['Undelivered', 'Expired', 'Rejected', 'Not sent'];
+
     /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
     public const STATUS_MAP = ['Waiting' => 'accepted', 'Releasing' => 'accepted', 'Sent' => 'sent', 'Delivered' => 'delivered'];
 
-    /** Situações de falha e a explicação. "Duplicate" (reenvio com o mesmo ext_id descartado) não muda a original. */
+    /**
+     * Situações de falha e a explicação. "Duplicate" (reenvio com o mesmo ext_id descartado) não muda a original.
+     * A SMS Mais não repassa o motivo da operadora: "Undelivered" em segundos é recusa da rota ou da operadora, não
+     * celular fora de área (que só expira depois de horas de novas tentativas), então o texto não adivinha a causa.
+     */
     public const FAILURES = [
-        'Undelivered' => 'A operadora não conseguiu entregar (aparelho desligado ou fora de área).',
-        'Expired' => 'O prazo de entrega expirou (celular desligado ou fora de área).',
+        'Undelivered' => 'A operadora não entregou o SMS (a SMS Mais não informa o motivo).',
+        'Expired' => 'A operadora não confirmou a entrega dentro do prazo.',
         'Invalid' => 'Número de celular inválido.',
         'Blocked' => 'Número bloqueado para envio.',
         'Rejected' => 'Mensagem recusada pela operadora.',
