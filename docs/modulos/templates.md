@@ -28,7 +28,16 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
 - **Telas**: `resources/js/Pages/Templates/Index.vue`; Preparar (`Pages/Envelopes/Prepare.vue`) para editar; o atalho
   "Usar modelo" no Início (`Home.vue`), o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
   "Salvar como modelo" no menu do envelope (`EnvelopeActions.ts`).
-- **API v1 e app do iPhone**: modelos não são expostos (`is_template` sempre `false` na API; 404 nos dois).
+- **API v1** (`App\Http\Controllers\Api\TemplateApiController`, roadmap v3 P0.1): modelos expostos com os escopos dos
+  envelopes (`envelopes:read` para listar e detalhar, `envelopes:write` para criar a partir do modelo) e a
+  funcionalidade `templates` do plano:
+  - `GET /api/v1/templates`: lista paginada da conta (`?q=`, `?per_page=`, `?page=`).
+  - `GET /api/v1/templates/{template}`: detalhe (o formato de envelope, mais `roles`, `uses` e `last_used_at`); 404 se
+    não for modelo ou for de outra conta.
+  - `POST /api/v1/templates/{template}/envelopes`: cria o envelope a partir do modelo (cópia com `duplicate`
+    `fromTemplate`), com os destinatários por `role_name` e as variáveis mínimas de `App\Services\TemplateVariables`
+    (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`, por rótulo ou tipo do campo). Com `send=true`, envia em seguida.
+  - O app do iPhone continua sem expor modelos (404).
 
 ## Regras importantes
 
@@ -44,6 +53,10 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   de autenticação, lembretes e prazo; o número digitado do CPF ou CNPJ e os arquivos enviados por quem assinou, nunca.
 - **Usos** (`template_use_count`, `template_last_used_at`) somam sem mexer na "Última alteração" (`updated_at`), que
   é a data mostrada e a ordenação padrão da lista.
+- **Variáveis** (API, roadmap v3 P0.1): `TemplateVariables` só preenche campos em branco do envelope criado, pelo rótulo
+  ou pelo tipo do campo; não há substituição de texto dentro do PDF (sem o editor de campos não há como saber onde o
+  texto está no documento). O CPF/CNPJ da variável só vai para o campo: o `tax_id` digitado por quem assina nunca é
+  preenchido por variável.
 - **Excluir** é definitivo (02/12/2026): o modelo deixa de existir (404 em usar, duplicar ou abrir) e só volta pelo
   backup (`docs/backup.md`). Os envelopes já criados a partir dele não mudam.
 - **Pesquisa** em nome e descrição, com `%` e `_` tratados como texto (como na busca do cabeçalho).

@@ -85,6 +85,7 @@ class OpenApiSpec
             'tags' => [
                 ['name' => 'Conta', 'description' => 'A conta e o usuário do token, o plano, os limites e o uso do mês e as formas disponíveis no envio.'],
                 ['name' => 'Envelopes', 'description' => 'Criar, listar e detalhar envelopes (documentos + destinatários).'],
+                ['name' => 'Modelos', 'description' => 'Listar e detalhar modelos de envelope e criar um envelope a partir de um modelo.'],
                 ['name' => 'Envio', 'description' => 'Enviar um rascunho, reenviar o convite e anular um envelope em curso.'],
                 ['name' => 'Auditoria', 'description' => 'Trilha de auditoria: cada ação registrada no envelope, com data, IP e origem.'],
                 ['name' => 'Documentos', 'description' => 'Downloads do envelope concluído: documento assinado, original, trilha completa e provas.'],
@@ -139,6 +140,7 @@ class OpenApiSpec
     protected static function paths(): array
     {
         $id = ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'Identificador do envelope (UUID), o `id` devolvido na criação.', 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => self::SAMPLE_ID];
+        $templateId = ['name' => 'template', 'in' => 'path', 'required' => true, 'description' => 'Identificador do modelo (UUID), o `id` devolvido na listagem.', 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => self::SAMPLE_ID];
         $ok = fn (string $description, array $schema, array $example) => ['200' => [
             'description' => $description,
             'headers' => self::rateHeaders(),
@@ -146,6 +148,7 @@ class OpenApiSpec
         ]];
         $errors = fn (string ...$codes) => collect($codes)->mapWithKeys(fn ($c) => [$c => ['$ref' => '#/components/responses/'.self::RESPONSE_REFS[$c]]])->all();
         $envelopeData = ['type' => 'object', 'required' => ['data'], 'properties' => ['data' => ['$ref' => '#/components/schemas/Envelope']]];
+        $templateData = ['type' => 'object', 'required' => ['data'], 'properties' => ['data' => ['$ref' => '#/components/schemas/Template']]];
         // Token pessoal (todos os escopos) ou o access token de um aplicativo conectado com o escopo da operação.
         $security = fn (string $scope) => [['token' => []], ['oauth' => [$scope]]];
 
@@ -367,6 +370,58 @@ class OpenApiSpec
                     'x-odsign-binary' => true,
                 ],
             ],
+            // Modelos (roadmap v3, P0.1): listar e detalhar modelos da conta e criar um envelope a partir de um modelo.
+            // Escopos: os mesmos dos envelopes (`envelopes:read` para leitura, `envelopes:write` para criar).
+            '/templates' => [
+                'get' => [
+                    'operationId' => 'listTemplates',
+                    'security' => $security('envelopes:read'),
+                    'tags' => ['Modelos'],
+                    'summary' => 'Listar modelos',
+                    'description' => 'Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` do plano (desde o Team).',
+                    'parameters' => [
+                        ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
+                        ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
+                        ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
+                    ],
+                    'responses' => $ok('Página de modelos.', ['$ref' => '#/components/schemas/TemplateList'], self::exampleTemplateList()) + $errors('401', '403', '429'),
+                ],
+            ],
+            '/templates/{template}' => [
+                'get' => [
+                    'operationId' => 'getTemplate',
+                    'security' => $security('envelopes:read'),
+                    'tags' => ['Modelos'],
+                    'summary' => 'Detalhar modelo',
+                    'description' => 'Detalha um modelo: documentos, papéis com os campos posicionados e quantas vezes já foi usado. Modelo inexistente ou de outra conta responde `404`.',
+                    'parameters' => [$templateId],
+                    'responses' => $ok('Modelo.', $templateData, ['data' => self::exampleTemplate()]) + $errors('401', '403', '404', '429'),
+                ],
+            ],
+            '/templates/{template}/envelopes' => [
+                'post' => [
+                    'operationId' => 'createEnvelopeFromTemplate',
+                    'security' => $security('envelopes:write'),
+                    'tags' => ['Modelos'],
+                    'summary' => 'Criar envelope a partir de um modelo',
+                    'description' => 'Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis enviados por `role_name`; os papéis não enviados ficam em branco, como no uso pelo app. As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`); não há substituição de texto dentro do PDF. Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como rascunho).',
+                    'parameters' => [$templateId],
+                    'requestBody' => [
+                        'required' => true,
+                        'content' => ['application/json' => [
+                            'schema' => ['$ref' => '#/components/schemas/CreateEnvelopeFromTemplateRequest'],
+                            'example' => [
+                                'subject' => 'Contrato — Maria e João',
+                                'recipients' => [['role_name' => 'Contratante', 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com.br', 'auth_method' => 'link']],
+                                'variables' => ['cidade' => 'São Paulo'],
+                            ],
+                        ]],
+                    ],
+                    'responses' => [
+                        '201' => ['description' => 'Envelope criado (e enviado, com `send=true`).', 'headers' => self::rateHeaders(), 'content' => ['application/json' => ['schema' => $envelopeData, 'example' => ['data' => self::exampleEnvelope()]]]],
+                    ] + $errors('401', '403', '404', '422', '429'),
+                ],
+            ],
         ];
     }
 
@@ -530,7 +585,7 @@ class OpenApiSpec
                 'type' => 'object',
                 'properties' => [
                     'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do envelope.'],
-                    'is_template' => ['type' => 'boolean', 'description' => 'Sempre `false` na API (modelos não são expostos).'],
+                    'is_template' => ['type' => 'boolean', 'description' => '`true` só em `/templates`; nos demais endpoints da API v1, sempre `false`.'],
                     'template_name' => ['type' => ['string', 'null']],
                     'template_description' => ['type' => ['string', 'null']],
                     'subject' => ['type' => 'string', 'description' => 'Assunto (vai no convite).'],
@@ -567,6 +622,72 @@ class OpenApiSpec
                     'documents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Document']],
                     'recipients' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Recipient']],
                     'fields' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Field'], 'description' => 'Campos posicionados (vazio quando todos assinam pela forma de autenticação).'],
+                ],
+            ],
+            'Template' => [
+                'allOf' => [
+                    ['$ref' => '#/components/schemas/Envelope'],
+                    ['type' => 'object', 'description' => 'O mesmo formato de `Envelope`, com os papéis do modelo e o uso dele.', 'properties' => [
+                        'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name` dos destinatários), na ordem de assinatura.'],
+                        'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
+                        'last_used_at' => $date('Último uso do modelo.'),
+                    ]],
+                ],
+            ],
+            'TemplateSummary' => [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do modelo.'],
+                    'name' => ['type' => 'string', 'description' => 'Nome do modelo (`template_name`).'],
+                    'description' => ['type' => ['string', 'null'], 'description' => 'Descrição do modelo (`template_description`).'],
+                    'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name`), na ordem de assinatura.'],
+                    'documents' => ['type' => 'integer', 'description' => 'Quantidade de documentos do modelo.'],
+                    'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
+                    'sender' => ['type' => ['string', 'null'], 'description' => 'Quem criou o modelo.'],
+                    'sender_id' => ['type' => 'integer'],
+                    'created_at' => ['type' => 'string', 'format' => 'date-time'],
+                    'updated_at' => ['type' => 'string', 'format' => 'date-time'],
+                ],
+            ],
+            'TemplateList' => [
+                'type' => 'object',
+                'required' => ['data', 'meta'],
+                'properties' => [
+                    'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TemplateSummary']],
+                    'meta' => ['$ref' => '#/components/schemas/PageMeta'],
+                ],
+            ],
+            'TemplateRecipientInput' => [
+                'type' => 'object',
+                'required' => ['role_name'],
+                'properties' => [
+                    'role_name' => ['type' => 'string', 'description' => 'Papel do modelo, igual ao `role_name` do destinatário do modelo (ex.: `Contratante`).'],
+                    'name' => ['type' => 'string', 'maxLength' => 150],
+                    'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 190, 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
+                    'type' => ['$ref' => '#/components/schemas/RecipientType'],
+                    'routing_order' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Ordem de assinatura (padrão: a do modelo). Vale com a ordem de assinatura ligada.'],
+                    'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
+                    'channel' => ['$ref' => '#/components/schemas/Channel'],
+                    'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
+                    'auth_methods' => ['type' => 'array', 'maxItems' => count(Recipient::AUTH_METHODS), 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Várias formas de autenticação, no lugar de `auth_method`. O link pessoal vale só sozinho e há um código por pessoa.'],
+                    'require_tax_id' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas.'],
+                    'sign_as' => ['type' => 'array', 'maxItems' => Recipient::MAX_SIGN_AS, 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura (ex.: `party` e `surety`, parte e fiador). Até '.Recipient::MAX_SIGN_AS.' qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF.'],
+                    'sign_as_label' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Texto do papel `other` (ex.: `Síndico`).'],
+                    'initials' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: rubrica todas as páginas antes de assinar.'],
+                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina (conforme o plano).'],
+                    'whatsapp_auth' => ['type' => 'boolean', 'description' => 'Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`).'],
+                    'sms_auth' => ['type' => 'boolean', 'description' => 'Opção antiga: código por SMS para abrir (precisa de `phone`).'],
+                    'variables' => ['type' => 'object', 'description' => 'Variáveis só para este papel (valem mais que as gerais de `variables`).', 'additionalProperties' => ['type' => 'string']],
+                ],
+            ],
+            'CreateEnvelopeFromTemplateRequest' => [
+                'type' => 'object',
+                'properties' => [
+                    'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o assunto do modelo.'],
+                    'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
+                    'send' => ['type' => 'boolean', 'default' => false, 'description' => '`true` envia em seguida; sem ele, o envelope fica como rascunho.'],
+                    'recipients' => ['type' => 'array', 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/TemplateRecipientInput'], 'description' => 'Destinatários por papel. Papéis do modelo não enviados ficam em branco.'],
+                    'variables' => ['type' => 'object', 'description' => 'Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Não substituem texto dentro do PDF.', 'additionalProperties' => ['type' => 'string']],
                 ],
             ],
             'Document' => [
@@ -938,6 +1059,60 @@ class OpenApiSpec
                 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
             ]],
             'fields' => [],
+        ];
+    }
+
+    public static function exampleTemplate(): array
+    {
+        $template = self::exampleEnvelope('created');
+        $template['is_template'] = true;
+        $template['template_name'] = 'Contrato de honorários';
+        $template['template_description'] = 'Modelo de lançamento: contrato de honorários advocatícios.';
+        $template['subject'] = 'Contrato de honorários';
+        $template['editable'] = true;
+        $template['sent_at'] = null;
+        $template['expires_at'] = null;
+        $template['recipients'] = [
+            [
+                'id' => 2051, 'type' => 'signer', 'type_label' => Recipient::TYPES['signer'], 'role_name' => 'Contratante',
+                'name' => null, 'email' => null, 'routing_order' => 1,
+                'status' => 'created', 'status_label' => Recipient::STATUS_LABELS['created'],
+                'has_access_code' => false, 'phone' => null, 'channel' => 'email', 'whatsapp_auth' => false, 'sms_auth' => false,
+                'auth_method' => 'link', 'auth_methods' => ['link'], 'auth_label' => Recipient::AUTH_METHODS['link'], 'require_tax_id' => false, 'tax_id' => null, 'sign_as' => ['party'], 'sign_as_label' => null, 'sign_as_text' => 'Parte', 'initials' => false, 'initialed_at' => null, 'attachment_requests' => [], 'color_index' => 0,
+                'sent_at' => null, 'delivered_at' => null, 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
+            ],
+            [
+                'id' => 2052, 'type' => 'signer', 'type_label' => Recipient::TYPES['signer'], 'role_name' => 'Contratada',
+                'name' => null, 'email' => null, 'routing_order' => 2,
+                'status' => 'created', 'status_label' => Recipient::STATUS_LABELS['created'],
+                'has_access_code' => false, 'phone' => null, 'channel' => 'email', 'whatsapp_auth' => false, 'sms_auth' => false,
+                'auth_method' => 'link', 'auth_methods' => ['link'], 'auth_label' => Recipient::AUTH_METHODS['link'], 'require_tax_id' => false, 'tax_id' => null, 'sign_as' => ['party'], 'sign_as_label' => null, 'sign_as_text' => 'Parte', 'initials' => false, 'initialed_at' => null, 'attachment_requests' => [], 'color_index' => 1,
+                'sent_at' => null, 'delivered_at' => null, 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
+            ],
+        ];
+        $template['roles'] = ['Contratante', 'Contratada'];
+        $template['uses'] = 3;
+        $template['last_used_at'] = '2026-11-20T10:15:00+00:00';
+
+        return $template;
+    }
+
+    protected static function exampleTemplateList(): array
+    {
+        return [
+            'data' => [[
+                'id' => self::SAMPLE_ID,
+                'name' => 'Contrato de honorários',
+                'description' => 'Modelo de lançamento: contrato de honorários advocatícios.',
+                'roles' => ['Contratante', 'Contratada'],
+                'documents' => 1,
+                'uses' => 3,
+                'sender' => 'Ana Prado',
+                'sender_id' => 14,
+                'created_at' => '2026-11-11T13:05:10+00:00',
+                'updated_at' => '2026-11-20T10:15:00+00:00',
+            ]],
+            'meta' => ['page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],
         ];
     }
 

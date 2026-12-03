@@ -113,6 +113,33 @@ class Presenter
         ];
     }
 
+    /** Modelo na API v1: o mesmo formato de envelope, com os papéis e o uso do modelo. */
+    public static function template(Envelope $e): array
+    {
+        return self::envelope($e) + [
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->all(),
+            'uses' => $e->template_use_count,
+            'last_used_at' => self::date($e->template_last_used_at),
+        ];
+    }
+
+    /** Linha da lista de modelos (`GET /api/v1/templates`). */
+    public static function templateRow(Envelope $e): array
+    {
+        return [
+            'id' => $e->id,
+            'name' => $e->template_name ?: 'Modelo sem título',
+            'description' => $e->template_description,
+            'roles' => $e->recipients->map(fn (Recipient $r) => $r->role_name ?: $r->name)->filter()->values()->all(),
+            'documents' => $e->documents->count(),
+            'uses' => $e->template_use_count,
+            'sender' => $e->sender?->name,
+            'sender_id' => $e->sender_id,
+            'created_at' => self::date($e->created_at),
+            'updated_at' => self::date($e->updated_at),
+        ];
+    }
+
     /**
      * Provas do envelope concluído (carimbo FreeTSA e selo ICP-Brasil): só dados públicos e o estado real.
      * null = a integração não estava ativa na conclusão (não aplicado).

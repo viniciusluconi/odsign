@@ -162,7 +162,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // cabeçalhos (Allow, Retry-After, X-RateLimit-*) continuam os do Laravel.
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') && ($e->getPrevious() instanceof ModelNotFoundException || $e->getMessage() === '' || str_starts_with($e->getMessage(), 'The route '))) {
-                return response()->json(['message' => $e->getPrevious() instanceof ModelNotFoundException ? 'Envelope não encontrado.' : 'Endpoint não encontrado. Confira o método e o caminho na referência da API.'], 404, $e->getHeaders());
+                $message = $e->getPrevious() instanceof ModelNotFoundException ? 'Envelope não encontrado.' : 'Endpoint não encontrado. Confira o método e o caminho na referência da API.';
+                if ($e->getPrevious() instanceof ModelNotFoundException && $request->is('api/v1/templates/*')) {
+                    // Modelo que não existe ou é de outra conta (o binding `{template}` só resolve modelos da conta).
+                    $message = 'Modelo não encontrado.';
+                }
+
+                return response()->json(['message' => $message], 404, $e->getHeaders());
             }
         });
         $exceptions->render(function (MethodNotAllowedHttpException $e, Request $request) {
