@@ -124,6 +124,65 @@ class TemplateApiTest extends TestCase
         ])->assertStatus(422)->assertJsonValidationErrors('recipients.0.role_name');
     }
 
+    public function test_unknown_role_creates_no_envelope_and_does_not_count_use(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->template($admin, 'Contrato de honorários');
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [
+            'recipients' => [['role_name' => 'Inexistente', 'name' => 'Maria', 'email' => 'maria@teste.test']],
+        ])->assertStatus(422)->assertJsonValidationErrors('recipients.0.role_name');
+
+        // B2: o 422 não pode deixar rascunho órfão nem inflar o contador de usos.
+        $this->assertSame(0, Envelope::query()->where('account_id', $admin->account_id)->where('is_template', false)->count());
+        $this->assertSame(0, $tpl->fresh()->template_use_count);
+    }
+
+    public function test_duplicated_role_is_rejected_without_creating_envelope(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->template($admin, 'Contrato de honorários');
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [
+            'recipients' => [
+                ['role_name' => 'Contratante', 'name' => 'Maria', 'email' => 'maria@teste.test'],
+                ['role_name' => 'Contratante', 'name' => 'Outra', 'email' => 'outra@teste.test'],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors('recipients.1.role_name');
+
+        $this->assertSame(0, Envelope::query()->where('account_id', $admin->account_id)->where('is_template', false)->count());
+        $this->assertSame(0, $tpl->fresh()->template_use_count);
+    }
+
+    public function test_whatsapp_recipient_without_phone_is_rejected(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->template($admin, 'Contrato de honorários');
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [
+            'recipients' => [['role_name' => 'Contratante', 'name' => 'Maria', 'channel' => 'whatsapp']],
+        ])->assertStatus(422)->assertJsonValidationErrors('recipients.0.phone');
+
+        $this->assertSame(0, Envelope::query()->where('account_id', $admin->account_id)->where('is_template', false)->count());
+
+        // Controle positivo: com o celular, o envelope nasce pelo WhatsApp.
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [
+            'recipients' => [['role_name' => 'Contratante', 'name' => 'Maria', 'channel' => 'whatsapp', 'phone' => '11987654321']],
+        ])->assertCreated()->assertJsonPath('data.recipients.0.channel', 'whatsapp');
+    }
+
+    public function test_email_recipient_without_email_is_rejected(): void
+    {
+        $admin = User::factory()->create();
+        $tpl = $this->template($admin, 'Contrato de honorários');
+
+        $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [
+            'recipients' => [['role_name' => 'Contratante', 'name' => 'Maria']],
+        ])->assertStatus(422)->assertJsonValidationErrors('recipients.0.email');
+
+        $this->assertSame(0, Envelope::query()->where('account_id', $admin->account_id)->where('is_template', false)->count());
+    }
+
     public function test_templates_are_blocked_without_the_plan_feature(): void
     {
         $admin = User::factory()->create();
