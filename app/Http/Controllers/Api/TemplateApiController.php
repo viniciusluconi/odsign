@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\SignerAttachments;
+use App\Services\Storage\DocumentStorageException;
 use App\Services\TemplateVariables;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -83,6 +84,10 @@ class TemplateApiController extends Controller
      * ficam em branco, como no uso pelo app. As variáveis preenchem os campos
      * em branco (ver `TemplateVariables`); não há substituição de texto
      * dentro do PDF.
+     *
+     * Os papéis enviados são validados ANTES da cópia (ver
+     * `validateSuppliedRoles()`): depois do `duplicate()` já é tarde — a cópia
+     * commitou, os documentos foram copiados e `template_use_count` subiu.
      */
     public function storeEnvelope(Request $request, Envelope $template)
     {
@@ -100,10 +105,13 @@ class TemplateApiController extends Controller
             'recipients' => ['nullable', 'array', 'max:50'],
             'recipients.*.role_name' => ['nullable', 'string', 'max:150'],
             'recipients.*.name' => ['nullable', 'string', 'max:150'],
-            'recipients.*.email' => ['nullable', 'email', 'max:190'],
+            // E-mail só para quem recebe por e-mail (o padrão): pelo WhatsApp ou SMS basta o celular, como na tela Preparar
+            // e no POST /envelopes. O destinatário enviado precisa trazer o contato do canal; o papel não enviado mantém
+            // os dados do modelo.
+            'recipients.*.email' => ['nullable', 'required_unless:recipients.*.channel,whatsapp,sms', 'email', 'max:190'],
             'recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.phone' => ['nullable', 'required_if:recipients.*.channel,whatsapp,sms', 'string', 'max:30', Phone::rule()],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
@@ -123,51 +131,67 @@ class TemplateApiController extends Controller
             'variables.*' => ['nullable', 'string', 'max:1000'],
             'recipients.*.variables' => ['nullable', 'array'],
             'recipients.*.variables.*' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'recipients.*.email.required_unless' => 'Informe o e-mail do destinatário ou envie pelo WhatsApp ou SMS (channel=whatsapp ou sms, com phone).',
+            'recipients.*.phone.required_if' => 'Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.',
         ]);
 
+        // Papéis antes da cópia: papel ausente, desconhecido ou duplicado devolve 422 sem criar rascunho e sem
+        // tocar em `template_use_count` (a correção do B2 da revisão do PR #2).
+        $this->validateSuppliedRoles($template, $data['recipients'] ?? []);
+
         $envelope = $this->service->duplicate($template, $request->user(), fromTemplate: true);
-        if (array_key_exists('subject', $data) && $data['subject'] !== null) {
-            $envelope->update(['subject' => $data['subject']]);
-        }
-        if (array_key_exists('message', $data) && $data['message'] !== null) {
-            $envelope->update(['message' => $data['message']]);
-        }
-
-        $this->applyRecipients($envelope, $data['recipients'] ?? []);
-
-        $byRole = [];
-        foreach ($data['recipients'] ?? [] as $item) {
-            if (! empty($item['variables']) && ! empty($item['role_name'])) {
-                $byRole[TemplateVariables::normalize($item['role_name'])] = $item['variables'];
+        try {
+            if (array_key_exists('subject', $data) && $data['subject'] !== null) {
+                $envelope->update(['subject' => $data['subject']]);
             }
-        }
-        app(TemplateVariables::class)->apply($envelope, $data['variables'] ?? [], $byRole);
+            if (array_key_exists('message', $data) && $data['message'] !== null) {
+                $envelope->update(['message' => $data['message']]);
+            }
 
-        if ($request->boolean('send')) {
-            $this->service->send($envelope->fresh());
+            $this->applyRecipients($envelope, $data['recipients'] ?? []);
+
+            $byRole = [];
+            foreach ($data['recipients'] ?? [] as $item) {
+                if (! empty($item['variables']) && ! empty($item['role_name'])) {
+                    $byRole[TemplateVariables::normalize($item['role_name'])] = $item['variables'];
+                }
+            }
+            app(TemplateVariables::class)->apply($envelope, $data['variables'] ?? [], $byRole);
+
+            if ($request->boolean('send')) {
+                $this->service->send($envelope->fresh());
+            }
+        } catch (ValidationException|DocumentStorageException $ex) {
+            // Como no POST /envelopes: sem o id na resposta, o rascunho pela metade não fica nos Rascunhos do
+            // usuário nem os arquivos já gravados no disco. O contador de usos não volta — a pré-validação acima
+            // é o que impede o 422 de chegar aqui.
+            $this->service->discardDraft($envelope);
+
+            throw $ex;
         }
 
         return response()->json(['data' => Presenter::envelope($envelope->fresh())], 201);
     }
 
     /**
-     * Combina os destinatários enviados com os do modelo, por `role_name`.
-     * Papéis do modelo não enviados ficam em branco (o envelope continua
-     * rascunho e é completado no app); papel enviado que não existe no modelo
-     * devolve 422. O envio parcial não apaga ninguém: a lista completa vai
-     * para `syncRecipients`.
+     * Valida os papéis enviados contra os papéis do modelo e devolve o mapa papel normalizado => destinatário
+     * do modelo. Papel ausente, desconhecido ou duplicado devolve 422. Chamar ANTES de `duplicate()`: depois
+     * da cópia o contador de usos já subiu e o rascunho já existe.
+     *
+     * @return array<string, Recipient>
      */
-    protected function applyRecipients(Envelope $envelope, array $supplied): void
+    protected function validateSuppliedRoles(Envelope $template, array $supplied): array
     {
-        $envelope->loadMissing('recipients');
+        $template->loadMissing('recipients');
         $byRole = [];
-        foreach ($envelope->recipients as $recipient) {
+        foreach ($template->recipients as $recipient) {
             if ($recipient->role_name) {
                 $byRole[TemplateVariables::normalize($recipient->role_name)] = $recipient;
             }
         }
+        $roles = $template->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->implode(', ');
 
-        $items = [];
         $seen = [];
         foreach ($supplied as $i => $item) {
             $role = isset($item['role_name']) ? TemplateVariables::normalize($item['role_name']) : null;
@@ -175,12 +199,34 @@ class TemplateApiController extends Controller
                 throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Informe o papel (role_name) do destinatário, igual ao do modelo.']);
             }
             if (! isset($byRole[$role])) {
-                $roles = $envelope->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->implode(', ');
                 throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Papel "'.$item['role_name'].'" não existe neste modelo. Papéis do modelo: '.($roles ?: 'nenhum — complete os destinatários no app').'.']);
             }
             if (isset($seen[$role])) {
                 throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Papel "'.$item['role_name'].'" informado mais de uma vez.']);
             }
+            $seen[$role] = true;
+        }
+
+        return $byRole;
+    }
+
+    /**
+     * Combina os destinatários enviados com os do modelo, por `role_name`.
+     * Papéis do modelo não enviados ficam em branco (o envelope continua
+     * rascunho e é completado no app). Os papéis já foram pré-validados em
+     * `storeEnvelope()`; a checagem aqui é a segunda barreira (a cópia tem os
+     * mesmos papéis do modelo). O envio parcial não apaga ninguém: a lista
+     * completa vai para `syncRecipients`.
+     */
+    protected function applyRecipients(Envelope $envelope, array $supplied): void
+    {
+        $envelope->loadMissing('recipients');
+        $byRole = $this->validateSuppliedRoles($envelope, $supplied);
+
+        $items = [];
+        $seen = [];
+        foreach ($supplied as $item) {
+            $role = TemplateVariables::normalize($item['role_name']);
             $seen[$role] = true;
 
             $tpl = $byRole[$role];
