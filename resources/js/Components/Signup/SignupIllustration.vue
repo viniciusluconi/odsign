@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CreditCard, FileSignature, MessageSquareText, ShieldCheck } from '@/icons';
+import { CreditCard, FileSignature, MessageSquareText, ShieldCheck, WhatsApp } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 
 /**
  * Coluna da direita do cadastro (etapas 2 e 3), como a ilustração do trial do DocuSign: na etapa de dados, um
- * documento assinado e o que vem no plano; na do código, o celular recebendo o SMS.
+ * documento assinado e o que vem no plano; na do código, o celular recebendo o SMS; na do WhatsApp, a mensagem com
+ * os botões Confirmar e Cancelar.
  */
-const props = defineProps<{ variant: 'details' | 'code'; appName: string; ttl: number; masked?: string | null; plan?: { name: string; max_users: number | null; max_envelopes_month: number | null } | null }>();
+const props = defineProps<{ variant: 'details' | 'code' | 'whatsapp'; appName: string; ttl: number; masked?: string | null; plan?: { name: string; max_users: number | null; max_envelopes_month: number | null } | null }>();
 
 /** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -46,6 +47,24 @@ const perks = computed(() => [
             <ul class="mx-auto w-full max-w-xs space-y-3 text-sm text-ink-900">
                 <li v-for="p in perks" :key="p.text" class="flex items-start gap-3"><component :is="p.icon" :size="18" class="mt-px shrink-0 text-accent-600" />{{ p.text }}</li>
             </ul>
+        </template>
+        <template v-else-if="variant === 'whatsapp'">
+            <div class="mx-auto w-56 rounded-[28px] border-[6px] border-brand-950 bg-white p-3 shadow-menu">
+                <div class="mx-auto mb-4 h-1.5 w-16 rounded-full bg-ink-100" />
+                <p class="text-center text-xs text-ink-700">Agora</p>
+                <div class="mt-3 flex items-start gap-2">
+                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-600 text-white"><WhatsApp :size="16" /></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="rounded-lg rounded-tl-sm bg-success-100 px-3 py-2 text-xs leading-5 text-ink-900">Recebemos o pedido de cadastro no {{ appName }} com este número. Você confirma o cadastro?</div>
+                        <div class="mt-1 grid grid-cols-2 gap-1 text-center text-xs font-medium text-accent-600">
+                            <span class="rounded-md bg-ink-050 py-1.5">Confirmar</span>
+                            <span class="rounded-md bg-ink-050 py-1.5">Cancelar</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-12 h-1 w-20 rounded-full bg-ink-100 sm:mx-auto" />
+            </div>
+            <p class="mx-auto max-w-xs text-center text-sm text-ink-700">A mensagem chega em alguns segundos{{ masked ? ` no ${masked}` : '' }}. Só depois da confirmação o acesso ao {{ appName }} é liberado.</p>
         </template>
         <template v-else>
             <div class="mx-auto w-56 rounded-[28px] border-[6px] border-brand-950 bg-white p-3 shadow-menu">

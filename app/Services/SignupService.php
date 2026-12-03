@@ -74,8 +74,11 @@ class SignupService
         if (! $this->plan()) {
             $issues[] = 'Nenhum plano à venda para as novas contas: escolha o plano do cadastro em Configurações gerais.';
         }
-        foreach ($this->sms->status('signup_verification')['issues'] as $issue) {
-            $issues[] = 'SMS › Código do cadastro: '.$issue;
+        // Com a confirmação pelo WhatsApp pronta, o SMS não é preciso (fica como alternativa na tela, se estiver pronto).
+        if (! app(SignupWhatsApp::class)->available()) {
+            foreach ($this->sms->status('signup_verification')['issues'] as $issue) {
+                $issues[] = 'SMS › Código do cadastro: '.$issue;
+            }
         }
 
         return $issues;

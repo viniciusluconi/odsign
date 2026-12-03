@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowRight, LogIn } from '@/icons';
+import { ArrowRight, LogIn, WhatsApp } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import SignupBackdrop from '@/Components/Signup/SignupBackdrop.vue';
@@ -21,12 +21,14 @@ import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
 
 /**
- * Cadastro público no padrão do trial do DocuSign: 1/3 e-mail numa página limpa; 2/3 dados e 3/3 código por SMS
- * num cartão de duas colunas sobre o app desfocado. A conta só é criada depois do código certo.
+ * Cadastro público no padrão do trial do DocuSign: 1/3 e-mail numa página limpa; 2/3 dados e 3/3 confirmação do
+ * celular num cartão de duas colunas sobre o app desfocado: o toque em Confirmar na mensagem do WhatsApp (a tela
+ * consulta a situação a cada 3 s e conclui sozinha) ou o código por SMS. A conta só é criada depois da confirmação.
  */
+type WhatsAppStatus = 'waiting' | 'confirmed' | 'canceled' | 'expired';
 interface Plan { name: string; max_users: number | null; max_envelopes_month: number | null; trial_days?: number; free_days?: number }
 const props = defineProps<{
-    step: 'email' | 'details' | 'code';
+    step: 'email' | 'details' | 'code' | 'whatsapp';
     available: boolean;
     existing: string | null;
     email: string | null;
@@ -34,6 +36,10 @@ const props = defineProps<{
     masked: string | null;
     resendIn: number;
     ttl: number;
+    /** Confirmação pelo WhatsApp (etapa whatsapp): situação, espera para pedir de novo e se o SMS está pronto. */
+    whatsapp?: { status: WhatsAppStatus; resendIn: number; validMinutes: number; sms: boolean } | null;
+    /** Por onde a confirmação do celular vai chegar (texto da etapa 2). */
+    confirmBy?: 'whatsapp' | 'sms';
     plan: Plan | null;
     termsUrl: string | null;
     privacyUrl: string | null;
@@ -54,6 +60,7 @@ function blocked(): boolean {
 const previewSteps = [
     { key: 'email', label: '1/3 E-mail' },
     { key: 'details', label: '2/3 Dados' },
+    { key: 'whatsapp', label: '3/3 WhatsApp' },
     { key: 'code', label: '3/3 Código' },
     { key: 'existing', label: 'E-mail já cadastrado' },
 ];
@@ -119,7 +126,34 @@ const editingPhone = ref(false);
 const editPhone = () => !blocked() && router.post(route('signup.edit'), {}, { onStart: () => (editingPhone.value = true), onFinish: () => (editingPhone.value = false) });
 const codeError = computed(() => codeForm.errors.code || ((page.props.errors ?? {}) as Record<string, string>).code);
 
-const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu celular' })[props.step]);
+// ---------------------------------------------------------------- 3/3 WhatsApp
+const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
+const { wait: whatsappWait } = useCountdown(() => props.whatsapp?.resendIn ?? 0);
+const completing = ref(false);
+function complete() {
+    if (completing.value || blocked()) return;
+    router.post(route('signup.whatsapp.complete'), {}, { preserveScroll: true, onStart: () => (completing.value = true), onFinish: () => (completing.value = false) });
+}
+/** Enquanto espera o toque em Confirmar, consulta só a situação; confirmado, conclui sozinho. */
+let poll: ReturnType<typeof setInterval> | undefined;
+watch(
+    () => [props.step, props.whatsapp?.status] as const,
+    ([step, status]) => {
+        clearInterval(poll);
+        poll = undefined;
+        if (step !== 'whatsapp' || props.preview) return;
+        if (status === 'confirmed') return complete();
+        if (status === 'waiting') poll = setInterval(() => router.reload({ only: ['whatsapp'] }), 3000);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => clearInterval(poll));
+const whatsappResending = ref(false);
+const whatsappResend = () => !blocked() && router.post(route('signup.whatsapp.resend'), {}, { preserveScroll: true, onStart: () => (whatsappResending.value = true), onFinish: () => (whatsappResending.value = false) });
+const switchingToSms = ref(false);
+const useSms = () => !blocked() && router.post(route('signup.sms'), {}, { preserveScroll: true, onStart: () => (switchingToSms.value = true), onFinish: () => (switchingToSms.value = false) });
+
+const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu celular', whatsapp: 'Confirme pelo WhatsApp' })[props.step]);
 /** Etapa do cartão (2 ou 3 de 3): a primeira é a página limpa do e-mail. */
 const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
 </script>
@@ -208,11 +242,46 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                                     <UiInput id="first_name" v-model="detailsForm.first_name" label="Nome" autocomplete="given-name" required autofocus :error="detailsForm.errors.first_name || local.first_name" />
                                     <UiInput id="last_name" v-model="detailsForm.last_name" label="Sobrenome" autocomplete="family-name" required :error="detailsForm.errors.last_name || local.last_name" />
                                 </div>
-                                <UiPhoneInput id="phone" v-model="detailsForm.phone" label="Celular" required :error="detailsForm.errors.phone || local.phone" :help="`Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`" />
+                                <UiPhoneInput
+                                    id="phone"
+                                    v-model="detailsForm.phone"
+                                    label="Celular"
+                                    required
+                                    :error="detailsForm.errors.phone || local.phone"
+                                    :help="confirmBy === 'whatsapp' ? `Com DDD. Enviaremos uma mensagem no WhatsApp para você confirmar o cadastro.` : `Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`"
+                                />
                                 <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Vira o nome da conta. Em branco, usamos o seu nome." />
                                 <UiInput v-if="!google" id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
                                 <UiButton type="submit" variant="primary" size="lg" block :loading="detailsForm.processing">Próximo<ArrowRight :size="20" /></UiButton>
                             </form>
+                        </template>
+
+                        <template v-else-if="step === 'whatsapp' && whatsapp">
+                            <h1 id="signup-title" class="mt-4 ods-page-title">Confirme pelo WhatsApp</h1>
+                            <template v-if="whatsapp.status === 'canceled'">
+                                <p class="mt-2 text-ink-700">Você tocou em <b class="text-ink-900">Cancelar</b> na mensagem enviada para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Para continuar, peça uma nova confirmação.</p>
+                            </template>
+                            <template v-else-if="whatsapp.status === 'expired'">
+                                <p class="mt-2 text-ink-700">A mensagem enviada para <b class="text-ink-900 tabular-nums">{{ masked }}</b> expirou. Peça uma nova confirmação.</p>
+                            </template>
+                            <template v-else>
+                                <p class="mt-2 text-ink-700">Enviamos uma mensagem no WhatsApp para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Abra a conversa com o {{ appName }} e toque em <b class="text-ink-900">Confirmar</b>.</p>
+                                <p class="mt-4 flex items-center gap-2 text-sm text-ink-700" role="status" aria-live="polite">
+                                    <WhatsApp :size="18" class="shrink-0 text-success-600" />
+                                    {{ whatsapp.status === 'confirmed' || completing ? 'Confirmado. Liberando o acesso…' : 'Esperando a sua confirmação. Esta página continua sozinha.' }}
+                                </p>
+                            </template>
+                            <UiAlert v-if="errors.whatsapp" tone="danger" class="mt-4">{{ errors.whatsapp }}</UiAlert>
+                            <div class="mt-6 space-y-3">
+                                <UiButton v-if="whatsapp.status !== 'waiting' && whatsapp.status !== 'confirmed'" variant="primary" size="lg" block :loading="whatsappResending" @click="whatsappResend">Enviar nova confirmação</UiButton>
+                                <UiButton v-else-if="whatsapp.status === 'waiting'" variant="secondary" size="lg" block :loading="whatsappResending" :disabled="whatsappWait > 0" @click="whatsappResend">
+                                    {{ whatsappWait > 0 ? `Enviar de novo em ${whatsappWait} s` : 'Enviar de novo' }}
+                                </UiButton>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <UiButton v-if="whatsapp.sms" variant="link" class="min-h-11" :loading="switchingToSms" @click="useSms">Receber um código por SMS</UiButton>
+                                    <UiButton variant="link" class="min-h-11" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton>
+                                </div>
+                            </div>
                         </template>
 
                         <template v-else>
@@ -235,7 +304,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                             </div>
                         </div>
                     </div>
-                    <SignupIllustration class="hidden md:flex" :variant="step" :app-name="appName" :ttl="ttl" :masked="masked" :plan="plan" />
+                     <SignupIllustration class="hidden md:flex" :variant="step === 'whatsapp' ? 'whatsapp' : step === 'details' ? 'details' : 'code'" :app-name="appName" :ttl="ttl" :masked="masked" :plan="plan" />
                 </div>
             </main>
         </template>

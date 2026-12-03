@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
 use App\Services\Deploy\ReleaseService;
+use App\Services\SignupWhatsApp;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
 use App\Support\Branding;
@@ -142,6 +143,7 @@ class SystemController extends Controller
             'remove_superadmin_favicon' => ['boolean'],
             // Cadastro público (Experimente grátis): ligado e links dos termos. O plano das novas contas fica em Planos.
             'signup_enabled' => ['sometimes', 'boolean'],
+            'signup_whatsapp' => ['sometimes', 'boolean'],
             'signup_terms_url' => ['nullable', 'url:https,http', 'max:255'],
             'signup_privacy_url' => ['nullable', 'url:https,http', 'max:255'],
             // Links do rodapé dos e-mails: endereço da página ou e-mail (vira mailto:).
@@ -182,6 +184,7 @@ class SystemController extends Controller
         }
         if ($request->has('signup_enabled')) {
             Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
+            Setting::put(SignupWhatsApp::SETTING, $request->boolean('signup_whatsapp') ? '1' : '0');
             Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
             Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
         }

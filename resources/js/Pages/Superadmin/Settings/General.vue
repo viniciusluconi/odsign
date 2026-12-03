@@ -30,8 +30,9 @@ interface Settings {
     signup_enabled: boolean;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
+    signup_whatsapp: boolean;
 }
-interface SignupInfo { url: string; default_plan: string | null; issues: string[] }
+interface SignupInfo { url: string; default_plan: string | null; issues: string[]; whatsapp_issues: string[]; whatsapp_template: string }
 const props = defineProps<{ settings: Settings; signup: SignupInfo }>();
 const { has } = useFeature();
 
@@ -54,6 +55,7 @@ const form = useForm<{
     signup_enabled: boolean;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
+    signup_whatsapp: boolean;
 }>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, ...mailLinks(), ...signupFields(), ...blank });
 
 function mailLinks() {
@@ -61,7 +63,7 @@ function mailLinks() {
 }
 
 function signupFields() {
-    return { signup_enabled: props.settings.signup_enabled, signup_terms_url: props.settings.signup_terms_url, signup_privacy_url: props.settings.signup_privacy_url };
+    return { signup_enabled: props.settings.signup_enabled, signup_terms_url: props.settings.signup_terms_url, signup_privacy_url: props.settings.signup_privacy_url, signup_whatsapp: props.settings.signup_whatsapp };
 }
 /** Pendências do cadastro, sem a de "desligado" (o interruptor já mostra). */
 const signupIssues = computed(() => props.signup.issues.filter((x) => !x.startsWith('O cadastro público está desligado')));
@@ -135,6 +137,16 @@ function save() {
                     <UiAlert v-if="form.signup_enabled && signupIssues.length" tone="warning" title="Ainda não disponível">
                         <ul class="list-disc space-y-0.5 pl-4">
                             <li v-for="i in signupIssues" :key="i">{{ i }}</li>
+                        </ul>
+                    </UiAlert>
+                    <UiSwitch
+                        v-model="form.signup_whatsapp"
+                        label="Confirmar o celular pelo WhatsApp"
+                        :description="`Em vez do código por SMS, a pessoa recebe o modelo ${signup.whatsapp_template} e toca em Confirmar. O SMS fica como alternativa na tela.`"
+                    />
+                    <UiAlert v-if="form.signup_whatsapp && signup.whatsapp_issues.length" tone="warning" title="Enquanto isso, o cadastro usa o código por SMS">
+                        <ul class="list-disc space-y-0.5 pl-4">
+                            <li v-for="i in signup.whatsapp_issues" :key="i">{{ i }}</li>
                         </ul>
                     </UiAlert>
                     <UiCopyField label="Endereço do cadastro" :value="signup.url" what="Endereço" compact openable />
