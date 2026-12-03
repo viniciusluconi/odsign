@@ -2,8 +2,8 @@
 
 use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
-use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Api\PublicSiteController;
+use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
 use App\Http\Middleware\SiteApiKey;
