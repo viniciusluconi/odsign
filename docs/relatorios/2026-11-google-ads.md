@@ -276,3 +276,48 @@ Feito (pelo navegador do dono):
 
 Pendente: o dono adicionar fundos pré-pagos e confirmar a forma de pagamento; decidir o orçamento (a parcela perdida é
 quase toda por orçamento); com 7 dias, rever os termos das 20 palavras novas e pausar as que gastarem sem cadastro.
+
+## 03/12/2026: campanha do Orvya na mesma conta ("Orvya | Pesquisa | Software Jurídico", ID 24570058754)
+
+Pedido do dono: a mesma revisão feita no ODSign. Registro aqui porque a conta é a mesma; o Orvya não tem relatório
+de campanha no repositório dele.
+
+Encontrado (19/11 a 01/12/2026): 77 impressões, 7 cliques, R$ 12,85, 0 conversão. Das 35 palavras-chave, **só
+"sistema de acompanhamento processual" teve impressões**, e os 40 termos de pesquisa eram todos de gente consultando
+o próprio processo ("consulta processual", "consultar processo por cpf gratuito", "jusbrasil", "pje andamento
+processual"): nenhum advogado procurando software. Lance em Parcela de impressões desejada (70% na posição mais alta,
+CPC máximo de R$ 8) com R$ 10/dia: o lance de topo no Planejador vai de R$ 5,38 a R$ 55 ("software juridico" 1.300
+buscas/mês, "software jurídico" 390, "software para advogados" 260, "software advocacia" 260, "sistema para escritório
+de advocacia" 210), então as palavras principais não entravam no leilão. Só 18 negativas, quase todas em frase.
+
+Feito:
+
+- "sistema de acompanhamento processual" **pausada**.
+- 34 negativas amplas (52 no total): consulta, consultar, cpf, cnpj, "pelo nome", "por nome", "pelo número", "pelo
+  numero", "por número", protocolo, código, criminal, gratis, grátis, gratuito, gratuita, jusbrasil, "jus br",
+  escavador, pje, pjl, esaj, eproc, projudi, tjsp, "1 grau", "meu processo", "como ver", "ver processo", baixar, login,
+  defensoria, "perto de mim", "pública".
+- 16 palavras-chave novas em frase (51 no total): "software advocacia", "software advogado", "software jurídico para
+  advogados", "melhor software jurídico", "melhores softwares jurídicos", "softwares jurídicos mais utilizados",
+  "sistema escritório advocacia", "software gestão escritório advocacia", "sistema financeiro para escritório de
+  advocacia", "software de gestão jurídica", "programa jurídico", "sistema jurídico para advogados", "app para
+  advogados", "aplicativo para advogados", "monitoramento de publicações djen", "controle de publicações jurídicas".
+- Lance: **Maximizar cliques com CPC máximo de R$ 7** (antes Parcela de impressões desejada 70% no topo, R$ 8).
+- Anúncio 833148656816: "Experimente o Orvya" → "Sistema para Advocacia"; "Rotina Jurídica Organizada" → "Planos a
+  Partir de R$ 119/mês" (o Autônomo no anual em orvya.net/planos, 03/12/2026; o preço filtra quem não é advogado).
+  Aprovado na hora; força segue Médio.
+
+Pendente: fundos pré-pagos e confirmação da forma de pagamento da conta (os dois avisos valem para as duas campanhas);
+com 7 dias, rever os termos de pesquisa; com 15 a 30 cadastros em 30 dias (as ações "Orvya - Cadastro" etc. já existem),
+trocar para Maximizar conversões.
+
+**Marcas de concorrentes (decisão do dono, 03/12/2026, depois de avisado do risco):** o STJ já tratou a compra da marca
+de concorrente como palavra-chave como concorrência desleal (Lei 9.279/96); o dono decidiu anunciar Astrea e Projuris
+mesmo assim. Regra: a marca só como **palavra-chave**, nunca no texto do anúncio, e só buscas de avaliação, sem a marca
+pura (como "projuris adv", 14.800 buscas/mês, quase todas de clientes deles entrando no sistema). Entraram 10 em frase
+(61 no total): "astrea software jurídico", "astrea sistema jurídico", "software jurídico astrea", "aurum astrea",
+"astrea preço", "alternativa ao astrea", "projuris software jurídico", "projuris sistema jurídico", "projuris preço",
+"alternativa ao projuris" (as duas "alternativa ao" e "projuris sistema jurídico" ficaram "Não qualificada", sem
+volume). 14 negativas contra quem já é cliente deles (66 no total): entrar, acessar, acesso, senha, "área do cliente",
+suporte, telefone, contato, "fale conosco", "reclame aqui", cancelar, cancelamento, vagas, "trabalhe conosco". SAJ ADV
+ficou de fora (não pedido). Se chegar notificação de uma das marcas, pausar as palavras dela na hora.
