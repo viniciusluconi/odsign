@@ -8,8 +8,10 @@ import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.app.features.auth.AuthSheet
 import br.com.odsign.app.features.auth.AuthStep
+import br.com.odsign.app.features.notifications.NotificationsModel
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
+import br.com.odsign.core.models.NotificationAction
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -516,5 +518,22 @@ class AppModelTest {
         app.startNewEnvelope()
         assertNull(app.newEnvelope)
         assertTrue(app.toast!!.message.contains("administrador"))
+    }
+
+    @Test
+    fun deletedNotificationsLeaveTheListAtOnce() = runTest(UnconfinedTestDispatcher()) {
+        val app = model(backgroundScope)
+        app.start()
+        val notifications = NotificationsModel()
+        notifications.load(app)
+        assertEquals(listOf(6, 5, 4, 3, 2, 1), notifications.items.map { it.id })
+        notifications.apply(NotificationAction.DELETE, listOf(6), app)
+        assertFalse(notifications.items.any { it.id == 6 })
+        assertEquals(2, app.summary.unread)
+        // Excluir lidas: saem só as lidas, aqui e no servidor.
+        notifications.apply(NotificationAction.DELETE, null, app)
+        assertEquals(listOf(5, 4), notifications.items.map { it.id })
+        notifications.load(app)
+        assertEquals(listOf(5, 4), notifications.items.map { it.id })
     }
 }

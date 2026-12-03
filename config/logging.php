@@ -1,5 +1,6 @@
 <?php
 
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -50,6 +51,9 @@ return [
     |
     */
 
+    // Registros de acesso (RecordAccess). Desligado só nos testes.
+    'access_enabled' => (bool) env('LOG_ACCESS_ENABLED', true),
+
     'channels' => [
 
         'stack' => [
@@ -71,6 +75,17 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'max_files' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+        ],
+
+        // Registros de acesso à aplicação (Marco Civil, art. 15: 6 meses; App\Http\Middleware\RecordAccess). Um arquivo
+        // por dia em storage/logs/access, apagado depois de LOG_ACCESS_DAYS dias.
+        'access' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/access/access.log'),
+            'level' => 'info',
+            'days' => (int) env('LOG_ACCESS_DAYS', 200),
+            'permission' => 0640,
+            'formatter' => JsonFormatter::class,
         ],
 
         'monthly' => [

@@ -8,6 +8,7 @@ use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\WhatsappReply;
+use App\Services\Auth\Totp;
 use App\Services\Notifications\NotificationCenter;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LoginHelpers;
@@ -111,8 +112,11 @@ class MobileAppFixturesTest extends TestCase
         $start = $this->save('signup-start', $this->postJson('/api/app/signup', ['email' => 'bia@empresa.test'])->assertOk());
         $this->save('signup-code', $this->postJson('/api/app/signup/details', ['signup' => $start['signup'], 'first_name' => 'Bia', 'last_name' => 'Souza', 'phone' => '(11) 98765-4321', 'password' => '123456'])->assertOk());
         $this->save('signup-expired', $this->postJson('/api/app/signup/verify', ['signup' => 'vencido', 'code' => '123456'])->assertStatus(422));
+        // Verificação em duas etapas ativa: o login devolve o desafio (403, code two_factor) em vez do token.
+        User::factory()->create(['name' => 'Davi Lima', 'email' => 'davi@empresa.test', 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => []]);
+        $this->save('auth-two-factor', $this->postJson('/api/app/auth/login', ['email' => 'davi@empresa.test', 'password' => 'password'])->assertForbidden());
         if (getenv('MOBILE_FIXTURES_OUT')) {
-            $this->assertCount(8, $this->written);
+            $this->assertCount(9, $this->written);
         }
     }
 

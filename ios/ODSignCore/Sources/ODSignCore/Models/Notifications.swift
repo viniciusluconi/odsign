@@ -18,11 +18,10 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
     public let count: Int
     public let read: Bool
     public let seen: Bool
-    public let archived: Bool
     public let createdAt: Date?
     public let envelopeId: String?
 
-    public init(id: Int, type: String, category: String, categoryLabel: String?, icon: String, tone: String, actor: String?, title: String, body: String?, url: String?, external: Bool = false, count: Int = 1, read: Bool, seen: Bool, archived: Bool = false, createdAt: Date?, envelopeId: String?) {
+    public init(id: Int, type: String, category: String, categoryLabel: String?, icon: String, tone: String, actor: String?, title: String, body: String?, url: String?, external: Bool = false, count: Int = 1, read: Bool, seen: Bool, createdAt: Date?, envelopeId: String?) {
         self.id = id
         self.type = type
         self.category = category
@@ -37,7 +36,6 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
         self.count = count
         self.read = read
         self.seen = seen
-        self.archived = archived
         self.createdAt = createdAt
         self.envelopeId = envelopeId
     }
@@ -51,8 +49,8 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
     static let icons: Set<String> = ["FilePen", "Eye", "PenLine", "FileCheck", "CircleX", "AlarmClock", "Clock", "Ban", "TriangleAlert", "MessageCircle", "Info"]
 
     /// O mesmo aviso marcado como lido (para a lista mudar na hora, antes da resposta do servidor).
-    public func marking(read: Bool? = nil, archived: Bool? = nil) -> AppNotification {
-        AppNotification(id: id, type: type, category: category, categoryLabel: categoryLabel, icon: icon, tone: tone, actor: actor, title: title, body: body, url: url, external: external, count: count, read: read ?? self.read, seen: true, archived: archived ?? self.archived, createdAt: createdAt, envelopeId: envelopeId)
+    public func marking(read: Bool? = nil) -> AppNotification {
+        AppNotification(id: id, type: type, category: category, categoryLabel: categoryLabel, icon: icon, tone: tone, actor: actor, title: title, body: body, url: url, external: external, count: count, read: read ?? self.read, seen: true, createdAt: createdAt, envelopeId: envelopeId)
     }
 }
 
@@ -81,7 +79,7 @@ public struct NotificationPage: Codable, Hashable, Sendable {
     }
 }
 
-/// Resposta das marcações (lida, arquivada): os avisos alterados e os contadores novos.
+/// Resposta das marcações (lida, não lida, excluída): os avisos alterados ou excluídos e os contadores novos.
 public struct NotificationUpdate: Codable, Hashable, Sendable {
     public let ids: [Int]
     public let data: NotificationSummary
@@ -92,10 +90,10 @@ public struct NotificationUpdate: Codable, Hashable, Sendable {
     }
 }
 
+/// Abas da lista. A API ainda aceita `archived` (devolve a lista vazia) só pelos apps antigos das lojas.
 public enum NotificationFilter: String, CaseIterable, Identifiable, Sendable {
     case all
     case unread
-    case archived
 
     public var id: String { rawValue }
 
@@ -103,14 +101,31 @@ public enum NotificationFilter: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .all: return "Todas"
         case .unread: return "Não lidas"
-        case .archived: return "Arquivadas"
         }
     }
 }
 
+/// Ações de `POST /api/app/notifications/update`. Excluir é definitivo: sem ids, "Excluir lidas" (o servidor exclui só
+/// as lidas). A API ainda aceita `archive` (= excluir) e `unarchive` (nada) só pelos apps antigos das lojas.
 public enum NotificationAction: String, Sendable {
     case read
     case unread
-    case archive
-    case unarchive
+    case delete
+
+    /// A lista como fica logo depois da ação, antes da resposta do servidor (sem ids: todas as da lista; ao excluir,
+    /// só as lidas). Lida na aba Não lidas e excluída saem da lista.
+    public func applied(to items: [AppNotification], ids: [Int]?, filter: NotificationFilter) -> [AppNotification] {
+        let targets = Set(ids ?? items.map(\.id))
+        switch self {
+        case .read:
+            if filter == .unread {
+                return items.filter { !targets.contains($0.id) }
+            }
+            return items.map { targets.contains($0.id) ? $0.marking(read: true) : $0 }
+        case .unread:
+            return items.map { targets.contains($0.id) ? $0.marking(read: false) : $0 }
+        case .delete:
+            return items.filter { !(targets.contains($0.id) && (ids != nil || $0.read)) }
+        }
+    }
 }

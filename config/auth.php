@@ -114,4 +114,9 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    // Verificação em duas etapas (App\Services\Auth\TwoFactor): obrigatória para o Superadmin abrir a área dele.
+    'two_factor' => [
+        'superadmin' => (bool) env('SUPERADMIN_TWO_FACTOR', true),
+    ],
+
 ];

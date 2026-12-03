@@ -17,6 +17,7 @@ app.odsign.com.br, verificar.odsign.com.br {
     handle {
         reverse_proxy waf:8080 {
             header_up X-ODSign-Client {remote_host}
+            header_up X-ODSign-Client-Port {remote_port}
         }
     }
 }

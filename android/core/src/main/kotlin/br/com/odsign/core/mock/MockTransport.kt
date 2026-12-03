@@ -64,7 +64,7 @@ class MockStore(now: Instant = Instant.now()) {
     }
 
     private fun summary(): NotificationSummary {
-        val open = notifications.filter { !it.archived && !it.read }
+        val open = notifications.filter { !it.read }
         return NotificationSummary(unseen = open.count { !it.seen }, unread = open.size)
     }
 
@@ -114,13 +114,7 @@ class MockStore(now: Instant = Instant.now()) {
             first == "envelopes" && parts.size >= 2 -> envelopeAction(method, parts)
             method == "GET" && first == "notifications" && parts.size == 1 -> {
                 val filter = NotificationFilter.from(query["filter"]) ?: NotificationFilter.ALL
-                val list = notifications.filter {
-                    when (filter) {
-                        NotificationFilter.ALL -> !it.archived
-                        NotificationFilter.UNREAD -> !it.archived && !it.read
-                        NotificationFilter.ARCHIVED -> it.archived
-                    }
-                }
+                val list = if (filter == NotificationFilter.UNREAD) notifications.filter { !it.read } else notifications
                 ok(NotificationPage.serializer(), NotificationPage(list, null, summary()))
             }
             method == "GET" && first == "notifications" && parts.size == 2 -> data(NotificationSummary.serializer(), summary())
@@ -130,20 +124,22 @@ class MockStore(now: Instant = Instant.now()) {
             }
             method == "POST" && first == "notifications" && parts.getOrNull(1) == "update" -> {
                 val request = json.decodeFromString(UpdateRequest.serializer(), body?.toString(Charsets.UTF_8) ?: "{}")
+                // Como o servidor: sem ids, "Marcar todas como lidas" ou "Excluir lidas" (só as lidas); excluir é de vez.
                 val targets = (request.ids ?: notifications.map { it.id }).toSet()
-                notifications = notifications.map { item ->
-                    if (item.id !in targets) {
-                        item
-                    } else {
-                        when (request.action) {
-                            "read" -> item.marking(read = true)
-                            "unread" -> item.marking(read = false)
-                            "archive" -> item.marking(read = true, archived = true)
-                            else -> item.marking(archived = false)
-                        }
+                when (request.action) {
+                    "read", "unread" -> {
+                        val read = request.action == "read"
+                        val changed = notifications.filter { it.id in targets && it.read != read }.map { it.id }
+                        notifications = notifications.map { if (it.id in targets) it.marking(read = read) else it }
+                        ok(NotificationUpdate.serializer(), NotificationUpdate(changed, summary()))
                     }
+                    "delete" -> {
+                        val changed = notifications.filter { it.id in targets && (request.ids != null || it.read) }.map { it.id }
+                        notifications = notifications.filterNot { it.id in changed }
+                        ok(NotificationUpdate.serializer(), NotificationUpdate(changed, summary()))
+                    }
+                    else -> fail(422, "Ação desconhecida.")
                 }
-                ok(NotificationUpdate.serializer(), NotificationUpdate(targets.toList(), summary()))
             }
             else -> fail(404, "Endpoint não encontrado.")
         }

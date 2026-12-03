@@ -10,8 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Entrada de quem já foi conferido (senha, Google, código por SMS ou cadastro): toda entrada passa por complete(), nunca
- * por Auth::login direto. O login aberto pelo app do celular volta ao app com um código próprio (AppLogins); o pedido de
- * autorização de um aplicativo conectado (OAuth) feito antes de entrar volta ao consentimento.
+ * por Auth::login direto. Com a verificação em duas etapas ativa, complete() guarda a entrada e leva ao código; o
+ * TwoFactorController termina por finish(). O login aberto pelo app do celular volta ao app com um código próprio
+ * (AppLogins); o pedido de autorização de um aplicativo conectado (OAuth) feito antes de entrar volta ao consentimento.
  */
 class LoginHandoffs
 {
@@ -26,6 +27,24 @@ class LoginHandoffs
      * @param  array<string, string>  $flash  mensagens para a primeira tela do app (success, error)
      */
     public function complete(Request $request, User $user, string $method, bool $remember, ?string $intended = null, array $flash = []): Response
+    {
+        // Verificação em duas etapas: a entrada fica guardada até o código do app autenticador (TwoFactorController).
+        // O cadastro nunca pede: a conta acabou de nascer sem ela.
+        if ($method !== 'signup' && TwoFactor::enabled($user)) {
+            app(TwoFactor::class)->hold($request, $user, $method, $remember, $intended, $flash);
+
+            return redirect()->route('login.two-factor');
+        }
+
+        return $this->finish($request, $user, $method, $remember, $intended, $flash);
+    }
+
+    /**
+     * A entrada depois de todas as conferências (inclusive a do código da verificação em duas etapas).
+     *
+     * @param  array<string, string>  $flash
+     */
+    public function finish(Request $request, User $user, string $method, bool $remember, ?string $intended = null, array $flash = []): Response
     {
         // Login aberto pelo app do celular: a pessoa volta ao app com um código próprio, trocado por um token do
         // aparelho (AppLogins), e não abre sessão no site.

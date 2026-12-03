@@ -12,6 +12,7 @@ use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\IdTokens;
+use App\Services\Auth\TwoFactor;
 use App\Services\Mobile\DeviceSessions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -238,12 +239,41 @@ class AuthController extends Controller
         return $this->enter($user, $provider, $data['device'] ?? []);
     }
 
-    /** Pessoa conferida: as recusas do app (as mesmas do login antigo) ou o token do aparelho. */
-    protected function enter(User $user, string $method, array $device): JsonResponse
+    /**
+     * POST /api/app/auth/two-factor: o código do app autenticador (ou de recuperação) com o `challenge` recebido no
+     * login de quem ativou a verificação em duas etapas.
+     */
+    public function twoFactor(Request $request, TwoFactor $twoFactor): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:64'], 'code' => ['required', 'string', 'max:20']] + DeviceSessions::rules(), [], ['code' => 'código']);
+        $held = $twoFactor->challenged($data['challenge']);
+        if (! $held) {
+            return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
+        }
+        $twoFactor->verify($held['user'], $data['code']);
+        $twoFactor->forgetChallenge($data['challenge']);
+
+        return $this->enter($held['user'], $held['method'], ($data['device'] ?? []) ?: $held['device'], true);
+    }
+
+    /**
+     * Pessoa conferida: as recusas do app (as mesmas do login antigo), o desafio da verificação em duas etapas ou o
+     * token do aparelho. O desafio sai como 403 com `code: two_factor` e o `challenge`: os apps antigos mostram a
+     * mensagem (pedem para atualizar) e os novos pedem o código.
+     */
+    protected function enter(User $user, string $method, array $device, bool $secondFactor = false): JsonResponse
     {
         $user->loadMissing('account');
         if ($refusal = AppLogins::refusal($user)) {
             return $this->refused($refusal);
+        }
+        if (! $secondFactor && TwoFactor::enabled($user)) {
+            return response()->json([
+                'message' => 'Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.',
+                'code' => 'two_factor',
+                'challenge' => app(TwoFactor::class)->challenge($user, $method, $device),
+                'expires_in' => TwoFactor::TTL_MINUTES * 60,
+            ], 403);
         }
 
         return response()->json(['status' => 'signed_in'] + $this->sessions->open($user, $method, $device));

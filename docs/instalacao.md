@@ -108,7 +108,8 @@ O que muda em relação ao resto deste documento:
 - **TLS pelo nginx do host**, que já atende o Orvya nas portas 80 e 443: o site `/etc/nginx/sites-available/10-odsign-app`
   (modelo em `docker/nginx/odsign-app.conf`, com a `HMR_KEY` do `.env` no lugar de `__HMR_KEY__`) responde só por
   `app.odsign.com.br` e `verificar.odsign.com.br` (a verificação pública, desde 02/12/2026), redireciona o HTTP com 308, põe o HSTS e o limite de 30 MB e encaminha ao WAF em `127.0.0.1:8090`
-  com o IP de quem acessa em `X-ODSign-Client`, como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
+  com o IP de quem acessa em `X-ODSign-Client` e a porta de origem em `X-ODSign-Client-Port` (desde 03/12/2026, para os
+  registros de acesso; o WAF repassa as duas), como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
   pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
 - **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
   `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
@@ -127,6 +128,27 @@ O que muda em relação ao resto deste documento:
   nova ao lado e troque o link `node26`.
 - ClamAV, o backup do banco (`odsign-backup-db.timer`), a varredura e a auditoria de segurança e os agentes de deploy e do
   host seguem como no resto deste documento.
+
+### Registros de acesso (Marco Civil, 03/12/2026)
+
+O app grava cada acesso (data e hora com fuso, IP, porta de origem, método, host, nome da rota, resposta, usuário, conta e
+quem fazia o "acessar como") em `storage/logs/access/access-AAAA-MM-DD.log`, um JSON por linha, pelo middleware global
+`App\Http\Middleware\RecordAccess` e o canal `access` de `config/logging.php`. Guarda `LOG_ACCESS_DAYS` dias (200,
+acima dos 6 meses do art. 15 da Lei 12.965/2014) e apaga os mais antigos sozinho. Nunca grava o endereço (os links
+pessoais da assinatura levam token), a consulta, o corpo, os cabeçalhos nem o navegador. O nginx do host segue com
+`access_log off` (os tokens ficariam no log dele).
+
+- **Porta de origem** (Decreto 8.771/2016, alterado pelo Decreto 12.975/2026): vem do cabeçalho `X-ODSign-Client-Port`
+  posto pela borda (`$remote_port` no nginx do host, `{remote_port}` no Caddy) e repassado pelo WAF
+  (`docker/waf/site.conf.template`). Na hospedagem compartilhada, sem proxy nosso, vale a porta da conexão.
+- **Aplicar no servidor** (o ODSign não mexe sozinho no nginx do host): copie a linha
+  `proxy_set_header X-ODSign-Client-Port $remote_port;` de `docker/nginx/odsign-app.conf` para
+  `/etc/nginx/sites-available/10-odsign-app`, rode `nginx -t` e `systemctl reload nginx`, e recrie o WAF
+  (`docker compose up -d --force-recreate waf`). Sem a linha no nginx, o campo `port` sai vazio, e um cliente poderia
+  mandar o cabeçalho por conta própria.
+- **Pedido judicial:** os registros só saem por ordem judicial (art. 15, § 3º e art. 22). Para achar os acessos de
+  alguém: `grep '"user":ID' storage/logs/access/access-*.log` ou pelo IP.
+- **Cópia fora do servidor:** os arquivos ficam só no disco da VPS; o backup do banco não os leva.
 
 ## Produção atual (app.odsign.com.br, 18/11/2026)
 

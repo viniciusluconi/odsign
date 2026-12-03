@@ -327,12 +327,33 @@ por ela no fim.
 6. **Custo do SMS do login fora da cota do plano**, pago pela plataforma como os códigos de cadastro e de senha?
    Recomendo que sim.
 
-## 11. Depois (fora deste plano)
+## 11. Verificação em duas etapas (03/12/2026)
+
+- **O que é:** depois da senha, do Google, da Apple ou do código por SMS, quem ativou digita o código de 6 dígitos do
+  app autenticador (TOTP da RFC 6238: SHA-1, 30 s, um intervalo de folga para cada lado; `App\Services\Auth\Totp`,
+  sem biblioteca externa) ou um dos 8 códigos de recuperação (uso único). O mesmo código não entra duas vezes
+  (`users.two_factor_last_step`); 5 erros seguidos travam a pessoa por 5 minutos.
+- **Onde:** Configurações › Segurança (Ativar, com o QR Code e a chave para digitar; Novos códigos; Desativar). Ativar
+  pede o primeiro código; desativar e gerar códigos novos pedem um código válido (do app ou de recuperação), porque quem
+  entrou pelo Google não sabe a senha aleatória. Nada disso vale no "acessar como". Os códigos de recuperação aparecem
+  uma vez só, logo depois de gerados; o banco guarda só o HMAC deles e o segredo cifrado pelo `APP_KEY`.
+- **Login no site:** `LoginHandoffs::complete` guarda a entrada conferida na sessão (`TwoFactor::hold`, 10 min) e leva
+  a `/login/verificacao`; o código certo termina por `LoginHandoffs::finish` (com o login antigo do app pelo navegador e o
+  consentimento OAuth guardados). O cadastro nunca pede.
+- **Apps do celular:** o login (`/api/app/auth/login`, `google`, `apple` e a nova senha) responde `403` com
+  `code: two_factor`, o `challenge` (48 caracteres, 10 min, uso único) e `expires_in`; o app manda
+  `POST /api/app/auth/two-factor {challenge, code, device}` e recebe o `signed_in` de sempre. Os apps já publicados
+  mostram a mensagem do servidor, que pede para atualizar o app (`docs/modulos/app-login.md`).
+- **Superadmin:** obrigatória (`SUPERADMIN_TWO_FACTOR=true`, padrão): sem ela, a área do Superadmin leva a Segurança
+  para ativar, e ele não desativa (só gera códigos novos). `false` só numa emergência.
+- **Suporte:** quem perdeu o celular e os códigos fala com a equipe; depois de conferir a identidade por fora,
+  `php artisan user:two-factor-off email@exemplo` desativa (fica no log de atividades como pelo suporte).
+- **Log de atividades:** `two_factor_enabled`, `two_factor_disabled`, `two_factor_codes` e `two_factor_recovery_used`.
+
+## 12. Depois (fora deste plano)
 
 - **Aviso e sessões:** aviso de novo acesso (no sino e por e-mail) e **Sessões ativas** em Configurações, com a opção
   de encerrar. A tabela `sessions` já guarda o IP e o navegador.
-- **Segundo fator:** app autenticador e códigos de recuperação, obrigatório para o Superadmin (o Google e a Apple já
-  valem para ele desde 01/12/2026).
 - **Proteção entre contas do Google (RISC):** o Google avisa quando uma conta é invadida ou desativada, e o ODSign
   desvincula e encerra as sessões.
 - **Outras formas de vincular e entrar:** vincular o Google pelas Configurações e entrar pelo WhatsApp.
@@ -341,6 +362,6 @@ por ela no fim.
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Login no próprio app (desde 26/11/2026, sem o `secure.`; plano antigo em `docs/estrategia-login.md`; convite de usuário e "criar senha" desde 17/11/2026: o administrador nunca define a senha de ninguém, o ODSign manda o link assinado `password.create`, 7 dias e uso único, `App\Services\Auth\PasswordLinks`): entrar, cadastro e recuperação de senha em `routes/auth.php`, incluídas por `routes/web.php`; o `/entrar` leva ao `/login`. Toda entrada passa por `App\Services\Auth\LoginHandoffs::complete`, nunca `Auth::login` direto (ele também devolve o login do app do iPhone e o pedido de autorização OAuth guardado). Ida a outro host a partir do Inertia por `Inertia::location` (409); link para outro host com `<a>` ou `UiButton external`, nunca `<Link>`; nunca `SESSION_DOMAIN` compartilhado. Formas de entrar: senha, **Continuar com o Google** (`GoogleOAuth`/`GoogleLogin`, integração `google`, OAuth com PKCE sem script do Google e sem tokens guardados, vínculo pelo `sub` em `user_identities`, confirmação única em conta já usada, `docs/integracoes/google.md`) e **código por SMS** (ação `login_code`, e-mail primeiro, resposta sempre igual), com as funcionalidades `login.google` e `login.sms`. O Superadmin entra com a senha, o Google ou a Apple (desde 01/12/2026), sem o código por SMS e sem recuperar a senha pelo celular. Trocar o e-mail de login ou o celular confirmado (os canais da recuperação) pede a senha atual (`App\Support\RecentPassword`, vale 15 min na sessão) e nunca vale no "acessar como"; o e-mail novo só vale pelo link enviado a ele (`App\Services\Auth\EmailChanges`, `users.pending_email`, 24 h e uso único, com aviso ao e-mail atual). Os SMS de código terminam com `@host #código`, o host do app (`SmsCodes::origin`, fora do texto editável).
+Login no próprio app (desde 26/11/2026, sem o `secure.`; plano antigo em `docs/estrategia-login.md`; convite de usuário e "criar senha" desde 17/11/2026: o administrador nunca define a senha de ninguém, o ODSign manda o link assinado `password.create`, 7 dias e uso único, `App\Services\Auth\PasswordLinks`): entrar, cadastro e recuperação de senha em `routes/auth.php`, incluídas por `routes/web.php`; o `/entrar` leva ao `/login`. Toda entrada passa por `App\Services\Auth\LoginHandoffs::complete`, nunca `Auth::login` direto (ele também devolve o login do app do iPhone e o pedido de autorização OAuth guardado). Ida a outro host a partir do Inertia por `Inertia::location` (409); link para outro host com `<a>` ou `UiButton external`, nunca `<Link>`; nunca `SESSION_DOMAIN` compartilhado. Formas de entrar: senha, **Continuar com o Google** (`GoogleOAuth`/`GoogleLogin`, integração `google`, OAuth com PKCE sem script do Google e sem tokens guardados, vínculo pelo `sub` em `user_identities`, confirmação única em conta já usada, `docs/integracoes/google.md`) e **código por SMS** (ação `login_code`, e-mail primeiro, resposta sempre igual), com as funcionalidades `login.google` e `login.sms`. O Superadmin entra com a senha, o Google ou a Apple (desde 01/12/2026), sem o código por SMS e sem recuperar a senha pelo celular. Verificação em duas etapas (03/12/2026, seção 11): opcional para todos em Configurações › Segurança, obrigatória para o Superadmin (`SUPERADMIN_TWO_FACTOR`); o passo do código fica dentro do `LoginHandoffs::complete` (site) e do login dos apps (`code: two_factor`), nunca no cadastro nem no "acessar como". Trocar o e-mail de login ou o celular confirmado (os canais da recuperação) pede a senha atual (`App\Support\RecentPassword`, vale 15 min na sessão) e nunca vale no "acessar como"; o e-mail novo só vale pelo link enviado a ele (`App\Services\Auth\EmailChanges`, `users.pending_email`, 24 h e uso único, com aviso ao e-mail atual). Os SMS de código terminam com `@host #código`, o host do app (`SmsCodes::origin`, fora do texto editável).
 
 Senha mínima 6 (decisão de produto): `Password::defaults()` e `resources/js/lib/validation.ts`.

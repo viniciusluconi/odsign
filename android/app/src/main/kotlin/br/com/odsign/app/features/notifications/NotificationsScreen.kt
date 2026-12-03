@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.AppModel
 import br.com.odsign.app.Route
+import br.com.odsign.app.design.ConfirmDialog
 import br.com.odsign.app.design.EmptyState
 import br.com.odsign.app.design.IconButton
 import br.com.odsign.app.design.LargeTitle
@@ -107,19 +108,7 @@ class NotificationsModel {
     }
 
     suspend fun apply(action: NotificationAction, ids: List<Int>?, app: AppModel) {
-        val targets = (ids ?: items.map { it.id }).toSet()
-        items = items.mapNotNull { item ->
-            if (item.id !in targets) return@mapNotNull item
-            when (action) {
-                NotificationAction.READ -> item.marking(read = true)
-                NotificationAction.UNREAD -> item.marking(read = false)
-                NotificationAction.ARCHIVE -> if (filter == NotificationFilter.ARCHIVED) item.marking(read = true, archived = true) else null
-                NotificationAction.UNARCHIVE -> if (filter == NotificationFilter.ARCHIVED) null else item.marking(archived = false)
-            }
-        }
-        if (filter == NotificationFilter.UNREAD && action == NotificationAction.READ) {
-            items = items.filterNot { it.id in targets }
-        }
+        items = action.applied(items, ids, filter)
         try {
             app.summary = app.api.updateNotifications(action, ids).data
         } catch (failure: Exception) {
@@ -129,11 +118,15 @@ class NotificationsModel {
     }
 }
 
-/** Notificações: os avisos dos envelopes (os mesmos do sino do site), com lida, não lida e arquivar. */
+/** Pedido de exclusão esperando a confirmação: um aviso ou, sem ids, "Excluir lidas". */
+private data class PendingDelete(val ids: List<Int>?)
+
+/** Notificações: os avisos dos envelopes (os mesmos do sino do site), com lida, não lida e excluir (de vez, com a confirmação antes). */
 @Composable
 fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<PendingDelete?>(null) }
     LaunchedEffect(Unit) {
         snapshotFlow { model.filter }.distinctUntilChanged().collectLatest {
             model.load(app)
@@ -158,7 +151,7 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
                 IconButton("MoreHorizontal", "Mais ações", { menu = true }, Modifier.testTagged("notifications-more"))
                 OdsMenu(menu, { menu = false }, listOf(
                     MenuItem("Marcar todas como lidas", "CheckCheck", { scope.launch { model.apply(NotificationAction.READ, null, app) } }),
-                    MenuItem("Arquivar as lidas", "Archive", { scope.launch { model.apply(NotificationAction.ARCHIVE, null, app) } }),
+                    MenuItem("Excluir lidas", "Trash", { deleting = PendingDelete(null) }, tag = "notifications-delete-read"),
                 ))
             }
         }
@@ -186,11 +179,14 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
                             start = SwipeAction(if (item.read) "Não lida" else "Lida", "MailCheck", Theme.accent) {
                                 scope.launch { model.apply(if (item.read) NotificationAction.UNREAD else NotificationAction.READ, listOf(item.id), app) }
                             },
-                            end = SwipeAction(if (item.archived) "Desarquivar" else "Arquivar", if (item.archived) "ArchiveRestore" else "Archive", Theme.grafite) {
-                                scope.launch { model.apply(if (item.archived) NotificationAction.UNARCHIVE else NotificationAction.ARCHIVE, listOf(item.id), app) }
-                            },
+                            end = SwipeAction("Excluir", "Trash", Theme.danger600) { deleting = PendingDelete(listOf(item.id)) },
                         ) {
-                            NotificationRow(item, onClick = { open(item) }, onAction = { action -> scope.launch { model.apply(action, listOf(item.id), app) } })
+                            NotificationRow(
+                                item,
+                                onClick = { open(item) },
+                                onAction = { action -> scope.launch { model.apply(action, listOf(item.id), app) } },
+                                onDelete = { deleting = PendingDelete(listOf(item.id)) },
+                            )
                         }
                         ListDivider()
                     }
@@ -207,7 +203,6 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
                             when (model.filter) {
                                 NotificationFilter.ALL -> "Nenhuma notificação"
                                 NotificationFilter.UNREAD -> "Tudo lido por aqui"
-                                NotificationFilter.ARCHIVED -> "Nada arquivado"
                             },
                             "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.",
                         )
@@ -216,12 +211,24 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
             }
         }
     }
+
+    deleting?.let { pending ->
+        val single = pending.ids != null
+        ConfirmDialog(
+            title = if (single) "Excluir a notificação?" else "Excluir as notificações lidas?",
+            message = if (single) "Ela sai da lista de vez." else "Todas as lidas saem da lista de vez.",
+            confirm = "Excluir",
+            onConfirm = { scope.launch { model.apply(NotificationAction.DELETE, pending.ids, app) } },
+            onDismiss = { deleting = null },
+            destructive = true,
+        )
+    }
 }
 
-/** Aviso: ícone no tom, título (em semibold se não lido), texto, quando e o ponto de não lida. Toque longo: ações. */
+/** Aviso: ícone no tom, título (em semibold se não lido), texto, quando e o ponto de não lida. Toque longo: lida ou não lida e excluir. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NotificationRow(item: AppNotification, onClick: () -> Unit, onAction: (NotificationAction) -> Unit) {
+fun NotificationRow(item: AppNotification, onClick: () -> Unit, onAction: (NotificationAction) -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -246,7 +253,7 @@ fun NotificationRow(item: AppNotification, onClick: () -> Unit, onAction: (Notif
         }
         OdsMenu(menu, { menu = false }, listOf(
             MenuItem(if (item.read) "Marcar como não lida" else "Marcar como lida", "MailCheck", { onAction(if (item.read) NotificationAction.UNREAD else NotificationAction.READ) }),
-            MenuItem(if (item.archived) "Desarquivar" else "Arquivar", if (item.archived) "ArchiveRestore" else "Archive", { onAction(if (item.archived) NotificationAction.UNARCHIVE else NotificationAction.ARCHIVE) }),
+            MenuItem("Excluir", "Trash", onDelete, tag = "notification-delete-${item.id}"),
         ))
     }
 }

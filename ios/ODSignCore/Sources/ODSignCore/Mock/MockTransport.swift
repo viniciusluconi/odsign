@@ -29,7 +29,7 @@ public actor MockStore {
     }
 
     func summary() -> NotificationSummary {
-        let open = notifications.filter { !$0.archived && !$0.read }
+        let open = notifications.filter { !$0.read }
         return NotificationSummary(unseen: open.filter { !$0.seen }.count, unread: open.count)
     }
 
@@ -127,13 +127,7 @@ public actor MockStore {
             return try handleSuperadmin(method: method, parts: Array(parts.dropFirst()), query: query, body: body)
         case ("GET", "notifications", 1):
             let filter = NotificationFilter(rawValue: query["filter"] ?? "all") ?? .all
-            let list = notifications.filter { item in
-                switch filter {
-                case .all: return !item.archived
-                case .unread: return !item.archived && !item.read
-                case .archived: return item.archived
-                }
-            }
+            let list = filter == .unread ? notifications.filter { !$0.read } : notifications
             return try ok(NotificationPage(data: list, next: nil, summary: summary()))
         case ("GET", "notifications", 2):
             return try ok(DataEnvelope(data: summary()))
@@ -146,17 +140,21 @@ public actor MockStore {
                 let ids: [Int]?
             }
             let request = try JSONCoding.decoder().decode(Body.self, from: body ?? Data())
+            // Como o servidor: sem ids, "Marcar todas como lidas" ou "Excluir lidas" (só as lidas); excluir é de vez.
             let targets = Set(request.ids ?? notifications.map(\.id))
-            notifications = notifications.map { item in
-                guard targets.contains(item.id) else { return item }
-                switch request.action {
-                case "read": return item.marking(read: true)
-                case "unread": return item.marking(read: false)
-                case "archive": return item.marking(read: true, archived: true)
-                default: return item.marking(archived: false)
-                }
+            let changed: [Int]
+            switch request.action {
+            case "read", "unread":
+                let read = request.action == "read"
+                changed = notifications.filter { targets.contains($0.id) && $0.read != read }.map(\.id)
+                notifications = notifications.map { targets.contains($0.id) ? $0.marking(read: read) : $0 }
+            case "delete":
+                changed = notifications.filter { targets.contains($0.id) && (request.ids != nil || $0.read) }.map(\.id)
+                notifications.removeAll { changed.contains($0.id) }
+            default:
+                return try fail(422, "Ação desconhecida.")
             }
-            return try ok(NotificationUpdate(ids: Array(targets), data: summary()))
+            return try ok(NotificationUpdate(ids: changed, data: summary()))
         default:
             return try fail(404, "Endpoint não encontrado.")
         }

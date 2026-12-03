@@ -207,6 +207,22 @@ class ScreensTest {
     }
 
     @Test
+    fun notificationsDeleteOnlyAfterConfirming() {
+        launch()
+        waitFor("Olá, Carla")
+        compose.onNodeWithTag("tab-notifications").performClick()
+        waitFor("Ana Souza abriu")
+        assertTrue("sem a aba Arquivadas", compose.onAllNodesWithText("Arquivadas").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("notifications-more").performClick()
+        compose.onNodeWithTag("notifications-delete-read").performClick()
+        waitFor("Excluir as notificações lidas?")
+        compose.onNodeWithText("Ana Souza abriu", substring = true).assertExists()
+        compose.onNodeWithTag("dialog-confirm").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Ana Souza abriu", substring = true).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Bruno Lima assinou", substring = true).assertExists()
+    }
+
+    @Test
     fun signNowOpensTheSigningPage() {
         launch()
         waitFor("Aditivo contratual")

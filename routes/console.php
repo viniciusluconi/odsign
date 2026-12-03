@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\OauthClient;
+use App\Models\User;
+use App\Services\Auth\TwoFactor;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
@@ -21,6 +23,21 @@ use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
+
+// Quem perdeu o celular e os códigos de recuperação: o suporte desativa a verificação em duas etapas depois de conferir a
+// identidade por fora (fica no log de atividades). Com SUPERADMIN_TWO_FACTOR=true, o Superadmin ativa de novo ao entrar.
+Artisan::command('user:two-factor-off {email}', function (TwoFactor $twoFactor, string $email) {
+    $user = User::where('email', mb_strtolower(trim($email)))->first();
+    if (! $user || ! TwoFactor::enabled($user)) {
+        $this->error($user ? 'A verificação em duas etapas já está desativada.' : 'Usuário não encontrado.');
+
+        return 1;
+    }
+    $twoFactor->disable($user, 'support');
+    $this->info("Verificação em duas etapas desativada para {$user->email}.");
+
+    return 0;
+})->purpose('Desativa a verificação em duas etapas de um usuário (perdeu o celular e os códigos)');
 
 Artisan::command('billing:suspend-overdue', function (BillingService $billing) {
     $days = (int) config('services.asaas.overdue_days', 0);

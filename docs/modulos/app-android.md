@@ -15,7 +15,7 @@ Comandos: [`android/README.md`](../../android/README.md).
   autenticação e cada etapa, mensagem, arquivos da conclusão, reenviar, histórico, anular com motivo, SHA-256 e
   carimbo do tempo), Enviar documento (arquivos, digitalização, fotos, assunto e mensagem, destinatários, ordem e as
   conferências antes de enviar), Destinatário (contatos e recentes, papel, forma de envio, autenticação, CPF ou CNPJ),
-  Notificações (todas, não lidas e arquivadas, lida e arquivar; desde 02/12/2026 o servidor trata o arquivar como excluir de vez e devolve as arquivadas vazias, até o app trocar por Excluir, pendência em `docs/pendencias.md`), Conta (bloqueio, notificações, ajuda, termos,
+  Notificações (todas e não lidas; lida, não lida e Excluir pelo gesto e pelo toque longo, e Excluir lidas no menu, sempre com o diálogo de confirmação antes; excluir é definitivo, sem Arquivar nem a aba Arquivadas, 03/12/2026), Conta (bloqueio, notificações, ajuda, termos,
   privacidade, sair e Excluir minha conta), Acesso suspenso e bloqueio.
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.

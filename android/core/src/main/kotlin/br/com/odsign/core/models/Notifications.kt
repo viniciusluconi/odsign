@@ -22,7 +22,6 @@ data class AppNotification(
     val count: Int = 1,
     val read: Boolean,
     val seen: Boolean,
-    val archived: Boolean = false,
     val createdAt: Date? = null,
     val envelopeId: String? = null,
 ) {
@@ -32,8 +31,7 @@ data class AppNotification(
     val iconName: String get() = if (icon in ICONS) icon else "Info"
 
     /** O mesmo aviso marcado (para a lista mudar na hora, antes da resposta do servidor). */
-    fun marking(read: Boolean? = null, archived: Boolean? = null): AppNotification =
-        copy(read = read ?: this.read, seen = true, archived = archived ?: this.archived)
+    fun marking(read: Boolean? = null): AppNotification = copy(read = read ?: this.read, seen = true)
 
     companion object {
         /** Os ícones dos avisos de envelope (`MobileApp::NOTIFICATION_TYPES`) que o catálogo do app traz. */
@@ -52,23 +50,44 @@ data class NotificationSummary(val unseen: Int, val unread: Int) {
 @Serializable
 data class NotificationPage(val data: List<AppNotification>, val next: String? = null, val summary: NotificationSummary)
 
-/** Resposta das marcações (lida, arquivada): os avisos alterados e os contadores novos. */
+/** Resposta das marcações (lida, não lida, excluída): os avisos alterados ou excluídos e os contadores novos. */
 @Serializable
 data class NotificationUpdate(val ids: List<Int>, val data: NotificationSummary)
 
+/** Abas da lista. A API ainda aceita `archived` (devolve a lista vazia) só pelos apps antigos das lojas. */
 enum class NotificationFilter(val raw: String, val label: String) {
     ALL("all", "Todas"),
-    UNREAD("unread", "Não lidas"),
-    ARCHIVED("archived", "Arquivadas");
+    UNREAD("unread", "Não lidas");
 
     companion object {
         fun from(raw: String?): NotificationFilter? = entries.firstOrNull { it.raw == raw }
     }
 }
 
+/**
+ * Ações de `POST /api/app/notifications/update`. Excluir é definitivo: sem ids, "Excluir lidas" (o servidor exclui só
+ * as lidas). A API ainda aceita `archive` (= excluir) e `unarchive` (nada) só pelos apps antigos das lojas.
+ */
 enum class NotificationAction(val raw: String) {
     READ("read"),
     UNREAD("unread"),
-    ARCHIVE("archive"),
-    UNARCHIVE("unarchive"),
+    DELETE("delete");
+
+    /**
+     * A lista como fica logo depois da ação, antes da resposta do servidor (sem ids: todas as da lista; ao excluir, só
+     * as lidas). Lida na aba Não lidas e excluída saem da lista.
+     */
+    fun applied(items: List<AppNotification>, ids: List<Int>?, filter: NotificationFilter): List<AppNotification> {
+        val targets = (ids ?: items.map { it.id }).toSet()
+        return when (this) {
+            READ ->
+                if (filter == NotificationFilter.UNREAD) {
+                    items.filterNot { it.id in targets }
+                } else {
+                    items.map { if (it.id in targets) it.marking(read = true) else it }
+                }
+            UNREAD -> items.map { if (it.id in targets) it.marking(read = false) else it }
+            DELETE -> items.filterNot { it.id in targets && (ids != null || it.read) }
+        }
+    }
 }

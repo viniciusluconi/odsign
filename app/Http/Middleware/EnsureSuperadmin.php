@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Auth\TwoFactor;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
@@ -14,6 +15,14 @@ class EnsureSuperadmin
     {
         $user = $request->user();
         abort_unless($user && $user->is_superadmin && ! $request->session()->has('impersonator_id'), 403);
+        // Verificação em duas etapas obrigatória: sem ela, a área não abre e a pessoa vai ativar em Segurança.
+        if (TwoFactor::required($user) && ! TwoFactor::enabled($user)) {
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                abort(403, 'Ative a verificação em duas etapas em Configurações › Segurança para abrir o Superadmin.');
+            }
+
+            return redirect()->route('settings.security')->with('error', 'Ative a verificação em duas etapas para abrir o Superadmin.');
+        }
         if ($module) {
             abort_unless(feature('superadmin.'.$module, $user), 403, 'Módulo desativado.');
         }

@@ -1,0 +1,6 @@
+{
+    "message": "Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.",
+    "code": "two_factor",
+    "challenge": "nOnvw2SEKaRsjDxkom15pOTlp23fD7PYenfvmb66Fx8IWy5M",
+    "expires_in": 600
+}

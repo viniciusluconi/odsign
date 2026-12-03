@@ -47,19 +47,7 @@ final class NotificationsModel {
     }
 
     func apply(_ action: NotificationAction, ids: [Int]?, _ app: AppModel) async {
-        let targets = Set(ids ?? items.map(\.id))
-        items = items.compactMap { item in
-            guard targets.contains(item.id) else { return item }
-            switch action {
-            case .read: return item.marking(read: true)
-            case .unread: return item.marking(read: false)
-            case .archive: return filter == .archived ? item.marking(read: true, archived: true) : nil
-            case .unarchive: return filter == .archived ? nil : item.marking(archived: false)
-            }
-        }
-        if filter == .unread && action == .read {
-            items.removeAll { targets.contains($0.id) }
-        }
+        items = action.applied(to: items, ids: ids, filter: filter)
         do {
             let update = try await app.api.updateNotifications(action, ids: ids)
             app.summary = update.data
@@ -71,10 +59,14 @@ final class NotificationsModel {
     }
 }
 
-/// Notificações: os avisos dos envelopes (os mesmos do sino do site), com lida, não lida e arquivar.
+/// Notificações: os avisos dos envelopes (os mesmos do sino do site), com lida, não lida e excluir (de vez, com a
+/// confirmação antes).
 struct NotificationsView: View {
     @Environment(AppModel.self) private var app
     @State private var model = NotificationsModel()
+    /// Aviso a excluir, esperando a confirmação.
+    @State private var deleting: AppNotification?
+    @State private var confirmDeleteRead = false
 
     var body: some View {
         @Bindable var app = app
@@ -112,12 +104,13 @@ struct NotificationsView: View {
                         .tint(Theme.accent)
                     }
                     .swipeActions(edge: .trailing) {
+                        // Sem o role .destructive: a linha só sai depois da confirmação.
                         Button {
-                            Task { await model.apply(item.archived ? .unarchive : .archive, ids: [item.id], app) }
+                            deleting = item
                         } label: {
-                            Label { Text(item.archived ? "Desarquivar" : "Arquivar") } icon: { Icon.image(item.archived ? "ArchiveRestore" : "Archive") }
+                            Label { Text("Excluir") } icon: { Icon.image("Trash2") }
                         }
-                        .tint(Theme.grafite)
+                        .tint(Theme.danger600)
                     }
                     .onAppear {
                         if item.id == model.items.last?.id {
@@ -156,16 +149,32 @@ struct NotificationsView: View {
                         } label: {
                             Label { Text("Marcar todas como lidas") } icon: { Icon.image("CheckCheck") }
                         }
-                        Button {
-                            Task { await model.apply(.archive, ids: nil, app) }
+                        Button(role: .destructive) {
+                            confirmDeleteRead = true
                         } label: {
-                            Label { Text("Arquivar as lidas") } icon: { Icon.image("Archive") }
+                            Label { Text("Excluir lidas") } icon: { Icon.image("Trash2") }
                         }
                     } label: {
                         Icon("MoreHorizontal", size: 24)
                     }
                     .accessibilityLabel("Mais ações")
                 }
+            }
+            .alert("Excluir a notificação?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { item in
+                Button("Excluir", role: .destructive) {
+                    Task { await model.apply(.delete, ids: [item.id], app) }
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: { _ in
+                Text("Ela sai da lista de vez.")
+            }
+            .alert("Excluir as notificações lidas?", isPresented: $confirmDeleteRead) {
+                Button("Excluir", role: .destructive) {
+                    Task { await model.apply(.delete, ids: nil, app) }
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("Todas as lidas saem da lista de vez.")
             }
             .navigationDestination(for: EnvelopeRoute.self) { route in
                 EnvelopeDetailView(id: route.id)
@@ -180,7 +189,6 @@ struct NotificationsView: View {
         switch model.filter {
         case .all: return "Nenhuma notificação"
         case .unread: return "Tudo lido por aqui"
-        case .archived: return "Nada arquivado"
         }
     }
 

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\SignupController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/login/sms', [LoginController::class, 'sendSms'])->middleware('throttle:login')->name('login.sms');
     Route::get('/login/codigo', [LoginController::class, 'codeForm'])->name('login.code');
     Route::post('/login/codigo', [LoginController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.code.verify');
+    // Verificação em duas etapas: o código do app autenticador depois da senha, do Google, da Apple ou do SMS.
+    Route::get('/login/verificacao', [TwoFactorController::class, 'show'])->name('login.two-factor');
+    Route::post('/login/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:10,1')->name('login.two-factor.verify');
     Route::get('/esqueci-senha', [PasswordController::class, 'forgot'])->name('password.request');
     Route::post('/esqueci-senha', [PasswordController::class, 'sendLink'])->middleware('throttle:login')->name('password.email');
     // Recuperação pelo WhatsApp ou SMS: código no celular confirmado leva à mesma tela de nova senha.

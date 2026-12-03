@@ -13,6 +13,7 @@ use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PublicHeaders;
+use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
@@ -79,6 +80,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', ScanUploads::class);
         $middleware->appendToGroup('api', ScanUploads::class);
         $middleware->trustProxies(at: '*');
+        // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
+        $middleware->append(RecordAccess::class);
         // AppHeaders na frente do grupo: o Authenticate sobe na ordem de prioridade e, depois dele, o redirecionamento de
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
         $middleware->web(prepend: [AppHeaders::class], append: [

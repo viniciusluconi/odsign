@@ -1,22 +1,38 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
-import { KeyRound, MessageSquareText } from '@/icons';
+import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import { Copy, KeyRound, MessageSquareText, ShieldCheck } from '@/icons';
+import { toast } from '@/lib/toast';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import { passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { formatDate } from '@/lib/format';
 
-/** Segurança: as formas de entrar (e-mail e senha, Google, código por SMS) e a senha, trocada numa janela. */
+/**
+ * Segurança: as formas de entrar (e-mail e senha, Google, código por SMS), a senha, trocada numa janela, e a verificação
+ * em duas etapas (app autenticador, com códigos de recuperação mostrados uma vez só).
+ */
 const props = defineProps<{
     email: string;
     impersonating: boolean;
     /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
     logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null };
+    twoFactor: {
+        enabled: boolean;
+        /** Obrigatória (Superadmin): não pode ser desativada. */
+        required: boolean;
+        confirmed_at: string | null;
+        codes_left: number;
+        /** Ativação em andamento: o QR Code (SVG) e o segredo para digitar à mão. */
+        setup: { secret: string; uri: string; qr: string } | null;
+        /** Códigos de recuperação, só logo depois de gerados. */
+        recovery_codes: string[] | null;
+    };
 }>();
 
 const page = usePage();
@@ -28,6 +44,55 @@ const unlinking = ref(false);
 function unlinkGoogle() {
     unlinking.value = true;
     router.delete(route('settings.profile.google.destroy'), { preserveScroll: true, onSuccess: () => (unlinkOpen.value = false), onFinish: () => (unlinking.value = false) });
+}
+
+// Verificação em duas etapas: Ativar gera o segredo (fica na sessão) e abre o QR Code; o primeiro código ativa e mostra
+// os códigos de recuperação. Desativar e gerar códigos novos pedem um código (do app ou de recuperação).
+const setupOpen = ref(!!props.twoFactor.setup);
+const setupForm = useForm({ code: '' });
+const starting = ref(false);
+watch(
+    () => props.twoFactor.setup,
+    (setup) => (setupOpen.value = !!setup),
+);
+function startTwoFactor() {
+    router.post(route('settings.two-factor.start'), {}, { preserveScroll: true, onStart: () => (starting.value = true), onFinish: () => (starting.value = false) });
+}
+function confirmTwoFactor() {
+    setupForm.post(route('settings.two-factor.confirm'), { preserveScroll: true, onSuccess: () => setupForm.reset() });
+}
+function closeSetup(open: boolean) {
+    if (!open && props.twoFactor.setup) {
+        router.delete(route('settings.two-factor.cancel'), { preserveScroll: true });
+    }
+}
+const codesOpen = ref(!!props.twoFactor.recovery_codes);
+watch(
+    () => props.twoFactor.recovery_codes,
+    (codes) => (codesOpen.value = !!codes),
+);
+async function copyCodes() {
+    try {
+        await navigator.clipboard.writeText((props.twoFactor.recovery_codes ?? []).join('\n'));
+        toast('Códigos copiados.');
+    } catch {
+        toast('Não foi possível copiar. Selecione os códigos e copie.', 'error');
+    }
+}
+const checkAction = ref<'disable' | 'codes' | null>(null);
+const checkForm = useForm({ code: '' });
+function openCheck(action: 'disable' | 'codes') {
+    checkForm.reset();
+    checkForm.clearErrors();
+    checkAction.value = action;
+}
+function submitCheck() {
+    const options = { preserveScroll: true, onSuccess: () => ((checkAction.value = null), checkForm.reset()) };
+    if (checkAction.value === 'disable') {
+        checkForm.delete(route('settings.two-factor.destroy'), options);
+    } else {
+        checkForm.post(route('settings.two-factor.codes'), options);
+    }
 }
 
 // Senha: trocada numa janela (os campos vazios não ficam na página, nem o gerenciador de senhas os preenche à toa).
@@ -79,8 +144,67 @@ function sendPasswordLink() {
                         <p class="text-ink-700">No celular confirmado <span class="tabular-nums">{{ logins.sms }}</span>: no login, use Receber código por SMS.</p>
                     </div>
                 </li>
+                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                    <ShieldCheck :size="20" class="shrink-0 text-ink-500" />
+                    <div class="min-w-[12rem] flex-1">
+                        <p class="font-medium">Verificação em duas etapas</p>
+                        <p v-if="twoFactor.enabled" class="text-ink-700">
+                            Ativa{{ twoFactor.confirmed_at ? ` desde ${formatDate(twoFactor.confirmed_at, false)}` : '' }}: depois da senha, do Google ou do SMS, o login pede o código do app autenticador.
+                            {{ twoFactor.codes_left === 1 ? 'Resta 1 código de recuperação.' : `Restam ${twoFactor.codes_left} códigos de recuperação.` }}
+                        </p>
+                        <p v-else class="text-ink-700">
+                            {{ twoFactor.required ? 'Obrigatória para o Superadmin.' : 'Desativada.' }} Proteja a conta com um código do app autenticador do celular (Google Authenticator, Microsoft Authenticator, 1Password).
+                        </p>
+                    </div>
+                    <template v-if="!impersonating">
+                        <template v-if="twoFactor.enabled">
+                            <UiButton size="sm" @click="openCheck('codes')">Novos códigos</UiButton>
+                            <UiButton v-if="!twoFactor.required" size="sm" @click="openCheck('disable')">Desativar</UiButton>
+                        </template>
+                        <UiButton v-else size="sm" variant="primary" :loading="starting" @click="startTwoFactor">Ativar</UiButton>
+                    </template>
+                </li>
             </ul>
         </UiCard>
+
+        <UiModal v-model:open="setupOpen" title="Ativar a verificação em duas etapas" size="sm" @update:open="closeSetup">
+            <form v-if="twoFactor.setup" id="two-factor-setup" class="space-y-4 text-sm" @submit.prevent="confirmTwoFactor">
+                <p>No app autenticador do celular, adicione uma conta e leia o QR Code.</p>
+                <img :src="twoFactor.setup.qr" alt="QR Code da verificação em duas etapas" class="mx-auto size-48 rounded-row bg-white p-2" />
+                <p class="text-ink-700">
+                    Sem câmera? Digite a chave
+                    <span class="font-mono tabular-nums break-all text-ink-900 select-all">{{ twoFactor.setup.secret }}</span>
+                </p>
+                <UiCodeInput id="two-factor-code" v-model="setupForm.code" required label="Código de 6 dígitos do app" :error="setupForm.errors.code" />
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="setupOpen = false">Cancelar</UiButton>
+                <UiButton variant="primary" type="submit" form="two-factor-setup" :loading="setupForm.processing" :disabled="setupForm.code.length < 6">Ativar</UiButton>
+            </template>
+        </UiModal>
+        <UiModal v-model:open="codesOpen" title="Códigos de recuperação" size="sm" :dismissible="false">
+            <div class="space-y-4 text-sm">
+                <p>Guarde estes códigos num lugar seguro (um gerenciador de senhas, por exemplo). Sem o celular, cada um entra uma vez no lugar do código do app. Eles não aparecem de novo.</p>
+                <ul class="grid grid-cols-2 gap-2 rounded-row bg-ink-050 p-3 font-mono tabular-nums select-all">
+                    <li v-for="code in twoFactor.recovery_codes ?? []" :key="code">{{ code }}</li>
+                </ul>
+            </div>
+            <template #footer>
+                <UiButton @click="copyCodes"><Copy :size="18" />Copiar</UiButton>
+                <UiButton variant="primary" @click="codesOpen = false">Já guardei</UiButton>
+            </template>
+        </UiModal>
+        <UiModal :open="checkAction !== null" :title="checkAction === 'disable' ? 'Desativar a verificação em duas etapas' : 'Gerar novos códigos de recuperação'" size="sm" @update:open="(v: boolean) => !v && (checkAction = null)">
+            <form id="two-factor-check" class="space-y-4 text-sm" @submit.prevent="submitCheck">
+                <p v-if="checkAction === 'disable'">O login volta a pedir só a senha, o Google ou o SMS. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
+                <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
+                <UiInput id="two-factor-check-code" v-model="checkForm.code" label="Código" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="checkForm.errors.code" />
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="checkAction = null">Cancelar</UiButton>
+                <UiButton :variant="checkAction === 'disable' ? 'danger' : 'primary'" type="submit" form="two-factor-check" :loading="checkForm.processing">{{ checkAction === 'disable' ? 'Desativar' : 'Gerar códigos' }}</UiButton>
+            </template>
+        </UiModal>
 
         <UiModal v-model:open="pwOpen" title="Alterar senha" size="sm">
             <form id="password-form" class="space-y-4" @submit.prevent="savePassword">

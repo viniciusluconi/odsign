@@ -205,7 +205,7 @@ fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier =
     }
 }
 
-/** Ação do gesto de deslizar a linha (lida, arquivar), com a cor de fundo e o ícone que aparecem por baixo. */
+/** Ação do gesto de deslizar a linha (lida, excluir), com a cor de fundo e o ícone que aparecem por baixo. */
 data class SwipeAction(val label: String, val icon: String, val color: Color, val onTrigger: () -> Unit)
 
 /** Linha com os gestos de deslizar do iPhone: para a direita, a ação do começo; para a esquerda, a do fim. */

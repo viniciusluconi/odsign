@@ -64,4 +64,20 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.selectedTab, .envelopes)
         XCTAssertEqual(model.envelopesFilter, .completed)
     }
+
+    func testDeletedNotificationsLeaveTheListAtOnce() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        let notifications = NotificationsModel()
+        await notifications.load(model)
+        XCTAssertEqual(notifications.items.map(\.id), [6, 5, 4, 3, 2, 1])
+        await notifications.apply(.delete, ids: [6], model)
+        XCTAssertFalse(notifications.items.contains { $0.id == 6 })
+        XCTAssertEqual(model.summary.unread, 2)
+        // Excluir lidas: saem só as lidas, aqui e no servidor.
+        await notifications.apply(.delete, ids: nil, model)
+        XCTAssertEqual(notifications.items.map(\.id), [5, 4])
+        await notifications.load(model)
+        XCTAssertEqual(notifications.items.map(\.id), [5, 4])
+    }
 }

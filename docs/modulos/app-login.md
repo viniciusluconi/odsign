@@ -70,6 +70,15 @@ O que a tela de login mostra:
 
 `{email, password, device}` → `signed_in`. Senha errada: `422` com `errors.email = ["E-mail ou senha incorretos."]`.
 
+### Verificação em duas etapas (03/12/2026)
+
+Quem ativou a verificação em duas etapas (`docs/estrategia-login.md`, seção 11) não recebe o token no login (senha,
+Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in}` (fixture
+`auth-two-factor.json`). O app pede o código de 6 dígitos do app autenticador (ou um código de recuperação, texto
+livre) e manda `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
+`errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
+Os builds publicados antes disso não conhecem o `two_factor` e mostram a `message`, que pede para atualizar o app.
+
 ### `POST /api/app/auth/google` e `POST /api/app/auth/apple`
 
 - Google: `{id_token, password?, device}`.
