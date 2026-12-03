@@ -8,12 +8,24 @@ use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Support\Tenant;
 use Tests\TestCase;
 
 /** Modelos na API v1 (roadmap v3, P0.1): listar, detalhar e criar envelope a partir de um modelo. */
 class TemplateApiTest extends TestCase
 {
     protected function template(User $user, string $name, array $roles = ['Contratante', 'Contratada']): Envelope
+    {
+        // Fora de uma requisição não há tenant (SetTenant): account_id é protegido e vem dele, como no BulkSendTest.
+        Tenant::set($user->account_id);
+        try {
+            return $this->buildTemplate($user, $name, $roles);
+        } finally {
+            Tenant::clear();
+        }
+    }
+
+    protected function buildTemplate(User $user, string $name, array $roles): Envelope
     {
         $service = app(EnvelopeService::class);
         $tpl = $service->createDraft($user, template: true);
@@ -75,7 +87,9 @@ class TemplateApiTest extends TestCase
     {
         $admin = User::factory()->create();
         $other = $this->template(User::factory()->create(), 'Modelo de outra conta');
+        Tenant::set($admin->account_id);
         $envelope = app(EnvelopeService::class)->createDraft($admin);
+        Tenant::clear();
 
         $this->api($admin)->getJson("/api/v1/templates/{$other->id}")->assertNotFound()->assertJsonPath('message', 'Modelo não encontrado.');
         $this->api($admin)->getJson("/api/v1/templates/{$envelope->id}")->assertNotFound()->assertJsonPath('message', 'Modelo não encontrado.');
