@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="fixed inset-x-0 top-[calc(var(--header-h)+1px)] bottom-0 z-20 grid grid-cols-1 overflow-hidden bg-surface lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:grid-cols-[340px_1fr] lg:rounded-b-[calc(var(--radius)*1.8-1px)]"
+        class="ods-fullpane grid grid-cols-1 lg:grid-cols-[340px_1fr]"
         :class="thread && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : ''"
     >
         <aside class="min-h-0 flex-col border-outline-variant lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas do app">

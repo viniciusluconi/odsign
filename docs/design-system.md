@@ -103,7 +103,13 @@ Abaixo de 1024 px: barra superior de 56 px com o botão Menu, o símbolo, o menu
 sino e o avatar; o menu lateral abre como gaveta modal (até 360 px, cantos de 16 do lado de dentro, fundo escurecido;
 itens de 56 px em pílula) com a aparência no pé. As páginas usam `UiPageHeader` (título headline e, embaixo, as abas da
 página) e o conteúdo com 24 px de respiro (16 no celular). Preparar (`FocusLayout`): barra de 64 px na superfície com os
-botões de ícone de fechar e voltar e o título 22/28; no celular, a barra de ações embaixo.
+botões de ícone de fechar e voltar e o título 22/28; no celular, a barra de ações embaixo. Chats do Atendimento
+(WhatsApp e Chat do app) em tela cheia (`.ods-fullpane`): a área do conteúdo abaixo da barra superior, entre o menu
+lateral (aberto ou recolhido) e a coluna da direita, num cartão de cantos de cima de 16; no celular, abaixo da barra de
+56 px, na largura toda. Superadmin › E-mail no desenho do Gmail (04/12/2026, `MailClient.vue`): Escrever (56 px,
+primary-container, raio 16) e as pastas em pílula de 32 px no canvas, a lista num cartão com uma linha por mensagem
+(sinal, remetente, assunto e data; a não lida em negrito), "1–25 de N" com as setas na barra de cima, ações rápidas no
+lugar da data ao passar o mouse e a leitura no lugar da lista, com Responder e Encaminhar em pílula contornada.
 
 Páginas públicas (`AuthLayout`, `.ods-auth`): a entrada das contas do Google. Cartão de raio 28 na superfície, sobre o
 canvas; no computador, duas colunas (à esquerda o logotipo, o ícone num círculo primary-container, o título 32/40 400,

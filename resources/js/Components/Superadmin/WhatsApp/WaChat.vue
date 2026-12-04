@@ -42,9 +42,8 @@ const templateOpen = ref(false);
 const repliesOpen = ref(false);
 const quickReplies = ref<WaQuickReply[]>(props.chat.quick_replies);
 
-// Tela cheia: o chat sempre abre nela, cobrindo a área do conteúdo abaixo do cabeçalho do Superadmin (que continua com
-// o sino e o menu do usuário) e ao lado da barra lateral, aberta ou recolhida (--sidebar-w, useSidebar). O botão do
-// cabeçalho da conversa e o Esc recolhem.
+// Tela cheia: o chat sempre abre nela, cobrindo a área do conteúdo abaixo da barra superior do Superadmin, entre o menu
+// lateral (aberto ou recolhido) e a coluna da direita (.ods-fullpane). O botão do cabeçalho da conversa e o Esc recolhem.
 const full = ref(true);
 watch(
     full,
@@ -304,12 +303,11 @@ function when(iso: string | null) {
 
 <template>
     <div class="space-y-4">
-        <!-- Tela cheia (layout inset, 01/12/2026): dentro do painel do conteúdo, da linha de baixo do cabeçalho (8 px de
-             margem + 1 px de borda + o cabeçalho e a linha dele) até a base, e da borda do menu lateral (aberto ou recolhido)
-             até a direita, com o canto de baixo do painel; no celular, abaixo do cabeçalho, na largura toda. -->
+        <!-- Tela cheia (.ods-fullpane, workspace.css): a área do conteúdo abaixo da barra superior, entre o menu lateral
+             (aberto ou recolhido) e a coluna da direita; no celular, abaixo da barra, na largura toda. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
-            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-outline-variant', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
+            :class="[full ? 'ods-fullpane' : 'h-[72vh] min-h-[560px] rounded-lg border border-outline-variant', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
             <aside class="min-h-0 flex-col border-outline-variant lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />

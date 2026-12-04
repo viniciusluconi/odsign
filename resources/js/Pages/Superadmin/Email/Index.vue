@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { Ban, CircleCheck, FileText, Inbox, Mail, Plug, RefreshCw, SquarePen, TriangleAlert } from '@/icons';
+import { Ban, CircleCheck, FileText, Inbox, Mail, Plug, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -22,7 +22,7 @@ import { toast } from '@/lib/toast';
 
 /**
  * Superadmin › E-mail: a caixa da plataforma (noreply@, com o suporte@ e o contato@) pela Mail API da Hostinger.
- * Abas: Caixa de entrada (cliente de e-mail com escrever, responder, encaminhar, anexos, seleção e ações rápidas) ·
+ * Abas: Caixa de entrada (no desenho do Gmail, com escrever, responder, encaminhar, anexos, seleção e ações rápidas) ·
  * Entregabilidade · Bloqueados · Assinaturas e modelos · Configuração (token da Mail API e webhook; exige Integrações).
  */
 const props = defineProps<{ overview: MailOverview }>();
@@ -101,9 +101,6 @@ function sent() {
 <template>
     <Head title="E-mail" />
     <SuperadminLayout title="E-mail">
-        <template v-if="ov.connected" #actions>
-            <UiButton @click="compose = { mode: 'new' }"><SquarePen :size="20" />Escrever</UiButton>
-        </template>
         <PageTabs v-model="tab" :tabs="tabs" label="Seções do e-mail" />
 
         <template v-if="tab === 'caixa'">
