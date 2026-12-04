@@ -37,7 +37,8 @@
         background: var(--surface);
         color: var(--on-surface);
     }
-    .ods-nav-brand { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; height: 3.5rem; padding: 0 .375rem 0 .875rem; }
+    /* Logotipo, barra superior e o perfil da coluna da direita na mesma linha: a faixa da altura da barra (48 px). */
+    .ods-nav-brand { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; height: var(--topbar-h); padding: 0 .375rem 0 .875rem; }
     .ods-nav-logo { display: inline-flex; min-width: 0; align-items: center; border-radius: var(--shape-xs); }
     .ods-nav-logo img { max-width: 100%; }
     .ods-rail-send { flex: none; padding: .25rem .375rem .75rem; }
@@ -141,9 +142,10 @@
         align-items: center;
         gap: .5rem;
         height: 100dvh;
-        padding: .5rem 0;
+        padding: 0 0 .5rem;
         background: var(--canvas);
     }
+    .ods-railbar > :first-child { display: grid; flex: none; place-items: center; height: var(--topbar-h); }
     .ods-railbar > .ods-appearance { padding-top: .5rem; border-top: 1px solid var(--outline-variant); }
 
     /* Botão de ícone das barras de ação em lote (o mesmo desenho do .ods-icon-button). */
@@ -443,6 +445,7 @@
         .ods-workspace { --page-gutter: 1rem; }
         .ods-shell, .ods-workspace--mini .ods-shell { display: block; }
         .ods-topbar { min-height: 3.5rem; gap: .25rem; padding: .25rem; }
+        .ods-nav-brand { height: 3.5rem; }
         .ods-context { max-width: min(12rem, 40vw); }
         .ods-topbar-search { display: none; }
         .ods-topbar-search[data-open='true'] { position: absolute; top: 100%; right: 0; left: 0; display: block; max-width: none; padding: .5rem 1rem; background: var(--canvas); box-shadow: var(--elevation-1); }
