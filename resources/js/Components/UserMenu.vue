@@ -16,7 +16,7 @@ defineProps<{ user: AuthUser; items: MenuItem[] }>();
                 :aria-label="`Perfil de ${user.name}`"
                 aria-haspopup="menu"
                 :aria-expanded="open"
-                v-tooltip.left="open ? null : user.name"
+                v-tooltip.bottom="open ? null : user.name"
             >
                 <UiAvatar :name="user.name" :text="user.initials" :src="user.avatar_url" branded size="sm" />
             </button>

@@ -20,7 +20,7 @@ PDFs e Bootstrap Icons nos e-mails).
 | Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
 | Menu lateral | 256 px, fundo branco sem borda; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/500 em ink-2 (60%); selecionado com fundo neutro a 4–6% e texto ink-1; títulos de bloco 12/16 400 ink-2 (`8px 12px 6px 14px`); divisórias de 1 px entre blocos; grupos com `chevron_right`; rodapé com o plano e um botão de texto; botão de recolher embaixo | igual: `--nav-w` 256 px, `.ods-nav-item` |
-| Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, coluna de 56 px com o avatar no topo e botões de ícone de 40 (notificações, ajuda) e o tema (lua) no pé; logotipo do menu, itens da barra e o avatar centralizados na mesma faixa de 48 px | `.ods-topbar` + `.ods-rail` |
+| Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim; logotipo do menu, itens da barra e o avatar centralizados na mesma faixa de 48 px | `.ods-topbar`, `.ods-topbar-actions` |
 | Título da página | 26/32, peso 400, ink-1; 24 px de respiro lateral | `.ods-page-title` (headline) |
 | Abas | 40 px, `0 16px`, 14/500 com 0,25 px de espaço entre letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
 | Cartão | o mat-card contornado: branco, contorno de 1 px em preto a 10% (`--card-outline`), raio 12, sem sombra; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
@@ -87,16 +87,16 @@ cores de `palette.css` por `color-mix`; nenhum hex novo.
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
 
 **Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
-continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 72 px), barra superior 48 px, coluna da
-direita 56 px.
+continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 72 px), barra superior 48 px.
 
 ## Layout (WorkspaceLayout)
 
 Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem borda, `.ods-nav`), conteúdo no `--canvas`,
 barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta,
-como o seletor do projeto, e a busca em pílula) e, no computador, a coluna da direita de 56 px (`.ods-railbar`: avatar
-com o menu do perfil no topo, notificações, Atividades no Superadmin, Configurações e, no pé, o tamanho do texto e o tema
-claro/escuro). O painel das notificações abre à esquerda dessa coluna, do topo ao pé, com raio 16 e elevação 3. O menu
+como o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
+Configurações, o tamanho do texto e o tema claro/escuro entre divisórias de 1 px, notificações e, no fim, o avatar com o
+menu do perfil; botões de ícone de 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). O painel das
+notificações abre abaixo da barra, encostado à direita com 8 px de folga até o pé, com raio 16 e elevação 3. O menu
 lateral tem, de cima para baixo: logotipo, **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 6%), divisórias de 1 px entre blocos, o rodapé da
@@ -107,7 +107,7 @@ itens de 56 px em pílula) com a aparência no pé. As páginas usam `UiPageHead
 página) e o conteúdo com 24 px de respiro (16 no celular). Preparar (`FocusLayout`): barra de 64 px na superfície com os
 botões de ícone de fechar e voltar e o título 22/28; no celular, a barra de ações embaixo. Chats do Atendimento
 (WhatsApp e Chat do app) em tela cheia (`.ods-fullpane`): a área do conteúdo abaixo da barra superior, entre o menu
-lateral (aberto ou recolhido) e a coluna da direita, num cartão de cantos de cima de 16; no celular, abaixo da barra de
+lateral (aberto ou recolhido) e o respiro da direita (24 px), num cartão de cantos de cima de 16; no celular, abaixo da barra de
 56 px, na largura toda. Superadmin › E-mail no desenho do Gmail (04/12/2026, `MailClient.vue`): Escrever (56 px,
 primary-container, raio 16) e as pastas em pílula de 32 px no canvas, a lista num cartão com uma linha por mensagem
 (sinal, remetente, assunto e data; a não lida em negrito), "1–25 de N" com as setas na barra de cima, ações rápidas no
@@ -249,7 +249,7 @@ não adicione `cursor-pointer` nos componentes.
 
 Tooltips: a dica simples do M3 (superfície inversa, raio 4, 12/16) em `resources/js/lib/tooltip.ts`. Use a diretiva
 `v-tooltip` (`.truncated` para texto cortado, `.bottom` para abrir abaixo, `.right` à direita, como no menu lateral
-recolhido, `.left` à esquerda, como na coluna da direita) ou `<UiTooltip>` em botões desabilitados; não use o atributo
+recolhido, `.left` à esquerda) ou `<UiTooltip>` em botões desabilitados; não use o atributo
 `title` como dica.
 
 

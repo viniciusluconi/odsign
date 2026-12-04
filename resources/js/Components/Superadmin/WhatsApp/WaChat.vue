@@ -43,7 +43,7 @@ const repliesOpen = ref(false);
 const quickReplies = ref<WaQuickReply[]>(props.chat.quick_replies);
 
 // Tela cheia: o chat sempre abre nela, cobrindo a área do conteúdo abaixo da barra superior do Superadmin, entre o menu
-// lateral (aberto ou recolhido) e a coluna da direita (.ods-fullpane). O botão do cabeçalho da conversa e o Esc recolhem.
+// lateral (aberto ou recolhido) e a borda direita (.ods-fullpane). O botão do cabeçalho da conversa e o Esc recolhem.
 const full = ref(true);
 watch(
     full,
@@ -304,7 +304,7 @@ function when(iso: string | null) {
 <template>
     <div class="space-y-4">
         <!-- Tela cheia (.ods-fullpane, workspace.css): a área do conteúdo abaixo da barra superior, entre o menu lateral
-             (aberto ou recolhido) e a coluna da direita; no celular, abaixo da barra, na largura toda. -->
+             (aberto ou recolhido) e a borda direita; no celular, abaixo da barra, na largura toda. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
             :class="[full ? 'ods-fullpane' : 'h-[72vh] min-h-[560px] rounded-lg border border-outline-variant', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"

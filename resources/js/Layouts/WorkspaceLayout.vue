@@ -82,8 +82,9 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
 
 <template>
     <!-- Layout do console do Firebase (Material 3, 04/12/2026): menu lateral fixo à esquerda (superfície), conteúdo no
-         canvas com a barra superior (seletor da conta e busca) e, no computador, a coluna da direita com o perfil, as
-         notificações e a aparência. Abaixo de 1024 px, barra superior com o botão Menu e o menu como gaveta modal. -->
+         canvas com a barra superior (seletor da conta, busca e, à direita, as ferramentas: no computador, Atividades no
+         Superadmin, Configurações, a aparência, as notificações e o perfil). Abaixo de 1024 px, barra superior com o botão
+         Menu, a busca pelo ícone, o sino e o perfil, e o menu como gaveta modal com a aparência no pé. -->
     <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini, 'ods-workspace--superadmin': superadmin }">
         <UiSkipLink v-if="!mobileOpen" />
         <slot name="notice" />
@@ -128,8 +129,13 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <div v-if="user" id="busca-workspace" class="ods-topbar-search" :data-open="searchOpen" @keydown.esc="closeSearch">
                         <component :is="superadmin ? SuperadminSearch : GlobalSearch" @shortcut="searchOpen = true" />
                     </div>
-                    <div v-if="user && !desktop" class="ods-topbar-actions">
-                        <button ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
+                    <div v-if="user" class="ods-topbar-actions" role="group" aria-label="Ferramentas">
+                        <template v-if="desktop">
+                            <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="24" /></Link>
+                            <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="24" /></Link>
+                            <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" compact />
+                        </template>
+                        <button v-else ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
                             <component :is="searchOpen ? X : Search" :size="24" />
                         </button>
                         <NotificationBell />
@@ -143,15 +149,6 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <slot name="footer" />
                 </div>
             </div>
-            <!-- Coluna da direita do console do Firebase: perfil no topo, notificações, atividades (Superadmin), configurações
-                 e, no pé, o tema e o tamanho do texto. -->
-            <aside v-if="user && desktop" class="ods-railbar" aria-label="Ferramentas">
-                <UserMenu :user="user" :items="menu" />
-                <NotificationBell />
-                <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.left="'Atividades'"><History :size="24" /></Link>
-                <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.left="'Configurações'"><Settings :size="24" /></Link>
-                <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" vertical class="mt-auto" />
-            </aside>
         </div>
         <!-- Com o menu do celular aberto, o botão da Ajuda fica atrás dele: fora do Tab e do leitor de tela. -->
         <div :inert="mobileOpen"><slot name="overlays" /></div>

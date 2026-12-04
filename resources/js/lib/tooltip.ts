@@ -5,8 +5,8 @@ import type { Directive } from 'vue';
  * inverso (inverse-surface), texto 12/16, 4px 8px, raio 4 (`.ods-tooltip-bubble`, components.css). Duas formas de uso,
  * ambas com este visual e este posicionamento:
  *  - `v-tooltip="'Texto'"` (diretiva global): no lugar do `title` nativo, sem mudar o markup. Modificadores:
- *    `.bottom` (abre abaixo), `.right` (abre à direita, como no menu lateral recolhido), `.left` (abre à esquerda, como
- *    na coluna da direita do layout) e `.truncated` (só aparece se o texto estiver cortado por `truncate`).
+ *    `.bottom` (abre abaixo), `.right` (abre à direita, como no menu lateral recolhido), `.left` (abre à esquerda) e
+ *    `.truncated` (só aparece se o texto estiver cortado por `truncate`).
  *  - `<UiTooltip text="...">`: para envolver botões desabilitados (eles não emitem eventos de mouse).
  * Não use `title` para dicas.
  */

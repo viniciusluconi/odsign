@@ -51,15 +51,10 @@ watch(filter, (f) => {
     void load();
 });
 
-// Painel lateral das notificações: no computador, à esquerda da coluna da direita (como o do console do Firebase), do
-// topo ao pé com 8 px de folga; no celular, abaixo da barra superior, na largura toda.
+// Painel lateral das notificações: abaixo da barra superior, encostado à direita com 8 px de folga até o pé; no celular,
+// na largura toda.
 function place() {
     const vw = document.documentElement.clientWidth;
-    const rail = trigger.value?.closest('.ods-railbar')?.getBoundingClientRect();
-    if (rail) {
-        pos.value = { top: '8px', right: Math.round(vw - rail.left + 8) + 'px', bottom: '8px', width: Math.min(448, vw - 16) + 'px' };
-        return;
-    }
     const header = trigger.value?.closest('header')?.getBoundingClientRect();
     if (!header) return;
     const mobile = vw < 640;
@@ -179,7 +174,7 @@ onBeforeUnmount(() => {
             ref="trigger"
             type="button"
             class="ods-icon-button relative"
-            v-tooltip.left="open ? null : 'Notificações'"
+            v-tooltip.bottom="open ? null : 'Notificações'"
             :aria-label="label"
             :aria-expanded="open"
             aria-haspopup="dialog"
