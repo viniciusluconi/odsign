@@ -42,3 +42,6 @@ Thumbs.db
 
 /storage/codex-accounts/
 /storage/codex-bin/
+
+# Worktrees locais do Claude Code (o painel do Superadmin contaria os arquivos delas como alterações)
+/.claude/worktrees/
