@@ -238,32 +238,29 @@
     .ods-greeting-row > .ods-greeting { min-width: 0; margin-bottom: 0; }
     .ods-home-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
     .ods-home-column { display: grid; gap: 1.5rem; min-width: 0; }
-    /* Faixa de atalhos: os cartões de produto do console do Firebase. */
+    /* Área de envio do Início (04/12/2026, no lugar dos atalhos): tracejada, com o ícone, a frase de arrastar e Enviar. */
     .ods-action-band { min-width: 0; }
-    .ods-action-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 1rem; }
-    .ods-action-tile {
+    .ods-dropzone {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem 1.5rem;
         min-width: 0;
-        min-height: 7rem;
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: .75rem;
-        padding: 1rem;
-        border-radius: var(--shape-md);
+        min-height: 9rem;
+        padding: 1.5rem;
+        border: 2px dashed var(--outline-variant);
+        border-radius: var(--shape-lg);
         background: var(--surface);
-        color: var(--on-surface);
-        box-shadow: var(--elevation-1);
-        font: var(--type-title-small);
-        text-align: left;
-        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
+        transition: border-color var(--motion-fast), background-color var(--motion-fast);
     }
-    .ods-action-tile > svg:first-child { flex: none; width: 2.5rem; height: 2.5rem; padding: .5rem; border-radius: var(--shape-full); background: var(--primary-container); color: var(--on-primary-container); }
-    .ods-action-tile:hover, .ods-action-tile[data-dragging='true'] { box-shadow: var(--elevation-2); background-image: linear-gradient(color-mix(in oklab, var(--on-surface) 4%, transparent) 0 0); }
-    .ods-action-tile:disabled { opacity: .38; box-shadow: none; }
-    .ods-action-tile { position: relative; }
-    /* Cadeado do recurso fora do plano, no canto do cartão. */
-    .ods-action-tile > svg:last-child:not(:first-child) { position: absolute; top: 1rem; right: 1rem; }
+    .ods-dropzone[data-dragging='true'] { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 8%, var(--surface)); }
+    .ods-dropzone[aria-busy='true'] { opacity: .6; }
+    .ods-dropzone-icon { display: inline-flex; flex: none; width: 3rem; height: 3rem; align-items: center; justify-content: center; border-radius: var(--shape-full); background: var(--primary-container); color: var(--on-primary-container); }
+    .ods-dropzone-text { flex: 1 1 14rem; min-width: 0; }
+    .ods-dropzone-title { color: var(--on-surface); font: var(--type-title-medium); }
+    .ods-dropzone-detail { margin-top: .25rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
+    .ods-dropzone-pick { color: var(--primary); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+    .ods-dropzone-pick:hover { text-decoration-thickness: 2px; }
     .ods-summary-row { display: flex; min-height: 3.5rem; align-items: center; gap: 1rem; padding: .5rem 1.5rem; color: var(--on-surface); font: var(--type-body-medium); }
     .ods-summary-row:hover, .ods-activity-row:hover { background: color-mix(in oklab, var(--on-surface) 4%, transparent); }
     .ods-summary-row svg { flex: none; color: var(--on-surface-variant); }
@@ -471,8 +468,8 @@
         .ods-activity-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .375rem .75rem; }
         .ods-activity-row > time { grid-row: span 2; }
         .ods-activity-row > :last-child { grid-column: 2; justify-self: start; }
-        .ods-action-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-        .ods-action-tile { min-height: 6.5rem; }
+        .ods-dropzone { padding: 1.25rem; }
+        .ods-dropzone-action { width: 100%; }
         .ods-summary-row, .ods-activity-row { padding-inline: 1rem; }
     }
     @media (pointer: coarse) {

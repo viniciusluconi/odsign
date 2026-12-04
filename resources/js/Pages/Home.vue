@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, Rocket, Sparkles, TriangleAlert, UserRound } from '@/icons';
+import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -30,7 +30,7 @@ const props = defineProps<{
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
 }>();
 const page = usePage();
-const { has, locked, openLocked } = useFeature();
+const { has } = useFeature();
 // Criar o envelope e Assinar: o carregamento no botão e um clique só (o duplo criava dois rascunhos).
 const { busy, run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
@@ -47,6 +47,9 @@ const overviewRows = computed(() => [
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
 const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
+const formats = computed(() => (has('docx_conversion') ? 'PDF, Word ou imagem' : 'PDF ou imagem'));
+// Celular e tablet (sem mouse): "escolher no celular", sem a frase de arrastar.
+const touch = typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches;
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -155,14 +158,6 @@ const planBanner = computed(() => {
         action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos',
     };
 });
-/** Modelos fora do plano: o atalho fica com cadeado e leva o administrador a Plano e cobrança (o mesmo do menu lateral). */
-const templatesLock = computed(() => locked('templates'));
-const lockedTemplates = () => openLocked('templates', 'Modelos');
-// Atalhos de Contatos e Relatórios na faixa (01/12/2026), com as regras do menu lateral: Contatos com o recurso e uma
-// conta; Relatórios fora do plano com o cadeado e o plano mais barato.
-const canContacts = computed(() => has('contacts') && !!page.props.auth.user?.account);
-const reportsLock = computed(() => locked('reports'));
-const lockedReports = () => openLocked('reports', 'Relatórios');
 </script>
 
 <template>
@@ -195,27 +190,22 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
             </div>
             <div class="ods-home-grid">
                 <div class="ods-home-column">
-                    <section v-if="canSend || has('templates') || canContacts || has('reports') || reportsLock" class="ods-action-band" aria-labelledby="enviar-documentos">
-                        <h2 id="enviar-documentos" class="sr-only">Documentos</h2>
-                        <div class="ods-action-tiles">
-                            <button v-if="canSend" type="button" class="ods-action-tile" :disabled="uploading" @click="start">
-                                <FilePlus2 :size="24" />Enviar documento
-                            </button>
-                            <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="24" />Usar modelo</Link>
-                            <!-- Fora do plano: o mesmo ícone do recurso e o cadeado no fim, como no menu lateral. -->
-                            <button v-else-if="templatesLock && canSend" type="button" class="ods-action-tile" :aria-label="`Usar modelo (no plano ${templatesLock})`" v-tooltip="`No plano ${templatesLock}`" @click="lockedTemplates">
-                                <LayoutTemplate :size="24" /><span>Usar modelo</span><Lock :size="16" class="text-on-surface-variant" aria-hidden="true" />
-                            </button>
-                            <button v-if="canSend" class="ods-action-tile" type="button" :disabled="uploading" :data-dragging="dragging" @click="fileInput?.click()">
-                                <CloudUpload :size="24" />
-                                <span>{{ uploading ? 'Enviando arquivo…' : dragging ? 'Solte o arquivo aqui' : 'Escolher arquivo' }}<small v-if="!dragging && !uploading" class="block text-xs font-normal text-on-surface-variant [@media(hover:none)]:hidden">ou arraste até aqui</small></span>
-                            </button>
-                            <Link v-if="canContacts" :href="route('contacts.index')" class="ods-action-tile"><UserRound :size="24" />Contatos</Link>
-                            <Link v-if="has('reports')" :href="route('reports.index')" class="ods-action-tile"><BarChart3 :size="24" />Relatórios</Link>
-                            <button v-else-if="reportsLock" type="button" class="ods-action-tile" :aria-label="`Relatórios (no plano ${reportsLock})`" v-tooltip="`No plano ${reportsLock}`" @click="lockedReports">
-                                <BarChart3 :size="24" /><span>Relatórios</span><Lock :size="16" class="text-on-surface-variant" aria-hidden="true" />
-                            </button>
+                    <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela (ou escolher no computador)
+                         já começa o envelope com eles; Enviar documento cria o envelope e abre Preparar. -->
+                    <section v-if="canSend" class="ods-dropzone" :data-dragging="dragging" :aria-busy="uploading" aria-labelledby="enviar-documentos">
+                        <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
+                        <div class="ods-dropzone-text">
+                            <h2 id="enviar-documentos" class="ods-dropzone-title">
+                                <template v-if="uploading">Enviando arquivo…</template>
+                                <template v-else-if="dragging">Solte os documentos aqui</template>
+                                <template v-else><span class="[@media(hover:none)]:hidden">Arraste os documentos até aqui</span><span class="hidden [@media(hover:none)]:inline">Envie os seus documentos</span></template>
+                            </h2>
+                            <p class="ods-dropzone-detail">
+                                {{ formats }}, até 25 MB ·
+                                <button type="button" class="ods-dropzone-pick" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
+                            </p>
                         </div>
+                        <UiButton variant="primary" class="ods-dropzone-action" :disabled="uploading" @click="start">Enviar documento</UiButton>
                         <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                     </section>
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
