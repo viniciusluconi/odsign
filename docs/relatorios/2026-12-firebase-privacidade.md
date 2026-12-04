@@ -1,5 +1,8 @@
 # Firebase nos códigos por SMS: o que muda nos textos legais (rascunho, 04/12/2026)
 
+> Os textos abaixo já estão incorporados ao rascunho oficial da próxima versão, `docs/legal/privacidade-2.11.md`
+> (itens 4 e 5 e o ponto 5 para o jurídico); este arquivo fica como o contexto da mudança.
+>
 > Rascunho para a revisão do dono e do encarregado (DPO). Os textos legais ficam no site (fora deste repositório) e só
 > vão ao ar com essa revisão (`CLAUDE.md`, "Textos legais"). Nada aqui está publicado. Contexto técnico em
 > `docs/integracoes/sms.md` (seção "Firebase nos códigos do site").

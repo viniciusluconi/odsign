@@ -175,7 +175,7 @@ class LoginController extends Controller
     public static function smsAllowed(User $user, SmsService $sms): bool
     {
         return ! $user->is_superadmin && $user->canSignIn() && $user->phone && $user->phone_verified_at
-            && TwoFactor::method($user) !== TwoFactor::SMS && feature('login.sms', $user) && $sms->ready('login_code');
+            && ! TwoFactor::enabled($user) && feature('login.sms', $user) && $sms->ready('login_code');
     }
 
     /**

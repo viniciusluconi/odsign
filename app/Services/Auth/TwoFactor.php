@@ -4,7 +4,6 @@ namespace App\Services\Auth;
 
 use App\Models\ActivityLog;
 use App\Models\User;
-use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Support\Phone;
@@ -17,17 +16,15 @@ use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
- * Verificação em duas etapas (03/12/2026, docs/estrategia-login.md): depois da senha, do Google, da Apple ou do código
- * por SMS, quem ativou digita o código do app autenticador (TOTP) ou um dos códigos de recuperação. Vale no site
+ * Verificação em duas etapas (docs/estrategia-login.md, seção 11): depois da senha, do Google ou da Apple, quem ativou
+ * digita o código de 6 dígitos enviado por SMS ao celular confirmado (SmsCodes, finalidade `two_factor`, ação
+ * `two_factor_code`; no site pelo Firebase, com a SMS Mais de reserva) ou um dos códigos de recuperação. Vale no site
  * (LoginHandoffs::complete) e nos apps do celular (Mobile\AuthController); nunca no cadastro (a conta acabou de nascer
  * sem ela) nem no "acessar como". Obrigatória para o Superadmin (config auth.two_factor.superadmin, EnsureSuperadmin).
  *
- * Também por SMS (04/12/2026): no lugar do app autenticador, um código de 6 dígitos no celular confirmado, pelo
- * SmsService (SMS Mais) e pela ação `two_factor_code`, que nasce desligada. Quem escolhe o SMS
- * não entra só com o código por SMS (seriam dois passos no mesmo celular) e o Superadmin fica no app autenticador.
- *
- * SMS como alternativa (04/12/2026): quem usa o app autenticador (inclusive o Superadmin) e tem celular confirmado pode
- * pedir "Receber código por SMS" na tela do código, menos quando entrou pelo próprio código por SMS (smsFallback).
+ * Só por SMS desde 04/12/2026 (o app autenticador saiu; quem o usava passou para o SMS com o celular confirmado, pela
+ * migração `two_factor_sms_only`). Quem usa a verificação não entra só com o código por SMS (os dois passos no mesmo
+ * celular: LoginController::smsOffered).
  */
 class TwoFactor
 {
@@ -43,22 +40,20 @@ class TwoFactor
 
     private const LOGIN_SESSION = 'two_factor.login';
 
-    /** Formas da verificação: app autenticador ou código por SMS. */
-    public const TOTP = 'totp';
-
+    /** A única forma da verificação (o valor de `users.two_factor_method` e do `method` da API dos apps). */
     public const SMS = 'sms';
 
     public function __construct(protected SmsCodes $smsCodes, protected SmsService $sms) {}
 
     public static function enabled(User $user): bool
     {
-        return $user->two_factor_confirmed_at !== null && (self::storedMethod($user) === self::SMS || (string) $user->two_factor_secret !== '');
+        return $user->two_factor_confirmed_at !== null;
     }
 
     /** Forma em uso (null: desativada). */
     public static function method(User $user): ?string
     {
-        return self::enabled($user) ? self::storedMethod($user) : null;
+        return self::enabled($user) ? self::SMS : null;
     }
 
     /** O Superadmin precisa ativar antes de abrir a área dele. */
@@ -67,86 +62,54 @@ class TwoFactor
         return $user->is_superadmin && (bool) config('auth.two_factor.superadmin', true);
     }
 
-    /** Obrigatória e ainda não cumprida: o Superadmin só cumpre com o app autenticador. */
+    /** Obrigatória e ainda não ativada. */
     public static function missing(User $user): bool
     {
-        return self::required($user) && self::method($user) !== self::TOTP;
+        return self::required($user) && ! self::enabled($user);
     }
 
-    /** O SMS pode ser escolhido: celular confirmado, a ação pronta e fora do Superadmin. */
+    /** Pode ativar: celular confirmado e a ação do SMS pronta. */
     public function smsAvailable(User $user): bool
     {
-        return ! $user->is_superadmin && $user->phone && $user->phone_verified_at && $this->sms->ready('two_factor_code');
+        return $this->unavailableReason($user) === null;
     }
 
-    /**
-     * SMS como alternativa ao app autenticador na tela do código: celular confirmado, a ação pronta e a entrada não ter
-     * sido pelo código por SMS (os dois passos no mesmo celular).
-     */
-    public function smsFallback(User $user, string $loginMethod): bool
+    /** O que falta para ativar (null: pode ativar). */
+    public function unavailableReason(User $user): ?string
     {
-        return self::method($user) === self::TOTP && $loginMethod !== 'sms' && $user->phone && $user->phone_verified_at
-            && $this->sms->ready('two_factor_code');
+        if (! $user->phone || ! $user->phone_verified_at) {
+            return 'Confirme o seu celular em Meu perfil para ativar a verificação em duas etapas.';
+        }
+
+        return $this->sms->ready('two_factor_code') ? null : 'O envio de códigos por SMS está indisponível no momento. Tente mais tarde ou fale com o suporte.';
     }
 
-    /** Celular mascarado da alternativa por SMS (null sem ela). */
-    public function smsFallbackDestination(User $user, string $loginMethod): ?string
-    {
-        return $this->smsFallback($user, $loginMethod) ? Phone::mask((string) $user->phone) : null;
-    }
-
-    /** Celular mascarado para onde vai o código (null fora do SMS). */
+    /** Celular mascarado para onde vai o código (null desativada). */
     public static function smsDestination(User $user): ?string
     {
-        return self::method($user) === self::SMS && $user->phone ? Phone::mask($user->phone) : null;
-    }
-
-    private static function storedMethod(User $user): string
-    {
-        return $user->two_factor_method === self::SMS ? self::SMS : self::TOTP;
+        return self::enabled($user) && $user->phone ? Phone::mask($user->phone) : null;
     }
 
     // ── Ativar (Configurações › Segurança) ───────────────────────────────────────────────────────────────────────────
 
-    /** Começa a ativação: o segredo fica só na sessão até a pessoa digitar o primeiro código. */
-    public function startSetup(Request $request): void
-    {
-        $request->session()->put(self::SETUP_SESSION, ['method' => self::TOTP, 'secret' => Totp::secret(), 'at' => time()]);
-    }
-
     /**
-     * Começa a ativação por SMS: o código vai ao celular confirmado e a ativação espera na sessão.
+     * Começa a ativação: o código vai ao celular confirmado e a ativação espera na sessão.
      *
      * @throws ValidationException no campo `code` (sem o SMS ou o envio recusado)
      */
-    public function startSmsSetup(Request $request, User $user): void
+    public function startSetup(Request $request, User $user): void
     {
-        if (! $this->smsAvailable($user)) {
-            throw ValidationException::withMessages(['code' => 'O código por SMS precisa de um celular confirmado no seu perfil.']);
+        if ($reason = $this->unavailableReason($user)) {
+            throw ValidationException::withMessages(['code' => $reason]);
         }
         $this->sendSmsOrFail($user);
-        $request->session()->put(self::SETUP_SESSION, ['method' => self::SMS, 'at' => time()]);
+        $request->session()->put(self::SETUP_SESSION, ['at' => time()]);
     }
 
-    /**
-     * A ativação em andamento: o QR Code (SVG) do app autenticador ou o celular do SMS.
-     *
-     * @return array{method: string, secret?: string, uri?: string, qr?: string, phone?: string}|null
-     */
+    /** A ativação em andamento: o celular que recebeu o código. @return array{method: string, phone: string}|null */
     public function setup(Request $request, User $user): ?array
     {
-        $setup = $this->pendingSetup($request);
-        if ($setup === null) {
-            return null;
-        }
-        if ($setup['method'] === self::SMS) {
-            return ['method' => self::SMS, 'phone' => Phone::mask((string) $user->phone)];
-        }
-        $secret = (string) $setup['secret'];
-        $uri = Totp::uri($secret, (string) config('app.name'), $user->email);
-        $svg = (new \TCPDF2DBarcode($uri, 'QRCODE,M'))->getBarcodeSVGcode(4, 4, '#0E132F');
-
-        return ['method' => self::TOTP, 'secret' => trim(chunk_split($secret, 4, ' ')), 'uri' => $uri, 'qr' => 'data:image/svg+xml;base64,'.base64_encode($svg)];
+        return $this->pendingSetup($request) ? ['method' => self::SMS, 'phone' => Phone::mask((string) $user->phone)] : null;
     }
 
     public function cancelSetup(Request $request): void
@@ -161,34 +124,20 @@ class TwoFactor
      */
     public function confirm(Request $request, User $user, string $code): array
     {
-        $setup = $this->pendingSetup($request);
-        if ($setup === null) {
+        if (! $this->pendingSetup($request)) {
             throw ValidationException::withMessages(['code' => 'O tempo para ativar acabou. Comece de novo.']);
         }
         $this->throttle($user);
-        if ($setup['method'] === self::SMS) {
-            $this->checkSms($user, $code);
-            $secret = null;
-            $step = null;
-        } else {
-            $secret = (string) $setup['secret'];
-            $step = Totp::verify($secret, $code);
-            if ($step === null) {
-                $this->failed($user);
-                throw ValidationException::withMessages(['code' => 'Código incorreto. Confira o código no app autenticador e o horário do celular.']);
-            }
-        }
+        $this->checkSms($user, $code);
         $this->cleared($user);
         $codes = self::newRecoveryCodes();
         $user->forceFill([
-            'two_factor_method' => $setup['method'],
-            'two_factor_secret' => $secret,
+            'two_factor_method' => self::SMS,
             'two_factor_recovery_codes' => self::hashCodes($codes),
             'two_factor_confirmed_at' => now(),
-            'two_factor_last_step' => $step,
         ])->save();
         $this->cancelSetup($request);
-        ActivityLog::record('two_factor_enabled', $user, ['method' => $setup['method']], $user->activityLabel());
+        ActivityLog::record('two_factor_enabled', $user, ['method' => self::SMS], $user->activityLabel());
 
         return $codes;
     }
@@ -196,7 +145,7 @@ class TwoFactor
     /** Desativa (pede um código válido antes, no controller). */
     public function disable(User $user, string $by = 'self'): void
     {
-        $user->forceFill(['two_factor_method' => null, 'two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
+        $user->forceFill(['two_factor_method' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
         ActivityLog::record('two_factor_disabled', $user, ['by' => $by], $user->activityLabel());
     }
 
@@ -215,12 +164,10 @@ class TwoFactor
         return count((array) $user->two_factor_recovery_codes);
     }
 
-    // ── Conferir o código ─────────────────────────────────────────────────────────────────────────────────────────────
-
     // ── Código por SMS ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Envia o código da verificação ao celular confirmado (login, desativar e códigos novos).
+     * Envia o código da verificação ao celular confirmado (login, ativar, desativar e códigos novos).
      *
      * @return string|null a mensagem para a tela quando não saiu
      */
@@ -257,7 +204,7 @@ class TwoFactor
         }
     }
 
-    /** Confere o código por SMS; errado, a mensagem do código (tentativas restantes, expirado). */
+    /** Confere o código por SMS (os 6 dígitos ou o token do Firebase); errado, a mensagem do código. */
     private function checkSms(User $user, string $code): void
     {
         try {
@@ -271,68 +218,38 @@ class TwoFactor
     // ── Conferir o código ─────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Confere o código do app autenticador, o enviado por SMS ou um código de recuperação (que deixa de valer). Erra
-     * demais, espera.
+     * Confere o código enviado por SMS ou um código de recuperação (que deixa de valer). Erra demais, espera.
      *
      * @throws ValidationException no campo `code`
      */
-    public function verify(User $user, string $code, bool $smsFallback = false): void
+    public function verify(User $user, string $code): void
     {
         $this->throttle($user);
-        $digits = (bool) preg_match('/^\d[\d\s]*$/', trim($code));
-        // Código por SMS pelo Firebase: chega como o token do Firebase (SmsCodes::verify confere).
-        if (FirebasePhoneAuth::looksLikeToken($code) && (self::method($user) === self::SMS || ($smsFallback && $this->smsCodes->pending('two_factor', $user)))) {
+        if (! self::enabled($user)) {
+            throw ValidationException::withMessages(['code' => 'A verificação em duas etapas não está ativa.']);
+        }
+        if (self::isRecoveryCode($code)) {
+            $this->useRecoveryCode($user, $code);
+        } else {
             $this->checkSms($user, $code);
-            $this->cleared($user);
-
-            return;
-        }
-        if ($digits && self::method($user) === self::SMS) {
-            $this->checkSms($user, $code);
-            $this->cleared($user);
-
-            return;
-        }
-        // Alternativa por SMS pedida: vale o código do app ou o do SMS.
-        if ($digits && $smsFallback && $this->smsCodes->pending('two_factor', $user)) {
-            if (! $this->accepts($user, $code)) {
-                $this->checkSms($user, $code);
-            }
-            $this->cleared($user);
-
-            return;
-        }
-        if (! $this->accepts($user, $code)) {
-            $this->failed($user);
-            throw ValidationException::withMessages(['code' => self::method($user) === self::SMS ? 'Código incorreto. Confira o código de recuperação.' : 'Código incorreto. Confira o código no app autenticador ou use um código de recuperação.']);
         }
         $this->cleared($user);
     }
 
-    protected function accepts(User $user, string $code): bool
+    /** Formato do código de recuperação ("xxxxx-xxxxx"): nem os 6 dígitos nem o token do Firebase. */
+    public static function isRecoveryCode(string $code): bool
     {
-        if (! self::enabled($user)) {
-            return false;
-        }
         $code = trim($code);
-        if (self::method($user) === self::TOTP && preg_match('/^\d[\d\s]*$/', $code)) {
-            // Trava a linha: dois pedidos com o mesmo código ao mesmo tempo não entram os dois.
-            return DB::transaction(function () use ($user, $code) {
-                $fresh = User::whereKey($user->id)->lockForUpdate()->first();
-                $step = $fresh ? Totp::verify((string) $fresh->two_factor_secret, $code, $fresh->two_factor_last_step) : null;
-                if ($step === null) {
-                    return false;
-                }
-                $fresh->forceFill(['two_factor_last_step' => $step])->save();
-                $user->setRawAttributes($fresh->getAttributes(), true);
 
-                return true;
-            });
-        }
+        return $code !== '' && strlen($code) <= 40 && ! preg_match('/^\d[\d\s]*$/', $code);
+    }
 
-        return DB::transaction(function () use ($user, $code) {
+    /** Confere e gasta o código de recuperação. @throws ValidationException errado */
+    protected function useRecoveryCode(User $user, string $code): void
+    {
+        $used = DB::transaction(function () use ($user, $code) {
             $fresh = User::whereKey($user->id)->lockForUpdate()->first();
-            $hash = self::hashCode($code);
+            $hash = self::hashCode(trim($code));
             $codes = array_values((array) $fresh?->two_factor_recovery_codes);
             foreach ($codes as $i => $stored) {
                 if (hash_equals((string) $stored, $hash)) {
@@ -347,6 +264,10 @@ class TwoFactor
 
             return false;
         });
+        if (! $used) {
+            $this->failed($user);
+            throw ValidationException::withMessages(['code' => 'Código de recuperação incorreto.']);
+        }
     }
 
     // ── Entrada no site: o passo entre a senha e a sessão ────────────────────────────────────────────────────────────
@@ -412,19 +333,11 @@ class TwoFactor
 
     // ── Apoio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** @return array{method: string, secret?: string}|null */
-    private function pendingSetup(Request $request): ?array
+    private function pendingSetup(Request $request): bool
     {
         $setup = $request->session()->get(self::SETUP_SESSION);
-        if (! is_array($setup) || time() - (int) ($setup['at'] ?? 0) > self::TTL_MINUTES * 60) {
-            return null;
-        }
-        $method = ($setup['method'] ?? self::TOTP) === self::SMS ? self::SMS : self::TOTP;
-        if ($method === self::TOTP && (string) ($setup['secret'] ?? '') === '') {
-            return null;
-        }
 
-        return $method === self::SMS ? ['method' => self::SMS] : ['method' => self::TOTP, 'secret' => (string) $setup['secret']];
+        return is_array($setup) && time() - (int) ($setup['at'] ?? 0) <= self::TTL_MINUTES * 60;
     }
 
     private function throttle(User $user): void

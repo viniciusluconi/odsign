@@ -1,7 +1,8 @@
 # Política de privacidade 2.11 — rascunho para revisão
 
-**Situação:** rascunho de 18/11/2026, revisto em 01/12/2026 e em 03/12/2026 (a volta da Anthropic pelo chat de ajuda,
-os registros de acesso com a porta e a verificação em duas etapas), **não publicado**. A versão no ar continua a 2.10
+**Situação:** rascunho de 18/11/2026, revisto em 01/12/2026, em 03/12/2026 (a volta da Anthropic pelo chat de ajuda,
+os registros de acesso com a porta e a verificação em duas etapas) e em 04/12/2026 (duas etapas só por SMS, o Google
+pelo Firebase nos códigos por SMS e a saída da Comtele), **não publicado**. A versão no ar continua a 2.10
 (`App\Support\LegalInfo::VERSION`, a página `/privacidade` do site, que fica fora deste repositório). Precisa da revisão
 do dono e do jurídico antes de ir ao ar.
 
@@ -24,8 +25,15 @@ do dono e do jurídico antes de ir ao ar.
 3. **Registros de acesso com a porta de origem (03/12/2026).** Cada acesso ao app passa a ser registrado com data e hora,
    IP, **porta de origem**, a rota (nunca o endereço), a resposta, o usuário e a conta, por 200 dias (Marco Civil, art.
    15, com a porta exigida pelo Decreto 8.771/2016 alterado pelo Decreto 12.975/2026; `docs/instalacao.md`).
-4. **Verificação em duas etapas (03/12/2026).** Quem ativar guarda conosco o segredo do app autenticador (cifrado) e os
-   códigos de recuperação (só o resumo criptográfico); o uso fica no registro de atividades.
+4. **Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026).** Quem ativar recebe um código por SMS no
+   celular confirmado a cada entrada; guardamos só os códigos de recuperação (o resumo criptográfico) e o uso fica no
+   registro de atividades. O app autenticador saiu em 04/12/2026 e o segredo dele foi apagado.
+5. **Google (Firebase Authentication) nos códigos por SMS e a saída da Comtele (04/12/2026).** Os códigos digitados no
+   site (cadastro, confirmação do celular, duas etapas e token do signatário) passam a ser enviados e conferidos pelo
+   Google, que recebe o número do celular e os sinais do reCAPTCHA (IP, navegador e interação com a página); o cadastro
+   que o Firebase cria para o número é excluído logo depois da conferência. A SMS Mais segue com os demais SMS e é a
+   reserva. A Comtele deixou de ser fornecedora. Contexto técnico: `docs/integracoes/sms.md` e
+   `docs/relatorios/2026-12-firebase-privacidade.md`.
 
 **Enquanto a 2.11 não for publicada:** o ajuste "Guardar os identificadores de clique" (Superadmin › Cobranças › Origem
 dos clientes) fica desligado. As somas de visitas e cliques do site não identificam ninguém e não dependem desta
@@ -46,6 +54,9 @@ mudança.
 3. **Prazo de guarda** dos marcos do funil (proposta abaixo: enquanto a conta existir e, depois, pelo prazo da seção 9
    para os registros de cobrança).
 4. **Comunicação da mudança** aos administradores das contas (seção 16), antes de entrar em vigor.
+5. **Aviso do Google como suboperador no token do signatário.** O celular de quem assina é Dado do Cliente; o Acordo
+   de tratamento de dados avisa suboperador novo com 30 dias (como a Apple, `LegalInfo::APPLE_SUBPROCESSOR_FROM`). O
+   Firebase já está ligado nesse fluxo desde 04/12/2026: decidir se fica ou se sai até a data do aviso + 30 dias.
 
 ## Mudanças, seção por seção
 
@@ -94,9 +105,9 @@ Tirar o chat do site (nome, WhatsApp, mensagens e a página em que a pessoa esta
 
 ### 3.1 Clientes e usuários — segurança da conta (acrescentar)
 
-> **Verificação em duas etapas:** se você ativar, guardamos o segredo do seu app autenticador (cifrado) e os códigos de
-> recuperação (só um resumo criptográfico, que não permite recuperá-los), além do registro de quando ativou, desativou
-> ou usou um código de recuperação.
+> **Verificação em duas etapas:** se você ativar, enviamos um código por SMS ao seu celular confirmado a cada entrada e
+> guardamos os códigos de recuperação (só um resumo criptográfico, que não permite recuperá-los), além do registro de
+> quando ativou, desativou ou usou um código de recuperação.
 
 ### Registros de acesso (substitui o item da 2.10 sobre os registros de acesso, na seção em que estiver)
 
@@ -117,17 +128,23 @@ chats do app e do site:
 | Responder no chat de ajuda do app, com o assistente de IA e a equipe | Execução do contrato (art. 7º, V) |
 | Guardar os registros de acesso ao app (IP, porta, data e hora) | Cumprimento de obrigação legal (art. 7º, II; Marco Civil, art. 15) |
 | Proteger a conta com a verificação em duas etapas | Execução do contrato (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX) |
+| Enviar e conferir os códigos por SMS do site pelo Google (Firebase), com o reCAPTCHA contra robôs | Execução do contrato e procedimentos preliminares (art. 7º, V) e legítimo interesse na segurança (art. 7º, IX) |
 
 ### 6.1 Com quem compartilhamos
 
 Trocar a descrição da linha da **Anthropic** de "assistente virtual do atendimento" para "assistente de IA do chat de
 ajuda do app web (nome e e-mail de quem conversa, as mensagens e os dados dos envelopes que o assistente consulta)".
-Nenhuma outra linha nova: a origem do cadastro não vai a nenhum fornecedor.
+Acrescentar o **Google (Firebase Authentication e reCAPTCHA)**: envio e conferência dos códigos de verificação por SMS
+pedidos no site (cadastro, confirmação do celular, verificação em duas etapas e confirmação da assinatura por código),
+com o número do celular e os sinais do reCAPTCHA; o cadastro criado no Firebase é excluído logo depois da conferência.
+Ajustar a **SMS Mais** para "demais SMS da plataforma e reserva dos códigos do Google" e **tirar a Comtele**. A origem do
+cadastro não vai a nenhum fornecedor.
 
 ### 7.1 Transferência internacional
 
 Manter a linha da **Anthropic** (Estados Unidos), com a finalidade do chat de ajuda e a base da transferência que o
-jurídico confirmar (ponto 1).
+jurídico confirmar (ponto 1). Acrescentar o **Google** (Firebase Authentication e reCAPTCHA, Estados Unidos), com as
+cláusulas-padrão (Resolução CD/ANPD nº 19/2024) ou a garantia que o Google oferecer.
 
 ### 8.5 Cookies (acrescentar)
 
@@ -146,12 +163,13 @@ jurídico confirmar (ponto 1).
 Versão **2.11**, vigente desde a data da publicação (atualizar `LegalInfo::VERSION` e `LegalInfo::EFFECTIVE`). Registrar:
 a origem do cadastro com o identificador do clique, sem compartilhamento; o fim do assistente virtual e dos chats antigos;
 o chat de ajuda do app web com a Anthropic como suboperadora; os registros de acesso com a porta de origem; a verificação
-em duas etapas.
+em duas etapas por SMS; o Google (Firebase) nos códigos por SMS e a saída da Comtele.
 
 ## Acordo de tratamento de dados (página `/dpa` ou equivalente no site)
 
 Manter a Anthropic na lista de suboperadores com a finalidade nova (chat de ajuda do app web, sem máscara dos dados) e
-publicar o aviso prévio que o jurídico decidir (ponto 1).
+publicar o aviso prévio que o jurídico decidir (ponto 1). Acrescentar o Google (Firebase Authentication: envio e
+conferência do código de confirmação da assinatura por SMS), com o aviso do ponto 5, e tirar a Comtele.
 
 ## Para publicar (depois da revisão)
 

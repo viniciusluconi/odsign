@@ -124,8 +124,8 @@ export class FirebaseSmsError extends Error {}
 
 /**
  * O que enviar no campo do código: com um desafio do Firebase desta finalidade, o token do Firebase depois de
- * conferir os 6 dígitos com ele; sem desafio, o próprio código (SMS Mais, app autenticador, recuperação). Código que
- * o Firebase recusa vai como está: o servidor conta a tentativa e responde (ou aceita, se for o do app autenticador).
+ * conferir os 6 dígitos com ele; sem desafio, o próprio código (SMS Mais, recuperação). Código que
+ * o Firebase recusa vai como está: o servidor conta a tentativa e responde.
  *
  * @throws FirebaseSmsError código expirado ou Firebase fora do ar
  */

@@ -9,38 +9,30 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Configurações › Segurança › Verificação em duas etapas: ativar (QR Code do app autenticador ou código por SMS, e o
- * primeiro código), desativar e gerar novos códigos de recuperação. Desativar e gerar códigos pedem um código válido
- * (no SMS, pedido por sendCode); nada disso vale no "acessar como". O Superadmin não desativa (é obrigatória para ele):
- * pode só gerar códigos novos ou ativar de novo noutro celular, e não usa o SMS.
+ * Configurações › Segurança › Verificação em duas etapas, só por SMS (04/12/2026): ativar (o primeiro código vai ao
+ * celular confirmado), desativar e gerar novos códigos de recuperação. Desativar e gerar códigos pedem um código válido
+ * (o do SMS, pedido por sendCode, ou um de recuperação); nada disso vale no "acessar como". O Superadmin não desativa (é
+ * obrigatória para ele): pode só gerar códigos novos.
  */
 class TwoFactorSettingsController extends Controller
 {
     public function __construct(protected TwoFactor $twoFactor) {}
 
+    /** Ativar: o primeiro código vai ao celular confirmado. */
     public function start(Request $request): RedirectResponse
     {
         $this->own($request);
-        $this->twoFactor->startSetup($request);
-
-        return back();
-    }
-
-    /** Ativar por SMS: o primeiro código vai ao celular confirmado. */
-    public function startSms(Request $request): RedirectResponse
-    {
-        $this->own($request);
-        $this->twoFactor->startSmsSetup($request, $request->user());
+        $this->twoFactor->startSetup($request, $request->user());
 
         return back()->with('success', 'Enviamos um código por SMS.');
     }
 
-    /** Código por SMS para desativar ou gerar códigos novos (quem usa o SMS). */
+    /** Código por SMS para desativar ou gerar códigos novos. */
     public function sendCode(Request $request): RedirectResponse
     {
         $this->own($request);
         $user = $request->user();
-        if (TwoFactor::method($user) !== TwoFactor::SMS) {
+        if (! TwoFactor::enabled($user)) {
             return back();
         }
         $error = $this->twoFactor->sendSms($user);
@@ -94,7 +86,7 @@ class TwoFactorSettingsController extends Controller
         abort_if($request->session()->has('impersonator_id'), 403, 'A verificação em duas etapas é da própria pessoa: não pode ser alterada no "acessar como".');
     }
 
-    /** Um código válido (do app, do SMS ou de recuperação) antes de desativar ou trocar os códigos. */
+    /** Um código válido (do SMS ou de recuperação) antes de desativar ou trocar os códigos. */
     protected function checked(Request $request): void
     {
         $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);

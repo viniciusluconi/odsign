@@ -16,7 +16,7 @@ import { submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Segurança: as formas de entrar (e-mail e senha, Google, código por SMS), a senha, trocada numa janela, e a verificação
- * em duas etapas (app autenticador ou código por SMS, com códigos de recuperação mostrados uma vez só).
+ * em duas etapas (código por SMS, com códigos de recuperação mostrados uma vez só).
  */
 const props = defineProps<{
     email: string;
@@ -25,18 +25,16 @@ const props = defineProps<{
     logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null };
     twoFactor: {
         enabled: boolean;
-        /** Forma em uso: app autenticador ou código por SMS. */
-        method: 'totp' | 'sms' | null;
-        /** Celular mascarado do SMS (em uso ou que pode ser escolhido). */
+        /** Celular confirmado (mascarado), onde chega o código. */
         phone: string | null;
-        /** O SMS pode ser escolhido ao ativar (celular confirmado e o SMS pronto; nunca o Superadmin). */
-        sms_available: boolean;
+        /** O que falta para ativar (celular confirmado, SMS pronto); null: pode ativar. */
+        unavailable: string | null;
         /** Obrigatória (Superadmin): não pode ser desativada. */
         required: boolean;
         confirmed_at: string | null;
         codes_left: number;
-        /** Ativação em andamento: o QR Code (SVG) e o segredo para digitar à mão, ou o celular do SMS. */
-        setup: { method: 'totp'; secret: string; uri: string; qr: string } | { method: 'sms'; phone: string } | null;
+        /** Ativação em andamento: o celular que recebeu o código. */
+        setup: { method: 'sms'; phone: string } | null;
         /** Códigos de recuperação, só logo depois de gerados. */
         recovery_codes: string[] | null;
     };
@@ -53,36 +51,26 @@ function unlinkGoogle() {
     router.delete(route('settings.profile.google.destroy'), { preserveScroll: true, onSuccess: () => (unlinkOpen.value = false), onFinish: () => (unlinking.value = false) });
 }
 
-// Verificação em duas etapas: Ativar gera o segredo (fica na sessão) e abre o QR Code; o primeiro código ativa e mostra
-// os códigos de recuperação. Desativar e gerar códigos novos pedem um código (do app ou de recuperação).
+// Verificação em duas etapas (só por SMS): Ativar envia o código ao celular confirmado e abre a janela; o código ativa e
+// mostra os códigos de recuperação. Desativar e gerar códigos novos pedem um código (do SMS ou de recuperação).
 const setupOpen = ref(!!props.twoFactor.setup);
 const setupForm = useForm({ code: '' });
-const starting = ref(false);
 watch(
     () => props.twoFactor.setup,
     (setup) => (setupOpen.value = !!setup),
 );
-// Com o SMS disponível, Ativar pergunta a forma; sem ele, vai direto ao app autenticador.
-const chooseOpen = ref(false);
+const starting = ref(false);
 function activate() {
-    if (props.twoFactor.sms_available) {
-        chooseOpen.value = true;
-    } else {
-        startTwoFactor();
+    if (props.twoFactor.unavailable) {
+        toast(props.twoFactor.unavailable, 'error');
+        return;
     }
-}
-function startTwoFactor() {
-    router.post(route('settings.two-factor.start'), {}, { preserveScroll: true, onStart: () => (starting.value = true), onSuccess: () => (chooseOpen.value = false), onFinish: () => (starting.value = false) });
-}
-const startingSms = ref(false);
-function startSms() {
     setupForm.clearErrors();
-    router.post(route('settings.two-factor.sms'), {}, {
+    router.post(route('settings.two-factor.start'), {}, {
         preserveScroll: true,
-        onStart: () => (startingSms.value = true),
-        onSuccess: () => (chooseOpen.value = false),
+        onStart: () => (starting.value = true),
         onError: (errors) => errors.code && toast(errors.code, 'error'),
-        onFinish: () => (startingSms.value = false),
+        onFinish: () => (starting.value = false),
     });
 }
 function confirmTwoFactor() {
@@ -108,7 +96,7 @@ async function copyCodes() {
 }
 const checkAction = ref<'disable' | 'codes' | null>(null);
 const checkForm = useForm({ code: '' });
-// Quem usa o SMS pede o código para confirmar (desativar ou gerar códigos novos).
+// O código para confirmar (desativar ou gerar códigos novos) vai por SMS.
 const sendingCode = ref(false);
 function sendCheckCode() {
     router.post(route('settings.two-factor.sms-code'), {}, {
@@ -118,7 +106,6 @@ function sendCheckCode() {
         onFinish: () => (sendingCode.value = false),
     });
 }
-const checkHint = computed(() => (props.twoFactor.method === 'sms' ? 'digite o código enviado por SMS ou um código de recuperação' : 'digite o código do app autenticador ou um código de recuperação'));
 function openCheck(action: 'disable' | 'codes') {
     checkForm.reset();
     checkForm.clearErrors();
@@ -189,20 +176,13 @@ function sendPasswordLink() {
                     <div class="min-w-[12rem] flex-1">
                         <p class="font-medium">Verificação em duas etapas</p>
                         <p v-if="twoFactor.enabled" class="text-ink-700">
-                            Ativa{{ twoFactor.confirmed_at ? ` desde ${formatDate(twoFactor.confirmed_at, false)}` : '' }}:
-                            <template v-if="twoFactor.method === 'sms'">
-                                depois da senha ou do Google, o login pede o código enviado por SMS para <span class="tabular-nums">{{ twoFactor.phone }}</span>.
-                            </template>
-                            <template v-else>depois da senha, do Google ou do SMS, o login pede o código do app autenticador.</template>
+                            Ativa{{ twoFactor.confirmed_at ? ` desde ${formatDate(twoFactor.confirmed_at, false)}` : '' }}: depois da senha ou do Google, o login
+                            pede o código enviado por SMS para <span class="tabular-nums">{{ twoFactor.phone }}</span>.
                             {{ twoFactor.codes_left === 1 ? 'Resta 1 código de recuperação.' : `Restam ${twoFactor.codes_left} códigos de recuperação.` }}
                         </p>
                         <p v-else class="text-ink-700">
-                            {{ twoFactor.required ? 'Obrigatória para o Superadmin, com o app autenticador.' : 'Desativada.' }}
-                            {{
-                                twoFactor.sms_available
-                                    ? 'Proteja a conta com um código do app autenticador do celular (Google Authenticator, Microsoft Authenticator, 1Password) ou enviado por SMS.'
-                                    : 'Proteja a conta com um código do app autenticador do celular (Google Authenticator, Microsoft Authenticator, 1Password).'
-                            }}
+                            {{ twoFactor.required ? 'Obrigatória para o Superadmin.' : 'Desativada.' }}
+                            {{ twoFactor.unavailable ?? `Proteja a conta com um código de 6 dígitos enviado por SMS para ${twoFactor.phone}.` }}
                         </p>
                     </div>
                     <template v-if="!impersonating">
@@ -216,35 +196,14 @@ function sendPasswordLink() {
             </ul>
         </UiCard>
 
-        <UiModal v-model:open="chooseOpen" title="Ativar a verificação em duas etapas" size="sm">
-            <div class="space-y-2 text-sm">
-                <p class="pb-2">Depois da senha ou do Google, o login vai pedir um código de 6 dígitos. Onde você quer receber?</p>
-                <UiButton class="w-full justify-start" :loading="starting" @click="startTwoFactor"><ShieldCheck :size="18" />No app autenticador</UiButton>
-                <UiButton class="w-full justify-start" :loading="startingSms" @click="startSms">
-                    <MessageSquareText :size="18" />Por SMS para <span class="tabular-nums">{{ twoFactor.phone }}</span>
-                </UiButton>
-                <p class="pt-2 text-ink-700">O app autenticador funciona sem sinal e é o mais seguro. Com o SMS, a entrada só com o código por SMS deixa de valer.</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="chooseOpen = false">Cancelar</UiButton>
-            </template>
-        </UiModal>
         <UiModal v-model:open="setupOpen" title="Ativar a verificação em duas etapas" size="sm" @update:open="closeSetup">
-            <form v-if="twoFactor.setup?.method === 'sms'" id="two-factor-setup" class="space-y-4 text-sm" @submit.prevent="confirmTwoFactor">
+            <form id="two-factor-setup" class="space-y-4 text-sm" @submit.prevent="confirmTwoFactor">
                 <p>
-                    Enviamos um código por SMS para <span class="tabular-nums">{{ twoFactor.setup.phone }}</span>. Digite-o para ativar.
+                    Enviamos um código por SMS para <span class="tabular-nums">{{ twoFactor.setup?.phone }}</span>. Digite-o para ativar. Com a
+                    verificação ativa, a entrada só com o código por SMS deixa de valer.
                 </p>
                 <UiCodeInput id="two-factor-code" v-model="setupForm.code" required autocomplete="one-time-code" label="Código de 6 dígitos do SMS" :error="setupForm.errors.code" />
-                <UiButton variant="link" class="justify-start" :loading="startingSms" @click="startSms">Reenviar código</UiButton>
-            </form>
-            <form v-else-if="twoFactor.setup" id="two-factor-setup" class="space-y-4 text-sm" @submit.prevent="confirmTwoFactor">
-                <p>No app autenticador do celular, adicione uma conta e leia o QR Code.</p>
-                <img :src="twoFactor.setup.qr" alt="QR Code da verificação em duas etapas" class="mx-auto size-48 rounded-row bg-white p-2" />
-                <p class="text-ink-700">
-                    Sem câmera? Digite a chave
-                    <span class="font-mono tabular-nums break-all text-ink-900 select-all">{{ twoFactor.setup.secret }}</span>
-                </p>
-                <UiCodeInput id="two-factor-code" v-model="setupForm.code" required label="Código de 6 dígitos do app" :error="setupForm.errors.code" />
+                <UiButton variant="link" class="justify-start" :loading="starting" @click="activate">Reenviar código</UiButton>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="setupOpen = false">Cancelar</UiButton>
@@ -255,7 +214,7 @@ function sendPasswordLink() {
             <div class="space-y-4 text-sm">
                 <p>
                     Guarde estes códigos num lugar seguro (um gerenciador de senhas, por exemplo). Sem o celular, cada um entra uma vez no lugar do código
-                    {{ twoFactor.method === 'sms' ? 'do SMS' : 'do app' }}. Eles não aparecem de novo.
+                    do SMS. Eles não aparecem de novo.
                 </p>
                 <ul class="grid grid-cols-2 gap-2 rounded-row bg-ink-050 p-3 font-mono tabular-nums select-all">
                     <li v-for="code in twoFactor.recovery_codes ?? []" :key="code">{{ code }}</li>
@@ -268,10 +227,10 @@ function sendPasswordLink() {
         </UiModal>
         <UiModal :open="checkAction !== null" :title="checkAction === 'disable' ? 'Desativar a verificação em duas etapas' : 'Gerar novos códigos de recuperação'" size="sm" @update:open="(v: boolean) => !v && (checkAction = null)">
             <form id="two-factor-check" class="space-y-4 text-sm" @submit.prevent="submitCheck">
-                <p v-if="checkAction === 'disable'">O login volta a pedir só a senha, o Google ou o SMS. Para confirmar, {{ checkHint }}.</p>
-                <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, {{ checkHint }}.</p>
+                <p v-if="checkAction === 'disable'">O login volta a pedir só a senha, o Google ou o SMS. Para confirmar, digite o código enviado por SMS ou um código de recuperação.</p>
+                <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, digite o código enviado por SMS ou um código de recuperação.</p>
                 <UiInput id="two-factor-check-code" v-model="checkForm.code" label="Código" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="checkForm.errors.code" />
-                <UiButton v-if="twoFactor.method === 'sms'" variant="link" class="justify-start" :loading="sendingCode" @click="sendCheckCode">
+                <UiButton variant="link" class="justify-start" :loading="sendingCode" @click="sendCheckCode">
                     Enviar código por SMS para <span class="tabular-nums">{{ twoFactor.phone }}</span>
                 </UiButton>
             </form>

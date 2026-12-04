@@ -70,22 +70,18 @@ O que a tela de login mostra:
 
 `{email, password, device}` → `signed_in`. Senha errada: `422` com `errors.email = ["E-mail ou senha incorretos."]`.
 
-### Verificação em duas etapas (03/12/2026)
+### Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026)
 
 Quem ativou a verificação em duas etapas (`docs/estrategia-login.md`, seção 11) não recebe o token no login (senha,
-Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in}` (fixture
-`auth-two-factor.json`). O app pede o código de 6 dígitos do app autenticador (ou um código de recuperação, texto
-livre) e manda `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
-`errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
-Os builds publicados antes disso não conhecem o `two_factor` e mostram a `message`, que pede para atualizar o app.
-
-Desde 04/12/2026 o desafio também traz `method` (`totp` ou `sms`) e `phone` (o celular mascarado, só no `sms`). No
-`sms`, o app mostra "enviamos um código por SMS para {phone}" e pede o envio com
+Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in, method:
+"sms", phone, sms_fallback: null}` (fixture `auth-two-factor.json`; `sms_fallback` fica sempre null desde que o app
+autenticador saiu, em 04/12/2026). O app mostra "enviamos um código por SMS para {phone}" e pede o envio com
 `POST /api/app/auth/two-factor/sms {challenge}` → `{status: "sent", phone, resend_in}` (também no Reenviar, depois de
-`resend_in` segundos; recusa: `422` com `message` e `errors.code`); o código volta pelo mesmo
-`POST /api/app/auth/two-factor`. No `totp`, `sms_fallback` traz o celular mascarado da alternativa por SMS (ou null):
-o app mostra "Receber código por SMS" e usa o mesmo envio; daí valem o código do app e o do SMS. Os apps do iPhone e do
-Android ainda não têm a tela do código (pendência).
+`resend_in` segundos; recusa: `422` com `message` e `errors.code`); o código (ou um código de recuperação, texto livre)
+volta por `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
+`errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
+Os builds publicados não conhecem o `two_factor` e mostram a `message`, que pede para atualizar o app. Os apps do iPhone
+e do Android ainda não têm a tela do código (pendência).
 
 ### `POST /api/app/auth/google` e `POST /api/app/auth/apple`
 

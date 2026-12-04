@@ -28,7 +28,7 @@ class LoginHandoffs
      */
     public function complete(Request $request, User $user, string $method, bool $remember, ?string $intended = null, array $flash = []): Response
     {
-        // Verificação em duas etapas: a entrada fica guardada até o código do app autenticador (TwoFactorController).
+        // Verificação em duas etapas: a entrada fica guardada até o código por SMS (TwoFactorController).
         // O cadastro nunca pede: a conta acabou de nascer sem ela.
         if ($method !== 'signup' && TwoFactor::enabled($user)) {
             app(TwoFactor::class)->hold($request, $user, $method, $remember, $intended, $flash);
