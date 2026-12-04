@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ChevronRight, Password, ShieldLock, Sms } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
@@ -15,11 +15,17 @@ import { submitSmsCode } from '@/lib/firebaseSms';
  * SMS (abrir a página já envia) e, em "Tentar de outra forma", a outra forma: um código de recuperação (sem o celular).
  */
 type Mode = 'sms' | 'recovery';
-const props = defineProps<{ email: string; phone: string | null; cooldown: number; smsError: string | null }>();
+const props = defineProps<{ email: string; phone: string | null; cooldown: number; smsError: string | null; sendOnOpen: boolean }>();
 const form = useForm({ code: '' });
 const mode = ref<Mode>('sms');
 const choosing = ref(false);
 const { wait, restart } = useCountdown(() => props.cooldown);
+
+// Aberta por carregamento completo (a volta do Google ou da Apple), a página chega sem o código enviado: recarregar os
+// dados pelo Inertia leva o aviso de que o navegador sabe pedir o SMS ao Firebase (app.ts), e o servidor envia por ele.
+onMounted(() => {
+    if (props.sendOnOpen) router.reload({ only: ['cooldown', 'smsError', 'sendOnOpen'] });
+});
 
 // O código por SMS vai como o token do Firebase; o de recuperação vai como está.
 function verify() {

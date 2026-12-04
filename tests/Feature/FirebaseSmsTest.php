@@ -82,6 +82,13 @@ class FirebaseSmsTest extends TestCase
         return $this->get($url, ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])->json('flash.firebaseSms');
     }
 
+    protected function signOut(): void
+    {
+        auth()->logout();
+        $this->flushSession();
+        $this->travel(61)->seconds();
+    }
+
     public function test_the_code_goes_by_firebase_and_the_token_confirms_the_phone(): void
     {
         $this->firebaseOn();
@@ -212,6 +219,33 @@ class FirebaseSmsTest extends TestCase
         $this->web(route('phone.send'), ['phone' => '(11) 98765-4321', 'channel' => 'sms'])->assertSessionHasNoErrors();
         $this->assertCount(1, $this->smsTexts());
         $this->web(route('phone.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_two_factor_page_opened_by_a_full_load_waits_for_the_browser_to_ask_firebase(): void
+    {
+        $user = User::factory()->create(['phone' => self::PHONE, 'phone_verified_at' => now(), 'last_login_at' => now()->subDay()]);
+        $this->actingAs($user)->post(route('settings.two-factor.start'))->assertSessionHasNoErrors();
+        $this->post(route('settings.two-factor.confirm'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
+        $this->firebaseOn();
+        $this->signOut();
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertRedirect(route('login.two-factor'));
+        $sent = SmsMessage::count();
+
+        // A volta do Google ou da Apple abre a página por carregamento completo, sem o cabeçalho: nada sai pela SMS Mais.
+        $this->get(route('login.two-factor'))->assertOk()->assertInertia(fn ($page) => $page->where('sendOnOpen', true)->where('smsError', null));
+        $this->assertSame($sent, SmsMessage::count());
+
+        // A página recarrega os dados pelo Inertia, com o cabeçalho: o código sai pelo Firebase.
+        $response = $this->get(route('login.two-factor'), ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest', FirebasePhoneAuth::HEADER => '1']);
+        $this->assertSame(['two_factor', '+'.self::PHONE], [$response->json('flash.firebaseSms.purpose'), $response->json('flash.firebaseSms.phone')]);
+        $this->assertFalse($response->json('props.sendOnOpen'));
+        $this->assertSame('firebase', SmsMessage::latest('id')->first()->provider);
+
+        // Com o código valendo, abrir de novo não espera nem envia outro.
+        $this->get(route('login.two-factor'))->assertInertia(fn ($page) => $page->where('sendOnOpen', false));
+        $this->assertSame($sent + 1, SmsMessage::count());
+        $this->post(route('login.two-factor.verify'), ['code' => $this->token(['auth_time' => now()->timestamp])])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_superadmin_saves_and_tests_the_firebase_configuration(): void

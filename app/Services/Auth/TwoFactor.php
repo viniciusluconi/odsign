@@ -188,7 +188,13 @@ class TwoFactor
     /** Envia o código, se ainda não há um valendo (a página do código pode ser recarregada sem gastar outro SMS). */
     public function sendSmsIfNone(User $user): ?string
     {
-        return $this->smsCodes->pending('two_factor', $user) ? null : $this->sendSms($user);
+        return $this->smsPending($user) ? null : $this->sendSms($user);
+    }
+
+    /** Já há um código por SMS valendo. */
+    public function smsPending(User $user): bool
+    {
+        return (bool) $this->smsCodes->pending('two_factor', $user);
     }
 
     /** Segundos até poder pedir outro código por SMS. */

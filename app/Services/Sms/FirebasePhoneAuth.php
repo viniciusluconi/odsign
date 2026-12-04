@@ -97,6 +97,16 @@ class FirebasePhoneAuth
         return in_array($purpose, self::PURPOSES, true) && $request->header(self::HEADER) === '1' && $this->ready();
     }
 
+    /**
+     * Página aberta por carregamento completo (a volta do Google ou da Apple), sem o cabeçalho do app web, numa
+     * finalidade que sairia pelo Firebase: o envio espera o app web pedir de novo, com o cabeçalho, para não cair na
+     * SMS Mais.
+     */
+    public function awaitsBrowser(string $purpose): bool
+    {
+        return in_array($purpose, self::PURPOSES, true) && request()->header(self::HEADER) !== '1' && $this->ready();
+    }
+
     /** O que o navegador recebe para pedir o SMS ao Firebase. @return array<string, mixed> */
     public function challenge(string $handle, string $purpose, string $phone): array
     {
