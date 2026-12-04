@@ -165,7 +165,7 @@ Inventário do que o app já faz, com a permissão de cada operação e o efeito
 | `situacao_da_plataforma` | um resumo "normal" ou "instável" de WhatsApp, SMS, e-mail e fila, para a IA não culpar a pessoa quando o problema é nosso | prontidão das ações (`WhatsAppService`, `SmsService`), provedores pausados (`SmsProviders`), `SystemInfo` | todos (só o resumo) |
 | `ver_webhooks` | últimas entregas de cada webhook com o status HTTP e o erro | entregas do `WebhookDispatcher` | administrador (funcionalidade `webhooks`) |
 | `ver_avisos` | por que um aviso não chegou: preferência desligada, aviso de "visualizado" desligado na conta | `NotificationCatalog::wants`, `NotificationCenter::feed` | o próprio usuário |
-| links | download autenticado (assinado, original, trilha .zip), verificação (`ods.li/v/…`) e a tela certa do app | `envelopes.download`, `ShortLink::verify` | quem vê o envelope |
+| links | download autenticado (assinado, original, trilha .zip), verificação (`verificar.odsign.com.br/…`) e a tela certa do app | `envelopes.download`, `ShortLink::verify` | quem vê o envelope |
 
 O e-mail é o ponto cego: o app só registra que o convite entrou na fila e, depois, se foi aberto (`delivered`). Para
 "não recebi o e-mail" a IA consegue dizer "saiu às 14h02 e ainda não foi aberto", não "foi entregue" nem "voltou"

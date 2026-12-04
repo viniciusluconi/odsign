@@ -2,15 +2,13 @@
 
 namespace App\Services\WhatsApp;
 
-use App\Support\ShortLink;
-
 /**
  * Ações da plataforma que podem enviar WhatsApp, as variáveis que cada uma oferece aos modelos e os modelos
  * recomendados (criados com um clique em Superadmin › WhatsApp › Modelos).
  *
  * Variáveis usam o nome do parâmetro nomeado do modelo ({{nome}}); modelos com parâmetros numerados ({{1}})
  * são associados às variáveis na configuração da ação (automaticamente pelo texto, quando dá). O botão com link
- * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}}, o curto APP_URL/s/{{1}} ou o domínio curto ods.li/{{1}}).
+ * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}} ou o curto APP_URL/s/{{1}}).
  *
  * Para destinatários, só o essencial, como nos serviços de assinatura do mercado: códigos de verificação, convite,
  * lembrete e documento concluído para quem não tem e-mail. O resto vai só por e-mail (cada mensagem custa e enche o
@@ -349,13 +347,12 @@ final class WhatsAppActions
         return rtrim((string) config('app.url'), '/').'/assinar/';
     }
 
-    /** Endereços aceitos para cada variável de botão (os links curtos /s/ e ods.li/ redirecionam para /assinar/). */
+    /** Endereços aceitos para cada variável de botão (o link curto /s/ redireciona para /assinar/). */
     public static function buttonBases(): array
     {
         $app = rtrim((string) config('app.url'), '/');
-        $short = ShortLink::domain();
 
-        return ['link' => array_values(array_filter([$app.'/assinar/', $app.'/s/', $short ? "https://{$short}/" : null])), 'rastreio' => [$app.'/w/']];
+        return ['link' => [$app.'/assinar/', $app.'/s/'], 'rastreio' => [$app.'/w/']];
     }
 
     /** Variável de botão que combina com a URL do botão do modelo (null: endereço desconhecido). */

@@ -107,7 +107,7 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
 
 ### 3.2 O que muda no código
 
-- **Configuração:** `AUTH_DOMAIN` (`config('site.auth_domain')`), no mesmo padrão do `SHORT_DOMAIN`. Vazio, tudo fica
+- **Configuração:** `AUTH_DOMAIN` (`config('site.auth_domain')`). Vazio, tudo fica
   no app como hoje, o que serve para os testes, para o desenvolvimento e para desfazer a mudança.
 - **Rotas:**
   - `routes/secure.php` traz o login, o cadastro, o "esqueci a senha" (e-mail, WhatsApp, SMS) e a nova senha. Ele é

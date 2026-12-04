@@ -78,7 +78,7 @@ Integração externa nova: nasce desligada dos dois lados.
 (`ANDROID_PACKAGE`, padrão `br.com.odsign.app`) com os certificados de `ANDROID_CERT_SHA256` (SHA-256 no formato
 `AA:BB:…`, separados por vírgula: o da assinatura de apps da Play Store e o de upload); sem certificado, 404. O manifesto
 declara `https://app.odsign.com.br/envelopes/…` e `/notificacoes` com `autoVerify`; os endereços de download e de
-documento que chegarem ao app seguem para o navegador. Os links de assinatura (`/assinar`, `ods.li`) não abrem no app.
+documento que chegarem ao app seguem para o navegador. Os links de assinatura (`/assinar`, `/s/`) não abrem no app.
 
 ## 5. Login, cadastro e aparelho
 

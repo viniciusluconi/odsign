@@ -108,9 +108,9 @@ Autentique dá documentos ilimitados por R$ 99.
 | Módulo | O que já existe | O que falta (boa parte já está em `pendencias.md`) |
 |---|---|---|
 | Envio e fluxo | Envelope com vários documentos (PDF; Word convertido pelo Gotenberg). Ordem de assinatura. Papéis **Assinatura obrigatória**, **Assinatura presencial**, **Apenas cópia** e **Apenas visualização**. Mensagem, prazo, lembretes e expiração. Reenviar, corrigir (só antes da primeira assinatura), anular e recusar com motivo, copiar, **Assinar agora**. Modelos com papéis. Agenda de contatos com CPF/CNPJ e empresa. Envio sem posicionar campos: a assinatura vai para a trilha. | Papel na assinatura (testemunha, fiador...), rubrica, envio em massa, delegar, comentários, documentos pedidos a quem assina, assinatura presencial com anfitrião, corrigir depois de alguém assinar, campos preenchíveis no fluxo novo |
-| Canais | E-mail no layout próprio. WhatsApp da plataforma (convite, lembrete, concluído e códigos; ilimitado nos planos à venda). SMS com dois provedores e reserva automática, mas com **cota 0 nos planos à venda** (o cliente não usa hoje). Links curtos `ods.li`. | SMS vendido por crédito |
+| Canais | E-mail no layout próprio. WhatsApp da plataforma (convite, lembrete, concluído e códigos; ilimitado nos planos à venda). SMS com dois provedores e reserva automática, mas com **cota 0 nos planos à venda** (o cliente não usa hoje). Links curtos no próprio app (`/s/{token}`). | SMS vendido por crédito |
 | Autenticação | Link pessoal, assinatura manuscrita desenhada, token por e-mail, SMS ou WhatsApp, documento pessoal (frente e verso pela câmera, OCR no próprio servidor), selfie com documento (detecção de rosto local), código de acesso, CPF ou CNPJ antes de assinar (com o CNPJ alfanumérico). | Combinar formas (ex.: token + selfie), comparação facial com prova de vida, base oficial, CPF na Receita, geolocalização, certificado ICP-Brasil de quem assina (hoje a regra é "participantes nunca assinam com ICP-Brasil") |
-| Provas | Trilha A4 anexada ao PDF no padrão da Clicksign. Carimbo do envelope em cada página. SHA-256. Carimbo do tempo RFC 3161 (FreeTSA). Selo eletrônico ICP-Brasil da operadora (PAdES AD-RB) no documento assinado e no comprovante. Verificação pública por hash e por `ods.li/v`. ZIP com a trilha completa. | Carimbo do tempo de ACT ICP-Brasil, validação de longo prazo, PDF/A, `.p7s` |
+| Provas | Trilha A4 anexada ao PDF no padrão da Clicksign. Carimbo do envelope em cada página. SHA-256. Carimbo do tempo RFC 3161 (FreeTSA). Selo eletrônico ICP-Brasil da operadora (PAdES AD-RB) no documento assinado e no comprovante. Verificação pública por hash (`verificar.odsign.com.br`). ZIP com a trilha completa. | Carimbo do tempo de ACT ICP-Brasil, validação de longo prazo, PDF/A, `.p7s` |
 | Gestão | Pastas, busca global, filtros, ações em lote, CSV, exclusão definitiva com confirmação (02/12/2026; antes, lixeira com Desfazer), relatórios (enviados, concluídos, taxa e tempo médio), central de notificações. | Etiquetas, vigência e vencimentos, busca no conteúdo do PDF, download em massa, exclusão definitiva pelo cliente, log de atividades para o administrador |
 | Equipe e acesso | **Administrador**, **Remetente** e **Visualizador**. Usuários ilimitados nos planos à venda. Login no app com senha, Google ou código por SMS. | 2FA, SSO, grupos/departamentos, perfis personalizados |
 | Desenvolvedores | API REST v1 com 7 rotas (listar, criar, ver, enviar, reenviar e anular envelope; eventos; downloads). Webhooks com 9 eventos e assinatura. OpenAPI 3.1 com console no navegador. | Modelos e destinatários pela API, assinatura embutida, contatos, sandbox, SDKs, idempotência, servidor MCP, Zapier/Make/n8n |
@@ -439,7 +439,7 @@ prioridade.
   Zoho (SignForms), DocuSeal.
 - **Por quê:** balcão de loja ou clínica, inscrição, autorização de pais, termo em evento, contrato pelo Instagram ou
   pelo WhatsApp, sem cadastrar cada pessoa antes.
-- **Como:** a partir de um modelo com o papel de quem preenche. Endereço `ods.li/f/{código}` e QR Code. A pessoa informa
+- **Como:** a partir de um modelo com o papel de quem preenche. Endereço no app (`/f/{código}`) e QR Code. A pessoa informa
   nome, e-mail ou celular (confirmado por código), CPF e as variáveis do modelo, e assina; a empresa assina em seguida
   ou por auto-assinatura autorizada antes (a Clicksign tem `auto_signature`). Limites por link (usos, validade, por
   dia), campo isca e tempo mínimo (como no chat do site) e limitador por IP; cada uso conta no plano.
@@ -559,7 +559,7 @@ prioridade.
   `pendencias.md`.
 - **Como:** carimbo do tempo de ACT credenciada na ICP-Brasil como opção paga (além do FreeTSA); selo da operadora com
   carimbo na assinatura (PAdES AD-RT) e dados de validação de longo prazo; PDF/A para guarda longa; download `.p7s`; QR
-  Code de verificação (`ods.li/v`) na trilha, para quem confere o papel.
+  Code de verificação (`verificar.odsign.com.br`) na trilha, para quem confere o papel.
 
 #### 3.11 Aceite por clique e pelo WhatsApp · M · crédito
 - **Quem tem:** Clicksign (API de Aceite e Notificação; Aceite via WhatsApp para textos de até 1.500 caracteres, todo

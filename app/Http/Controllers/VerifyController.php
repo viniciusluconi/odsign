@@ -23,7 +23,7 @@ class VerifyController extends Controller
 {
     public function show(?string $hash = null): Response
     {
-        // Código curto do link de verificação (ods.li/v/{código}): início do SHA-256 do contrato final em base62.
+        // Código curto de verificação (comprovantes antigos): início do SHA-256 do contrato final em base62.
         if ($hash && ($prefix = ShortLink::verifyPrefix($hash))) {
             Tenant::clear();
             $hash = Envelope::query()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;

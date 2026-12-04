@@ -8,7 +8,7 @@ use App\Services\WhatsApp\WhatsAppActions;
 /**
  * Ações da plataforma que podem enviar SMS (as mesmas do WhatsApp, mais o cadastro público e as cobranças), as
  * variáveis de cada uma e o texto padrão. No SMS não há modelo aprovado: o Superadmin edita o texto direto
- * (Superadmin › SMS › Mensagens) e o link vai por extenso, no domínio curto (ods.li/{token}, ver ShortLink).
+ * (Superadmin › SMS › Mensagens) e o link vai por extenso, curto (APP_URL/s/{token}, ver ShortLink).
  *
  * Só o essencial (cada SMS custa): códigos, convite, lembrete, documento concluído para quem não tem e-mail e as
  * cobranças da plataforma. Avisos ao remetente, recusa, anulação e expiração vão só por e-mail.
@@ -25,7 +25,7 @@ final class SmsActions
         'empresa' => ['label' => 'Empresa (conta)', 'example' => 'Imobiliária Exemplo'],
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
-        'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://ods.li/k3J9xQ2mWvR'],
+        'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://app.odsign.com.br/s/k3J9xQ2mWvR'],
         'valor' => ['label' => 'Valor da cobrança', 'example' => 'R$ 29,90'],
         'vencimento' => ['label' => 'Data de vencimento', 'example' => '15/11/2026'],
         'dias' => ['label' => 'Dias para vencer ou de atraso', 'example' => '3'],

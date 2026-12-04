@@ -138,8 +138,8 @@ class SmsIntegrationTest extends TestCase
         [, $stored] = $sms->compose('signing_reminder', ['link' => 'https://app.test/s/abcdefghijklmnopqrstuvwxyz0123456789ABCD']);
         $this->assertStringContainsString('/s/abc...', $stored);
         $this->assertStringNotContainsString('defghijk', $stored);
-        [, $stored] = $sms->compose('signing_reminder', ['link' => 'https://ods.li/k3J9xQ2mWvR']);
-        $this->assertStringContainsString('ods.li/k3J...', $stored, 'no domínio curto também só ficam 3 caracteres');
+        [, $stored] = $sms->compose('signing_reminder', ['link' => 'https://app.test/s/k3J9xQ2mWvR']);
+        $this->assertStringContainsString('/s/k3J...', $stored, 'com o token de 11 caracteres também só ficam 3');
         $this->assertStringNotContainsString('9xQ2mWvR', $stored);
     }
 
@@ -436,9 +436,9 @@ class SmsIntegrationTest extends TestCase
 
         $m = SmsMessage::where('action', 'signing_invite')->first();
         $this->assertSame(['accepted', true, $sender->account_id, '5511992345678'], [$m->status, $m->counts_quota, $m->account_id, $m->to]);
-        $this->assertMatchesRegularExpression('#https://ods\.li/[A-Za-z0-9]{11}$#', $this->lastText(), 'o link pessoal vai por extenso, no domínio curto');
+        $this->assertMatchesRegularExpression('#/s/[A-Za-z0-9]{11}$#', $this->lastText(), 'o link pessoal vai por extenso, curto (APP_URL/s/{token})');
         $this->assertStringContainsString('Ola, Maria', $this->lastText());
-        $this->assertDoesNotMatchRegularExpression('#ods\.li/[A-Za-z0-9]{11}#', (string) $m->body, 'o token do link não fica no histórico');
+        $this->assertDoesNotMatchRegularExpression('#/s/[A-Za-z0-9]{11}#', (string) $m->body, 'o token do link não fica no histórico');
         $this->assertSame(0, WhatsappMessage::count());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sms_sent')->exists());
         $this->assertSame(['limit' => 2, 'used' => 1, 'remaining' => 1], app(SmsService::class)->quota($sender->account->fresh()));

@@ -97,7 +97,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 
 ## Regras importantes
 
-- **Códigos e links no histórico**: `sms_messages.body` guarda o texto com o código trocado por `******` e o token do link pessoal cortado (os 3 primeiros caracteres: `ods.li/k3J…`). O texto completo só existe no envio (e no job da fila, para avisos). Nos códigos do Firebase, o histórico diz só que o código foi pedido ao Firebase (o servidor nunca conhece o código).
+- **Códigos e links no histórico**: `sms_messages.body` guarda o texto com o código trocado por `******` e o token do link pessoal cortado (os 3 primeiros caracteres: `app.odsign.com.br/s/k3J…`). O texto completo só existe no envio (e no job da fila, para avisos). Nos códigos do Firebase, o histórico diz só que o código foi pedido ao Firebase (o servidor nunca conhece o código).
 - **Celular**: só dígitos com DDI (`App\Support\Phone`), enviado como está (`5511987654321`); ao Firebase, em E.164 (`+5511987654321`). No cadastro público só vale celular brasileiro (`55` + DDD + 9 dígitos começando com 9), e o Firebase só envia para o Brasil (política de região).
 - **Firebase só onde o número já é conhecido**: nunca no código para entrar nem na recuperação de senha (o celular da conta iria ao navegador de quem digitou o e-mail). Nada de dado novo ao Firebase além do número e do reCAPTCHA; o usuário criado lá é apagado depois da conferência.
 - **Cadastro público**: a conta só nasce depois do código; o celular confirmado é o que recebeu o código (trocar o número invalida os códigos anteriores). E-mail já cadastrado mostra "Bem-vindo(a) de volta" com o login. Um celular já confirmado em outra conta não pode ser usado (etapa 2 e de novo ao criar a conta). Se o Superadmin desligar o cadastro depois do código enviado, a conta não é criada. Campo escondido barra robôs.
@@ -128,7 +128,6 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 - Ligar o cadastro público só depois do SMS conferido e com os links dos termos preenchidos.
 - Decisão de produto: signatário com "Token por SMS" (ou, em envelopes antigos, "Exigir código por SMS") fica sem assinar se o SMS deixar de estar pronto depois do envio. É a mesma regra do WhatsApp. O remetente pode corrigir o envelope (enquanto ninguém assinou) e escolher outra forma de autenticação.
 - O job `SendSmsMessage` leva o texto completo (link pessoal, código) no payload da fila e o cifra (`ShouldBeEncrypted`); o job do WhatsApp ainda não.
-- Conferir o `SHORT_DOMAIN` do `.env` de produção (vazio em 04/12/2026): vazio, os links pessoais saem como `APP_URL/s/{token}` e convites e lembretes passam de 160 caracteres. Se não for intencional, volte para `SHORT_DOMAIN=ods.li` e rode `php artisan optimize`.
 
 ## Integridade
 

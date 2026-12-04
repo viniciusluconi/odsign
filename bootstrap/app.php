@@ -12,7 +12,6 @@ use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Middleware\PublicHeaders;
 use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
@@ -49,10 +48,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // domínios; depois, API, /up e as rotas do app (que respondem em qualquer outro domínio, como app.odsign.com.br).
         // O site e a central de ajuda ficam fora deste app (consomem a API pública: routes/api.php).
         using: function () {
-            // Domínio curto dos links da assinatura (ods.li): só redirecionamentos para o app (routes/short.php).
-            if (trim((string) config('site.short_domain')) !== '') {
-                Route::middleware('short')->domain(config('site.short_domain'))->name('short.')->group(base_path('routes/short.php'));
-            }
             // Verificação pública no domínio próprio (verificar.odsign.com.br), com o grupo 'web' e o próprio "pega-tudo";
             // sem o domínio, em /verificar no APP_URL (routes/verify.php).
             if (filled(config('site.verify_domain'))) {
@@ -74,8 +69,6 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         PreventRequestsDuringMaintenance::except('/up');
-        // Domínio curto (ods.li): só redirecionamentos, sem sessão, cookies, CSRF nem tenant.
-        $middleware->group('short', [SubstituteBindings::class, PublicHeaders::class]);
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         $middleware->appendToGroup('web', ScanUploads::class);
         $middleware->appendToGroup('api', ScanUploads::class);

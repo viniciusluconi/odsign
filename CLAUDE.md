@@ -1,7 +1,7 @@
 # ODSign — notas para agentes
 
 Assinatura eletrônica: app (`app.`, com o login), verificação pública (`verificar.`, `routes/verify.php`), links
-curtos (`ods.li`) e os apps do iPhone (`ios/`) e do Android (`android/`). Roda na VPS (Docker Compose e PostgreSQL 19) ou na hospedagem compartilhada da Hostinger
+curtos no próprio app (`/s/{token}`; sem domínio curto desde 04/12/2026) e os apps do iPhone (`ios/`) e do Android (`android/`). Roda na VPS (Docker Compose e PostgreSQL 19) ou na hospedagem compartilhada da Hostinger
 (`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
 repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.

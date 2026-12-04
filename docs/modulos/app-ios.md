@@ -126,7 +126,7 @@ No app do Android o mesmo aviso sai pelo Firebase Cloud Messaging, sempre só co
 `GET /.well-known/apple-app-site-association` (registrado em `bootstrap/app.php`, fora do grupo web) responde com
 `applinks` para `/envelopes/*` (menos `/baixar/*` e `/documentos/*`) e `/notificacoes`, e `webcredentials`, a partir de
 `IOS_TEAM_ID` + `IOS_BUNDLE_ID`; sem o Team ID, 404. O app declara `applinks:app.odsign.com.br` nos entitlements. Os
-links de assinatura (`/assinar`, `ods.li`) **não** abrem no app: o signatário segue no navegador.
+links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário segue no navegador.
 
 ## 5. Exclusão de conta pelo app
 

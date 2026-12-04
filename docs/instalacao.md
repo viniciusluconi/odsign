@@ -1,6 +1,6 @@
 # Instalação na VPS
 
-Nesta VPS, configure `APP_URL=https://app.odsign.com.br` e `SHORT_DOMAIN=`. O Caddy serve o app diretamente nesse domínio.
+Nesta VPS, configure `APP_URL=https://app.odsign.com.br`. O Caddy serve o app diretamente nesse domínio.
 
 ## Requisitos
 - Linux (Ubuntu 22.04/24.04 recomendado) com Docker + Docker Compose **ou** PHP 8.5 (extensões: pdo_pgsql/pdo_sqlite, gd, zip, intl, bcmath, exif, pcntl, mbstring, opcache, redis), Composer 2, Node 26 LTS.
@@ -210,17 +210,11 @@ O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostin
    `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
    do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.
 
-### Domínio curto dos links (ods.li)
+### Links curtos da assinatura (sem domínio próprio, 04/12/2026)
 
-Os links de assinatura no SMS (`ods.li/{token}`) e o endereço de verificação do certificado (`ods.li/v/{código}`) usam
-o domínio curto (`routes/short.php`, só redirecionamentos para o app; formatos em `App\Support\ShortLink`).
-
-1. DNS: `ods.li` e `www.ods.li` apontando (registro A) para a VPS.
-2. `.env`: `SHORT_DOMAIN=ods.li` (vazio: os links voltam para `APP_URL/s/{token}` e para a verificação pública,
-   `verificar.odsign.com.br/{sha256}`).
-   Só preencha depois que o certificado do Caddy for emitido, para nenhum SMS sair com um link que ainda não abre.
-3. Caddy: blocos `ods.li` e `www.ods.li` (já no `Caddyfile`), `caddy reload`.
-4. `php artisan optimize` e confira: `php artisan route:list | grep -c ods.li` (maior que zero).
+Os links de assinatura no SMS e no QR saem em `APP_URL/s/{token}` e a verificação do certificado em
+`verificar.odsign.com.br/{sha256}` (`App\Support\ShortLink`). O domínio curto próprio saiu em 04/12/2026: não há DNS,
+`.env` nem bloco de servidor a configurar para os links.
 
 ### Verificação pública (verificar.odsign.com.br, 02/12/2026)
 

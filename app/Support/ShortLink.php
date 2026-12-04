@@ -5,15 +5,12 @@ namespace App\Support;
 use App\Services\Notifier;
 
 /**
- * Links curtos da assinatura no domínio próprio (config('site.short_domain'), ex.: ods.li), para SMS e comprovantes:
+ * Links da assinatura para SMS, WhatsApp e comprovantes, sem domínio curto próprio (removido em 04/12/2026):
  *
- * - assinatura: https://ods.li/{token}: o próprio token aleatório do link pessoal (11 caracteres, ver
- *   Recipient::TOKEN_LENGTH), sem tabela de encurtador; redireciona para APP_URL/assinar/{token}.
- * - verificação: https://ods.li/v/{código}: os primeiros 60 bits do SHA-256 do contrato final em base62
- *   (11 caracteres, determinístico, sem coluna nova); redireciona para a verificação pública
- *   (verificar.odsign.com.br/{código}, config('site.verify_domain')).
- *
- * Sem domínio curto configurado, cai no APP_URL/s/{token} e na verificação pública (verificar.odsign.com.br/{sha256}).
+ * - assinatura: APP_URL/s/{token}: o próprio token aleatório do link pessoal (11 caracteres, ver Recipient::TOKEN_LENGTH),
+ *   sem tabela de encurtador; redireciona para APP_URL/assinar/{token}.
+ * - verificação: a verificação pública do contrato final (verificar.odsign.com.br/{sha256}, config('site.verify_domain')).
+ *   A tela também aceita o código curto (os primeiros 60 bits do SHA-256 em base62, 11 caracteres) de comprovantes antigos.
  */
 final class ShortLink
 {
@@ -25,23 +22,16 @@ final class ShortLink
     /** Dígitos hexadecimais do SHA-256 cobertos pelo código de verificação (60 bits). */
     public const VERIFY_HEX = 15;
 
-    public static function domain(): ?string
-    {
-        $domain = trim((string) config('site.short_domain'));
-
-        return $domain !== '' ? $domain : null;
-    }
-
-    /** Link pessoal de assinatura, o mais curto disponível. */
+    /** Link pessoal de assinatura, curto (APP_URL/s/{token}). */
     public static function signing(string $token): string
     {
-        return ($domain = self::domain()) ? "https://{$domain}/{$token}" : Notifier::url('signing.short', $token);
+        return Notifier::url('signing.short', $token);
     }
 
     /** Link da verificação pública do contrato final (SHA-256 em hexadecimal). */
     public static function verify(string $sha256): string
     {
-        return ($domain = self::domain()) ? "https://{$domain}/v/".self::verifyCode($sha256) : Notifier::url('verify.show', $sha256);
+        return Notifier::url('verify.show', $sha256);
     }
 
     /** Código curto da verificação: os 15 primeiros dígitos hexadecimais do hash em base62, com 11 caracteres. */

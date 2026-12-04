@@ -11,7 +11,7 @@ use App\Support\ShortLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Links curtos da assinatura no domínio próprio (ods.li): token de 11 caracteres e código de verificação. */
+/** Links curtos da assinatura no APP_URL (/s/{token}, sem domínio curto próprio): token de 11 caracteres e código de verificação. */
 class ShortLinkTest extends TestCase
 {
     use RefreshDatabase;
@@ -41,30 +41,18 @@ class ShortLinkTest extends TestCase
         $this->assertNull(Recipient::findByToken($tokens->first()), 'o link anterior deixa de valer');
     }
 
-    public function test_short_domain_redirects_to_the_signing_page(): void
+    public function test_short_link_uses_the_app_url_and_opens_the_signing_page(): void
     {
         $token = $this->recipient()->issueToken();
-
-        $this->assertSame("https://ods.li/{$token}", ShortLink::signing($token));
-        $this->get("https://ods.li/{$token}")
-            ->assertRedirect(Notifier::url('signing.show', $token))
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertCookieMissing(config('session.cookie'));
-        // Tokens antigos (40 caracteres) continuam abrindo até expirar.
-        $this->get('https://ods.li/'.str_repeat('a', 40))->assertRedirect(Notifier::url('signing.show', str_repeat('a', 40)));
-        $this->get('https://ods.li/curto')->assertNotFound();
-        $this->get('https://ods.li/login')->assertNotFound('nenhuma rota do app responde no domínio curto');
-        $this->get('https://ods.li/')->assertRedirect('https://'.config('site.domain'));
-        $this->get('https://ods.li/robots.txt')->assertOk()->assertSee('Disallow: /');
-    }
-
-    public function test_without_short_domain_links_use_the_app_url(): void
-    {
-        config(['site.short_domain' => '']);
         $sha = hash('sha256', 'contrato');
 
-        $this->assertSame(Notifier::url('signing.short', 'k3J9xQ2mWvR'), ShortLink::signing('k3J9xQ2mWvR'));
+        $this->assertSame(Notifier::url('signing.short', $token), ShortLink::signing($token));
+        $this->assertStringContainsString('/s/'.$token, ShortLink::signing($token));
         $this->assertSame(Notifier::url('verify.show', $sha), ShortLink::verify($sha));
+        $this->get('/s/'.$token)->assertRedirect(route('signing.show', $token));
+        // Tokens antigos (40 caracteres) continuam abrindo até expirar.
+        $this->get('/s/'.str_repeat('a', 40))->assertRedirect(route('signing.show', str_repeat('a', 40)));
+        $this->get('/s/curto')->assertNotFound();
     }
 
     public function test_verification_code_round_trips_and_opens_the_verification(): void
@@ -81,14 +69,14 @@ class ShortLinkTest extends TestCase
         $this->envelope(['status' => 'completed', 'final_sha256' => $sha]);
         $code = ShortLink::verifyCode($sha);
 
-        $this->assertSame("https://ods.li/v/{$code}", ShortLink::verify($sha));
-        $this->get("https://ods.li/v/{$code}")->assertRedirect(Notifier::url('verify.show', $code));
+        $this->assertSame(Notifier::url('verify.show', $sha), ShortLink::verify($sha));
         $this->get(Notifier::url('verify.show', $code))->assertInertia(fn ($p) => $p->where('hash', $sha)->where('result.match', 'contract'));
     }
 
-    public function test_whatsapp_buttons_accept_the_short_domain(): void
+    public function test_whatsapp_buttons_accept_the_app_links_only(): void
     {
-        $this->assertSame('link', WhatsAppActions::buttonVariable('https://ods.li/{{1}}'));
         $this->assertSame('link', WhatsAppActions::buttonVariable(rtrim(config('app.url'), '/').'/s/{{1}}'));
+        $this->assertSame('link', WhatsAppActions::buttonVariable(rtrim(config('app.url'), '/').'/assinar/{{1}}'));
+        $this->assertNull(WhatsAppActions::buttonVariable('https://outro.exemplo.test/{{1}}'), 'só os endereços do app');
     }
 }

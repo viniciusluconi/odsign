@@ -266,13 +266,12 @@ final class SignupOrigin
         return self::own($host) ? null : $host;
     }
 
-    /** Domínio do próprio ODSign (o site, a central, o app ou os links curtos). */
+    /** Domínio do próprio ODSign (o site, a central ou o app). */
     public static function own(string $host): bool
     {
         $host = mb_strtolower($host);
         $base = mb_strtolower((string) config('site.domain'));
-        $own = array_filter([$base, mb_strtolower((string) config('site.docs_domain')), mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
-            mb_strtolower((string) config('site.short_domain'))]);
+        $own = array_filter([$base, mb_strtolower((string) config('site.docs_domain')), mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST))]);
 
         return in_array($host, $own, true) || ($base !== '' && str_ends_with($host, '.'.$base));
     }

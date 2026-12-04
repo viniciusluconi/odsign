@@ -20,7 +20,7 @@ if ($ownDomain) {
 }
 // Verificação de arquivo enviado (público): confere carimbo e selo com o OpenSSL sobre até 30 MB; limitado por IP.
 Route::post('/', [VerifyController::class, 'check'])->middleware('throttle:20,1')->name('verify.check');
-// Hash SHA-256 (64 dígitos) ou o código curto de ods.li/v/{código} (11 caracteres).
+// Hash SHA-256 (64 dígitos) ou o código curto de comprovantes antigos (11 caracteres).
 Route::get('/{hash?}', [VerifyController::class, 'show'])->where('hash', '[0-9A-Za-z]{11}|[0-9A-Fa-f]{64}')->name('verify.show');
 
 // Nenhuma outra tela do app responde neste domínio: o resto (logo, favicon, entrar) vai ao mesmo caminho no APP_URL.

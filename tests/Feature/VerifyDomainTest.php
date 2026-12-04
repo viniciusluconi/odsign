@@ -29,7 +29,6 @@ class VerifyDomainTest extends TestCase
         $this->assertSame("{$base}/{$sha}", Notifier::url('verify.show', $sha));
         $this->assertSame("{$base}/", Notifier::url('verify.show'));
         $this->assertSame('verificar.odsign.com.br', parse_url(route('verify.show', $sha), PHP_URL_HOST));
-        config(['site.short_domain' => '']);
         $this->assertSame("{$base}/{$sha}", ShortLink::verify($sha));
         $this->getJson('/api/public/site')->assertJsonPath('links.verify_url', $base);
     }

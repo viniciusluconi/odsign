@@ -554,7 +554,7 @@ class Recipient extends Model
 
     /**
      * Gera um novo link seguro: token aleatório (CSPRNG) de TOKEN_LENGTH caracteres, guardado só como hash. Também é o
-     * código do link curto (ods.li/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
+     * código do link curto (APP_URL/s/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
      *
      * O novo link substitui o anterior (reenvio, correção, lembrete). $keepCurrent (só na conclusão do envelope): o
      * link atual continua valendo até a própria validade, para quem acabou de assinar seguir na mesma página até ver

@@ -20,7 +20,7 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 | qpdf | pacote do sistema | binário oficial em `~/.local/opt/qpdf` (`QPDF_BINARY`) |
 | DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
 | OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
-| Domínios (`app.`, `ods.li`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
+| Domínios (`app.`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
 
 Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, build) precisam delas ligadas no PHP
 do painel; o `install.sh` avisa se faltar alguma.
@@ -90,8 +90,6 @@ Cada domínio a mais é um site (ou subdomínio) do hPanel com o `public_html` a
 (`ln -sfn ~/odsign/public ~/domains/<domínio>/public_html`) e SSL ligado. Depois, preencha no `.env` e rode
 `php artisan config:clear && php artisan optimize`:
 
-- `SHORT_DOMAIN` (ex.: `ods.li`): links curtos da assinatura e da verificação. O domínio curto responde só aos formatos
-  de `routes/short.php` e devolve 404 no resto (na VPS, o Caddy leva o resto para o app).
 - `VERIFY_DOMAIN` (ex.: `verificar.odsign.com.br`): verificação pública no subdomínio próprio (`routes/verify.php`); o
   `APP_URL/verificar` antigo redireciona para lá. Vazio (o padrão do `scripts/hostinger/env.example`), a verificação
   fica em `APP_URL/verificar`.

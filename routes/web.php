@@ -86,9 +86,8 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::get('/baixar/{kind}', [SigningController::class, 'download'])->name('download');
     Route::get('/documento-assinado', [SigningController::class, 'finalDocument'])->name('final');
 });
-// Link curto do link pessoal no APP_URL (botões dos modelos de WhatsApp aprovados e SMS sem domínio curto): leva à
-// mesma tela de assinatura. Tokens de 11 caracteres (os antigos, de 40, valem até expirar); o domínio curto (ods.li)
-// fica em routes/short.php.
+// Link curto do link pessoal no APP_URL (botões dos modelos de WhatsApp aprovados, SMS e QR): leva à mesma tela de
+// assinatura. Tokens de 11 caracteres (os antigos, de 40, valem até expirar).
 Route::get('/s/{token}', fn (string $token) => redirect()->route('signing.show', $token))->where('token', '[A-Za-z0-9]{11,80}')->middleware('throttle:signing')->name('signing.short');
 // Botões das mensagens de relacionamento pelo WhatsApp: registra o clique e leva ao destino da etapa.
 Route::get('/w/{code}', JourneyLinkController::class)->where('code', '[A-Za-z0-9]{2,40}')->middleware('throttle:60,1')->name('journeys.link');

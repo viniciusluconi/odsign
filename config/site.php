@@ -14,10 +14,6 @@ return [
     // verificação fica no próprio APP_URL, em /verificar (instância sem o subdomínio, como a da hospedagem compartilhada).
     'verify_domain' => env('VERIFY_DOMAIN', 'verificar.odsign.com.br'),
 
-    // Domínio curto dos links da assinatura (SMS e comprovantes): ods.li/{token} e ods.li/v/{código}. Vazio: os links
-    // usam o APP_URL (/s/{token}) e a verificação pública (verificar.odsign.com.br/{sha256}). Ver App\Support\ShortLink.
-    'short_domain' => env('SHORT_DOMAIN', 'ods.li'),
-
     // Chave compartilhada com o site: os pedidos dele à API pública que mudam alguma coisa (contato, chat do atendimento
     // e medição) vêm com ela no cabeçalho X-Site-Key (App\Http\Middleware\SiteApiKey).
     'key' => env('SITE_API_KEY', ''),
