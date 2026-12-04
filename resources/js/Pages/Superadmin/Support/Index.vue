@@ -24,8 +24,8 @@ function pick(c: 'whatsapp' | 'app') {
 </script>
 
 <template>
-    <Head title="Chat" />
-    <SuperadminLayout title="Chat">
+    <Head title="Atendimento" />
+    <SuperadminLayout title="Atendimento">
         <component :is="channel === 'app' ? HelpInbox : WaChat" v-bind="channel === 'app' ? { open: helpOpen } : { chat, configured }">
             <template #channel>
                 <div class="flex gap-2 px-4 pt-3" role="group" aria-label="Canal">

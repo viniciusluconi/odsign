@@ -20,7 +20,7 @@ use Tests\TestCase;
 
 /**
  * Meu perfil: o e-mail de login e o celular confirmado são os canais da recuperação de senha e do código por SMS. Trocar
- * pede a senha atual, o e-mail novo só vale depois do link enviado a ele, e nada disso vale no "acessar como".
+ * pede a senha atual, o e-mail novo só vale depois do código enviado a ele, e nada disso vale no "acessar como".
  */
 class ProfileSecurityTest extends TestCase
 {
@@ -31,16 +31,21 @@ class ProfileSecurityTest extends TestCase
 
     protected function profile(User $u, array $data = []): array
     {
-        return $data + ['name' => $u->name, 'email' => $u->email, 'timezone' => 'America/Sao_Paulo'];
+        return $data + ['name' => $u->name, 'timezone' => 'America/Sao_Paulo'];
     }
 
-    /** Link enviado ao endereço novo (o botão do e-mail). */
-    protected function confirmationUrl(string $to): string
+    /** Código enviado ao endereço novo. */
+    protected function sentCode(string $to): string
     {
         $mail = Mail::sent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo($to))->last();
         $this->assertNotNull($mail, "nenhum e-mail para {$to}");
 
-        return (string) $mail->actionUrl;
+        return (string) $mail->code;
+    }
+
+    protected function requestChange(string $email, string $password = 'senha-atual')
+    {
+        return $this->post(route('settings.profile.email.request'), ['email' => $email, 'current_password' => $password]);
     }
 
     public function test_profile_signature_and_security_are_separate_pages(): void
@@ -57,85 +62,102 @@ class ProfileSecurityTest extends TestCase
             ->where('email', $user->email)->where('impersonating', false)->has('logins'));
     }
 
-    public function test_changing_the_email_asks_the_password_and_only_applies_after_the_link(): void
+    public function test_changing_the_email_asks_the_password_and_only_applies_after_the_code(): void
     {
         Mail::fake();
         $u = $this->user();
-        $this->actingAs($u);
+        $this->actingAs($u)->withSession([RecentPassword::KEY => time()]);
 
-        $this->put(route('settings.profile.update'), $this->profile($u, ['email' => 'nova@empresa.com.br']))->assertSessionHasErrors('current_password');
-        $this->put(route('settings.profile.update'), $this->profile($u, ['email' => 'nova@empresa.com.br', 'current_password' => 'errada']))->assertSessionHasErrors('current_password');
+        // A senha é pedida sempre, mesmo confirmada há pouco.
+        $this->post(route('settings.profile.email.request'), ['email' => 'nova@empresa.com.br'])->assertSessionHasErrors('current_password');
+        $this->requestChange('nova@empresa.com.br', 'errada')->assertSessionHasErrors('current_password');
+        $this->requestChange('Ana@Empresa.com.br')->assertSessionHasErrors('email');
         $this->assertNull($u->fresh()->pending_email);
 
-        $this->put(route('settings.profile.update'), $this->profile($u, ['email' => 'nova@empresa.com.br', 'name' => 'Ana Souza', 'current_password' => 'senha-atual']))->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->requestChange('nova@empresa.com.br')->assertSessionHasNoErrors()->assertSessionHas('success');
         $fresh = $u->fresh();
         $this->assertSame('ana@empresa.com.br', $fresh->email, 'o login continua no e-mail atual até a confirmação');
         $this->assertSame('nova@empresa.com.br', $fresh->pending_email);
-        $this->assertSame('Ana Souza', $fresh->name, 'nome e fuso salvam na hora');
-        Mail::assertQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('ana@empresa.com.br') && ! str_contains(implode(' ', $m->lines), 'nova@empresa.com.br'));
-        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('emailChange.pending', 'nova@empresa.com.br')->where('emailChange.passwordFresh', true));
+        Mail::assertNotQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('ana@empresa.com.br'));
+        Mail::assertNotSent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('ana@empresa.com.br'));
+        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('emailChange.pending', 'nova@empresa.com.br'));
 
-        $url = $this->confirmationUrl('nova@empresa.com.br');
-        $this->get($url)->assertRedirect(route('settings.profile'))->assertSessionHas('success');
+        $code = $this->sentCode('nova@empresa.com.br');
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
+        $this->post(route('settings.profile.email.confirm'), ['code' => $code === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
+        $this->post(route('settings.profile.email.confirm'), ['code' => $code])->assertSessionHasNoErrors()->assertSessionHas('success');
         $fresh = $u->fresh();
         $this->assertSame('nova@empresa.com.br', $fresh->email);
         $this->assertNull($fresh->pending_email);
         $this->assertTrue(ActivityLog::where('action', 'email_changed')->where('target_id', $u->id)->exists());
 
-        // Uso único: o mesmo link não troca de novo.
-        $this->get($url)->assertRedirect(route('settings.profile'))->assertSessionHas('error');
+        // Uso único.
+        $this->post(route('settings.profile.email.confirm'), ['code' => $code])->assertSessionHasErrors('code');
     }
 
-    public function test_the_link_works_without_login_and_a_newer_request_invalidates_the_older_link(): void
+    public function test_a_newer_request_invalidates_the_older_code_and_attempts_are_limited(): void
     {
         Mail::fake();
         $u = $this->user();
-        $this->actingAs($u)->put(route('settings.profile.update'), $this->profile($u, ['email' => 'primeira@empresa.com.br', 'current_password' => 'senha-atual']))->assertSessionHasNoErrors();
-        $first = $this->confirmationUrl('primeira@empresa.com.br');
+        $this->actingAs($u)->requestChange('primeira@empresa.com.br')->assertSessionHasNoErrors();
+        $first = $this->sentCode('primeira@empresa.com.br');
+        $this->requestChange('segunda@empresa.com.br')->assertSessionHasErrors('email');
         $this->travel(EmailChanges::COOLDOWN + 1)->seconds();
-        $this->put(route('settings.profile.update'), $this->profile($u->fresh(), ['email' => 'segunda@empresa.com.br']))->assertSessionHasNoErrors();
-        $second = $this->confirmationUrl('segunda@empresa.com.br');
-
-        auth()->logout();
-        $this->get($first)->assertRedirect(route('login', ['aviso' => 'email-invalido']));
-        $this->assertSame('ana@empresa.com.br', $u->fresh()->email);
-        $this->get($second)->assertRedirect(route('login', ['aviso' => 'email']));
-        $this->assertSame('segunda@empresa.com.br', $u->fresh()->email);
+        $this->requestChange('segunda@empresa.com.br')->assertSessionHasNoErrors();
+        $second = $this->sentCode('segunda@empresa.com.br');
+        if ($first !== $second) {
+            $this->post(route('settings.profile.email.confirm'), ['code' => $first])->assertSessionHasErrors('code');
+        }
+        $wrong = $second === '000000' ? '111111' : '000000';
+        for ($i = 1; $i < EmailChanges::MAX_ATTEMPTS - ($first !== $second ? 1 : 0); $i++) {
+            $this->post(route('settings.profile.email.confirm'), ['code' => $wrong]);
+        }
+        $this->post(route('settings.profile.email.confirm'), ['code' => $wrong])->assertSessionHasErrors('code');
+        $this->post(route('settings.profile.email.confirm'), ['code' => $second])->assertSessionHasErrors('code');
+        $this->assertSame('ana@empresa.com.br', $u->fresh()->email, 'sem tentativas, nem o código certo vale');
     }
 
-    public function test_the_link_expires_and_an_address_taken_meanwhile_is_not_applied(): void
+    public function test_the_code_expires_and_an_address_taken_meanwhile_is_not_applied(): void
     {
         Mail::fake();
         $u = $this->user();
-        $this->actingAs($u)->put(route('settings.profile.update'), $this->profile($u, ['email' => 'nova@empresa.com.br', 'current_password' => 'senha-atual']))->assertSessionHasNoErrors();
-        $url = $this->confirmationUrl('nova@empresa.com.br');
+        $this->actingAs($u)->requestChange('nova@empresa.com.br')->assertSessionHasNoErrors();
+        $code = $this->sentCode('nova@empresa.com.br');
         User::factory()->create(['email' => 'nova@empresa.com.br']);
-        $this->get($url)->assertRedirect(route('settings.profile'))->assertSessionHas('error');
+        $this->post(route('settings.profile.email.confirm'), ['code' => $code])->assertSessionHasErrors('code');
         $this->assertSame('ana@empresa.com.br', $u->fresh()->email);
         $this->assertNull($u->fresh()->pending_email);
 
         $other = $this->user(['email' => 'bia@empresa.com.br', 'phone' => '5511912345678']);
-        $this->actingAs($other)->put(route('settings.profile.update'), $this->profile($other, ['email' => 'bia.nova@empresa.com.br', 'current_password' => 'senha-atual']))->assertSessionHasNoErrors();
-        $late = $this->confirmationUrl('bia.nova@empresa.com.br');
-        $this->travel(EmailChanges::HOURS + 1)->hours();
-        $this->get($late)->assertRedirect(route('settings.profile'))->assertSessionHas('error');
+        $this->actingAs($other)->requestChange('bia.nova@empresa.com.br')->assertSessionHasNoErrors();
+        $late = $this->sentCode('bia.nova@empresa.com.br');
+        $this->travel(EmailChanges::CODE_MINUTES + 1)->minutes();
+        $this->post(route('settings.profile.email.confirm'), ['code' => $late])->assertSessionHasErrors('code');
         $this->assertSame('bia@empresa.com.br', $other->fresh()->email);
     }
 
-    public function test_cancel_and_case_only_change(): void
+    public function test_cancel_invalidates_the_code_and_the_profile_saves_name_and_timezone(): void
     {
         Mail::fake();
         $u = $this->user();
-        $this->actingAs($u)->put(route('settings.profile.update'), $this->profile($u, ['email' => 'nova@empresa.com.br', 'current_password' => 'senha-atual']))->assertSessionHasNoErrors();
-        $url = $this->confirmationUrl('nova@empresa.com.br');
+        $this->actingAs($u)->requestChange('nova@empresa.com.br')->assertSessionHasNoErrors();
+        $code = $this->sentCode('nova@empresa.com.br');
         $this->delete(route('settings.profile.email.cancel'))->assertSessionHas('success');
         $this->assertNull($u->fresh()->pending_email);
-        $this->get($url)->assertSessionHas('error');
+        $this->post(route('settings.profile.email.confirm'), ['code' => $code])->assertSessionHasErrors('code');
 
-        // Só maiúsculas e minúsculas: a mesma caixa de entrada, sem senha nem link (o e-mail fica em minúsculas).
-        $this->withSession([RecentPassword::KEY => 0])->put(route('settings.profile.update'), $this->profile($u, ['email' => 'Ana@Empresa.com.br']))->assertSessionHasNoErrors();
+        // Salvar o perfil não mexe no e-mail.
+        $this->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Souza', 'email' => 'outra@empresa.com.br']))->assertSessionHasNoErrors();
+        $this->assertSame('Ana Souza', $u->fresh()->name);
         $this->assertSame('ana@empresa.com.br', $u->fresh()->email);
-        $this->assertNull($u->fresh()->pending_email);
+    }
+
+    public function test_links_sent_before_the_code_still_work(): void
+    {
+        $u = $this->user();
+        $u->forceFill(['pending_email' => 'antiga@empresa.com.br', 'pending_email_at' => now()])->save();
+        $this->get(EmailChanges::url($u))->assertRedirect(route('login', ['aviso' => 'email']));
+        $this->assertSame('antiga@empresa.com.br', $u->fresh()->email);
     }
 
     public function test_impersonation_cannot_change_email_or_phone(): void
@@ -145,7 +167,8 @@ class ProfileSecurityTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         $as = fn () => $this->actingAs($u)->withSession(['impersonator_id' => $sa->id, RecentPassword::KEY => time()]);
 
-        $as()->put(route('settings.profile.update'), $this->profile($u, ['email' => 'invasor@exemplo.com']))->assertForbidden();
+        $as()->post(route('settings.profile.email.request'), ['email' => 'invasor@exemplo.com', 'current_password' => 'senha-atual'])->assertForbidden();
+        $as()->post(route('settings.profile.email.confirm'), ['code' => '123456'])->assertForbidden();
         $this->assertNull($u->fresh()->pending_email);
         $as()->put(route('settings.profile.update'), $this->profile($u, ['name' => 'Ana Corrigida']))->assertSessionHasNoErrors();
         $this->assertSame('Ana Corrigida', $u->fresh()->name, 'o nome e o fuso seguem editáveis');

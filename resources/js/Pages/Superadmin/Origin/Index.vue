@@ -4,12 +4,10 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { Download, Megaphone } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
-import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
@@ -18,7 +16,7 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 
 /**
- * Origem dos clientes (Superadmin › Cobranças › Origem dos clientes): o funil por fonte, meio, campanha, página de
+ * Origem dos clientes (Superadmin › Aquisição; antes aba de Cobranças): o funil por fonte, meio, campanha, página de
  * entrada, domínio de referência, clique de anúncio ou parceiro. Visitas e cadastros iniciados são do período; as contas
  * são as criadas no período (a coorte), com os marcos até hoje. O gasto com anúncios, por mês e fonte, dá o custo por
  * conta e por cliente pagante.
@@ -76,19 +74,16 @@ const monthLabel = (m: string) => {
 </script>
 
 <template>
-    <Head title="Origem dos clientes" />
-    <SuperadminLayout title="Origem dos clientes" :back="{ href: route('superadmin.billing.index'), label: 'Cobranças' }">
-        <!-- Com o link de voltar, o layout não mostra o título nem as ações: o cabeçalho de detalhe traz os dois. -->
-        <DetailHeader title="Origem dos clientes">
-            <template #avatar><UiIconAvatar :icon="Megaphone" tone="accent" size="lg" /></template>
-            <p class="mt-1 max-w-3xl text-sm text-ink-700">
+    <Head title="Aquisição" />
+    <!-- Aquisição (03/12/2026, como no Orvya): item próprio do menu, antes aba de Cobranças (Origem dos clientes). -->
+    <SuperadminLayout title="Aquisição">
+        <template #actions>
+            <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="20" />Exportar CSV</UiButton>
+        </template>
+        <p class="-mt-2 mb-5 max-w-3xl text-sm text-ink-700">
                 De onde vêm as visitas, os cadastros e os clientes pagantes, de {{ formatDate(range.from, false) }} a {{ formatDate(range.to, false) }}. As contas são as criadas no período, com os
                 marcos até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.
-            </p>
-            <template #actions>
-                <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="20" />Exportar CSV</UiButton>
-            </template>
-        </DetailHeader>
+        </p>
 
         <StatGrid>
             <StatCard label="Visitas" :value="t.visits.toLocaleString('pt-BR')" :detail="`${t.signups.toLocaleString('pt-BR')} cadastros iniciados`" />

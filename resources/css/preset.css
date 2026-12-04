@@ -397,7 +397,7 @@
 /* Subitens do menu lateral como o SidebarMenuSub do shadcn: linha vertical em --sidebar-border no centro do ícone do
    grupo (12 px de respiro + 10 px, metade do ícone de 20), com o texto na coluna do rótulo do grupo (22 + 10 + 12 px). */
 @layer components {
-    .ods-subnav { margin-left: 1.375rem; padding: .125rem 0 .125rem .625rem; border-left: 1px solid var(--sidebar-border); }
+    .ods-subnav { margin-left: 1.375rem; padding: .125rem 0 .125rem .625rem; }
     .ods-subnav .ods-subnav { margin-left: .75rem; padding-left: .625rem; }
 }
 
@@ -430,6 +430,13 @@
    Atividade recente e da Visão geral do Início usam o respiro das células (12 px). */
 .ods-panel > div:not([class*='p-']) > :is(ul, ol, div, dl).divide-y,
 .ods-list-panel > :is(ul, ol, div, dl).divide-y { margin-inline: clamp(.5rem, 1.3vw, 1.5rem); }
+/* Início (03/12/2026): listas dos cartões mais perto das bordas. */
+.ods-home .ods-panel > div:not([class*='p-']) > :is(ul, ol, div, dl).divide-y { margin-inline: .375rem; margin-block: 2px; }
+.ods-home .ods-panel > div:not([class*='p-']) > :is(ul, ol).divide-y > * + * { position: relative; border-top-color: transparent; }
+/* Divisórias recuadas 12 px além das linhas; somem junto da linha com hover ou foco, como o traço normal. */
+.ods-home .ods-panel > div:not([class*='p-']) > :is(ul, ol).divide-y > * + *::before { content: ''; position: absolute; top: -1px; inset-inline: .75rem; height: 1px; background: var(--linha-tabela); pointer-events: none; }
+.ods-home .ods-panel > div:not([class*='p-']) > :is(ul, ol).divide-y > :has(> :is(.ods-summary-row, .ods-activity-row):is(:hover, :focus-visible))::before,
+.ods-home .ods-panel > div:not([class*='p-']) > :is(ul, ol).divide-y > :has(> :is(.ods-summary-row, .ods-activity-row):is(:hover, :focus-visible)) + *::before { background: transparent; }
 @layer components {
     .ods-activity-row { padding-inline: .75rem; }
     .ods-summary-row { padding-inline: .75rem; }

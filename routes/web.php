@@ -237,7 +237,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('/perfil', [SettingsController::class, 'profile'])->name('profile');
         Route::put('/perfil', [SettingsController::class, 'updateProfile'])->name('profile.update');
         Route::delete('/perfil/google', [SettingsController::class, 'unlinkGoogle'])->name('profile.google.destroy');
-        // Troca do e-mail de login pendente (o link enviado ao endereço novo deixa de valer).
+        // Troca do e-mail de login (janela Alterar e-mail): pedido com a senha, confirmação pelo código e cancelamento.
+        Route::post('/perfil/email', [SettingsController::class, 'requestEmailChange'])->middleware('throttle:10,1')->name('profile.email.request');
+        Route::post('/perfil/email/confirmar', [SettingsController::class, 'confirmEmailChange'])->middleware('throttle:10,1')->name('profile.email.confirm');
         Route::delete('/perfil/email', [SettingsController::class, 'cancelEmailChange'])->name('profile.email.cancel');
         Route::get('/assinatura', [SettingsController::class, 'signature'])->name('signature');
         Route::get('/seguranca', [SettingsController::class, 'security'])->name('security');

@@ -122,6 +122,7 @@ import {
     SendHorizontal as LucideSendHorizontal,
     Server as LucideServer,
     Settings as LucideSettings,
+    Wand as LucideWand,
     Settings2 as LucideSettings2,
     ShieldCheck as LucideShieldCheck,
     ShieldX as LucideShieldX,
@@ -169,6 +170,7 @@ export const ArrowUpDown = /* @__PURE__ */ lucide('ArrowUpDown', LucideArrowUpDo
 export const BadgeCheck = /* @__PURE__ */ lucide('BadgeCheck', LucideBadgeCheck);
 export const BadgePercent = /* @__PURE__ */ lucide('BadgePercent', LucideBadgePercent);
 export const Ban = /* @__PURE__ */ lucide('Ban', LucideBan);
+export const Wand = /* @__PURE__ */ lucide('Wand', LucideWand);
 export const BarChart3 = /* @__PURE__ */ lucide('BarChart3', LucideBarChart3);
 export const Barcode = /* @__PURE__ */ lucide('Barcode', LucideBarcode);
 export const Bell = /* @__PURE__ */ lucide('Bell', LucideBell);

@@ -1,4 +1,4 @@
-import { History, SlidersHorizontal, Server, ShieldCheck } from '@/icons';
+import { SlidersHorizontal, Server, ShieldCheck } from '@/icons';
 import type { PageTab } from '@/Components/ui/UiPageTabs.vue';
 
 /**
@@ -15,5 +15,4 @@ export const settingsTabs = (has: (key: string) => boolean): PageTab[] => [
           ]
         : []),
     ...(has('superadmin.team') ? [{ key: 'team', label: 'Equipe Superadmin', icon: ShieldCheck, href: route('superadmin.team.index') }] : []),
-    { key: 'activity', label: 'Log de atividades', icon: History, href: route('superadmin.activity') },
 ];

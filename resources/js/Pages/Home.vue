@@ -222,8 +222,8 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                         <template v-if="tasks.length >= 5" #actions>
                             <UiButton variant="link" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
                         </template>
-                        <ul class="divide-y divide-ink-100">
-                            <li v-for="t in tasks" :key="t.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                        <ul class="divide-y divide-linha-tabela">
+                            <li v-for="t in tasks" :key="t.id" class="flex min-h-14 items-center gap-3 px-3 py-3 sm:gap-4">
                                 <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
                                 <div class="min-w-0 flex-1">
                                     <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
@@ -240,7 +240,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                         <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes que você enviar ou assinar aparecem aqui.'">
                             <template #icon><Mail :size="28" /></template>
                         </UiEmptyState>
-                        <ul v-else class="divide-y divide-ink-100">
+                        <ul v-else class="divide-y divide-linha-tabela">
                             <li v-for="a in activity" :key="a.id">
                                 <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
                                 <Link :href="route('envelopes.show', a.id)" class="ods-activity-row">
@@ -266,19 +266,20 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                             </Link></li>
                         </ul>
                     </UiCard>
-                    <UiCard title="Acesso rápido">
-                        <div class="ods-quick-links">
-                            <Link :href="route('settings.signature')"><span><PenLine :size="20" /></span>Minha assinatura</Link>
-                            <Link :href="route('notifications.index')"><span><Bell :size="20" /></span>Notificações</Link>
-                            <a :href="route('verify.show')"><span><ShieldCheck :size="20" /></span>Verificar</a>
-                        </div>
+                    <!-- Acesso rápido no layout da Visão geral (03/12/2026): linhas com ícone, nome e seta. -->
+                    <UiCard title="Acesso rápido" :padded="false">
+                        <ul class="divide-y divide-linha-tabela">
+                            <li><Link :href="route('settings.signature')" class="ods-summary-row"><PenLine :size="18" /><span>Minha assinatura</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
+                            <li><Link :href="route('notifications.index')" class="ods-summary-row"><Bell :size="18" /><span>Notificações</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
+                            <li><a :href="route('verify.show')" class="ods-summary-row"><ShieldCheck :size="18" /><span>Verificar autenticidade</span><ChevronRight :size="16" class="ml-auto" /></a></li>
+                        </ul>
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
                         <template v-if="onboarding?.dismissible" #actions>
                             <UiButton variant="link" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
                         </template>
-                        <ul class="divide-y divide-ink-100">
-                            <li v-for="(s, i) in steps" :key="s.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
+                        <ul class="divide-y divide-linha-tabela">
+                            <li v-for="(s, i) in steps" :key="s.key" class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3">
                                 <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
                                 <!-- Marcador numerado com o canto reto da marca (o mesmo da ordem de assinatura no envelope). -->
                                 <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>

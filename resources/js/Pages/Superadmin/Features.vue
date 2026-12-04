@@ -18,6 +18,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
+import { planTabs } from '@/Components/Superadmin/planTabs';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 
 interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
@@ -93,16 +94,16 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
 
 <template>
     <Head title="Funcionalidades" />
-    <SuperadminLayout title="Funcionalidades">
+    <SuperadminLayout title="Planos">
+        <PageTabs model-value="features" :tabs="planTabs()" label="Planos" />
         <StatGrid :columns="3">
             <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
             <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
         </StatGrid>
 
-        <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
-
         <UiFilterBar :clearable="filtered" @clear="clearFilters">
+            <ViewPills v-model="tab" :views="tabs" label="Área" />
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>

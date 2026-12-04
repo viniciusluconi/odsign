@@ -138,7 +138,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
 
 <template>
     <Head :title="account.name" />
-    <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.accounts.index'), label: 'Clientes' }">
+    <SuperadminLayout title="Contas e usuários" :back="{ href: route('superadmin.accounts.index'), label: 'Contas e usuários' }">
         <!-- Cabeçalho da conta: situação com o motivo, os números que importam e as ações num menu só. -->
         <DetailHeader :title="account.name">
             <template #avatar><UiIconAvatar :icon="Building2" :color-index="account.id" size="lg" /></template>

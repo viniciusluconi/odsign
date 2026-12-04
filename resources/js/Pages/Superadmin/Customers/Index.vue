@@ -29,7 +29,7 @@ const usersTab = ref<InstanceType<typeof UsersTab> | null>(null);
 
 <template>
     <Head :title="tab === 'accounts' ? 'Clientes · Contas' : 'Clientes · Usuários'" />
-    <SuperadminLayout title="Clientes">
+    <SuperadminLayout title="Contas e usuários">
         <template #actions>
             <UiButton v-if="tab === 'accounts'" variant="primary" @click="accountsTab?.create()"><Plus :size="20" />Nova conta</UiButton>
             <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="20" />Novo usuário</UiButton>

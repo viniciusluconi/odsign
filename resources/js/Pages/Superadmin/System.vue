@@ -2,11 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import { Server, BarChart3, HardDrive, ArrowDown, ArrowUp } from '@/icons';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
+import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { Server, BarChart3, HardDrive, ArrowDown, ArrowUp, LayoutDashboard, Rocket } from '@/icons';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
-import FailedJobs, { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
-import ProofQueue, { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
+import { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
+import { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
 import { http } from '@/lib/http';
 
 interface Resources {
@@ -61,13 +63,20 @@ const netDetail = (total: number | null) => {
     return parts.filter(Boolean).join(' · ');
 };
 const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.value.disk.total_gb)} GB`);
+// Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema e erros) e Versões (histórico e troca).
+const tab = useTabUrl('overview', ['overview', 'versions']);
+const panelTabs = [
+    { key: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+    { key: 'versions', label: 'Versões', icon: Rocket },
+];
 </script>
 
 <template>
-    <Head title="Dashboard" />
-    <SuperadminLayout title="Dashboard">
+    <Head title="Painel" />
+    <SuperadminLayout title="Painel">
+        <PageTabs v-model="tab" :tabs="panelTabs" label="Seções do painel" />
         <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
-        <section class="ods-action-band" aria-labelledby="recursos-title">
+        <section v-if="tab === 'overview'" class="ods-action-band" aria-labelledby="recursos-title">
             <h2 id="recursos-title" class="ods-section-title mb-4">Uso de recursos</h2>
             <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
                 <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :icon="Server" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
@@ -77,10 +86,6 @@ const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.v
                 <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :icon="ArrowUp" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
             </div>
         </section>
-        <SystemPanel :data="system" />
-        <section class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2" aria-label="Saúde da plataforma">
-            <FailedJobs id="jobs" :data="failedJobs" class="scroll-mt-24" />
-            <ProofQueue id="provas" :data="proofs" class="scroll-mt-24" />
-        </section>
+        <SystemPanel :data="system" :section="tab === 'versions' ? 'versions' : 'overview'" />
     </SuperadminLayout>
 </template>

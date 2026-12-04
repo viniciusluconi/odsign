@@ -32,6 +32,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -45,9 +46,8 @@ class SettingsController extends Controller
 
         return Inertia::render('Settings/Profile', [
             'profile' => ['name' => $u->name, 'email' => $u->email, 'timezone' => $u->timezone],
-            // Troca do e-mail de login: o endereço novo fica pendente até o link enviado a ele (EmailChanges); pedir a
-            // troca pede a senha atual, a não ser que ela tenha sido confirmada há pouco (RecentPassword).
-            'emailChange' => ['pending' => EmailChanges::pending($u), 'passwordFresh' => RecentPassword::fresh($request)],
+            // Troca do e-mail de login (janela Alterar e-mail): o endereço novo fica pendente até o código enviado a ele.
+            'emailChange' => ['pending' => EmailChanges::pending($u)],
             // Celular: trocar pede código no novo número (WhatsApp ou SMS); sem canal configurado, edita direto (sem confirmação).
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
@@ -154,38 +154,62 @@ class SettingsController extends Controller
         }
     }
 
-    /**
-     * Nome, fuso e e-mail. O e-mail de login é também o canal da recuperação de senha: trocá-lo pede a senha atual, só vale
-     * depois do link enviado ao endereço novo (EmailChanges) e nunca no "acessar como". Só maiúsculas e minúsculas trocam
-     * na hora (é a mesma caixa de entrada).
-     */
-    public function updateProfile(Request $request, EmailChanges $changes)
+    /** Nome e fuso. O e-mail de login troca pela janela Alterar e-mail (requestEmailChange e confirmEmailChange). */
+    public function updateProfile(Request $request)
     {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'timezone' => ['required', 'timezone'],
+        ]);
+        $request->user()->update($data);
+
+        return back()->with('success', 'Perfil atualizado.');
+    }
+
+    /**
+     * Pede a troca do e-mail de login (janela Alterar e-mail): confere a senha atual sempre e envia o código ao endereço
+     * novo (EmailChanges). Nunca no "acessar como". Só maiúsculas e minúsculas trocam na hora (é a mesma caixa de entrada).
+     */
+    public function requestEmailChange(Request $request, EmailChanges $changes)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
         $u = $request->user();
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($u->id)],
-            'timezone' => ['required', 'timezone'],
-        ]);
-        $email = trim($data['email']);
-        $changing = ! Notifier::sameEmail($email, $u->email);
-        if ($changing) {
-            abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
-            RecentPassword::require($request);
+            'current_password' => ['required', 'string'],
+        ], ['current_password.required' => 'Confirme com a sua senha atual.']);
+        if (! auth()->guard()->getProvider()->validateCredentials($u, ['password' => $data['current_password']])) {
+            throw ValidationException::withMessages(['current_password' => 'Senha atual incorreta.']);
         }
-        $u->update(['name' => $data['name'], 'timezone' => $data['timezone']] + ($changing ? [] : ['email' => $email]));
-        if (! $changing) {
-            return back()->with('success', 'Perfil atualizado.');
+        $request->session()->put(RecentPassword::KEY, time());
+        if (Notifier::sameEmail($data['email'], $u->email)) {
+            throw ValidationException::withMessages(['email' => 'Este já é o seu e-mail de login.']);
         }
-        if (! $changes->request($u, $email)) {
-            return back()->with('error', 'Um link de confirmação acabou de ser enviado. Aguarde um minuto para pedir de novo.');
+        if (! $changes->request($u, $data['email'])) {
+            throw ValidationException::withMessages(['email' => 'Um código acabou de ser enviado. Aguarde um minuto para pedir de novo.']);
         }
 
-        return back()->with('success', "Enviamos um link para {$email}. O e-mail de login muda quando você confirmar por ele.");
+        return back()->with('success', "Enviamos um código para {$data['email']}.");
     }
 
-    /** Cancela a troca de e-mail pendente (o link já enviado deixa de valer). */
+    /** Confirma a troca com o código enviado ao endereço novo. */
+    public function confirmEmailChange(Request $request, EmailChanges $changes)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
+        $data = $request->validate(['code' => ['required', 'digits:6']], ['code.required' => 'Digite o código de 6 dígitos.', 'code.digits' => 'O código tem 6 dígitos.']);
+        $result = $changes->confirmCode($request->user(), $data['code']);
+        if ($result === 'ok') {
+            return back()->with('success', 'E-mail de login trocado. Use o novo endereço para entrar.');
+        }
+        throw ValidationException::withMessages(['code' => match ($result) {
+            'wrong' => 'Código incorreto. Confira o e-mail e tente de novo.',
+            'taken' => 'O novo e-mail passou a ser usado por outra pessoa. Peça a troca com outro endereço.',
+            default => 'O código venceu ou foi substituído. Peça a troca de novo.',
+        }]);
+    }
+
+    /** Cancela a troca de e-mail pendente (o código já enviado deixa de valer). */
     public function cancelEmailChange(Request $request, EmailChanges $changes)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');

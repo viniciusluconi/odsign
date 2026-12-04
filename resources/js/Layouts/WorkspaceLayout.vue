@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Bell, Building2, ChevronDown, CreditCard, Menu, PanelLeftClose, PanelLeftOpen, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
+import { ArrowLeft, Bell, Building2, ChevronDown, CreditCard, History, Menu, PanelLeftClose, PanelLeftOpen, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
@@ -134,6 +134,8 @@ function toggleNav() {
                                 <component :is="searchOpen ? X : Search" :size="20" />
                             </button>
                             <WorkspaceAppearance v-if="desktop" v-model:dark="dark" v-model:scale="scale" />
+                            <!-- Atividades no cabeçalho do Superadmin (03/12/2026, como no Orvya): fora do menu e de Configurações. -->
+                            <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-tool" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="20" /></Link>
                             <Link :href="settingsUrl" class="ods-tool hidden! lg:inline-flex!" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="20" /></Link>
                             <NotificationBell />
                             <UserMenu :user="user" :items="menu" />

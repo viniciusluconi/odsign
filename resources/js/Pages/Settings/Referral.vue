@@ -41,22 +41,22 @@ function detail(r: Reward): string {
     <Head title="Indique e ganhe" />
     <SettingsLayout title="Indique e ganhe" description="Indique o ODSign a outras empresas. Quando uma delas fizer o primeiro pagamento de um plano pago, as duas ganham 1 mês grátis.">
         <div class="grid grid-cols-1 gap-6">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <StatCard label="Cadastros pelo link" :value="signups" />
+                <StatCard label="Fizeram o primeiro pagamento" :value="paid" />
+                <StatCard label="Meses grátis ganhos" :value="earned" tone="accent" />
+            </div>
+
             <UiCard title="Seu link de indicação" description="Envie o link a quem pode usar o ODSign. A empresa precisa se cadastrar por ele.">
                 <UiCopyField :value="link" what="Link" openable />
                 <p class="mt-3 text-sm text-ink-700">
-                    Código: <b class="font-semibold text-ink-900 tabular-nums">{{ code }}</b>
+                    Código: <b class="font-semibold text-accent-600 tabular-nums">{{ code }}</b>
                 </p>
                 <div v-if="!paidPlan" class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linha-tabela pt-4 text-sm">
                     <span class="text-ink-700">O mês grátis vale na próxima mensalidade de um plano pago.</span>
                     <UiButton variant="link" :href="route('settings.plan')">Ver planos</UiButton>
                 </div>
             </UiCard>
-
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <StatCard label="Cadastros pelo link" :value="signups" />
-                <StatCard label="Fizeram o primeiro pagamento" :value="paid" />
-                <StatCard label="Meses grátis ganhos" :value="earned" tone="accent" />
-            </div>
 
             <UiCard title="Seus meses grátis" :padded="rewards.length === 0">
                 <p v-if="!rewards.length" class="text-sm text-ink-700">Nenhum mês grátis ainda. Ele aparece aqui quando uma empresa indicada fizer o primeiro pagamento.</p>

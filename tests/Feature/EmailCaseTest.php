@@ -28,7 +28,7 @@ class EmailCaseTest extends TestCase
         User::factory()->create(['email' => 'bia@empresa.test']);
         $ana = User::factory()->create(['email' => 'ana@empresa.test', 'password' => 'senha-atual']);
 
-        $this->actingAs($ana)->put(route('settings.profile.update'), ['name' => $ana->name, 'email' => 'Bia@Empresa.test', 'timezone' => 'America/Sao_Paulo', 'current_password' => 'senha-atual'])
+        $this->actingAs($ana)->post(route('settings.profile.email.request'), ['email' => 'Bia@Empresa.test', 'current_password' => 'senha-atual'])
             ->assertSessionHasErrors('email');
     }
 }

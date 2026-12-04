@@ -3,12 +3,15 @@ import { computed, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
+    CreditCard,
     FilePlus2,
     FolderPlus,
+    Wand,
     House,
     LayoutTemplate,
     Lock,
     Mail,
+    Plug,
     MessageCircle,
     Settings,
     UserRound,
@@ -41,6 +44,8 @@ interface NavItem {
     hidden?: boolean;
     /** Contador ao lado do nome (Envelopes: aguardando você). */
     count?: number;
+    /** Linha divisória acima do item. */
+    divider?: boolean;
     /** Fora do plano da conta: o nome do plano mais barato que tem o recurso (o item aparece com cadeado). */
     locked?: string | null;
 }
@@ -57,6 +62,8 @@ const start = () => run('start', route('envelopes.store'));
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
+const onApi = computed(() => pathname.value.startsWith(new URL(route('settings.api')).pathname));
+const onPlan = computed(() => pathname.value.startsWith(new URL(route('settings.plan')).pathname));
 
 // Contadores do menu (aguardando você e rascunhos), em todas as páginas.
 const counts = computed(() => page.props.envelopeCounts);
@@ -103,19 +110,37 @@ const items = computed<NavItem[]>(() => {
                 label: 'Configurações',
                 icon: Settings,
                 href: route('settings.profile'),
-                active: pathname.value.startsWith('/configuracoes'),
-                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários,
-                // API e automações e Indique e ganhe; as da conta inteira só para os administradores (sem títulos de bloco).
+                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value && !onApi.value,
+                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Usuários; as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
                     settings('settings.profile', 'Meu perfil'),
                     settings('settings.signature', 'Assinatura'),
                     settings('settings.security', 'Segurança'),
                     ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
                     settings('settings.notifications', 'Notificações'),
-                    ...(admin.value ? [settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários'), settings('settings.api', 'API e automações')] : []),
-                    // Indique e ganhe (02/12/2026): programa da plataforma, não do plano; só aparece com a funcionalidade ligada.
-                    ...(admin.value && has('referral') ? [settings('settings.referral', 'Indique e ganhe')] : []),
+                    ...(admin.value ? [settings('settings.users', 'Usuários')] : []),
                 ],
+            },
+            // Plano e cobrança (03/12/2026): item próprio abaixo da divisória, só para os administradores.
+            {
+                key: 'plan',
+                label: 'Plano e cobrança',
+                icon: CreditCard,
+                href: route('settings.plan'),
+                active: onPlan.value,
+                hidden: !admin.value,
+                divider: true,
+            },
+            // API e automações (03/12/2026): item próprio abaixo da divisória, só para os administradores.
+            { key: 'api', label: 'API e automações', icon: Plug, href: route('settings.api'), active: onApi.value, hidden: !admin.value },
+            // Indique e ganhe (02/12/2026; item próprio abaixo de uma linha divisória em 03/12/2026): programa da plataforma, não do plano; só com a funcionalidade ligada.
+            {
+                key: 'referral',
+                label: 'Indique e ganhe',
+                icon: Wand,
+                href: route('settings.referral'),
+                active: isRoute('settings.referral'),
+                hidden: !(admin.value && has('referral')),
             },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
@@ -150,6 +175,7 @@ const folderModal = ref(false);
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Principal">
                 <template v-for="i in items" :key="i.key">
+                    <hr v-if="i.divider" class="mx-4 my-4 border-border" aria-hidden="true" />
                     <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
                     <button
                         v-if="i.locked"
@@ -167,6 +193,7 @@ const folderModal = ref(false);
                         v-else-if="mini"
                         :href="i.href!"
                         class="ods-nav-item"
+                        :class="{ 'ods-nav-promo': i.key === 'referral' }"
                         :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
                         :aria-current="i.active ? 'page' : undefined"
                         v-tooltip.right="i.label"
@@ -176,6 +203,7 @@ const folderModal = ref(false);
                         v-else-if="!i.children"
                         :href="i.href!"
                         class="ods-nav-item"
+                        :class="{ 'ods-nav-promo': i.key === 'referral' }"
                         :aria-current="i.active ? 'page' : undefined"
                         ><component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
                         ><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></Link

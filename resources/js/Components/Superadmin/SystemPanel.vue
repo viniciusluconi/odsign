@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
-import { Building2, History, MessagesSquare, ChevronDown, RefreshCw, Rocket } from '@/icons';
+import { router, useForm } from '@inertiajs/vue3';
+import { ChevronDown, RefreshCw, Rocket } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -13,9 +13,8 @@ import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { TONE_DOT } from '@/lib/tones';
-import { useFeature } from '@/composables/useFeature';
 import { http, HttpError } from '@/lib/http';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import LogOutput from './LogOutput.vue';
@@ -68,7 +67,8 @@ export interface SystemData {
     deployAgent: boolean;
     releases: Release[];
 }
-const props = defineProps<{ data: SystemData }>();
+/** `section`: a aba do Painel (como no Orvya, 03/12/2026): Visão geral (sistema e erros) ou Versões (histórico e troca). */
+const props = withDefaults(defineProps<{ data: SystemData; section?: 'overview' | 'versions' }>(), { section: 'overview' });
 const d = computed(() => props.data);
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 
@@ -120,21 +120,6 @@ const infoRows = computed(() => [
     { label: 'PHP', value: d.value.details.php, warn: false },
     { label: 'Ambiente', value: d.value.details.environment + (d.value.details.debug ? ' (debug ligado)' : ''), warn: d.value.details.debug },
 ]);
-
-// ---------------------------------------------------------------- integrações
-const { has } = useFeature();
-const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)' };
-const integrations = computed(() =>
-    d.value.integrations.map((i) => {
-        let note: string;
-        let state: Dot;
-        if (!i.active) [note, state] = [i.env ? 'Desligada · usando .env' : 'Desligada', 'off'];
-        else if (i.ok) [note, state] = [`Ativa · testada em ${formatDate(i.tested_at, false)}`, 'ok'];
-        else if (i.ok === false) [note, state] = ['Com erro', 'fail'];
-        else [note, state] = ['Ativa · não testada', 'warn'];
-        return { key: i.type, label: integrationNames[i.type] ?? i.type, note, state, error: i.ok === false && i.active ? i.last_error || 'Falha no último teste' : null };
-    }),
-);
 
 // ---------------------------------------------------------------- ações predefinidas
 const run = (a: string, done?: () => void) => router.post(route('superadmin.system.action', a), {}, { preserveScroll: true, onFinish: done });
@@ -318,7 +303,7 @@ const showGitFiles = ref(false);
 
 <template>
     <section class="mt-6 space-y-6" aria-label="Sistema">
-        <div class="ods-home-grid">
+        <div v-if="section === 'overview'">
             <UiCard title="Sistema" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-2">
@@ -363,30 +348,10 @@ const showGitFiles = ref(false);
                 </dl>
             </UiCard>
 
-            <aside class="ods-home-column" aria-label="Atalhos e integrações">
-                <UiCard title="Acesso rápido">
-                    <div class="ods-quick-links">
-                        <Link v-if="has('superadmin.accounts') || has('superadmin.users')" :href="route(has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index')"><span><Building2 :size="20" /></span>Clientes</Link>
-                        <Link v-if="has('superadmin.support')" :href="route('superadmin.support.index')"><span><MessagesSquare :size="20" /></span>Chat</Link>
-                        <Link :href="route('superadmin.activity')"><span><History :size="20" /></span>Atividades</Link>
-                    </div>
-                </UiCard>
-                <UiCard title="Integrações" :padded="false">
-                    <template v-if="has('superadmin.integrations')" #actions>
-                        <UiButton variant="link" :href="route('superadmin.integrations.index')">Gerenciar</UiButton>
-                    </template>
-                    <dl class="divide-y divide-ink-100 text-sm">
-                        <UiDetail v-for="i in integrations" :key="i.key" divided :label="i.label" v-tooltip="i.error ?? undefined">
-                            <span class="truncate" :class="i.error ? 'text-danger-600' : i.state === 'off' ? 'text-ink-500' : ''">{{ i.note }}</span>
-                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" /><span class="sr-only">({{ dotLabel[i.state] }})</span>
-                        </UiDetail>
-                    </dl>
-                </UiCard>
-            </aside>
         </div>
 
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-            <UiCard title="Últimos erros" :padded="false">
+        <div class="grid grid-cols-1 items-start gap-6">
+            <UiCard v-if="section === 'overview'" title="Últimos erros" :padded="false">
                 <template v-if="d.errors.length" #actions>
                     <div class="flex items-center gap-4">
                         <UiButton v-if="d.errors.length > LIMIT" variant="link" :aria-expanded="allErrors" @click="allErrors = !allErrors">
@@ -405,11 +370,16 @@ const showGitFiles = ref(false);
                 <p v-else class="p-5 text-sm text-ink-700">Nenhum erro registrado no log.</p>
             </UiCard>
 
-            <UiCard title="Histórico de versões" :padded="false">
-                <template v-if="d.releases.length > LIMIT" #actions>
-                    <UiButton variant="link" :aria-expanded="allReleases" @click="allReleases = !allReleases">
-                        {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
-                    </UiButton>
+            <UiCard v-if="section === 'versions'" title="Histórico de versões" :padded="false">
+                <template #actions>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <UiButton v-if="d.releases.length > LIMIT" variant="link" :aria-expanded="allReleases" @click="allReleases = !allReleases">
+                            {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
+                        </UiButton>
+                        <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
+                            <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
+                        </UiTooltip>
+                    </div>
                 </template>
                 <ul v-if="d.releases.length" class="divide-y divide-ink-100 text-sm">
                     <li v-for="r in releases" :key="r.id">

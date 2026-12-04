@@ -57,7 +57,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
 
 <template>
     <Head :title="user.name" />
-    <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.users.index'), label: 'Clientes' }">
+    <SuperadminLayout title="Contas e usuários" :back="{ href: route('superadmin.users.index'), label: 'Contas e usuários' }">
         <!-- Cabeçalho do usuário: no celular, os botões descem para uma linha própria. -->
         <DetailHeader :title="user.name">
             <template #avatar><UiAvatar :name="user.name" :src="user.avatar_url" :color-index="user.id" size="lg" /></template>
