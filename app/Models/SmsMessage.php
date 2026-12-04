@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
- * Cada SMS enviado (ou não enviado) pela plataforma, com o provedor que o aceitou (SMS Mais ou Comtele) e as
+ * Cada SMS enviado (ou não enviado) pela plataforma, com o provedor que o aceitou (SMS Mais) e as
  * tentativas por provedor; a situação de entrega chega pelo webhook do provedor ou pela consulta da situação.
  */
 class SmsMessage extends Model
@@ -69,7 +69,7 @@ class SmsMessage extends Model
     }
 
     /**
-     * Identificador do envio nos provedores (ext_id da SMS Mais, custom da Comtele): o id e um HMAC curto com a
+     * Identificador do envio nos provedores (ext_id da SMS Mais): o id e um HMAC curto com a
      * chave do app e a data de criação, para dois ambientes (ou um banco recriado) na mesma conta do provedor não
      * repetirem identificadores. Sempre o mesmo para a mesma mensagem: repetido, a SMS Mais não envia em dobro.
      */
@@ -78,11 +78,8 @@ class SmsMessage extends Model
         return 'odsign-'.$this->id.'-'.substr(hash_hmac('sha256', $this->id.'|'.$this->created_at?->getTimestamp(), (string) config('app.key')), 0, 8);
     }
 
-    /**
-     * Mensagem do identificador do envio. $legacy: aceita também o formato anterior da Comtele ("odsign:{id}", sem
-     * HMAC), que só existe nos envios antigos dela (a SMS Mais sempre recebeu o formato novo).
-     */
-    public static function findByExternalId(string $reference, bool $legacy = false): ?self
+    /** Mensagem do identificador do envio (externalId()). */
+    public static function findByExternalId(string $reference): ?self
     {
         if (preg_match('/^odsign-(\d+)-[a-f0-9]{8}$/', $reference, $m)) {
             $found = self::find((int) $m[1]);
@@ -90,7 +87,7 @@ class SmsMessage extends Model
             return $found && hash_equals($found->externalId(), $reference) ? $found : null;
         }
 
-        return $legacy && preg_match('/^odsign:(\d+)$/', $reference, $m) ? self::find((int) $m[1]) : null;
+        return null;
     }
 
     /** Anota uma tentativa (provedor, quando, desfecho, detalhe); grava junto com o próximo save(). */

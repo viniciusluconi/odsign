@@ -8,13 +8,13 @@ use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Provedores do SMS da plataforma e a ordem de envio: SMS Mais como principal e Comtele como reserva (ordem e
- * liga/desliga em Superadmin › SMS). As credenciais vêm do painel (integração ativa em Integrações) ou do .env e
- * são lidas na hora: a fila, que roda sem parar, usa na hora o que o Superadmin muda.
+ * Provedores do SMS da plataforma e a ordem de envio (hoje só a SMS Mais; liga/desliga em Superadmin › SMS). As
+ * credenciais vêm do painel (integração ativa em Integrações) ou do .env e são lidas na hora: a fila, que roda sem
+ * parar, usa na hora o que o Superadmin muda.
  *
  * Pausa: um provedor fora do ar, sem saldo ou com a credencial recusada vai para o fim da ordem por alguns
- * minutos (os próximos SMS saem pela reserva sem esperar o mesmo erro). Ele continua como último recurso e volta
- * com um envio aceito, com o teste da conexão, com o saldo atualizado ou com "Retomar agora".
+ * minutos (com outro provedor, os próximos SMS saem por ele sem esperar o mesmo erro). Ele continua como último
+ * recurso e volta com um envio aceito, com o teste da conexão, com o saldo atualizado ou com "Retomar agora".
  */
 class SmsProviders
 {
@@ -25,10 +25,9 @@ class SmsProviders
     /** Provedor => nome, integração (Superadmin › Integrações) e configuração do .env (config/services.php). */
     public const PROVIDERS = [
         'smsmais' => ['label' => SmsMaisClient::NAME, 'integration' => 'smsmais', 'config' => 'services.smsmais'],
-        'comtele' => ['label' => 'Comtele', 'integration' => 'sms', 'config' => 'services.sms'],
     ];
 
-    public const DEFAULT_ORDER = ['smsmais', 'comtele'];
+    public const DEFAULT_ORDER = ['smsmais'];
 
     /** @var array<string, Integration|false> */
     protected array $integrations = [];
@@ -38,10 +37,11 @@ class SmsProviders
 
     public static function label(?string $key): string
     {
-        return self::PROVIDERS[$key]['label'] ?? (string) $key;
+        // Códigos pedidos ao Firebase pelo navegador (FirebasePhoneAuth): não é um provedor da ordem de envio.
+        return $key === FirebasePhoneAuth::PROVIDER ? FirebasePhoneAuth::NAME : (self::PROVIDERS[$key]['label'] ?? (string) $key);
     }
 
-    /** Provedor de uma integração de Superadmin › Integrações ("sms" é a Comtele). */
+    /** Provedor de uma integração de Superadmin › Integrações. */
     public static function forIntegration(string $type): ?string
     {
         foreach (self::PROVIDERS as $key => $def) {
@@ -119,7 +119,7 @@ class SmsProviders
     {
         $c = $credentials ?? $this->credentials($key);
 
-        return $key === 'smsmais' ? SmsMaisClient::fromCredentials($c) : ComteleClient::fromCredentials($c);
+        return SmsMaisClient::fromCredentials($c);
     }
 
     /** Algum provedor ligado e pronto para enviar. */

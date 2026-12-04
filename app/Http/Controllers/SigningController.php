@@ -222,7 +222,7 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         abort_unless($r->sms_auth && $r->phone, 404);
-        $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
         try {
             $codes->verify('signing', $r, (string) $request->input('code'));
         } catch (RuntimeException $e) {
@@ -293,7 +293,7 @@ class SigningController extends Controller
     public function finish(Request $request, string $token)
     {
         $r = $this->signing->resolve($token);
-        $request->validate(['code' => ['nullable', 'string', 'max:12'], 'initials' => ['nullable', 'boolean']]);
+        $request->validate(['code' => ['nullable', 'string', 'max:8192'], 'initials' => ['nullable', 'boolean']]);
         // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
         $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
 
@@ -312,7 +312,10 @@ class SigningController extends Controller
         }
         $codes = $this->signing->tokenCodes($r);
 
-        return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES]);
+        // Token por SMS pelo Firebase: o navegador pede o SMS (SmsCodes::challenge).
+        $firebase = $codes instanceof SmsCodes ? $codes->challenge() : null;
+
+        return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES] + ($firebase ? ['firebase' => $firebase] : []));
     }
 
     /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */

@@ -13,6 +13,7 @@ import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
+import { submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
@@ -64,7 +65,7 @@ function resend() {
     send();
 }
 function verify() {
-    codeForm.post(route('phone.verify'), { preserveScroll: true });
+    void submitSmsCode(codeForm, 'phone', () => codeForm.post(route('phone.verify'), { preserveScroll: true }));
 }
 const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu celular'));
 const subtitle = computed(() =>

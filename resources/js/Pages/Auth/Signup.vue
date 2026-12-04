@@ -19,6 +19,7 @@ import { phoneError } from '@/lib/phone';
 import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
+import { submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Cadastro público no padrão do trial do DocuSign: 1/3 e-mail numa página limpa; 2/3 dados e 3/3 confirmação do
@@ -119,7 +120,7 @@ function next() {
 // ---------------------------------------------------------------- 3/3 código
 const codeForm = useForm({ code: '' });
 const { wait } = useCountdown(() => props.resendIn);
-const verify = () => !blocked() && codeForm.post(route('signup.verify'), { preserveScroll: true });
+const verify = () => !blocked() && submitSmsCode(codeForm, 'signup', () => codeForm.post(route('signup.verify'), { preserveScroll: true }));
 const resending = ref(false);
 const resend = () => !blocked() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
 const editingPhone = ref(false);

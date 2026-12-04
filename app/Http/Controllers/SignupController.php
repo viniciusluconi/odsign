@@ -265,7 +265,7 @@ class SignupController extends Controller
         if (! $signup || ! $signup->hasDetails()) {
             return redirect()->route('signup');
         }
-        $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
 
         // O celular confirmado é o que recebeu o código.
         return $this->finish($request, $signup, fn () => $this->codes->verify('signup', $signup, (string) $request->input('code'))->phone, 'code');

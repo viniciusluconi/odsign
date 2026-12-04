@@ -105,12 +105,12 @@ class FcmClient
     }
 
     /** @param  array{project_id: string, client_email: string, private_key: string}  $c */
-    public function accessToken(array $c): string
+    public function accessToken(array $c, string $scope = self::SCOPE): string
     {
-        return Cache::remember($this->tokenKey($c), now()->addMinutes(self::TOKEN_MINUTES), function () use ($c) {
+        return Cache::remember($this->tokenKey($c, $scope), now()->addMinutes(self::TOKEN_MINUTES), function () use ($c, $scope) {
             $response = Http::asForm()->timeout(10)->post(self::TOKEN_URI, [
                 'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                'assertion' => self::assertion($c, time()),
+                'assertion' => self::assertion($c, time(), $scope),
             ]);
             $token = (string) $response->json('access_token');
             if (! $response->successful() || $token === '') {
@@ -121,9 +121,10 @@ class FcmClient
         });
     }
 
-    protected function tokenKey(array $c): string
+    /** Um token de acesso por conta de serviço e escopo (o do push e, para os códigos por SMS, o do Authentication). */
+    protected function tokenKey(array $c, string $scope = self::SCOPE): string
     {
-        return 'fcm:token:'.sha1($c['client_email'].'|'.$c['private_key']);
+        return 'fcm:token:'.sha1($c['client_email'].'|'.$c['private_key'].($scope === self::SCOPE ? '' : '|'.$scope));
     }
 
     /** JWT RS256 da conta de serviço (RFC 7523) para trocar pelo token de acesso. */

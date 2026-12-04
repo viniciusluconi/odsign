@@ -298,7 +298,7 @@ class EnvelopeController extends Controller
             'authMethods' => collect($this->service->authOptions($envelope->account))->map(fn ($o, $key) => ['label' => Recipient::AUTH_METHODS[$key]] + $o)->all(),
             // WhatsApp da plataforma: o que está disponível para este remetente e a cota do plano da conta.
             'whatsapp' => app(WhatsAppService::class)->senderOptions($envelope->account),
-            // SMS da plataforma (Comtele): idem, com a cota de SMS do plano.
+            // SMS da plataforma (SMS Mais): idem, com a cota de SMS do plano.
             'sms' => app(SmsService::class)->senderOptions($envelope->account),
             'remindersEnabled' => feature('reminders'),
             // Teto de lembretes automáticos de cada vez na ordem (recomeça na vez seguinte e nas correções enviadas).

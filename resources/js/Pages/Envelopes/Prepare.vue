@@ -41,7 +41,7 @@ const props = defineProps<{
     authMethods: Record<AuthMethod, { label: string; available: boolean; reason: string | null }>;
     /** WhatsApp da plataforma: o que está pronto (convite, lembrete, código) e a cota do plano da conta. */
     whatsapp?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
-    /** SMS da plataforma (Comtele): o mesmo, com a cota de SMS do plano. */
+    /** SMS da plataforma (SMS Mais): o mesmo, com a cota de SMS do plano. */
     sms?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
     remindersEnabled: boolean;
     /** Teto de lembretes automáticos de cada vez na ordem. */

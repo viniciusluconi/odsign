@@ -16,15 +16,13 @@ use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\ShortLink;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * SMS da plataforma (exclusivo do Superadmin): SMS Mais como provedor principal e Comtele como reserva automática
- * (ordem e liga/desliga em Superadmin › SMS), o texto de cada ação e o histórico. Contas e usuários nunca conectam
+ * SMS da plataforma (exclusivo do Superadmin): provedores na ordem de envio (hoje só a SMS Mais; liga/desliga em
+ * Superadmin › SMS), o texto de cada ação e o histórico. Contas e usuários nunca conectam
  * o próprio SMS. Todos os módulos enviam por aqui, qualquer que seja o provedor.
  *
  * - sendNow(): códigos (cadastro público, celular, senha, signatário); a pessoa espera o resultado.
@@ -33,8 +31,6 @@ use RuntimeException;
  *   longo demais) passa para o próximo na hora; sem confirmação (tempo esgotado depois do envio) para tudo e não
  *   reenvia por outro provedor: reconcile() consulta a situação depois e só envia de novo se o provedor não
  *   recebeu (com o mesmo identificador, que a SMS Mais não duplica).
- * - Código que a operadora não entregou (falha avisada pelo provedor depois de aceitar, ex.: "Undelivered" da SMS
- *   Mais segundos depois): sai uma vez pela reserva, enquanto o código vale (retryElsewhere).
  * - Cota mensal por plano (Account::limit('max_sms_month')): só as ações de envelope contam.
  */
 class SmsService
@@ -45,17 +41,11 @@ class SmsService
     /** Segundos até conferir um código sem confirmação (a consulta da situação resolve a dúvida). */
     public const RECHECK_SECONDS = 60;
 
-    /**
-     * Texto de um código (cifrado, enquanto ele vale) para a reserva enviar quando a operadora não entregar. Só o
-     * cache guarda: o histórico tem o texto mascarado e o código, no banco, só o hash.
-     */
-    public const RETRY_KEY = 'sms.retry.';
-
-    /** Onde fica o retrato (saldo, rotas) de cada provedor; o da Comtele mantém a chave original. */
-    public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais', 'comtele' => 'sms.snapshot'];
+    /** Onde fica o retrato (saldo) de cada provedor. */
+    public const SNAPSHOT_KEYS = ['smsmais' => 'sms.snapshot.smsmais'];
 
     /** Último aviso recebido no webhook de cada provedor. */
-    public const WEBHOOK_KEYS = ['smsmais' => 'sms.webhook_last_at.smsmais', 'comtele' => 'sms.webhook_last_at'];
+    public const WEBHOOK_KEYS = ['smsmais' => 'sms.webhook_last_at.smsmais'];
 
     /** @var array<string, SmsAction|null> */
     protected array $actions = [];
@@ -79,11 +69,10 @@ class SmsService
     }
 
     /**
-     * Token secreto do webhook do provedor (a Comtele não assina os callbacks; a SMS Mais manda o token que o
-     * Superadmin cadastrar): vale o salvo no painel mesmo com a integração desligada, senão o .env. Vazio = webhook
-     * recusado.
+     * Token secreto do webhook do provedor (vai na URL; a SMS Mais manda também o token que o Superadmin
+     * cadastrar): vale o salvo no painel mesmo com a integração desligada, senão o .env. Vazio = webhook recusado.
      */
-    public function webhookToken(string $provider = 'comtele'): string
+    public function webhookToken(string $provider = 'smsmais'): string
     {
         $saved = $this->providers->integration($provider)?->credentials ?? [];
 
@@ -91,11 +80,11 @@ class SmsService
     }
 
     /** URL do webhook a cadastrar no portal do provedor (null sem token). */
-    public function webhookUrl(string $provider = 'comtele'): ?string
+    public function webhookUrl(string $provider = 'smsmais'): ?string
     {
         $token = $this->webhookToken($provider);
 
-        return $token !== '' ? Notifier::url($provider === 'smsmais' ? 'webhooks.smsmais' : 'webhooks.sms', $token) : null;
+        return $token !== '' ? Notifier::url('webhooks.'.$provider, $token) : null;
     }
 
     /** Ação configurada (memorizada por requisição). */
@@ -161,25 +150,16 @@ class SmsService
     /** O que falta para algum provedor enviar. */
     protected function providerIssue(): string
     {
-        $noRoute = false;
         $off = false;
         foreach ($this->providers->order() as $key) {
-            $client = $this->providers->client($key);
-            if (! $client->hasKey()) {
-                continue;
-            }
-            if (! $this->providers->enabled($key)) {
+            if ($this->providers->client($key)->hasKey() && ! $this->providers->enabled($key)) {
                 $off = true;
-            } elseif (! $client->configured()) {
-                $noRoute = true;
             }
         }
 
-        return match (true) {
-            $noRoute => 'Escolha a rota de envio da Comtele em Superadmin › SMS.',
-            $off => 'Ligue um provedor de SMS em Superadmin › SMS.',
-            default => 'Conecte um provedor de SMS (SMS Mais ou Comtele) em Superadmin › SMS › Conexão.',
-        };
+        return $off
+            ? 'Ligue um provedor de SMS em Superadmin › SMS.'
+            : 'Conecte um provedor de SMS (SMS Mais) em Superadmin › SMS › Conexão.';
     }
 
     public function ready(string $key): bool
@@ -311,15 +291,8 @@ class SmsService
             throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
         }
         [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'] && ! $test);
-        // Guardado antes do envio: o aviso de falha da operadora pode chegar segundos depois. O teste do Superadmin
-        // confere um provedor e não passa para outro.
-        $retryable = ! $test && ($values['codigo'] ?? '') !== '' && $this->keepForRetry($message, $text);
         $error = $this->deliver($message, $text);
         if ($error && ! $error->uncertain()) {
-            if ($retryable) {
-                $this->forgetRetry($message);
-            }
-
             throw new RuntimeException($test ? $error->getMessage() : $error->publicMessage());
         }
         if ($error) {
@@ -501,7 +474,7 @@ class SmsService
             if (empty($res['pause'])) {
                 $this->providers->resume($key);
             } else {
-                // Aceito, mas retido (SMS Mais sem saldo): os próximos saem pela reserva até a recarga.
+                // Aceito, mas retido (SMS Mais sem saldo): o provedor fica em pausa até a recarga.
                 $this->providers->pause($key, (int) $res['pause'], (string) $res['note'], 402);
             }
 
@@ -531,7 +504,7 @@ class SmsService
      * Não achou: o pedido anterior não chegou, então envia de novo, primeiro pelo mesmo provedor (o mesmo
      * identificador impede o envio em dobro na SMS Mais, até se o pedido antigo ainda chegar) e, se ele recusar, pela
      * reserva. Sem resposta da consulta: continua sem confirmação (com $retry, a fila tenta de novo). Provedor sem
-     * consulta (Comtele): espera o webhook.
+     * consulta: espera o webhook.
      */
     public function reconcile(SmsMessage $message, string $text, bool $retry = false): ?SmsException
     {
@@ -560,58 +533,6 @@ class SmsService
         $message->refresh();
 
         return $message->status === 'queued' ? $this->deliver($message, $text, $retry, prefer: $key) : null;
-    }
-
-    /** Guarda o texto do código para a reserva (falha do cache só desliga a reserva deste código). */
-    protected function keepForRetry(SmsMessage $message, string $text): bool
-    {
-        try {
-            return Cache::put(self::RETRY_KEY.$message->id, Crypt::encryptString($text), now()->addMinutes(VerificationCodes::TTL_MINUTES));
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    protected function forgetRetry(SmsMessage $message): void
-    {
-        try {
-            Cache::forget(self::RETRY_KEY.$message->id);
-        } catch (\Throwable) {
-        }
-    }
-
-    /**
-     * Código aceito por um provedor que avisou depois que a operadora não entregou (RETRY_ELSEWHERE do provedor):
-     * volta para a fila e sai pela reserva, uma vez só (o texto sai do cache) e só enquanto o código vale. Sem outro
-     * provedor pronto, fica como "Falhou". Nunca em dobro: a falha avisada diz que o SMS não chegou ao aparelho.
-     */
-    protected function retryElsewhere(SmsMessage $message, string $provider, string $status): void
-    {
-        $retry = $provider === 'smsmais' ? SmsMaisClient::RETRY_ELSEWHERE : ComteleClient::RETRY_ELSEWHERE;
-        if (! in_array($status, $retry, true)) {
-            return;
-        }
-        try {
-            $sealed = Cache::pull(self::RETRY_KEY.$message->id);
-            $text = is_string($sealed) ? Crypt::decryptString($sealed) : null;
-        } catch (\Throwable) {
-            $text = null;
-        }
-        if ($text === null) {
-            return;
-        }
-        $others = array_filter($this->providers->route(), fn ($client, $key) => $key !== $provider && $message->lastOutcome($key) !== SmsException::REJECTED, ARRAY_FILTER_USE_BOTH);
-        if (! $others) {
-            return;
-        }
-        $message->recordAttempt($provider, SmsException::REJECTED, "A operadora não entregou ({$status}): o código vai pela reserva.");
-        $message->save();
-        $reset = SmsMessage::whereKey($message->id)->where('status', 'failed')
-            ->update(['status' => 'queued', 'failed_at' => null, 'provider_status' => null, 'status_detail' => null]);
-        $message->refresh();
-        if ($reset) {
-            SendSmsMessage::dispatch($message->id, $text);
-        }
     }
 
     /** Código sem confirmação: a fila confere a situação daqui a pouco (só com provedor que tem consulta). */
@@ -738,16 +659,15 @@ class SmsService
     // ---------------------------------------------------------------- saldo e rotas
 
     /**
-     * Lê saldo (e, na Comtele, as rotas) e guarda um retrato para as telas (Superadmin › SMS). Com a consulta
+     * Lê o saldo e guarda um retrato para as telas (Superadmin › SMS). Com a consulta
      * aceita, o provedor sai da pausa (menos a de saldo da SMS Mais enquanto o saldo não cobre um SMS).
      *
      * @return array<string, mixed>
      */
-    public function refreshSnapshot(string $provider = 'comtele', ?SmsProvider $client = null): array
+    public function refreshSnapshot(string $provider = 'smsmais', ?SmsProvider $client = null): array
     {
         $client ??= $this->providers->client($provider);
-        $snapshot = ['fetched_at' => now()->toIso8601String(), 'error' => null, 'balance' => null]
-            + ($client instanceof ComteleClient ? ['routes' => [], 'api' => $client->api()] : ['price' => null, 'sms' => null, 'sandbox' => $client instanceof SmsMaisClient && $client->sandbox()]);
+        $snapshot = ['fetched_at' => now()->toIso8601String(), 'error' => null, 'balance' => null, 'price' => null, 'sms' => null, 'sandbox' => $client instanceof SmsMaisClient && $client->sandbox()];
         try {
             $snapshot = array_replace($snapshot, $client->account());
             $pause = $this->providers->paused($provider);
@@ -764,50 +684,14 @@ class SmsService
     }
 
     /** @return array<string, mixed> */
-    public function snapshot(string $provider = 'comtele'): array
+    public function snapshot(string $provider = 'smsmais'): array
     {
         $data = json_decode((string) Setting::get(self::SNAPSHOT_KEYS[$provider], ''), true);
 
-        return is_array($data) ? $data : ['fetched_at' => null, 'error' => null, 'balance' => null] + ($provider === 'comtele' ? ['routes' => [], 'api' => null] : ['price' => null, 'sms' => null, 'sandbox' => false]);
+        return is_array($data) ? $data : ['fetched_at' => null, 'error' => null, 'balance' => null, 'price' => null, 'sms' => null, 'sandbox' => false];
     }
 
     // ---------------------------------------------------------------- webhooks
-
-    /**
-     * Callback da Comtele (token da URL já conferido): situação de entrega ("Status") ou resposta do destinatário
-     * ("Replies"). A mensagem é encontrada pelo "custom" enviado (identificador do ODSign) ou pelo messageId.
-     * Idempotente: a situação só avança e campos em formato inesperado são ignorados.
-     */
-    public function handleWebhook(array $payload): void
-    {
-        Setting::put(self::WEBHOOK_KEYS['comtele'], now()->toIso8601String());
-        $message = $this->findComteleMessage($payload);
-        // Só vale para o que saiu (ou pode ter saído) pela Comtele; sem provedor anotado são os registros antigos.
-        if (! $message || ! in_array($message->provider, [null, 'comtele'], true)) {
-            return;
-        }
-        $type = is_string($payload['webhookType'] ?? null) ? $payload['webhookType'] : 'Status';
-        $data = [];
-        $providerId = is_string($payload['messageId'] ?? null) ? Str::limit($payload['messageId'], 64, '') : null;
-        if ($providerId && ! $message->provider_message_id) {
-            $data['provider_message_id'] = $providerId;
-        }
-        if ($type === 'Replies') {
-            $content = $payload['replyContent'] ?? null;
-            if (is_string($content) && $content !== '') {
-                $data['reply'] = Str::limit($content, 1000);
-                $data['replied_at'] = $this->time($payload['replyTimestamp'] ?? null);
-            }
-            if ($data) {
-                $message->update($data);
-            }
-
-            return;
-        }
-        $status = is_string($payload['messageStatus'] ?? null) ? $payload['messageStatus'] : '';
-        $detail = is_string($payload['messageStatusDetails'] ?? null) ? Str::limit($payload['messageStatusDetails'], 250) : null;
-        $this->applyProviderStatus($message, 'comtele', $status, now(), $detail, $data);
-    }
 
     /**
      * Webhook de entrega da SMS Mais (token já conferido): lista de {externalid, delivery, data_entrega}. Só vale
@@ -834,11 +718,11 @@ class SmsService
     public function applyProviderStatus(SmsMessage $message, string $provider, string $status, ?Carbon $at = null, ?string $detail = null, array $data = []): void
     {
         $at ??= now();
-        [$map, $failures] = $provider === 'smsmais' ? [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES] : [ComteleClient::STATUS_MAP, ComteleClient::FAILURES];
+        [$map, $failures] = [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES];
         // Situação do provedor guardada só quando o evento vale (falha ou avanço): um "Sent" atrasado não apaga o "Delivered".
         $fields = ['provider_status' => Str::limit($status, 30, ''), 'status_detail' => $detail];
         if (isset($failures[$status])) {
-            // Na fila (indo pela reserva depois da falha): um aviso repetido do provedor anterior não a derruba.
+            // Na fila (reenviando depois da consulta): um aviso atrasado não a derruba.
             if (! in_array($message->status, ['delivered', 'read', 'queued'], true)) {
                 $data += $fields + ['status' => 'failed', 'failed_at' => $message->failed_at ?? $at, 'error' => $failures[$status].($detail ? " ({$detail})" : '')];
             }
@@ -866,31 +750,6 @@ class SmsService
         }
         if ($data) {
             $message->update($data);
-            if (($data['status'] ?? null) === 'failed') {
-                $this->retryElsewhere($message, $provider, $status);
-            }
-        }
-    }
-
-    protected function findComteleMessage(array $payload): ?SmsMessage
-    {
-        $custom = is_string($payload['messageCustom'] ?? null) ? $payload['messageCustom'] : '';
-        if ($custom !== '' && ($found = SmsMessage::findByExternalId($custom, legacy: true))) {
-            return $found;
-        }
-        $id = is_string($payload['messageId'] ?? null) ? $payload['messageId'] : '';
-
-        // Só entre os SMS da Comtele (e os antigos, sem provedor anotado): o id de outro provedor pode coincidir.
-        return $id !== '' ? SmsMessage::where(fn ($q) => $q->where('provider', 'comtele')->orWhereNull('provider'))
-            ->where(fn ($q) => $q->where('provider_message_id', $id)->orWhere('request_id', $id))->latest('id')->first() : null;
-    }
-
-    protected function time(mixed $value): Carbon
-    {
-        try {
-            return is_string($value) && $value !== '' ? Carbon::parse($value)->utc() : now();
-        } catch (\Throwable) {
-            return now();
         }
     }
 }

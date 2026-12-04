@@ -117,7 +117,7 @@ function sendTest() {
                     {{ size.chars }} caracteres · {{ size.segments }} {{ size.segments === 1 ? 'parte' : 'partes' }} de até {{ size.per_segment }}{{ size.unicode ? ' (com acentos ou símbolos: Unicode)' : '' }}. Cada parte é cobrada como um SMS.
                 </p>
                 <p v-if="overLimit && limit" class="mt-1 text-xs text-warning-600">
-                    Acima de {{ limit.max }} caracteres: a {{ limit.label }} (sem SMS longo contratado) não aceita, então {{ limit.fallback ? `este texto sai pela ${limit.fallback}` : 'ele só sai com um provedor de reserva pronto' }}. Com links e nomes reais o texto pode ficar maior que a prévia.
+                    Acima de {{ limit.max }} caracteres: a {{ limit.label }} (sem SMS longo contratado) não aceita, então {{ limit.fallback ? `este texto sai pela ${limit.fallback}` : 'ele não sai (o envio falha com a explicação)' }}. Com links e nomes reais o texto pode ficar maior que a prévia.
                 </p>
             </div>
 

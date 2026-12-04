@@ -13,23 +13,22 @@ import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';
 import SmsConnection from '@/Components/Superadmin/Sms/SmsConnection.vue';
 import SmsMessages from '@/Components/Superadmin/Sms/SmsMessages.vue';
 import SmsOverview from '@/Components/Superadmin/Sms/SmsOverview.vue';
-import { providerBalance, providerState, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
+import { providerBalance, providerState, type FirebaseSms, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
 import UiButton from '@/Components/ui/UiButton.vue';
 import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';
 import { formatTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 /**
- * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, com a SMS Mais como provedor principal e a Comtele
- * como reserva automática. Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
+ * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, pela SMS Mais. Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
  * de cada conta segue o plano. Tudo do canal num lugar só, com as mesmas abas do WhatsApp: Visão geral · Mensagens
  * (?tab=actions) · Histórico (?tab=messages) · Envios com falha (?tab=falhas) · Conexão (credenciais e webhook de cada
- * provedor; ?tab=conexao, e o antigo Integrações › SMS Mais e › Comtele leva para cá).
+ * provedor; ?tab=conexao, e o antigo Integrações › SMS Mais leva para cá).
  */
 const props = defineProps<{
     tab: string;
     providers: SmsProvider[];
-    comteleApis: { value: string; label: string }[];
+    firebase: FirebaseSms;
     stripAccents: boolean;
     actions: SmsAction[];
     messages: Paginated<SmsMessage>;
@@ -46,8 +45,7 @@ const props = defineProps<{
 const tab = useTabUrl(props.tab, ['overview', 'actions', 'messages', 'falhas', 'conexao']);
 const SETUP_STEPS = [
     'No painel da SMS Mais, copie o token em Configurações › API; cole na aba Conexão, em SMS Mais, salve e teste (o teste traz o saldo).',
-    'Na Comtele (Painel Novo), gere a chave em Configurações › Chaves de API; cole na aba Conexão, em Comtele, teste e escolha a rota na Visão geral.',
-    'Cadastre a URL do webhook de cada provedor e ligue as mensagens.',
+    'Cadastre a URL do webhook no painel da SMS Mais e ligue as mensagens.',
 ];
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
 const usable = computed(() => props.providers.filter((p) => p.configured && p.enabled));
@@ -66,7 +64,7 @@ const tabs = computed(() => {
 
 const routeCard = computed(() => {
     const list = usable.value;
-    if (!anyKey.value) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'conecte a SMS Mais ou a Comtele', icon: CircleAlert };
+    if (!anyKey.value) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'conecte a SMS Mais', icon: CircleAlert };
     if (!list.length) return { value: 'Nenhum pronto', tone: 'warning' as const, detail: 'ligue um provedor ou complete a configuração', icon: CircleAlert };
     // Em pausa, o provedor vai para o fim da ordem: o card mostra quem está enviando de fato.
     const paused = list.find((p) => p.paused);
@@ -119,8 +117,7 @@ const primaryLimit = computed(() => {
         </template>
 
         <ChannelSetup v-if="!anyKey && tab !== 'conexao'" :icon="MessageSquareText" title="Conecte o SMS da plataforma" :steps="SETUP_STEPS">
-            O {{ appName }} envia o código do cadastro público, códigos de confirmação e de recuperação de senha, convites e avisos de documento (forma de envio SMS) e os lembretes de cobrança pela SMS Mais, com a Comtele como reserva
-            automática. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
+            O {{ appName }} envia o código do cadastro público, códigos de confirmação e de recuperação de senha, convites e avisos de documento (forma de envio SMS) e os lembretes de cobrança pela SMS Mais. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
             <template #actions>
                 <UiButton v-for="p in providers" :key="p.key" :variant="p.position === 1 ? 'primary' : 'secondary'" @click="configure(p.key)">Configurar {{ p.label }}</UiButton>
             </template>
@@ -129,7 +126,6 @@ const primaryLimit = computed(() => {
         <StatGrid>
             <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
-            <StatCard label="Saldo Comtele" :value="balanceCard('comtele').value" :detail="balanceCard('comtele').detail" />
             <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : undefined" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
         </StatGrid>
 
@@ -139,7 +135,7 @@ const primaryLimit = computed(() => {
         <SmsActions v-else-if="tab === 'actions'" :actions="actions" @configure="(a) => (configuring = a)" />
         <SmsMessages v-else-if="tab === 'messages'" :messages="messages" :filters="filters" :actions="actions" :providers="providers" :kpis="kpis" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.sms.index" provider="provedor" />
-        <SmsConnection v-else :providers="providers" :apis="comteleApis" :focus="focus" />
+        <SmsConnection v-else :providers="providers" :firebase="firebase" :focus="focus" />
 
         <SmsActionDrawer v-model:open="drawerOpen" :action="configuring" :variables="variables" :examples="examples" :strip-accents="stripAccents" :limit="primaryLimit" />
     </SuperadminLayout>

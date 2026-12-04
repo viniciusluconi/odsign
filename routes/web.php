@@ -29,6 +29,7 @@ use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SigningController;
+use App\Http\Controllers\SmsFallbackController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
@@ -114,9 +115,10 @@ Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])-
 Route::post('/webhooks/hostinger-mail', [MailPublicController::class, 'webhook'])->middleware('throttle:120,1')->name('webhooks.hostinger-mail');
 Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'form'])->where('type', 'envelope\\.[a-z_]+')->name('email.unsubscribe');
 Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
-// SMS: situação de entrega (e respostas, na Comtele); o token secreto da URL substitui a assinatura que os provedores não têm.
-Route::post('/webhooks/sms/{token}', SmsWebhookController::class)->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.sms');
+// SMS: situação de entrega; o token secreto da URL substitui a assinatura que o provedor não tem.
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
+// Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (cadastro, celular, duas etapas, signatário).
+Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
 // Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
 Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
@@ -444,14 +446,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
-            // SMS da plataforma (SMS Mais e Comtele): provedores e ordem de envio, saldo, rota da Comtele, texto de cada
-            // ação e histórico de envios.
+            // SMS da plataforma (SMS Mais): provedores e ordem de envio, saldo, texto de cada ação e histórico de envios.
             Route::get('/sms', [Superadmin\SmsController::class, 'index'])->name('sms.index');
             Route::post('/sms/atualizar', [Superadmin\SmsController::class, 'refresh'])->middleware('throttle:20,1')->name('sms.refresh');
             Route::put('/sms/provedores', [Superadmin\SmsController::class, 'providers'])->name('sms.providers.update');
-            Route::post('/sms/provedores/{provider}/retomar', [Superadmin\SmsController::class, 'resume'])->whereIn('provider', ['smsmais', 'comtele'])->name('sms.providers.resume');
+            Route::post('/sms/provedores/{provider}/retomar', [Superadmin\SmsController::class, 'resume'])->whereIn('provider', ['smsmais'])->name('sms.providers.resume');
             Route::post('/sms/mensagens/{smsMessage}/consultar', [Superadmin\SmsController::class, 'check'])->middleware('throttle:30,1')->name('sms.messages.check');
-            Route::post('/sms/rotas/{id}/usar', [Superadmin\SmsController::class, 'useRoute'])->whereNumber('id')->name('sms.routes.use');
             Route::put('/sms/configuracoes', [Superadmin\SmsController::class, 'settings'])->name('sms.settings');
             Route::post('/sms/acoes/ligar', [Superadmin\SmsController::class, 'enableAll'])->name('sms.actions.enable');
             Route::put('/sms/acoes/{action}', [Superadmin\SmsController::class, 'updateAction'])->name('sms.actions.update');

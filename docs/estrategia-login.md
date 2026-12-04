@@ -351,8 +351,8 @@ por ela no fim.
 - **Log de atividades:** `two_factor_enabled` (com a forma em `method`), `two_factor_disabled`, `two_factor_codes` e
   `two_factor_recovery_used`.
 - **Também por SMS (04/12/2026):** no lugar do app autenticador, um código de 6 dígitos enviado ao celular confirmado
-  (`users.two_factor_method`: `totp` ou `sms`; quem ativou antes usa o `totp`). Sai pelo `SmsService` (SMS Mais com a
-  Comtele de reserva automática), na ação **Verificação em duas etapas** (`two_factor_code`, finalidade `two_factor` de
+  (`users.two_factor_method`: `totp` ou `sms`; quem ativou antes usa o `totp`). Sai pelo `SmsCodes` (no site pelo Firebase,
+  com a SMS Mais de reserva; nos apps pela SMS Mais; 04/12/2026), na ação **Verificação em duas etapas** (`two_factor_code`, finalidade `two_factor` de
   `SmsCodes`: 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora, fora da cota do plano), que nasce desligada: o
   Superadmin liga em Superadmin › SMS › Mensagens. Em Segurança, Ativar pergunta a forma só quando o SMS pode ser
   escolhido (celular confirmado, ação ligada e fora do Superadmin); ativar pede o código enviado; desativar e gerar

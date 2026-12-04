@@ -1,32 +1,22 @@
 import type { SmsMeasure } from '@/lib/sms';
 
-export interface SmsRoute {
-    id: number;
-    name: string;
-    product: string;
-    price: number | null;
-}
-
-/** Retrato do saldo (e, na Comtele, das rotas) guardado a cada consulta. */
+/** Retrato do saldo guardado a cada consulta. */
 export interface SmsSnapshot {
     fetched_at: string | null;
     error: string | null;
     balance: number | null;
-    /** Comtele */
-    routes?: SmsRoute[];
-    api?: string | null;
     /** SMS Mais: preço do SMS em R$, SMS que o saldo cobre e token de homologação */
     price?: number | null;
     sms?: number | null;
     sandbox?: boolean;
 }
 
-/** Provedor de SMS da plataforma (SMS Mais ou Comtele), na ordem de envio. */
+/** Provedor de SMS da plataforma (SMS Mais), na ordem de envio. */
 export interface SmsProvider {
-    key: 'smsmais' | 'comtele';
+    key: 'smsmais';
     label: string;
     position: number;
-    /** Tipo da integração (rotas de Integrações; "sms" é a Comtele). */
+    /** Tipo da integração (rotas de Integrações). */
     integration: string;
     enabled: boolean;
     configured: boolean;
@@ -44,11 +34,7 @@ export interface SmsProvider {
     max_chars: number | null;
     lookup: boolean;
     month: number;
-    webhook: { url: string | null; last_event_at: string | null; status: boolean };
-    /** Comtele */
-    api?: 'v4' | 'legacy';
-    api_label?: string;
-    route?: number | null;
+    webhook: { url: string | null; last_event_at: string | null };
     /** SMS Mais */
     sandbox?: boolean;
     long_sms?: boolean;
@@ -162,15 +148,27 @@ export const ATTEMPT_LABELS: Record<string, string> = {
 export function providerState(p: SmsProvider): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral'; detail: string } {
     if (!p.has_key) return { label: 'Não conectado', tone: 'neutral', detail: 'Informe as credenciais para usar.' };
     if (!p.enabled) return { label: 'Desligado', tone: 'neutral', detail: 'Fora da ordem de envio.' };
-    if (!p.configured) return { label: 'Falta a rota', tone: 'warning', detail: 'Escolha a rota de envio da Comtele.' };
+    if (!p.configured) return { label: 'Incompleto', tone: 'warning', detail: 'Complete a configuração na aba Conexão.' };
     if (p.paused) return { label: 'Em pausa', tone: 'warning', detail: p.paused.reason };
     if (p.last_test_ok === false || p.snapshot.error) return { label: 'Com erro', tone: 'danger', detail: p.snapshot.error || p.last_error || 'Falha no último teste.' };
     return { label: 'Pronto', tone: 'success', detail: p.position === 1 ? 'Principal' : 'Reserva' };
 }
 
-/** Saldo como o provedor informa: R$ na SMS Mais, créditos ou reais na Comtele. */
+/** Saldo como o provedor informa (R$ na SMS Mais). */
 export function providerBalance(p: SmsProvider): string {
     const b = p.snapshot.balance;
     if (b === null || b === undefined) return '—';
-    return p.key === 'smsmais' ? b.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : b.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    return b.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+/** Firebase nos códigos por SMS do site (integração firebase_sms, aba Conexão). */
+export interface FirebaseSms {
+    type: 'firebase_sms';
+    active: boolean;
+    /** Configuração completa e ligada. */
+    ready: boolean;
+    credentials: { api_key?: string | null; project_id?: string | null; app_id?: string | null };
+    last_tested_at: string | null;
+    last_test_ok: boolean | null;
+    last_error: string | null;
 }

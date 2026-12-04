@@ -10,7 +10,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Webhooks de saída | tempo limite global de 1 a 60 s (`services.webhooks.timeout`, fallback `WEBHOOK_TIMEOUT`); webhooks por conta em Configurações › API (aba Webhooks) | POST `test.ping` na URL; pré-preenchida com o receptor interno `POST /webhooks/teste` (confere `X-Signature` com segredo derivado da APP_KEY e responde `{ok: true}`); teste aprovado ativa a integração |
 | WhatsApp (Cloud API da Meta) | token permanente de usuário do sistema, ID da conta WhatsApp Business, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API (v27.0) | lê conta, números, token (`debug_token`) e inscrição do app; traz os modelos na primeira vez |
 | SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê o saldo (R$, preço e SMS equivalentes) |
-| Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê saldo e rotas; com uma rota só, já a escolhe |
+| Firebase (códigos por SMS no site; tipo `firebase_sms`, em Superadmin › SMS › Conexão) | chave da API Web, ID do projeto e ID do app Web (valores públicos do SDK) | confere a chave no Firebase e o domínio do app entre os autorizados |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
 | Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web (e, para o app do iPhone, o Client ID de um cliente do tipo iOS); a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
@@ -66,15 +66,15 @@ O modal "Alterar versão" mostra a situação do código pelo `git fetch` com o 
 - Cota mensal por plano (`max_whatsapp_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, plano, passo a passo na Meta, regras e diagnóstico da conexão real: [integracoes/whatsapp.md](integracoes/whatsapp.md).
 
-## SMS (SMS Mais e Comtele)
-- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas, com a **SMS Mais** como principal e a **Comtele** como reserva automática. Tudo em **Superadmin › SMS** (provedores: ordem, liga/desliga, pausa, saldo, credenciais e webhook; rota da Comtele; texto de cada ação; histórico com o provedor e as tentativas); as credenciais também em Integrações › SMS Mais / Comtele.
-- Reserva só quando o principal com certeza não aceitou (fora do ar, sem conexão, credencial recusada, sem saldo, texto acima de 160 sem SMS longo); sem confirmação (tempo esgotado depois do envio), nada é reenviado por outro provedor: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica).
+## SMS (Firebase e SMS Mais)
+- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas. Desde 04/12/2026, o **Firebase** é o principal dos códigos digitados no site em que a pessoa já sabe o número (cadastro, confirmação do celular, duas etapas e token do signatário), pedido pelo navegador e conferido pelo token do Firebase, com a **SMS Mais** de reserva automática; a SMS Mais envia todo o resto (avisos, apps do celular, código para entrar e senha). A Comtele saiu nessa data. Tudo em **Superadmin › SMS** (provedor, liga/desliga, pausa, saldo, credenciais e webhook; o cartão do Firebase; texto de cada ação; histórico com o provedor e as tentativas).
+- Sem confirmação (tempo esgotado depois do envio), nada é reenviado na hora: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica). A reserva do Firebase só envia quando o navegador avisa que o Firebase não enviou.
 - SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
-- Comtele: Painel Novo (`https://api.comtele.com.br`, `x-api-key`, rota obrigatória, webhook de status e respostas) ou Painel Antigo (`https://sms.comtele.com.br/api/v2`, `auth-key`); webhook `POST /webhooks/sms/{token}` (a Comtele não assina: o token secreto vai na URL).
-- `sms:sync` de hora em hora (saldos, rotas, situações e respostas da SMS Mais).
+- Firebase: SDK web `firebase` (reCAPTCHA invisível), token conferido pelas chaves `securetoken`; reserva `POST /codigo/sms/reserva`; o usuário criado no Firebase é apagado pela conta de serviço (integração `fcm`).
+- `sms:sync` de hora em hora (saldo, situações e respostas da SMS Mais).
 - Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (token de assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
-- Detalhes, passo a passo na SMS Mais e na Comtele e regras: [integracoes/sms.md](integracoes/sms.md).
+- Detalhes, passo a passo no Firebase e na SMS Mais e regras: [integracoes/sms.md](integracoes/sms.md).
 
 ## Google (Continuar com o Google)
 - Login e cadastro com a conta Google no app, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada, Superadmin recusado) em `App\Services\Auth\GoogleLogin`.

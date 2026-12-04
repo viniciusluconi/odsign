@@ -17,17 +17,17 @@ import SmsProviderFields from './SmsProviderFields.vue';
 import { providerState, type SmsProvider } from './types';
 
 /**
- * Um provedor de SMS na aba Conexão de Superadmin › SMS (antes em Integrações › SMS Mais e › Comtele): credenciais,
+ * Um provedor de SMS na aba Conexão de Superadmin › SMS (antes em Integrações › SMS Mais): credenciais,
  * teste e o webhook a cadastrar no provedor. Salvar e testar usam as rotas de Integrações (validação, cifra, máscara e
  * teste iguais). Desligar no painel pede confirmação (ConfirmDialog) com o que deixa de sair.
  */
-const props = defineProps<{ provider: SmsProvider; apis: { value: string; label: string }[]; other: SmsProvider | null }>();
+const props = defineProps<{ provider: SmsProvider; other: SmsProvider | null }>();
 
 const form = useForm<{ active: boolean; credentials: Record<string, string | number | boolean | null | undefined> }>({ active: false, credentials: {} });
 watch(
     () => props.provider,
     (p) => {
-        form.defaults({ active: p.active, credentials: { ...p.credentials, ...(p.key === 'comtele' && !p.credentials.api ? { api: 'v4' } : {}) } });
+        form.defaults({ active: p.active, credentials: { ...p.credentials } });
         form.reset();
         form.clearErrors();
     },
@@ -63,12 +63,12 @@ const testing = ref(false);
 function test() {
     router.post(route('superadmin.integrations.test', props.provider.integration), {}, { preserveScroll: true, onStart: () => (testing.value = true), onFinish: () => (testing.value = false) });
 }
-const docs = computed(() => (props.provider.key === 'smsmais' ? 'https://www.smsmais.com/api-sms' : 'https://developers.comtele.com.br/webhook-status-2259798m0'));
+const docs = 'https://www.smsmais.com/api-sms';
 </script>
 
 <template>
     <UiCard :title="provider.label" :description="provider.position === 1 ? 'Provedor principal: os SMS saem por ele enquanto estiver pronto.' : 'Reserva automática: entra quando o principal recusa ou está fora do ar.'">
-        <template #actions><UiBadge :tone="provider.position === 1 ? 'accent' : 'neutral'">{{ provider.position === 1 ? 'Principal' : 'Reserva' }}</UiBadge></template>
+        <template v-if="other" #actions><UiBadge :tone="provider.position === 1 ? 'accent' : 'neutral'">{{ provider.position === 1 ? 'Principal' : 'Reserva' }}</UiBadge></template>
         <div class="space-y-6">
             <div class="flex items-start gap-3">
                 <component :is="state.tone === 'success' ? CircleCheck : state.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" class="shrink-0" :class="TONE_TEXT[state.tone]" />
@@ -83,23 +83,19 @@ const docs = computed(() => (props.provider.key === 'smsmais' ? 'https://www.sms
 
             <form :id="formId" class="space-y-4" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativa no painel" description="Ligada: usa as credenciais abaixo no lugar do .env. Desligada: volta ao .env deste servidor, se houver." />
-                <SmsProviderFields v-model:credentials="form.credentials" :type="provider.integration" :apis="apis" :errors="errors" />
+                <SmsProviderFields v-model:credentials="form.credentials" :type="provider.integration" :errors="errors" />
                 <p class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está. Ficam cifrados no banco.</p>
                 <p v-if="form.isDirty" class="text-xs text-ink-700">Salve antes de testar: o teste usa as credenciais salvas.</p>
             </form>
 
             <section class="space-y-3 border-t border-ink-100 pt-5">
                 <h4 class="font-sans text-sm font-semibold">Webhook de entrega</h4>
-                <template v-if="provider.webhook.status">
-                    <p v-if="provider.key === 'smsmais'" class="text-sm text-ink-700">
-                        No painel da SMS Mais, em <b>API &amp; Integrações</b>, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo token do fim da URL). As respostas dos destinatários são lidas de hora em hora.
-                    </p>
-                    <p v-else class="text-sm text-ink-700">No portal da Comtele (Painel Novo), cadastre esta URL como webhook de <b>status</b> e de <b>respostas</b>. O token secreto vai na própria URL: não a compartilhe.</p>
-                    <UiCopyField label="URL do webhook" :value="provider.webhook.url" what="Endereço" compact />
-                    <p v-if="!provider.webhook.url" class="text-xs text-warning-600">Salve as credenciais para gerar a URL (o token secreto vai nela).</p>
-                    <p class="text-xs text-ink-700">{{ provider.webhook.last_event_at ? `Último aviso ${relativeTime(provider.webhook.last_event_at)} (${formatDateTime(provider.webhook.last_event_at)}).` : 'Nenhum aviso recebido ainda.' }}</p>
-                </template>
-                <p v-else class="text-sm text-ink-700">O Painel Antigo da Comtele não envia a situação de entrega: o histórico mostra só se o SMS foi aceito.</p>
+                <p class="text-sm text-ink-700">
+                    No painel da SMS Mais, em <b>API &amp; Integrações</b>, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo token do fim da URL). As respostas dos destinatários são lidas de hora em hora.
+                </p>
+                <UiCopyField label="URL do webhook" :value="provider.webhook.url" what="Endereço" compact />
+                <p v-if="!provider.webhook.url" class="text-xs text-warning-600">Salve as credenciais para gerar a URL (o token secreto vai nela).</p>
+                <p class="text-xs text-ink-700">{{ provider.webhook.last_event_at ? `Último aviso ${relativeTime(provider.webhook.last_event_at)} (${formatDateTime(provider.webhook.last_event_at)}).` : 'Nenhum aviso recebido ainda.' }}</p>
                 <UiButton variant="link" :href="docs" external target="_blank" rel="noopener">Documentação da {{ provider.label }}<ExternalLink :size="16" aria-hidden="true" /></UiButton>
             </section>
         </div>

@@ -21,17 +21,18 @@ class LoginMethodsTest extends TestCase
         $this->assertSame(parse_url((string) config('app.url'), PHP_URL_HOST), parse_url(route('login'), PHP_URL_HOST));
         $this->get('/entrar?email=a%40b.test')->assertRedirect(route('login', ['email' => 'a@b.test']));
 
-        // SMS pronto (Comtele simulada) e a pessoa com celular confirmado.
-        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => '11111111-2222-3333-4444-555555555555', 'api' => 'v4', 'route' => 17, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
+        // SMS pronto (SMS Mais simulada) e a pessoa com celular confirmado.
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'tokenDaSmsMais0123456789abcdefABCDEF', 'long_sms' => true, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
         app(IntegrationConfigurator::class)->apply();
         SmsAction::create(['action' => 'login_code', 'active' => true]);
         app(SmsService::class)->forget();
         $sent = [];
         Http::fake([
-            'api.comtele.com.br/messages/sms/send' => function ($request) use (&$sent) {
-                $sent[] = (string) ($request->data()['message'] ?? '');
+            'smsmais.com/send' => function ($request) use (&$sent) {
+                $m = $request->data()['messages'][0];
+                $sent[] = (string) $m['msg'];
 
-                return Http::response(['hasError' => false, 'object' => ['requestId' => '00000000-0000-0000-0000-000000000001', 'status' => 'queued']]);
+                return Http::response([['id' => 1001, 'schedule' => null, 'nome' => '', 'to' => $m['destinations'][0]['to'], 'msg' => $m['msg'], 'externalId' => $m['id']]]);
             },
             'oauth2.googleapis.com/token' => fn () => Http::response(['id_token' => 'x.'.rtrim(strtr(base64_encode((string) json_encode(['iss' => 'accounts.google.com', 'aud' => 'id.apps.googleusercontent.com', 'exp' => now()->addHour()->getTimestamp(), 'sub' => 'sub-1', 'email' => 'ana@empresa.test', 'email_verified' => true])), '+/', '-_'), '=').'.y']),
         ]);

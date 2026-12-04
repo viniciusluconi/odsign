@@ -7,8 +7,8 @@ use Illuminate\Support\Str;
 /**
  * Texto do SMS: variáveis {{nome}}, remoção de acentos e contagem de partes.
  *
- * Um SMS tem 160 caracteres no alfabeto GSM-7 (153 por parte quando passa disso, e a Comtele cobra um crédito
- * por parte). Letras acentuadas do português (ã, á, ç, ê...) não estão no GSM-7: com elas a mensagem vira
+ * Um SMS tem 160 caracteres no alfabeto GSM-7 (153 por parte quando passa disso, e cada parte é cobrada
+ * como um SMS). Letras acentuadas do português (ã, á, ç, ê...) não estão no GSM-7: com elas a mensagem vira
  * Unicode e cada parte cai para 70 caracteres (67 quando dividida). Por isso o padrão é tirar os acentos.
  */
 final class SmsText

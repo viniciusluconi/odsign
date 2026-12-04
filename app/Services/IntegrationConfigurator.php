@@ -162,7 +162,7 @@ class IntegrationConfigurator
                 ->mapWithKeys(fn ($k) => [$k => $whatsapp->credential($k)])->all()]);
         }
 
-        // SMS (SMS Mais e Comtele): as credenciais são lidas na hora do envio (App\Services\Sms\SmsProviders), com a
+        // SMS (SMS Mais): as credenciais são lidas na hora do envio (App\Services\Sms\SmsProviders), com a
         // integração ativa no lugar do .env inteiro; aqui não entram, para a fila nunca enviar com credenciais antigas.
     }
 }

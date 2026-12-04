@@ -16,6 +16,7 @@ use App\Models\Recipient;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\Auth\IdTokens;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Identity\IdDocumentClassifier;
@@ -23,10 +24,12 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Identity\ImageAnalyzer;
 use App\Services\IntegrationConfigurator;
 use App\Services\Pdf\PdfService;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Trail;
+use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +44,7 @@ use Tests\TestCase;
 /**
  * Forma de autenticação (assinatura manuscrita, token por SMS/WhatsApp, documento pessoal), envio direto pela tela
  * Preparar (sem a etapa de campos) e a folha de assinaturas anexada ao documento final. O OCR (Tesseract) e o SMS
- * (Comtele) são simulados.
+ * (SMS Mais) são simulados.
  */
 class AuthMethodTest extends TestCase
 {
@@ -376,24 +379,25 @@ class AuthMethodTest extends TestCase
 
     protected function smsReady(): void
     {
-        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => '11111111-2222-3333-4444-555555555555', 'api' => 'v4', 'route' => 17, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'tokenDaSmsMais0123456789abcdefABCDEF', 'long_sms' => true, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
         app(IntegrationConfigurator::class)->apply();
         foreach (array_keys(SmsActions::ACTIONS) as $key) {
             SmsAction::create(['action' => $key, 'active' => true]);
         }
         app(SmsService::class)->forget();
         $n = 0;
-        Http::fake(['api.comtele.com.br/messages/sms/send' => function () use (&$n) {
+        Http::fake(['smsmais.com/send' => function (HttpRequest $r) use (&$n) {
             $n++;
+            $m = $r['messages'][0];
 
-            return Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'errors' => null, 'object' => ['requestId' => "00000000-0000-0000-0000-00000000000{$n}", 'status' => 'queued']]);
+            return Http::response([['id' => 1000 + $n, 'schedule' => null, 'nome' => '', 'to' => $m['destinations'][0]['to'], 'msg' => $m['msg'], 'externalId' => $m['id']]]);
         }]);
     }
 
     protected function lastSmsCode(): string
     {
-        $last = collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), '/messages/sms/send'))->last();
-        preg_match('/\b(\d{6})\b/', (string) ($last?->data()['message'] ?? ''), $m);
+        $last = collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), 'smsmais.com/send'))->last();
+        preg_match('/\b(\d{6})\b/', (string) ($last?->data()['messages'][0]['msg'] ?? ''), $m);
 
         return $m[1] ?? '';
     }
@@ -430,6 +434,37 @@ class AuthMethodTest extends TestCase
         $this->assertSame('completed', $env->fresh()->status);
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'signature_token_verified')->exists());
         $this->assertStringContainsString('token enviado por SMS', $r->fresh()->methodLabel());
+    }
+
+    public function test_sms_token_goes_by_firebase_on_the_web_and_the_firebase_token_signs(): void
+    {
+        $this->smsReady();
+        // Firebase ligado e as chaves do Google simuladas com uma chave RSA de teste.
+        Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => ['api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => 'odsign-teste', 'app_id' => '1:1234567890:web:abc123']]);
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        openssl_pkey_export($key, $pem);
+        $d = openssl_pkey_get_details($key)['rsa'];
+        $b64 = fn (string $v) => rtrim(strtr(base64_encode($v), '+/', '-_'), '=');
+        Http::fake([IdTokens::FIREBASE_KEYS => Http::response(['keys' => [['kty' => 'RSA', 'kid' => 'fb', 'alg' => 'RS256', 'n' => $b64($d['n']), 'e' => $b64($d['e'])]]])]);
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'sms', 'phone' => '(11) 99234-5678'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        $sent = Http::recorded();
+        $res = $this->postJson(route('signing.token.send', $t), [], [FirebasePhoneAuth::HEADER => '1'])->assertOk()->assertJsonPath('sent', true);
+        $this->assertSame(['signing', '+5511992345678', 'odsign-teste'], [$res->json('firebase.purpose'), $res->json('firebase.phone'), $res->json('firebase.config.projectId')]);
+        $this->assertCount(count($sent), Http::recorded(), 'nada sai pela SMS Mais');
+        $this->assertSame(['firebase', true], [SmsMessage::where('action', 'signing_code')->sole()->provider, SmsMessage::where('action', 'signing_code')->sole()->counts_quota]);
+
+        $token = JWT::encode(['iss' => 'https://securetoken.google.com/odsign-teste', 'aud' => 'odsign-teste', 'sub' => 'uidSignatario', 'phone_number' => '+5511992345678', 'auth_time' => time(), 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'phone']], $pem, 'RS256', 'fb');
+        $this->post(route('signing.finish', $t), ['code' => '123456'])->assertSessionHasErrors('code');
+        $this->post(route('signing.finish', $t), ['code' => $token])->assertRedirect(route('signing.show', $t));
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame('delivered', SmsMessage::where('action', 'signing_code')->sole()->status);
     }
 
     public function test_auth_combination_rules(): void

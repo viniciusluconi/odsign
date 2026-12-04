@@ -20,7 +20,7 @@ use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\SealPolicies;
 use App\Services\Proofs\SealService;
 use App\Services\Proofs\Timestamp\FreeTsa;
-use App\Services\Sms\ComteleClient;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
@@ -54,10 +54,10 @@ class IntegrationController extends Controller
         'anthropic' => ['api_key', 'agent_id', 'environment_id'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
-        // SMS da plataforma (exclusivo do Superadmin): SMS Mais (principal) e Comtele ("sms", reserva); ordem e
-        // liga/desliga em Superadmin › SMS. A rota da Comtele é escolhida lá depois do teste.
+        // SMS da plataforma (exclusivo do Superadmin): SMS Mais; liga/desliga em Superadmin › SMS.
         'smsmais' => ['token', 'long_sms', 'webhook_token'],
-        'sms' => ['api_key', 'api', 'route', 'webhook_token'],
+        // Firebase nos códigos por SMS do site (FirebasePhoneAuth): a configuração pública do app Web; desligado, sai pela SMS Mais.
+        'firebase_sms' => ['api_key', 'project_id', 'app_id'],
         // Provas do envelope concluído (globais, independentes): carimbo do tempo FreeTSA (sem credenciais) e selo
         // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
         'freetsa' => [],
@@ -100,7 +100,7 @@ class IntegrationController extends Controller
      * Integrações com a página no próprio canal (Superadmin › WhatsApp e › SMS, aba Conexão): a lista de Integrações só
      * mostra a situação delas e leva para lá; os links antigos (?tab=whatsapp, smsmais, sms) também.
      */
-    public const CHANNEL_PAGES = ['whatsapp' => 'superadmin.whatsapp.index', 'smsmais' => 'superadmin.sms.index', 'sms' => 'superadmin.sms.index'];
+    public const CHANNEL_PAGES = ['whatsapp' => 'superadmin.whatsapp.index', 'smsmais' => 'superadmin.sms.index', 'firebase_sms' => 'superadmin.sms.index'];
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -144,7 +144,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -218,15 +218,15 @@ class IntegrationController extends Controller
                 'credentials.verify_token' => ['nullable', 'string', 'max:100'],
                 'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
             ],
-            'sms' => [
-                'credentials.api' => ['nullable', 'in:'.implode(',', array_keys(ComteleClient::APIS))],
-                'credentials.route' => ['nullable', 'integer', 'min:1'],
-                'credentials.webhook_token' => self::smsWebhookTokenRule(),
-            ],
             'smsmais' => [
                 'credentials.token' => ['nullable', 'string', 'max:255'],
                 'credentials.long_sms' => ['nullable', 'boolean'],
                 'credentials.webhook_token' => self::smsWebhookTokenRule(),
+            ],
+            'firebase_sms' => [
+                'credentials.api_key' => ['nullable', 'string', 'max:100', 'regex:/^(AIza[0-9A-Za-z_-]{30,}|••••.*)?$/u'],
+                'credentials.project_id' => ['nullable', 'string', 'max:40', 'regex:/^[a-z0-9-]*$/'],
+                'credentials.app_id' => ['nullable', 'string', 'max:100', 'regex:/^(\d+:\d+:web:[0-9a-f]+)?$/'],
             ],
             'google' => [
                 'credentials.client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
@@ -249,7 +249,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.agent_id.regex' => 'Cole o ID como o Console mostra (agent_...).', 'credentials.environment_id.regex' => 'Cole o ID como o Console mostra (env_...).', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.agent_id' => 'ID do agente', 'credentials.environment_id' => 'ID do ambiente']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.agent_id.regex' => 'Cole o ID como o Console mostra (agent_...).', 'credentials.environment_id.regex' => 'Cole o ID como o Console mostra (env_...).', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.agent_id' => 'ID do agente', 'credentials.environment_id' => 'ID do ambiente']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -270,14 +270,9 @@ class IntegrationController extends Controller
             $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
             $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
         }
-        if ($type === 'sms' || $type === 'smsmais') {
-            // Os provedores de SMS não assinam os callbacks: o token secreto vai na URL do webhook (gerado uma vez, aqui).
-            $current['webhook_token'] = ($current['webhook_token'] ?? null) ?: Str::random(40);
-        }
-        if ($type === 'sms') {
-            $current['api'] = ($current['api'] ?? null) ?: 'v4';
-        }
         if ($type === 'smsmais') {
+            // O provedor de SMS não assina os callbacks: o token secreto vai na URL do webhook (gerado uma vez, aqui).
+            $current['webhook_token'] = ($current['webhook_token'] ?? null) ?: Str::random(40);
             $current['long_sms'] = filter_var($current['long_sms'] ?? false, FILTER_VALIDATE_BOOLEAN);
         }
         // Sem bucket o S3 não troca o disco de documentos (IntegrationConfigurator): ficaria "ativo" sem efeito nenhum.
@@ -343,42 +338,6 @@ class IntegrationController extends Controller
 
         return 'Conectado: '.($snapshot['waba']['name'] ?? 'conta WhatsApp Business').' · '.($number['verified_name'] ?? '').' '.($number['display_phone_number'] ?? '')
             .($status && $status !== 'CONNECTED' ? " (situação do número: {$status})" : '').'.';
-    }
-
-    /**
-     * Confere a API key (saldo) e, no Painel Novo, as rotas contratadas com as credenciais salvas (mesmo com a
-     * integração desligada); guarda o retrato para Superadmin › SMS. Sem rota escolhida, usa a única disponível.
-     */
-    public static function testSms(Integration $i): string
-    {
-        $c = $i->credentials ?? [];
-        $client = ComteleClient::fromCredentials($c);
-        if (! $client->hasKey()) {
-            throw new \RuntimeException('Informe a API key da Comtele antes de testar.');
-        }
-        $snapshot = app(SmsService::class)->refreshSnapshot('comtele', $client);
-        if ($snapshot['error']) {
-            throw new \RuntimeException($snapshot['error']);
-        }
-        $balance = $snapshot['balance'] !== null ? ' · saldo '.number_format((float) $snapshot['balance'], 2, ',', '.') : '';
-        if ($client->api() === 'legacy') {
-            return 'Conectado ao Painel Antigo da Comtele'.$balance.'. Sem webhook de status nesse painel: o histórico mostra só se o SMS foi aceito.';
-        }
-        $routes = collect($snapshot['routes']);
-        if ($routes->isEmpty()) {
-            throw new \RuntimeException('A chave funciona, mas a conta não tem rotas de envio contratadas. Fale com a Comtele.');
-        }
-        if (! $client->route() && $routes->count() === 1) {
-            $c['route'] = $routes->first()['id'];
-            $i->credentials = $c;
-            $i->save();
-            app(IntegrationConfigurator::class)->apply();
-        } elseif ($client->route() && ! $routes->contains(fn ($r) => $r['id'] === $client->route())) {
-            throw new \RuntimeException('A rota '.$client->route().' não pertence a esta conta. Escolha uma das rotas em Superadmin › SMS.');
-        }
-        $route = $routes->firstWhere('id', (int) ($c['route'] ?? 0));
-
-        return 'Conectado à Comtele'.$balance.' · '.($route ? 'rota '.$route['name'] : $routes->count().' rotas disponíveis: escolha a de envio em Superadmin › SMS').'.';
     }
 
     /**
@@ -531,12 +490,12 @@ class IntegrationController extends Controller
                     $msg = self::testWhatsApp($c);
                     $ok = true;
                     break;
-                case 'sms':
-                    $msg = self::testSms($i);
-                    $ok = true;
-                    break;
                 case 'smsmais':
                     $msg = self::testSmsMais($i);
+                    $ok = true;
+                    break;
+                case 'firebase_sms':
+                    $msg = app(FirebasePhoneAuth::class)->test($c);
                     $ok = true;
                     break;
                 case 'freetsa':

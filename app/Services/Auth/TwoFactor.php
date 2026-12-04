@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Support\Phone;
@@ -22,7 +23,7 @@ use RuntimeException;
  * sem ela) nem no "acessar como". Obrigatória para o Superadmin (config auth.two_factor.superadmin, EnsureSuperadmin).
  *
  * Também por SMS (04/12/2026): no lugar do app autenticador, um código de 6 dígitos no celular confirmado, pelo
- * SmsService (SMS Mais com a Comtele de reserva) e pela ação `two_factor_code`, que nasce desligada. Quem escolhe o SMS
+ * SmsService (SMS Mais) e pela ação `two_factor_code`, que nasce desligada. Quem escolhe o SMS
  * não entra só com o código por SMS (seriam dois passos no mesmo celular) e o Superadmin fica no app autenticador.
  *
  * SMS como alternativa (04/12/2026): quem usa o app autenticador (inclusive o Superadmin) e tem celular confirmado pode
@@ -279,6 +280,13 @@ class TwoFactor
     {
         $this->throttle($user);
         $digits = (bool) preg_match('/^\d[\d\s]*$/', trim($code));
+        // Código por SMS pelo Firebase: chega como o token do Firebase (SmsCodes::verify confere).
+        if (FirebasePhoneAuth::looksLikeToken($code) && (self::method($user) === self::SMS || ($smsFallback && $this->smsCodes->pending('two_factor', $user)))) {
+            $this->checkSms($user, $code);
+            $this->cleared($user);
+
+            return;
+        }
         if ($digits && self::method($user) === self::SMS) {
             $this->checkSms($user, $code);
             $this->cleared($user);

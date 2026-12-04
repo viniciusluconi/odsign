@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 /**
  * Entrar com código por SMS (docs/estrategia-login.md, fase 3): o e-mail digitado, o código no
- * celular confirmado da conta e a resposta sempre igual; o Superadmin fica só com a senha. SMS simulado (Comtele).
+ * celular confirmado da conta e a resposta sempre igual; o Superadmin fica só com a senha. SMS simulado (SMS Mais).
  */
 class SmsLoginTest extends TestCase
 {

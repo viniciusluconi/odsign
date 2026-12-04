@@ -21,9 +21,7 @@ use App\Services\Billing\BillingReminders;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
 use App\Services\SignupService;
-use App\Services\Sms\ComteleClient;
 use App\Services\Sms\SmsActions;
-use App\Services\Sms\SmsException;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use Database\Seeders\PlanCatalogSeeder;
@@ -35,14 +33,14 @@ use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * SMS da plataforma com a Comtele (a SMS Mais desligada, como numa instalação só com a reserva): cliente, texto e
- * partes, painel do Superadmin, webhook, cadastro público com código por SMS, forma de envio SMS com cota por
- * plano, código do signatário, confirmação do celular, recuperação de senha e lembretes de cobrança. A SMS Mais e
- * a reserva automática ficam em SmsProvidersTest. Nunca chama a Comtele de verdade (Http::fake).
+ * SMS da plataforma pela SMS Mais (com SMS longo, para os textos com link): texto e partes, painel do Superadmin,
+ * token do webhook, cadastro público com código por SMS, forma de envio SMS com cota por plano, código do
+ * signatário, confirmação do celular, recuperação de senha e lembretes de cobrança. O cliente da SMS Mais, a pausa
+ * e o webhook de entrega ficam em SmsProvidersTest. Nunca chama a SMS Mais de verdade (Http::fake).
  */
 class SmsIntegrationTest extends TestCase
 {
-    protected const KEY = '11111111-2222-3333-4444-555555555555';
+    protected const TOKEN = 'tokenDaSmsMais0123456789abcdefABCDEF';
 
     protected const HOOK = 'TokenSecretoDoWebhookSms1234567890abcd';
 
@@ -52,10 +50,10 @@ class SmsIntegrationTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    /** Integração ativa (Painel Novo, rota 17) e as ações ligadas com o texto padrão. */
+    /** SMS Mais ativa (com SMS longo) e as ações ligadas com o texto padrão. */
     protected function smsReady(array $only = []): void
     {
-        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => self::KEY, 'api' => 'v4', 'route' => 17, 'webhook_token' => self::HOOK]]);
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => self::TOKEN, 'long_sms' => true, 'webhook_token' => self::HOOK]]);
         app(IntegrationConfigurator::class)->apply();
         foreach (array_keys(SmsActions::ACTIONS) as $key) {
             if (! $only || in_array($key, $only, true)) {
@@ -65,32 +63,32 @@ class SmsIntegrationTest extends TestCase
         app(SmsService::class)->forget();
     }
 
-    /** Comtele aceita os envios; devolve um requestId diferente por SMS. */
-    protected function fakeComtele(array $extra = []): void
+    /** SMS Mais aceita os envios; devolve um id diferente por SMS. */
+    protected function fakeSms(): void
     {
         $n = 0;
-        Http::fake($extra + [
-            'api.comtele.com.br/messages/sms/send' => function () use (&$n) {
+        Http::fake([
+            'smsmais.com/send' => function (HttpRequest $r) use (&$n) {
                 $n++;
+                $m = $r['messages'][0];
 
-                return Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'errors' => null, 'object' => ['requestId' => "00000000-0000-0000-0000-00000000000{$n}", 'status' => 'queued']]);
+                return Http::response([['id' => 1000 + $n, 'schedule' => null, 'nome' => '', 'to' => $m['destinations'][0]['to'], 'msg' => $m['msg'], 'externalId' => $m['id']]]);
             },
-            'api.comtele.com.br/balance' => Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'object' => ['balance' => 1234.5]]),
-            'api.comtele.com.br/routes' => Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'object' => [['id' => 17, 'displayName' => 'Rota Brasil', 'farePrice' => 0.07, 'productName' => 'SMS', 'productId' => 1, 'replyFarePrice' => 0]]]),
+            'smsmais.com/saldo' => Http::response(['success' => true, 'data' => ['saldo' => 16.56, 'total_recargas' => 16.8, 'preco_sms_atual' => 0.08, 'sms_equivalente' => 207]]),
         ]);
     }
 
     /** @return list<HttpRequest> envios de SMS registrados */
     protected function sends(): array
     {
-        return collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), '/messages/sms/send'))->values()->all();
+        return collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), 'smsmais.com/send'))->values()->all();
     }
 
     protected function lastText(): string
     {
         $last = collect($this->sends())->last();
 
-        return (string) ($last?->data()['message'] ?? '');
+        return (string) ($last?->data()['messages'][0]['msg'] ?? '');
     }
 
     protected function lastCode(): string
@@ -102,58 +100,10 @@ class SmsIntegrationTest extends TestCase
 
     protected function webhook(array $payload, string $token = self::HOOK)
     {
-        return $this->postJson(route('webhooks.sms', $token), $payload);
+        return $this->postJson(route('webhooks.smsmais', $token), $payload);
     }
 
-    // ---------------------------------------------------------------- cliente e texto
-
-    public function test_client_sends_with_api_key_route_and_custom_and_never_leaks_the_key(): void
-    {
-        $this->fakeComtele();
-        $client = new ComteleClient(self::KEY, 'v4', 17);
-        $res = $client->send('5511987654321', 'Olá', 'signing_invite', 'odsign:9');
-        $this->assertSame('00000000-0000-0000-0000-000000000001', $res['request_id']);
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api.comtele.com.br/messages/sms/send' && $r->hasHeader('x-api-key', self::KEY)
-            && $r['receivers'] === ['5511987654321'] && $r['route'] === 17 && $r['tag'] === 'signing_invite' && $r['custom'] === 'odsign:9' && $r['contactGroups'] === [] && $r['scheduleDate'] === null);
-        $this->assertSame(1234.5, $client->balance());
-        $this->assertSame([['id' => 17, 'name' => 'Rota Brasil', 'product' => 'SMS', 'price' => 0.07]], $client->routes());
-    }
-
-    public function test_client_errors_hide_the_key_and_mark_transient_failures(): void
-    {
-        Http::fake([
-            'api.comtele.com.br/balance' => Http::response(['hasError' => true, 'message' => 'Chave '.self::KEY.' inválida', 'errors' => []], 401),
-            'api.comtele.com.br/messages/sms/send' => Http::response('', 503),
-        ]);
-        try {
-            (new ComteleClient(self::KEY, 'v4', 17))->balance();
-            $this->fail('deveria falhar');
-        } catch (SmsException $e) {
-            $this->assertStringNotContainsString(self::KEY, $e->getMessage());
-            $this->assertStringContainsString('IP', $e->getMessage());
-            $this->assertFalse($e->transient());
-        }
-        try {
-            (new ComteleClient(self::KEY, 'v4', 17))->send('5511987654321', 'x', 't', 'c');
-            $this->fail('deveria falhar');
-        } catch (SmsException $e) {
-            $this->assertTrue($e->transient());
-        }
-    }
-
-    public function test_legacy_panel_uses_auth_key_and_old_endpoints(): void
-    {
-        Http::fake([
-            'sms.comtele.com.br/api/v2/send' => Http::response(['Success' => true, 'Object' => null, 'Message' => 'ok']),
-            'sms.comtele.com.br/api/v2/credits' => Http::response(['Success' => true, 'Object' => 42, 'Message' => null]),
-        ]);
-        $client = new ComteleClient(self::KEY, 'legacy');
-        $this->assertTrue($client->configured(), 'o Painel Antigo não precisa de rota');
-        $client->send('5511987654321', 'Teste', 'tag', 'odsign:3');
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://sms.comtele.com.br/api/v2/send' && $r->hasHeader('auth-key', self::KEY) && $r['Receivers'] === '5511987654321' && $r['Content'] === 'Teste' && $r['Sender'] === 'odsign:3');
-        $this->assertSame(42.0, $client->balance());
-        $this->assertSame([], $client->routes());
-    }
+    // ---------------------------------------------------------------- texto
 
     public function test_text_rendering_accents_and_segments(): void
     {
@@ -169,11 +119,12 @@ class SmsIntegrationTest extends TestCase
     public function test_status_lists_what_is_missing_and_compose_masks_secrets(): void
     {
         $sms = app(SmsService::class);
-        $this->assertContains('Conecte um provedor de SMS (SMS Mais ou Comtele) em Superadmin › SMS › Conexão.', $sms->status('signing_invite')['issues']);
-        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => self::KEY, 'api' => 'v4']]);
+        $this->assertContains('Conecte um provedor de SMS (SMS Mais) em Superadmin › SMS › Conexão.', $sms->status('signing_invite')['issues']);
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => self::TOKEN]]);
+        $sms->providers()->save(['smsmais'], ['smsmais']);
         $sms->forget(); // credenciais lidas uma vez por instância (por requisição ou job)
-        $this->assertContains('Escolha a rota de envio da Comtele em Superadmin › SMS.', $sms->status('signing_invite')['issues']);
-        Integration::where('type', 'sms')->first()->update(['credentials' => ['api_key' => self::KEY, 'api' => 'v4', 'route' => 17]]);
+        $this->assertContains('Ligue um provedor de SMS em Superadmin › SMS.', $sms->status('signing_invite')['issues']);
+        $sms->providers()->save(['smsmais'], []);
         $sms->forget();
         $this->assertSame(['Ação desligada.'], $sms->status('signing_invite')['issues']);
         SmsAction::create(['action' => 'signing_invite', 'active' => true, 'body' => 'Sem link']);
@@ -194,35 +145,28 @@ class SmsIntegrationTest extends TestCase
 
     // ---------------------------------------------------------------- integração e painel
 
-    public function test_saving_and_testing_the_integration_generates_the_webhook_token_and_picks_the_only_route(): void
+    public function test_sms_credentials_live_in_the_connection_tab_and_only_smsmais_is_an_sms_integration(): void
     {
-        $this->fakeComtele();
+        $this->smsReady();
         $sa = User::factory()->superadmin()->create();
-        $this->actingAs($sa)->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => " 1111 1111-2222-3333-4444-555555555555\n", 'api' => 'v4']])->assertSessionHas('success');
-        $i = Integration::where('type', 'sms')->first();
-        $this->assertSame(self::KEY, $i->credential('api_key'), 'espaços e quebras removidos da chave');
-        $this->assertSame(40, strlen((string) $i->credential('webhook_token')));
-        $this->post(route('superadmin.integrations.test', 'sms'))->assertSessionHas('success');
-        $this->assertSame(17, (int) $i->fresh()->credential('route'));
-        $this->assertTrue(app(SmsService::class)->configured());
-        // As credenciais e o webhook ficam na aba Conexão de Superadmin › SMS (o antigo Integrações › Comtele leva para lá).
-        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertRedirect(route('superadmin.sms.index', ['tab' => 'conexao']));
-        $this->get(route('superadmin.sms.index', ['tab' => 'conexao']))->assertInertia(fn ($p) => $p->where('providers', fn ($list) => ($comtele = collect($list)->firstWhere('key', 'comtele'))
-            && $comtele['credentials']['api_key'] === '••••5555' && str_ends_with((string) $comtele['webhook']['url'], '/webhooks/sms/'.$i->credential('webhook_token'))));
-
-        $this->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => '••••5555', 'api' => 'v4', 'route' => 99]]);
-        $this->post(route('superadmin.integrations.test', 'sms'))->assertSessionHas('error');
-        $this->assertStringContainsString('rota 99', (string) $i->fresh()->last_error);
+        // As credenciais e o webhook ficam na aba Conexão de Superadmin › SMS (o antigo Integrações › SMS Mais leva para lá).
+        $this->actingAs($sa)->get(route('superadmin.integrations.index', ['tab' => 'smsmais']))->assertRedirect(route('superadmin.sms.index', ['tab' => 'conexao']));
+        $this->get(route('superadmin.sms.index', ['tab' => 'conexao']))->assertInertia(fn ($p) => $p->has('providers', 1)->where('providers.0.key', 'smsmais')
+            ->where('providers.0.credentials.token', '••••CDEF')->where('providers.0.webhook.url', fn ($url) => str_ends_with((string) $url, '/webhooks/smsmais/'.self::HOOK)));
+        // A integração de SMS antiga (tipo "sms") não existe mais.
+        $this->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => self::TOKEN]])->assertNotFound();
+        $this->post(route('superadmin.integrations.test', 'sms'))->assertNotFound();
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->missing('integrations.sms')->missing('envFallback.sms'));
     }
 
-    public function test_superadmin_page_actions_texts_routes_and_test_send(): void
+    public function test_superadmin_page_actions_texts_and_test_send(): void
     {
         $this->smsReady(['signup_verification']);
-        $this->fakeComtele();
+        $this->fakeSms();
         app(SmsService::class)->refreshSnapshot();
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.sms.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Sms/Index')
-            ->where('providers.1.key', 'comtele')->where('providers.1.configured', true)->where('providers.1.route', 17)->where('providers.1.snapshot.balance', 1234.5)
+            ->where('providers.0.key', 'smsmais')->where('providers.0.configured', true)->where('providers.0.max_chars', null)->where('providers.0.snapshot.balance', 16.56)
             ->has('actions', count(SmsActions::ACTIONS))->where('actions.0.key', 'signup_verification')->where('actions.0.ready', true));
 
         $this->put(route('superadmin.sms.actions.update', 'signing_invite'), ['active' => true, 'body' => '{{app}}: {{valor}} {{link}}'])->assertSessionHasErrors('body');
@@ -236,9 +180,6 @@ class SmsIntegrationTest extends TestCase
 
         $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success');
         $this->assertSame(count(SmsActions::ACTIONS), SmsAction::where('active', true)->count());
-
-        $this->post(route('superadmin.sms.routes.use', 99))->assertStatus(422);
-        $this->post(route('superadmin.sms.routes.use', 17))->assertSessionHas('success');
 
         $this->post(route('superadmin.sms.actions.test', 'signup_verification'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success');
         $this->assertMatchesRegularExpression('/\d{6}/', $this->lastText());
@@ -255,63 +196,12 @@ class SmsIntegrationTest extends TestCase
 
     // ---------------------------------------------------------------- webhook
 
-    public function test_webhook_requires_the_secret_token_and_status_only_moves_forward(): void
-    {
-        $this->smsReady();
-        $m = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'accepted', 'request_id' => 'req-1', 'counts_quota' => true]);
-        $this->webhook(['messageId' => 'msg-1', 'messageStatus' => 'Delivered', 'messageCustom' => 'odsign:'.$m->id, 'webhookType' => 'Status'], 'TokenErradoTokenErradoTokenErrado123')->assertNotFound();
-        $this->assertSame('accepted', $m->fresh()->status);
-
-        $this->webhook(['messageId' => 'msg-1', 'messageStatus' => 'Sent', 'messageCustom' => 'odsign:'.$m->id, 'messageType' => 'Sms', 'webhookType' => 'Status'])->assertNoContent();
-        $this->webhook(['messageId' => 'msg-1', 'messageStatus' => 'Delivered', 'messageStatusDetails' => 'Entregue no aparelho', 'messageCustom' => 'odsign:'.$m->id, 'webhookType' => 'Status'])->assertNoContent();
-        // Atrasado: "Sent" depois de "Delivered" não faz voltar; pelo messageId (sem custom) também acha.
-        $this->webhook(['messageId' => 'msg-1', 'messageStatus' => 'Sent', 'webhookType' => 'Status'])->assertNoContent();
-        $m->refresh();
-        $this->assertSame(['delivered', 'msg-1', 'Delivered', 'Entregue no aparelho'], [$m->status, $m->provider_message_id, $m->provider_status, $m->status_detail]);
-        $this->assertNotNull($m->delivered_at);
-        $this->assertNotNull($m->sent_at);
-
-        $this->webhook(['messageId' => 'msg-1', 'replySender' => '5511987654321', 'replyContent' => 'Recebido, obrigado', 'replyTimestamp' => '2026-11-10T14:35:22-03:00', 'webhookType' => 'Replies'])->assertNoContent();
-        $this->assertSame('Recebido, obrigado', $m->fresh()->reply);
-
-        $f = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511900000000', 'status' => 'accepted', 'counts_quota' => true, 'account_id' => Account::factory()->create()->id]);
-        // Lote (lista) com um evento desconhecido no meio: os demais seguem.
-        $this->webhook([['messageStatus' => 'Delivered', 'messageCustom' => 'odsign:999999'], ['messageId' => 'x', 'messageStatus' => 'InvalidNumber', 'messageCustom' => 'odsign:'.$f->id, 'webhookType' => 'Status']])->assertNoContent();
-        $this->assertSame('failed', $f->fresh()->status);
-        $this->assertStringContainsString('inválido', (string) $f->fresh()->error);
-        $this->assertSame(0, SmsMessage::countingQuota($f->account_id)->count(), 'falha não conta na cota');
-        $this->assertNotNull(Setting::get('sms.webhook_last_at'));
-    }
-
-    public function test_webhook_late_cancel_does_not_undo_delivery_and_canceled_does_not_reopen(): void
-    {
-        $this->smsReady();
-        $account = Account::factory()->create();
-        $delivered = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'accepted', 'counts_quota' => true, 'account_id' => $account->id]);
-        $this->webhook(['messageStatus' => 'Delivered', 'messageCustom' => 'odsign:'.$delivered->id, 'webhookType' => 'Status'])->assertNoContent();
-        // "Canceled" atrasado (a requisição já tinha saído): continua entregue e na cota.
-        $this->webhook(['messageStatus' => 'Canceled', 'messageCustom' => 'odsign:'.$delivered->id, 'webhookType' => 'Status'])->assertNoContent();
-        $this->assertSame(['delivered', 'Delivered'], [$delivered->fresh()->status, $delivered->fresh()->provider_status]);
-
-        $canceled = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654322', 'status' => 'accepted', 'counts_quota' => true, 'account_id' => $account->id]);
-        $this->webhook(['messageStatus' => 'Canceled', 'messageCustom' => 'odsign:'.$canceled->id, 'webhookType' => 'Status'])->assertNoContent();
-        $this->assertSame('canceled', $canceled->fresh()->status);
-        // "Na fila" atrasado não reabre a mensagem cancelada nem a faz contar na cota.
-        $this->webhook(['messageStatus' => 'Queued', 'messageCustom' => 'odsign:'.$canceled->id, 'webhookType' => 'Status'])->assertNoContent();
-        $this->assertSame(['canceled', 'Canceled'], [$canceled->fresh()->status, $canceled->fresh()->provider_status]);
-        $this->assertSame(1, SmsMessage::countingQuota($account->id)->count(), 'só a entregue conta na cota');
-        // A entrega de fato (cancelamento que não pegou) vale.
-        $this->webhook(['messageStatus' => 'Delivered', 'messageCustom' => 'odsign:'.$canceled->id, 'webhookType' => 'Status'])->assertNoContent();
-        $this->assertSame('delivered', $canceled->fresh()->status);
-        $this->assertNotNull($canceled->fresh()->delivered_at);
-    }
-
     public function test_webhook_token_can_be_rotated_and_is_validated(): void
     {
         $this->smsReady();
         $sa = User::factory()->superadmin()->create();
-        $save = fn (?string $token) => $this->actingAs($sa)->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => '••••5555', 'api' => 'v4', 'route' => 17, 'webhook_token' => $token]]);
-        $token = fn () => Integration::where('type', 'sms')->first()->credential('webhook_token');
+        $save = fn (?string $token) => $this->actingAs($sa)->put(route('superadmin.integrations.update', 'smsmais'), ['active' => true, 'credentials' => ['token' => '••••CDEF', 'long_sms' => true, 'webhook_token' => $token]]);
+        $token = fn () => Integration::where('type', 'smsmais')->first()->credential('webhook_token');
 
         // Fora do formato da rota (a URL deixaria de funcionar) ou fraco: recusado, o atual continua.
         $save('curto')->assertSessionHasErrors('credentials.webhook_token');
@@ -326,13 +216,18 @@ class SmsIntegrationTest extends TestCase
         $new = (string) $token();
         $this->assertNotSame(self::HOOK, $new);
         $this->assertSame(40, strlen($new));
-        $this->webhook(['messageStatus' => 'Delivered'])->assertNotFound();
-        $this->webhook(['messageStatus' => 'Delivered'], $new)->assertNoContent();
-        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.sms.credentials.webhook_token', '••••'.substr($new, -4)));
+        $event = [['externalid' => 'odsign-1-abcdef12', 'delivery' => 'Delivered']];
+        $this->webhook($event)->assertNotFound();
+        $this->webhook($event, $new)->assertNoContent();
+        $this->assertSame(self::TOKEN, Integration::where('type', 'smsmais')->first()->credential('token'), 'o token da API mascarado continua');
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.smsmais.credentials.webhook_token', '••••'.substr($new, -4)));
     }
 
     public function test_webhook_is_refused_without_a_configured_token(): void
     {
+        $this->postJson('/webhooks/smsmais/'.self::HOOK, [['externalid' => 'odsign-1-abcdef12', 'delivery' => 'Delivered']])->assertNotFound();
+        // O endereço do webhook antigo (/webhooks/sms) não existe mais, nem com a SMS Mais configurada.
+        $this->smsReady();
         $this->postJson('/webhooks/sms/'.self::HOOK, ['messageStatus' => 'Delivered'])->assertNotFound();
     }
 
@@ -341,7 +236,7 @@ class SmsIntegrationTest extends TestCase
     protected function signupReady(): Plan
     {
         $this->smsReady();
-        $this->fakeComtele();
+        $this->fakeSms();
         $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0, 'max_users' => 1, 'max_envelopes_month' => 5]);
         Setting::put('signup.enabled', '1');
         // Plano escolhido em Configurações gerais (sem escolha, valeria o gratuito mais antigo: Starter do catálogo).
@@ -531,7 +426,7 @@ class SmsIntegrationTest extends TestCase
     public function test_sms_as_delivery_channel_counts_on_the_plan_quota_and_never_goes_by_whatsapp(): void
     {
         $this->smsReady();
-        $this->fakeComtele();
+        $this->fakeSms();
         $plan = Plan::factory()->create(['max_sms_month' => 2]);
         $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
@@ -557,7 +452,7 @@ class SmsIntegrationTest extends TestCase
     public function test_only_the_essential_goes_by_sms(): void
     {
         $this->smsReady();
-        $this->fakeComtele();
+        $this->fakeSms();
         $sender = User::factory()->create(['phone' => '5521999998888', 'phone_verified_at' => now()]);
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
@@ -591,7 +486,7 @@ class SmsIntegrationTest extends TestCase
     public function test_signer_must_confirm_the_sms_code_before_opening_the_document(): void
     {
         $this->smsReady();
-        $this->fakeComtele();
+        $this->fakeSms();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678', 'sms_auth' => true]);
         $this->assertTrue((bool) $env->recipients[0]->sms_auth);
@@ -616,7 +511,7 @@ class SmsIntegrationTest extends TestCase
     public function test_phone_confirmation_by_sms_when_required(): void
     {
         $this->smsReady(['phone_verification', 'password_reset']);
-        $this->fakeComtele();
+        $this->fakeSms();
         $user = User::factory()->create(['phone' => '5511987654321']);
         $this->actingAs($user)->get(route('home'))->assertOk(); // sem "Exigir", ninguém fica preso
         SmsAction::find('phone_verification')->update(['options' => ['required' => true]]);
@@ -634,7 +529,7 @@ class SmsIntegrationTest extends TestCase
     public function test_password_reset_by_sms_code(): void
     {
         $this->smsReady(['password_reset']);
-        $this->fakeComtele();
+        $this->fakeSms();
         $user = User::factory()->create(['email' => 'bia@teste.test', 'phone' => '5511987654321', 'phone_verified_at' => now()]);
         $this->get(route('password.request'))->assertInertia(fn ($p) => $p->where('sms', true)->where('whatsapp', false));
         $this->post(route('password.sms'), ['email' => 'ninguem@teste.test'])->assertRedirect(route('password.code'));
@@ -651,7 +546,7 @@ class SmsIntegrationTest extends TestCase
     public function test_billing_reminders_before_due_skip_card_subscriptions_and_overdue_reminders_run_once(): void
     {
         $this->smsReady(['billing_reminder', 'billing_overdue']);
-        $this->fakeComtele();
+        $this->fakeSms();
         $today = Carbon::parse('2026-11-10');
         $account = Account::factory()->create(['name' => 'Cliente Boleto', 'plan_id' => Plan::factory()->create(['name' => 'Team'])->id]);
         User::factory()->create(['account_id' => $account->id, 'name' => 'Carla Admin', 'phone' => '5511987650001', 'phone_verified_at' => now()]);
@@ -673,7 +568,7 @@ class SmsIntegrationTest extends TestCase
         $this->assertSame(['before' => 1, 'overdue' => 1], $sent);
         $before = SmsMessage::where('action', 'billing_reminder')->get();
         $this->assertSame([['5511987650001', $boleto->id, 'before:3', false]], $before->map(fn ($m) => [$m->to, $m->payment_id, $m->reference, $m->counts_quota])->all(), 'só o administrador; cartão não recebe antes do vencimento');
-        $this->assertTrue(collect($this->sends())->contains(fn (HttpRequest $r) => str_contains($r['message'], 'Carla, sua fatura de R$ 29,90 vence em 13/11/2026') && str_contains($r['message'], 'https://www.asaas.com/i/abc')));
+        $this->assertTrue(collect($this->sends())->contains(fn (HttpRequest $r) => str_contains($r['messages'][0]['msg'], 'Carla, sua fatura de R$ 29,90 vence em 13/11/2026') && str_contains($r['messages'][0]['msg'], 'https://www.asaas.com/i/abc')));
         $this->assertSame(1, SmsMessage::where('action', 'billing_overdue')->where('payment_id', $overdue->id)->where('reference', 'overdue:1')->whereNotNull('request_id')->count(), 'cartão recusado em atraso recebe');
         $this->assertSame('skipped', SmsMessage::where('account_id', $nobody->id)->value('status'), 'sem celular de administrador');
 

@@ -89,7 +89,7 @@ class SignupService
         return $this->issues() === [];
     }
 
-    /** Só celular brasileiro (DDD + 9 dígitos começando com 9): a Comtele envia para o Brasil e isso barra números caros. */
+    /** Só celular brasileiro (DDD + 9 dígitos começando com 9): o SMS da plataforma envia para o Brasil e isso barra números caros. */
     public static function brazilianMobile(?string $digits): bool
     {
         return (bool) preg_match('/^55[1-9][1-9]9\d{8}$/', (string) $digits);

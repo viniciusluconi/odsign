@@ -20,6 +20,7 @@ use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
 use App\Services\Mail\SuppressionGuard;
 use App\Services\OAuth\OAuthServer;
+use App\Services\Sms\SmsCodes;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -39,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FeatureManager::class);
+        // Uma instância por requisição ou job: o desafio do Firebase criado no envio chega à resposta JSON (SmsCodes::challenge).
+        $this->app->scoped(SmsCodes::class);
         $this->app->bind(HelpAgentGateway::class, HelpAgent::class);
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).

@@ -78,8 +78,17 @@ abstract class VerificationCodes
      */
     public function send(string $purpose, Model $subject, string $phone, array $context = [], array $values = []): Model
     {
-        $action = $this->purposes()[$purpose] ?? throw new RuntimeException('Finalidade de código inválida.');
-        if ($wait = $this->cooldown($purpose, $subject)) {
+        return $this->issue($purpose, $subject, $phone, $context, $values);
+    }
+
+    /**
+     * Intervalo de reenvio ($cooldown) e limite por hora antes de um novo código; conta o pedido.
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
+    protected function guard(string $purpose, Model $subject, bool $cooldown = true): void
+    {
+        if ($cooldown && ($wait = $this->cooldown($purpose, $subject))) {
             throw new RuntimeException("Aguarde {$wait} s para pedir um novo código.");
         }
         $key = $this->channel().'-code:'.$purpose.':'.$this->type($subject).':'.$subject->getKey();
@@ -88,6 +97,19 @@ abstract class VerificationCodes
             throw new RuntimeException('Muitos códigos pedidos em pouco tempo. Tente de novo mais tarde.');
         }
         RateLimiter::hit($key, 3600);
+    }
+
+    /**
+     * Gera, guarda e entrega o código. $cooldown false: sem o intervalo de reenvio (reserva do SMS logo depois de o
+     * Firebase não ter enviado, App\Services\Sms\SmsCodes::fallback).
+     *
+     * @param  array<string, mixed>  $context
+     * @param  array<string, string|null>  $values
+     */
+    protected function issue(string $purpose, Model $subject, string $phone, array $context, array $values, bool $cooldown = true): Model
+    {
+        $action = $this->purposes()[$purpose] ?? throw new RuntimeException('Finalidade de código inválida.');
+        $this->guard($purpose, $subject, $cooldown);
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $model = $this->model();

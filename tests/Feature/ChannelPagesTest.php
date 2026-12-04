@@ -31,12 +31,11 @@ class ChannelPagesTest extends TestCase
 
         $this->get(route('superadmin.integrations.index', ['tab' => 'whatsapp']))->assertRedirect(route('superadmin.whatsapp.index', ['tab' => 'conexao']));
         $this->get(route('superadmin.integrations.index', ['tab' => 'smsmais']))->assertRedirect(route('superadmin.sms.index', ['tab' => 'conexao']));
-        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertRedirect(route('superadmin.sms.index', ['tab' => 'conexao']));
         $this->get(route('superadmin.integrations.index', ['tab' => 'asaas']))->assertOk()->assertInertia(fn ($p) => $p->where('tab', 'asaas'));
 
         $this->get(route('superadmin.whatsapp.index', ['tab' => 'conexao']))->assertOk()->assertInertia(fn ($p) => $p->where('tab', 'conexao')
             ->where('connection.credentials.token', '••••RETO')->where('connection.credentials.waba_id', '111')->where('connection.env_available', false));
-        $this->get(route('superadmin.sms.index', ['tab' => 'conexao']))->assertOk()->assertInertia(fn ($p) => $p->where('tab', 'conexao')->has('providers', 2)
+        $this->get(route('superadmin.sms.index', ['tab' => 'conexao']))->assertOk()->assertInertia(fn ($p) => $p->where('tab', 'conexao')->has('providers', 1)
             ->where('providers', fn ($list) => collect($list)->every(fn ($row) => array_key_exists('env_available', $row) && array_key_exists('webhook', $row))));
         // A lista de Integrações continua mostrando a situação deles (o resto das credenciais fica lá).
         $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.whatsapp.active', true)->missing('whatsappWebhookUrl')->missing('smsApis'));

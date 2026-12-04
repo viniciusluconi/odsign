@@ -75,7 +75,7 @@ Retrato de 12/11/2026, antes da fase 0; o que ela resolveu está na seção 9.
 10. **Infraestrutura.** Um único worker de fila (`queue:work`) atende e-mails, envios e a IA (uma resposta pode ocupar
     o worker por até 60 s), e o servidor web é o `php -S` com 4 workers: não dá para segurar conexões abertas (SSE,
     long polling) para o chat do site.
-11. **LGPD.** A Política de Privacidade lista AWS, Hostinger, Asaas, Meta, SMS Mais, Comtele e FreeTSA, e o Acordo de
+11. **LGPD.** A Política de Privacidade lista AWS, Hostinger, Asaas, Meta, SMS Mais, Google (Firebase, códigos por SMS desde 04/12/2026; a Comtele saiu) e FreeTSA, e o Acordo de
     tratamento de dados lista os suboperadores dos Dados do Cliente, mas nenhum dos dois cita a Anthropic. Com o
     assistente ligado, nomes, e-mails, assuntos de envelopes e nomes de destinatários vão para a API nos EUA. O item
     7.2 do acordo pede aviso de 30 dias antes de incluir suboperador que trate Dados do Cliente.

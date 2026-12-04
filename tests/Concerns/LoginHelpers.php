@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Ajudantes dos testes de login e cadastro: o SMS falso da Comtele (como em SmsIntegrationTest) para o cadastro e os
+ * Ajudantes dos testes de login e cadastro: o SMS falso da SMS Mais (como em SmsIntegrationTest) para o cadastro e os
  * códigos, o cadastro público pronto e os pedidos do Inertia.
  */
 trait LoginHelpers
@@ -67,7 +67,7 @@ trait LoginHelpers
 
     protected function smsReady(array $only = []): void
     {
-        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => '11111111-2222-3333-4444-555555555555', 'api' => 'v4', 'route' => 17, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
+        Integration::create(['type' => 'smsmais', 'active' => true, 'credentials' => ['token' => 'tokenDaSmsMais0123456789abcdefABCDEF', 'long_sms' => true, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
         app(IntegrationConfigurator::class)->apply();
         foreach (array_keys(SmsActions::ACTIONS) as $key) {
             if (! $only || in_array($key, $only, true)) {
@@ -77,10 +77,11 @@ trait LoginHelpers
         app(SmsService::class)->forget();
         $n = 0;
         Http::fake([
-            'api.comtele.com.br/messages/sms/send' => function () use (&$n) {
+            'smsmais.com/send' => function (HttpRequest $r) use (&$n) {
                 $n++;
+                $m = $r['messages'][0];
 
-                return Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'errors' => null, 'object' => ['requestId' => "00000000-0000-0000-0000-00000000000{$n}", 'status' => 'queued']]);
+                return Http::response([['id' => 1000 + $n, 'schedule' => null, 'nome' => '', 'to' => $m['destinations'][0]['to'], 'msg' => $m['msg'], 'externalId' => $m['id']]]);
             },
         ]);
     }
@@ -89,8 +90,8 @@ trait LoginHelpers
     protected function smsTexts(): array
     {
         return collect(Http::recorded())->map(fn ($pair) => $pair[0])
-            ->filter(fn (HttpRequest $r) => str_contains($r->url(), '/messages/sms/send'))
-            ->map(fn (HttpRequest $r) => (string) ($r->data()['message'] ?? ''))->values()->all();
+            ->filter(fn (HttpRequest $r) => str_contains($r->url(), 'smsmais.com/send'))
+            ->map(fn (HttpRequest $r) => (string) ($r->data()['messages'][0]['msg'] ?? ''))->values()->all();
     }
 
     protected function lastSmsCode(): string

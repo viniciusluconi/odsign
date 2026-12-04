@@ -22,6 +22,9 @@ class IdTokens
 
     public const APPLE_KEYS = 'https://appleid.apple.com/auth/keys';
 
+    /** Chaves dos tokens de identidade do Firebase (Authentication). */
+    public const FIREBASE_KEYS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
     public const APPLE_ISSUER = 'https://appleid.apple.com';
 
     /** Folga de relógio aceita entre o servidor e o provedor. */
@@ -55,6 +58,24 @@ class IdTokens
         $claims = $this->decode($token, self::APPLE_KEYS, 'Apple');
         if (($claims['iss'] ?? null) !== self::APPLE_ISSUER || ($claims['aud'] ?? null) !== $bundleId || empty($claims['sub'])) {
             throw new RuntimeException('A Apple não confirmou a entrada. Tente de novo.');
+        }
+
+        return $claims;
+    }
+
+    /**
+     * Token de identidade do Firebase depois do código por SMS digitado no navegador (App\Services\Sms\FirebasePhoneAuth):
+     * emissor e destinatário do projeto e entrada pelo telefone, com o número em E.164.
+     *
+     * @return array<string, mixed>
+     */
+    public function firebasePhone(string $token, string $projectId): array
+    {
+        $claims = $this->decode($token, self::FIREBASE_KEYS, 'Google');
+        $firebase = (array) ($claims['firebase'] ?? []);
+        if ($projectId === '' || ($claims['iss'] ?? null) !== 'https://securetoken.google.com/'.$projectId || ($claims['aud'] ?? null) !== $projectId
+            || empty($claims['sub']) || ($firebase['sign_in_provider'] ?? null) !== 'phone' || empty($claims['phone_number'])) {
+            throw new RuntimeException('O Google não confirmou o código. Tente de novo.');
         }
 
         return $claims;

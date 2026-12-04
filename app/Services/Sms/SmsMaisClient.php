@@ -29,9 +29,6 @@ class SmsMaisClient implements SmsProvider
 
     public const MAX_CHARS = 160;
 
-    /** Falhas depois do envio em que a reserva pode entregar (problema da rota ou da operadora, não do número). */
-    public const RETRY_ELSEWHERE = ['Undelivered', 'Expired', 'Rejected', 'Not sent'];
-
     /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
     public const STATUS_MAP = ['Waiting' => 'accepted', 'Releasing' => 'accepted', 'Sent' => 'sent', 'Delivered' => 'delivered'];
 

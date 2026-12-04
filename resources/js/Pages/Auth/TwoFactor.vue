@@ -5,6 +5,7 @@ import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import { submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Entrar, segundo passo: o código do app autenticador ou o enviado por SMS (abrir a página já envia) e, sem o celular, um
@@ -12,6 +13,8 @@ import UiInput from '@/Components/ui/UiInput.vue';
  */
 const props = defineProps<{ email: string; method: 'totp' | 'sms' | null; phone: string | null; cooldown: number; smsError: string | null; smsFallback: string | null }>();
 const form = useForm({ code: '' });
+// Código por SMS pelo Firebase: vai como o token do Firebase (o do app e o de recuperação vão como estão).
+const verify = () => (recovery.value ? form.post(route('login.two-factor.verify')) : submitSmsCode(form, 'two_factor', () => form.post(route('login.two-factor.verify'))));
 const recovery = ref(false);
 // Alternativa por SMS pedida por quem usa o app: a tela passa a falar do SMS (o código do app continua valendo).
 const fallbackSent = ref(false);
@@ -59,7 +62,7 @@ const subtitle = computed(() => {
 <template>
     <Head title="Verificação em duas etapas" />
     <AuthLayout title="Verificação em duas etapas" :subtitle="subtitle">
-        <form class="space-y-4" @submit.prevent="form.post(route('login.two-factor.verify'))">
+        <form class="space-y-4" @submit.prevent="verify">
             <UiCodeInput v-if="!recovery" id="code" v-model="form.code" required autofocus :error="form.errors.code || (sms ? smsError : null)" />
             <UiInput v-else id="recovery-code" v-model="form.code" label="Código de recuperação" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx" :error="form.errors.code" />
             <UiButton variant="primary" type="submit" class="w-full" :loading="form.processing" :disabled="!recovery && form.code.length < 6">Entrar</UiButton>

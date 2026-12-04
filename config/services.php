@@ -51,20 +51,11 @@ return [
         'api_version' => env('WHATSAPP_API_VERSION', 'v27.0'),
     ],
 
-    // SMS da plataforma, provedor principal (SMS Mais). long_sms: a conta tem SMS longo contratado (sem ele, até
-    // 160 caracteres; textos maiores saem pela Comtele).
+    // SMS da plataforma (SMS Mais). long_sms: a conta tem SMS longo contratado (sem ele, até 160 caracteres).
     'smsmais' => [
         'token' => env('SMSMAIS_TOKEN'),
         'long_sms' => env('SMSMAIS_LONG_SMS', false),
         'webhook_token' => env('SMSMAIS_WEBHOOK_TOKEN'),
-    ],
-
-    // SMS da plataforma, reserva (Comtele). api: v4 (Painel Novo, api.comtele.com.br) ou legacy (Painel Antigo).
-    'sms' => [
-        'api_key' => env('COMTELE_API_KEY'),
-        'api' => env('COMTELE_API', 'v4'),
-        'route' => env('COMTELE_ROUTE'),
-        'webhook_token' => env('COMTELE_WEBHOOK_TOKEN'),
     ],
 
     'gotenberg' => [

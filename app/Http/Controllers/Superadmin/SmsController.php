@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
-use App\Models\Integration;
 use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
-use App\Services\IntegrationConfigurator;
-use App\Services\Sms\ComteleClient;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
@@ -24,7 +22,7 @@ use RuntimeException;
 
 /**
  * Superadmin › SMS, com tudo do canal num lugar só (as mesmas abas do WhatsApp): Visão geral (provedores, ordem,
- * liga/desliga, pausa, saldo e a rota da Comtele), Mensagens (o texto de cada ação da plataforma), Histórico, Envios com
+ * liga/desliga, pausa e saldo), Mensagens (o texto de cada ação da plataforma), Histórico, Envios com
  * falha e Conexão (credenciais e webhook de cada provedor, salvas e testadas pelas rotas de Integrações, com a mesma
  * validação, cifra e teste).
  */
@@ -44,7 +42,8 @@ class SmsController extends Controller
         return Inertia::render('Superadmin/Sms/Index', [
             'tab' => $request->input('tab', 'overview'),
             'providers' => $this->providerRows(),
-            'comteleApis' => collect(ComteleClient::APIS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            // Firebase nos códigos do site (aba Conexão): a integração como as outras, mascarada, e se está pronto.
+            'firebase' => IntegrationController::presented(FirebasePhoneAuth::INTEGRATION) + ['ready' => app(FirebasePhoneAuth::class)->ready()],
             'stripAccents' => $this->sms->stripAccents(),
             'actions' => fn () => $this->actions(),
             'messages' => fn () => $this->messages($request),
@@ -102,11 +101,10 @@ class SmsController extends Controller
                 'webhook' => [
                     'url' => $this->sms->webhookUrl($key),
                     'last_event_at' => Setting::get(SmsService::WEBHOOK_KEYS[$key]),
-                    'status' => ! $client instanceof ComteleClient || $client->supportsStatusWebhook(),
                 ],
-            ] + ($client instanceof ComteleClient
-                ? ['api' => $client->api(), 'api_label' => ComteleClient::APIS[$client->api()], 'route' => $client->route()]
-                : ['sandbox' => $client instanceof SmsMaisClient && $client->sandbox(), 'long_sms' => $client instanceof SmsMaisClient && $client->longSms()]);
+                'sandbox' => $client instanceof SmsMaisClient && $client->sandbox(),
+                'long_sms' => $client instanceof SmsMaisClient && $client->longSms(),
+            ];
         }
 
         return $rows;
@@ -177,7 +175,7 @@ class SmsController extends Controller
             $q->where('action', $action);
         }
         $provider = (string) $request->input('provider');
-        if (isset(SmsProviders::PROVIDERS[$provider])) {
+        if (isset(SmsProviders::PROVIDERS[$provider]) || $provider === FirebasePhoneAuth::PROVIDER) {
             $q->where('provider', $provider);
         }
         if ($search = trim((string) $request->input('q', ''))) {
@@ -245,7 +243,7 @@ class SmsController extends Controller
 
     // ---------------------------------------------------------------- provedores
 
-    /** Saldo (e rotas da Comtele) de todos os provedores com credencial. */
+    /** Saldo de todos os provedores com credencial. */
     public function refresh()
     {
         $errors = [];
@@ -260,7 +258,7 @@ class SmsController extends Controller
             }
         }
         if (! $done) {
-            return back()->with('error', 'Conecte a SMS Mais ou a Comtele antes de atualizar o saldo.');
+            return back()->with('error', 'Conecte a SMS Mais antes de atualizar o saldo.');
         }
 
         return $errors ? back()->with('error', implode(' ', $errors)) : back()->with('success', 'Saldos atualizados.');
@@ -302,20 +300,6 @@ class SmsController extends Controller
         }
 
         return back()->with('success', $text);
-    }
-
-    /** Escolhe a rota de envio da Comtele (grava nas credenciais da Comtele). Só aceita rotas da própria conta. */
-    public function useRoute(int $id)
-    {
-        $routes = collect($this->sms->snapshot('comtele')['routes'] ?? []);
-        abort_unless($routes->contains(fn ($r) => (int) ($r['id'] ?? 0) === $id), 422, 'Rota desconhecida: atualize as rotas antes.');
-        $i = Integration::firstOrNew(['type' => 'sms']);
-        $i->credentials = array_merge($i->credentials ?? [], ['route' => $id]);
-        $i->save();
-        app(IntegrationConfigurator::class)->apply();
-        $name = $routes->firstWhere('id', $id)['name'] ?? $id;
-
-        return back()->with($i->active ? 'success' : 'error', $i->active ? "Os SMS da Comtele passam a sair pela rota {$name}." : "Rota {$name} salva, mas a Comtele está desligada em SMS › Conexão (o envio segue pelo .env).");
     }
 
     public function settings(Request $request)

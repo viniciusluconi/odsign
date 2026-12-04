@@ -59,7 +59,7 @@ class TwoFactorSettingsController extends Controller
     public function confirm(Request $request): RedirectResponse
     {
         $this->own($request);
-        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
         $codes = $this->twoFactor->confirm($request, $request->user(), (string) $request->input('code'));
 
         return back()->with('two_factor_codes', $codes)->with('success', 'Verificação em duas etapas ativada. Guarde os códigos de recuperação.');
@@ -97,7 +97,7 @@ class TwoFactorSettingsController extends Controller
     /** Um código válido (do app, do SMS ou de recuperação) antes de desativar ou trocar os códigos. */
     protected function checked(Request $request): void
     {
-        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
         if (! TwoFactor::enabled($request->user())) {
             throw ValidationException::withMessages(['code' => 'A verificação em duas etapas não está ativa.']);
         }

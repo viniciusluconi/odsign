@@ -58,7 +58,7 @@ class TwoFactorController extends Controller
 
     public function verify(Request $request, TwoFactor $twoFactor, LoginHandoffs $handoffs): HttpResponse
     {
-        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
         $held = $twoFactor->held($request);
         if (! $held) {
             return redirect()->route('login')->withErrors(['email' => 'O tempo para digitar o código acabou. Entre de novo.']);
