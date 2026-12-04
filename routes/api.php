@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Api\PublicSiteController;
+use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
 use App\Http\Middleware\SiteApiKey;
@@ -21,6 +22,11 @@ Route::prefix('v1')->middleware(['auth.token:personal,oauth', 'throttle:api'])->
     Route::post('/envelopes/{envelope}/void', [EnvelopeApiController::class, 'void'])->middleware('scope:envelopes:write')->name('envelopes.void');
     Route::get('/envelopes/{envelope}/audit-events', [EnvelopeApiController::class, 'audit'])->middleware('scope:envelopes:read')->name('envelopes.audit');
     Route::get('/envelopes/{envelope}/documents/{kind}', [EnvelopeApiController::class, 'download'])->middleware('scope:documents:read')->name('envelopes.download');
+
+    // Modelos (roadmap v3, P0.1): listar e detalhar modelos da conta e criar um envelope a partir de um modelo.
+    Route::get('/templates', [TemplateApiController::class, 'index'])->middleware('scope:envelopes:read')->name('templates.index');
+    Route::get('/templates/{template}', [TemplateApiController::class, 'show'])->middleware('scope:envelopes:read')->name('templates.show');
+    Route::post('/templates/{template}/envelopes', [TemplateApiController::class, 'storeEnvelope'])->middleware('scope:envelopes:write')->name('templates.envelopes.store');
 });
 
 // Catálogo público de planos (mesmos dados do site odsign.com.br/planos, vindos de Superadmin › Planos).
