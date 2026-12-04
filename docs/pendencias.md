@@ -42,7 +42,6 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ### Verificação em duas etapas por SMS (04/12/2026, `docs/estrategia-login.md`, seção 11)
 
-- Ligar a ação **Verificação em duas etapas** (`two_factor_code`) em Superadmin › SMS › Mensagens quando o dono decidir; até lá, Segurança oferece só o app autenticador.
 - Apps do iPhone e do Android: a tela do código da verificação em duas etapas (app autenticador e SMS) ainda não existe; a API já responde (`docs/modulos/app-login.md`).
 
 ### Interrompido no meio (retomar na VPS)

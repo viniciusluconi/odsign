@@ -250,7 +250,7 @@ class AuthController extends Controller
         if (! $held) {
             return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
         }
-        $twoFactor->verify($held['user'], $data['code']);
+        $twoFactor->verify($held['user'], $data['code'], $twoFactor->smsFallback($held['user'], $held['method']));
         $twoFactor->forgetChallenge($data['challenge']);
 
         return $this->enter($held['user'], $held['method'], ($data['device'] ?? []) ?: $held['device'], true);
@@ -267,21 +267,23 @@ class AuthController extends Controller
         if (! $held) {
             return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
         }
-        if (TwoFactor::method($held['user']) !== TwoFactor::SMS) {
-            return response()->json(['message' => 'Sua conta usa o código do app autenticador.'], 422);
+        $fallback = $twoFactor->smsFallbackDestination($held['user'], $held['method']);
+        if (TwoFactor::method($held['user']) !== TwoFactor::SMS && ! $fallback) {
+            return response()->json(['message' => 'Use o código do app autenticador ou um código de recuperação.'], 422);
         }
         if ($error = $twoFactor->sendSms($held['user'])) {
             return response()->json(['message' => $error, 'errors' => ['code' => [$error]]], 422);
         }
 
-        return response()->json(['status' => 'sent', 'phone' => TwoFactor::smsDestination($held['user']), 'resend_in' => $twoFactor->smsCooldown($held['user'])]);
+        return response()->json(['status' => 'sent', 'phone' => TwoFactor::smsDestination($held['user']) ?? $fallback, 'resend_in' => $twoFactor->smsCooldown($held['user'])]);
     }
 
     /**
      * Pessoa conferida: as recusas do app (as mesmas do login antigo), o desafio da verificação em duas etapas ou o
      * token do aparelho. O desafio sai como 403 com `code: two_factor` e o `challenge`: os apps antigos mostram a
      * mensagem (pedem para atualizar) e os novos pedem o código. `method` diz qual: `totp` (app autenticador) ou `sms`
-     * (com o celular mascarado em `phone`; o app pede o envio em /auth/two-factor/sms).
+     * (com o celular mascarado em `phone`; o app pede o envio em /auth/two-factor/sms). No `totp`, `sms_fallback` traz o
+     * celular da alternativa por SMS (o mesmo envio), ou null.
      */
     protected function enter(User $user, string $method, array $device, bool $secondFactor = false): JsonResponse
     {
@@ -299,6 +301,8 @@ class AuthController extends Controller
                 'expires_in' => TwoFactor::TTL_MINUTES * 60,
                 'method' => TwoFactor::method($user),
                 'phone' => TwoFactor::smsDestination($user),
+                // Quem usa o app autenticador: o celular da alternativa por SMS (null sem ela).
+                'sms_fallback' => app(TwoFactor::class)->smsFallbackDestination($user, $method),
             ], 403);
         }
 

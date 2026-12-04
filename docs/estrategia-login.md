@@ -363,6 +363,11 @@ por ela no fim.
   **código por SMS** (`LoginController::smsAllowed`: seriam os dois passos no mesmo celular), e o Superadmin cumpre a
   obrigação só com o app autenticador (`TwoFactor::missing`). Envio recusado aparece na tela, com o código de
   recuperação como saída; nunca abre a sessão sem o código.
+- **SMS como alternativa ao app (04/12/2026):** quem usa o app autenticador, inclusive o Superadmin, e tem celular
+  confirmado vê **Receber código por SMS** na tela do código (`TwoFactor::smsFallback`, com a mesma ação
+  `two_factor_code`); o SMS só sai se a pessoa pedir, e daí valem o código do app e o do SMS. Não aparece quando a
+  entrada foi pelo próprio código por SMS. Nos apps, o desafio traz `sms_fallback` (o celular mascarado ou null) e o
+  envio é o mesmo `POST /api/app/auth/two-factor/sms`.
 
 ## 12. Depois (fora deste plano)
 

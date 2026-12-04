@@ -35,22 +35,25 @@ class TwoFactorController extends Controller
             'phone' => TwoFactor::smsDestination($user),
             'cooldown' => $sms ? $twoFactor->smsCooldown($user) : 0,
             'smsError' => $error,
+            // Quem usa o app autenticador: o celular para o Receber código por SMS (null sem a alternativa).
+            'smsFallback' => $twoFactor->smsFallbackDestination($user, $held['method']),
         ]);
     }
 
-    /** POST /login/verificacao/sms: outro código por SMS (depois do intervalo de reenvio). */
+    /** POST /login/verificacao/sms: outro código por SMS (depois do intervalo de reenvio) ou o da alternativa ao app. */
     public function resend(Request $request, TwoFactor $twoFactor): RedirectResponse
     {
         $held = $twoFactor->held($request);
         if (! $held) {
             return redirect()->route('login');
         }
-        if (TwoFactor::method($held['user']) !== TwoFactor::SMS) {
+        $fallback = $twoFactor->smsFallback($held['user'], $held['method']);
+        if (TwoFactor::method($held['user']) !== TwoFactor::SMS && ! $fallback) {
             return back();
         }
         $error = $twoFactor->sendSms($held['user']);
 
-        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um novo código por SMS.');
+        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', $fallback ? 'Enviamos um código por SMS.' : 'Enviamos um novo código por SMS.');
     }
 
     public function verify(Request $request, TwoFactor $twoFactor, LoginHandoffs $handoffs): HttpResponse
@@ -60,7 +63,7 @@ class TwoFactorController extends Controller
         if (! $held) {
             return redirect()->route('login')->withErrors(['email' => 'O tempo para digitar o código acabou. Entre de novo.']);
         }
-        $twoFactor->verify($held['user'], (string) $request->input('code'));
+        $twoFactor->verify($held['user'], (string) $request->input('code'), $twoFactor->smsFallback($held['user'], $held['method']));
         $twoFactor->release($request);
         $flash = $held['flash'];
         if (TwoFactor::enabled($held['user']->refresh()) && $twoFactor->recoveryCodesLeft($held['user']) <= 2) {

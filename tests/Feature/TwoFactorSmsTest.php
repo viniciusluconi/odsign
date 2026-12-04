@@ -6,6 +6,7 @@ use App\Models\SmsAction;
 use App\Models\SmsCode;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Auth\Totp;
 use App\Services\Auth\TwoFactor;
 use App\Services\Sms\SmsService;
 use Tests\Concerns\LoginHelpers;
@@ -113,6 +114,51 @@ class TwoFactorSmsTest extends TestCase
         $admin = User::factory()->superadmin()->create(['two_factor_method' => 'sms', 'two_factor_confirmed_at' => now(), 'phone' => '5511987654321', 'phone_verified_at' => now()]);
         $this->assertTrue(TwoFactor::enabled($admin));
         $this->actingAs($admin)->get(route('superadmin.dashboard'))->assertRedirect(route('settings.security'));
+    }
+
+    public function test_app_users_and_the_superadmin_can_ask_for_the_code_by_sms_instead(): void
+    {
+        config(['auth.two_factor.superadmin' => true]);
+        $this->smsReady();
+        $secret = Totp::secret();
+        $admin = User::factory()->superadmin()->create(['phone' => '5511987654321', 'phone_verified_at' => now(), 'two_factor_method' => 'totp', 'two_factor_secret' => $secret, 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => []]);
+
+        $this->post(route('login'), ['email' => $admin->email, 'password' => 'password'])->assertRedirect(route('login.two-factor'));
+        $before = count($this->smsTexts());
+        $this->get(route('login.two-factor'))->assertInertia(fn ($page) => $page->where('method', 'totp')->where('smsFallback', fn ($p) => str_contains((string) $p, '4321')));
+        $this->assertCount($before, $this->smsTexts(), 'Quem usa o app só recebe o SMS se pedir.');
+
+        $this->post(route('login.two-factor.sms'))->assertSessionHas('success');
+        $this->assertCount($before + 1, $this->smsTexts());
+        $this->post(route('login.two-factor.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->post(route('login.two-factor.verify'), ['code' => $this->lastSmsCode()])->assertRedirect();
+        $this->assertAuthenticatedAs($admin);
+        $this->get(route('superadmin.dashboard'))->assertOk();
+
+        // O código do app continua valendo com o SMS pedido.
+        $this->signOut();
+        $this->post(route('login'), ['email' => $admin->email, 'password' => 'password']);
+        $this->post(route('login.two-factor.sms'))->assertSessionHas('success');
+        $this->post(route('login.two-factor.verify'), ['code' => Totp::code($secret)])->assertRedirect();
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_no_sms_alternative_after_entering_by_sms_or_without_a_confirmed_phone(): void
+    {
+        $this->smsReady();
+        $user = User::factory()->create(['phone' => '5511987654321', 'phone_verified_at' => now(), 'two_factor_method' => 'totp', 'two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now()]);
+        $twoFactor = app(TwoFactor::class);
+        $this->assertTrue($twoFactor->smsFallback($user, 'password'));
+        $this->assertTrue($twoFactor->smsFallback($user, 'google'));
+        $this->assertFalse($twoFactor->smsFallback($user, 'sms'), 'Os dois passos no mesmo celular, não.');
+        $this->assertFalse($twoFactor->smsFallback($user->forceFill(['phone_verified_at' => null]), 'password'));
+
+        $user->forceFill(['phone_verified_at' => now()])->save();
+        $response = $this->postJson(route('mobile.auth.login'), ['email' => $user->email, 'password' => 'password', 'device' => self::DEVICE])
+            ->assertForbidden()->assertJsonPath('method', 'totp');
+        $this->assertStringContainsString('4321', (string) $response->json('sms_fallback'));
+        $this->postJson(route('mobile.auth.two-factor.sms'), ['challenge' => $response->json('challenge')])->assertOk()->assertJsonPath('status', 'sent');
+        $this->postJson(route('mobile.auth.two-factor'), ['challenge' => $response->json('challenge'), 'code' => $this->lastSmsCode(), 'device' => self::DEVICE])->assertOk()->assertJsonPath('status', 'signed_in');
     }
 
     /** Pessoa com o SMS ativado (e logada). */

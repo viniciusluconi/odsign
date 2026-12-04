@@ -24,6 +24,9 @@ use RuntimeException;
  * Também por SMS (04/12/2026): no lugar do app autenticador, um código de 6 dígitos no celular confirmado, pelo
  * SmsService (SMS Mais com a Comtele de reserva) e pela ação `two_factor_code`, que nasce desligada. Quem escolhe o SMS
  * não entra só com o código por SMS (seriam dois passos no mesmo celular) e o Superadmin fica no app autenticador.
+ *
+ * SMS como alternativa (04/12/2026): quem usa o app autenticador (inclusive o Superadmin) e tem celular confirmado pode
+ * pedir "Receber código por SMS" na tela do código, menos quando entrou pelo próprio código por SMS (smsFallback).
  */
 class TwoFactor
 {
@@ -73,6 +76,22 @@ class TwoFactor
     public function smsAvailable(User $user): bool
     {
         return ! $user->is_superadmin && $user->phone && $user->phone_verified_at && $this->sms->ready('two_factor_code');
+    }
+
+    /**
+     * SMS como alternativa ao app autenticador na tela do código: celular confirmado, a ação pronta e a entrada não ter
+     * sido pelo código por SMS (os dois passos no mesmo celular).
+     */
+    public function smsFallback(User $user, string $loginMethod): bool
+    {
+        return self::method($user) === self::TOTP && $loginMethod !== 'sms' && $user->phone && $user->phone_verified_at
+            && $this->sms->ready('two_factor_code');
+    }
+
+    /** Celular mascarado da alternativa por SMS (null sem ela). */
+    public function smsFallbackDestination(User $user, string $loginMethod): ?string
+    {
+        return $this->smsFallback($user, $loginMethod) ? Phone::mask((string) $user->phone) : null;
     }
 
     /** Celular mascarado para onde vai o código (null fora do SMS). */
@@ -256,11 +275,21 @@ class TwoFactor
      *
      * @throws ValidationException no campo `code`
      */
-    public function verify(User $user, string $code): void
+    public function verify(User $user, string $code, bool $smsFallback = false): void
     {
         $this->throttle($user);
-        if (self::method($user) === self::SMS && preg_match('/^\d[\d\s]*$/', trim($code))) {
+        $digits = (bool) preg_match('/^\d[\d\s]*$/', trim($code));
+        if ($digits && self::method($user) === self::SMS) {
             $this->checkSms($user, $code);
+            $this->cleared($user);
+
+            return;
+        }
+        // Alternativa por SMS pedida: vale o código do app ou o do SMS.
+        if ($digits && $smsFallback && $this->smsCodes->pending('two_factor', $user)) {
+            if (! $this->accepts($user, $code)) {
+                $this->checkSms($user, $code);
+            }
             $this->cleared($user);
 
             return;

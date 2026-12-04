@@ -8,12 +8,15 @@ import UiInput from '@/Components/ui/UiInput.vue';
 
 /**
  * Entrar, segundo passo: o código do app autenticador ou o enviado por SMS (abrir a página já envia) e, sem o celular, um
- * código de recuperação.
+ * código de recuperação. Quem usa o app pode pedir o código por SMS (`smsFallback`, o celular mascarado).
  */
-const props = defineProps<{ email: string; method: 'totp' | 'sms' | null; phone: string | null; cooldown: number; smsError: string | null }>();
+const props = defineProps<{ email: string; method: 'totp' | 'sms' | null; phone: string | null; cooldown: number; smsError: string | null; smsFallback: string | null }>();
 const form = useForm({ code: '' });
 const recovery = ref(false);
-const sms = computed(() => props.method === 'sms');
+// Alternativa por SMS pedida por quem usa o app: a tela passa a falar do SMS (o código do app continua valendo).
+const fallbackSent = ref(false);
+const sms = computed(() => props.method === 'sms' || fallbackSent.value);
+const smsPhone = computed(() => props.phone ?? props.smsFallback);
 function toggle() {
     recovery.value = !recovery.value;
     form.code = '';
@@ -32,14 +35,24 @@ onMounted(() => countdown(props.cooldown));
 onBeforeUnmount(() => clearInterval(timer));
 const resending = ref(false);
 function resend() {
-    router.post(route('login.two-factor.sms'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onSuccess: () => countdown(60), onFinish: () => (resending.value = false) });
+    router.post(route('login.two-factor.sms'), {}, {
+        preserveScroll: true,
+        onStart: () => (resending.value = true),
+        onSuccess: (page) => {
+            if (!(page.props.errors as Record<string, string> | undefined)?.code) {
+                fallbackSent.value = true;
+                countdown(60);
+            }
+        },
+        onFinish: () => (resending.value = false),
+    });
 }
 
 const subtitle = computed(() => {
     if (recovery.value) {
         return 'Digite um dos códigos de recuperação que você guardou.';
     }
-    return sms.value ? `Digite o código de 6 dígitos que enviamos por SMS para ${props.phone ?? 'o seu celular'}.` : 'Digite o código de 6 dígitos do seu app autenticador.';
+    return sms.value ? `Digite o código de 6 dígitos que enviamos por SMS para ${smsPhone.value ?? 'o seu celular'}.` : 'Digite o código de 6 dígitos do seu app autenticador.';
 });
 </script>
 
@@ -53,6 +66,7 @@ const subtitle = computed(() => {
         </form>
         <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
             <UiButton v-if="sms && !recovery" variant="link" class="min-h-11" :loading="resending" :disabled="wait > 0" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</UiButton>
+            <UiButton v-else-if="smsFallback && !recovery" variant="link" class="min-h-11" :loading="resending" @click="resend">Receber código por SMS</UiButton>
             <UiButton variant="link" class="min-h-11" @click="toggle">{{ recovery ? (sms ? 'Usar o código por SMS' : 'Usar o app autenticador') : 'Usar um código de recuperação' }}</UiButton>
             <UiButton variant="link" class="min-h-11" :href="route('login', { email })">Voltar</UiButton>
         </div>
