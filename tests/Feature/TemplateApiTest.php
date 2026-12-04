@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Support\Tenant;
+use Database\Seeders\LaunchTemplateSeeder;
 use Tests\TestCase;
 
 /** Modelos na API v1 (roadmap v3, P0.1): listar, detalhar e criar envelope a partir de um modelo. */
@@ -207,5 +208,15 @@ class TemplateApiTest extends TestCase
         $this->api($admin)->getJson('/api/v1/templates')->assertForbidden()->assertJsonPath('message', 'Modelos não estão incluídos no plano da conta.');
         $this->api($admin)->getJson("/api/v1/templates/{$tpl->id}")->assertForbidden();
         $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", [])->assertForbidden();
+    }
+
+    public function test_launch_seeder_creates_the_templates_per_account_without_duplicating(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->seed(LaunchTemplateSeeder::class);
+        $this->seed(LaunchTemplateSeeder::class);
+        $names = Envelope::templates()->where('account_id', $admin->account_id)->orderBy('template_name')->pluck('template_name')->all();
+        $this->assertSame(['Contrato de honorários', 'Procuração', 'Substabelecimento'], $names, 'na conta certa, sem repetir');
+        $this->assertNull(Tenant::id(), 'o tenant não fica preso depois do comando');
     }
 }
