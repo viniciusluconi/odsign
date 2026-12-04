@@ -26,7 +26,7 @@ import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { http } from '@/lib/http';
-import { resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
+import { preloadFirebaseSms, resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { formatDate } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
 import { codeHint } from '@/lib/validation';
@@ -154,6 +154,10 @@ function pollFinalizing() {
     }, 3000);
 }
 onMounted(pollFinalizing);
+// Código por SMS (pedido pelo Firebase): o SDK e as conexões com o Google ficam prontos antes do pedido.
+onMounted(() => {
+    if (props.needsSms || props.auth?.token?.channel === 'sms') preloadFirebaseSms();
+});
 watch(() => props.state, pollFinalizing);
 onBeforeUnmount(() => clearTimeout(finalizeTimer));
 function sendWhatsAppCode() {

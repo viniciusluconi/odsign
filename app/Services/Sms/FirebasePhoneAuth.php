@@ -17,9 +17,10 @@ use Throwable;
  * identidade do Firebase e o servidor confere o token (assinatura, projeto, entrada pelo telefone e o mesmo número).
  * O texto do SMS é o do Firebase (não o da ação em Superadmin › SMS).
  *
- * - Só nas finalidades em que a pessoa já sabe o número (o digitou, é o dela depois da senha ou recebeu o link
- *   pessoal): cadastro, confirmação do celular, verificação em duas etapas e token do signatário. Código para entrar e
- *   recuperação de senha são pedidos só com o e-mail e mandariam o celular da conta ao navegador: seguem pela SMS Mais.
+ * - Só nas finalidades em que a pessoa já sabe o número (o digitou ou recebeu o link pessoal): cadastro, confirmação
+ *   do celular e token do signatário. Código para entrar e recuperação de senha são pedidos só com o e-mail e mandariam
+ *   o celular da conta ao navegador: seguem pela SMS Mais. A verificação em duas etapas também (04/12/2026): a SMS Mais
+ *   entrega em segundos, sem a espera do reCAPTCHA e do envio do Firebase.
  * - Só quando o navegador avisa que sabe usar o Firebase (cabeçalho HEADER, posto pelo app web): os apps do celular e
  *   telas antigas em cache seguem pela SMS Mais.
  * - Configuração pública do app Web do Firebase na integração `firebase_sms` (Superadmin › SMS › Conexão), lida na hora.
@@ -38,7 +39,7 @@ class FirebasePhoneAuth
     public const HEADER = 'X-Sms-Firebase';
 
     /** Finalidades de SmsCodes que podem sair pelo Firebase. */
-    public const PURPOSES = ['signup', 'phone', 'two_factor', 'signing'];
+    public const PURPOSES = ['signup', 'phone', 'signing'];
 
     /** Escopo da conta de serviço para apagar o usuário criado pelo Firebase. */
     public const ADMIN_SCOPE = 'https://www.googleapis.com/auth/identitytoolkit';
@@ -95,16 +96,6 @@ class FirebasePhoneAuth
         $request = request();
 
         return in_array($purpose, self::PURPOSES, true) && $request->header(self::HEADER) === '1' && $this->ready();
-    }
-
-    /**
-     * Página aberta por carregamento completo (a volta do Google ou da Apple), sem o cabeçalho do app web, numa
-     * finalidade que sairia pelo Firebase: o envio espera o app web pedir de novo, com o cabeçalho, para não cair na
-     * SMS Mais.
-     */
-    public function awaitsBrowser(string $purpose): bool
-    {
-        return in_array($purpose, self::PURPOSES, true) && request()->header(self::HEADER) !== '1' && $this->ready();
     }
 
     /** O que o navegador recebe para pedir o SMS ao Firebase. @return array<string, mixed> */

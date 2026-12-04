@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { CircleUser, UserPlus, PhoneIphone, Sms, WhatsApp } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
@@ -16,7 +16,7 @@ import { phoneError } from '@/lib/phone';
 import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
-import { submitSmsCode } from '@/lib/firebaseSms';
+import { preloadFirebaseSms, submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Cadastro público no cartão da entrada das contas do Google (AuthLayout, Material 3, 04/12/2026), em três etapas com o
@@ -165,6 +165,9 @@ const subheading = computed(() => {
 const headingIcon = computed(() => (props.step === 'email' ? (props.existing ? CircleUser : UserPlus) : props.step === 'details' ? CircleUser : props.step === 'whatsapp' ? WhatsApp : PhoneIphone));
 /** Etapa do cartão (2 ou 3 de 3). */
 const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
+
+// O código por SMS sai pelo Firebase: o SDK e as conexões com o Google ficam prontos antes do pedido.
+onMounted(preloadFirebaseSms);
 </script>
 
 <template>

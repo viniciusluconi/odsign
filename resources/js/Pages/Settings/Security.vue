@@ -12,7 +12,6 @@ import { toast } from '@/lib/toast';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import { passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { formatDate } from '@/lib/format';
-import { submitSmsCode } from '@/lib/firebaseSms';
 
 /**
  * Segurança: as formas de entrar (e-mail e senha, Google, código por SMS), a senha, trocada numa janela, e a verificação
@@ -74,7 +73,7 @@ function activate() {
     });
 }
 function confirmTwoFactor() {
-    void submitSmsCode(setupForm, 'two_factor', () => setupForm.post(route('settings.two-factor.confirm'), { preserveScroll: true, onSuccess: () => setupForm.reset() }));
+    setupForm.post(route('settings.two-factor.confirm'), { preserveScroll: true, onSuccess: () => setupForm.reset() });
 }
 function closeSetup(open: boolean) {
     if (!open && props.twoFactor.setup) {
@@ -113,13 +112,8 @@ function openCheck(action: 'disable' | 'codes') {
 }
 function submitCheck() {
     const options = { preserveScroll: true, onSuccess: () => ((checkAction.value = null), checkForm.reset()) };
-    void submitSmsCode(checkForm, 'two_factor', () => {
-        if (checkAction.value === 'disable') {
-            checkForm.delete(route('settings.two-factor.destroy'), options);
-        } else {
-            checkForm.post(route('settings.two-factor.codes'), options);
-        }
-    });
+    if (checkAction.value === 'disable') checkForm.delete(route('settings.two-factor.destroy'), options);
+    else checkForm.post(route('settings.two-factor.codes'), options);
 }
 
 // Senha: trocada numa janela (os campos vazios não ficam na página, nem o gerenciador de senhas os preenche à toa).

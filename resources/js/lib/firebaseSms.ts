@@ -6,7 +6,8 @@
  * do Firebase, que vai no lugar do código (resolveSmsCode). Se o Firebase não enviar, o código sai pela SMS Mais na
  * hora (rota sms.firebase.fallback), sem a pessoa fazer nada.
  *
- * O SDK só é baixado quando há um desafio. A sessão do Firebase fica só na memória (nada no navegador); o desafio em
+ * O SDK é baixado nas telas que podem pedir um código (preloadFirebaseSms), antes do desafio, para o SMS sair sem esperar
+ * o download; as conexões com o Google (reCAPTCHA e Authentication) também são abertas antes. A sessão do Firebase fica só na memória (nada no navegador); o desafio em
  * andamento fica na sessionStorage da aba enquanto o código vale, para sobreviver a um recarregamento da página.
  */
 import type { Auth } from 'firebase/auth';
@@ -19,7 +20,7 @@ export const FIREBASE_SMS_HEADER = 'X-Sms-Firebase';
 
 export interface FirebaseSmsChallenge {
     handle: string;
-    purpose: 'signup' | 'phone' | 'two_factor' | 'signing';
+    purpose: 'signup' | 'phone' | 'signing';
     phone: string;
     config: { apiKey: string; authDomain: string; projectId: string; appId: string };
 }
@@ -49,6 +50,28 @@ function load(config: FirebaseSmsChallenge['config']) {
     return loaded.catch((error) => {
         loaded = null;
         throw error;
+    });
+}
+
+const ORIGINS = ['https://www.google.com', 'https://www.gstatic.com', 'https://identitytoolkit.googleapis.com'];
+let preloaded = false;
+
+/**
+ * Nas telas que podem pedir um código pelo Firebase (cadastro, celular e assinatura): baixa o SDK e abre as conexões
+ * com o Google antes do desafio, para o pedido do SMS não esperar o download (uma vez por página).
+ */
+export function preloadFirebaseSms(): void {
+    if (preloaded) return;
+    preloaded = true;
+    for (const href of ORIGINS) {
+        const link = document.createElement('link');
+        link.rel = 'preconnect';
+        link.href = href;
+        link.crossOrigin = 'anonymous';
+        document.head.appendChild(link);
+    }
+    void Promise.all([import('firebase/app'), import('firebase/auth')]).catch(() => {
+        preloaded = false;
     });
 }
 

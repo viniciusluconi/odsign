@@ -330,8 +330,8 @@ por ela no fim.
 ## 11. Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026)
 
 - **O que é:** depois da senha, do Google ou da Apple, quem ativou digita o código de 6 dígitos enviado por SMS ao
-  celular confirmado ou um dos 8 códigos de recuperação (uso único). O código sai pelo `SmsCodes` (no site pelo
-  Firebase, com a SMS Mais de reserva; nos apps pela SMS Mais), na ação **Verificação em duas etapas**
+  celular confirmado ou um dos 8 códigos de recuperação (uso único). O código sai pelo `SmsCodes` (sempre pela
+  SMS Mais, no site e nos apps: entrega em segundos; o Firebase saiu das duas etapas em 04/12/2026), na ação **Verificação em duas etapas**
   (`two_factor_code`, finalidade `two_factor`: 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora, fora da cota do
   plano), que nasce desligada (Superadmin › SMS › Mensagens). 5 erros seguidos travam a pessoa por 5 minutos.
 - **App autenticador (saiu em 04/12/2026):** de 03 a 04/12/2026 a verificação também aceitava o app autenticador (TOTP),

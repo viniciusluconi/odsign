@@ -18,7 +18,7 @@ use RuntimeException;
 /**
  * Verificação em duas etapas (docs/estrategia-login.md, seção 11): depois da senha, do Google ou da Apple, quem ativou
  * digita o código de 6 dígitos enviado por SMS ao celular confirmado (SmsCodes, finalidade `two_factor`, ação
- * `two_factor_code`; no site pelo Firebase, com a SMS Mais de reserva) ou um dos códigos de recuperação. Vale no site
+ * `two_factor_code`; sempre pela SMS Mais, que entrega em segundos) ou um dos códigos de recuperação. Vale no site
  * (LoginHandoffs::complete) e nos apps do celular (Mobile\AuthController); nunca no cadastro (a conta acabou de nascer
  * sem ela) nem no "acessar como". Obrigatória para o Superadmin (config auth.two_factor.superadmin, EnsureSuperadmin).
  *

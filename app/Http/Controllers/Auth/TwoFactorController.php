@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Auth\TwoFactor;
-use App\Services\Sms\FirebasePhoneAuth;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,13 +14,11 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 /**
  * Entrar, segundo passo: o código enviado por SMS (ou um código de recuperação) de quem ativou a verificação em duas
  * etapas. A entrada já conferida (senha, Google ou Apple) espera na sessão (TwoFactor::hold). Abrir a página envia o
- * código, se ainda não há um valendo; Reenviar pede outro. Aberta por carregamento completo (a volta do Google ou da
- * Apple), a página chega sem o aviso de que o navegador sabe pedir o SMS ao Firebase: o envio espera a página recarregar
- * os dados pelo Inertia (`sendOnOpen`), já com o aviso, para o código sair pelo Firebase e não pela SMS Mais.
+ * código pela SMS Mais (nunca pelo Firebase, 04/12/2026), se ainda não há um valendo; Reenviar pede outro.
  */
 class TwoFactorController extends Controller
 {
-    public function show(Request $request, TwoFactor $twoFactor, FirebasePhoneAuth $firebase): Response|RedirectResponse
+    public function show(Request $request, TwoFactor $twoFactor): Response|RedirectResponse
     {
         $held = $twoFactor->held($request);
         if (! $held) {
@@ -29,15 +26,13 @@ class TwoFactorController extends Controller
         }
 
         $user = $held['user'];
-        $later = ! $twoFactor->smsPending($user) && $user->phone && $user->phone_verified_at && $firebase->awaitsBrowser('two_factor');
-        $error = $later ? null : $twoFactor->sendSmsIfNone($user);
+        $error = $twoFactor->sendSmsIfNone($user);
 
         return Inertia::render('Auth/TwoFactor', [
             'email' => $user->email,
             'phone' => TwoFactor::smsDestination($user),
             'cooldown' => $twoFactor->smsCooldown($user),
             'smsError' => $error,
-            'sendOnOpen' => $later,
         ]);
     }
 
