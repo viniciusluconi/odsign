@@ -11,7 +11,6 @@ import {
     LayoutTemplate,
     Lock,
     Mail,
-    Plug,
     MessageCircle,
     Settings,
     UserRound,
@@ -110,15 +109,15 @@ const items = computed<NavItem[]>(() => {
                 label: 'Configurações',
                 icon: Settings,
                 href: route('settings.profile'),
-                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value && !onApi.value,
-                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Usuários; as da conta inteira só para os administradores (sem títulos de bloco).
+                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value,
+                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Usuários e API e automações (de volta a Configurações em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
                     settings('settings.profile', 'Meu perfil'),
                     settings('settings.signature', 'Assinatura'),
                     settings('settings.security', 'Segurança'),
                     ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
                     settings('settings.notifications', 'Notificações'),
-                    ...(admin.value ? [settings('settings.users', 'Usuários')] : []),
+                    ...(admin.value ? [settings('settings.users', 'Usuários'), { key: 'settings.api', label: 'API e automações', href: route('settings.api'), active: onApi.value }] : []),
                 ],
             },
             // Plano e cobrança (03/12/2026): item próprio abaixo da divisória, só para os administradores.
@@ -131,8 +130,6 @@ const items = computed<NavItem[]>(() => {
                 hidden: !admin.value,
                 divider: true,
             },
-            // API e automações (03/12/2026): item próprio abaixo da divisória, só para os administradores.
-            { key: 'api', label: 'API e automações', icon: Plug, href: route('settings.api'), active: onApi.value, hidden: !admin.value },
             // Indique e ganhe (02/12/2026; item próprio abaixo de uma linha divisória em 03/12/2026): programa da plataforma, não do plano; só com a funcionalidade ligada.
             {
                 key: 'referral',

@@ -80,7 +80,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 04/12/2026 | Verificação em duas etapas só por SMS, inclusive para o Superadmin: fim do app autenticador (TOTP), da escolha da forma e da alternativa por SMS; quem usava o app passou para o SMS com o celular confirmado e os mesmos códigos de recuperação, e o segredo foi apagado; códigos de recuperação mantidos | `docs/estrategia-login.md`, `docs/modulos/app-login.md` |
 | 04/12/2026 | Redesenho completo no Material Design 3 espelhado no console do Firebase (layout, componentes, formas, elevação, Google Sans Flex e Material Symbols) no app, Superadmin, assinatura, páginas públicas e nos apps do iPhone e do Android, mantendo só as cores do ODSign; entrada, cadastro, verificação em duas etapas e códigos por SMS no desenho da verificação das contas do Google | `docs/design-system.md`, `docs/modulos/app-ios.md`, `docs/modulos/app-android.md` |
 | 04/12/2026 | Código da verificação em duas etapas sempre pela SMS Mais (no site e nos apps), fora do Firebase, que demorava de 16 a 19 s contra 3 a 6 s; as telas que seguem no Firebase pré-carregam o SDK e as conexões com o Google | `docs/integracoes/sms.md`, `docs/estrategia-login.md` |
-| 04/12/2026 | Fim da coluna da direita no app e no Superadmin: perfil, notificações, Atividades (Superadmin), Configurações e a aparência na barra superior, à direita | `docs/design-system.md` |
+| 04/12/2026 | Fim da coluna da direita no app e no Superadmin: perfil, notificações, Atividades (Superadmin), Configurações e a aparência na barra superior, à direita; API e automações de volta dentro de Configurações, depois de Usuários | `docs/design-system.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
