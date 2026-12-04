@@ -348,7 +348,21 @@ por ela no fim.
   para ativar, e ele não desativa (só gera códigos novos). `false` só numa emergência.
 - **Suporte:** quem perdeu o celular e os códigos fala com a equipe; depois de conferir a identidade por fora,
   `php artisan user:two-factor-off email@exemplo` desativa (fica no log de atividades como pelo suporte).
-- **Log de atividades:** `two_factor_enabled`, `two_factor_disabled`, `two_factor_codes` e `two_factor_recovery_used`.
+- **Log de atividades:** `two_factor_enabled` (com a forma em `method`), `two_factor_disabled`, `two_factor_codes` e
+  `two_factor_recovery_used`.
+- **Também por SMS (04/12/2026):** no lugar do app autenticador, um código de 6 dígitos enviado ao celular confirmado
+  (`users.two_factor_method`: `totp` ou `sms`; quem ativou antes usa o `totp`). Sai pelo `SmsService` (SMS Mais com a
+  Comtele de reserva automática), na ação **Verificação em duas etapas** (`two_factor_code`, finalidade `two_factor` de
+  `SmsCodes`: 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora, fora da cota do plano), que nasce desligada: o
+  Superadmin liga em Superadmin › SMS › Mensagens. Em Segurança, Ativar pergunta a forma só quando o SMS pode ser
+  escolhido (celular confirmado, ação ligada e fora do Superadmin); ativar pede o código enviado; desativar e gerar
+  códigos novos pedem o código do SMS (botão Enviar código por SMS) ou um de recuperação. No login do site, abrir
+  `/login/verificacao` envia o código se ainda não há um valendo (recarregar não gasta outro SMS) e há o Reenviar
+  (`POST /login/verificacao/sms`). Nos apps, o desafio traz `method` e o celular mascarado em `phone`, e o app pede o
+  envio (`POST /api/app/auth/two-factor/sms`): o login sozinho não gasta SMS. Quem usa o SMS não entra só com o
+  **código por SMS** (`LoginController::smsAllowed`: seriam os dois passos no mesmo celular), e o Superadmin cumpre a
+  obrigação só com o app autenticador (`TwoFactor::missing`). Envio recusado aparece na tela, com o código de
+  recuperação como saída; nunca abre a sessão sem o código.
 
 ## 12. Depois (fora deste plano)
 

@@ -55,6 +55,7 @@ Route::prefix('app')->name('mobile.')->group(function () {
     Route::post('/auth/password/code', [Mobile\AuthController::class, 'passwordCode'])->middleware('throttle:login')->name('auth.password.code');
     Route::post('/auth/password/reset', [Mobile\AuthController::class, 'passwordReset'])->middleware('throttle:10,1')->name('auth.password.reset');
     Route::post('/auth/two-factor', [Mobile\AuthController::class, 'twoFactor'])->middleware('throttle:10,1')->name('auth.two-factor');
+    Route::post('/auth/two-factor/sms', [Mobile\AuthController::class, 'twoFactorSms'])->middleware('throttle:5,1')->name('auth.two-factor.sms');
     Route::post('/signup', [Mobile\SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
     Route::post('/signup/details', [Mobile\SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/signup/resend', [Mobile\SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');

@@ -9,9 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Configurações › Segurança › Verificação em duas etapas: ativar (QR Code e o primeiro código), desativar e gerar novos
- * códigos de recuperação. Desativar e gerar códigos pedem um código válido; nada disso vale no "acessar como". O
- * Superadmin não desativa (é obrigatória para ele): pode só gerar códigos novos ou ativar de novo noutro celular.
+ * Configurações › Segurança › Verificação em duas etapas: ativar (QR Code do app autenticador ou código por SMS, e o
+ * primeiro código), desativar e gerar novos códigos de recuperação. Desativar e gerar códigos pedem um código válido
+ * (no SMS, pedido por sendCode); nada disso vale no "acessar como". O Superadmin não desativa (é obrigatória para ele):
+ * pode só gerar códigos novos ou ativar de novo noutro celular, e não usa o SMS.
  */
 class TwoFactorSettingsController extends Controller
 {
@@ -23,6 +24,28 @@ class TwoFactorSettingsController extends Controller
         $this->twoFactor->startSetup($request);
 
         return back();
+    }
+
+    /** Ativar por SMS: o primeiro código vai ao celular confirmado. */
+    public function startSms(Request $request): RedirectResponse
+    {
+        $this->own($request);
+        $this->twoFactor->startSmsSetup($request, $request->user());
+
+        return back()->with('success', 'Enviamos um código por SMS.');
+    }
+
+    /** Código por SMS para desativar ou gerar códigos novos (quem usa o SMS). */
+    public function sendCode(Request $request): RedirectResponse
+    {
+        $this->own($request);
+        $user = $request->user();
+        if (TwoFactor::method($user) !== TwoFactor::SMS) {
+            return back();
+        }
+        $error = $this->twoFactor->sendSms($user);
+
+        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um código por SMS.');
     }
 
     public function cancel(Request $request): RedirectResponse
@@ -71,7 +94,7 @@ class TwoFactorSettingsController extends Controller
         abort_if($request->session()->has('impersonator_id'), 403, 'A verificação em duas etapas é da própria pessoa: não pode ser alterada no "acessar como".');
     }
 
-    /** Um código válido (do app ou de recuperação) antes de desativar ou trocar os códigos. */
+    /** Um código válido (do app, do SMS ou de recuperação) antes de desativar ou trocar os códigos. */
     protected function checked(Request $request): void
     {
         $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);

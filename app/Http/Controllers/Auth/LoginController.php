@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Auth\TwoFactor;
 use App\Services\FeatureManager;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -167,11 +168,14 @@ class LoginController extends Controller
         return $handoffs->complete($request, $user, 'sms', (bool) ($pending['remember'] ?? true));
     }
 
-    /** Entrar com código por SMS vale para quem tem celular confirmado e a funcionalidade ligada; nunca o Superadmin. */
+    /**
+     * Entrar com código por SMS vale para quem tem celular confirmado e a funcionalidade ligada; nunca o Superadmin nem
+     * quem usa o SMS na verificação em duas etapas (seriam os dois passos no mesmo celular).
+     */
     public static function smsAllowed(User $user, SmsService $sms): bool
     {
         return ! $user->is_superadmin && $user->canSignIn() && $user->phone && $user->phone_verified_at
-            && feature('login.sms', $user) && $sms->ready('login_code');
+            && TwoFactor::method($user) !== TwoFactor::SMS && feature('login.sms', $user) && $sms->ready('login_code');
     }
 
     /**

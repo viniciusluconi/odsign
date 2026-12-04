@@ -79,6 +79,12 @@ livre) e manda `POST /api/app/auth/two-factor {challenge, code, device}` → `si
 `errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
 Os builds publicados antes disso não conhecem o `two_factor` e mostram a `message`, que pede para atualizar o app.
 
+Desde 04/12/2026 o desafio também traz `method` (`totp` ou `sms`) e `phone` (o celular mascarado, só no `sms`). No
+`sms`, o app mostra "enviamos um código por SMS para {phone}" e pede o envio com
+`POST /api/app/auth/two-factor/sms {challenge}` → `{status: "sent", phone, resend_in}` (também no Reenviar, depois de
+`resend_in` segundos; recusa: `422` com `message` e `errors.code`); o código volta pelo mesmo
+`POST /api/app/auth/two-factor`. Os apps do iPhone e do Android ainda não têm a tela do código (pendência).
+
 ### `POST /api/app/auth/google` e `POST /api/app/auth/apple`
 
 - Google: `{id_token, password?, device}`.

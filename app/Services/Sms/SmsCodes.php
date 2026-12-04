@@ -7,12 +7,12 @@ use App\Services\Verification\VerificationCodes;
 
 /**
  * Códigos de 6 dígitos enviados por SMS: cadastro público, confirmação do celular, recuperação de senha, entrar sem a
- * senha e autenticação do signatário. Mesmas regras dos códigos do WhatsApp (VerificationCodes), em tabela própria.
+ * senha, verificação em duas etapas e autenticação do signatário. Mesmas regras dos códigos do WhatsApp (VerificationCodes), em tabela própria.
  */
 class SmsCodes extends VerificationCodes
 {
     /** Finalidade do código => ação do SMS que envia o texto. */
-    public const PURPOSES = ['signup' => 'signup_verification', 'phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code'];
+    public const PURPOSES = ['signup' => 'signup_verification', 'phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code', 'two_factor' => 'two_factor_code'];
 
     public function __construct(protected SmsService $sms) {}
 

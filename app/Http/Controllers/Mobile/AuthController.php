@@ -240,7 +240,7 @@ class AuthController extends Controller
     }
 
     /**
-     * POST /api/app/auth/two-factor: o código do app autenticador (ou de recuperação) com o `challenge` recebido no
+     * POST /api/app/auth/two-factor: o código do app autenticador ou do SMS (ou de recuperação) com o `challenge` recebido no
      * login de quem ativou a verificação em duas etapas.
      */
     public function twoFactor(Request $request, TwoFactor $twoFactor): JsonResponse
@@ -257,9 +257,31 @@ class AuthController extends Controller
     }
 
     /**
+     * POST /api/app/auth/two-factor/sms: envia o código por SMS de quem usa o SMS na verificação em duas etapas, com o
+     * `challenge` do login (o app chama ao mostrar a tela do código e no Reenviar; o login sozinho não gasta SMS).
+     */
+    public function twoFactorSms(Request $request, TwoFactor $twoFactor): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:64']]);
+        $held = $twoFactor->challenged($data['challenge']);
+        if (! $held) {
+            return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
+        }
+        if (TwoFactor::method($held['user']) !== TwoFactor::SMS) {
+            return response()->json(['message' => 'Sua conta usa o código do app autenticador.'], 422);
+        }
+        if ($error = $twoFactor->sendSms($held['user'])) {
+            return response()->json(['message' => $error, 'errors' => ['code' => [$error]]], 422);
+        }
+
+        return response()->json(['status' => 'sent', 'phone' => TwoFactor::smsDestination($held['user']), 'resend_in' => $twoFactor->smsCooldown($held['user'])]);
+    }
+
+    /**
      * Pessoa conferida: as recusas do app (as mesmas do login antigo), o desafio da verificação em duas etapas ou o
      * token do aparelho. O desafio sai como 403 com `code: two_factor` e o `challenge`: os apps antigos mostram a
-     * mensagem (pedem para atualizar) e os novos pedem o código.
+     * mensagem (pedem para atualizar) e os novos pedem o código. `method` diz qual: `totp` (app autenticador) ou `sms`
+     * (com o celular mascarado em `phone`; o app pede o envio em /auth/two-factor/sms).
      */
     protected function enter(User $user, string $method, array $device, bool $secondFactor = false): JsonResponse
     {
@@ -269,10 +291,14 @@ class AuthController extends Controller
         }
         if (! $secondFactor && TwoFactor::enabled($user)) {
             return response()->json([
-                'message' => 'Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.',
+                'message' => TwoFactor::method($user) === TwoFactor::SMS
+                    ? 'Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código por SMS.'
+                    : 'Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.',
                 'code' => 'two_factor',
                 'challenge' => app(TwoFactor::class)->challenge($user, $method, $device),
                 'expires_in' => TwoFactor::TTL_MINUTES * 60,
+                'method' => TwoFactor::method($user),
+                'phone' => TwoFactor::smsDestination($user),
             ], 403);
         }
 

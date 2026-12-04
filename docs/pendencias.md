@@ -40,6 +40,11 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   destinatários vão à API nos EUA), com a revisão do dono, antes de ativar a integração Anthropic para os clientes.
 - [ ] Aviso no sino (e por e-mail) quando a equipe responde no chat do app com a janela fechada.
 
+### Verificação em duas etapas por SMS (04/12/2026, `docs/estrategia-login.md`, seção 11)
+
+- Ligar a ação **Verificação em duas etapas** (`two_factor_code`) em Superadmin › SMS › Mensagens quando o dono decidir; até lá, Segurança oferece só o app autenticador.
+- Apps do iPhone e do Android: a tela do código da verificação em duas etapas (app autenticador e SMS) ainda não existe; a API já responde (`docs/modulos/app-login.md`).
+
 ### Interrompido no meio (retomar na VPS)
 
 1. **Teste das integrações pelo painel** (S3 via s3mock, e-mail via Mailpit) — estava rodando quando foi pausado; o código está pronto, falta executar e ver o resultado em Superadmin › Integrações. O S3 foi revisado em 10/11/2026 e 11/11/2026 22:55 (`docs/integracoes/s3.md`) e coberto com `Storage::fake` (desde 11/11/2026 o `phpunit.xml` força `DOCUMENTS_DISK=local` e `AWS_*` vazios: a suíte nunca usa o bucket do `.env` da produção); falta o teste contra o s3mock/bucket real.

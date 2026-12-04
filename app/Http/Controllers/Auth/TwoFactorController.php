@@ -12,8 +12,9 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Entrar, segundo passo: o código do app autenticador (ou um código de recuperação) de quem ativou a verificação em duas
- * etapas. A entrada já conferida (senha, Google, Apple ou código por SMS) espera na sessão (TwoFactor::hold).
+ * Entrar, segundo passo: o código do app autenticador ou o enviado por SMS (ou um código de recuperação) de quem ativou a
+ * verificação em duas etapas. A entrada já conferida (senha, Google, Apple ou código por SMS) espera na sessão
+ * (TwoFactor::hold). No SMS, abrir a página envia o código, se ainda não há um valendo; Reenviar pede outro.
  */
 class TwoFactorController extends Controller
 {
@@ -24,7 +25,32 @@ class TwoFactorController extends Controller
             return redirect()->route('login');
         }
 
-        return Inertia::render('Auth/TwoFactor', ['email' => $held['user']->email]);
+        $user = $held['user'];
+        $sms = TwoFactor::method($user) === TwoFactor::SMS;
+        $error = $sms ? $twoFactor->sendSmsIfNone($user) : null;
+
+        return Inertia::render('Auth/TwoFactor', [
+            'email' => $user->email,
+            'method' => TwoFactor::method($user),
+            'phone' => TwoFactor::smsDestination($user),
+            'cooldown' => $sms ? $twoFactor->smsCooldown($user) : 0,
+            'smsError' => $error,
+        ]);
+    }
+
+    /** POST /login/verificacao/sms: outro código por SMS (depois do intervalo de reenvio). */
+    public function resend(Request $request, TwoFactor $twoFactor): RedirectResponse
+    {
+        $held = $twoFactor->held($request);
+        if (! $held) {
+            return redirect()->route('login');
+        }
+        if (TwoFactor::method($held['user']) !== TwoFactor::SMS) {
+            return back();
+        }
+        $error = $twoFactor->sendSms($held['user']);
+
+        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um novo código por SMS.');
     }
 
     public function verify(Request $request, TwoFactor $twoFactor, LoginHandoffs $handoffs): HttpResponse

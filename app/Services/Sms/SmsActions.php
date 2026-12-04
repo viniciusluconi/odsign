@@ -92,6 +92,15 @@ final class SmsActions
             'required' => ['codigo'],
             'default' => '{{app}}: seu código para entrar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
         ],
+        'two_factor_code' => [
+            'group' => 'account',
+            'label' => 'Verificação em duas etapas',
+            'description' => 'Código da verificação em duas etapas por SMS, pedido depois da senha, do Google ou da Apple de quem escolheu o SMS em Configurações › Segurança (e para ativar, desativar ou gerar códigos de recuperação).',
+            'variables' => self::CODE_VARS,
+            'quota' => false,
+            'required' => ['codigo'],
+            'default' => '{{app}}: seu código de verificação em duas etapas é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
+        ],
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
