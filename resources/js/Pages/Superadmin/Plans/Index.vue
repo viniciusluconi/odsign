@@ -229,7 +229,7 @@ const FEATURE_OPTS = [
         <!-- Planos em cartões de preço (01/12/2026; antes uma tabela): nome, ciclo e ações no topo; o preço em destaque; os
              limites e as funcionalidades; no pé, a situação, a nota do site e as contas no plano. -->
         <ul v-if="plans.length" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-6 transition-shadow hover:shadow-md">
+            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-6">
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                     <div class="min-w-0 flex-1">

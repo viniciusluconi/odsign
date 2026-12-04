@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Cartão do Material 3 no desenho do Firebase (surface, raio 12, elevação 1, sem borda): cabeçalho com o título 16/24 500
+ * Cartão do Material 3 no desenho do Firebase (o mat-card contornado: surface, contorno de 1 px a 10%, raio 12, sem sombra): cabeçalho com o título 16/24 500
  * e a `description` 14/20 em on-surface-variant embaixo, 24 px de respiro, e o slot `actions` à direita do título (ações
  * pequenas). Slot `footer`: as ações do cartão (ex.: Salvar), na faixa de baixo com a divisória, à direita (no celular,
  * empilhadas na largura toda, a principal em cima). `padded` false: o conteúdo encosta nas bordas (tabelas e listas).

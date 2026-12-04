@@ -11,7 +11,7 @@ const emit = defineEmits<{ close: [] }>();
 
 <template>
     <div class="flex flex-1 items-start justify-center overflow-y-auto bg-canvas p-4 text-on-surface sm:items-center-safe">
-        <div class="relative w-full max-w-lg rounded-lg bg-surface p-6 shadow-sm sm:p-8">
+        <div class="ods-panel relative w-full max-w-lg p-6 sm:p-8">
             <button type="button" class="absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high" aria-label="Fechar" @click="emit('close')"><X :size="24" /></button>
             <slot />
         </div>

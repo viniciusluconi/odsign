@@ -45,7 +45,7 @@ Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose
 - **Componentes** (`design/Components.kt`, `Chrome.kt`, `Verification.kt`): `TopAppBar` de 64 dp (título 22/28, fica no
   `surfaceContainer` quando o conteúdo rola por baixo; nas telas por cima, o X à esquerda e a ação em texto à direita),
   `NavigationBar` de 80 dp com o indicador em pílula no `primaryContainer` e o número de não vistas em `Badge`,
-  `ElevatedCard` de 12 com elevação 1 e linhas `ListItem` dentro, botões `Button`/`FilledTonalButton`/`OutlinedButton`/
+  `OutlinedCard` de 12 (contorno de 1 dp em on-surface a 10%, sem sombra, como no console do Firebase) e linhas `ListItem` dentro, botões `Button`/`FilledTonalButton`/`OutlinedButton`/
   `TextButton` de 40 dp (48 de toque) por `OdsButton`, `OutlinedTextField` (56 dp, raio 4, rótulo flutuante, ajuda ou
   erro embaixo, mostrar senha), `FilterChip` nos filtros dos envelopes, `SingleChoiceSegmentedButtonRow` (forma de envio
   e Todas/Não lidas), `RadioButton` nas formas de autenticação, `Switch` com o check, `Checkbox`, `AlertDialog` de 28,

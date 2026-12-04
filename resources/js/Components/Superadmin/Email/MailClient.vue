@@ -131,7 +131,7 @@ function download(a: MailMessage['attachments'][number]) {
     <div class="grid min-w-0 grid-cols-1 gap-2 lg:h-[calc(100dvh-10rem)] lg:min-h-[520px] lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-4">
         <!-- Pastas no canvas, como no Gmail: Escrever no alto e as pastas em pílula; no celular, uma linha que rola. -->
         <aside class="flex min-w-0 flex-col gap-3 lg:gap-4" :class="{ 'max-lg:hidden': openUid !== null }">
-            <button type="button" class="inline-flex h-14 w-fit items-center gap-3 rounded-[var(--shape-lg)] bg-primary-container pr-6 pl-4 font-medium text-on-primary-container shadow-[var(--elevation-1)] transition-shadow hover:shadow-[var(--elevation-2)]" @click="emit('compose', { mode: 'new' })">
+            <button type="button" class="inline-flex h-14 w-fit items-center gap-3 rounded-[var(--shape-lg)] bg-primary-container pr-6 pl-4 font-medium text-on-primary-container transition-shadow hover:shadow-[var(--elevation-1)]" @click="emit('compose', { mode: 'new' })">
                 <Pencil :size="24" />Escrever
             </button>
             <nav aria-label="Pastas" class="min-w-0">

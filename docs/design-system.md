@@ -23,7 +23,7 @@ PDFs e Bootstrap Icons nos e-mails).
 | Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, coluna de 56 px com o avatar no topo e botões de ícone de 40 (notificações, ajuda) e o tema (lua) no pé | `.ods-topbar` + `.ods-rail` |
 | Título da página | 26/32, peso 400, ink-1; 24 px de respiro lateral | `.ods-page-title` (headline) |
 | Abas | 40 px, `0 16px`, 14/500 com 0,25 px de espaço entre letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
-| Cartão | branco, raio 12, sem borda, elevação 1 (`0 1px 2px 0 / 30%`, `0 1px 3px 1px / 15%`); barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
+| Cartão | o mat-card contornado: branco, contorno de 1 px em preto a 10% (`--card-outline`), raio 12, sem sombra; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
 | Rótulo acima do cartão | 14/500/24 ink-2 | `.ods-section-label` |
 | Tabela | cabeçalho 12/16 500 ink-2, `8px 4px 8px 24px`, divisória 1 px; ordenado em ink-1 com a seta; células 14/20 | `.ods-table`, `UiDataTable` |
 | Botão | 36 px, pílula, `0 16px`, 14/500; preenchido (primary, texto branco), contornado (contorno de 1 px por dentro, texto primary ou ink-2), texto (primary); desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
@@ -67,8 +67,10 @@ itens do menu lateral), `--shape-xl` 28 px (janelas), `--shape-full` (botões, c
 Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12, `rounded-xl` 16, `rounded-2xl` 16, `rounded-3xl` 28,
 `rounded-full`; `rounded-row` é 0 (linhas de lista e tabela sem raio, como no Firebase).
 
-**Elevação.** `--elevation-1` (cartões), `--elevation-2` (menus, seletores, barra de seleção), `--elevation-3`
-(janelas, avisos rápidos, painel lateral), com a sombra dupla do Material (chave e ambiente) na cor do texto da paleta.
+**Elevação.** Só no que flutua (04/12/2026, como no console do Firebase): `--elevation-2` (menus, seletores, barra de
+seleção), `--elevation-3` (janelas, avisos rápidos, painel lateral, o botão do chat de ajuda), com a sombra dupla do
+Material (chave e ambiente) na cor do texto da paleta. Cartões, listas, barras de filtro e botões não têm sombra: o
+cartão é contornado (`--card-outline`) e o mouse por cima pinta a camada de estado.
 
 **Estados (state layers).** Hover 8%, foco 10%, pressionado 10% da cor do conteúdo por cima do fundo
 (`--state-hover`, `--state-focus`, `--state-pressed`); arrastando 16%. Desativado: conteúdo a 38% e fundo a 12% (botão
@@ -129,7 +131,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput`, `UiSearchInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro 2 px destructive com a mensagem 12/16; ícone do seletor `arrow_drop_down`. A busca é um campo em pílula com fundo `--surface-container` (como a busca do Firebase) |
 | `UiCodeInput` | seis caixas de 48 × 56, raio 8 (o M3 dos códigos de verificação), dígito 24/32, foco 2 px primary; `UiCodeSubmit` e `UiResendButton` (botão de texto com a contagem) logo abaixo |
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
-| `UiCard`, `.ods-panel` | cartão do Firebase (12, elevação 1, sem borda); cabeçalho com título 16/24 500, barra de ações de 56 px; rodapé com as ações à direita |
+| `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px a 10%, sem sombra); cabeçalho com título 16/24 500, barra de ações de 56 px; rodapé com as ações à direita |
 | `UiPageTabs`, `UiTabs` | abas do Firebase (40 px, indicador de 3 px no primary, divisória embaixo) |
 | `UiDataTable`, `.ods-table` | tabela do Firebase dentro do cartão: barra de ações de 56 px no topo (busca e filtros à esquerda, botões à direita), cabeçalho 12/16 500 ink-2, linhas de 52 px sem raio, hover a 4%, escolhida em primary-container |
 | `UiFilterBar`, `UiFilterMenu`, `UiChip`, `UiTogglePill`, `UiSegmented` | filtros como chips do M3 (32 px, contorno `--outline-variant`, escolhido em primary-container com o `check`); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido em primary-container com o `check`) |
@@ -169,7 +171,7 @@ Sans Flex (a fonte variável oficial, sem alteração, em `ios/ODSign/Resources/
 com a escala do M3 e o Dynamic Type no iPhone), Material Symbols, as cores de antes (primária `#2f4be3`, texto
 `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas `#FAFAFA`), barra superior do M3
 (64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de 64 × 32 no primary-container),
-cartões de 12 com elevação 1, botões em pílula de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo
+cartões contornados de 12 (contorno de 1 dp em texto a 10%, sem sombra), botões em pílula de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo
 flutuante), caixas do código de 48 × 56, janelas de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o
 desenho das telas de verificação do Google: ícone, título 24/32, a frase com o número mascarado, as caixas do código,
 **Reenviar código** de texto com a contagem e **Tentar de outra forma** (código por SMS e código de recuperação; a verificação

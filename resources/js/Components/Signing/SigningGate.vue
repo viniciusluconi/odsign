@@ -11,7 +11,7 @@ defineProps<{ icon: Component; title: string; contact: string }>();
 
 <template>
     <main class="flex flex-1 items-center justify-center px-4 py-8 sm:p-6">
-        <div class="w-full max-w-sm rounded-lg bg-surface p-6 shadow-sm sm:p-8">
+        <div class="ods-panel w-full max-w-sm p-6 sm:p-8">
             <component :is="icon" :size="32" class="mb-3 text-accent-600" />
             <h2 class="text-xl font-semibold">{{ title }}</h2>
             <slot />

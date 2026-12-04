@@ -51,17 +51,19 @@
     }
 
     /* ---------------------------------------------------------------- Cartão (UiCard, .ods-panel) */
+    /* O cartão contornado do console do Firebase (mat-card): surface, contorno de 1 px a 10%, raio 12, sem sombra. A
+       sombra fica só no que flutua (menus, janelas, painéis, snackbar e o botão do chat de ajuda). */
     .ods-panel {
         min-width: 0;
+        border: 1px solid var(--card-outline);
         border-radius: var(--shape-md);
         background: var(--surface);
-        box-shadow: var(--elevation-1);
     }
-    a.ods-panel {
-        transition: box-shadow var(--motion-standard);
+    a.ods-panel, button.ods-panel {
+        transition: background-color var(--motion-standard);
     }
-    a.ods-panel:hover {
-        box-shadow: var(--elevation-2);
+    a.ods-panel:hover, button.ods-panel:hover {
+        background-image: linear-gradient(color-mix(in oklab, var(--on-surface) var(--state-hover), transparent) 0 0);
     }
     .ods-card-header {
         display: flex;
@@ -149,11 +151,6 @@
     .ods-button--accent {
         background-color: var(--primary);
         color: var(--primary-foreground);
-    }
-    @media (hover: hover) {
-        :is(.ods-button--primary, .ods-button--accent, .ods-button--danger, .ods-button--tonal):hover:not(:disabled, [aria-disabled='true']) {
-            box-shadow: var(--elevation-1);
-        }
     }
     /* Tonal (contêiner do primary). */
     .ods-button--tonal {
@@ -1222,10 +1219,17 @@
         }
     }
 
-    /* Cartão das listas (UiDataTable, UiListPanel): o cartão de 12 com elevação 1; a tabela rola de lado dentro dele. */
+    /* Cartão das listas (UiDataTable, UiListPanel): o cartão contornado de 12; a tabela rola de lado dentro dele. */
     .ods-list-panel {
         overflow: clip;
     }
+    /* Tabela dentro de um cartão (UiCard sem respiro): sem a segunda moldura, só a divisória em cima. */
+    .ods-panel .ods-list-panel {
+        border-width: 1px 0 0;
+        border-color: var(--outline-variant);
+        border-radius: 0;
+    }
+    .ods-card-body--flush:first-child > .ods-list-panel:first-child { border-top: 0; }
     .ods-data-table {
         margin-top: 1rem;
     }
@@ -1304,9 +1308,9 @@
         gap: .75rem;
         min-height: 3.5rem;
         padding: .625rem 1rem;
+        border: 1px solid var(--card-outline);
         border-radius: var(--shape-md);
         background: var(--surface);
-        box-shadow: var(--elevation-1);
     }
     /* Sem rótulos em cima (busca e chips), os itens ficam centrados na barra. */
     .ods-filter-bar:not(:has(.ods-filter-label, .ods-label)) {
@@ -1318,6 +1322,7 @@
     }
     /* A barra de seleção (UiBulkBar) fica fixa, fora do fluxo, mas no DOM entre os filtros e a lista. */
     .ods-filter-bar:has(+ .ods-list-panel, + .ods-bulk-bar + .ods-list-panel) {
+        border-bottom: 0;
         border-bottom-right-radius: 0;
         border-bottom-left-radius: 0;
     }
@@ -1853,6 +1858,10 @@
         color: var(--on-surface);
         font: var(--type-display);
         font-variant-numeric: tabular-nums;
+    }
+    .ods-metric-value--text {
+        font: var(--type-headline-small);
+        padding-block: .375rem;
     }
 
     /* ---------------------------------------------------------------- Estado vazio, cabeçalho, voltar, passos */

@@ -31,11 +31,14 @@ const toneClass = computed(() =>
           }[props.tone]
         : 'text-on-surface',
 );
+// Valor em palavras ("Não conectado", "nunca", "Mail API"): no título 24/32, para caber numa linha como no Firebase; números
+// e valores curtos seguem no display.
+const wordy = computed(() => typeof props.value === 'string' && /\p{L}{3,}/u.test(props.value.replace(/^R\$/, '')) && props.value.length > 4);
 </script>
 
 <template>
     <UiMetricCard :label="label" :href="href" :icon="icon">
-        <p class="ods-metric-value break-words" :class="toneClass">{{ value }}</p>
+        <p class="ods-metric-value break-words" :class="[toneClass, { 'ods-metric-value--text': wordy }]">{{ value }}</p>
         <p v-if="detail" class="mt-1 text-xs leading-4 text-on-surface-variant">{{ detail }}</p>
     </UiMetricCard>
 </template>

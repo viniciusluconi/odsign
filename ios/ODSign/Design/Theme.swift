@@ -65,6 +65,8 @@ enum Theme {
     static let outline = mix(inkHex, over: whiteHex, 0.44)
     /// Divisórias e contorno dos botões e chips.
     static let outlineVariant = Color(hex: borderHex)
+    /// Contorno dos cartões do console do Firebase: o texto a 10%.
+    static let cardOutline = Color(hex: inkHex).opacity(0.10)
     static let inverseSurface = mix(inkHex, over: whiteHex, 0.92)
     static let inverseOnSurface = Color.white
     static let scrim = Color.black.opacity(0.32)

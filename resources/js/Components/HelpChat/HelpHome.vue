@@ -28,7 +28,7 @@ const enabled = computed(() => helpChat.home?.enabled ?? true);
             <button
                 v-if="recent"
                 type="button"
-                class="block w-full rounded-lg bg-surface p-4 text-left shadow-sm transition-shadow hover:shadow-md"
+                class="ods-panel block w-full p-4 text-left"
                 @click="openConversation(recent.id)"
             >
                 <p class="text-sm font-semibold">Mensagem recente</p>
@@ -43,7 +43,7 @@ const enabled = computed(() => helpChat.home?.enabled ?? true);
                 </div>
             </button>
 
-            <button type="button" class="flex w-full items-center gap-3 rounded-lg bg-surface p-4 text-left shadow-sm transition-shadow hover:shadow-md" @click="newConversation">
+            <button type="button" class="ods-panel flex w-full items-center gap-3 p-4 text-left" @click="newConversation">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold">Envie uma mensagem</p>
                     <p class="text-sm text-on-surface-variant">{{ enabled ? 'O assistente responde na hora' : 'A equipe responde por aqui' }}</p>
@@ -51,7 +51,7 @@ const enabled = computed(() => helpChat.home?.enabled ?? true);
                 <SendHorizontal :size="20" class="shrink-0 text-accent-600" />
             </button>
 
-            <div v-if="helpChat.home?.help_url" class="rounded-lg bg-surface p-2 shadow-sm">
+            <div v-if="helpChat.home?.help_url" class="ods-panel p-2">
                 <button type="button" class="flex w-full items-center gap-3 rounded-full bg-surface-container-high px-4 py-2.5 text-left text-sm font-semibold hover:bg-surface-container-highest" @click="go('help')">
                     <span class="flex-1">Buscar ajuda</span>
                     <Search :size="20" class="text-accent-600" />

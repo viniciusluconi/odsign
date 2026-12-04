@@ -186,14 +186,12 @@ extension ButtonStyle where Self == ListRowButtonStyle {
     static var listRow: ListRowButtonStyle { ListRowButtonStyle() }
 }
 
-// MARK: - Cartões (raio 12, branco, elevação 1, sem borda)
+// MARK: - Cartões (o contornado do console do Firebase: raio 12, branco, contorno de 1 px a 10%, sem sombra)
 
 enum CardStyle {
-    /// Cartão elevado (o do Firebase): branco com a elevação 1.
-    case elevated
     /// Cartão preenchido (surface-container-high), sem sombra: blocos de destaque neutros.
     case filled
-    /// Cartão contornado (outline-variant), sem sombra.
+    /// Cartão contornado (o do Firebase): branco com o contorno de 1 px em texto a 10%, sem sombra.
     case outlined
     /// Cartão tonal (primary-container), sem sombra.
     case tonal
@@ -201,7 +199,7 @@ enum CardStyle {
 
 struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
-    var style: CardStyle = .elevated
+    var style: CardStyle = .outlined
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Shape.medium)
@@ -210,9 +208,8 @@ struct CardModifier: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 switch style {
-                case .elevated: ElevatedBackground(shape: shape, fill: Theme.surfaceContainerLowest, elevation: .level1)
                 case .filled: shape.fill(Theme.surfaceContainerHigh)
-                case .outlined: shape.fill(Theme.surfaceContainerLowest).overlay(shape.strokeBorder(Theme.outlineVariant, lineWidth: 1))
+                case .outlined: shape.fill(Theme.surfaceContainerLowest).overlay(shape.strokeBorder(Theme.cardOutline, lineWidth: 1))
                 case .tonal: shape.fill(Theme.primaryContainer)
                 }
             }
@@ -220,8 +217,8 @@ struct CardModifier: ViewModifier {
 }
 
 extension View {
-    /// Cartão do M3: `.m3Card()` (elevado, 16 de respiro) ou `.m3Card(padding: 0)` para listas dentro do cartão.
-    func m3Card(padding: CGFloat = 16, style: CardStyle = .elevated) -> some View {
+    /// Cartão do M3: `.m3Card()` (contornado, 16 de respiro) ou `.m3Card(padding: 0)` para listas dentro do cartão.
+    func m3Card(padding: CGFloat = 16, style: CardStyle = .outlined) -> some View {
         modifier(CardModifier(padding: padding, style: style))
     }
 }

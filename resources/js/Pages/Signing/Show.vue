@@ -693,7 +693,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center px-4 py-6 sm:p-6" :class="{ 'justify-center': !envelope.final_url }">
-            <div class="w-full max-w-lg rounded-lg bg-surface p-6 text-center shadow-sm sm:p-10">
+            <div class="ods-panel w-full max-w-lg p-6 text-center sm:p-10">
                 <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
@@ -736,7 +736,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <main v-else class="relative flex-1 pb-8">
             <!-- Aviso do topo, alinhado ao documento: o que é, quem enviou e para quê, a mensagem e os documentos pedidos -->
             <div class="px-4 pt-4 sm:pt-6">
-                <section class="mx-auto mb-4 w-full rounded-lg bg-surface p-4 shadow-sm sm:p-5" :style="alignStyle">
+                <section class="ods-panel mx-auto mb-4 w-full p-4 sm:p-5" :style="alignStyle">
                     <h2 class="text-base font-semibold break-words">{{ envelope.subject }}</h2>
                     <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>
                     <p v-if="method" class="mt-1 text-sm text-on-surface-variant">{{ stepsText }}</p>

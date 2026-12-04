@@ -209,7 +209,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                  o cartão inteiro abre a página da integração, o menu de ações fica por cima, e o pé traz a situação, a fonte e
                  o último teste. Os aplicativos OAuth vêm em seguida, cada um num cartão. -->
             <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <li v-for="x in groups.flatMap((g) => g.items)" :key="x.type" class="ods-panel relative flex flex-col gap-4 p-6 transition-shadow hover:shadow-md">
+                <li v-for="x in groups.flatMap((g) => g.items)" :key="x.type" class="ods-panel relative flex flex-col gap-4 p-6">
                     <div class="flex items-start gap-3">
                         <UiIconAvatar :icon="x.icon" tone="accent" />
                         <div class="min-w-0 flex-1">

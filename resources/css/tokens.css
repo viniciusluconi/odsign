@@ -17,6 +17,8 @@
     --on-surface-variant: color-mix(in oklab, var(--foreground) 62%, var(--card));
     --outline: color-mix(in oklab, var(--foreground) 44%, var(--card));
     --outline-variant: var(--border);
+    /* Contorno dos cartões do console do Firebase (preto a 10% no claro; o on-surface a 10% acompanha o escuro). */
+    --card-outline: color-mix(in oklab, var(--on-surface) 10%, transparent);
     --primary-container: color-mix(in oklab, var(--primary) 12%, var(--card));
     --on-primary-container: color-mix(in oklab, var(--primary) 70%, var(--foreground));
     --inverse-surface: color-mix(in oklab, var(--foreground) 92%, var(--background));

@@ -26,7 +26,6 @@ import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -38,6 +37,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -186,11 +186,12 @@ fun RecipientStatusBadge(status: RecipientStatus) {
     Badge24(status.label, foreground, background, icon = status.icon)
 }
 
-// Cartões e listas (o cartão do Firebase: raio 12, elevação 1, sem borda, sobre o fundo neutro).
+// Cartões e listas (o cartão contornado do console do Firebase: raio 12, contorno de 1 dp em on-surface a 10%, sem
+// sombra, sobre o fundo neutro).
 
 @Composable
 fun cardColors(container: Color = MaterialTheme.colorScheme.surfaceContainerLow): CardColors =
-    CardDefaults.elevatedCardColors(containerColor = container)
+    CardDefaults.outlinedCardColors(containerColor = container)
 
 @Composable
 fun OdsCard(
@@ -199,11 +200,11 @@ fun OdsCard(
     colors: CardColors = cardColors(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp)
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
     if (onClick != null) {
-        ElevatedCard(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, content = content)
+        OutlinedCard(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, border = border, content = content)
     } else {
-        ElevatedCard(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, content = content)
+        OutlinedCard(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, border = border, content = content)
     }
 }
 
