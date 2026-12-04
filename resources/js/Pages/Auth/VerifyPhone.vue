@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
+import { PhoneIphone, Sms, WhatsApp as WhatsAppIcon } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -38,7 +38,7 @@ const props = defineProps<{
 
 const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
 const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
-const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? MessageSquareText : WhatsAppIcon));
+const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? Sms : WhatsAppIcon));
 const codeForm = useForm({ code: '' });
 const step = ref(props.step);
 /** Saindo da conta pelo link de baixo (o carregamento aparece nele). */
@@ -76,8 +76,9 @@ const subtitle = computed(() =>
 <template>
     <Head :title="title" />
     <AuthLayout :title="title" :subtitle="subtitle">
-        <UiAlert v-if="impersonating" tone="warning" class="mb-5">O celular é da própria pessoa: não dá para alterar no “acessar como”.</UiAlert>
-        <UiAlert v-else-if="!available" tone="warning" class="mb-5">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
+        <template #icon><component :is="step === 'code' ? ChannelIcon : PhoneIphone" :size="24" /></template>
+        <UiAlert v-if="impersonating" tone="warning" class="mb-4">O celular é da própria pessoa: não dá para alterar no “acessar como”.</UiAlert>
+        <UiAlert v-else-if="!available" tone="warning" class="mb-4">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
 
         <!-- 1) O número e, quando há os dois envios, por onde o código chega (o botão diz qual) -->
         <form v-if="step === 'phone'" class="space-y-4" @submit.prevent="send">
@@ -86,7 +87,7 @@ const subtitle = computed(() =>
                 <p id="phone-channel-label" class="ods-label">Receber o código por</p>
                 <UiSegmented
                     :model-value="phoneForm.channel"
-                    :options="channels.map((c) => ({ ...c, icon: c.value === 'sms' ? MessageSquareText : WhatsAppIcon }))"
+                    :options="channels.map((c) => ({ ...c, icon: c.value === 'sms' ? Sms : WhatsAppIcon }))"
                     labelledby="phone-channel-label"
                     @update:model-value="(v) => (phoneForm.channel = v as Channel)"
                 />
@@ -109,20 +110,18 @@ const subtitle = computed(() =>
 
         <!-- 2) O código recebido -->
         <form v-else class="space-y-4" @submit.prevent="verify">
-            <UiAlert tone="accent" :icon="ChannelIcon">
-                <p>Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
-            </UiAlert>
+            <p class="ods-auth-text">Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
             <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
             <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="phoneForm.processing" @resend="resend">
                 Confirmar
-                <template #aside><UiButton variant="link" class="min-h-11" @click="step = 'phone'">Usar outro número</UiButton></template>
+                <template #aside><UiButton variant="ghost" @click="step = 'phone'">Usar outro número</UiButton></template>
             </UiCodeSubmit>
             <p v-if="phoneForm.errors.phone || phoneForm.errors.current_password" class="ods-error" role="alert">{{ phoneForm.errors.phone || phoneForm.errors.current_password }}</p>
         </form>
 
         <template #below>
-            <UiButton v-if="changing" variant="link" :href="route('settings.profile')">Cancelar e voltar ao perfil</UiButton>
-            <UiButton v-else variant="link" :loading="leaving" @click="router.post(route('logout'), {}, { onStart: () => (leaving = true), onFinish: () => (leaving = false) })">Sair</UiButton>
+            <UiButton v-if="changing" variant="ghost" :href="route('settings.profile')">Cancelar e voltar ao perfil</UiButton>
+            <UiButton v-else variant="ghost" :loading="leaving" @click="router.post(route('logout'), {}, { onStart: () => (leaving = true), onFinish: () => (leaving = false) })">Sair</UiButton>
         </template>
     </AuthLayout>
 </template>

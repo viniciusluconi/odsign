@@ -1,91 +1,43 @@
 import ODSignCore
 import SwiftUI
 
-// Peças compartilhadas das telas do painel Super Administrador.
+// Peças compartilhadas das telas do painel Super Administrador (M3).
 
-/// Filtros em pílulas roláveis (Todas/Ativas/Suspensas, filas do Atendimento), com contador opcional.
-struct PillPicker<Option: Hashable & Identifiable>: View {
-    let options: [Option]
-    @Binding var selection: Option
-    let label: (Option) -> String
-    var count: (Option) -> Int? = { _ in nil }
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(options) { option in
-                    let selected = option == selection
-                    Button {
-                        selection = option
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(label(option))
-                                .font(.subheadline.weight(.medium))
-                            if let value = count(option), value > 0 {
-                                Text(Formatting.badge(value) ?? "")
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(selected ? Color.white.opacity(0.25) : Theme.muted))
-                            }
-                        }
-                        .foregroundStyle(selected ? Color.white : Theme.ink900)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(Capsule().fill(selected ? Theme.accent : Theme.card))
-                        .overlay(Capsule().stroke(selected ? Theme.accent : Theme.linha, lineWidth: 1))
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel(count(option).map { "\(label(option)), \($0)" } ?? label(option))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-        }
-    }
-}
-
-/// Pílula com um rótulo num tom (situação da conta, do usuário, do que precisa de atenção).
+/// Selo com um rótulo num tom (situação da conta, do usuário, do que precisa de atenção).
 struct TonePill: View {
     let text: String
     let tone: Tone
 
     var body: some View {
-        let colors = Theme.colors(tone)
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(colors.foreground)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(colors.background))
-            .accessibilityLabel("Situação: \(text)")
+        ToneBadge(text: text, tone: tone)
     }
 }
 
-/// Linha de dado: rótulo em muted-foreground e o valor (com a cópia por toque longo).
+/// Linha de dado: rótulo em on-surface-variant e o valor (com a cópia por toque longo), num item de lista de 56.
 struct InfoRow: View {
     let label: String
     let value: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(label)
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink700)
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Theme.onSurfaceVariant)
             Spacer(minLength: 8)
             Text(value)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.ink900)
+                .textStyle(.bodyLarge)
+                .foregroundStyle(Theme.onSurface)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Linha de ação do detalhe (ícone em muted-foreground ou no tom de perigo, texto e, se for o caso, carregando).
+/// Item de ação do detalhe (ícone na primária ou no vermelho, texto e, se for o caso, o indicador).
 struct ActionRow: View {
     let title: String
     let icon: String
@@ -95,20 +47,13 @@ struct ActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Icon(icon, size: 20)
-                    .foregroundStyle(destructive ? Theme.danger600 : Theme.accent)
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(destructive ? Theme.danger600 : Theme.ink900)
-                Spacer(minLength: 8)
+            ListItem(title, icon: icon, iconTint: destructive ? Theme.error : Theme.primary, headlineColor: destructive ? Theme.error : Theme.onSurface) {
                 if busy {
-                    ProgressView()
+                    CircularProgress(size: 24, lineWidth: 3)
                 }
             }
-            .frame(minHeight: Theme.controlHeight)
-            .contentShape(Rectangle())
         }
+        .buttonStyle(.listRow)
         .disabled(busy)
     }
 }
@@ -123,17 +68,61 @@ struct OpenOnWebRow: View {
             Button {
                 openURL(url)
             } label: {
-                HStack(spacing: 12) {
-                    Icon("ExternalLink", size: 16)
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 20)
-                    Text("Abrir no site")
-                        .font(.body)
-                        .foregroundStyle(Theme.ink900)
-                    Spacer()
-                }
-                .frame(minHeight: Theme.controlHeight)
-                .contentShape(Rectangle())
+                ListItem("Abrir no site", icon: "ExternalLink", iconTint: Theme.primary)
+            }
+            .buttonStyle(.listRow)
+        }
+    }
+}
+
+/// Linha de lista que abre outra tela sem a seta do sistema (o item do M3 já desenha o que precisa).
+struct LinkRow<Destination: View, Label: View>: View {
+    let destination: () -> Destination
+    let label: () -> Label
+
+    init(@ViewBuilder destination: @escaping () -> Destination, @ViewBuilder label: @escaping () -> Label) {
+        self.destination = destination
+        self.label = label
+    }
+
+    var body: some View {
+        ZStack {
+            NavigationLink(destination: destination()) {
+                EmptyView()
+            }
+            .opacity(0)
+            label()
+        }
+    }
+}
+
+/// Cartão de seção das telas de detalhe: rótulo acima, os itens dentro e o texto de apoio embaixo.
+struct DetailSection<Content: View>: View {
+    var title: String?
+    var footer: String?
+    let content: Content
+
+    init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.footer = footer
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                SectionHeader(title)
+            }
+            VStack(spacing: 0) {
+                content
+            }
+            .m3Card(padding: 0)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+            if let footer {
+                Text(footer)
+                    .textStyle(.bodySmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .padding(.horizontal, 16)
             }
         }
     }

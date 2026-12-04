@@ -146,11 +146,11 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiBadge :tone="account.situation.tone">{{ account.situation.label }}</UiBadge>
                 <UiBadge v-if="account.plan" tone="info">{{ account.plan }}</UiBadge>
             </template>
-            <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-ink-700'">
+            <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-on-surface-variant'">
                 {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
             </p>
-            <p class="mt-1 text-sm break-words text-ink-700">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · {{ account.document }}</template></p>
-            <p class="mt-0.5 text-xs text-ink-500">Cliente desde {{ formatDate(account.created_at, false) }} · ID <span class="tabular-nums">{{ account.id }}</span></p>
+            <p class="mt-1 text-sm break-words text-on-surface-variant">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · {{ account.document }}</template></p>
+            <p class="mt-0.5 text-xs text-on-surface-variant">Cliente desde {{ formatDate(account.created_at, false) }} · ID <span class="tabular-nums">{{ account.id }}</span></p>
             <template #actions>
                 <UiDropdown :items="actions" label="Ações da conta" class="max-sm:w-full">
                     <UiButton variant="primary" class="max-sm:w-full">Ações <ChevronDown :size="20" /></UiButton>
@@ -159,9 +159,9 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <template #footer>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                     <div v-for="f in facts" :key="f.label" class="min-w-0">
-                        <dt class="text-xs text-ink-700">{{ f.label }}</dt>
-                        <dd class="truncate font-display text-lg font-semibold tabular-nums" v-tooltip.truncated="f.value">{{ f.value }}</dd>
-                        <dd v-if="f.detail" class="truncate text-xs text-ink-500">{{ f.detail }}</dd>
+                        <dt class="text-xs text-on-surface-variant">{{ f.label }}</dt>
+                        <dd class="truncate text-lg font-semibold tabular-nums" v-tooltip.truncated="f.value">{{ f.value }}</dd>
+                        <dd v-if="f.detail" class="truncate text-xs text-on-surface-variant">{{ f.detail }}</dd>
                     </div>
                 </dl>
             </template>
@@ -181,7 +181,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">
-                    <template v-if="can.billing" #actions><UiButton variant="link" @click="openSubscription(false)">Trocar plano</UiButton></template>
+                    <template v-if="can.billing" #actions><UiButton variant="ghost" size="sm" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
                         <UiDetail label="Plano"><span class="font-medium">{{ account.plan ?? 'Sem plano' }}</span></UiDetail>
                         <UiDetail v-if="customLimits" label="Limites"><UiBadge tone="accent">personalizados</UiBadge></UiDetail>
@@ -193,7 +193,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <UiDetail label="Plano até" :value="formatDate(account.subscription.ends_at, false)" />
                         </template>
                         <template v-else-if="account.subscription">
-                            <UiDetail label="Valor"><span class="tabular-nums">{{ money(account.subscription.value) }}</span><span v-if="account.subscription.cycle" class="text-ink-700">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></UiDetail>
+                            <UiDetail label="Valor"><span class="tabular-nums">{{ money(account.subscription.value) }}</span><span v-if="account.subscription.cycle" class="text-on-surface-variant">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></UiDetail>
                             <UiDetail label="Próximo vencimento" :value="formatDate(account.subscription.next_due_date, false)" />
                         </template>
                         <UiDetail label="Envelopes enviados"><span class="tabular-nums">{{ usage.envelopes_total }} no total</span></UiDetail>
@@ -202,7 +202,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     <UiAlert v-if="planNote" :tone="planNote.tone" class="mt-4">{{ planNote.text }}</UiAlert>
                 </UiCard>
                 <UiCard title="Pessoas">
-                    <template v-if="users.length" #actions><UiButton variant="link" @click="tab = 'users'">Ver todos</UiButton></template>
+                    <template v-if="users.length" #actions><UiButton variant="ghost" size="sm" @click="tab = 'users'">Ver todos</UiButton></template>
                     <ul v-if="users.length" class="space-y-3">
                         <li v-for="u in users.slice(0, 5)" :key="u.id" class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
@@ -211,17 +211,17 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                                     <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="truncate font-medium hover:underline">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                     <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                 </p>
-                                <p class="truncate text-xs text-ink-700">{{ roles[u.role] }} · {{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca acessou' }}</p>
+                                <p class="truncate text-xs text-on-surface-variant">{{ roles[u.role] }} · {{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca acessou' }}</p>
                             </div>
                         </li>
                     </ul>
                     <template v-else>
-                        <p class="text-sm text-ink-700">Nenhum usuário nesta conta.</p>
+                        <p class="text-sm text-on-surface-variant">Nenhum usuário nesta conta.</p>
                         <UiButton v-if="can.users" size="sm" class="mt-3" @click="openUser()"><Plus :size="18" />Adicionar usuário</UiButton>
                     </template>
                 </UiCard>
                 <UiCard title="Atividade recente" class="md:col-span-2 lg:col-span-1">
-                    <template v-if="timeline.length" #actions><UiButton variant="link" @click="tab = 'activity'">Ver tudo</UiButton></template>
+                    <template v-if="timeline.length" #actions><UiButton variant="ghost" size="sm" @click="tab = 'activity'">Ver tudo</UiButton></template>
                     <AccountTimeline :items="timeline.slice(0, 5)" />
                 </UiCard>
             </div>
@@ -242,9 +242,9 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                                             <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="truncate font-medium hover:underline">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                             <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                         </p>
-                                        <p class="truncate text-xs text-ink-700">{{ u.email }}</p>
+                                        <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
                                         <!-- Celular: papel e situação abaixo do nome (as colunas ficam escondidas). -->
-                                        <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
+                                        <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant md:hidden">
                                             <span>{{ roles[u.role] }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
                                         </p>
                                     </div>
@@ -252,7 +252,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             </td>
                             <td class="hidden whitespace-nowrap md:table-cell">{{ roles[u.role] }}</td>
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
-                            <td class="hidden whitespace-nowrap text-ink-700 lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
+                            <td class="hidden whitespace-nowrap text-on-surface-variant lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                             <td>
                                 <UiRowMenu v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true, impersonate: (x) => (impersonating = x), ask })" :label="`Ações para ${u.name}`" />
                             </td>
@@ -280,7 +280,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                 <span class="whitespace-nowrap">{{ formatDate(p.due_date, false) }}</span>
                                 <!-- Celular: a descrição e a situação abaixo do vencimento. -->
-                                <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
+                                <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant md:hidden">
                                     <span v-if="p.description" class="max-w-full truncate">{{ p.description }}</span>
                                     <UiBadge class="sm:hidden" :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge>
                                 </p>
@@ -302,7 +302,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
         </template>
 
         <UiCard v-else title="Atividade da conta" description="O log, as cobranças e as conversas de atendimento, do mais novo para o mais antigo.">
-            <template #actions><UiButton variant="link" :href="logUrl">Ver tudo no Log</UiButton></template>
+            <template #actions><UiButton variant="ghost" size="sm" :href="logUrl">Ver tudo no Log</UiButton></template>
             <AccountTimeline :items="timeline" />
         </UiCard>
 

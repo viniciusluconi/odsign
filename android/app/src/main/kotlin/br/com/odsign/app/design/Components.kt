@@ -1,282 +1,301 @@
 package br.com.odsign.app.design
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import br.com.odsign.app.Toast
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.RecipientStatus
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.Initials
-import kotlinx.coroutines.delay
 
-// Botões (raio 8, rótulo sem caixa-alta, opacidade ao tocar como no iPhone)
+// Botões do M3: pílula de 40 dp (48 de toque), 14/20 500, ícone de 18 à esquerda.
 
+enum class ButtonKind { FILLED, TONAL, OUTLINED, TEXT }
+
+/**
+ * Botão do M3 nas quatro formas (preenchido, tonal, contornado e de texto). [danger] pinta o preenchido com o erro e
+ * o texto dos outros na cor do erro. Carregando, o ícone vira o indicador circular e o toque fica sem efeito.
+ */
 @Composable
-private fun pressedAlpha(interaction: MutableInteractionSource, pressed: Float): Float {
-    val isPressed by interaction.collectIsPressedAsState()
-    return if (isPressed) pressed else 1f
-}
-
-@Composable
-fun PrimaryButton(
+fun OdsButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    kind: ButtonKind = ButtonKind.FILLED,
     enabled: Boolean = true,
     loading: Boolean = false,
     icon: String? = null,
-    tone: Color = Theme.accent,
-    testTag: String? = null,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .alpha(pressedAlpha(interaction, 0.85f))
-            .clip(RoundedCornerShape(Theme.radiusControl))
-            .background(tone.copy(alpha = if (enabled) 1f else 0.45f))
-            .clickable(interaction, null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-            .then(if (testTag != null) Modifier.testTagged(testTag) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (loading) {
-            Spinner(color = Color.White)
-        } else {
-            ButtonLabel(text, icon, Color.White)
-        }
-    }
-}
-
-@Composable
-fun SecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    loading: Boolean = false,
-    icon: String? = null,
-    tone: Color = Theme.ink900,
+    danger: Boolean = false,
     testTag: String? = null,
     /** Marca no lugar do ícone (ex.: o "G" colorido do Continuar com o Google). */
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Theme.radiusControl)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .alpha(pressedAlpha(interaction, 0.8f))
-            .clip(shape)
-            .background(Theme.secondary)
-            .clickable(interaction, null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-            .then(if (testTag != null) Modifier.testTagged(testTag) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (loading) {
-            Spinner(color = tone)
-        } else {
-            ButtonLabel(text, icon, tone.copy(alpha = if (enabled) 1f else 0.45f), leading)
+    val scheme = MaterialTheme.colorScheme
+    val tagged = if (testTag != null) modifier.testTagged(testTag) else modifier
+    val click = { if (!loading) onClick() }
+    val hasLeading = icon != null || leading != null || loading
+    val padding = when {
+        kind == ButtonKind.TEXT && hasLeading -> ButtonDefaults.TextButtonWithIconContentPadding
+        kind == ButtonKind.TEXT -> ButtonDefaults.TextButtonContentPadding
+        hasLeading -> ButtonDefaults.ButtonWithIconContentPadding
+        else -> ButtonDefaults.ContentPadding
+    }
+    val content: @Composable () -> Unit = {
+        when {
+            loading -> Spinner(size = 18.dp, color = LocalContentColor.current)
+            leading != null -> Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { leading() }
+            icon != null -> Icon(icon, size = ButtonDefaults.IconSize)
         }
+        if (hasLeading) Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+    when (kind) {
+        ButtonKind.FILLED -> Button(
+            click, tagged, enabled = enabled,
+            colors = if (danger) ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError) else ButtonDefaults.buttonColors(),
+            contentPadding = padding,
+        ) { content() }
+        ButtonKind.TONAL -> FilledTonalButton(click, tagged, enabled = enabled, contentPadding = padding) { content() }
+        ButtonKind.OUTLINED -> OutlinedButton(
+            click, tagged, enabled = enabled,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) scheme.error else scheme.primary),
+            border = BorderStroke(1.dp, if (enabled) scheme.outlineVariant else scheme.onSurface.copy(alpha = 0.12f)),
+            contentPadding = padding,
+        ) { content() }
+        ButtonKind.TEXT -> TextButton(
+            click, tagged, enabled = enabled,
+            colors = ButtonDefaults.textButtonColors(contentColor = if (danger) scheme.error else scheme.primary),
+            contentPadding = padding,
+        ) { content() }
     }
 }
 
+/** Botão de ícone do M3 (40 dp, 48 de toque), ícone de 24 em on-surface-variant. */
 @Composable
-private fun ButtonLabel(text: String, icon: String?, color: Color, leading: (@Composable () -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(10.dp))
-        } else if (icon != null) {
-            Icon(icon, size = 20.dp, tint = color)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, style = Type.callout.medium(), color = color, textAlign = TextAlign.Center)
-    }
-}
-
-/** Botão de texto (os links da barra de navegação e das linhas do iPhone). */
-@Composable
-fun TextButton(
-    text: String,
+fun OdsIconButton(
+    icon: String,
+    contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: TextStyle = Type.subheadline.medium(),
-    color: Color = Theme.accent,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
+    size: Dp = 24.dp,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    Text(
-        text,
-        style = style,
-        color = color.copy(alpha = if (enabled) 1f else 0.4f),
-        modifier = modifier
-            .alpha(pressedAlpha(interaction, 0.5f))
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-    )
-}
-
-/** Botão só com ícone (barra de navegação), com a área de toque de 48 dp do Android. */
-@Composable
-fun IconButton(icon: String, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Theme.accent, size: Dp = 24.dp) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .alpha(pressedAlpha(interaction, 0.5f))
-            .clip(CircleShape)
-            .clickable(interaction, null, role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, size = size, tint = tint)
+    IconButton(onClick, modifier, enabled = enabled, colors = IconButtonDefaults.iconButtonColors(contentColor = tint)) {
+        Icon(icon, size = size, contentDescription = contentDescription)
     }
 }
 
-// Situação em pílula (Concluído em selo, Rascunho/Anulado em rascunho, em curso em névoa)
+// Selos de situação: 24 dp em pílula, 12/16 500, fundo claro da cor e o texto na cor.
 
 fun statusColors(status: EnvelopeStatus): Pair<Color, Color> = when (status) {
-    EnvelopeStatus.COMPLETED -> Color.White to Theme.selo
-    EnvelopeStatus.CREATED, EnvelopeStatus.VOIDED, EnvelopeStatus.UNKNOWN -> Theme.grafite to Theme.rascunho
-    EnvelopeStatus.SENT, EnvelopeStatus.DELIVERED, EnvelopeStatus.CORRECT -> Theme.ultramar to Theme.nevoa
+    EnvelopeStatus.COMPLETED -> Theme.selo to Theme.success100
+    EnvelopeStatus.CREATED, EnvelopeStatus.VOIDED, EnvelopeStatus.UNKNOWN -> Theme.mutedForeground to Theme.muted
+    EnvelopeStatus.SENT, EnvelopeStatus.DELIVERED, EnvelopeStatus.CORRECT -> Theme.ultramar to Theme.primaryContainer
     EnvelopeStatus.DECLINED -> Theme.danger600 to Theme.danger100
     EnvelopeStatus.EXPIRED -> Theme.warning600 to Theme.warning100
+}
+
+@Composable
+private fun Badge24(text: String, foreground: Color, background: Color, modifier: Modifier = Modifier, icon: String? = null) {
+    Row(
+        modifier.heightIn(min = 24.dp).clip(CircleShape).background(background).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, size = 16.dp, tint = foreground)
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = foreground, maxLines = 1)
+    }
 }
 
 @Composable
 fun StatusPill(status: EnvelopeStatus, label: String? = null) {
     val (foreground, background) = statusColors(status)
     val text = label ?: status.label
-    Text(
-        text,
-        style = Type.caption.medium(),
-        color = foreground,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(background)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .clearAndSetSemantics { contentDescription = "Situação: $text" },
-    )
+    Badge24(text, foreground, background, Modifier.clearAndSetSemantics { contentDescription = "Situação: $text" })
 }
 
 @Composable
 fun RecipientStatusBadge(status: RecipientStatus) {
     val (foreground, background) = Theme.colors(status.tone)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clip(CircleShape).background(background).padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        Icon(status.icon, size = 16.dp, tint = foreground)
-        Spacer(Modifier.width(4.dp))
-        Text(status.label, style = Type.caption.medium(), color = foreground, maxLines = 1)
+    Badge24(status.label, foreground, background, icon = status.icon)
+}
+
+// Cartões e listas (o cartão do Firebase: raio 12, elevação 1, sem borda, sobre o fundo neutro).
+
+@Composable
+fun cardColors(container: Color = MaterialTheme.colorScheme.surfaceContainerLow): CardColors =
+    CardDefaults.elevatedCardColors(containerColor = container)
+
+@Composable
+fun OdsCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    colors: CardColors = cardColors(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp, pressedElevation = 1.dp)
+    if (onClick != null) {
+        ElevatedCard(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, content = content)
+    } else {
+        ElevatedCard(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, colors = colors, elevation = elevation, content = content)
     }
 }
 
-// Cartão, títulos, barra de progresso
-
-fun Modifier.card(padding: Dp = 16.dp): Modifier = this
-    .fillMaxWidth()
-    // A sombra do cartão do web (shadow-md), leve.
-    .shadow(3.dp, RoundedCornerShape(Theme.radiusCard), ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.08f))
-    .clip(RoundedCornerShape(Theme.radiusCard))
-    .background(Color.White)
-    .border(1.dp, Theme.linha, RoundedCornerShape(Theme.radiusCard))
-    .padding(padding)
-
+/** Rótulo acima do cartão (14/20 500 em on-surface-variant), com o botão de texto opcional à direita. */
 @Composable
-fun SectionTitle(text: String, trailing: String? = null, action: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Type.headline.medium(), color = Theme.ink900, modifier = Modifier.weight(1f).semantics { heading() })
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null, action: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
         if (trailing != null && action != null) {
-            TextButton(trailing, action)
+            OdsButton(trailing, action, kind = ButtonKind.TEXT)
         }
     }
 }
 
+/** Grupo de linhas: rótulo, cartão com as linhas e a nota embaixo (12/16 em on-surface-variant). */
 @Composable
-fun ProgressBar(value: Double, modifier: Modifier = Modifier) {
-    val fraction = value.coerceIn(0.0, 1.0).toFloat()
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape)
-            .background(Theme.nevoa)
-            .semantics { contentDescription = "Andamento: ${(value * 100).toInt()} por cento" },
-    ) {
-        if (fraction > 0f) {
-            Box(Modifier.fillMaxWidth(fraction).height(6.dp).clip(CircleShape).background(if (value >= 1) Theme.selo else Theme.ultramar))
+fun ListSection(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        if (header != null) SectionTitle(header)
+        OdsCard(content = content)
+        if (footer != null) {
+            Text(
+                footer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
     }
+}
+
+/** Cores das linhas do M3 sobre o cartão ou a tela (sem fundo próprio). */
+@Composable
+fun listColors(): ListItemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/**
+ * Linha do M3 (ListItem): ícone à esquerda em on-surface-variant (ou na cor dada), título, texto de apoio e o
+ * conteúdo à direita; com [onClick], a linha inteira é o alvo do toque.
+ */
+@Composable
+fun OdsListItem(
+    headline: String,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    overline: String? = null,
+    icon: String? = null,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    headlineColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    ListItem(
+        headlineContent = { Text(headline, color = if (enabled) headlineColor else headlineColor.copy(alpha = 0.38f)) },
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(enabled = enabled, role = role, onClick = onClick) else Modifier),
+        overlineContent = overline?.let { { Text(it) } },
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = icon?.let { { Icon(it, size = 24.dp, tint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f)) } },
+        trailingContent = trailing,
+        colors = listColors(),
+    )
+}
+
+@Composable
+fun ListDivider(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
+    HorizontalDivider(modifier.padding(start = inset), thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** Indicador linear do M3 (4 dp, trilho na cor a 12%); verde quando completo. */
+@Composable
+fun ProgressBar(value: Double, modifier: Modifier = Modifier, color: Color? = null) {
+    val fraction = value.coerceIn(0.0, 1.0).toFloat()
+    val bar = color ?: if (value >= 1) Theme.selo else MaterialTheme.colorScheme.primary
+    LinearProgressIndicator(
+        progress = { fraction },
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = "Andamento: ${(value * 100).toInt()} por cento" },
+        color = bar,
+        trackColor = bar.copy(alpha = 0.12f),
+        strokeCap = StrokeCap.Round,
+    )
 }
 
 // Avatar (iniciais, cor pelo id como no site)
 
-private val avatarPalette = listOf(Theme.nevoa to Theme.ultramar, Theme.success100 to Theme.selo, Theme.luz to Theme.nanquim, Theme.linha to Theme.grafite)
+private val avatarPalette = listOf(
+    Theme.primaryContainer to Theme.ultramar,
+    Theme.success100 to Theme.selo,
+    Theme.info100 to Theme.info600,
+    Theme.muted to Theme.mutedForeground,
+)
 
 @Composable
 fun Avatar(name: String, colorIndex: Int = 0, size: Dp = 40.dp) {
@@ -285,164 +304,127 @@ fun Avatar(name: String, colorIndex: Int = 0, size: Dp = 40.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(background).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Text(
             initials,
-            style = Type.body.semibold().copy(
-                fontSize = (size.value * 0.38f).sp,
-                lineHeight = (size.value * 0.38f).sp,
-                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-            ),
+            style = if (size >= 56.dp) MaterialTheme.typography.titleLarge.medium() else MaterialTheme.typography.titleMedium,
             color = foreground,
         )
     }
 }
 
-// Estados: vazio, erro, carregando, aviso rápido
+// Estados: vazio, aviso, carregando, snackbar
 
 @Composable
 fun EmptyState(icon: String, title: String, message: String? = null, actionTitle: String? = null, action: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, size = 40.dp, tint = Theme.ink500)
-        Text(title, style = Type.headline.medium(), color = Theme.ink900, textAlign = TextAlign.Center)
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, size = 48.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         if (message != null) {
-            Text(message, style = Type.subheadline, color = Theme.ink700, textAlign = TextAlign.Center)
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
         if (actionTitle != null && action != null) {
-            PrimaryButton(actionTitle, action, Modifier.widthIn(max = 260.dp).padding(top = 4.dp))
+            OdsButton(actionTitle, action, Modifier.padding(top = 8.dp))
         }
     }
 }
 
-/** Alerta com canto reto (identidade v2), nas cores de feedback. */
+/** Aviso (o callout do Firebase): fundo claro da cor, raio 8, ícone de 20 na cor, texto 14/20 e a ação de texto. */
 @Composable
 fun NoticeBanner(message: String, tone: Tone = Tone.DANGER, actionTitle: String? = null, modifier: Modifier = Modifier, action: (() -> Unit)? = null) {
     val (foreground, background) = Theme.colors(tone)
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(background).padding(12.dp),
-        verticalAlignment = Alignment.Top,
+    val withAction = actionTitle != null && action != null
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(background)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (withAction) 4.dp else 12.dp),
     ) {
-        Icon(if (tone == Tone.DANGER) "CircleAlert" else if (tone == Tone.WARNING) "TriangleAlert" else "Info", size = 20.dp, tint = foreground)
-        Spacer(Modifier.width(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(message, style = Type.subheadline, color = Theme.ink900)
-            if (actionTitle != null && action != null) {
-                TextButton(actionTitle, action, style = Type.subheadline.semibold(), color = foreground, modifier = Modifier.padding(start = 0.dp))
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(end = 8.dp)) {
+            Icon(
+                when (tone) {
+                    Tone.DANGER -> "CircleAlert"
+                    Tone.WARNING -> "TriangleAlert"
+                    Tone.SUCCESS -> "CircleCheck"
+                    else -> "Info"
+                },
+                size = 20.dp, tint = foreground,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        }
+        if (withAction) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(action!!, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text(actionTitle!!) }
             }
         }
     }
 }
 
+/** Indicador circular do M3, pequeno (dentro de linhas e botões). */
 @Composable
-fun Spinner(modifier: Modifier = Modifier, color: Color = Theme.ink500, size: Dp = 20.dp) {
-    CircularProgressIndicator(modifier = modifier.size(size), color = color, strokeWidth = 2.dp, trackColor = Color.Transparent)
+fun Spinner(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, size: Dp = 20.dp) {
+    CircularProgressIndicator(modifier = modifier.size(size), color = color, strokeWidth = if (size <= 20.dp) 2.dp else 3.dp, trackColor = Color.Transparent)
 }
 
 @Composable
 fun LoadingView(text: String = "Carregando…", modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Spinner(size = 28.dp)
-        Spacer(Modifier.height(12.dp))
-        Text(text, style = Type.subheadline.medium(), color = Theme.ink700)
+        CircularProgressIndicator()
+        Spacer(Modifier.height(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** Snackbar do M3 (inverso, raio 4) com os avisos rápidos do app; some sozinho. */
 @Composable
-fun ToastHost(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.TopCenter) {
-        AnimatedVisibility(toast != null, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-            val current = toast ?: return@AnimatedVisibility
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.radiusCard))
-                    .background(Theme.nanquim)
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (current.isError) "CircleAlert" else "CircleCheck", size = 20.dp, tint = if (current.isError) Theme.danger600 else Theme.success600)
-                Spacer(Modifier.width(10.dp))
-                Text(current.message, style = Type.subheadline.medium(), color = Color.White)
-            }
-        }
-    }
+fun OdsSnackbarHost(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val state = remember { SnackbarHostState() }
     LaunchedEffect(toast?.id) {
-        if (toast != null) {
-            delay(3_500)
-            onDismiss()
-        }
+        val current = toast ?: return@LaunchedEffect
+        state.showSnackbar(current.message, duration = SnackbarDuration.Short)
+        onDismiss()
+    }
+    SnackbarHost(state, modifier) { data ->
+        Snackbar(data, modifier = Modifier.padding(horizontal = 8.dp))
     }
 }
 
-// Formulário (o Form agrupado do iPhone): cabeçalho, linhas num cartão branco e rodapé.
+// Controles
 
-@Composable
-fun FormSection(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth()) {
-        if (header != null) {
-            Text(header.uppercase(), style = Type.footnote, color = Theme.ink700, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics { heading() })
-        }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusCard)).background(Color.White).border(1.dp, Theme.border, RoundedCornerShape(Theme.radiusCard)), content = content)
-        if (footer != null) {
-            Text(footer, style = Type.footnote, color = Theme.ink700, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
-        }
-    }
-}
-
-/** Linha de formulário ou de lista, com o toque que destaca a linha. */
-@Composable
-fun FormRow(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    enabled: Boolean = true,
-    padding: Dp = 16.dp,
-    vertical: Dp = 12.dp,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .background(if (pressed) Theme.muted else Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = padding, vertical = vertical),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-@Composable
-fun RowDivider(start: Dp = 16.dp) {
-    HorizontalDivider(Modifier.padding(start = start), thickness = 1.dp, color = Theme.linhaTabela)
-}
-
-/** Controle segmentado do iPhone (formas de envio, filtros das notificações). */
+/** Botões segmentados do M3 (40 dp, contorno, escolhido em primary-container com o check). */
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusControl)).background(Theme.rascunho).padding(2.dp),
-    ) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
         options.forEachIndexed { index, option ->
-            val active = index == selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(Theme.radiusControl - 1.dp))
-                    .background(if (active) Color.White else Color.Transparent)
-                    .then(if (active) Modifier.border(BorderStroke(0.5.dp, Theme.linha), RoundedCornerShape(Theme.radiusControl - 1.dp)) else Modifier)
-                    .clickable(role = Role.Tab) { onSelect(index) }
-                    .semantics { if (active) contentDescription = "$option, selecionado" },
-                contentAlignment = Alignment.Center,
+            SegmentedButton(
+                selected = index == selected,
+                onClick = { onSelect(index) },
+                shape = SegmentedButtonDefaults.itemShape(index, options.size),
             ) {
-                Text(option, style = if (active) Type.subheadline.semibold() else Type.subheadline.medium(), color = Theme.ink900, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/** Ícone num círculo com o fundo do tom (indicadores do Início, avisos). */
+/** Caixa de seleção do M3 com o texto ao lado; a linha inteira marca e desmarca. */
+@Composable
+fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Checkbox(checked = checked, onCheckedChange = null) }
+        Text(
+            text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).padding(top = 14.dp, bottom = 8.dp, end = 4.dp),
+        )
+    }
+}
+
+/** Ícone num círculo com o fundo do tom (avisos e notificações). */
 @Composable
 fun ToneCircle(icon: String, tone: Tone, size: Dp = 40.dp, iconSize: Dp = 20.dp) {
     val (foreground, background) = Theme.colors(tone)
@@ -451,11 +433,14 @@ fun ToneCircle(icon: String, tone: Tone, size: Dp = 40.dp, iconSize: Dp = 20.dp)
     }
 }
 
-/** Número de ordem num quadrado nanquim de canto reto (ordem de assinatura). */
+/** Número de ordem (os passos do M3): círculo no primary com o número 12/16 500. */
 @Composable
-fun OrderBadge(order: Int, size: Dp = 18.dp, shape: Shape = RoundedCornerShape(2.dp)) {
-    Box(Modifier.size(size).clip(shape).background(Theme.nanquim).semantics { contentDescription = "Ordem $order" }, contentAlignment = Alignment.Center) {
-        Text("$order", style = Type.caption2.bold(), color = Color.White)
+fun OrderBadge(order: Int, size: Dp = 20.dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = "Ordem $order" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("$order", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onPrimary)
     }
 }
 
@@ -468,3 +453,6 @@ fun ProvideContentColor(color: Color, content: @Composable () -> Unit) {
 fun CenteredBox(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
 }
+
+/** Largura máxima do conteúdo em telas largas (formulários da entrada). */
+fun Modifier.contentWidth(): Modifier = this.widthIn(max = 560.dp)

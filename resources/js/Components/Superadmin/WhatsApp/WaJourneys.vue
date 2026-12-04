@@ -85,12 +85,12 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
             <UiCard title="O que precisa estar pronto">
-                <ul class="divide-y divide-ink-100">
+                <ul class="divide-y divide-outline-variant">
                     <li v-for="c in checklist" :key="c.label" class="flex items-start gap-3 py-2.5">
                         <component :is="c.ok ? CircleCheck : CircleAlert" :size="18" class="mt-px shrink-0" :class="c.ok ? 'text-success-600' : 'text-warning-600'" />
                         <span class="min-w-0">
                             <span class="block text-sm font-medium">{{ c.label }}</span>
-                            <span class="block text-xs text-ink-700">{{ c.detail }}</span>
+                            <span class="block text-xs text-on-surface-variant">{{ c.detail }}</span>
                         </span>
                     </li>
                 </ul>
@@ -124,16 +124,16 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                 <li v-for="t in journeys.templates" :key="t.name" class="flex items-center justify-between gap-3 text-sm">
                     <span class="min-w-0">
                         <span class="block font-medium">{{ t.label }}</span>
-                        <span class="block font-mono text-xs text-ink-700">{{ t.name }}</span>
+                        <span class="block font-mono text-xs text-on-surface-variant">{{ t.name }}</span>
                     </span>
                     <span class="flex shrink-0 items-center gap-1.5">
                         <UiBadge :tone="t.category === 'MARKETING' ? 'accent' : 'neutral'">{{ t.category === 'MARKETING' ? 'Marketing' : 'Utilidade' }}</UiBadge>
                         <UiBadge v-if="t.status" :tone="TEMPLATE_TONE[t.status] ?? 'neutral'">{{ t.status_label }}</UiBadge>
-                        <span v-else class="text-xs text-ink-700">não criado</span>
+                        <span v-else class="text-xs text-on-surface-variant">não criado</span>
                     </span>
                 </li>
             </ul>
-            <p class="mt-3 text-xs text-ink-700">Textos aprovados na estratégia (sem rodapé e com a marca em negrito). A boas-vindas leva a imagem da marca no cabeçalho. Se a Meta mudar a categoria, só o custo muda.</p>
+            <p class="mt-3 text-xs text-on-surface-variant">Textos aprovados na estratégia (sem rodapé e com a marca em negrito). A boas-vindas leva a imagem da marca no cabeçalho. Se a Meta mudar a categoria, só o custo muda.</p>
         </UiCard>
 
         <ConfirmDialog v-model:request="confirmRequest" />
@@ -178,18 +178,18 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                                 <p class="font-medium">{{ s.label }}</p>
                                 <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                                     <UiBadge :tone="s.kind === 'marketing' ? 'accent' : 'neutral'" class="2xl:hidden">{{ s.kind === 'marketing' ? 'Marketing' : 'Conta' }}</UiBadge>
-                                    <span :class="s.ready ? 'text-success-600' : 'text-ink-700'">{{ s.ready ? 'pronta' : 'sem modelo aprovado ou desligada' }}</span>
+                                    <span :class="s.ready ? 'text-success-600' : 'text-on-surface-variant'">{{ s.ready ? 'pronta' : 'sem modelo aprovado ou desligada' }}</span>
                                 </p>
                                 <!-- Sob o nome, o que as colunas escondidas mostrariam (só o que não é zero). -->
-                                <p v-if="extras(s)" class="mt-0.5 text-xs text-ink-700 2xl:hidden">{{ extras(s) }}</p>
-                                <p v-if="s.sent + s.failed" class="mt-0.5 text-xs text-ink-700 sm:hidden">{{ plural(s.read, 'lida', 'lidas') }} · {{ plural(s.clicked, 'clique', 'cliques') }}</p>
-                                <p v-if="s.cost" class="mt-0.5 text-xs text-ink-700 xl:hidden">Custo {{ money(s.cost) }}</p>
+                                <p v-if="extras(s)" class="mt-0.5 text-xs text-on-surface-variant 2xl:hidden">{{ extras(s) }}</p>
+                                <p v-if="s.sent + s.failed" class="mt-0.5 text-xs text-on-surface-variant sm:hidden">{{ plural(s.read, 'lida', 'lidas') }} · {{ plural(s.clicked, 'clique', 'cliques') }}</p>
+                                <p v-if="s.cost" class="mt-0.5 text-xs text-on-surface-variant xl:hidden">Custo {{ money(s.cost) }}</p>
                             </td>
                             <td class="hidden 2xl:table-cell"><UiBadge :tone="s.kind === 'marketing' ? 'accent' : 'neutral'">{{ s.kind === 'marketing' ? 'Marketing' : 'Conta' }}</UiBadge></td>
                             <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.scheduled }}</td>
                             <td class="text-right tabular-nums">{{ s.sent }}<span v-if="s.failed" class="block text-xs whitespace-nowrap text-danger-600">{{ plural(s.failed, 'falha', 'falhas') }}</span></td>
-                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.read }}<span v-if="s.sent + s.failed" class="block text-xs text-ink-700">{{ pct(s.read, s.sent + s.failed) }}</span></td>
-                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.clicked }}<span v-if="s.sent" class="block text-xs text-ink-700">{{ pct(s.clicked, s.sent) }}</span></td>
+                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.read }}<span v-if="s.sent + s.failed" class="block text-xs text-on-surface-variant">{{ pct(s.read, s.sent + s.failed) }}</span></td>
+                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.clicked }}<span v-if="s.sent" class="block text-xs text-on-surface-variant">{{ pct(s.clicked, s.sent) }}</span></td>
                             <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.replied }}</td>
                             <td class="hidden text-right tabular-nums 2xl:table-cell" :class="s.optouts ? 'text-warning-600' : ''">{{ s.optouts }}</td>
                             <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.control }}</td>
@@ -200,7 +200,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     </tbody>
                 </table>
             </div>
-            <p class="border-t border-ink-100 px-4 py-3 text-xs text-ink-700 sm:px-5">Conversão: pagamento recebido na mesma conta até 7 dias depois do envio; nas etapas do chat do site, cadastro com o mesmo celular até 14 dias depois. Custo estimado pelos valores dos ajustes.</p>
+            <p class="border-t border-outline-variant px-4 py-3 text-xs text-on-surface-variant sm:px-6">Conversão: pagamento recebido na mesma conta até 7 dias depois do envio; nas etapas do chat do site, cadastro com o mesmo celular até 14 dias depois. Custo estimado pelos valores dos ajustes.</p>
         </UiCard>
 
         <UiCard title="Últimas etapas" :padded="false">
@@ -209,26 +209,26 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     <thead><tr><th class="hidden md:table-cell">Quando</th><th>Etapa</th><th class="hidden sm:table-cell">Pessoa</th><th>Situação</th><th class="hidden 2xl:table-cell">Detalhe</th></tr></thead>
                     <tbody>
                         <tr v-for="r in journeys.recent" :key="r.id">
-                            <td class="hidden text-xs whitespace-nowrap text-ink-700 md:table-cell">{{ formatDate(r.sent_at ?? r.due_at) }}</td>
+                            <td class="hidden text-xs whitespace-nowrap text-on-surface-variant md:table-cell">{{ formatDate(r.sent_at ?? r.due_at) }}</td>
                             <td class="w-full max-w-0">
                                 <p class="font-medium">{{ r.step_label }}</p>
                                 <!-- Sob a etapa, o que as colunas escondidas mostrariam: quando (celular), a pessoa e o detalhe. -->
-                                <p class="text-xs text-ink-700 md:hidden">{{ formatDate(r.sent_at ?? r.due_at) }}</p>
-                                <p class="truncate text-xs text-ink-700 sm:hidden">{{ r.user ?? '—' }}<template v-if="r.account"> · {{ r.account.name }}</template><template v-else-if="r.lead"> · contato do chat do site</template></p>
-                                <p v-if="detail(r)" class="text-xs text-ink-700 2xl:hidden">{{ detail(r) }}</p>
+                                <p class="text-xs text-on-surface-variant md:hidden">{{ formatDate(r.sent_at ?? r.due_at) }}</p>
+                                <p class="truncate text-xs text-on-surface-variant sm:hidden">{{ r.user ?? '—' }}<template v-if="r.account"> · {{ r.account.name }}</template><template v-else-if="r.lead"> · contato do chat do site</template></p>
+                                <p v-if="detail(r)" class="text-xs text-on-surface-variant 2xl:hidden">{{ detail(r) }}</p>
                             </td>
                             <td class="hidden sm:table-cell">
                                 <p>{{ r.user ?? '—' }}</p>
-                                <p v-if="r.account" class="text-xs text-ink-700">{{ r.account.name }}</p>
-                                <p v-else-if="r.lead" class="text-xs text-ink-700">Contato do chat do site</p>
+                                <p v-if="r.account" class="text-xs text-on-surface-variant">{{ r.account.name }}</p>
+                                <p v-else-if="r.lead" class="text-xs text-on-surface-variant">Contato do chat do site</p>
                             </td>
                             <td><UiBadge :tone="STATUS_TONE[r.status] ?? 'neutral'" class="whitespace-nowrap">{{ r.status_label }}</UiBadge></td>
-                            <td class="hidden text-xs text-ink-700 2xl:table-cell"><span class="block max-w-xs">{{ detail(r) }}</span></td>
+                            <td class="hidden text-xs text-on-surface-variant 2xl:table-cell"><span class="block max-w-xs">{{ detail(r) }}</span></td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p v-else class="px-4 py-8 text-center text-sm text-ink-700 sm:px-5">Nenhuma etapa ainda. Elas aparecem aqui quando as jornadas estiverem ligadas.</p>
+            <p v-else class="px-4 py-8 text-center text-sm text-on-surface-variant sm:px-6">Nenhuma etapa ainda. Elas aparecem aqui quando as jornadas estiverem ligadas.</p>
         </UiCard>
     </div>
 </template>

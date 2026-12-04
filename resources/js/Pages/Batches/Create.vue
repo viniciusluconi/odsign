@@ -106,8 +106,8 @@ function send() {
         <div class="ods-page">
             <UiBackLink :href="route('templates.index')" label="Modelos" />
             <h1 class="ods-page-title">Envio em massa</h1>
-            <p class="mt-1 flex items-center gap-1.5 text-ink-700"><FileText :size="20" class="shrink-0 text-ink-500" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>
-            <p class="mt-3 max-w-3xl text-sm text-ink-700">Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.</p>
+            <p class="mt-1 flex items-center gap-1.5 text-on-surface-variant"><FileText :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>
+            <p class="mt-3 max-w-3xl text-sm text-on-surface-variant">Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.</p>
 
             <UiAlert v-if="!template.documents" tone="warning" class="mt-6">Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.</UiAlert>
 
@@ -115,39 +115,39 @@ function send() {
             <div class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <!-- 1. Planilha do modelo -->
                 <UiCard title="1. Baixe a planilha do modelo" class="min-w-0">
-                    <p class="text-sm text-ink-700">A planilha já vem com as colunas deste modelo. Preencha uma linha por envelope, com até {{ maxRows }} linhas, e salve em CSV (no Excel: Salvar como › CSV UTF-8).</p>
+                    <p class="text-sm text-on-surface-variant">A planilha já vem com as colunas deste modelo. Preencha uma linha por envelope, com até {{ maxRows }} linhas, e salve em CSV (no Excel: Salvar como › CSV UTF-8).</p>
                     <div class="relative mt-4 overflow-x-auto">
                         <table class="ods-table">
                             <thead><tr><th>Função</th><th class="hidden md:table-cell">Participação</th><th>O que preencher</th></tr></thead>
                             <tbody>
                                 <tr v-for="r in roles" :key="r.label">
-                                    <td class="font-medium">{{ r.label }}<p class="text-xs font-normal text-ink-700 md:hidden">{{ TYPE_LABELS[r.type] ?? r.type }}</p></td>
+                                    <td class="font-medium">{{ r.label }}<p class="text-xs font-normal text-on-surface-variant md:hidden">{{ TYPE_LABELS[r.type] ?? r.type }}</p></td>
                                     <td class="hidden md:table-cell">{{ TYPE_LABELS[r.type] ?? r.type }}</td>
                                     <td>
                                         <template v-if="r.fixed">
-                                            <span class="text-ink-700">Fixo no modelo: <b class="font-medium text-ink-900">{{ r.name }}</b> ({{ r.contact }}). Deixe em branco para manter.</span>
+                                            <span class="text-on-surface-variant">Fixo no modelo: <b class="font-medium text-on-surface">{{ r.name }}</b> ({{ r.contact }}). Deixe em branco para manter.</span>
                                         </template>
-                                        <template v-else>Nome e {{ r.channel === 'email' ? 'e-mail' : `celular (${CHANNEL[r.channel]})` }}<span class="text-ink-700"> · ou o {{ r.channel === 'email' ? 'celular' : 'e-mail' }}, se for o caso</span></template>
+                                        <template v-else>Nome e {{ r.channel === 'email' ? 'e-mail' : `celular (${CHANNEL[r.channel]})` }}<span class="text-on-surface-variant"> · ou o {{ r.channel === 'email' ? 'celular' : 'e-mail' }}, se for o caso</span></template>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <p class="mt-3 text-xs text-ink-700">Colunas opcionais: <b>Assunto</b> e <b>Mensagem</b>, para trocar o assunto e a mensagem do modelo em cada linha. Célula vazia mantém o que o modelo já tem.</p>
+                    <p class="mt-3 text-xs text-on-surface-variant">Colunas opcionais: <b>Assunto</b> e <b>Mensagem</b>, para trocar o assunto e a mensagem do modelo em cada linha. Célula vazia mantém o que o modelo já tem.</p>
                     <template #footer>
-                        <UiButton variant="secondary" external :href="route('batches.sample', template.id)"><Download :size="20" />Baixar planilha de exemplo (.csv)</UiButton>
+                        <UiButton variant="secondary" external :href="route('batches.sample', template.id)"><Download :size="18" />Baixar planilha de exemplo (.csv)</UiButton>
                     </template>
                 </UiCard>
 
                 <!-- 2. Planilha preenchida -->
                 <UiCard title="2. Envie a planilha preenchida" class="min-w-0">
-                    <p class="text-sm text-ink-700">Conferimos cada linha antes de enviar: nada sai até você confirmar.</p>
+                    <p class="text-sm text-on-surface-variant">Conferimos cada linha antes de enviar: nada sai até você confirmar.</p>
                     <p v-if="fileName" class="mt-3 flex min-w-0 items-center gap-1.5 text-sm font-medium">
-                        <FileText :size="18" class="shrink-0 text-ink-500" aria-hidden="true" /><span class="min-w-0 truncate" v-tooltip.truncated="fileName">{{ fileName }}</span>
+                        <FileText :size="18" class="shrink-0 text-on-surface-variant" aria-hidden="true" /><span class="min-w-0 truncate" v-tooltip.truncated="fileName">{{ fileName }}</span>
                     </p>
                     <input ref="input" type="file" class="hidden" accept=".csv,text/csv" aria-label="Planilha em CSV" @change="check(($event.target as HTMLInputElement).files)" />
                     <template #footer>
-                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents || sending" @click="input?.click()"><Upload :size="20" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
+                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents || sending" @click="input?.click()"><Upload :size="18" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
                     </template>
                 </UiCard>
             </div>
@@ -172,25 +172,25 @@ function send() {
                                 <td class="tabular-nums">{{ r.line }}</td>
                                 <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                     <BatchPeople :people="r.people" />
-                                    <p v-if="r.subject" class="truncate text-xs text-ink-700">Assunto: {{ r.subject }}</p>
+                                    <p v-if="r.subject" class="truncate text-xs text-on-surface-variant">Assunto: {{ r.subject }}</p>
                                     <!-- Celular: erros e avisos da linha embaixo das pessoas (a coluna Situação fica escondida). -->
                                     <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700 md:hidden">{{ w }}</p>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant md:hidden">{{ w }}</p>
                                 </td>
                                 <td class="hidden md:table-cell">
                                     <UiBadge v-if="!r.errors.length" tone="success">Pronta</UiBadge>
                                     <ul v-else class="space-y-0.5 text-xs text-danger-600"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700">{{ w }}</p>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant">{{ w }}</p>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <p v-if="hiddenRows" class="mt-2 text-xs text-ink-700">E mais {{ hiddenRows }} {{ hiddenRows === 1 ? 'linha' : 'linhas' }}, conferidas da mesma forma.</p>
+                <p v-if="hiddenRows" class="mt-2 text-xs text-on-surface-variant">E mais {{ hiddenRows }} {{ hiddenRows === 1 ? 'linha' : 'linhas' }}, conferidas da mesma forma.</p>
                 <div class="mt-5"><UiCheckbox v-model="saveContacts" label="Adicionar as pessoas aos contatos" description="Quem ainda não está na agenda da conta entra nela no envio." /></div>
                 <template #footer>
-                    <UiButton variant="accent" :loading="sending" :disabled="!preview.valid || overLimit" @click="send">
-                        <Send :size="20" />Enviar {{ preview.valid }} {{ preview.valid === 1 ? 'envelope' : 'envelopes' }}
+                    <UiButton variant="primary" :loading="sending" :disabled="!preview.valid || overLimit" @click="send">
+                        <Send :size="18" />Enviar {{ preview.valid }} {{ preview.valid === 1 ? 'envelope' : 'envelopes' }}
                     </UiButton>
                 </template>
             </UiCard>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): file-earmark-check. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M10.854 7.854a.5.5 0 0 0-.708-.708L7.5 9.793 6.354 8.646a.5.5 0 1 0-.708.708l1.5 1.5a.5.5 0 0 0 .708 0z" />
-    <path android:fillColor="#FF000000" android:pathData="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2M9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5z" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): task). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M438 -240 664 -466 606 -524 437 -355 353 -439 296 -382ZM240 -80Q207 -80 183.5 -103.5Q160 -127 160 -160V-800Q160 -833 183.5 -856.5Q207 -880 240 -880H560L800 -640V-160Q800 -127 776.5 -103.5Q753 -80 720 -80ZM520 -600V-800H240Q240 -800 240 -800Q240 -800 240 -800V-160Q240 -160 240 -160Q240 -160 240 -160H720Q720 -160 720 -160Q720 -160 720 -160V-600ZM240 -800V-600V-800V-600V-160Q240 -160 240 -160Q240 -160 240 -160Q240 -160 240 -160Q240 -160 240 -160V-800Q240 -800 240 -800Q240 -800 240 -800Z" />
+    </group>
 </vector>

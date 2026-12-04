@@ -315,7 +315,7 @@ const showGitFiles = ref(false);
                         </UiTooltip>
                     </div>
                 </template>
-                <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-ink-100 p-5">
+                <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-outline-variant p-4 sm:p-6">
                     <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo"
                         >Usuários veem a página de manutenção. <span v-if="d.maintenanceSecret">Acesso: /{{ d.maintenanceSecret }}</span></UiAlert
                     >
@@ -331,18 +331,18 @@ const showGitFiles = ref(false);
                         {{ active.status_label }}<span v-if="offline" class="text-warning-ink"> · app reiniciando, aguardando voltar…</span>
                         <LogOutput v-if="liveLog" :text="liveLog" label="Registro da troca de versão" class="mt-2" />
                         <template v-if="active.status === 'pending'" #action>
-                            <UiButton variant="link" @click="cancelRelease(active)">Cancelar pedido</UiButton>
+                            <UiButton variant="ghost" size="sm" @click="cancelRelease(active)">Cancelar pedido</UiButton>
                         </template>
                     </UiAlert>
                 </div>
 
                 <!-- rótulo à esquerda, valor à direita (UiDetail divided) -->
-                <dl class="divide-y divide-ink-100 text-sm">
+                <dl class="divide-y divide-outline-variant text-sm">
                     <UiDetail v-for="r in infoRows" :key="r.label" divided :label="r.label">
                         <span class="truncate" :class="r.warn ? 'text-warning-600' : ''" v-tooltip.truncated="r.value">{{ r.value }}</span>
                     </UiDetail>
                     <UiDetail v-for="s in services" :key="s.key" divided :label="s.label" v-tooltip="s.error ?? undefined">
-                        <span class="truncate" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-ink-500' : ''">{{ s.error || s.note || '—' }}</span>
+                        <span class="truncate" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-on-surface-variant' : ''">{{ s.error || s.note || '—' }}</span>
                         <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[s.state]" aria-hidden="true" /><span class="sr-only">({{ dotLabel[s.state] }})</span>
                     </UiDetail>
                 </dl>
@@ -354,26 +354,26 @@ const showGitFiles = ref(false);
             <UiCard v-if="section === 'overview'" title="Últimos erros" :padded="false">
                 <template v-if="d.errors.length" #actions>
                     <div class="flex items-center gap-4">
-                        <UiButton v-if="d.errors.length > LIMIT" variant="link" :aria-expanded="allErrors" @click="allErrors = !allErrors">
+                        <UiButton v-if="d.errors.length > LIMIT" variant="ghost" size="sm" :aria-expanded="allErrors" @click="allErrors = !allErrors">
                             {{ allErrors ? 'Mostrar menos' : `Ver todos (${d.errors.length})` }}
                         </UiButton>
-                        <UiButton variant="link" class="text-danger-ink" @click="clearErrors">Limpar</UiButton>
+                        <UiButton variant="ghost" size="sm" class="text-danger-ink" @click="clearErrors">Limpar</UiButton>
                     </div>
                 </template>
-                <ul v-if="d.errors.length" class="divide-y divide-ink-100 text-xs">
-                    <li v-for="(e, i) in errors" :key="i" class="px-5 py-2.5">
-                        <span class="text-ink-500">{{ e.at }}</span>
+                <ul v-if="d.errors.length" class="divide-y divide-outline-variant text-xs">
+                    <li v-for="(e, i) in errors" :key="i" class="px-4 py-2.5 sm:px-6">
+                        <span class="text-on-surface-variant">{{ e.at }}</span>
                         <b class="text-danger-600">{{ e.level }}</b>
                         <span class="break-words">{{ e.message }}</span>
                     </li>
                 </ul>
-                <p v-else class="p-5 text-sm text-ink-700">Nenhum erro registrado no log.</p>
+                <p v-else class="p-4 text-sm sm:p-6 text-on-surface-variant">Nenhum erro registrado no log.</p>
             </UiCard>
 
             <UiCard v-if="section === 'versions'" title="Histórico de versões" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-3">
-                        <UiButton v-if="d.releases.length > LIMIT" variant="link" :aria-expanded="allReleases" @click="allReleases = !allReleases">
+                        <UiButton v-if="d.releases.length > LIMIT" variant="ghost" size="sm" :aria-expanded="allReleases" @click="allReleases = !allReleases">
                             {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
                         </UiButton>
                         <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
@@ -381,24 +381,24 @@ const showGitFiles = ref(false);
                         </UiTooltip>
                     </div>
                 </template>
-                <ul v-if="d.releases.length" class="divide-y divide-ink-100 text-sm">
+                <ul v-if="d.releases.length" class="divide-y divide-outline-variant text-sm">
                     <li v-for="r in releases" :key="r.id">
                         <button
                             type="button"
-                            class="flex w-full items-center gap-2 rounded-row px-5 py-2.5 text-left hover:bg-ink-050"
+                            class="flex min-h-14 w-full items-center gap-2 rounded-row px-4 py-2.5 sm:px-6 text-left hover:bg-surface-container-high"
                             :aria-expanded="expanded === r.id"
                             @click="expanded = expanded === r.id ? null : r.id"
                         >
                             <b>{{ r.version }}</b>
-                            <span class="text-xs text-ink-500">antes {{ r.previous_version ?? '—' }}</span>
+                            <span class="text-xs text-on-surface-variant">antes {{ r.previous_version ?? '—' }}</span>
                             <UiBadge :tone="statusTone[r.status]">{{ r.status_label }}</UiBadge>
-                            <span class="ml-auto text-xs text-ink-700"
+                            <span class="ml-auto text-xs text-on-surface-variant"
                                 >{{ formatDateTime(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
                             >
-                            <ChevronDown :size="16" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
+                            <ChevronDown :size="16" class="shrink-0 text-on-surface-variant transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
                         </button>
                         <UiCollapse :open="expanded === r.id">
-                            <div class="px-5 pb-3">
+                            <div class="px-4 pb-3 sm:px-6">
                                 <p class="whitespace-pre-line">{{ r.notes }}</p>
                                 <ul class="mt-1 list-disc pl-5">
                                     <li v-for="(c, i) in r.changes" :key="i">
@@ -410,7 +410,7 @@ const showGitFiles = ref(false);
                         </UiCollapse>
                     </li>
                 </ul>
-                <p v-else class="p-5 text-sm text-ink-700">Nenhuma troca de versão registrada.</p>
+                <p v-else class="p-4 text-sm sm:p-6 text-on-surface-variant">Nenhuma troca de versão registrada.</p>
             </UiCard>
         </div>
 
@@ -426,7 +426,7 @@ const showGitFiles = ref(false);
                     >
                     Em caso de falha, volta para {{ d.details.app_version }}.</UiAlert
                 >
-                <section class="rounded-sm border border-ink-100 p-4" aria-label="Código-fonte">
+                <section class="rounded-lg border border-outline-variant p-4" aria-label="Código-fonte">
                     <div class="flex flex-wrap items-center gap-2">
                         <h3 class="font-medium">Código-fonte</h3>
                         <UiBadge v-if="git?.branch" tone="neutral">{{ git.branch }}</UiBadge>
@@ -434,12 +434,12 @@ const showGitFiles = ref(false);
                         <UiBadge v-if="remoteState" :tone="remoteState.tone">{{ remoteState.text }}</UiBadge>
                         <UiButton size="sm" variant="ghost" class="ml-auto" :loading="gitLoading" @click="loadGit"><RefreshCw :size="18" /> Verificar GitHub</UiButton>
                     </div>
-                    <p v-if="!git && gitLoading" class="mt-2 text-sm text-ink-700">Consultando o repositório e o GitHub…</p>
+                    <p v-if="!git && gitLoading" class="mt-2 text-sm text-on-surface-variant">Consultando o repositório e o GitHub…</p>
                     <template v-else-if="git">
                         <p v-if="!git.repo || git.error" class="mt-2 text-sm text-danger-600">{{ git.error }}</p>
                         <template v-if="git.repo">
-                            <ul class="mt-2 space-y-1 text-sm text-ink-700">
-                                <li>Último commit: <span class="font-medium tabular-nums text-xs text-ink-900">{{ git.head }}</span></li>
+                            <ul class="mt-2 space-y-1 text-sm text-on-surface-variant">
+                                <li>Último commit: <span class="font-medium tabular-nums text-xs text-on-surface">{{ git.head }}</span></li>
                                 <li v-if="checkedAt">GitHub consultado às <span class="tabular-nums">{{ checkedAt }}</span></li>
                                 <li>
                                     <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${plural(git.pending, 'alteração', 'alterações')} sem commit` : 'Nenhuma alteração sem commit' }}</span>
@@ -448,17 +448,17 @@ const showGitFiles = ref(false);
                                 </li>
                             </ul>
                             <div v-if="git.files?.length" class="mt-2 text-xs">
-                                <UiButton variant="link" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
+                                <UiButton variant="ghost" size="sm" class="-ml-3" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
                                     Ver arquivos pendentes<ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
                                 </UiButton>
                                 <UiCollapse id="git-arquivos" :open="showGitFiles">
-                                    <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-muted p-2 font-mono">
+                                    <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-container-high p-2 font-mono">
                                         <li v-for="f in git.files" :key="f">{{ f }}</li>
                                         <li v-if="(git.pending ?? 0) > git.files.length">… e mais {{ (git.pending ?? 0) - git.files.length }}</li>
                                     </ul>
                                 </UiCollapse>
                             </div>
-                            <p v-if="git.required && !gitSynced" class="mt-2 text-xs text-ink-700">Faça o commit e o push no servidor e clique em Verificar GitHub.</p>
+                            <p v-if="git.required && !gitSynced" class="mt-2 text-xs text-on-surface-variant">Faça o commit e o push no servidor e clique em Verificar GitHub.</p>
                         </template>
                     </template>
                     <UiAlert v-if="gitMessage" :tone="gitMessage.tone" class="mt-3">{{ gitMessage.text }}</UiAlert>

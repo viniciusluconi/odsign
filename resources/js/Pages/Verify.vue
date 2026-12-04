@@ -50,7 +50,7 @@ const headline = computed(() => {
     return liveSeal.value?.ok ? 'Selo válido, mas o arquivo não está registrado aqui' : 'Documento não encontrado ou alterado';
 });
 const icon = (ok: boolean | null | undefined) => (ok ? CircleCheck : ok === false ? CircleAlert : CircleMinus);
-const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok === false ? 'text-danger-600' : 'text-ink-500');
+const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok === false ? 'text-danger-600' : 'text-on-surface-variant');
 const sealChecks = computed(() =>
     liveSeal.value
         ? [
@@ -67,7 +67,7 @@ const sealChecks = computed(() =>
     <AuthLayout title="Verificar documento" subtitle="Confira se um PDF assinado ou um comprovante é autêntico e não foi alterado." wide>
         <div v-if="r" class="mb-8 space-y-3">
             <!-- Veredito -->
-            <div class="flex items-start gap-3 rounded-canto-lg border p-4" :class="r.valid ? 'border-success-600 bg-success-100' : 'border-danger-600 bg-danger-100'" role="status">
+            <div class="flex items-start gap-3 rounded-lg border p-4" :class="r.valid ? 'border-success-600 bg-success-100' : 'border-danger-600 bg-danger-100'" role="status">
                 <ShieldCheck v-if="r.valid" :size="24" class="shrink-0 text-success-600" /><ShieldX v-else :size="24" class="shrink-0 text-danger-600" />
                 <div class="min-w-0 flex-1">
                     <p class="font-semibold">{{ headline }}</p>
@@ -76,29 +76,29 @@ const sealChecks = computed(() =>
             </div>
 
             <!-- Dados do envelope registrado -->
-            <dl v-if="r.valid" class="divide-y divide-linha-tabela rounded-md border border-ink-100 bg-white text-sm">
+            <dl v-if="r.valid" class="divide-y divide-outline-variant rounded-lg border border-outline-variant text-sm">
                 <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
-                    <dt class="text-ink-700">Assunto</dt>
+                    <dt class="text-on-surface-variant">Assunto</dt>
                     <dd class="font-medium break-words">{{ r.subject }}</dd>
                 </div>
                 <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
-                    <dt class="text-ink-700">Envelope</dt>
+                    <dt class="text-on-surface-variant">Envelope</dt>
                     <dd class="font-medium break-all tabular-nums">{{ r.envelope_id }}</dd>
                 </div>
                 <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
-                    <dt class="text-ink-700">Concluído em</dt>
+                    <dt class="text-on-surface-variant">Concluído em</dt>
                     <dd class="tabular-nums">{{ formatDateTime(r.completed_at) }}</dd>
                 </div>
                 <div v-if="r.signers?.length" class="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
-                    <dt class="text-ink-700">Assinaturas</dt>
+                    <dt class="text-on-surface-variant">Assinaturas</dt>
                     <dd>
                         <ul class="space-y-2">
                             <li v-for="s in r.signers" :key="s.name + s.signed_at" class="flex items-start gap-2">
                                 <CircleCheck :size="18" class="mt-px shrink-0 text-success-600" aria-hidden="true" />
                                 <span class="min-w-0">
                                     <span class="font-medium">{{ s.name }}</span>
-                                    <span class="text-ink-700 tabular-nums"> · {{ formatDateTime(s.signed_at) }}</span>
-                                    <span class="block text-xs text-ink-700">{{ s.method }}</span>
+                                    <span class="text-on-surface-variant tabular-nums"> · {{ formatDateTime(s.signed_at) }}</span>
+                                    <span class="block text-xs text-on-surface-variant">{{ s.method }}</span>
                                 </span>
                             </li>
                         </ul>
@@ -107,16 +107,16 @@ const sealChecks = computed(() =>
             </dl>
 
             <!-- 1) Correspondência de hash -->
-            <div class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
+            <div class="flex items-start gap-2 rounded-lg border border-outline-variant p-3 text-sm">
                 <component :is="icon(r.valid)" :size="18" class="mt-px shrink-0" :class="tone(r.valid)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Correspondência de hash (SHA-256)</p>
-                    <p class="mt-1 text-ink-700">
+                    <p class="mt-1 text-on-surface-variant">
                         <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
                         <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="text-xs font-medium break-all tabular-nums">{{ r.final_sha256 }}</span></template>
                         <template v-else>Nenhum arquivo registrado com este SHA-256.</template>
                     </p>
-                    <p class="mt-1 text-xs font-medium break-all text-ink-700 tabular-nums">{{ hash }}</p>
+                    <p class="mt-1 text-xs font-medium break-all text-on-surface-variant tabular-nums">{{ hash }}</p>
                 </div>
             </div>
 
@@ -130,30 +130,30 @@ const sealChecks = computed(() =>
 
             <!-- 3) Selo eletrônico -->
             <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
-            <div v-if="liveSeal" class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
+            <div v-if="liveSeal" class="flex items-start gap-2 rounded-lg border border-outline-variant p-3 text-sm">
                 <component :is="icon(liveSeal.ok)" :size="18" class="mt-px shrink-0" :class="tone(liveSeal.ok)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
-                    <p v-if="liveSeal.ok" class="mt-1 text-ink-700">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
+                    <p v-if="liveSeal.ok" class="mt-1 text-on-surface-variant">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
                     <ul class="mt-2 space-y-1">
                         <li v-for="c in sealChecks" :key="c.label" class="flex items-start gap-2">
                             <component :is="icon(c.ok)" :size="18" class="mt-px shrink-0" :class="tone(c.ok)" />{{ c.label }}
                         </li>
                     </ul>
-                    <p v-if="liveSeal.signer" class="mt-2 text-ink-700">
+                    <p v-if="liveSeal.signer" class="mt-2 text-on-surface-variant">
                         Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDateTime(liveSeal.signed_at)}` : '' }}
                     </p>
                     <p v-if="liveSeal.development" class="mt-1 text-xs font-medium text-warning-600">Credencial de desenvolvimento (fictícia): sem validade jurídica.</p>
                     <p v-for="err in liveSeal.errors" :key="err" class="mt-1 text-danger-600">{{ err }}</p>
                 </div>
             </div>
-            <p v-if="r.valid && r.match === 'contract' && !liveTs && r.timestamp?.issued" class="text-xs text-ink-700">Envie o PDF para conferir o carimbo de novo sobre os bytes do arquivo.</p>
+            <p v-if="r.valid && r.match === 'contract' && !liveTs && r.timestamp?.issued" class="text-xs text-on-surface-variant">Envie o PDF para conferir o carimbo de novo sobre os bytes do arquivo.</p>
         </div>
 
         <!-- Enviar o arquivo ou colar o hash -->
         <section :aria-labelledby="r ? 'verify-again' : undefined">
-            <h2 v-if="r" id="verify-again" class="mb-3 border-t border-ink-100 pt-6 text-base font-semibold">Verificar outro documento</h2>
-            <label for="verify-file" class="relative flex min-h-32 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink-300 bg-ink-050 px-4 py-6 text-center text-sm transition-colors hover:border-accent-600 hover:bg-accent-100">
+            <h2 v-if="r" id="verify-again" class="mb-3 border-t border-outline-variant pt-6 text-base font-semibold">Verificar outro documento</h2>
+            <label for="verify-file" class="relative flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline bg-surface-container-low px-4 py-6 text-center text-sm transition-colors hover:border-primary hover:bg-primary-container">
                 <UiSpinner v-if="form.processing" size="md" label="Calculando" />
                 <Upload v-else :size="24" class="text-accent-600" />
                 <span class="font-medium">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
@@ -168,7 +168,7 @@ const sealChecks = computed(() =>
             </form>
         </section>
         <!-- Quem verifica conhece a plataforma que emitiu as provas (link discreto, com a campanha da verificação). -->
-        <p v-if="siteUrl" class="mt-8 border-t border-ink-100 pt-5 text-center text-sm text-ink-700">
+        <p v-if="siteUrl" class="mt-8 border-t border-outline-variant pt-5 text-center text-sm text-on-surface-variant">
             Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="ods-hit font-medium text-accent-600 hover:underline">conheça a plataforma<span class="sr-only"> (abre em outra aba)</span></a>
         </p>
     </AuthLayout>

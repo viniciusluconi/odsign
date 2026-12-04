@@ -49,22 +49,22 @@ function detail(r: Reward): string {
 
             <UiCard title="Seu link de indicação" description="Envie o link a quem pode usar o ODSign. A empresa precisa se cadastrar por ele.">
                 <UiCopyField :value="link" what="Link" openable />
-                <p class="mt-3 text-sm text-ink-700">
+                <p class="mt-3 text-sm text-on-surface-variant">
                     Código: <b class="font-semibold text-accent-600 tabular-nums">{{ code }}</b>
                 </p>
-                <div v-if="!paidPlan" class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linha-tabela pt-4 text-sm">
-                    <span class="text-ink-700">O mês grátis vale na próxima mensalidade de um plano pago.</span>
+                <div v-if="!paidPlan" class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-outline-variant pt-4 text-sm">
+                    <span class="text-on-surface-variant">O mês grátis vale na próxima mensalidade de um plano pago.</span>
                     <UiButton variant="link" :href="route('settings.plan')">Ver planos</UiButton>
                 </div>
             </UiCard>
 
             <UiCard title="Seus meses grátis" :padded="rewards.length === 0">
-                <p v-if="!rewards.length" class="text-sm text-ink-700">Nenhum mês grátis ainda. Ele aparece aqui quando uma empresa indicada fizer o primeiro pagamento.</p>
-                <ul v-else class="divide-y divide-linha-tabela">
-                    <li v-for="r in rewards" :key="r.id" class="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <p v-if="!rewards.length" class="text-sm text-on-surface-variant">Nenhum mês grátis ainda. Ele aparece aqui quando uma empresa indicada fizer o primeiro pagamento.</p>
+                <ul v-else class="divide-y divide-outline-variant">
+                    <li v-for="r in rewards" :key="r.id" class="flex min-h-14 flex-col justify-center gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <div class="min-w-0">
-                            <p class="text-sm font-medium text-ink-900">{{ roleLabel(r) }}</p>
-                            <p class="text-sm text-ink-700">{{ detail(r) }} Ganho em {{ formatDate(r.created_at, false) }}.</p>
+                            <p class="text-sm font-medium text-on-surface">{{ roleLabel(r) }}</p>
+                            <p class="text-sm text-on-surface-variant">{{ detail(r) }} Ganho em {{ formatDate(r.created_at, false) }}.</p>
                         </div>
                         <UiBadge :tone="STATUS[r.status].tone" class="shrink-0 self-start sm:self-center">{{ STATUS[r.status].label }}</UiBadge>
                     </li>

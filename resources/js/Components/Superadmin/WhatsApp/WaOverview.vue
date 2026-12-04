@@ -137,7 +137,7 @@ const alertEvent = computed(() => {
         <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
             <UiCard title="Números conectados" class="xl:col-span-2" :padded="false">
                 <template #actions>
-                    <span v-if="snap.fetched_at" class="text-xs text-ink-700" v-tooltip="formatDate(snap.fetched_at)">atualizado {{ relativeTime(snap.fetched_at) }}{{ snap.stale ? ' · há mudanças na Meta' : '' }}</span>
+                    <span v-if="snap.fetched_at" class="text-xs text-on-surface-variant" v-tooltip="formatDate(snap.fetched_at)">atualizado {{ relativeTime(snap.fetched_at) }}{{ snap.stale ? ' · há mudanças na Meta' : '' }}</span>
                 </template>
                 <div v-if="numbers.length" class="relative overflow-x-auto">
                     <table class="ods-table">
@@ -146,17 +146,17 @@ const alertEvent = computed(() => {
                             <tr v-for="n in numbers" :key="n.id">
                                 <td class="w-full max-w-0">
                                     <p class="font-medium tabular-nums">{{ n.display_phone_number || n.id }}</p>
-                                    <p class="truncate text-xs text-ink-700">{{ n.verified_name || '—' }}<span v-if="n.account_mode === 'SANDBOX'"> · teste</span><span v-if="n.is_official_business_account"> · conta oficial</span></p>
+                                    <p class="truncate text-xs text-on-surface-variant">{{ n.verified_name || '—' }}<span v-if="n.account_mode === 'SANDBOX'"> · teste</span><span v-if="n.is_official_business_account"> · conta oficial</span></p>
                                     <!-- Celular: situação sob o número; até o 2xl, também a qualidade e o limite. -->
                                     <span class="mt-1 flex flex-wrap items-center gap-1 sm:hidden"><UiBadge :tone="NUMBER_STATUS[n.status ?? '']?.tone ?? 'neutral'">{{ NUMBER_STATUS[n.status ?? '']?.label ?? n.status ?? '—' }}</UiBadge></span>
-                                    <span class="mt-0.5 block text-xs text-ink-700 2xl:hidden">Qualidade {{ (QUALITY[n.quality_rating ?? 'UNKNOWN']?.label ?? n.quality_rating ?? '—').toLowerCase() }} · {{ tierLabel(n.whatsapp_business_manager_messaging_limit ?? n.messaging_limit_tier) }}</span>
+                                    <span class="mt-0.5 block text-xs text-on-surface-variant 2xl:hidden">Qualidade {{ (QUALITY[n.quality_rating ?? 'UNKNOWN']?.label ?? n.quality_rating ?? '—').toLowerCase() }} · {{ tierLabel(n.whatsapp_business_manager_messaging_limit ?? n.messaging_limit_tier) }}</span>
                                 </td>
                                 <td class="hidden sm:table-cell">
                                     <UiBadge :tone="NUMBER_STATUS[n.status ?? '']?.tone ?? 'neutral'">{{ NUMBER_STATUS[n.status ?? '']?.label ?? n.status ?? '—' }}</UiBadge>
                                     <span v-if="n.health_status?.can_send_message === 'LIMITED'" class="mt-1 block text-xs text-warning-600" v-tooltip="numberNotes(n).join(' ')">Envio limitado pela Meta{{ numberNotes(n).some((x) => /display name/i.test(x)) ? ' (nome de exibição em análise)' : '' }}</span>
                                 </td>
                                 <td class="hidden 2xl:table-cell"><UiBadge :tone="QUALITY[n.quality_rating ?? 'UNKNOWN']?.tone ?? 'neutral'">{{ QUALITY[n.quality_rating ?? 'UNKNOWN']?.label ?? n.quality_rating }}</UiBadge></td>
-                                <td class="hidden text-xs whitespace-nowrap text-ink-700 2xl:table-cell">{{ tierLabel(n.whatsapp_business_manager_messaging_limit ?? n.messaging_limit_tier) }}<span v-if="n.throughput?.level" class="block">{{ n.throughput.level === 'HIGH' ? 'até 1.000 msg/s' : 'até 80 msg/s' }}</span></td>
+                                <td class="hidden text-xs whitespace-nowrap text-on-surface-variant 2xl:table-cell">{{ tierLabel(n.whatsapp_business_manager_messaging_limit ?? n.messaging_limit_tier) }}<span v-if="n.throughput?.level" class="block">{{ n.throughput.level === 'HIGH' ? 'até 1.000 msg/s' : 'até 80 msg/s' }}</span></td>
                                 <td class="text-right">
                                     <span class="flex flex-col items-end gap-1">
                                         <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
@@ -170,8 +170,8 @@ const alertEvent = computed(() => {
                         </tbody>
                     </table>
                 </div>
-                <p v-else class="px-4 py-8 text-center text-sm text-ink-700 sm:px-5">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
-                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-ink-100 px-4 py-3 text-xs text-danger-600 sm:px-5"><CircleAlert :size="16" class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
+                <p v-else class="px-4 py-8 text-center text-sm text-on-surface-variant sm:px-6">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
+                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-outline-variant px-4 py-3 text-xs text-danger-600 sm:px-6"><CircleAlert :size="16" class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
             </UiCard>
 
             <div class="space-y-6">
@@ -187,8 +187,8 @@ const alertEvent = computed(() => {
                         <UiDetail label="Token" :value="tokenInfo" />
                         <UiDetail label="Graph API" :value="connection.api_version" />
                     </dl>
-                    <p v-else class="text-sm text-ink-700">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
-                    <UiButton variant="link" class="mt-4" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
+                    <p v-else class="text-sm text-on-surface-variant">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
+                    <UiButton variant="ghost" size="sm" class="mt-4 -ml-3" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
                 </UiCard>
             </div>
         </div>
@@ -197,7 +197,7 @@ const alertEvent = computed(() => {
 
         <UiModal v-model:open="registerOpen" :title="`Registrar ${registering?.display_phone_number ?? ''}`" size="sm">
             <form id="wa-pin" class="space-y-3" @submit.prevent="register">
-                <p class="text-sm text-ink-700">Registra o número na Cloud API. Informe o PIN de 6 dígitos da confirmação em duas etapas do número (se ainda não tiver, este será o novo PIN). Limite da Meta: 10 tentativas a cada 72 h.</p>
+                <p class="text-sm text-on-surface-variant">Registra o número na Cloud API. Informe o PIN de 6 dígitos da confirmação em duas etapas do número (se ainda não tiver, este será o novo PIN). Limite da Meta: 10 tentativas a cada 72 h.</p>
                 <UiInput v-model="pinForm.pin" label="PIN" inputmode="numeric" maxlength="6" autocomplete="off" :error="pinForm.errors.pin" />
             </form>
             <template #footer>

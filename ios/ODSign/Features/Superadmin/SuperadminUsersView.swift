@@ -49,7 +49,7 @@ final class SuperadminUserListModel {
     }
 }
 
-/// Usuários (só clientes; a equipe fica no site): busca por nome ou e-mail, filtro Todos/Ativos/Bloqueados e páginas ao rolar.
+/// Usuários (só clientes; a equipe fica no site): busca por nome ou e-mail, chips Todos/Ativos/Bloqueados e páginas ao rolar.
 struct SuperadminUsersView: View {
     @Environment(AppModel.self) private var app
     @State private var model = SuperadminUserListModel()
@@ -61,24 +61,28 @@ struct SuperadminUsersView: View {
 
     var body: some View {
         List {
-            PillPicker(options: SuperadminUserFilter.allCases, selection: $model.filter, label: \.label)
+            ChipPicker(options: SuperadminUserFilter.allCases, selection: $model.filter, label: \.label)
+                .padding(.vertical, 4)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                     Task { await model.reload(app) }
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             }
             ForEach(model.items) { user in
-                NavigationLink {
+                LinkRow {
                     SuperadminUserDetailView(id: user.id) { model.replace($0) }
                 } label: {
                     UserRowView(user: user, showAccount: true)
                 }
-                .listRowSeparatorTint(Theme.linhaTabela)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Theme.surface)
+                .listRowSeparatorTint(Theme.outlineVariant)
                 .onAppear {
                     if user.id == model.items.last?.id {
                         Task { await model.loadMore(app) }
@@ -86,12 +90,15 @@ struct SuperadminUsersView: View {
                 }
             }
             if model.loadingMore {
-                ProgressView()
+                CircularProgress(size: 32)
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Theme.surface)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
         .overlay {
             if model.loading && model.items.isEmpty {
                 LoadingView()
@@ -114,18 +121,19 @@ struct SuperadminUsersView: View {
     }
 }
 
+/// Item de lista do usuário: avatar, nome, situação (fora de ativo), e-mail, conta e perfil.
 struct UserRowView: View {
     let user: SuperadminUser
     var showAccount = true
 
     var body: some View {
-        HStack(spacing: 12) {
-            AvatarView(name: user.name, colorIndex: user.id, size: 36)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: 16) {
+            AvatarView(name: user.name, colorIndex: user.id, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(user.name)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.ink900)
+                        .textStyle(.bodyLarge)
+                        .foregroundStyle(Theme.onSurface)
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     if user.status != "active" {
@@ -133,16 +141,18 @@ struct UserRowView: View {
                     }
                 }
                 Text(user.email)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink700)
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .lineLimit(1)
                 Text([showAccount ? user.account?.name : nil, user.roleLabel].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink500)
+                    .textStyle(.bodySmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .lineLimit(1)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -211,12 +221,10 @@ final class SuperadminUserModel {
 }
 
 /// Detalhe do usuário: dados, Bloquear/Desbloquear (com confirmação; bloquear encerra os acessos), link de nova senha,
-/// Encerrar sessões (com confirmação) e "Abrir no site".
+/// Encerrar sessões (com confirmação) e "Abrir no site". As confirmações usam a janela do M3.
 struct SuperadminUserDetailView: View {
     @Environment(AppModel.self) private var app
     @State private var model: SuperadminUserModel
-    @State private var confirmStatus = false
-    @State private var confirmSessions = false
     var onChange: ((SuperadminUser) -> Void)?
 
     init(id: Int, onChange: ((SuperadminUser) -> Void)? = nil) {
@@ -225,68 +233,84 @@ struct SuperadminUserDetailView: View {
     }
 
     var body: some View {
-        List {
-            if let error = model.error, model.user == nil {
-                NoticeBanner(message: error, actionTitle: "Tentar de novo") {
-                    Task { await model.load(app) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if let error = model.error, model.user == nil {
+                    NoticeBanner(message: error, actionTitle: "Tentar de novo") {
+                        Task { await model.load(app) }
+                    }
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-            if let user = model.user {
-                Section {
-                    HStack(spacing: 14) {
-                        AvatarView(name: user.name, colorIndex: user.id, size: 48)
+                if let user = model.user {
+                    HStack(spacing: 16) {
+                        AvatarView(name: user.name, colorIndex: user.id, size: 56)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(user.name)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(Theme.ink900)
+                                .textStyle(.titleLarge)
+                                .foregroundStyle(Theme.onSurface)
                             Text(user.email)
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.ink700)
+                                .textStyle(.bodyMedium)
+                                .foregroundStyle(Theme.onSurfaceVariant)
                                 .textSelection(.enabled)
                             TonePill(text: user.statusLabel, tone: user.statusTone)
+                                .padding(.top, 4)
                         }
                     }
-                    .padding(.vertical, 4)
-                    if let account = user.account {
-                        NavigationLink {
-                            SuperadminAccountDetailView(id: account.id)
-                        } label: {
-                            InfoRow(label: "Conta", value: account.name ?? "Conta \(account.id)")
+                    .m3Card()
+                    DetailSection {
+                        if let account = user.account {
+                            NavigationLink {
+                                SuperadminAccountDetailView(id: account.id)
+                            } label: {
+                                HStack(spacing: 0) {
+                                    InfoRow(label: "Conta", value: account.name ?? "Conta \(account.id)")
+                                    ListChevron()
+                                        .padding(.trailing, 12)
+                                }
+                            }
+                            .buttonStyle(.listRow)
+                            ListDivider(inset: 16)
+                        }
+                        if let role = user.roleLabel {
+                            InfoRow(label: "Perfil", value: role)
+                            ListDivider(inset: 16)
+                        }
+                        if let phone = user.phone, !phone.isEmpty {
+                            InfoRow(label: "Celular", value: PhoneNumber.format(phone))
+                            ListDivider(inset: 16)
+                        }
+                        InfoRow(label: "Envelopes enviados", value: "\(user.envelopesSent ?? 0)")
+                        ListDivider(inset: 16)
+                        InfoRow(label: "Aparelhos conectados", value: "\(user.devices ?? 0)")
+                        ListDivider(inset: 16)
+                        InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(user.lastLoginAt))
+                        ListDivider(inset: 16)
+                        InfoRow(label: "Cadastro", value: Formatting.date(user.createdAt))
+                    }
+                    DetailSection(footer: "O link de nova senha vai para o e-mail do usuário. Equipe e exclusão ficam no Superadmin do site.") {
+                        ActionRow(title: user.isBlocked ? "Desbloquear usuário" : "Bloquear usuário", icon: user.isBlocked ? "CircleCheck" : "Lock", destructive: !user.isBlocked, busy: model.busy == "status") {
+                            confirmStatus(user)
+                        }
+                        ListDivider(inset: 56)
+                        ActionRow(title: "Enviar link de nova senha", icon: "KeyRound", busy: model.busy == "password") {
+                            Task { await model.sendPasswordLink(app) }
+                        }
+                        ListDivider(inset: 56)
+                        ActionRow(title: "Encerrar sessões", icon: "LogOut", destructive: true, busy: model.busy == "sessions") {
+                            confirmSessions()
+                        }
+                        if user.webURL != nil {
+                            ListDivider(inset: 56)
+                            OpenOnWebRow(url: user.webURL)
                         }
                     }
-                    if let role = user.roleLabel {
-                        InfoRow(label: "Perfil", value: role)
-                    }
-                    if let phone = user.phone, !phone.isEmpty {
-                        InfoRow(label: "Celular", value: PhoneNumber.format(phone))
-                    }
-                    InfoRow(label: "Envelopes enviados", value: "\(user.envelopesSent ?? 0)")
-                    InfoRow(label: "Aparelhos conectados", value: "\(user.devices ?? 0)")
-                    InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(user.lastLoginAt))
-                    InfoRow(label: "Cadastro", value: Formatting.date(user.createdAt))
+                } else if model.error == nil {
+                    CircularProgress()
+                        .frame(maxWidth: .infinity, minHeight: 160)
                 }
-                Section {
-                    ActionRow(title: user.isBlocked ? "Desbloquear usuário" : "Bloquear usuário", icon: user.isBlocked ? "CircleCheck" : "Lock", destructive: !user.isBlocked, busy: model.busy == "status") {
-                        confirmStatus = true
-                    }
-                    ActionRow(title: "Enviar link de nova senha", icon: "KeyRound", busy: model.busy == "password") {
-                        Task { await model.sendPasswordLink(app) }
-                    }
-                    ActionRow(title: "Encerrar sessões", icon: "LogOut", destructive: true, busy: model.busy == "sessions") {
-                        confirmSessions = true
-                    }
-                    OpenOnWebRow(url: user.webURL)
-                } footer: {
-                    Text("O link de nova senha vai para o e-mail do usuário. Equipe e exclusão ficam no Superadmin do site.")
-                }
-            } else if model.error == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 160)
-                    .listRowBackground(Color.clear)
             }
+            .padding(Theme.margin)
         }
+        .background(Theme.surface)
         .navigationTitle(model.user?.name ?? "Usuário")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load(app) }
@@ -295,31 +319,32 @@ struct SuperadminUserDetailView: View {
                 await model.load(app)
             }
         }
-        .confirmationDialog(model.user?.isBlocked == true ? "Desbloquear o usuário?" : "Bloquear o usuário?", isPresented: $confirmStatus, titleVisibility: .visible) {
-            if let user = model.user {
-                Button(user.isBlocked ? "Desbloquear" : "Bloquear", role: user.isBlocked ? nil : .destructive) {
-                    Task {
-                        if let updated = await model.setBlocked(!user.isBlocked, app) {
-                            onChange?(updated)
-                        }
-                    }
+    }
+
+    private func confirmStatus(_ user: SuperadminUser) {
+        let blocked = user.isBlocked
+        app.dialog = DialogRequest(
+            title: blocked ? "Desbloquear o usuário?" : "Bloquear o usuário?",
+            message: blocked ? "A pessoa volta a poder entrar no ODSign." : "Bloquear encerra as sessões no site e os acessos pelos apps, e a pessoa não entra mais até ser desbloqueada.",
+            icon: blocked ? "CircleCheck" : "Lock",
+            confirmTitle: blocked ? "Desbloquear" : "Bloquear",
+            destructive: !blocked
+        ) {
+            Task {
+                if let updated = await model.setBlocked(!blocked, app) {
+                    onChange?(updated)
                 }
             }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text(model.user?.isBlocked == true ? "A pessoa volta a poder entrar no ODSign." : "Bloquear encerra as sessões no site e os acessos pelos apps, e a pessoa não entra mais até ser desbloqueada.")
         }
-        .confirmationDialog("Encerrar as sessões?", isPresented: $confirmSessions, titleVisibility: .visible) {
-            Button("Encerrar sessões", role: .destructive) {
-                Task {
-                    if let updated = await model.endSessions(app) {
-                        onChange?(updated)
-                    }
+    }
+
+    private func confirmSessions() {
+        app.dialog = DialogRequest(title: "Encerrar as sessões?", message: "A pessoa sai do ODSign no site e nos apps e precisa entrar de novo.", icon: "LogOut", confirmTitle: "Encerrar sessões", destructive: true) {
+            Task {
+                if let updated = await model.endSessions(app) {
+                    onChange?(updated)
                 }
             }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("A pessoa sai do ODSign no site e nos apps e precisa entrar de novo.")
         }
     }
 }

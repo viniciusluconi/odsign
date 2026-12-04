@@ -1,20 +1,29 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { ChevronLeft, ChevronRight } from '@/icons';
 import UiSelect from './UiSelect.vue';
 
 /**
- * Paginação das listas (no topo do UiDataTable): "itens por página" à esquerda (com `perPageOptions`; o rótulo ligado ao
- * seletor por um id único, para duas listas na mesma página), Anterior · página / total · Próxima no meio e o total à
- * direita; no celular, a navegação desce para uma linha própria. Some quando não há itens. Emite `page` e `perPage`.
- * Teclado: ao chegar à primeira ou à última página, o botão usado fica desabilitado e o foco passa ao outro (sem isso,
- * caía no início da página).
+ * Paginação das listas (no pé do UiDataTable), como nas tabelas do Firebase, tudo à direita: "Itens por página" (com
+ * `perPageOptions`; o rótulo ligado ao seletor por um id único, para duas listas na mesma página), "1–25 de 120" e os
+ * botões de ícone ‹ › (`chevron_left`/`chevron_right`). Sem `per_page`, mostra "Página 2 de 5". Some quando não há itens.
+ * Emite `page` e `perPage`. Teclado: ao chegar à primeira ou à última página, o botão usado fica desabilitado e o foco
+ * passa ao outro (sem isso, caía no início da página).
  */
-const props = defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number }; perPageOptions?: number[] }>();
+const props = defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number; from?: number | null; to?: number | null }; perPageOptions?: number[] }>();
 const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
 const uid = useId();
 const prev = ref<HTMLButtonElement | null>(null);
 const next = ref<HTMLButtonElement | null>(null);
+const number = (n: number) => n.toLocaleString('pt-BR');
+/** "1–25 de 120" (o intervalo da página e o total) ou, sem o tamanho da página, "Página 2 de 5". */
+const range = computed(() => {
+    const m = props.meta;
+    if (!m.per_page) return `Página ${number(m.current_page)} de ${number(m.last_page)}`;
+    const from = m.from ?? (m.current_page - 1) * m.per_page + 1;
+    const to = m.to ?? Math.min(m.current_page * m.per_page, m.total);
+    return `${number(from)}–${number(to)} de ${number(m.total)}`;
+});
 /** O botão usado pelo teclado (o foco estava nele), até a página nova chegar. */
 let used: 'prev' | 'next' | null = null;
 function go(to: 'prev' | 'next') {
@@ -37,18 +46,17 @@ watch(
 <template>
     <nav v-if="meta.total > 0" class="ods-pager" aria-label="Paginação">
         <div v-if="perPageOptions && meta.per_page" class="ods-page-size">
-            <UiSelect class="w-16" size="sm" :aria-labelledby="uid" :model-value="meta.per_page" :options="perPageOptions.map((n) => ({ value: n, label: String(n) }))" @update:model-value="(v) => emit('perPage', Number(v))" />
-            <span :id="uid">itens por página</span>
+            <span :id="uid">Itens por página</span>
+            <UiSelect class="w-20" size="sm" :aria-labelledby="uid" :model-value="meta.per_page" :options="perPageOptions.map((n) => ({ value: n, label: String(n) }))" @update:model-value="(v) => emit('perPage', Number(v))" />
         </div>
+        <span class="ods-page-total">{{ range }}</span>
         <div class="ods-page-navigation">
-            <button ref="prev" type="button" aria-label="Página anterior" :disabled="meta.current_page <= 1" @click="go('prev')">
-                <ChevronLeft :size="16" /><span>Anterior</span>
+            <button ref="prev" v-tooltip="'Página anterior'" type="button" class="ods-hit" aria-label="Página anterior" :disabled="meta.current_page <= 1" @click="go('prev')">
+                <ChevronLeft :size="24" />
             </button>
-            <span aria-current="page" class="ods-page-number"><span class="sr-only">Página </span>{{ meta.current_page }}</span><span class="ods-page-denominator"><span aria-hidden="true">/ </span><span class="sr-only">de </span>{{ meta.last_page }}</span>
-            <button ref="next" type="button" aria-label="Próxima página" :disabled="meta.current_page >= meta.last_page" @click="go('next')">
-                <span>Próxima</span><ChevronRight :size="16" />
+            <button ref="next" v-tooltip="'Próxima página'" type="button" class="ods-hit" aria-label="Próxima página" :disabled="meta.current_page >= meta.last_page" @click="go('next')">
+                <ChevronRight :size="24" />
             </button>
         </div>
-        <span class="ods-page-total">Total de {{ meta.total.toLocaleString('pt-BR') }} {{ meta.total === 1 ? 'item' : 'itens' }}</span>
     </nav>
 </template>

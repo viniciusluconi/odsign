@@ -18,11 +18,12 @@ export interface PageTab {
 }
 
 /**
- * Abas de toda página do aplicativo e do Superadmin (desde 28/11/2026, também as que eram sublinhadas): aba em pasta com
- * ícone, rótulo, contador ou bolinha de situação. Seguida de UiFilterBar, UiDataTable ou UiListPanel, vira um painel só
- * com eles (workspace.css). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano), sem
- * separar as abas da lista. Sem espaço (celular), a
- * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas.
+ * Abas de toda página do aplicativo e do Superadmin, as abas do Firebase: faixa com a divisória de 1 px embaixo, abas de
+ * 40 px em 14/20 500, a ativa no primary com o indicador de 3 px em cima da divisória, na largura do texto; ícone de 20,
+ * contador (selo pequeno) ou bolinha de situação ao lado do rótulo. Ficam no cabeçalho da página, com a lista num cartão
+ * abaixo (UiDataTable, UiListPanel). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano).
+ * Sem espaço (celular), a linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto
+ * houver abas escondidas.
  */
 defineProps<{ tabs: PageTab[]; label: string }>();
 const model = defineModel<string>();
@@ -76,10 +77,10 @@ watch(model, () =>
             :aria-current="model === t.key ? 'page' : undefined"
             @click="!t.href && (model = t.key)"
         >
-            <span v-if="t.icon" class="ods-tab-icon" aria-hidden="true"><component :is="t.icon" :size="18" /></span>{{ t.label }}
+            <span v-if="t.icon" class="ods-tab-icon" aria-hidden="true"><component :is="t.icon" :size="20" /></span>{{ t.label }}
             <UiCount v-if="t.count !== undefined" :value="t.count" tone="neutral" />
-            <template v-if="t.tone"><span class="h-2 w-2 rounded-full" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
+            <template v-if="t.tone"><span class="ods-tab-dot" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>
-        <div v-if="$slots.end" class="ml-auto flex flex-none items-center pl-4"><slot name="end" /></div>
+        <div v-if="$slots.end" class="ods-tabs-end"><slot name="end" /></div>
     </nav>
 </template>

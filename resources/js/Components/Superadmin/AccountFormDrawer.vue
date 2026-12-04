@@ -71,18 +71,18 @@ function submit() {
             <!-- Conta nova começa num plano (sem assinatura). Depois, o plano muda só pela assinatura (Ações › Trocar plano, em
                  Cobranças), que cria a cobrança e espelha no Asaas: mudar só o plano aqui deixava a assinatura para trás. -->
             <UiSelect v-if="!account" id="acc-plan" v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" :error="form.errors.plan_id" help="Define os limites e as funcionalidades da conta." />
-            <p v-else class="ods-help">Plano: <b class="font-medium text-ink-900">{{ plans.find((p) => p.id === account?.plan_id)?.name ?? 'sem plano' }}</b>. Para trocar, use Ações › Trocar plano na página da conta (cria a assinatura e a cobrança).</p>
+            <p v-else class="ods-help">Plano: <b class="font-medium text-on-surface">{{ plans.find((p) => p.id === account?.plan_id)?.name ?? 'sem plano' }}</b>. Para trocar, use Ações › Trocar plano na página da conta (cria a assinatura e a cobrança).</p>
 
             <!-- Limites personalizados: recolhidos, com o resumo do que vale -->
             <div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <UiButton variant="link" size="sm" :aria-expanded="limitsOpen" aria-controls="acc-limits" @click="showLimits = !limitsOpen">
+                    <UiButton variant="ghost" size="sm" class="-ml-3" :aria-expanded="limitsOpen" aria-controls="acc-limits" @click="showLimits = !limitsOpen">
                         <ChevronDown :size="18" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': limitsOpen }" aria-hidden="true" />Limites personalizados
                     </UiButton>
-                    <span v-if="!limitsOpen" class="text-sm text-ink-700">{{ limitsSummary }}</span>
+                    <span v-if="!limitsOpen" class="text-sm text-on-surface-variant">{{ limitsSummary }}</span>
                 </div>
                 <UiCollapse id="acc-limits" :open="limitsOpen">
-                    <div class="mt-3 border-l-2 border-ink-100 pl-4">
+                    <div class="mt-3 border-l-2 border-outline-variant pl-4">
                         <div class="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
                             <UiInput v-for="l in LIMITS" :id="`acc-${l.key}`" :key="l.key" v-model.number="form.custom_limits[l.key]" type="number" min="0" :label="l.label" placeholder="Do plano" :error="form.errors[`custom_limits.${l.key}`]" />
                         </div>
@@ -91,10 +91,10 @@ function submit() {
                 </UiCollapse>
             </div>
 
-            <section v-if="!account" class="space-y-5 border-t border-ink-100 pt-5" aria-labelledby="acc-admin-title">
+            <section v-if="!account" class="space-y-5 border-t border-outline-variant pt-5" aria-labelledby="acc-admin-title">
                 <div>
                     <h3 id="acc-admin-title" class="text-base font-semibold">Administrador da conta</h3>
-                    <p class="text-sm text-ink-700">Opcional: já cria o acesso de quem vai cuidar da conta.</p>
+                    <p class="text-sm text-on-surface-variant">Opcional: já cria o acesso de quem vai cuidar da conta.</p>
                 </div>
                 <UiInput id="acc-admin-name" v-model="form.admin_name" label="Nome" :error="form.errors.admin_name" />
                 <UiInput id="acc-admin-email" v-model="form.admin_email" label="E-mail" type="email" :required="!!form.admin_name" :error="form.errors.admin_email" />

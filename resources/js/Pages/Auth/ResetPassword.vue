@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { Password } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -33,8 +34,9 @@ function submit() {
 <template>
     <Head :title="creating ? 'Criar senha' : 'Nova senha'" />
     <AuthLayout :title="title" :subtitle="subtitle">
+        <template #icon><Password :size="24" /></template>
         <div v-if="expired" class="space-y-4">
-            <p class="text-sm text-ink-700">Receba outro link pelo e-mail da sua conta. Se você recebeu um convite, também pode pedir um novo ao administrador da conta.</p>
+            <p class="ods-auth-text">Receba outro link pelo e-mail da sua conta. Se você recebeu um convite, também pode pedir um novo ao administrador da conta.</p>
             <UiButton variant="primary" block :href="route('password.request')">Receber outro link</UiButton>
         </div>
         <form v-else class="space-y-4" @submit.prevent="submit">
@@ -46,7 +48,7 @@ function submit() {
             </UiTooltip>
         </form>
         <template v-if="creating" #below>
-            <UiButton variant="link" :href="route('login')">Voltar para o login</UiButton>
+            <UiButton variant="ghost" :href="route('login')">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

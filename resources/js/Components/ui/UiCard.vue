@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * Painel com título e rodapé do kit. `description`: uma linha embaixo do título. Slot `footer`: as ações do cartão
- * (ex.: Salvar), na faixa de baixo, à direita (no celular, na largura toda). Slot `actions`: ações pequenas no cabeçalho.
+ * Cartão do Material 3 no desenho do Firebase (surface, raio 12, elevação 1, sem borda): cabeçalho com o título 16/24 500
+ * e a `description` 14/20 em on-surface-variant embaixo, 24 px de respiro, e o slot `actions` à direita do título (ações
+ * pequenas). Slot `footer`: as ações do cartão (ex.: Salvar), na faixa de baixo com a divisória, à direita (no celular,
+ * empilhadas na largura toda, a principal em cima). `padded` false: o conteúdo encosta nas bordas (tabelas e listas).
  */
 // Props booleanas ausentes viram `false` no Vue — por isso o padrão explícito `padded: true`.
 withDefaults(defineProps<{ title?: string; description?: string; padded?: boolean }>(), { padded: true });
@@ -9,15 +11,15 @@ withDefaults(defineProps<{ title?: string; description?: string; padded?: boolea
 
 <template>
     <section class="ods-panel">
-        <header v-if="title || $slots.actions" class="flex flex-wrap items-center justify-between gap-3 border-b border-linha-tabela px-4 py-4 sm:px-5">
+        <header v-if="title || $slots.actions" class="ods-card-header">
             <div class="min-w-0 flex-auto">
                 <h3 v-if="title" class="ods-section-title break-words">{{ title }}</h3>
-                <p v-if="description" class="mt-0.5 text-sm text-ink-700">{{ description }}</p>
+                <p v-if="description" class="ods-card-description">{{ description }}</p>
             </div>
             <slot name="actions" />
         </header>
-        <div :class="padded ? 'p-4 sm:p-5' : ''"><slot /></div>
-        <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 rounded-b-lg border-t border-linha-tabela bg-surface px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-5 [&>*]:max-sm:w-full">
+        <div :class="padded ? 'ods-card-body' : 'ods-card-body ods-card-body--flush'"><slot /></div>
+        <footer v-if="$slots.footer" class="ods-card-footer">
             <slot name="footer" />
         </footer>
     </section>

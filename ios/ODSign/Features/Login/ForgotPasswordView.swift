@@ -13,27 +13,38 @@ struct ForgotPasswordView: View {
     @State private var errors = FieldErrors()
     @State private var loading = false
     @State private var resending = false
+    @State private var resends = 0
+    /// A conta usa a verificação em duas etapas: a senha nova já valeu e o login termina na tela do código.
+    let twoFactor: (TwoFactorChallenge) -> Void
 
-    init(initialEmail: String) {
+    init(initialEmail: String, twoFactor: @escaping (TwoFactorChallenge) -> Void) {
         _email = State(initialValue: initialEmail.trimmingCharacters(in: .whitespaces))
+        self.twoFactor = twoFactor
     }
 
     var body: some View {
         AuthScreen(leading: .back, action: back) {
             if let sent {
-                AuthHeading(title: "Digite o código", subtitle: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.")
+                // Código por e-mail no desenho das telas de verificação do Google.
+                VerificationHeader(icon: "MailCheck", title: "Digite o código", message: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.", highlight: sent.masked ?? email)
                 if let message = errors.general {
                     NoticeBanner(message: message)
                 }
-                AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "reset-code")
+                VerificationCodeField(code: $code, error: errors["code"], identifier: "reset-code")
                 AuthField(label: "Nova senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "reset-password")
-                AuthPrimaryButton(title: "Criar senha e entrar", enabled: code.count == 6 && !password.isEmpty, loading: loading, identifier: "reset-button") {
-                    Task { await reset() }
+                VStack(alignment: .leading, spacing: 0) {
+                    AuthPrimaryButton(title: "Criar senha e entrar", enabled: code.count == 6 && !password.isEmpty, loading: loading, identifier: "reset-button") {
+                        Task { await reset() }
+                    }
+                    ResendCodeButton(seconds: sent.resendIn, sending: resending, round: resends) {
+                        Task { await requestCode(resend: true) }
+                    }
                 }
-                .padding(.top, 8)
-                ResendCodeButton(seconds: sent.resendIn, sending: resending) {
-                    Task { await requestCode(resend: true) }
-                }
+                TryAnotherWayList(options: [
+                    VerificationAlternative(id: "reset-change-email", icon: "Mail", title: "Usar outro e-mail") {
+                        back()
+                    },
+                ])
             } else {
                 AuthHeading(title: "Esqueceu a senha?", subtitle: "Digite o e-mail da sua conta. Enviamos um código para você criar uma nova senha.")
                 if let message = errors.general {
@@ -69,6 +80,7 @@ struct ForgotPasswordView: View {
         defer { loading = false; resending = false }
         do {
             sent = try await app.api.requestPasswordCode(email: email.trimmingCharacters(in: .whitespaces))
+            if resend { resends += 1 }
         } catch {
             errors = FieldErrors(error)
         }
@@ -84,8 +96,13 @@ struct ForgotPasswordView: View {
         defer { loading = false }
         do {
             let result = try await app.api.resetPassword(email: email.trimmingCharacters(in: .whitespaces), code: code, password: password, device: AppConfig.deviceUpdate)
-            if let session = result.session {
+            switch result {
+            case .signedIn(let session):
                 await app.finishSignIn(session)
+            case .twoFactor(let challenge):
+                twoFactor(challenge)
+            case .confirm, .signup:
+                break
             }
         } catch {
             errors = FieldErrors(error)

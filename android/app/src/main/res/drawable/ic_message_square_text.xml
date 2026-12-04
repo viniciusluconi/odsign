@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): chat-left-text. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M14 1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4.414A2 2 0 0 0 3 11.586l-2 2V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v12.793a.5.5 0 0 0 .854.353l2.853-2.853A1 1 0 0 1 4.414 12H14a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z" />
-    <path android:fillColor="#FF000000" android:pathData="M3 3.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5M3 6a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 3 6m0 2.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): chat). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M240 -400H560V-480H240ZM240 -520H720V-600H240ZM240 -640H720V-720H240ZM80 -80V-800Q80 -833 103.5 -856.5Q127 -880 160 -880H800Q833 -880 856.5 -856.5Q880 -833 880 -800V-320Q880 -287 856.5 -263.5Q833 -240 800 -240H240ZM206 -320H800Q800 -320 800 -320Q800 -320 800 -320V-800Q800 -800 800 -800Q800 -800 800 -800H160Q160 -800 160 -800Q160 -800 160 -800V-275ZM160 -320V-800Q160 -800 160 -800Q160 -800 160 -800Q160 -800 160 -800Q160 -800 160 -800V-320Q160 -320 160 -320Q160 -320 160 -320Z" />
+    </group>
 </vector>

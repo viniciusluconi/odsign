@@ -99,9 +99,9 @@ const menu = (t: WaTemplate) => [
                                 <UiIconAvatar :icon="t.category === 'AUTHENTICATION' ? KeyRound : MessageSquareText" :color-index="t.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block truncate font-medium hover:underline">{{ t.name }}</span>
-                                    <span class="block truncate text-xs text-ink-700">{{ t.language_label }} · {{ t.preview.body }}</span>
-                                    <span class="block truncate text-xs text-ink-500 xl:hidden">{{ metaFull(t) }}</span>
-                                    <span class="hidden truncate text-xs text-ink-500 xl:block 2xl:hidden">{{ metaWide(t) }}</span>
+                                    <span class="block truncate text-xs text-on-surface-variant">{{ t.language_label }} · {{ t.preview.body }}</span>
+                                    <span class="block truncate text-xs text-on-surface-variant xl:hidden">{{ metaFull(t) }}</span>
+                                    <span class="hidden truncate text-xs text-on-surface-variant xl:block 2xl:hidden">{{ metaWide(t) }}</span>
                                 </span>
                             </button>
                         </td>
@@ -112,14 +112,14 @@ const menu = (t: WaTemplate) => [
                             </UiTooltip>
                             <UiBadge v-else :tone="TEMPLATE_TONE[t.status] ?? 'neutral'" class="whitespace-nowrap">{{ t.status_label }}</UiBadge>
                         </td>
-                        <td class="hidden 2xl:table-cell"><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-ink-500">—</span></td>
+                        <td class="hidden 2xl:table-cell"><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-on-surface-variant">—</span></td>
                         <td class="hidden 2xl:table-cell">
                             <div class="flex max-w-[220px] flex-wrap gap-1">
                                 <UiBadge v-for="a in t.used_by" :key="a" tone="accent">{{ actionLabel(a) }}</UiBadge>
-                                <span v-if="!t.used_by.length" class="text-xs text-ink-500">—</span>
+                                <span v-if="!t.used_by.length" class="text-xs text-on-surface-variant">—</span>
                             </div>
                         </td>
-                        <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
+                        <td class="hidden whitespace-nowrap text-on-surface-variant xl:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
                         <td><UiRowMenu :items="menu(t)" :label="`Ações para ${t.name}`" /></td>
                     </tr>
                 </tbody>
@@ -135,7 +135,7 @@ const menu = (t: WaTemplate) => [
                 </div>
             </UiEmptyState>
         </UiDataTable>
-        <p class="mt-3 text-xs text-ink-700">Só modelos aprovados são enviados. A Meta avisa pelo webhook quando aprova, recusa, pausa ou muda a categoria de um modelo.</p>
+        <p class="mt-3 text-xs text-on-surface-variant">Só modelos aprovados são enviados. A Meta avisa pelo webhook quando aprova, recusa, pausa ou muda a categoria de um modelo.</p>
 
         <UiDrawer v-model:open="viewOpen" :title="viewing?.name ?? 'Modelo'">
             <div v-if="viewing" class="space-y-5">
@@ -143,10 +143,10 @@ const menu = (t: WaTemplate) => [
                     <UiBadge :tone="TEMPLATE_TONE[viewing.status] ?? 'neutral'">{{ viewing.status_label }}</UiBadge>
                     <UiBadge>{{ viewing.category_label }}</UiBadge>
                     <UiBadge v-if="viewing.quality" :tone="QUALITY[viewing.quality]?.tone ?? 'neutral'">Qualidade {{ viewing.quality_label?.toLowerCase() }}</UiBadge>
-                    <span class="text-xs text-ink-700">{{ viewing.language_label }}</span>
+                    <span class="text-xs text-on-surface-variant">{{ viewing.language_label }}</span>
                 </div>
                 <p v-if="viewing.rejected_reason" class="text-sm text-danger-600">Motivo da recusa: {{ viewing.rejected_reason }}</p>
-                <p v-if="viewing.status_detail" class="text-sm text-ink-700">{{ viewing.status_detail }}</p>
+                <p v-if="viewing.status_detail" class="text-sm text-on-surface-variant">{{ viewing.status_detail }}</p>
                 <WaPreview :preview="viewing.preview" :auth="viewing.category === 'AUTHENTICATION'" />
                 <dl class="space-y-2 text-sm">
                     <UiDetail v-if="viewing.parameters.length" stacked label="Parâmetros" :value="viewing.parameters.map((p) => p.label).join(', ')" />
@@ -154,7 +154,7 @@ const menu = (t: WaTemplate) => [
                     <UiDetail v-if="viewing.meta_id" stacked label="ID na Meta"><span class="text-xs font-medium tabular-nums">{{ viewing.meta_id }}</span></UiDetail>
                     <UiDetail stacked label="Atualizado" :value="formatDateTime(viewing.updated_at)" />
                 </dl>
-                <p v-if="!viewing.form" class="text-xs text-ink-700">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>
+                <p v-if="!viewing.form" class="text-xs text-on-surface-variant">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>
             </div>
             <template v-if="viewing" #footer>
                 <UiButton variant="secondary-danger" class="sm:mr-auto" :disabled="viewing.status === 'DISABLED'" @click="remove(viewing)">Excluir</UiButton>

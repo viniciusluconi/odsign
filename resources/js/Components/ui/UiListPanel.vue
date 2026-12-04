@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * Painel branco das listas que não são tabela (notificações e outras listas de linhas), o par do UiDataTable. Logo depois
- * de um UiPageTabs, de um UiFilterBar ou de um UiBulkBar, eles viram um painel só (workspace.css), como em Envelopes:
- * abas → filtros → lista.
+ * Cartão das listas que não são tabela (notificações e outras listas de linhas), o par do UiDataTable: o cartão de 12 com
+ * elevação 1. Logo depois de um UiFilterBar, a barra de filtros vira o topo do mesmo cartão (components.css).
  */
 </script>
 

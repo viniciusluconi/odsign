@@ -222,12 +222,12 @@ const headerModes = [
                         :tabindex="form.category === c.value ? 0 : -1"
                         :disabled="editing"
                         class="flex items-start gap-3 rounded-sm border p-3 text-left transition-colors disabled:opacity-60"
-                        :class="form.category === c.value ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-300'"
+                        :class="form.category === c.value ? 'border-accent-600 bg-accent-100' : 'border-outline-variant hover:border-outline'"
                         @click="form.category = c.value"
                         @keydown="categoryKey($event, i)"
                     >
                         <component :is="c.icon" :size="20" class="shrink-0 text-accent-600" />
-                        <span><span class="block text-sm font-medium">{{ c.label }}</span><span class="block text-xs text-ink-700">{{ c.description }}</span></span>
+                        <span><span class="block text-sm font-medium">{{ c.label }}</span><span class="block text-xs text-on-surface-variant">{{ c.description }}</span></span>
                     </button>
                 </div>
             </fieldset>
@@ -250,7 +250,7 @@ const headerModes = [
                     <UiInput v-model.number="form.code_expiration_minutes" type="number" min="1" max="90" label="Validade do código (min)" :error="form.errors.code_expiration_minutes" help="Os códigos do app valem 10 minutos." />
                     <UiInput v-model="form.button_text" label="Texto do botão" maxlength="25" :counter="25" :error="form.errors.button_text" />
                 </div>
-                <p class="text-xs text-ink-700">O texto dos códigos é padrão da Meta (sem links, mídia ou emojis) e o botão copia o código. Modelos de autenticação costumam ser aprovados em minutos.</p>
+                <p class="text-xs text-on-surface-variant">O texto dos códigos é padrão da Meta (sem links, mídia ou emojis) e o botão copia o código. Modelos de autenticação costumam ser aprovados em minutos.</p>
             </template>
 
             <template v-else>
@@ -259,22 +259,22 @@ const headerModes = [
                     <div v-if="headerMode === 'text'" class="sm:col-span-2">
                         <UiInput v-model="form.header" label="Texto do cabeçalho" maxlength="60" :counter="60" :error="form.errors.header" />
                     </div>
-                    <p v-else-if="headerMode === 'image'" class="self-end text-xs text-ink-700 sm:col-span-2">A imagem vai para a Meta como amostra na hora de enviar para análise (1200×628 px, identidade visual oficial).</p>
+                    <p v-else-if="headerMode === 'image'" class="self-end text-xs text-on-surface-variant sm:col-span-2">A imagem vai para a Meta como amostra na hora de enviar para análise (1200×628 px, identidade visual oficial).</p>
                 </div>
                 <div>
                     <div class="mb-1 flex flex-wrap items-center gap-1.5">
-                        <span class="text-xs text-ink-700">Inserir:</span>
-                        <button v-for="v in textVariables" :key="v.key" type="button" class="rounded-full border border-ink-100 px-2.5 py-0.5 text-xs hover:border-accent-600 hover:text-accent-600" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)">{{ v.label }}</button>
+                        <span class="text-xs text-on-surface-variant">Inserir:</span>
+                        <button v-for="v in textVariables" :key="v.key" type="button" class="rounded-full border border-outline-variant px-2.5 py-0.5 text-xs hover:border-accent-600 hover:text-accent-600" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)">{{ v.label }}</button>
                     </div>
                     <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="6" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
                 </div>
                 <UiAlert v-if="usesCode" tone="warning">Código em modelo de Utilidade: a Meta exige a categoria Autenticação para códigos e pode recusar ou reclassificar este modelo. Prefira a categoria Autenticação; use Utilidade só se ela não estiver disponível para a sua conta.</UiAlert>
                 <UiInput v-model="form.footer" label="Rodapé (opcional)" maxlength="60" :counter="60" :error="form.errors.footer" />
 
-                <div class="space-y-3 rounded-sm border border-ink-100 p-3">
+                <div class="space-y-3 rounded-lg border border-outline-variant p-3">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-sm font-medium">Botões</p>
-                        <span class="text-xs text-ink-700 tabular-nums">{{ form.buttons.length }}/3</span>
+                        <span class="text-xs text-on-surface-variant tabular-nums">{{ form.buttons.length }}/3</span>
                     </div>
                     <div v-for="(b, i) in form.buttons" :key="i" class="flex flex-wrap items-start gap-2">
                         <UiSelect v-model="b.type" label="Tipo" :options="buttonTypes" class="w-full sm:w-56" />
@@ -287,12 +287,12 @@ const headerModes = [
                     <UiTooltip :text="form.buttons.length >= 3 ? 'A Meta aceita até 3 botões por modelo.' : null">
                         <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="18" />Adicionar botão</UiButton>
                     </UiTooltip>
-                    <p class="flex items-start gap-1.5 text-xs break-all text-ink-700">
+                    <p class="flex items-start gap-1.5 text-xs break-all text-on-surface-variant">
                         <Link2 :size="16" class="shrink-0" />
                         <span>Acompanhamento: {{ trackBase }}<b v-text="'{{1}}'" /> (conta o clique e leva ao destino da etapa). Link pessoal: {{ linkBase }}<b v-text="'{{1}}'" />. Respostas rápidas aparecem depois dos links.</span>
                     </p>
                 </div>
-                <p class="text-xs text-ink-700">
+                <p class="text-xs text-on-surface-variant">
                     {{ marketing ? 'Marketing só sai para quem aceitou receber e precisa de uma forma de sair: inclua a resposta rápida "Parar promoções".' : 'Utilidade é para avisos sobre um documento ou a conta. Texto promocional faz a Meta classificar como Marketing, que custa mais e tem regras próprias.' }}
                 </p>
             </template>

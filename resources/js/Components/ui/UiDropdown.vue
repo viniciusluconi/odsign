@@ -17,7 +17,9 @@ export interface MenuItem {
 }
 
 /**
- * Menu suspenso (ações da linha, menu do usuário, filtros). O slot padrão é o gatilho (um botão); `label` é o nome do
+ * Menu suspenso do Material 3 (raio 4, surface, elevação 2, itens de 40 px com o ícone de 20 em on-surface-variant, a
+ * escolhida no contêiner do primary, divisórias de 1 px; o item perigoso em vermelho): ações da linha, menu do usuário,
+ * filtros. O slot padrão é o gatilho (um botão); `label` é o nome do
  * menu. Vai para o <body> com posição fixa (não é cortado por tabelas) e fica dentro da tela. Teclado: Enter ou ↓ no
  * gatilho abre com o foco no primeiro item, ↑ ↓ Home End andam entre os itens, Esc e Tab fecham e devolvem o foco ao
  * gatilho, que recebe aria-haspopup e aria-expanded sozinho. Slot `header`: topo informativo (nome e e-mail no menu do
@@ -157,16 +159,16 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                 ref="menu"
                 role="menu"
                 :aria-label="label"
-                class="ods-menu fixed z-[60] min-w-[min(220px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1"
+                class="ods-menu fixed z-[60] min-w-[min(14rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain"
                 :class="{ 'ods-choice-menu': kind !== 'actions', 'ods-action-menu': kind === 'actions' }"
                 :data-match="matchWidth || undefined"
                 :style="pos"
                 @keydown="onMenuKey"
             >
                 <!-- Topo informativo opcional (ex.: nome e e-mail no menu do usuário), fora dos itens clicáveis. -->
-                <div v-if="$slots.header" class="mb-1 border-b border-ink-100 px-4 pt-2 pb-3"><slot name="header" /></div>
+                <div v-if="$slots.header" class="ods-menu-header"><slot name="header" /></div>
                 <template v-for="(i, idx) in items" :key="idx">
-                    <div v-if="i.divider && !i.hidden" class="my-1 border-t border-ink-100" role="separator" />
+                    <div v-if="i.divider && !i.hidden" class="ods-menu-divider" role="separator" />
                     <button
                         v-else-if="!i.hidden"
                         type="button"
@@ -175,15 +177,15 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         :role="i.checked === undefined ? 'menuitem' : kind === 'single' ? 'menuitemradio' : 'menuitemcheckbox'"
                         :aria-checked="i.checked === undefined ? undefined : i.checked"
                         :disabled="i.disabled"
-                        class="ods-menu-item w-full hover:bg-surface-tint disabled:opacity-40"
-                        :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
+                        class="ods-menu-item"
+                        :data-danger="i.danger || undefined"
                         @click="run(i)"
                     >
                         <span v-if="kind === 'multiple'" class="ods-check-mark" :data-checked="i.checked" aria-hidden="true">
-                            <Minus v-if="i.checked === 'mixed'" :size="16" class="size-3" /><Check v-else-if="i.checked" :size="16" class="size-3" />
+                            <Minus v-if="i.checked === 'mixed'" :size="16" /><Check v-else-if="i.checked" :size="16" />
                         </span>
-                        <span v-else-if="kind === 'actions' && checkable()" class="flex w-[18px] shrink-0 justify-center text-accent-600"><Check v-if="i.checked" :size="18" /></span>
-                        <component :is="i.icon" v-if="i.icon" :size="18" class="shrink-0" aria-hidden="true" />
+                        <span v-else-if="kind === 'actions' && checkable()" class="ods-menu-check"><Check v-if="i.checked" :size="20" /></span>
+                        <component :is="i.icon" v-if="i.icon" :size="20" aria-hidden="true" />
                         {{ i.label }}
                     </button>
                 </template>

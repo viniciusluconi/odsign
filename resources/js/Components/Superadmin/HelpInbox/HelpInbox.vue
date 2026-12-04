@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
         class="fixed inset-x-0 top-[calc(var(--header-h)+1px)] bottom-0 z-20 grid grid-cols-1 overflow-hidden bg-surface lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:grid-cols-[340px_1fr] lg:rounded-b-[calc(var(--radius)*1.8-1px)]"
         :class="thread && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : ''"
     >
-        <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas do app">
+        <aside class="min-h-0 flex-col border-outline-variant lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas do app">
             <slot name="channel" />
             <div class="flex items-center gap-3 px-4 pt-3">
                 <p class="min-w-0 flex-1 font-medium">Chat do app</p>
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
                     <button
                         type="button"
                         class="flex w-full items-center gap-3 rounded-row px-3 py-3 text-left transition-colors"
-                        :class="c?.id === r.id ? 'bg-muted' : 'hover:bg-muted/50'"
+                        :class="c?.id === r.id ? 'bg-surface-container-high' : 'hover:bg-surface-container-high/50'"
                         :aria-current="c?.id === r.id ? 'true' : undefined"
                         @click="openThread(r.id)"
                     >
@@ -223,29 +223,29 @@ onBeforeUnmount(() => {
                         <div class="min-w-0 flex-1">
                             <div class="flex items-baseline gap-2">
                                 <p class="min-w-0 flex-1 truncate text-sm" :class="r.unread_team ? 'font-semibold' : 'font-medium'">{{ r.user }}</p>
-                                <span class="shrink-0 text-xs text-ink-500">{{ relativeTime(r.last_message_at) }}</span>
+                                <span class="shrink-0 text-xs text-on-surface-variant">{{ relativeTime(r.last_message_at) }}</span>
                             </div>
-                            <p class="truncate text-xs text-ink-700">{{ r.account }}</p>
+                            <p class="truncate text-xs text-on-surface-variant">{{ r.account }}</p>
                             <div class="flex items-center gap-2">
-                                <p class="min-w-0 flex-1 truncate text-sm text-ink-700">{{ r.preview }}</p>
+                                <p class="min-w-0 flex-1 truncate text-sm text-on-surface-variant">{{ r.preview }}</p>
                                 <UiBadge v-if="r.status === 'closed'" tone="neutral">Encerrada</UiBadge>
                                 <UiBadge v-else-if="r.mode === 'human'" :tone="r.assignee ? 'accent' : 'warning'">{{ r.assignee ? r.assignee.split(' ')[0] : 'Aguardando' }}</UiBadge>
-                                <span v-if="r.unread_team" class="grid min-w-5 place-items-center rounded-full bg-success-600 px-1 text-[11px] leading-5 font-semibold text-branco">{{ r.unread_team }}</span>
+                                <span v-if="r.unread_team" class="grid min-w-5 place-items-center rounded-full bg-success-600 px-1 text-xs leading-5 font-semibold text-branco">{{ r.unread_team }}</span>
                             </div>
                         </div>
                     </button>
                 </li>
-                <li v-if="!rows.length" class="px-4 py-10 text-center text-sm text-ink-700">Nenhuma conversa nesta fila.</li>
+                <li v-if="!rows.length" class="px-4 py-10 text-center text-sm text-on-surface-variant">Nenhuma conversa nesta fila.</li>
             </ul>
         </aside>
 
         <section class="min-h-0 flex-col" :class="thread ? 'flex' : 'hidden lg:flex'" aria-label="Conversa">
             <template v-if="thread && c">
-                <header class="flex min-h-16 items-center gap-3 border-b border-ink-100 px-3 py-2">
+                <header class="flex min-h-16 items-center gap-3 border-b border-outline-variant px-3 py-2">
                     <UiButton icon variant="ghost" class="lg:hidden" aria-label="Voltar às conversas" @click="thread = null"><ChevronLeft :size="24" /></UiButton>
                     <div class="min-w-0 flex-1">
-                        <p class="truncate font-medium">{{ c.customer.name }} <span class="font-normal text-ink-700">· {{ c.customer.account }}</span></p>
-                        <p class="truncate text-xs text-ink-700">
+                        <p class="truncate font-medium">{{ c.customer.name }} <span class="font-normal text-on-surface-variant">· {{ c.customer.account }}</span></p>
+                        <p class="truncate text-xs text-on-surface-variant">
                             {{ c.mode === 'human' ? (c.assignee ? `Com ${c.assignee}` : 'Aguardando a equipe') : 'Assistente de IA atendendo' }}<template v-if="c.handoff_reason"> · {{ c.handoff_reason }}</template>
                         </p>
                     </div>
@@ -267,42 +267,42 @@ onBeforeUnmount(() => {
                         <UiButton v-if="c.status === 'open'" size="sm" variant="ghost" :disabled="busy" @click="act('close')">Encerrar</UiButton>
                     </div>
                 </header>
-                <!-- Conversa como a do canal WhatsApp (WaChatThread): fundo do tema, balões de cantos de 24 px (a pessoa em
-                     muted; a IA e a equipe no primary bem claro), quem respondeu no começo de cada sequência, hora dentro do
+                <!-- Conversa como a do canal WhatsApp (WaChatThread): fundo surface, balões de cantos de 16 px (a pessoa em
+                     surface-container-high; a IA e a equipe em primary-container), quem respondeu no começo de cada sequência, hora dentro do
                      balão e as datas e os avisos em pílulas no centro. -->
-                <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-background px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
+                <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
                     <template v-for="(m, i) in thread.messages" :key="m.id">
                         <div v-if="dayChanged(i)" class="flex justify-center pt-3 pb-1">
-                            <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 font-medium text-muted-foreground">{{ waDay(m.created_at) }}</span>
+                            <span class="rounded-full bg-surface-container-high px-3 py-1 text-xs leading-4 font-medium text-on-surface-variant">{{ waDay(m.created_at) }}</span>
                         </div>
                         <p v-if="m.source === 'system'" class="flex justify-center" :class="dayChanged(i) ? 'mt-1.5' : 'mt-3'">
-                            <span class="max-w-xl rounded-full bg-muted px-3 py-1 text-center text-xs leading-4 text-muted-foreground">{{ m.body }} · {{ time(m.created_at) }}</span>
+                            <span class="max-w-xl rounded-full bg-surface-container-high px-3 py-1 text-center text-xs leading-4 text-on-surface-variant">{{ m.body }} · {{ time(m.created_at) }}</span>
                         </p>
                         <div v-else class="flex" :class="[m.source === 'user' ? 'justify-start' : 'justify-end', dayChanged(i) ? 'mt-1.5' : starts(i) ? 'mt-3' : 'mt-1']">
                             <div
-                                class="relative max-w-[85%] rounded-3xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
-                                :class="m.source === 'user' ? 'bg-muted' : 'bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]'"
+                                class="relative max-w-[85%] rounded-2xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
+                                :class="m.source === 'user' ? 'bg-surface-container-high' : 'bg-primary-container'"
                             >
-                                <p v-if="m.source !== 'user' && starts(i)" class="flex items-center gap-1 text-[13px] leading-[22px] font-medium" :class="m.source === 'ai' ? 'text-accent-600' : 'text-ink-700'">
+                                <p v-if="m.source !== 'user' && starts(i)" class="flex items-center gap-1 text-xs font-medium" :class="m.source === 'ai' ? 'text-accent-600' : 'text-on-surface-variant'">
                                     <component :is="m.source === 'ai' ? Bot : Headset" :size="16" class="shrink-0" aria-hidden="true" />{{ m.source === 'ai' ? 'Assistente de IA' : m.author }}
                                 </p>
-                                <p v-else-if="m.source === 'user' && m.screen && starts(i)" class="text-[13px] leading-[22px] font-medium text-ink-700">Na tela {{ m.screen }}</p>
-                                <div class="flow-root break-words text-ink-900">
+                                <p v-else-if="m.source === 'user' && m.screen && starts(i)" class="text-xs font-medium text-on-surface-variant">Na tela {{ m.screen }}</p>
+                                <div class="flow-root break-words text-on-surface">
                                     <!-- eslint-disable-next-line vue/no-v-html -- miniMarkdown escapa o texto antes de formatar. -->
                                     <div class="space-y-2" v-html="miniMarkdown(m.body)" />
-                                    <span class="float-right mt-1 -mb-1 ml-2.5 flex h-[15px] items-center text-[11px] leading-[15px] whitespace-nowrap text-ink-700">{{ time(m.created_at) }}</span>
+                                    <span class="float-right mt-1 -mb-1 ml-2.5 flex h-4 items-center text-xs whitespace-nowrap text-on-surface-variant">{{ time(m.created_at) }}</span>
                                 </div>
-                                <ul v-if="m.actions.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-foreground/10 border-t border-foreground/10">
-                                    <li v-for="(a, k) in m.actions" :key="k" class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-ink-700"><Zap :size="16" class="shrink-0 text-accent-600" aria-hidden="true" />{{ a.summary }}</li>
+                                <ul v-if="m.actions.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-outline-variant border-t border-outline-variant">
+                                    <li v-for="(a, k) in m.actions" :key="k" class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-on-surface-variant"><Zap :size="16" class="shrink-0 text-accent-600" aria-hidden="true" />{{ a.summary }}</li>
                                 </ul>
                             </div>
                         </div>
                     </template>
                     <p v-if="thread.typing" class="mt-3 flex justify-center">
-                        <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 text-muted-foreground">O assistente está respondendo…</span>
+                        <span class="rounded-full bg-surface-container-high px-3 py-1 text-xs leading-4 text-on-surface-variant">O assistente está respondendo…</span>
                     </p>
                 </div>
-                <footer class="bg-background px-3 pt-1 pb-3 sm:px-4">
+                <footer class="bg-surface px-3 pt-1 pb-3 sm:px-4">
                     <!-- Caixa de mensagem como a do canal WhatsApp: o UiTextarea em pílula, com a borda de foco e o halo do app no
                          campo inteiro e o enviar dentro. -->
                     <form @submit.prevent="act('send')">
@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
                                 <button
                                     type="submit"
                                     class="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100"
-                                    :class="draft.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-ink-500'"
+                                    :class="draft.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-on-surface-variant'"
                                     :disabled="!draft.trim() || busy"
                                     aria-label="Enviar resposta"
                                 >
@@ -339,15 +339,15 @@ onBeforeUnmount(() => {
             </UiEmptyState>
         </section>
 
-        <aside v-if="thread && c && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 p-4 text-sm 2xl:block" aria-label="Cliente">
+        <aside v-if="thread && c && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-outline-variant p-4 text-sm 2xl:block" aria-label="Cliente">
             <p class="font-medium">{{ c.customer.name }}</p>
-            <p class="text-ink-700">{{ c.customer.email }}</p>
-            <p v-if="c.customer.phone" class="text-ink-700">{{ c.customer.phone }}</p>
+            <p class="text-on-surface-variant">{{ c.customer.email }}</p>
+            <p v-if="c.customer.phone" class="text-on-surface-variant">{{ c.customer.phone }}</p>
             <dl class="mt-4 space-y-2">
-                <div><dt class="text-xs text-ink-500">Conta</dt><dd>{{ c.customer.account }}</dd></div>
-                <div><dt class="text-xs text-ink-500">Perfil</dt><dd>{{ c.customer.role }}</dd></div>
-                <div><dt class="text-xs text-ink-500">Plano</dt><dd>{{ c.customer.plan ?? '—' }}</dd></div>
-                <div v-if="c.rating"><dt class="text-xs text-ink-500">Nota</dt><dd>{{ c.rating }} de 5</dd></div>
+                <div><dt class="text-xs text-on-surface-variant">Conta</dt><dd>{{ c.customer.account }}</dd></div>
+                <div><dt class="text-xs text-on-surface-variant">Perfil</dt><dd>{{ c.customer.role }}</dd></div>
+                <div><dt class="text-xs text-on-surface-variant">Plano</dt><dd>{{ c.customer.plan ?? '—' }}</dd></div>
+                <div v-if="c.rating"><dt class="text-xs text-on-surface-variant">Nota</dt><dd>{{ c.rating }} de 5</dd></div>
             </dl>
             <div class="mt-4 space-y-2">
                 <a v-if="c.customer.account_id" :href="route('superadmin.accounts.show', c.customer.account_id)" class="flex items-center gap-1.5 font-medium text-accent-600 hover:underline">Abrir a conta</a>

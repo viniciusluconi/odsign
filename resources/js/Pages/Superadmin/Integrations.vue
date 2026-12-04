@@ -209,16 +209,16 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                  o cartão inteiro abre a página da integração, o menu de ações fica por cima, e o pé traz a situação, a fonte e
                  o último teste. Os aplicativos OAuth vêm em seguida, cada um num cartão. -->
             <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <li v-for="x in groups.flatMap((g) => g.items)" :key="x.type" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow hover:shadow-menu">
+                <li v-for="x in groups.flatMap((g) => g.items)" :key="x.type" class="ods-panel relative flex flex-col gap-4 p-6 transition-shadow hover:shadow-md">
                     <div class="flex items-start gap-3">
                         <UiIconAvatar :icon="x.icon" tone="accent" />
                         <div class="min-w-0 flex-1">
                             <button type="button" class="text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] hover:underline" @click="configure(x.type)">{{ x.name }}</button>
-                            <p class="mt-0.5 line-clamp-2 text-sm text-ink-700">{{ x.description }}</p>
+                            <p class="mt-0.5 line-clamp-2 text-sm text-on-surface-variant">{{ x.description }}</p>
                         </div>
                         <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="rowMenu(x.type)" :label="`Ações para ${x.name}`" /></div>
                     </div>
-                    <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700">
+                    <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant">
                         <UiBadge :tone="x.s.tone" class="whitespace-nowrap">{{ x.s.label }}</UiBadge>
                         <span v-if="source(x.i) !== '—'">{{ source(x.i) }} ·</span>
                         <span v-tooltip="x.i.last_tested_at ? formatDate(x.i.last_tested_at) : null">{{ testedLabel(x.i) }}</span>
@@ -226,7 +226,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 </li>
                 <OAuthClients :clients="oauthClients" />
             </ul>
-            <p class="mt-3 text-xs text-ink-700">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas no painel, têm prioridade sobre o <code>.env</code>.</p>
+            <p class="mt-3 text-xs text-on-surface-variant">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas no painel, têm prioridade sobre o <code>.env</code>.</p>
         </template>
 
         <!-- Página de uma integração -->
@@ -234,7 +234,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
             <DetailHeader :title="current.title">
                 <template #avatar><UiIconAvatar :icon="current.icon" tone="accent" size="lg" /></template>
                 <template #badges><UiBadge :tone="current.s.tone">{{ current.s.label }}</UiBadge></template>
-                <p class="mt-1 text-sm text-ink-700">{{ current.description }}</p>
+                <p class="mt-1 text-sm text-on-surface-variant">{{ current.description }}</p>
                 <template #footer>
                     <UiSwitch :model-value="forms[current.type].active" label="Ativa no painel" :description="activeHelp" @update:model-value="toggle(current.type)" />
                 </template>
@@ -259,7 +259,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'mail'">
                             <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
-                            <p v-if="forms.mail.credentials.driver === 'hostinger'" class="text-sm text-ink-700">Os e-mails saem pela Mail API da caixa conectada em <Link :href="route('superadmin.email.index', { tab: 'configuracao' })" class="font-medium underline">Superadmin › E-mail › Configuração</Link>, que também lê as devoluções. O SMTP abaixo, quando preenchido, fica de reserva.</p>
+                            <p v-if="forms.mail.credentials.driver === 'hostinger'" class="text-sm text-on-surface-variant">Os e-mails saem pela Mail API da caixa conectada em <Link :href="route('superadmin.email.index', { tab: 'configuracao' })" class="font-medium underline">Superadmin › E-mail › Configuração</Link>, que também lê as devoluções. O SMTP abaixo, quando preenchido, fica de reserva.</p>
                             <template v-if="['smtp', 'hostinger'].includes(forms.mail.credentials.driver ?? 'smtp')">
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <div class="sm:col-span-2"><UiInput v-model="forms.mail.credentials.host" label="Servidor" /></div>
@@ -272,8 +272,8 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 </div>
                             </template>
                             <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
-                            <div class="grid grid-cols-1 gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
-                            <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
+                            <div class="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
+                            <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'anthropic'">
                             <UiInput v-model="forms.anthropic.credentials.api_key" label="API key" placeholder="sk-ant-api03-..." autocomplete="off" :error="credError('api_key')" help="Chave do Console da Anthropic (platform.claude.com › Chaves de API). Fica cifrada no banco e nunca aparece de novo." />
@@ -281,7 +281,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiInput v-model="forms.anthropic.credentials.agent_id" label="ID do agente" placeholder="agent_..." autocomplete="off" :error="credError('agent_id')" />
                                 <UiInput v-model="forms.anthropic.credentials.environment_id" label="ID do ambiente" placeholder="env_..." autocomplete="off" :error="credError('environment_id')" />
                             </div>
-                            <p class="text-xs text-ink-700">
+                            <p class="text-xs text-on-surface-variant">
                                 O agente e o ambiente são criados e editados na plataforma da Anthropic (<a href="https://platform.claude.com/workspaces/default/agents" target="_blank" rel="noopener" class="text-accent-600 underline">Console › Managed Agents</a>): prompt, modelo e as ferramentas
                                 declaradas ficam lá, com as versões. Aqui ficam só a chave e os IDs. O <b>Testar</b> confere a chave, o agente, o ambiente e se o agente declara as ferramentas que o ODSign executa. Enquanto desligada,
                                 só o Superadmin vê o botão no app (para testar); ative para ligar o chat para os clientes. Cada conversa tem um teto de gasto de US$ 3.
@@ -289,26 +289,26 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
-                            <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                            <dl class="grid grid-cols-1 gap-3 rounded-lg bg-surface-container-high p-3 text-sm sm:grid-cols-2">
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
                         </template>
                         <template v-else-if="current.type === 'freetsa'">
-                            <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
-                            <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                            <p class="text-sm text-on-surface-variant">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
+                            <dl class="grid grid-cols-1 gap-3 rounded-lg bg-surface-container-high p-3 text-sm sm:grid-cols-2">
                                 <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.url }}</span></UiDetail>
                                 <UiDetail stacked label="Limite">1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</UiDetail>
                                 <UiDetail stacked class="sm:col-span-2" label="Raiz da FreeTSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
                                 <UiDetail stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
-                            <p class="text-xs text-ink-700">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
+                            <p class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
                         </template>
                         <template v-else-if="current.type === 'icp_seal'">
                             <div class="max-w-sm">
                                 <UiInput v-model="forms.icp_seal.credentials.operator_cnpj" label="CNPJ da operadora" placeholder="00.000.000/0000-00" inputmode="numeric" :error="credError('operator_cnpj')" help="O certificado de selo precisa ser deste CNPJ." />
                             </div>
-                            <p class="text-xs text-ink-700">Com o selo ativo, o certificado assina o documento assinado (documento + trilha, na conclusão) e o comprovante de conclusão: {{ seal.policy }}. O certificado e a senha ficam no cofre do selo (abaixo), nunca nesta tela.</p>
+                            <p class="text-xs text-on-surface-variant">Com o selo ativo, o certificado assina o documento assinado (documento + trilha, na conclusão) e o comprovante de conclusão: {{ seal.policy }}. O certificado e a senha ficam no cofre do selo (abaixo), nunca nesta tela.</p>
                             <UiSwitch
                                 :model-value="icpBrand"
                                 label="Mostrar a marca ICP-Brasil nos PDFs assinados com o certificado"
@@ -320,31 +320,31 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput id="google-client-id" v-model="forms.google.credentials.client_id" label="Client ID" placeholder="000000000000-abc.apps.googleusercontent.com" autocomplete="off" :error="credError('client_id')" />
                             <UiInput id="google-client-secret" v-model="forms.google.credentials.client_secret" label="Client secret" placeholder="GOCSPX-..." autocomplete="off" :error="credError('client_secret')" />
                             <UiInput id="google-ios-client-id" v-model="forms.google.credentials.ios_client_id" label="Client ID do app do iPhone (cliente do tipo iOS, opcional)" placeholder="000000000000-ios.apps.googleusercontent.com" autocomplete="off" :error="credError('ios_client_id')" />
-                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
+                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
                                 <UiCopyField :value="google.redirect_uri" what="Endereço de retorno" label="URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)" />
                                 <UiCopyField :value="googleHomepage" what="Endereço" label="Página inicial pública para Google Auth Platform › Branding" />
                                 <UiCopyField :value="googleHomepage + 'privacidade'" what="Endereço" label="Política de privacidade para o Google" />
-                                <p class="text-xs text-ink-700">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Branding</a> e reenvie a verificação.</p>
+                                <p class="text-xs text-on-surface-variant">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Branding</a> e reenvie a verificação.</p>
                             </div>
-                            <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
+                            <p class="text-xs text-on-surface-variant">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
                         </template>
                         <template v-else-if="current.type === 'apple'">
                             <UiInput id="apple-team-id" v-model="forms.apple.credentials.team_id" label="Team ID" :placeholder="apple.team_id ?? 'ABCDE12345'" autocomplete="off" :help="apple.team_id ? 'Vazio usa o IOS_TEAM_ID do servidor.' : undefined" :error="credError('team_id')" />
                             <UiInput id="apple-key-id" v-model="forms.apple.credentials.key_id" label="Key ID" placeholder="ABCDE12345" autocomplete="off" :error="credError('key_id')" />
                             <UiTextarea id="apple-private-key" v-model="forms.apple.credentials.private_key" label="Chave (.p8)" :rows="4" placeholder="-----BEGIN PRIVATE KEY-----" autocomplete="off" :error="credError('private_key')" />
-                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
+                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
                                 <UiCopyField :value="apple.bundle_id" what="Bundle ID" label="App (Bundle ID) com a capacidade Sign in with Apple" />
-                                <p class="text-xs text-ink-700">No <a href="https://developer.apple.com/account/resources/identifiers/list" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Apple Developer</a>, ligue Sign in with Apple no identificador do app e crie uma chave (Keys) com o serviço Sign in with Apple para este app. Cole aqui o Key ID e o conteúdo do arquivo AuthKey_….p8.</p>
+                                <p class="text-xs text-on-surface-variant">No <a href="https://developer.apple.com/account/resources/identifiers/list" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Apple Developer</a>, ligue Sign in with Apple no identificador do app e crie uma chave (Keys) com o serviço Sign in with Apple para este app. Cole aqui o Key ID e o conteúdo do arquivo AuthKey_….p8.</p>
                             </div>
-                            <p class="text-xs text-ink-700">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
+                            <p class="text-xs text-on-surface-variant">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
                         </template>
                         <template v-else>
-                            <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
+                            <p class="text-sm text-on-surface-variant">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <div class="max-w-xs">
                                 <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" />
                             </div>
                         </template>
-                        <p v-if="hasSecrets" class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está. Ficam cifrados no banco.</p>
+                        <p v-if="hasSecrets" class="text-xs text-on-surface-variant">Segredos aparecem mascarados; para mantê-los, deixe o valor como está. Ficam cifrados no banco.</p>
                     </form>
                     <template v-if="current.type !== 'freetsa'" #footer>
                         <UiButton variant="primary" type="submit" form="integration-form" :loading="saving">Salvar</UiButton>
@@ -354,26 +354,26 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <div class="space-y-6">
                     <UiCard title="Saúde da conexão">
                         <IntegrationHealth :state="stateOf(current.i)" />
-                        <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">
+                        <div class="mt-4 space-y-3 border-t border-outline-variant pt-4">
                             <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
                             <template v-if="current.type === 'webhooks'">
                                 <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
-                                <UiButton v-if="testUrl !== webhookTestUrl" variant="link" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
+                                <UiButton v-if="testUrl !== webhookTestUrl" variant="ghost" size="sm" class="-ml-3 self-start" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
                             </template>
-                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" role="status" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
-                            <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-ink-700">{{ freetsa.test_result }}</p>
+                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" role="status" class="flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
+                            <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-on-surface-variant">{{ freetsa.test_result }}</p>
                             <UiButton variant="secondary" class="w-full" :loading="testing || (current.type === 'freetsa' && freetsa.test_pending)" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : current.type === 'freetsa' ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
-                            <p v-if="current.type === 'icp_seal'" class="text-xs text-ink-700">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>
+                            <p v-if="current.type === 'icp_seal'" class="text-xs text-on-surface-variant">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>
                         </div>
                     </UiCard>
 
                     <UiCard v-if="current.type === 'asaas'" title="Webhook do Asaas">
-                        <p class="mb-3 text-sm text-ink-700">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
+                        <p class="mb-3 text-sm text-on-surface-variant">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
                         <UiCopyField :value="webhookUrl" what="Endereço" compact />
                     </UiCard>
 
                     <UiCard v-if="current.type === 'freetsa' || current.type === 'icp_seal'" title="Como funciona">
-                        <ul class="list-disc space-y-1.5 pl-4 text-sm text-ink-700">
+                        <ul class="list-disc space-y-1.5 pl-4 text-sm text-on-surface-variant">
                             <li>Global para todas as contas; vale para envelopes concluídos a partir da ativação (os anteriores não mudam).</li>
                             <li>Carimbo e selo são independentes: um pode sair com o outro pendente, e cada falha mostra o próprio motivo na página do envelope, com Reprocessar.</li>
                             <li v-if="current.type === 'icp_seal'">Trocar ou remover o certificado só afeta selagens novas.</li>

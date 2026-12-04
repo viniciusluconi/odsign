@@ -209,7 +209,7 @@ struct ChatDayPill: View {
 
     var body: some View {
         Text(label)
-            .font(.caption.weight(.medium))
+            .font(.m3(.labelMedium))
             .foregroundStyle(Theme.chatSystemText)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
@@ -228,7 +228,7 @@ struct ChatSystemPill: View {
 
     var body: some View {
         Text(text)
-            .font(.footnote)
+            .font(.m3(.bodySmall))
             .foregroundStyle(Theme.chatSystemText)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
@@ -283,7 +283,7 @@ struct SupportMessageBubble: View {
         VStack(alignment: .leading, spacing: 4) {
             if let caption {
                 Text(caption)
-                    .font(.caption.weight(.semibold))
+                    .font(.m3(.labelMedium))
                     .foregroundStyle(item.source == "team" ? Theme.chatGreen : Theme.chatMeta)
             }
             if let media = item.media {
@@ -291,15 +291,15 @@ struct SupportMessageBubble: View {
             }
             if let text = item.caption {
                 // O espaço invisível no fim guarda o lugar da hora na última linha, como no WhatsApp.
-                Text("\(text)\(Text(metaSpacer).font(.caption2))")
-                    .font(.body)
+                Text("\(text)\(Text(metaSpacer).font(.m3(.labelSmall)))")
+                    .font(.m3(.bodyLarge))
                     .foregroundStyle(Theme.chatText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .overlay(alignment: .bottomTrailing) { meta }
             } else if item.media == nil {
-                Text("\(item.displayText)\(Text(metaSpacer).font(.caption2))")
-                    .font(.body.italic())
+                Text("\(item.displayText)\(Text(metaSpacer).font(.m3(.labelSmall)))")
+                    .font(.m3(.bodyLarge).italic())
                     .foregroundStyle(Theme.chatMeta)
                     .overlay(alignment: .bottomTrailing) { meta }
             } else {
@@ -310,7 +310,7 @@ struct SupportMessageBubble: View {
             }
             if item.failed {
                 Text(item.error.flatMap { $0.isEmpty ? nil : $0 } ?? "A mensagem não foi enviada.")
-                    .font(.caption)
+                    .font(.m3(.bodySmall))
                     .foregroundStyle(Theme.chatError)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -326,7 +326,7 @@ struct SupportMessageBubble: View {
     private var meta: some View {
         HStack(spacing: 3) {
             Text(Formatting.time(item.at))
-                .font(.system(size: 11))
+                .font(Font.custom(TypeRole.fontName, size: 11, relativeTo: .caption2))
                 .foregroundStyle(Theme.chatMeta)
             if outgoing {
                 DeliveryTicks(delivery: item.delivery)
@@ -351,7 +351,7 @@ struct SupportMediaView: View {
                 Icon("CircleAlert", size: 16)
                     .foregroundStyle(Theme.chatMeta)
                 Text("\(media.displayName): \(error)")
-                    .font(.footnote)
+                    .font(.m3(.bodySmall))
                     .foregroundStyle(Theme.chatMeta)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -390,7 +390,7 @@ struct SupportMediaView: View {
         HStack(spacing: 10) {
             ZStack {
                 if store.loadingKey == item.key {
-                    ProgressView()
+                    CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
                 } else {
                     Icon(icon, size: 24)
                         .foregroundStyle(Theme.chatMeta)
@@ -400,12 +400,12 @@ struct SupportMediaView: View {
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.05)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.m3(.titleSmall))
                     .foregroundStyle(Theme.chatText)
                     .lineLimit(2)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.caption)
+                        .font(.m3(.bodySmall))
                         .foregroundStyle(Theme.chatMeta)
                 }
             }
@@ -451,7 +451,7 @@ struct SupportAudioView: View {
             } label: {
                 ZStack {
                     if store.loadingKey == item.key {
-                        ProgressView()
+                        CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
                     } else {
                         Icon(isCurrent && store.isPlaying ? "Pause" : "Play", size: 34)
                             .foregroundStyle(Theme.chatMeta)
@@ -467,7 +467,7 @@ struct SupportAudioView: View {
                 Waveform(seed: item.key, progress: isCurrent ? store.progress : 0, played: outgoing ? Theme.chatGreen : Theme.chatRead)
                     .frame(height: 22)
                 Text(durationText)
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(Font.custom(TypeRole.fontName, size: 11, relativeTo: .caption2).monospacedDigit())
                     .foregroundStyle(Theme.chatMeta)
             }
         }
@@ -543,12 +543,12 @@ struct SupportImageView: View {
                         .scaledToFill()
                 } else if failed {
                     Text("Não foi possível carregar a imagem.")
-                        .font(.footnote)
+                        .font(.m3(.bodySmall))
                         .foregroundStyle(Theme.chatMeta)
                         .multilineTextAlignment(.center)
                         .padding(12)
                 } else {
-                    ProgressView()
+                    CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
                 }
             }
             .frame(width: 240, height: 240)

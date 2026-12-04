@@ -1,18 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import UiButton from './UiButton.vue';
 
 /**
- * Reenviar o código, como link de texto ao lado do campo do código: "Reenviar em 42 s" (desabilitado, em grafite)
- * enquanto `wait` > 0, "Enviando…" com `sending` e "Reenviar código" (ou "Enviar código", com `sent` falso) quando pode.
- * É o link do kit (`UiButton variant="link"`, o mesmo dos links ao lado dele) com 44 px de altura para o toque no
- * celular; use `useCountdown` para o `wait`.
+ * Reenviar o código, como botão de texto do Material 3 logo abaixo do campo do código: "Reenviar código em 0:30"
+ * (desabilitado) enquanto `wait` > 0, "Enviando…" com `sending` e "Reenviar código" (ou "Enviar código", com `sent`
+ * falso) quando pode. 44 px de altura para o toque no celular; use `useCountdown` para o `wait` (em segundos).
  */
-withDefaults(defineProps<{ wait: number; sending?: boolean; sent?: boolean }>(), { sent: true });
+const props = withDefaults(defineProps<{ wait: number; sending?: boolean; sent?: boolean }>(), { sent: true });
 const emit = defineEmits<{ resend: [] }>();
+/** A contagem em minutos e segundos (0:30, 1:05). */
+const clock = computed(() => `${Math.floor(props.wait / 60)}:${String(props.wait % 60).padStart(2, '0')}`);
 </script>
 
 <template>
-    <UiButton variant="link" class="min-h-11 tabular-nums disabled:text-ink-700 disabled:no-underline disabled:opacity-100" :disabled="wait > 0 || sending" @click="emit('resend')">
-        {{ sending ? 'Enviando…' : wait > 0 ? `Reenviar em ${wait} s` : sent ? 'Reenviar código' : 'Enviar código' }}
+    <UiButton variant="ghost" class="-ml-3 min-h-11 tabular-nums" :disabled="wait > 0 || sending" @click="emit('resend')">
+        {{ sending ? 'Enviando…' : wait > 0 ? `Reenviar código em ${clock}` : sent ? 'Reenviar código' : 'Enviar código' }}
     </UiButton>
 </template>

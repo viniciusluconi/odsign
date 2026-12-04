@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): person-plus. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H1s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C9.516 10.68 8.289 10 6 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z" />
-    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): person_add). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M720 -400V-520H600V-600H720V-720H800V-600H920V-520H800V-400ZM360 -480Q294 -480 247 -527Q200 -574 200 -640Q200 -706 247 -753Q294 -800 360 -800Q426 -800 473 -753Q520 -706 520 -640Q520 -574 473 -527Q426 -480 360 -480ZM40 -160V-272Q40 -306 57.5 -334.5Q75 -363 104 -378Q166 -409 230 -424.5Q294 -440 360 -440Q426 -440 490 -424.5Q554 -409 616 -378Q645 -363 662.5 -334.5Q680 -306 680 -272V-160ZM120 -240H600V-272Q600 -283 594.5 -292Q589 -301 580 -306Q526 -333 471 -346.5Q416 -360 360 -360Q304 -360 249 -346.5Q194 -333 140 -306Q131 -301 125.5 -292Q120 -283 120 -272ZM360 -560Q393 -560 416.5 -583.5Q440 -607 440 -640Q440 -673 416.5 -696.5Q393 -720 360 -720Q327 -720 303.5 -696.5Q280 -673 280 -640Q280 -607 303.5 -583.5Q327 -560 360 -560ZM360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640Q360 -640 360 -640ZM360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Q360 -240 360 -240Z" />
+    </group>
 </vector>

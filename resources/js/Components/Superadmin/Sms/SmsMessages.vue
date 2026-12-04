@@ -70,26 +70,26 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                 <thead><tr><th class="hidden md:table-cell">Data</th><th>Para</th><th class="hidden xl:table-cell">Conta</th><th class="hidden 2xl:table-cell">Mensagem</th><th>Situação</th></tr></thead>
                 <tbody>
                     <tr v-for="m in messages.data" :key="m.id">
-                        <td class="hidden whitespace-nowrap text-ink-700 md:table-cell">{{ formatDate(m.created_at) }}</td>
+                        <td class="hidden whitespace-nowrap text-on-surface-variant md:table-cell">{{ formatDate(m.created_at) }}</td>
                         <td class="w-full max-w-0">
                             <span class="block tabular-nums">{{ m.to || '—' }}</span>
-                            <span v-if="m.who" class="block truncate text-xs text-ink-700">{{ m.who }}</span>
+                            <span v-if="m.who" class="block truncate text-xs text-on-surface-variant">{{ m.who }}</span>
                             <!-- Sob o número, o que as colunas escondidas mostrariam: a mensagem, a data (celular) e a conta. -->
                             <span class="mt-1 block truncate text-sm font-medium 2xl:hidden">{{ m.action_label }}</span>
-                            <span v-if="m.body" class="block truncate text-xs text-ink-700 2xl:hidden" v-tooltip.truncated="m.body">{{ parts(m.segments) }} · {{ m.body }}</span>
-                            <span class="block truncate text-xs text-ink-700 xl:hidden"><span class="md:hidden">{{ formatDate(m.created_at) }}<template v-if="m.account"> · </template></span>{{ m.account?.name }}</span>
+                            <span v-if="m.body" class="block truncate text-xs text-on-surface-variant 2xl:hidden" v-tooltip.truncated="m.body">{{ parts(m.segments) }} · {{ m.body }}</span>
+                            <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(m.created_at) }}<template v-if="m.account"> · </template></span>{{ m.account?.name }}</span>
                             <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600 2xl:hidden"><MessageSquareReply :size="16" class="shrink-0" /><span class="min-w-0 break-words">Resposta: {{ m.reply }}</span></span>
                         </td>
                         <td class="hidden xl:table-cell">
                             <Link v-if="m.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', m.account.id)" class="hover:underline">{{ m.account.name }}</Link>
                             <span v-else-if="m.account">{{ m.account.name }}</span>
-                            <span v-else class="text-xs text-ink-500">Plataforma</span>
-                            <span v-if="m.counts_quota && m.account" class="block text-xs text-ink-500">conta na cota</span>
+                            <span v-else class="text-xs text-on-surface-variant">Plataforma</span>
+                            <span v-if="m.counts_quota && m.account" class="block text-xs text-on-surface-variant">conta na cota</span>
                         </td>
                         <td class="hidden 2xl:table-cell">
                             <span class="block font-medium">{{ m.action_label }}</span>
-                            <span v-if="m.body" class="line-clamp-2 max-w-xs text-xs text-ink-700" v-tooltip.truncated="m.body">{{ m.body }}</span>
-                            <span v-if="m.body" class="block text-xs text-ink-500">{{ parts(m.segments) }}</span>
+                            <span v-if="m.body" class="line-clamp-2 max-w-xs text-xs text-on-surface-variant" v-tooltip.truncated="m.body">{{ m.body }}</span>
+                            <span v-if="m.body" class="block text-xs text-on-surface-variant">{{ parts(m.segments) }}</span>
                             <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600"><MessageSquareReply :size="16" class="shrink-0" />Resposta: {{ m.reply }}</span>
                         </td>
                         <td>
@@ -97,8 +97,8 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                                 <UiBadge :tone="SMS_TONE[m.status] ?? 'neutral'">{{ m.status_label }}</UiBadge>
                             </UiTooltip>
                             <UiBadge v-else :tone="SMS_TONE[m.status] ?? 'neutral'">{{ m.status_label }}</UiBadge>
-                            <span v-if="when(m)" class="block text-xs text-ink-700">{{ when(m) }}</span>
-                            <span v-if="m.provider_label" class="block text-xs text-ink-700">
+                            <span v-if="when(m)" class="block text-xs text-on-surface-variant">{{ when(m) }}</span>
+                            <span v-if="m.provider_label" class="block text-xs text-on-surface-variant">
                                 <span v-if="m.attempts.length" v-tooltip="attempts(m)" class="underline decoration-dotted underline-offset-2">via {{ m.provider_label }}</span>
                                 <template v-else>via {{ m.provider_label }}</template>
                                 <UiBadge v-if="m.fallback" tone="info" class="ml-1">reserva</UiBadge>

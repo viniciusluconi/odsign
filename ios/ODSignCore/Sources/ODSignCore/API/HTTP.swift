@@ -38,6 +38,9 @@ public enum APIError: Error, Equatable, Sendable {
     /// Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso.
     case inactive(String)
     case forbidden(String)
+    /// `403` com `code: two_factor`: o login pede o código da verificação em duas etapas (as entradas do `APIClient`
+    /// devolvem como `AuthResult.twoFactor`).
+    case twoFactor(TwoFactorChallenge)
     case notFound(String)
     case validation(String, [String: [String]])
     case rateLimited(String)
@@ -51,6 +54,7 @@ public enum APIError: Error, Equatable, Sendable {
         case .inactive(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
         case .validation(let text, let errors): return errors.filter { $0.key != Self.codeKey }.values.first?.first ?? text
         case .server(_, let text): return text
+        case .twoFactor(let challenge): return challenge.message.isEmpty ? "Digite o código da verificação em duas etapas." : challenge.message
         case .offline: return "Sem conexão com a internet. Confira a rede e tente de novo."
         case .decoding: return "Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde."
         }

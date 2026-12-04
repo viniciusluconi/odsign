@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): archive. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M0 2a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 1 12.5V5a1 1 0 0 1-1-1zm2 3v7.5A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5V5zm13-3H1v2h14zM5 7.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): archive). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M480 -240 640 -400 584 -456 520 -392V-560H440V-392L376 -456L320 -400ZM200 -640V-200Q200 -200 200 -200Q200 -200 200 -200H760Q760 -200 760 -200Q760 -200 760 -200V-640ZM200 -120Q167 -120 143.5 -143.5Q120 -167 120 -200V-699Q120 -713 124.5 -726Q129 -739 138 -750L188 -811Q199 -825 215.5 -832.5Q232 -840 250 -840H710Q728 -840 744.5 -832.5Q761 -825 772 -811L822 -750Q831 -739 835.5 -726Q840 -713 840 -699V-200Q840 -167 816.5 -143.5Q793 -120 760 -120ZM216 -720H744L710 -760Q710 -760 710 -760Q710 -760 710 -760H250Q250 -760 250 -760Q250 -760 250 -760ZM480 -420Q480 -420 480 -420Q480 -420 480 -420Q480 -420 480 -420Q480 -420 480 -420Z" />
+    </group>
 </vector>

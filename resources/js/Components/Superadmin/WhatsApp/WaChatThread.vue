@@ -116,7 +116,7 @@ const SOURCE_ICON = { ai: Bot, team: Headset, auto: Zap, template: FileText } as
 function statusIcon(it: WaChatItem) {
     return ({ queued: Clock, accepted: Check, sent: Check, delivered: CheckCheck, read: CheckCheck, failed: CircleAlert, skipped: Ban } as const)[it.status ?? ''] ?? Clock;
 }
-const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-accent-600' : it.status === 'failed' ? 'text-danger-600' : it.status === 'skipped' ? 'text-warning-600' : 'text-ink-500');
+const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-accent-600' : it.status === 'failed' ? 'text-danger-600' : it.status === 'skipped' ? 'text-warning-600' : 'text-on-surface-variant');
 
 const windowText = computed(() => {
     if (!c.value.has_inbound) return 'Esta pessoa ainda não escreveu: aqui fica o histórico do que foi enviado.';
@@ -127,8 +127,8 @@ const windowText = computed(() => {
 
 <template>
     <section class="relative flex min-h-0 flex-col" aria-label="Conversa" @dragover.prevent="onDragOver" @dragleave="onDragLeave" @drop.prevent="onDrop">
-        <div v-if="dragging" class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-2 border-dashed border-ultramar bg-white/80 text-base font-medium text-ink-900">Solte o arquivo para enviar</div>
-        <header class="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
+        <div v-if="dragging" class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-2 border-dashed border-primary bg-surface/80 text-base font-medium text-on-surface">Solte o arquivo para enviar</div>
+        <header class="flex flex-wrap items-center gap-3 border-b border-outline-variant px-4 py-3">
             <UiButton icon size="sm" variant="ghost" class="lg:hidden" aria-label="Voltar para as conversas" @click="emit('back')"><ArrowLeft :size="20" /></UiButton>
             <UiAvatar :name="c.title" :src="c.avatar_url" :color-index="c.id" />
             <div class="min-w-[9rem] flex-1">
@@ -138,7 +138,7 @@ const windowText = computed(() => {
                         <component :is="c.contact_name ? Pencil : UserPlus" :size="18" />
                     </UiButton>
                 </p>
-                <p class="truncate text-xs text-ink-700">
+                <p class="truncate text-xs text-on-surface-variant">
                     {{ c.phone }}<template v-if="c.profile_name"> · ~{{ c.profile_name }}</template><template v-if="c.number"> · pelo número {{ c.number }}</template>
                 </p>
             </div>
@@ -163,7 +163,7 @@ const windowText = computed(() => {
             <UiButton icon size="sm" variant="ghost" class="lg:hidden" :aria-label="full ? 'Sair da tela cheia' : 'Tela cheia'" @click="emit('fullscreen')"><component :is="full ? Minimize2 : Maximize2" :size="20" /></UiButton>
         </header>
 
-        <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-ink-100 px-4 py-2 text-xs text-ink-700">
+        <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-outline-variant px-4 py-2 text-xs text-on-surface-variant">
             <span v-if="c.user" class="inline-flex items-center gap-1">
                 <UserRound :size="16" class="shrink-0" />Celular do cadastro de
                 <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', c.user.id)" class="text-accent-600 hover:underline">{{ c.user.name }}</Link>
@@ -181,40 +181,40 @@ const windowText = computed(() => {
         </div>
 
         <!--
-            Conversa com o Message e o Bubble do preset shadcn-vue (Luma, 01/12/2026): fundo do tema, balões de cantos de 24 px
-            (recebidas em muted; enviadas na variante "tinted", o primary bem claro), hora e confirmação de leitura dentro do
-            balão e as datas e os eventos em pílulas muted no centro.
+            Conversa no Material 3: fundo surface, balões de cantos de 16 px (recebidas em surface-container-high; enviadas
+            em primary-container), hora e confirmação de leitura dentro do balão e as datas e os eventos em pílulas
+            surface-container-high no centro.
         -->
-        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto bg-background px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
+        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
             <div v-if="thread.has_more" class="pt-2 text-center">
                 <UiButton size="sm" variant="ghost" :loading="loadingOlder" @click="emit('older')">Mensagens anteriores</UiButton>
             </div>
-            <p v-if="!thread.items.length" class="py-10 text-center text-sm text-ink-700">Nenhuma mensagem nesta conversa.</p>
+            <p v-if="!thread.items.length" class="py-10 text-center text-sm text-on-surface-variant">Nenhuma mensagem nesta conversa.</p>
             <template v-for="(it, i) in thread.items" :key="it.key">
                 <div v-if="dayChanged(i)" class="flex justify-center pt-3 pb-1">
-                    <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 font-medium text-muted-foreground">{{ waDay(it.at) }}</span>
+                    <span class="rounded-full bg-surface-container-high px-3 py-1 text-xs leading-4 font-medium text-on-surface-variant">{{ waDay(it.at) }}</span>
                 </div>
                 <p v-if="it.kind === 'event'" class="flex justify-center" :class="dayChanged(i) ? 'mt-1.5' : 'mt-3'">
-                    <span class="max-w-xl rounded-full bg-muted px-3 py-1 text-center text-xs leading-4 text-muted-foreground">{{ it.text }} · {{ time(it.at) }}</span>
+                    <span class="max-w-xl rounded-full bg-surface-container-high px-3 py-1 text-center text-xs leading-4 text-on-surface-variant">{{ it.text }} · {{ time(it.at) }}</span>
                 </p>
                 <div v-else class="flex" :class="[it.kind === 'out' ? 'justify-end' : 'justify-start', dayChanged(i) ? 'mt-1.5' : starts(i) ? 'mt-3' : 'mt-1']">
                     <div
-                        class="relative max-w-[85%] rounded-3xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
-                        :class="it.kind === 'out' ? 'bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]' : 'bg-muted'"
+                        class="relative max-w-[85%] rounded-2xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
+                        :class="it.kind === 'out' ? 'bg-primary-container' : 'bg-surface-container-high'"
                     >
-                        <p v-if="it.kind === 'out' && starts(i)" class="flex items-center gap-1 text-[13px] leading-[22px] font-medium" :class="it.source === 'ai' ? 'text-accent-600' : 'text-ink-700'">
+                        <p v-if="it.kind === 'out' && starts(i)" class="flex items-center gap-1 text-xs font-medium" :class="it.source === 'ai' ? 'text-accent-600' : 'text-on-surface-variant'">
                             <component :is="SOURCE_ICON[it.source ?? 'template']" :size="16" class="shrink-0" aria-hidden="true" />{{ it.label }}<template v-if="it.account"> · {{ it.account }}</template
                             ><template v-if="it.source === 'team' && it.template"> · modelo {{ it.template }}</template>
                         </p>
                         <!-- O rótulo do botão só quando difere do texto. -->
-                        <p v-else-if="(it.intent && it.intent !== it.text) || (!it.intent && it.type_label && !it.media)" class="text-[13px] leading-[22px] font-medium text-ink-700">{{ it.intent ?? it.type_label }}</p>
+                        <p v-else-if="(it.intent && it.intent !== it.text) || (!it.intent && it.type_label && !it.media)" class="text-xs font-medium text-on-surface-variant">{{ it.intent ?? it.type_label }}</p>
                         <WaChatMedia v-if="it.media" :media="it.media" />
                         <!-- A hora fica na última linha do texto quando cabe; senão, desce para uma linha própria, à direita. -->
-                        <div class="flow-root break-words text-ink-900">
+                        <div class="flow-root break-words text-on-surface">
                             <span v-if="it.text" v-html="waFormat(it.text, true)" />
-                            <span v-else-if="it.kind === 'out' && !it.media" class="text-ink-500 italic">{{ it.template ? `Modelo ${it.template} (texto anterior ao Chat)` : 'Sem texto' }}</span>
-                            <span v-else-if="it.type_label && !it.media" class="text-ink-500 italic">{{ it.type_label }} sem visualização no Chat.</span>
-                            <span class="float-right mt-2 -mb-1 ml-2.5 flex h-[15px] items-center gap-[3px] text-[11px] leading-[15px] whitespace-nowrap text-ink-700">
+                            <span v-else-if="it.kind === 'out' && !it.media" class="text-on-surface-variant italic">{{ it.template ? `Modelo ${it.template} (texto anterior ao Chat)` : 'Sem texto' }}</span>
+                            <span v-else-if="it.type_label && !it.media" class="text-on-surface-variant italic">{{ it.type_label }} sem visualização no Chat.</span>
+                            <span class="float-right mt-2 -mb-1 ml-2.5 flex h-4 items-center gap-1 text-xs whitespace-nowrap text-on-surface-variant">
                                 <template v-if="it.counts_quota">conta na cota ·</template>
                                 {{ time(it.at) }}
                                 <UiTooltip v-if="it.kind === 'out'" :text="it.error ? `${it.status_label}: ${it.error}` : it.status_label">
@@ -224,7 +224,7 @@ const windowText = computed(() => {
                         </div>
                         <p v-if="it.error && (it.status === 'failed' || it.status === 'skipped')" class="mt-1 text-xs text-danger-600">{{ it.status_label }}: {{ it.error }}</p>
                         <!-- Botões do modelo: linhas no pé do balão, separadas por um fio, como no WhatsApp. -->
-                        <div v-if="it.buttons?.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-foreground/10 border-t border-foreground/10">
+                        <div v-if="it.buttons?.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-outline-variant border-t border-outline-variant">
                             <span v-for="b in it.buttons" :key="b" class="block px-3 py-2 text-center text-sm font-medium text-accent-600">{{ b }}</span>
                         </div>
                     </div>
@@ -232,8 +232,8 @@ const windowText = computed(() => {
             </template>
         </div>
 
-        <footer class="bg-background px-3 pt-1 pb-3 sm:px-4">
-            <!-- Caixa de mensagem como o InputGroup do Luma: preenchida, com anexos, emojis e o enviar dentro. -->
+        <footer class="bg-surface px-3 pt-1 pb-3 sm:px-4">
+            <!-- Caixa de mensagem preenchida, com anexos, emojis e o enviar dentro. -->
             <WaChatComposer
                 v-if="c.window_open"
                 ref="composer"
@@ -249,10 +249,10 @@ const windowText = computed(() => {
                 @replies="emit('replies')"
                 @typing="emit('typing')"
             />
-            <div v-else class="flex flex-wrap items-center gap-3 rounded-3xl border border-border bg-background px-4 py-3">
-                <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
-                <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
-                    <strong class="font-medium text-ink-900">{{ c.has_inbound ? 'Janela de 24 h fechada.' : 'Conversa ainda não aberta.' }}</strong>
+            <div v-else class="flex flex-wrap items-center gap-3 rounded-lg bg-surface-container-high px-4 py-3">
+                <Clock :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">
+                    <strong class="font-medium text-on-surface">{{ c.has_inbound ? 'Janela de 24 h fechada.' : 'Conversa ainda não aberta.' }}</strong>
                     Fora da janela, a Meta só aceita modelo aprovado; quando a pessoa responder, a conversa abre por 24 h.
                 </p>
                 <UiButton variant="primary" size="sm" @click="emit('template')"><SendHorizontal :size="18" />Enviar modelo</UiButton>

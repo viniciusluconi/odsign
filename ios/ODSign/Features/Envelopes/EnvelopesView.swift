@@ -47,7 +47,8 @@ final class EnvelopeListModel {
     }
 }
 
-/// Envelopes: filtros (os mesmos números do Início), busca por assunto ou destinatário, páginas sob demanda.
+/// Envelopes: chips de filtro (os mesmos números do Início), busca por assunto ou destinatário, páginas sob demanda, em
+/// itens de lista do M3.
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
@@ -62,22 +63,31 @@ struct EnvelopesView: View {
         NavigationStack(path: $app.envelopesPath) {
             List {
                 // Filtros como primeira linha (uma barra presa acima da lista ficava coberta pelo efeito de borda do iOS 26).
-                FilterBar(selection: $app.envelopesFilter)
+                ChipPicker(options: EnvelopeFilter.allCases, selection: $app.envelopesFilter, label: \.label)
+                    .padding(.vertical, 4)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.surface)
                 if let error = model.error {
                     NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                         Task { await model.reload(app) }
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.surface)
                 }
                 ForEach(model.items) { row in
-                    NavigationLink(value: EnvelopeRoute(id: row.id)) {
+                    Button {
+                        app.envelopesPath.append(EnvelopeRoute(id: row.id))
+                    } label: {
                         EnvelopeRowView(row: row)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
                     }
-                    .listRowSeparatorTint(Theme.linhaTabela)
+                    .buttonStyle(.listRow)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Theme.surface)
+                    .listRowSeparatorTint(Theme.outlineVariant)
                     .onAppear {
                         if row.id == model.items.last?.id {
                             Task { await model.loadMore(app) }
@@ -85,12 +95,15 @@ struct EnvelopesView: View {
                     }
                 }
                 if model.loadingMore {
-                    ProgressView()
+                    CircularProgress(size: 32)
                         .frame(maxWidth: .infinity)
                         .listRowSeparator(.hidden)
+                        .listRowBackground(Theme.surface)
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Theme.surface)
             .overlay {
                 if model.loading && model.items.isEmpty {
                     LoadingView()
@@ -116,12 +129,9 @@ struct EnvelopesView: View {
             .toolbar {
                 if app.me?.user.canSend ?? false {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
+                        IconButton("Plus", label: "Enviar documento", target: 40) {
                             app.startNewEnvelope()
-                        } label: {
-                            Icon("Plus", size: 24)
                         }
-                        .accessibilityLabel("Enviar documento")
                     }
                 }
             }
@@ -135,80 +145,55 @@ struct EnvelopesView: View {
     }
 }
 
-/// Filtros em pílulas roláveis.
-struct FilterBar: View {
-    @Binding var selection: EnvelopeFilter
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(EnvelopeFilter.allCases) { filter in
-                    Button {
-                        selection = filter
-                    } label: {
-                        Text(filter.label)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(selection == filter ? Color.white : Theme.ink900)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
-                            .background(Capsule().fill(selection == filter ? Theme.accent : Theme.card))
-                            .overlay(Capsule().stroke(selection == filter ? Theme.accent : Theme.linha, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == filter ? .isSelected : [])
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-        }
-    }
-}
-
-/// Linha da lista: assunto, destinatários, situação, quem está com a vez e o prazo.
+/// Item de lista do envelope (três linhas do M3): assunto e a data, destinatários, situação, quem está com a vez, o
+/// prazo e o andamento.
 struct EnvelopeRowView: View {
     let row: EnvelopeRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(row.subject)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink900)
+                    .textStyle(.bodyLarge)
+                    .foregroundStyle(Theme.onSurface)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text(Formatting.relative(row.updatedAt))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.ink500)
+                    .textStyle(.labelSmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
             }
             Text(row.recipients)
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink700)
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Theme.onSurfaceVariant)
                 .lineLimit(1)
             HStack(spacing: 8) {
                 StatusPill(status: row.envelopeStatus, label: row.statusLabel)
                 if row.isWaitingForMe {
                     Text("Sua vez de assinar")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .textStyle(.labelMedium)
+                        .foregroundStyle(Theme.primary)
                 } else if let waiting = row.waitingFor {
                     Text("Aguardando \(waiting)")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.ink700)
+                        .textStyle(.bodySmall)
+                        .foregroundStyle(Theme.onSurfaceVariant)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
                     Text(expiry)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.warning600)
+                        .textStyle(.labelMedium)
+                        .foregroundStyle(Theme.warning)
                 }
             }
+            .padding(.top, 4)
             if row.envelopeStatus.isInProgress {
-                ProgressBar(value: row.progress / 100)
-                    .padding(.top, 2)
+                LinearProgress(value: row.progress / 100)
+                    .padding(.top, 8)
             }
         }
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

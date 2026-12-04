@@ -46,8 +46,8 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
 
 <template>
     <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-5">
-            <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
+        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-6">
+            <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">
                 Cada ação usa um modelo aprovado da conta.
                 <template v-if="suggestions">{{ suggestions === 1 ? 'Há 1 ação com modelo correspondente para ligar.' : `Há ${suggestions} ações com modelo correspondente para ligar.` }}</template>
                 <template v-else>Use a associação automática depois de criar ou sincronizar modelos.</template>
@@ -74,9 +74,9 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                 <UiIconAvatar :icon="a.category === 'AUTHENTICATION' ? KeyRound : a.category === 'MARKETING' ? Megaphone : MessageSquareText" tone="accent" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
-                                    <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
+                                    <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: modelo, envios do mês e situação (celular). -->
-                                    <span class="block truncate text-xs text-ink-700 xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Sem modelo' }} · {{ a.sent_month }} no mês</span>
+                                    <span class="block truncate text-xs text-on-surface-variant xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Sem modelo' }} · {{ a.sent_month }} no mês</span>
                                     <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                                 </span>
                             </button>
@@ -86,7 +86,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                 <span class="block text-sm">{{ templateOf(a)!.name }}</span>
                                 <UiBadge :tone="TEMPLATE_TONE[templateOf(a)!.status] ?? 'neutral'">{{ templateOf(a)!.status_label }}</UiBadge>
                             </template>
-                            <span v-else class="text-xs text-ink-500">Nenhum</span>
+                            <span v-else class="text-xs text-on-surface-variant">Nenhum</span>
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
@@ -101,6 +101,6 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                 </tbody>
             </table>
         </UiDataTable>
-        <p class="text-xs text-ink-700">Convite, lembrete, documento concluído e o código do signatário contam na cota mensal de WhatsApp do plano de cada conta; vão só para destinatários com a forma de envio WhatsApp (o documento concluído, só para quem não tem e-mail). Recusa, anulação, expiração e avisos ao remetente vão só por e-mail. Confirmação do celular e recuperação de senha não contam na cota.</p>
+        <p class="text-xs text-on-surface-variant">Convite, lembrete, documento concluído e o código do signatário contam na cota mensal de WhatsApp do plano de cada conta; vão só para destinatários com a forma de envio WhatsApp (o documento concluído, só para quem não tem e-mail). Recusa, anulação, expiração e avisos ao remetente vão só por e-mail. Confirmação do celular e recuperação de senha não contam na cota.</p>
     </div>
 </template>

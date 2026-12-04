@@ -89,14 +89,14 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                         <UiBadge v-if="providers.length > 1" :tone="i === 0 ? 'accent' : 'neutral'">{{ i === 0 ? 'Principal' : 'Reserva' }}</UiBadge>
                                         <UiBadge v-if="p.sandbox" tone="warning">Homologação</UiBadge>
                                     </span>
-                                    <span class="block text-xs text-ink-700">{{ sourceLabel(p) }}{{ p.max_chars ? ` · até ${p.max_chars} caracteres` : '' }}</span>
+                                    <span class="block text-xs text-on-surface-variant">{{ sourceLabel(p) }}{{ p.max_chars ? ` · até ${p.max_chars} caracteres` : '' }}</span>
                                     <!-- Celular: situação (e a pausa) sob o nome. Saldo e envios do mês sempre aqui (os totais estão nos indicadores). -->
                                     <span class="mt-1 block sm:hidden"><UiBadge :tone="providerState(p).tone" class="whitespace-nowrap">{{ providerState(p).label }}</UiBadge></span>
-                                    <span v-if="p.paused" class="mt-1 block text-xs text-ink-700 sm:hidden">
+                                    <span v-if="p.paused" class="mt-1 block text-xs text-on-surface-variant sm:hidden">
                                         até {{ formatTime(p.paused.until) }} ·
                                         <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
-                                    <span class="mt-0.5 block text-xs text-ink-700 tabular-nums">
+                                    <span class="mt-0.5 block text-xs text-on-surface-variant tabular-nums">
                                         Saldo {{ providerBalance(p) }}<template v-if="p.snapshot.sms !== null && p.snapshot.sms !== undefined"> (≈ {{ p.snapshot.sms.toLocaleString('pt-BR') }} SMS)</template> · {{ p.month }} no mês
                                     </span>
                                 </td>
@@ -104,7 +104,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                     <UiTooltip :text="providerState(p).detail">
                                         <UiBadge :tone="providerState(p).tone" class="whitespace-nowrap">{{ providerState(p).label }}</UiBadge>
                                     </UiTooltip>
-                                    <span v-if="p.paused" class="mt-1 block text-xs text-ink-700">
+                                    <span v-if="p.paused" class="mt-1 block text-xs text-on-surface-variant">
                                         até {{ formatTime(p.paused.until) }} ·
                                         <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
@@ -117,7 +117,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                         </tbody>
                     </table>
                 </UiDataTable>
-                <p class="border-t border-ink-100 px-4 py-3 text-xs text-ink-700 sm:px-5">
+                <p class="border-t border-outline-variant px-4 py-3 text-xs text-on-surface-variant sm:px-6">
                     Recusa certa do provedor por um problema dele (fora do ar, tempo de conexão esgotado, credencial recusada ou sem saldo) o deixa alguns minutos em pausa, até um envio aceito, o teste da conexão ou Retomar agora. Quando não dá para saber se
                     ele aceitou (sem resposta depois do envio), o SMS não é reenviado sozinho: fica "Sem confirmação" até a consulta da situação ou o webhook esclarecer.
                 </p>
@@ -138,7 +138,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                     description="Sem acentos, cada parte do SMS tem até 160 caracteres. Com acentos, a mensagem vira Unicode e cada parte cai para 70 caracteres (cada parte é cobrada como um SMS)."
                     @update:model-value="(v) => toggleStrip(!!v)"
                 />
-                <p v-if="smsmais?.max_chars" class="mt-3 text-xs text-ink-700">
+                <p v-if="smsmais?.max_chars" class="mt-3 text-xs text-on-surface-variant">
                     A SMS Mais aceita até {{ smsmais.max_chars }} caracteres sem o SMS longo contratado: textos maiores (como convites com o link pessoal) são recusados. Encurte o texto em Mensagens ou contrate o SMS longo.
                 </p>
             </UiCard>
@@ -157,7 +157,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
             </UiCard>
 
             <UiCard title="Como funciona">
-                <ul class="list-disc space-y-1.5 pl-4 text-sm text-ink-700">
+                <ul class="list-disc space-y-1.5 pl-4 text-sm text-on-surface-variant">
                     <li>Códigos (cadastro, celular, senha e signatário) saem na hora; avisos e lembretes vão pela fila, que tenta de novo quando o provedor está fora do ar.</li>
                     <li>A SMS Mais não envia em dobro o mesmo identificador: um SMS sem confirmação é conferido pela consulta da situação e só sai de novo se ela não o recebeu.</li>
                     <li>Credenciais e webhooks de cada provedor ficam na aba Conexão, cifrados no banco.</li>

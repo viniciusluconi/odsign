@@ -178,10 +178,10 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
 
         <!-- A única confirmação da página (criar os recomendados): a lista e o aviso da confirmação do celular no slot. -->
         <ConfirmDialog v-model:request="confirmRequest">
-            <ul class="mt-3 divide-y divide-ink-100 rounded-sm border border-ink-100 text-sm">
+            <ul class="mt-3 divide-y divide-outline-variant rounded-lg border border-outline-variant text-sm">
                 <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
-                    <span class="min-w-0"><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs break-all text-ink-700">{{ r.name }}</span></span>
-                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-ink-700'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
+                    <span class="min-w-0"><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs break-all text-on-surface-variant">{{ r.name }}</span></span>
+                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
                 </li>
             </ul>
             <UiAlert tone="warning" class="mt-3">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>

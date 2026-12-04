@@ -1,360 +1,254 @@
 # Design system do ODSign
 
-Tokens em `resources/css/tokens.css` / `resources/js/tokens.json`, componentes em `resources/js/Components/ui` (catálogo em
-`/dev/ui`, só local) e identidade visual em `docs/identidade-visual` (handoff em `12-handoff-claude-code`). As **regras
-do app** (cores, marca, tipografia, ícones, foco, cursor, tooltips, celular e organização das telas) estão no fim deste
-arquivo, em "Regras do app"; as tabelas abaixo descrevem os componentes e guardam, nas linhas marcadas [observado], as
-medições da análise de referência feita no início do projeto (11/2026), que serviram de ponto de partida.
+Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e os apps do iPhone e do Android usam o
+**Material Design 3** (https://m3.material.io) espelhado nos componentes do **console do Firebase**
+(`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992`). Do design anterior (preset shadcn-vue
+Luma, Inter, Lucide) ficam **só as paletas de cores** do ODSign (decisão do dono no mesmo dia): `--primary` ultramar
+`#2f4be3`, os neutros e as cores de situação de `resources/css/palette.css` (claro e escuro) e, nos apps, os mesmos
+valores. Todo o resto (formas, tipografia, elevação, estados, componentes, layout e ícones) segue as tabelas abaixo.
 
-Até 18/11/2026 este arquivo ficava em `docs/engenharia-reversa/DESIGN-SYSTEM.md`.
+Arquivos: paleta em `resources/css/palette.css` (as cores de antes, sem mudança), tokens do M3 em
+`resources/css/tokens.css`, tema do Tailwind em `resources/css/theme.css`, componentes em `resources/css/components.css`
+e `resources/css/workspace.css`, fonte em `resources/css/fonts.css`; componentes Vue em `resources/js/Components/ui`
+(catálogo em `/dev/ui`, só local). E-mails e PDFs ficam fora do redesenho (seguem a paleta de `tokens.json`, Arial nos
+PDFs e Bootstrap Icons nos e-mails).
 
-## Interface compartilhada do aplicativo e do Superadmin
+## Referência medida no console do Firebase (04/12/2026)
 
-As capturas do Efí Empresas fornecidas em 19/11/2026 orientam a disposição da interface web autenticada. O ODSign usa sua própria marca, os tons Ultramar, Névoa e Nanquim, as cores de situação da plataforma e a fonte Inter.
-
-| Elemento | Aplicação no ODSign |
-|---|---|
-| Cabeçalho | Barra de 70 px com marca, Menu, busca, aparência, tamanho de texto, configurações, notificações e perfil. O perfil abre com foto ou iniciais, identificação e, na ordem das Configurações, Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança (os da empresa só para o administrador; no Superadmin, Voltar ao app no fim), e Sair (desde 28/11/2026). O sino abre um painel de até 448 px na lateral direita, entre o cabeçalho e o rodapé da janela, com rolagem da lista e marcação de leitura. Nas abas internas, como Todas e Não lidas, um sublinhado indica a seleção. O foco por teclado fica dentro da aba. |
-| Navegação | Painel lateral de 240 a 312 px, separado do conteúdo por 16 a 32 px. O bloco escuro identifica a empresa ou o Superadmin. Os ícones e rótulos do primeiro nível ocupam as mesmas colunas nos links, grupos e itens com cadeado. A página atual tem uma barra vertical Ultramar, com o texto e o ícone em Ultramar e sem fundo; o grupo aberto fica em fundo névoa claro (`surface-tint`), com a seta para cima. Envelopes (Todos os envelopes, as pastas e Nova pasta, direto no grupo e sem o subgrupo Pastas, desde 30/11/2026; o Nova pasta, no hover, fica sem fundo e com o texto em Ultramar) e Superadmin › Clientes expandem os subitens, mais baixos (36 px) e com o texto na coluna do rótulo do grupo, e destacam a página aberta. O mesmo botão Menu recolhe e expande a lateral. |
-| Superfícies e controles | Fundo de trabalho levemente tingido de Névoa, painéis com borda fina e raio de 8 px. A ação primária usa Ultramar e a secundária usa o contorno da marca. Os rótulos de campos simples e compostos usam 12 px, peso 500, alinhados à borda do campo, sem recuo lateral (desde 28/11/2026; antes, 12 px). As dicas ficam na linha do rótulo. Controles médios de 48 px, compactos de 36 px e alvo de toque de 44 px nos campos e botões de formulário. |
-| Tipografia | Título de página de 24 a 32 px, saudação de 22 a 26 px, título de seção de 16 px, controles e linhas de 14 px, legendas de 12 px. As contagens, datas e valores usam algarismos tabulares. |
-| Largura das páginas | Desde 22/11/2026, toda página do app e do Superadmin ocupa a coluna de conteúdo inteira, como o Início, no quadro centralizado de até 1.920 px (`.ods-frame`). Nas telas de foco (Preparar, `FocusLayout`), o quadro leva `.ods-frame--focus`: o conteúdo fica na área 4:3 da janela (largura de 4/3 da altura, centrada; 75% da largura numa tela 16:9) e, na janela em pé, ocupa a largura toda com 16 px de cada lado (desde 28/11/2026). Nada de `max-w-*` no contêiner da página, nas linhas de título (`SettingsLayout`), nas tabelas ou nos formulários; só os parágrafos de explicação mantêm a medida de leitura (`max-w-3xl`). |
-| Início | O app reúne envio, modelos e escolha de arquivo numa faixa de ações, seguida dos documentos que aguardam assinatura e dos **Últimos envelopes** (desde 02/12/2026: os 5 mais recentes que a pessoa enviou ou assinou, também nos apps do celular, que mostram no topo só o uso do mês do administrador, sem plano, data nem botão). A coluna auxiliar traz o resumo da conta e os atalhos. O Dashboard administrativo usa a faixa para os recursos da plataforma, acompanhados de saúde e integrações. |
-| Listagens | `UiPageTabs` usa abas com ícone opcional, rolagem horizontal e indicação da visão atual (slot `end` para uma contagem à direita, como o limite de usuários do plano). `UiFilterBar` reúne pesquisa e seletores com rótulos. Abas, filtros e lista formam um painel branco só (desde 28/11/2026, também sem filtros): a lista em tabela vai no `UiDataTable` e a que não é tabela no `UiListPanel` (Notificações), nunca num `UiCard` à parte. Em Envelopes e no Log de atividades, **Filtrar** aplica a edição e **Mais filtros** abre os critérios adicionais. A paginação fica acima da tabela. O seletor de quantidade aparece nas telas que aceitam esse parâmetro. O menu de reticências reúne as ações da linha. A seleção de linhas exibe a contagem e as ações em uma barra fixa no rodapé. |
-| Preferências | Tema claro ou escuro e quatro escalas de texto (93,75%, 100%, 112,5% e 125%) por navegador. As preferências alcançam os menus, diálogos e o preparador do envelope. No celular, os controles de aparência ficam dentro do menu. |
-
-O quadro, os painéis e os estados usam os tokens de `resources/css/tokens.css`, os componentes de `resources/js/Components/ui` e os estilos da área autenticada em `resources/css/workspace.css`. O catálogo de componentes fica em `/dev/ui` no ambiente local.
-
-## Design system do preset shadcn-vue (01/12/2026)
-
-Desde 01/12/2026 o app, o Superadmin, a assinatura e as páginas públicas usam o design system do preset shadcn-vue
-`a3yk6PkB` (estilo Luma, base Reka UI, Inter). Onde as seções abaixo falam em Ultramar, Névoa, Nanquim, raio 8/11/16 ou
-Bootstrap Icons nas telas web, vale o que está aqui; e-mails e PDFs seguem com a paleta de `tokens.json` e os Bootstrap
-Icons.
-
-- **Cores do preset.** As variáveis do shadcn (`--primary`, `--foreground`, `--muted`, `--border`, `--ring`, `--destructive`
-  etc., claro e escuro) ficam no fim de `resources/css/app.css`. Em `resources/css/preset.css`, os nomes do ODSign
-  apontam para elas: `ultramar`/`accent-600` → primary, `ink-900` → foreground, `ink-700`/`grafite` →
-  muted-foreground, `nevoa`/`surface-tint` → muted/accent, `linha`/`ink-100` → border, `danger-600` → destructive,
-  `focus-ring` → ring. As classes de sempre (`bg-accent-600`, `text-ink-700`…) continuam valendo e já saem nas cores do
-  preset; nada de hex solto. Selo e as cores de aviso, sucesso e informação seguem os tons de antes (o preset não tem).
-  O `--primary` e o `--sidebar-primary` são o ultramar do logotipo (`#2f4be3`, em oklch `0.499 0.23 268`), no claro e
-  no escuro, no lugar do índigo do preset (02/12/2026); o resto do preset (gráficos, neutros) não muda. Texto branco sobre
-  ele: 6,5:1.
-  O tema escuro do app (`data-ods-workspace='dark'`) usa o `.dark` do preset, e a variante `dark:` vale nos dois.
-- **Formas do Luma.** Botões e campos em pílula (`--ui-radius-control`, rounded-4xl), raios em camadas, o de dentro
-  nunca maior que o de fora: painel do conteúdo 25 px, cartões e painéis 20 px (`--ui-radius-panel`), blocos dentro deles,
-  itens da navegação 14 px, janelas soltas 36 px; campos preenchidos (`input` a 50%) sem borda
-  visível até o foco, com a borda no `--ring` e o anel de 3 px (`--field-halo`); cartão com shadow-md, menu shadow-lg e
-  janela shadow-xl; rótulo do botão com peso 500.
-- **Raio das linhas (02/12/2026).** Toda linha de lista, tabela e menu usa o raio das linhas da lista de notificações:
-  12 px, `--ui-radius-row` (`rounded-row`; itens de menu e opções do `UiSelect` também). O fundo da linha (hover, foco,
-  aberta ou escolhida) fica arredondado e as divisórias encostadas nela somem (`preset.css`): na `.ods-table` o fundo vai
-  nas células e a linha escolhida usa `data-selected` (nunca uma classe `bg-*` no `<tr>`, que não arredonda); nas listas
-  com `divide-y`, a linha ou o link/botão dentro dela leva `rounded-row`; lista sem divisória, como a das notificações e a
-  caixa de e-mail do Superadmin, separa as linhas com 4 px.
-- **Abas, tabelas e janelas (etapa 2).** `UiPageTabs` na trilha em pílula do Tabs do Luma (fundo muted, 4 px de
-  respiro, aba ativa em background com shadow-sm), acima do painel da lista e separada dele por 16 px: o painel tem os
-  quatro cantos arredondados (filtros, seleção em lote e lista continuam um painel só, com a sombra do cartão nas partes,
-  recortada na emenda por `clip-path`). `UiTabs` na variante "line"
-  (texto em foreground a 60%, ativa em foreground com o sublinhado). Tabelas com cabeçalho de 48 px em foreground 14/500 sem fundo,
-  células com 12 px de respiro e 14 px (título da linha 14/500, detalhe 12 px em muted-foreground), linhas de no mínimo
-  48 px, divisórias na `--border` e hover em muted/50. As listas com divisórias nos cartões sem respiro (`UiCard :padded="false"`,
-  `UiListPanel`) usam as mesmas margens laterais da tabela, com as linhas no respiro das células (12 px). Janelas com o fundo preto a 30% e desfoque de 4 px, contorno
-  foreground/5, shadow-xl e o Fechar em pílula `--secondary`. Sem canto reto: `rounded-canto*` tem o mesmo raio nos quatro
-  cantos (alertas como o rounded-2xl do Luma). Selos com peso 500; dicas com rounded-xl.
-- **Navegação (etapa 3).** Layout "inset" do Sidebar (`WorkspaceLayout`): no computador, o menu lateral (`--sidebar`, de 224 a
-  256 px) na altura toda com o logotipo no topo, centralizado e com 36 px de altura (só o símbolo no menu recolhido) e o conteúdo num painel arredondado
-  (`--background`, borda de 1 px em `--border`, raio de 25 px e shadow-sm) com o cabeçalho dentro: o botão de recolher (ícone do painel
-  lateral), um divisor, a busca e as ferramentas. A janela não rola: o painel tem a altura dela e só o corpo rola
-  (`scroll-region`, para o Inertia guardar a posição), com o cabeçalho parado e as bordas sempre à vista; no celular, o cabeçalho no topo com o logotipo e o menu abrindo abaixo
-  dele. Os menus (`.ods-menu`: seletores, listas, calendário, buscas, sino e menus de ação) seguem o tema da página, com
-  o fundo `--popover` e a shadow-lg (`menuColor` "default" no `components.json`). Ferramentas e o botão de recolher em
-  pílula com hover muted; o grupo de tamanho do texto na trilha em pílula. Itens do menu lateral com 36 px (subitens
-  28 px, com a linha vertical do SidebarMenuSub em `--sidebar-border` no centro do ícone do grupo), hover em
-  `--sidebar-accent`; o ativo no mesmo fundo com o texto e o ícone no primary (`accent-600`), sem a barra vertical (num
-  grupo aberto, o ativo é o subitem e o grupo fica no foreground). Subitens e o "Nova pasta" em muted-foreground (o
-  foreground no hover). No topo do menu lateral do app, o botão primário
-  "Enviar documento", só o texto, sem ícone nem carregamento ao clicar (02/12/2026), com 16 px acima e abaixo (só o ícone no menu recolhido; só para quem envia); o bloco da empresa (ou do Superadmin), com
-  48 px, sem fundo (`--sidebar-accent` no hover e aberto) e o ícone num quadrado `--sidebar-primary`, fica no rodapé, com a lista abrindo para cima na largura do botão; o
-  link do Superadmin fica no menu do perfil do cabeçalho (fora do "acessar como"). Painel lateral (`UiDrawer`) com o fundo desfocado e o fechar em pílula;
-  avisos (`UiToaster`) com raio 16, fundo `--popover` e, no erro, texto e borda em destructive. Páginas de entrar e
-  cadastro (`.ods-auth`) com fundo muted e o cartão branco. A assinatura tem o cabeçalho claro (background a 90% com
-  desfoque e borda embaixo), sem o bloco escuro.
-- **Tamanhos.** Botão e campo h-9 (36 px), pequeno 32 px e grande 40 px (`--control-*`); cabeçalho 64 px; abas de página
-  28 px na trilha de 36; linhas de tabela 48 px; o mínimo de 44 px no toque (`pointer: coarse`) continua.
-- **Cores neutras nos detalhes.** O primary fica para a ação principal, os links, o escolhido (aba, caixa, dia) e o foco;
-  ícones de listas, resumos e menus de ação em muted-foreground, os dos atalhos em foreground. Rótulos de campos e filtros
-  como o Label do Luma (14/500 em foreground, sem mudar de cor no foco); títulos de cartão (`.ods-section-title`), de
-  janela e de painel em 500. No Início (sem o "Enviar documento" ao lado da saudação), a faixa Documentos (sem o bloco: só os atalhos, com o
-  título em `sr-only`) traz também Contatos e Relatórios (com o cadeado fora do plano), com os atalhos no primary bem claro (8%; 14% e a sombra do cartão no hover) e o ícone no primary, e o círculo do Acesso rápido fica no primary no hover. Paginação e ações da linha em pílula ghost; barra em lote translúcida; calendário como o Calendar do Luma (dias de 32
-  px em pílula, dias da semana em 12 px muted-foreground, hoje em muted, escolhido no primary) e o botão do campo de data
-  sem fundo, com o ícone em muted-foreground.
-- **Controles (etapa 4).** Caixas de seleção com canto de 6 px, marcadas no primary com o traço do Lucide (a borda
-  desmarcada continua no `ink-500`); opção com o ponto no primary. `UiSegmented` na trilha em pílula (muted, escolhida em
-  background com shadow-sm), `UiChip` e `UiTogglePill` em pílula (ligada em primary), `UiEmptyState` com o ícone num
-  quadrado arredondado muted, `UiCount` e `UiStepper` em peso 500, e os botões do cabeçalho do Preparar em pílula.
-- **Foco.** O contorno e o anel do foco usam o `--primary` (o `--ring` cinza do preset não chega a 3:1 com o fundo).
-  O interruptor desligado continua no `ink-500` (o `input` do Luma deixaria a bolinha sem contraste).
-- **Apps do celular (02/12/2026).** iPhone (`ios/ODSign/Design`) e Android (`android/app/.../design/Theme.kt`) seguem os
-  mesmos tokens: primária `#2f4be3`, texto `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, secundária
-  `#F4F4F5`, fundo das telas `#FAFAFA`, cartões brancos com raio 20, borda e sombra leve; botões e campos em pílula com 44
-  de toque, rótulo em peso médio; campos preenchidos (muted) com a borda na primária no foco; atalhos na primária a 8%. O
-  Início dos apps segue o do web: uso do mês (administrador, sem plano), saudação, atalho Enviar documento, Aguardando a
-  sua assinatura, Últimos envelopes e o cartão Visão geral em linhas (ícone em muted-foreground, número e chevron). Os
-  ícones dos apps continuam os Bootstrap Icons.
-- **Cartões no Superadmin.** Integrações (com os aplicativos OAuth em seguida, na mesma grade e sem os títulos dos
-  grupos), Funcionalidades e Planos em cartões (`ods-panel`, 1, 2 e 3 colunas), no lugar das tabelas: o cartão inteiro
-  abre o item e o menu de ações fica por cima. Os indicadores (`UiMetricCard`/`StatCard`) seguem os atalhos do Início:
-  primary bem claro, sem borda nem sombra, cantos de 14 px e, como link, a sombra no hover.
-- **Atendimento (chat).** O chat do Superadmin segue os componentes de chat do Luma (`Item`, `Message`, `Bubble`,
-  `InputGroup`), adaptados nos `Wa*`: conversas com cantos de 16 px (aberta em muted, nome 14/500); balões de 24 px com
-  14 × 10 px de respiro, sem o "rabinho", recebidas em muted e enviadas no primary bem claro ("tinted"); datas e eventos em
-  pílulas muted; fundo do tema; caixa de mensagem preenchida com o enviar no primary. Em tela cheia, o chat ocupa o painel
-  do conteúdo abaixo do cabeçalho (layout inset).
-- **Ícones Lucide nas telas.** `@/icons` (gerado por `node scripts/icons/build.mjs`) exporta os componentes do
-  `@lucide/vue` com os mesmos nomes e a prop `size` da escala `IconSize`; as marcas (`map.web.bootstrap` em
-  `scripts/icons/map.json`, hoje o WhatsApp) seguem no Bootstrap Icons, e `map.web.lucide` guarda os nomes que mudam
-  (`Dialpad` → `Grid3x3`). E-mails, PDFs, iPhone e Android continuam lendo o Bootstrap Icons pelo mesmo mapa. Nunca
-  importe o `@lucide/vue` direto numa tela.
-- **Componentes.** As telas usam os `Ui*` de `resources/js/Components/ui`. Os do shadcn-vue
-  (`npx shadcn-vue@latest add <nome>`, em `@/components/ui`; `cn` em `resources/js/lib/utils.ts`) servem de base para
-  um `Ui*` novo ou refeito, nunca direto numa tela; foco, cursor e tooltips continuam os definidos aqui (sem `focus:`,
-  `cursor-pointer` nem `title`).
-- **Fonte.** A Inter servida pelo app (`fonts.css`), sem o Google Fonts. Rodar o `init` de novo (ou trocar de preset)
-  pede revisar o diff do `app.css`: tirar o `@import` do Google Fonts, o `--font-sans`, os `--radius-*` e o `@apply` em
-  `body` e `*`, e manter o `:root[data-ods-workspace='dark']` junto do `.dark`.
-
-## Medições históricas de referência
-
-As tabelas de cores, dimensões e layout a seguir registram o estudo inicial de novembro. Os papéis atuais estão na seção de interface compartilhada e nos tokens.
-
-## Cores
-| Token próprio | Valor | Origem [observado] |
+| Elemento | Medida no Firebase | No ODSign |
 |---|---|---|
-| `--ink-900` | `rgba(19,0,50,.9)` | texto principal (1045 ocorrências) |
-| `--ink-700` | `rgba(19,0,50,.7)` | texto secundário, links do menu, ícones |
-| `--ink-500` | `rgba(19,0,50,.5)` | bordas de botão/inputs |
-| `--ink-100` | `rgba(19,0,50,.1)` | divisores |
-| `--ink-050` | `rgba(19,0,50,.05)` | fundo de chip / hover |
-| `--brand-900` | `#260559` | botão primário, indicador da aba ativa, laterais |
-| `--brand-950` | `#130032` | cabeçalho escuro da assinatura |
-| `--accent-600` | `#4C00FB` | CTA "Enviar"/"Seguinte", campo Assinar |
-| `--accent-700` | `#4200CA` | seleção/alças no editor |
-| `--success-600` | `#00875C` | "Concluído" |
-| `--danger-600` | `#EC004C` | "Recusado", erros |
-| `--info-600` | `#2463D1` | links/abas do modal de adoção |
-| `--teal-700` | `#035A6C` | detalhes de status |
-| `--surface` | `#FFFFFF` | fundo |
-| `--surface-muted` | `#F7F6F7` | fundo de páginas de preparação |
-| `--banner` | `#ECE7FD` (aprox.) | faixa de sugestões (roxo claro) [observado visualmente] |
-| Cores de destinatário | `#CAF4FC` (ciano), `#C5F2DE` (verde), `#FFE6A8`, `#FFD3E1`, `#E1D8FF`, `#D9E8FF` | 1º e 2º observados; demais próprios |
+| Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans) em tudo; **Material Symbols Outlined** (Apache 2.0) |
+| Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
+| Menu lateral | 256 px, fundo branco sem borda; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/500 em ink-2 (60%); selecionado com fundo neutro a 4–6% e texto ink-1; títulos de bloco 12/16 400 ink-2 (`8px 12px 6px 14px`); divisórias de 1 px entre blocos; grupos com `chevron_right`; rodapé com o plano e um botão de texto; botão de recolher embaixo | igual: `--nav-w` 256 px, `.ods-nav-item` |
+| Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, coluna de 56 px com o avatar no topo e botões de ícone de 40 (notificações, ajuda) e o tema (lua) no pé | `.ods-topbar` + `.ods-rail` |
+| Título da página | 26/32, peso 400, ink-1; 24 px de respiro lateral | `.ods-page-title` (headline) |
+| Abas | 40 px, `0 16px`, 14/500 com 0,25 px de espaço entre letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
+| Cartão | branco, raio 12, sem borda, elevação 1 (`0 1px 2px 0 / 30%`, `0 1px 3px 1px / 15%`); barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
+| Rótulo acima do cartão | 14/500/24 ink-2 | `.ods-section-label` |
+| Tabela | cabeçalho 12/16 500 ink-2, `8px 4px 8px 24px`, divisória 1 px; ordenado em ink-1 com a seta; células 14/20 | `.ods-table`, `UiDataTable` |
+| Botão | 36 px, pílula, `0 16px`, 14/500; preenchido (primary, texto branco), contornado (contorno de 1 px por dentro, texto primary ou ink-2), texto (primary); desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
+| Botão de ícone | 40 × 40, redondo, ícone 24 em ink-2, `padding: 8px` | `UiButton variant="icon"` |
+| Campo | rótulo em cima 13/20 ink-2; caixa de 36 px, raio 4, `8px 12px`, contorno de 1 px por dentro; foco com 2 px no primary por dentro | `UiField`, `UiInput`, `UiSelect`… |
+| Chip | 32 px, pílula, fundo primary bem claro, 14/500 | `UiChip` |
+| Selo | 24 px, pílula, `0 8px`, 12/16 500, contorno de 1 px na cor | `UiBadge`, `UiStatus` |
+| Aviso (callout) | fundo da cor bem claro, raio 8, ícone de 20 na cor, texto 14/20, ações em botão de texto à direita | `UiAlert` |
+| Editor e janela | cartão de 12 (editor no lugar) e janela do Material com raio 28, título 24/32 400, ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
+| Dica | fundo escuro (inverso), 12/16, raio 4 | `v-tooltip` |
+| Foco | contorno de 2 px no primary | regra única em `app.css` |
 
-## Tipografia
-Fonte da referência inicial: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**.
+## Tokens (resources/css/tokens.css)
 
-- Desde 27/11/2026, app, Superadmin, assinatura e páginas públicas usam a **Inter** (Rasmus Andersson, versão 4.1, licença SIL OFL 1.1), servida pelo próprio app, sem serviço externo: `'Inter'` no corpo, nos controles e em `font-mono`, e `'Inter Display'` (o corte de títulos da mesma família) em `font-display` (h1, h2, títulos de página e números grandes), seguidas de `-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif` (`resources/css/fonts.css`, `resources/css/tokens.css`). O corpo usa 400, rótulos e subtítulos 500, títulos e controles 600 (menos os botões do app e do Superadmin, em 400 desde 23/11/2026) e ênfase forte 700; a Inter tem os quatro e o itálico 400, com algarismos tabulares; a Display tem 400, 500, 600 e 700. Os **e-mails** usam a Inter servida pelo app (400 a 700, com a Arial de reserva nos clientes que não baixam fontes, como o Gmail) e, desde 02/12/2026, tudo o que o ODSign gera em PDF (trilha, comprovante, teste do selo e, nas páginas do documento, carimbo, rubricas, assinatura e texto dos campos) a **Arial** incorporada, com a licença assumida pelo dono (de 27/11 a 02/12/2026, a Inter); as fontes do arquivo enviado para assinatura nunca mudam. As imagens geradas (cabeçalhos do WhatsApp) passam para a Inter, com a Display no título, quando forem regeradas (`scripts/whatsapp-headers`). Antes: Amazon Ember (Display nos títulos) em tudo, com a licença assumida pelo dono (25 a 27/11/2026; saiu de vez, arquivos e pilhas); Inter Tight, Sanchez e Slabo no app e Arial nos e-mails e Arimo nos PDFs (algumas horas de 25/11/2026); SF Pro no app e Roboto nos e-mails e PDFs (23 a 25/11/2026). As cinco fontes manuscritas servem à assinatura digitada. Origem dos arquivos em `resources/fonts/README.md`.
-- Métricas verticais fixas (23/11/2026): cada `@font-face` declara a ascendente do arquivo e, como descendente, a ascendente menos a altura das maiúsculas, sem entrelinha extra (Inter e Inter Display: `ascent-override: 96.875%`, 1984/2048, e `descent-override: 24.121%`, 1984 − 1490 = 494, que na Inter é a própria descendente do arquivo). O meio das maiúsculas cai no meio da linha, e texto e ícone ficam centrados juntos em botões, campos, abas e selos em qualquer sistema (sem isso, o Chrome no Windows arredonda as métricas e deixava o texto cerca de 1,5 px acima do centro). Não centralize texto com `padding` ou `translate` desiguais por componente; trocando a fonte, recalcule pelos valores do hhea e do `sCapHeight`.
-- Nos PDFs gerados no servidor, o DomPDF (trilha, comprovante, teste do selo) incorpora a Arial regular, negrito e itálico, e a TCPDF (carimbo, rubricas, assinatura e texto dos campos, por `App\Services\Pdf\PdfFont`, família `odsarial`) a Arial regular e negrito, em subconjunto (02/12/2026). A trilha e o comprovante são minimalistas: sem caixas, fundos nem o selo com moldura, linhas finas só entre os itens, tudo em sequência sem quebra de página forçada e todo endereço como link (`docs/modulos/provas-do-envelope.md`). No iPhone, por ora, os estilos semânticos do SwiftUI seguem com a fonte do sistema e o Dynamic Type. O site e a central de ajuda ficam fora deste repositório e trocam a fonte por lá. No modelo Word, a família de reserva é Arial.
-- **Antes, de 19 a 22/11/2026**: pilha do sistema iniciada por `-apple-system` na web, nos e-mails e nas imagens, e DejaVu Sans nos PDFs.
-- **Antes, em 18/11/2026**: TASA Orbiter na interface e DM Sans no resto (à tarde) e DM Sans em tudo.
-- **Antes**: Museo Sans (18/11/2026, de manhã) e Mona Sans em tudo (17 e 18/11/2026), Outfit nos títulos e Inter no texto (app, site e central de ajuda, de 13 a 17/11/2026) e Museo Sans (e-mails e trilha em PDF de 12 a 17/11/2026; o site e a central até 13/11/2026; antes ainda Nunito Sans e Inter).
+**Tipografia (Google Sans Flex, pesos 400 e 500; 600 só em números de destaque).** Escala do M3 nas medidas do
+Firebase:
 
-| Uso (app) | Tamanho/peso/linha |
+| Papel | Tamanho/linha | Peso | Uso |
+|---|---|---|---|
+| display | 36/44 | 400 | números grandes (indicadores) |
+| headline-large | 26/32 | 400 | título da página (`h1`, `.ods-page-title`) |
+| headline-small | 24/32 | 400 | título de janela e de painel lateral |
+| title-large | 20/28 | 500 | saudação, título de seção grande |
+| title-medium | 16/24 | 500 | título de cartão (`.ods-section-title`) |
+| title-small | 14/20 | 500 | subtítulos, nome na linha da lista |
+| body-large | 16/24 | 400 | texto corrido longo |
+| body-medium | 14/20 | 400 | texto padrão, células, campos |
+| body-small | 12/16 | 400 | legendas, ajuda dos campos |
+| label-large | 14/20 | 500 | botões, abas, itens do menu lateral |
+| label-medium | 12/16 | 500 | cabeçalho de tabela, selos |
+| label-small | 11/16 | 500 | contadores |
+
+No Tailwind (`theme.css`) a escala substitui a padrão: `text-xs` 12/16, `text-sm` 14/20, `text-base` 16/24, `text-lg`
+18/24, `text-xl` 20/28, `text-2xl` 24/32, `text-3xl` 26/32 (headline do Firebase), `text-4xl` 36/44; `font-semibold` e
+`font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família (a Google
+Sans Flex tem o eixo óptico, que o navegador ajusta sozinho pelo tamanho).
+
+**Forma (shape scale do M3).** `--shape-xs` 4 px (campos, menus, dicas, avisos rápidos), `--shape-sm` 8 px (avisos,
+chips de filtro, blocos dentro de cartões), `--shape-md` 12 px (cartões, editor), `--shape-lg` 16 px (painel lateral,
+itens do menu lateral), `--shape-xl` 28 px (janelas), `--shape-full` (botões, chips, selos, abas de navegação). No
+Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12, `rounded-xl` 16, `rounded-2xl` 16, `rounded-3xl` 28,
+`rounded-full`; `rounded-row` é 0 (linhas de lista e tabela sem raio, como no Firebase).
+
+**Elevação.** `--elevation-1` (cartões), `--elevation-2` (menus, seletores, barra de seleção), `--elevation-3`
+(janelas, avisos rápidos, painel lateral), com a sombra dupla do Material (chave e ambiente) na cor do texto da paleta.
+
+**Estados (state layers).** Hover 8%, foco 10%, pressionado 10% da cor do conteúdo por cima do fundo
+(`--state-hover`, `--state-focus`, `--state-pressed`); arrastando 16%. Desativado: conteúdo a 38% e fundo a 12% (botão
+preenchido), como no M3; o botão desativado do Firebase usa fundo a 6% e texto a 30%, que é o que fica.
+
+**Papéis de cor (só a paleta).** `--canvas` fundo da página e do menu lateral recolhido; `--surface` cartões, menu lateral,
+janelas; `--surface-container` blocos dentro de cartões; `--on-surface` texto (ink-1); `--on-surface-variant` texto
+secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-variant` divisórias e contorno de botões;
+`--primary`/`--on-primary`; `--primary-container` (primary a 12% sobre o fundo) e `--on-primary-container`;
+`--inverse-surface`/`--inverse-on-surface` (dicas, avisos rápidos); `--scrim` (fundo atrás da janela). Todos derivam das
+cores de `palette.css` por `color-mix`; nenhum hex novo.
+
+**Movimento.** `--motion-standard` 200 ms `cubic-bezier(.2,0,0,1)`, `--motion-emphasized` 400 ms
+`cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
+
+**Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
+continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 72 px), barra superior 48 px, coluna da
+direita 56 px.
+
+## Layout (WorkspaceLayout)
+
+Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem borda, `.ods-nav`), conteúdo no `--canvas`,
+barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta,
+como o seletor do projeto, e a busca em pílula) e, no computador, a coluna da direita de 56 px (`.ods-railbar`: avatar
+com o menu do perfil no topo, notificações, Atividades no Superadmin, Configurações e, no pé, o tamanho do texto e o tema
+claro/escuro). O painel das notificações abre à esquerda dessa coluna, do topo ao pé, com raio 16 e elevação 3. O menu
+lateral tem, de cima para baixo: logotipo, **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
+(Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,
+14/20 500 em on-surface-variant; o da página atual com on-surface a 6%), divisórias de 1 px entre blocos, o rodapé da
+área (plano da conta, versão do Superadmin) e o botão de recolher (`left_panel_close`). Recolhido: 72 px, só os ícones.
+Abaixo de 1024 px: barra superior de 56 px com o botão Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o
+sino e o avatar; o menu lateral abre como gaveta modal (até 360 px, cantos de 16 do lado de dentro, fundo escurecido;
+itens de 56 px em pílula) com a aparência no pé. As páginas usam `UiPageHeader` (título headline e, embaixo, as abas da
+página) e o conteúdo com 24 px de respiro (16 no celular). Preparar (`FocusLayout`): barra de 64 px na superfície com os
+botões de ícone de fechar e voltar e o título 22/28; no celular, a barra de ações embaixo.
+
+Páginas públicas (`AuthLayout`, `.ods-auth`): a entrada das contas do Google. Cartão de raio 28 na superfície, sobre o
+canvas; no computador, duas colunas (à esquerda o logotipo, o ícone num círculo primary-container, o título 32/40 400,
+o subtítulo 16/24 e o chip da conta com o e-mail; à direita o formulário), no celular uma coluna; `wide` para uma coluna
+larga (Verificar documento, Instalação). Ações no pé do formulário (`.ods-auth-actions`): a secundária de texto à
+esquerda e a principal preenchida à direita ("Esqueci minha senha" e **Entrar**; **Tentar de outra forma** e **Próxima**).
+Verificação em duas etapas, código por SMS, confirmação do celular e cadastro: ícone da forma (`sms`, `phone_iphone`,
+`password`), a frase com o número mascarado, as caixas do código, **Reenviar código** de texto com a contagem e
+**Tentar de outra forma** como lista do M3 (`.ods-auth-options`: ícone, título, detalhe e o chevron). Cadastro em três
+etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
+
+## Componentes (resources/js/Components/ui)
+
+| Componente | Desenho M3/Firebase |
 |---|---|
-| Título de página (h1) | 32 / 600 / 40 (24 / 600 / 32 no celular) |
-| Título de seção, janela, gaveta e cartão | 16 a 24 / 600 |
-| Subtítulo (h3) | 16 a 18 / 500 |
-| Número grande (`font-display`) | 20 a 30 / 600 |
-| Corpo, título da linha da tabela | 16 / 400 / 24 |
-| Botão do aplicativo e do Superadmin | 14 / 400 em todos os tamanhos (desde 23/11/2026; 600 na assinatura e nas páginas públicas) |
-| Item de menu do cabeçalho | 16 / 600 / 24 |
-| Texto pequeno, célula, chip, item da lateral | 14 / 400 / 19.6 (ativo 600) |
-| Cabeçalho de tabela | 12 / 600 / 18 |
-| Subtítulo da linha ("Para: …") | 12 / 500 / 18 |
-| Rodapé legal | 10 / 400 / 12 |
+| `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `icon` 40 × 40 redondo. 36 px, pílula, ícone de 18 à esquerda (`0 16px 0 12px`). Camada de estado no hover e no toque |
+| `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput`, `UiSearchInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro 2 px destructive com a mensagem 12/16; ícone do seletor `arrow_drop_down`. A busca é um campo em pílula com fundo `--surface-container` (como a busca do Firebase) |
+| `UiCodeInput` | seis caixas de 48 × 56, raio 8 (o M3 dos códigos de verificação), dígito 24/32, foco 2 px primary; `UiCodeSubmit` e `UiResendButton` (botão de texto com a contagem) logo abaixo |
+| `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
+| `UiCard`, `.ods-panel` | cartão do Firebase (12, elevação 1, sem borda); cabeçalho com título 16/24 500, barra de ações de 56 px; rodapé com as ações à direita |
+| `UiPageTabs`, `UiTabs` | abas do Firebase (40 px, indicador de 3 px no primary, divisória embaixo) |
+| `UiDataTable`, `.ods-table` | tabela do Firebase dentro do cartão: barra de ações de 56 px no topo (busca e filtros à esquerda, botões à direita), cabeçalho 12/16 500 ink-2, linhas de 52 px sem raio, hover a 4%, escolhida em primary-container |
+| `UiFilterBar`, `UiFilterMenu`, `UiChip`, `UiTogglePill`, `UiSegmented` | filtros como chips do M3 (32 px, contorno `--outline-variant`, escolhido em primary-container com o `check`); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido em primary-container com o `check`) |
+| `UiBadge`, `UiStatus`, `UiCount` | selos de 24 px em pílula, 12/16 500, fundo da cor bem claro e texto na tinta da cor |
+| `UiAlert` | callout do Firebase (raio 8, ícone 20, ações de texto) |
+| `UiModal`, `ConfirmDialog` | janela do M3: raio 28, `--surface`, elevação 3, título 24/32 400, texto 14/20 em on-surface-variant, ações à direita; scrim a 32% |
+| `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, título 22/28, botão de fechar de ícone |
+| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do M3: raio 4, elevação 2, `8px 0`, itens de 40 px (`0 12px`, ícone 20 em on-surface-variant, 14/20), divisórias de 1 px |
+| `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, ação de texto no primary claro |
+| `UiTooltip`, `v-tooltip` | dica simples do M3 (inverso, raio 4, 12/16, `4px 8px`) |
+| `UiProgress`, `UiSpinner` | indicador linear de 4 px e circular do M3 (trilho no primary-container) |
+| `UiEmptyState` | ícone de 48 em on-surface-variant, título 16/24 500, texto 14/20 e a ação (como "Nenhum usuário para este projeto ainda") |
+| `UiAvatar`, `UiIconAvatar` | círculos de 32/40 com as cores da paleta |
+| `UiStepper` | passos do M3 (círculo de 24 no primary com o número 12/16 500, linha de 1 px) |
+| `UiBulkBar` | barra de seleção (elevação 2, `--surface`, raio 12) |
+| `UiPagination` | "1–25 de 120" e os botões de ícone `chevron_left`/`chevron_right`, como as tabelas do Firebase |
 
-Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"…"8_DocuSign") + Mistral/Rage. Substituição OFL: *Dancing Script, Great Vibes, Allura, Sacramento, Parisienne, Satisfy, Caveat, Homemade Apple*.
-
-## Espaçamento, raio, sombra, movimento
-- Grade de 4 px (paddings observados: 4/8/12/16/24).
-- Raio: **4 px** (botões, inputs, chips — 29 ocorrências), 12 px (cartões/modais), 9999 px (avatar, pílulas).
-- Sombra: praticamente plana; menus/modais com sombra suave (próprio: `0 4px 16px rgba(19,0,50,.16)`).
-- Transição: `background-color .1s cubic-bezier(.33,0,.67,1)` em botões; `.2s` no menu do cabeçalho.
-- z-index próprio: header 30, drawer 40, modal 50, toast 60, tooltip 70.
-
-## Layout
-| Elemento | Valor [observado] |
-|---|---|
-| Cabeçalho | 64 px, padding 0 16 px, branco, borda inferior 1 px ink-100 |
-| Aba do cabeçalho | padding 0 24 px, altura 64, indicador inferior 4 px brand-900 na ativa |
-| Barra lateral | 280 px, itens 41–48 px, padding 11/15/11/23, ativo com fundo ink-050 + barra esquerda 4 px |
-| Conteúdo | padding lateral ~48 px, título 32 px |
-| Tabela | cabeçalho 65 px (12/600, padding 12/16), linhas ~67 px, células padding 4/16 |
-| Rodapé | 50 px, 10 px |
-| Editor | paleta ~400 px · documento flexível · miniaturas ~280 px; barra de ferramentas 70 px |
-| Breakpoints próprios | 640 / 768 / 1024 / 1280 |
-
-## Componentes e estados
-| Componente | Especificação |
-|---|---|
-| **Button** primary | Ultramar, texto branco, altura mínima 48 px na área autenticada, raio de 8 px e rótulo 14/400 no app e no Superadmin (14/600 na assinatura e nas páginas públicas) |
-| Button accent (CTA) | bg accent-600 (Enviar, Seguinte, Concluir) |
-| Button secondary | Superfície do painel com texto e contorno Ultramar, também nas linhas das tabelas (Reenviar, Baixar, Duplicar; desde 28/11/2026, antes sem contorno até o hover) |
-| Button ghost/tertiary | sem borda, hover ink-050 |
-| Button sm | Altura mínima 36 px no painel, rótulo 14/400 |
-| Input / Select | Na área autenticada, altura mínima de 48 px ou 36 px no compacto, foco ultramar de 2 px; com `counter` (`UiInput`, `UiTextarea`), a contagem "12/80" é só visual e o limite vai para a descrição do campo ("Até 80 caracteres.", desde 27/11/2026) |
-| Combobox/autocomplete | input + lista (contactos, pesquisa) |
-| Checkbox / Radio / Switch | 16–20 px; switch "Necessário" roxo; nosso interruptor ligado em ultramar e desligado em ink-500 (3:1 com o branco, o mínimo de um controle), com a descrição ligada por aria-describedby; o `UiCheckbox` também marca as linhas de uma tabela (`v-model="selected" :value="id"`, a lista dos marcados) e leva o `aria-label` para a própria caixa (desde 17/11/2026, revisão "App dos clientes") |
-| Chip de filtro | bg ink-050, h 32, botão ✕ à direita |
-| Tabela | ver layout; linha hover ink-050; seleção com checkbox |
-| Badge de estado | ícone 20 px + texto 14 (verde/vermelho/cinza) ou barra de progresso 4 px accent |
-| Dropdown/menu | lista 14–16 px, itens 40 px, sombra suave; nosso `UiDropdown` com teclado (Enter ou ↓ abre no primeiro item, ↑ ↓ Home End, Esc e Tab fecham e devolvem o foco), itens marcáveis (`checked`, a marca ✓ em ultramar nos filtros) e o ⋮ de mais ações sempre pelo `UiRowMenu` (`bordered` ao lado dos botões do cabeçalho e `inverse` na barra escura da assinatura, com ícone branco de 24 px em um botão de 40 px) |
-| Lista de detalhes | `UiDetail` dentro de um `<dl>`: rótulo em grafite à esquerda, valor à direita (quebra alinhado à direita); `inherit` nas linhas de recibo (o rótulo com a cor da linha: preço em nanquim, desconto em verde); `stacked` na grade de detalhes (`grid gap-x-8 gap-y-4 sm:grid-cols-2`): rótulo de 12 px em grafite em cima e o valor embaixo, nos detalhes e no histórico do envelope, nos dados de cobrança do pagamento, no certificado do selo, no modelo do WhatsApp e no GitHub e na FreeTSA de Integrações (desde 20/11/2026, revisão "Componentes e design system"), e nos detalhes da cobrança do Superadmin (27/11/2026); `divided` nas linhas com divisória na largura de um `UiCard :padded="false"` (`<dl class="divide-y divide-ink-100 text-sm">`, 10 px de respiro, o valor à direita com as ações da linha, copiar e editar, e descendo para a linha de baixo quando não cabe): Sistema e Integrações do Dashboard e Rede e Sistema da VPS (desde 27/11/2026, revisão "Componentes e design system") |
-| Indicador | `StatCard` (e `ResourceCard`, com o minigráfico) sobre o `UiMetricCard`: número em `font-display` 600 tabular; `tone` com os nomes do kit (sem tom em nanquim, `accent`, `success`, `warning`, `danger`, `neutral` em grafite para "não conectado", "nada na fila"); no Superadmin, a faixa de indicadores do topo é o `Superadmin/StatGrid` (2 colunas no celular, uma linha no computador, o último cartão ímpar na linha toda no celular; desde 20/11/2026, revisão "Painel Superadmin") |
-| Barra de progresso | `UiProgress` (desde 25/11/2026, revisão "Componentes e design system"): trilho em linha (ink-100) e preenchimento na cor do `tone` (accent, success, warning, danger); `size` sm 4 px (situação do envelope), md 6 px (consumo: cartões de uso da conta, resumo da conta do Atendimento, orçamento das jornadas do WhatsApp) e lg 8 px (envio em massa em andamento); `value: null` = sem medida (ilimitado, não incluído), com o trilho mais claro; no consumo valor/limite, a cor do `usageTone` de `lib/tones.ts` (70% aviso, 90% perigo); com `label`, `role="progressbar"` e o valor para o leitor de tela, sem ele decorativa (o número está escrito ao lado). Nunca a barra escrita à mão |
-| Contador | `UiCount` (desde 25/11/2026, revisão "Componentes e design system"): pílula de 20 px, 12/600 tabular, milhar com ponto; `tone` accent (o "Aguardando você" do menu do app e as conversas aguardando a equipe do menu do Superadmin, iguais), neutral (contagem das abas de página, na cor da aba) e selo (não lidas do Chat); `max` mostra "99+"; `label` diz em `sr-only` o que o número conta. A bolha sobre um ícone (sino, botão da Ajuda) é outra forma, com o `badgeLabel` |
-| Voltar | `UiBackLink` no topo das páginas de detalhe (app e Superadmin): "← Envelopes", 14 px em grafite, seta de 18; nas Configurações, pelo `back` do `SettingsLayout` (o pagamento: "← Plano e cobrança"; desde 20/11/2026, revisão "App dos clientes") |
-| Data e hora em tabela | `UiDateCell` (desde 20/11/2026, revisão "App dos clientes"): a data em cima e a hora embaixo em 12 px grafite, num `<time>`, nas colunas Última alteração e Data (Envelopes, Modelos, Envios em massa); "—" sem data |
-| Link de texto | `UiButton variant="link"` (14 px 600 ultramar, área de toque de 40 px) para "Ver todos", "Dispensar", "Ver detalhes", "Pagar", "Abrir" nos cabeçalhos de cartão e nas linhas, e para as ações de texto soltas (em Preparar: "Mais opções", "Adicionar papel", "Pedir documentos", "Remover código", "Adicionar instrução", "Ver planos"; "Marcar todas como lidas" no sino; "Cancelar troca" e o link da senha no Perfil; o cupom no pagamento), nunca o `<a class="text-sm text-accent-600 hover:underline">` escrito à mão; o link dentro de uma frase segue `<a>` (desde 25/11/2026, revisão "App dos clientes") |
-| Ação de um clique | `useBusyAction()` (`resources/js/composables/useBusyAction.ts`, desde 25/11/2026, revisão "App dos clientes"): o POST que abre outra página ou recarrega (Assinar, Reenviar, Duplicar, Enviar de novo, Usar e Criar modelo) com `run(chave, url)`; o botão mostra `:loading="busy === chave"` e outro clique é ignorado até a resposta (o clique duplo criava dois rascunhos). O **Enviar documento**, que cria o envelope (menu lateral, Início e Envelopes), usa o mesmo `run`, mas sem `:loading` nem ícone de carregamento (02/12/2026); no Início, o atalho mantém o ícone como os outros da faixa. Nunca `router.post` solto num `@click` desses |
-| Foco do botão que fica indisponível | `UiButton` (desde 25/11/2026, revisão "Celular e acessibilidade"): o botão focado que passa a `loading` ou `disabled` não deixa mais o foco cair no início da página. Com `loading`, o foco volta a ele quando a resposta chega, se nada mais o pegou (uma janela, um campo). Desabilitado por um instante, o foco vai ao controle seguinte e volta ao botão quando ele se libera. Desabilitado de vez ("Marcar todas como lidas", subir no topo), o foco fica no seguinte (`focusNear` de `composables/useDialogFocus.ts`, dentro da janela em que o botão está). Os botões escritos à mão que se desabilitam pelo uso fazem o mesmo: a paginação (`UiPagination`) e o tamanho do texto (`WorkspaceAppearance`) |
-| Título que abre e fecha | `UiCollapseHeading` (desde 27/11/2026, revisão "App dos clientes"), com o `UiCollapse` logo abaixo (`controls` = o id dele): o botão dentro do título (`h2`/`h3`), nunca o título dentro do botão, que some da lista de títulos do leitor de tela; `section` nas seções de Preparar (Adicionar documentos, destinatários e mensagem) e `card` no cabeçalho de um `UiCard :padded="false"` (Incluído em todos os planos e Compare os planos, com a linha `description`) |
-| Recurso fora do plano | `PlanLock` (`Components/Plans`): o cadeado e o nome do plano; o administrador vê o botão para Plano e cobrança (cabeçalhos e cartões) ou, com `inline` (desde 27/11/2026), a frase do slot e "Ver planos" em outra aba, para o formulário em andamento ficar onde está (Preparar: documentos pedidos, código de acesso e lembretes). O atalho com cadeado (menu lateral, Usar modelo do Início) usa `useFeature().openLocked(chave, nome)`: o administrador vai a Plano e cobrança e os outros recebem o aviso de quem pode contratar |
-| Rótulo estático | `UiBadge` neutro (funções do modelo, eventos do webhook, os documentos pedidos em Preparar, desde 27/11/2026); a sugestão que entra com um clique é o `UiChip` sem o X (documentos pedidos), nunca o `<span class="rounded-sm bg-ink-050">` escrito à mão |
-| Botão só de ícone | `UiButton variant="ghost" icon size="sm"` (36 px, a `.ods-hit` e o foco do kit) nas linhas densas (subir, descer e excluir documento em Preparar, a ordem dos provedores de SMS, tirar papel, remover destinatário), nunca `<button class="rounded-sm p-2 hover:bg-ink-050">`; destrutivo com `class="text-danger-600"` |
-| Valor para copiar | `UiCopyField` (token, segredo, endereço, link): dado técnico em 500 tabular, sem fonte monoespaçada; `compact` só com o ícone; `openable` abre o endereço em outra aba |
-| Filtros e lote | `UiFilterBar` (busca → filtros → "Limpar filtros", este pelo `clearable`/`@clear`, nunca escrito à mão) e `UiBulkBar` (faixa da seleção em lote: quantos, as ações e "Limpar seleção") |
-| Código de 6 dígitos | `UiCodeInput` (só números, teclado numérico, `one-time-code`, dígitos de 24 px espaçados) com o `UiResendButton` ("Reenviar em N s" em grafite, "Enviando…", "Reenviar código"; desde 20/11/2026 é o `UiButton variant="link"` com 44 px de altura, igual aos links ao lado dele) e o cronômetro `useCountdown`: entrar por SMS, recuperar a senha, confirmar o celular, cadastro, confirmação do Google e os códigos da assinatura (desde 17/11/2026, revisão "Assinatura e acesso"); a caixa que diz para onde o código foi é o `UiAlert` `accent` com o `icon` do canal; o botão que confirma fica desabilitado até os 6 dígitos, dentro do `UiTooltip` com `codeHint` de `lib/validation.ts` ("Digite os 6 dígitos do código.", desde 20/11/2026); desde 25/11/2026 o botão, a dica e a linha do reenviar (com o link ao lado no slot `aside`: "Entrar com a senha", "Usar outro número", "Alterar celular") são um componente só, o `UiCodeSubmit`, nunca montados à mão; o código na hora de assinar fica na janela, com o botão no rodapé |
-| Controle segmentado | `UiSegmented` (poucas opções lado a lado, `md` na largura toda ou `sm` compacto): radiogroup com setas, Home e End, só a escolhida no Tab; `hint` na opção para a vantagem em verde (Anual "−20%" em Plano e cobrança e no pagamento) |
-| Pílula de ligar e desligar | `UiTogglePill` (desde 27/11/2026, revisão "Painel Superadmin"): botão com `aria-pressed` no desenho da pílula do `UiFilterMenu pill` (32 px, `.ods-hit`, ink-050; escolhida em Névoa com o texto em ultramar), num `role="group"` com nome e a 8 px uma da outra; contagem no slot. Dias dos lembretes por SMS (várias), perfil de acesso da Equipe e triagem do Atendimento (uma), nunca o `<button class="rounded-full border …">` escrito à mão |
-| Modal | raio 12 (assinatura raio 4), título 20–24 px, rodapé com ações à direita; tela cheia para Histórico; nosso `UiModal` leva o foco para dentro ao abrir, gira o Tab dentro dele e devolve o foco a quem abriu (`useDialogFocus`); as câmeras da assinatura (documento pessoal e selfie), em tela cheia, usam o mesmo foco (desde 27/11/2026, revisão "Assinatura e acesso") |
-| Drawer | (próprio, para Superadmin) 480 px à direita; o mesmo foco do modal, e o Esc fecha sem precisar clicar dentro |
-| Tooltip | fundo branco borda cinza (ex.: "Obrigatório - Assinar aqui"); nosso: fundo nanquim e texto branco (`v-tooltip`, `UiTooltip`), fecha no Esc com o foco em qualquer lugar, não repete como descrição o nome do controle; o `UiTooltip` (botão desabilitado, ⓘ do `UiInfoTip`) deixa o texto em `sr-only` ligado ao controle por aria-describedby, para o leitor de tela ler o motivo; a `v-tooltip` aberta pelo foco liga a descrição ao controle focado, mesmo quando a diretiva está num invólucro (os campos sobre o PDF da assinatura: "Obrigatório", "Opcional" ou a instrução de quem enviou; desde 25/11/2026) |
-| Toast | canto inferior esquerdo, "Sucesso: …"; nosso: + botão **Desfazer** quando a ação tem volta (como marcar notificações como lidas; exclusão nunca tem, desde 02/12/2026), uma região viva só (`aria-live="polite"`, sem `role` em cada aviso), "Erro:" em `sr-only` no de erro e o tempo parado enquanto o mouse ou o foco estão no aviso (`hold`/`release` de `lib/toast.ts`); acima de qualquer barra fixa de baixo (`.ods-toaster` do `app.css`, desde 27/11/2026, revisão "Celular e acessibilidade"): a faixa das ações em lote (`--ods-selection-height`, do `UiBulkBar`) e a barra do Assinar e a do fluxo de Preparar no celular (`--ods-bottom-bar`, que a tela com a barra define), para o aviso não cobrir a ação principal |
-| Pular para o conteúdo | `UiSkipLink` (classe `.ods-skip` do `app.css`): primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco, leva ao `<main id="conteudo" tabindex="-1">` (sem o halo, que é só dos controles) |
-| Movimento | Com `prefers-reduced-motion`, `app.css` torna as transições e animações instantâneas e reduz a velocidade do spinner. Para levar um destino à vista, `scrollToElement` em `resources/js/lib/scroll.ts` consulta a preferência a cada chamada e usa rolagem suave apenas quando o navegador permite movimento. |
-| Alert/Banner | faixa roxo-claro com ícone e CTA ("Rever sugestões") |
-| Tabs | (desde 01/12/2026 em pílula, veja "Design system do preset shadcn-vue") toda página usa a aba do `UiPageTabs`, com ícone (desde 28/11/2026: Notificações, detalhe do envelope e do envio em massa, Configurações › API e os detalhes da conta e do usuário no Superadmin deixaram as sublinhadas); o `UiTabs` sublinhado (2–3 px) fica só onde a pasta não cabe: janela, menu do sino, painel de ajuda e adoção da assinatura (abas maiúsculas); os dois com `label` obrigatório, o nome do grupo para o leitor de tela ("Seções do envelope", "Seções da conta"; desde 25/11/2026) |
-| Empty state | ícone + título 20 px + frase |
-| Loader | progressbar / spinner roxo 48 px; nosso `UiSpinner` é uma região viva (`role="status"` com o `label` em `sr-only`) e, com `decorative` (desde 27/11/2026, revisão "Celular e acessibilidade"), só o anel escondido do leitor de tela, quando o texto ao lado já diz o que carrega ("Pesquisando…", "Buscando…", "Finalizando a sua assinatura…"): a região viva fica no texto (`role="status"` em quem usa), nunca uma região dentro da outra nem a leitura dupla ("Carregando... Pesquisando…") |
-| Stepper | trilho "Configurar envelope > Adicionar campos"; assistente Adicionar utilizador |
-| Editor | toolbar, campo posicionável (borda 1 px cor do destinatário, alças nos cantos), barra flutuante, zoom, miniaturas |
+Regras: as telas usam só os `Ui*` e as classes `ods-*`; nada de raio, sombra ou tamanho de fonte soltos fora da escala
+(`rounded-[…]`, `shadow-[…]`, `text-[…]`). Foco, cursor e dicas continuam definidos uma vez (sem `focus:`,
+`cursor-pointer` nem `title`).
 
 ## Ícones
 
-Bootstrap Icons 1.13.2 (MIT) fornece os SVGs locais. O catálogo em `scripts/icons/map.json` associa cada função ao desenho do pacote. O componente Vue de `@/icons` usa a grade original de 16 × 16, conserva os espaços internos e herda a cor do texto. Um ícone com rótulo acessível é anunciado como imagem. Os que acompanham um texto são decorativos.
+Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase, nas telas web e nos dois apps.
+`scripts/icons/map.json` liga o nome usado nas telas (o mesmo de antes: `Plus`, `Trash2`, `FileText`…) ao símbolo
+(`add`, `delete`, `description`…); os desenhos ficam em `resources/icons/material-symbols/{20,24,48}` (tamanhos ópticos
+20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
+`scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
+escolhe o tamanho óptico pelo `size`), os imagesets do iPhone e os vetores de 24 dp do Android. Marcas (WhatsApp, Apple)
+seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos: 20 em listas, menus, botões e menu lateral; 24 em
+botões de ícone e barras; 16/18 dentro de texto e selos; 48 em estados vazios.
 
-Escala (`IconSize` em `resources/js/icons/icon.ts`; o vue-tsc recusa outro valor):
+## Apps do celular
 
-| px | Onde |
-|---|---|
-| 16 | junto de texto de 12–13 px (badges, metadados, notas, cabeçalho de tabela); indicador no fim de texto de 14 px (link externo, chevron de filtro e de menu compacto); marcador de lista em texto de 14 px |
-| 18 | controle com texto de 14 px: botão sm, abas (`UiPageTabs`), opções de select, links "Voltar", situação em tabela (`UiStatus`); ícone sozinho em botão compacto de 26 px (copiar dentro de campo) |
-| 20 | padrão: botão md/lg (antes ou depois do rótulo), menu lateral, campos (lupa, chevron do select), alertas e toasts, item de lista com duas linhas, ícone sozinho em botão de 32 px (`UiButton icon size="sm"`, paginação) |
-| 24 | ícone sozinho em botão de 40 px (menu, busca, fechar modal e gaveta, ⋮), seção recolhível, `StatCard`, resultado da verificação |
-| 28 | dentro de círculo de 56 px (`UiEmptyState`, cabeçalho de página do Superadmin) |
-| 32 / 40 | ilustração no topo de cartão (código de acesso, documento pessoal, documento sem miniatura) |
-| 48 | confirmação ou situação final (pagamento aprovado, assinatura concluída, documento reconhecido) |
-
-Ícone em círculo = metade do diâmetro (h-8 → 16, h-9/h-10 → 20, h-12 → 24, h-14 → 28). No app e no Superadmin, o
-círculo é sempre o `UiIconAvatar` (desde 17/11/2026, revisão de interface "Componentes e design system"): entidade com
-`:color-index` (conta, plano, token) ou destaque e situação com `tone` (accent = névoa com o ícone em ultramar; neutral,
-success, danger, warning e info = fundo -100 com o ícone -600, de `TONE_SOFT` em `resources/js/lib/tones.ts`), nos
-tamanhos md 40/20 (listas) e lg 56/28 (cabeçalho de página e de detalhe, também os que tinham 48/24). Na agenda do WhatsApp, `tone="selo"` usa o ícone branco sobre o fundo Selo nas ações de criar contato e iniciar conversa. Os mapas situação → cor do ícone e da bolinha também saem de `lib/tones.ts` (`TONE_TEXT`, `TONE_DOT`; neutro em
-ink-500), assim como a pílula da cobrança e da assinatura (`billingTone`, a mesma no app e no Superadmin).
-
-Prefira a versão em contorno. A cor identifica a situação e o destino ativo. Em etapas de configuração, um círculo vazio indica pendência e um círculo com marca de verificação indica conclusão.
-
-Cor:
-- herdada do texto (`currentColor`): botão, link e menu não declaram cor no ícone;
-- apoio ao lado de texto secundário: `ink-700`; situação neutra ou desligada: `ink-500` (3,3:1 sobre branco); nunca `ink-300` em ícone que informa algo (1,7:1);
-- situação: `success/danger/warning/info-600`; as pílulas de situação (`UiBadge`, no `UiStatus` e em todo o app e o
-  Superadmin) não levam ícone e o texto fica em 400 (desde 28/11/2026). Na situação do envelope (`UiStatus`), o rótulo do
-  `UiBadge` (fundo -100, texto de 12 px -600): concluído `success`, recusado
-  `danger`, expirado `warning`, anulado e rascunho `neutral`, a corrigir e em curso sem progresso `accent`; em curso com
-  progresso, barra ultramar e "Aguardando Fulano" embaixo;
-- destaque da marca (marcadores de vantagens, ilustração de cartão, ícone em círculo névoa): `accent-600`, com moderação (10% de ultramar);
-- fundo escuro (barra da assinatura, câmera): `white/80`, ativo em `accent-300` (luz). O menu lateral do Superadmin é o mesmo menu claro do app: ícones e contadores seguem as regras de fundo claro (desde 25/11/2026, o contador do Atendimento deixou o Luz da época do menu escuro).
-
-Alinhamento: ao lado da primeira linha de texto em `items-start`, o ícone desce (altura da linha − ícone) ÷ 2: texto de 14 px (linha de 20) → 16 com `mt-0.5`, 18 com `mt-px`, 20 sem margem; texto de 16 px (linha de 24) → 20 com `mt-0.5`, 24 sem margem; texto de 12 px (linha de 16) → 16 sem margem. Em `items-center`, sem margem.
-
-Área de toque: botão só de ícone com 40 px (ícone 24 + `p-2`) ou 32 px (ícone 20 + `p-1.5`); dentro de campo ou linha densa, 26 px (ícone 18 + `p-1`). O fechar dos cabeçalhos usa `-m-2 p-2`: ganha área sem aumentar o cabeçalho. Todo controle menor que 40 px leva a `.ods-hit` (`app.css`, desde 17/11/2026, revisão "Celular e acessibilidade"): uma área invisível de no mínimo 40 × 40 centrada nele, sem mudar o desenho. Já vem no `UiButton` sm e no `link`, no `UiSelect` sm, nas pílulas (`UiPills`, `UiFilterMenu pill`, `UiTogglePill`), no `UiChip` (o ✕ com 40 de largura), na paginação, no `UiSwitch`, no `UiCheckbox` sem texto (tabelas), no `UiSegmented` (sm e md), no `UiSortHeader`, no `UiBackLink`, no "Limpar seleção" do `UiBulkBar` (32 px de altura no celular), no abrir do `UiCopyField`, no fechar e no "Desfazer" do toast, no remover dos recentes da busca e no ⓘ (`UiInfoTip`); o elemento só precisa estar posicionado (a classe põe `relative`, e um `absolute` da tela vale por cima). Controles vizinhos com área ampliada ficam a 8 px um do outro (`gap-2`), para as áreas não se sobreporem. Onde os vizinhos ficam colados no computador (lida e excluir do aviso, mês e ano do calendário), o controle passa a 40 px só na tela de toque (`[@media(hover:none)]:h-10` ou `pointer: coarse` no `workspace.css`), sem mudar o desenho com o mouse (desde 20/11/2026). Opção de lista que se escolhe com o mouse usa `@mousedown.prevent` (o campo não perde o foco) e escolhe no `@click`, que também chega pelo leitor de tela e pelo toque.
-
-O WhatsApp usa o glifo do Bootstrap Icons. O botão de autenticação do Google usa sua marca colorida oficial.
-
-- App, Superadmin, assinatura e iPhone compartilham o mapa. `node scripts/icons/build.mjs` gera os componentes Vue, os SVGs para TCPDF e os imagesets vetoriais nos tamanhos usados pelos controles nativos. O iOS aplica a cor do controle pelo modo template.
-- O site e a central de ajuda têm seu próprio mapa e gerador no projeto `odsign-site`. O Blade renderiza os SVGs também com JavaScript desligado.
-- Nos e-mails, `node scripts/icons/mail.mjs` gera PNGs 2× com o desenho de 28 px centralizado no quadrado de 56 px.
-- Nos campos de documentos PDF, a caixa selecionada recebe uma marca de verificação e o botão de opção selecionado recebe um ponto. Ambos acompanham a cor e as dimensões do campo.
-
-## Marca
-Nada da marca de referência é usado: nome do produto próprio (**ODSign**), logotipo próprio (monograma), paleta derivada mas não idêntica nos tons de destaque quando possível.
-
----
+iPhone (`ios/ODSign/Design`) e Android (`android/app/.../design`) seguem os mesmos tokens no padrão móvel do M3: Google
+Sans Flex (a fonte variável oficial, sem alteração, em `ios/ODSign/Resources/Fonts` e `android/app/src/main/res/font`,
+com a escala do M3 e o Dynamic Type no iPhone), Material Symbols, as cores de antes (primária `#2f4be3`, texto
+`#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas `#FAFAFA`), barra superior do M3
+(64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de 64 × 32 no primary-container),
+cartões de 12 com elevação 1, botões em pílula de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo
+flutuante), caixas do código de 48 × 56, janelas de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o
+desenho das telas de verificação do Google: ícone, título 24/32, a frase com o número mascarado, as caixas do código,
+**Reenviar código** de texto com a contagem e **Tentar de outra forma** (código por SMS e código de recuperação; a verificação
+em duas etapas é só por SMS desde 04/12/2026) como lista do M3.
 
 # Regras do app (cores, marca, tipografia, ícones, celular e interação)
 
+> Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+
 ## Simplicidade e organização das telas
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
-
-Simplicidade (decisão de 15/11/2026; organização revista em 17/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas. Menu lateral curto (Início, Envelopes com as pastas e o contador de **Aguardando você**, Modelos, Contatos, Relatórios e Configurações, sem títulos de bloco, na ordem Meu perfil (dados pessoais, celular e comunicações), Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e API e automações (desde 28/11/2026; as da empresa só para o administrador); contadores da prop compartilhada `envelopeCounts`); as situações dos envelopes (Todos · Aguardando você · Rascunhos · Em curso · Concluídos · Expiram em breve) e as visões de Modelos são abas no topo da página (`UiPageTabs`); com texto na busca, a lista procura em qualquer data; a situação mostra "1 de 3" e "Falta Ana e mais 1" (`Presenter::waiting`, só nas telas do app); na página do envelope, quem falta, **Lembrar** (`EnvelopeService::remind`, só a pessoa) e **Copiar link de assinatura**; o Início tem **Primeiros passos** (some ao concluir ou em Dispensar, `users.onboarding_dismissed_at`) e, para o administrador, a faixa do plano só quando importa (desde 02/12/2026 na largura toda, acima da saudação, `.ods-plan-banner` em `workspace.css`: ícone de 28 num quadrado primary, a data e os dias que faltam em destaque, a contagem e a barra do uso do mês em primary, âmbar a partir de 80% e vermelho no limite, e o botão primary **Ver planos** com a seta; no celular o botão desce na largura toda; em aviso, tudo em âmbar). Glossário: Excluir (nunca Eliminar; desde 02/12/2026 sempre de vez, com confirmação antes dizendo que não dá para desfazer, sem Lixeira, Restaurar nem Arquivar), Situação (nunca Estado), Duplicar, Código (das formas de autenticação; o token de API segue token), Comprovante. Na assinatura, o termo de uso é aceito ao selecionar Assinar (ou ao enviar os documentos pedidos), com a frase e o link do termo ao lado do botão: sem a janela "Antes de começar" (o servidor segue exigindo `consent_at` antes de CPF, câmera, documentos pedidos e conclusão). Em Preparar, os documentos ficam numa lista (nome inteiro, ordem e lixeira; a área de envio vira uma faixa depois do primeiro) e o cartão do destinatário mostra só nome, forma de envio, **Papel** (o antigo Tipo entrou nele: "Só recebe uma cópia" e "Só visualiza"; "presencial" só pela API) e forma de autenticação, numa grade de duas colunas alinhadas (no celular, uma coluna, com o e-mail ou celular embaixo da forma de envio); desde 28/11/2026 o cartão tem duas colunas (uma no celular): à esquerda Nome, Forma de envio com o e-mail ou o celular e Papel; à direita a Forma de autenticação em lista (`AuthMethodList`: Autenticação padrão e Autenticação avançada, em caixas de seleção, várias por pessoa); embaixo, uma linha sempre visível, sem "Mais opções", com **Adicionar aos contatos**, **Pedir CPF/CNPJ**, **Rubricar todas as páginas** e o botão **Solicitar documentos em arquivo** (os pedidos em `UiBadge` embaixo e, depois, o código de acesso; a mensagem privada por destinatário saiu do app no mesmo dia); a cota de WhatsApp e SMS só aparece quando alguém usa o canal; lembretes e expiração são uma linha com o resumo ao lado da Categoria (**Alterar** abre a janela; os lembretes vêm ligados por padrão nos envelopes novos, `reminders.enabled` da conta; a Categoria é filtro da lista e coluna do CSV). Na correção, quem já assinou aparece resumido, e o envelope **A corrigir** tem a pílula própria (sem "Aguardando") e **Continuar correção** no topo da página (na lista, **Corrigir**). Na assinatura, um aviso no topo e uma frase na barra dizem tudo o que vem depois de Assinar (no celular, a barra é compacta e o botão fica só nela); os passos (documentos, CPF) abrem só quando faltam e seguem sozinhos para a confirmação final, que leva a rubrica junto.
+Simplicidade (decisão de 15/11/2026; organização revista em 17/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas. Menu lateral curto (Início, Envelopes com as pastas e o contador de **Aguardando você**, Modelos, Contatos, Relatórios e Configurações, sem títulos de bloco, na ordem Meu perfil (dados pessoais, celular e comunicações), Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e API e automações (desde 28/11/2026; as da empresa só para o administrador); contadores da prop compartilhada `envelopeCounts`); as situações dos envelopes (Todos · Aguardando você · Rascunhos · Em curso · Concluídos · Expiram em breve) e as visões de Modelos são abas no topo da página (`UiPageTabs`); com texto na busca, a lista procura em qualquer data; a situação mostra "1 de 3" e "Falta Ana e mais 1" (`Presenter::waiting`, só nas telas do app); na página do envelope, quem falta, **Lembrar** (`EnvelopeService::remind`, só a pessoa) e **Copiar link de assinatura**; o Início tem **Primeiros passos** (some ao concluir ou em Dispensar, `users.onboarding_dismissed_at`) e, para o administrador, a faixa do plano só quando importa (desde 02/12/2026 na largura toda, acima da saudação; desde 04/12/2026 o callout do Firebase, `.ods-plan-banner` em `workspace.css`: primary-container com raio 16, o ícone num círculo primary, a data e os dias que faltam em destaque, a contagem e o indicador linear do uso do mês em primary, âmbar a partir de 80% e vermelho no limite, e o botão **Ver planos**; no celular o botão desce na largura toda; em aviso, tudo em âmbar). Glossário: Excluir (nunca Eliminar; desde 02/12/2026 sempre de vez, com confirmação antes dizendo que não dá para desfazer, sem Lixeira, Restaurar nem Arquivar), Situação (nunca Estado), Duplicar, Código (das formas de autenticação; o token de API segue token), Comprovante. Na assinatura, o termo de uso é aceito ao selecionar Assinar (ou ao enviar os documentos pedidos), com a frase e o link do termo ao lado do botão: sem a janela "Antes de começar" (o servidor segue exigindo `consent_at` antes de CPF, câmera, documentos pedidos e conclusão). Em Preparar, os documentos ficam numa lista (nome inteiro, ordem e lixeira; a área de envio vira uma faixa depois do primeiro) e o cartão do destinatário mostra só nome, forma de envio, **Papel** (o antigo Tipo entrou nele: "Só recebe uma cópia" e "Só visualiza"; "presencial" só pela API) e forma de autenticação, numa grade de duas colunas alinhadas (no celular, uma coluna, com o e-mail ou celular embaixo da forma de envio); desde 28/11/2026 o cartão tem duas colunas (uma no celular): à esquerda Nome, Forma de envio com o e-mail ou o celular e Papel; à direita a Forma de autenticação em lista (`AuthMethodList`: Autenticação padrão e Autenticação avançada, em caixas de seleção, várias por pessoa); embaixo, uma linha sempre visível, sem "Mais opções", com **Adicionar aos contatos**, **Pedir CPF/CNPJ**, **Rubricar todas as páginas** e o botão **Solicitar documentos em arquivo** (os pedidos em `UiBadge` embaixo e, depois, o código de acesso; a mensagem privada por destinatário saiu do app no mesmo dia); a cota de WhatsApp e SMS só aparece quando alguém usa o canal; lembretes e expiração são uma linha com o resumo ao lado da Categoria (**Alterar** abre a janela; os lembretes vêm ligados por padrão nos envelopes novos, `reminders.enabled` da conta; a Categoria é filtro da lista e coluna do CSV). Na correção, quem já assinou aparece resumido, e o envelope **A corrigir** tem a pílula própria (sem "Aguardando") e **Continuar correção** no topo da página (na lista, **Corrigir**). Na assinatura, um aviso no topo e uma frase na barra dizem tudo o que vem depois de Assinar (no celular, a barra é compacta e o botão fica só nela); os passos (documentos, CPF) abrem só quando faltam e seguem sozinhos para a confirmação final, que leva a rubrica junto.
 
 Exclusão definitiva (decisão de 02/12/2026): acabaram a Lixeira, o soft delete, o **Restaurar**, o **Desfazer** de exclusões e o **Arquivar** em todo o app. O botão é sempre **Excluir** e apaga de vez, com a confirmação antes (`ConfirmDialog` + `useConfirm`) dizendo que não dá para desfazer; nenhuma lista tem aba ou pílula Lixeira. Vale para envelopes e modelos (qualquer envelope, inclusive concluído, sai com documentos, trilha, provas e arquivos, e a confirmação sugere baixar antes; em curso, anule antes), pastas, contatos, usuários da conta (Configurações › Usuários: os envelopes, modelos e pastas de quem sai passam para quem excluiu), webhooks, notificações (**Excluir** e **Excluir lidas** no lugar do Arquivar e da aba Arquivadas) e, no Superadmin, contas, usuários, planos, cupons, parceiros e as mensagens de Superadmin › E-mail (`docs/superadmin.md`). Serviço central: `App\Services\Erasure`; o que sai só volta pelo backup (`docs/backup.md`). O "Desfazer" do toast continua só nas ações que têm volta (como marcar notificações como lidas).
 
 ## Cores
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Cores: só a paleta do ODSign de `resources/css/palette.css` (as cores de antes do Material 3, mantidas sem mudança em
+04/12/2026: neutros do preset, `--primary` ultramar `#2f4be3`, selo, as de situação `success/danger/warning/info-*` e as
+do tema escuro) e os papéis do M3 tirados dela por `color-mix` em `resources/css/tokens.css` (`--canvas`,
+`--surface-container*`, `--on-surface`, `--on-surface-variant`, `--outline`, `--outline-variant`, `--primary-container`,
+`--inverse-surface`…), com as classes do Tailwind de `resources/css/theme.css` (`bg-canvas`, `text-on-surface-variant`,
+`border-outline-variant`, `bg-primary-container`; os nomes antigos `ink-*`, `accent-*`, `surface*` continuam valendo).
+Na trilha em PDF e nos e-mails, os hex de `tokens.json`; exceção: o "G" do `GoogleIcon`, nas cores do Google. A paleta
+padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`. Links usam `primary`.
 
-Cores: só a paleta oficial (branco, nanquim, ultramar, luz, névoa, grafite, selo + linha `#E4E3E4` + as de apoio do handoff `linha-tabela` #F0EEF4 e `rascunho` #F0EFF0; na trilha em PDF e nos e-mails, hex da paleta e das cores de apoio; exceção: as cores de feedback `success/danger/warning/info-*` mantêm os tons antigos para alertas, banners, toasts, badges e status; e o "G" do `GoogleIcon`, nas cores do Google, que a regra de marca do botão Continuar com o Google exige) em `resources/css/tokens.css`/`tokens.json`; a paleta padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`: use os tokens (`ink-*`, `accent-*`, `success-*`...) ou tintas da paleta. Links usam `accent-600` (ultramar), não `info-600`.
 
 ## E-mails
-
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 E-mails: um único layout (template v1.1, `docs/identidade-visual/08-email`, Museo Sans em tudo, sem fonte monoespaçada) em `resources/views/mail/envelope.blade.php` + versão texto, montado por `App\Mail\EnvelopeNotification` (modelo = `icon`, `heading`, `lead`, botão, `fromName`, `messages`, `details`, `note`); imagens PNG 2x em `public/email/` (logo, símbolo e 6 ícones, estes gerados por `scripts/icons/mail.mjs`). Novos e-mails passam por `Notifier` (ou `Notifier::plain(..., options)`), nunca outro layout. Tabelas e estilos inline com hex da paleta (exceção à regra de tokens, e-mail não lê CSS do app).
 
 ## Marca
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Marca (identidade visual v2, `docs/identidade-visual`): o nome se escreve sempre **ODSign** (O e D maiúsculos; nunca
+"OdSign"), e os textos do site e da ajuda passam por `SiteKit::brand`, que troca pelo nome de Configurações gerais;
+logotipos oficiais em `public/brand` (nunca redesenhar com a fonte): `AppLogo` usa a horizontal em cor nos fundos
+claros, a negativa nos escuros, só o símbolo onde `name=""` (menu recolhido e barra superior do celular) e a horizontal
+oficial com selo no Superadmin. O site usa `<x-site.logo>`. Favicon SVG, ícones instaláveis e manifesto ficam em
+`public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin › Configurações gerais substituem os
+oficiais. As formas das telas são as do Material 3 (seção Tokens); nos e-mails, todo objeto arredondado tem o mesmo raio
+nos quatro cantos (destaque e cartão 16, botão e caixa de mensagem 10, ícones 12 em `scripts/icons/mail.mjs`, com `?v=`
+do conteúdo no endereço por `EnvelopeNotification::image`); a trilha em PDF não tem caixas nem cartões desde 02/12/2026.
 
-Marca (identidade visual v2, `docs/identidade-visual`, handoff em `12-handoff-claude-code`): o nome se escreve sempre **ODSign** (O e D maiúsculos; nunca "OdSign"), e os textos do site e da ajuda passam por `SiteKit::brand`, que troca pelo nome de Configurações gerais; logotipos oficiais em `public/brand` (nunca redesenhar com a fonte): `AppLogo` usa a horizontal em cor nos fundos claros, a negativa nos escuros, só o símbolo onde `name=""`, a horizontal em cor no menu lateral aberto das duas áreas e a horizontal oficial com selo no Superadmin. O site usa `<x-site.logo>`. Favicon SVG, ícones instaláveis e manifesto ficam em `public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin › Configurações gerais substituem os oficiais (hoje não há nenhum). Componentes: botões e campos com raio 11, rótulo do botão em 14 px, 600, sem caixa-alta nem espaçamento extra entre letras; situação em pílula (Concluído em `selo`, Rascunho/Anulado em `rascunho`, em curso em névoa); cartões com raio 16 e título 18 px 600; tabelas com linhas de no mínimo 56 px e divisória `linha-tabela`; canto reto (`rounded-canto-sm`/`rounded-canto`/`rounded-canto-lg`) em alertas, marcadores numerados e caixas de destaque, só no app: nos e-mails e na trilha em PDF (decisão de 17/11/2026, apesar do canto reto nos modelos de `docs/identidade-visual`), todo objeto arredondado tem o mesmo raio nos quatro cantos (e-mail: destaque e cartão 16, botão e caixa de mensagem 10, ícones 12 em `scripts/icons/mail.mjs`, com `?v=` do conteúdo no endereço por `EnvelopeNotification::image`; a trilha em PDF não tem caixas nem cartões desde 02/12/2026).
 
 ## Avatares
-
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); contas usam `UiIconAvatar` com `Building2` e planos com `Package`. Sempre `:color-index` = id da entidade e tamanho `md` em todas as listas (`sm` só fora de listas: menu do cabeçalho, chip).
 
 ## Tipografia
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Google Sans Flex (fonte variável, licença OFL; `@fontsource-variable/google-sans-flex` na web, a TTF oficial sem
+alteração nos apps) em todo texto do app, do Superadmin, da assinatura e das páginas públicas, com a escala do M3 da
+seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm` 14/20, `text-base` 16/24, `text-2xl` 24/32…;
+`font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento extra entre letras nos rótulos). Roboto Mono
+em códigos (`font-mono`). Códigos, IDs e valores numéricos usam `tabular-nums`. E-mails seguem com Inter e Arial de
+reserva e os PDFs com Arial (`App\Services\Pdf\PdfFont`); manuscritas só na assinatura digitada.
 
-A escala de tipografia da seção **Tipografia** vale também para a assinatura, o site e o Superadmin. `font-sans` e `font-mono` usam a pilha iniciada pela Inter, e `font-display` a iniciada pela Inter Display. Códigos, IDs e valores numéricos usam `tabular-nums`.
 
 ## Ícones (resumo)
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Material Symbols Outlined nas telas e nos apps (seção Ícones: mapa, tamanhos ópticos e o comando de geração), sempre
+pelos componentes de `@/icons`; marcas no Bootstrap Icons; e-mails e PDFs no Bootstrap Icons em contorno.
 
-Consulte a seção Ícones para o mapa do Bootstrap Icons, os tamanhos dos controles e os comandos de geração.
 
 ## Foco, cursor e tooltips
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Foco único do M3, definido uma vez em `resources/css/app.css`: contorno de 2 px no primary, afastado 2 px, só no foco
+por teclado (`:focus-visible`), em botões, links, itens de menu e de lista; os campos mostram o foco na própria borda
+(2 px primary por dentro, com o rótulo no primary). O modo de cores forçadas usa o destaque do sistema. Os seletores
+alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar
+todos**. Não use `focus:` nos componentes.
 
-No app, no Superadmin e nas páginas públicas (entrar, recuperar a senha, cadastro, verificar documento e as demais em `.ods-auth`, desde 23/11/2026), o campo focado ou aberto tem borda de 1 px no tom de foco, halo de 3 px encostado à borda e rótulo realçado; botões e links ganham o mesmo halo no foco por teclado. O tema escuro (só no app e no Superadmin) usa Luz. O modo de cores forçadas usa o destaque do sistema. Os seletores alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar todos**. O período dos envelopes aceita datas digitadas e calendário por teclado. As regras ficam em `resources/css/workspace.css` e o foco das demais superfícies vem de `resources/css/app.css`.
+Cursor: mãozinha em tudo que é clicável e "não permitido" quando desabilitado, definido uma vez em `resources/css/app.css`;
+não adicione `cursor-pointer` nos componentes.
 
-Cursor: mãozinha em tudo que é clicável e "não permitido" quando desabilitado, definido uma vez em `resources/css/app.css`; não adicione `cursor-pointer` nos componentes.
+Tooltips: a dica simples do M3 (superfície inversa, raio 4, 12/16) em `resources/js/lib/tooltip.ts`. Use a diretiva
+`v-tooltip` (`.truncated` para texto cortado, `.bottom` para abrir abaixo, `.right` à direita, como no menu lateral
+recolhido, `.left` à esquerda, como na coluna da direita) ou `<UiTooltip>` em botões desabilitados; não use o atributo
+`title` como dica.
 
-Tooltips: visual único (fundo nanquim, texto branco) em `resources/js/lib/tooltip.ts`. Use a diretiva `v-tooltip` (`.truncated` para texto cortado, `.bottom` para abrir abaixo, `.right` à direita, como no menu lateral recolhido) ou `<UiTooltip>` em botões desabilitados; não use o atributo `title` como dica.
 
 ## Celular e layout responsivo
 
-> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 72 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
 
-Abaixo de 1024 px o menu ocupa a largura da janela sob o cabeçalho. A navegação fecha com Escape, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone no cabeçalho. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 72 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
-
-Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. O rodapé do `UiCard` é branco como o cartão, separado só pela divisória (desde 30/11/2026). A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
+Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
 
 Interruptores de preferência (Comunicações, Notificações) salvam a cada mudança, uma gravação por vez (o toast igual substitui o anterior), sem botão Salvar. Datas dentro de frases com `formatDateTime` ("em 11/11/2026 às 10:17"); a barra " | " só em tabela. Páginas de detalhe do Superadmin usam `SuperadminLayout` com `back` (link de voltar no lugar do título da seção); lista → detalhe na mesma página com `useTabUrl(..., { push: true })`, para o Voltar do navegador voltar à lista.

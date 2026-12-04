@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): server. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M1.333 2.667C1.333 1.194 4.318 0 8 0s6.667 1.194 6.667 2.667V4c0 1.473-2.985 2.667-6.667 2.667S1.333 5.473 1.333 4z" />
-    <path android:fillColor="#FF000000" android:pathData="M1.333 6.334v3C1.333 10.805 4.318 12 8 12s6.667-1.194 6.667-2.667V6.334a6.5 6.5 0 0 1-1.458.79C11.81 7.684 9.967 8 8 8s-3.809-.317-5.208-.876a6.5 6.5 0 0 1-1.458-.79z" />
-    <path android:fillColor="#FF000000" android:pathData="M14.667 11.668a6.5 6.5 0 0 1-1.458.789c-1.4.56-3.242.876-5.21.876-1.966 0-3.809-.316-5.208-.876a6.5 6.5 0 0 1-1.458-.79v1.666C1.333 14.806 4.318 16 8 16s6.667-1.194 6.667-2.667z" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): dns). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M300 -720Q275 -720 257.5 -702.5Q240 -685 240 -660Q240 -635 257.5 -617.5Q275 -600 300 -600Q325 -600 342.5 -617.5Q360 -635 360 -660Q360 -685 342.5 -702.5Q325 -720 300 -720ZM300 -320Q275 -320 257.5 -302.5Q240 -285 240 -260Q240 -235 257.5 -217.5Q275 -200 300 -200Q325 -200 342.5 -217.5Q360 -235 360 -260Q360 -285 342.5 -302.5Q325 -320 300 -320ZM160 -840H800Q817 -840 828.5 -828.5Q840 -817 840 -800V-520Q840 -503 828.5 -491.5Q817 -480 800 -480H160Q143 -480 131.5 -491.5Q120 -503 120 -520V-800Q120 -817 131.5 -828.5Q143 -840 160 -840ZM200 -760V-560H760V-760ZM160 -440H800Q817 -440 828.5 -428.5Q840 -417 840 -400V-120Q840 -103 828.5 -91.5Q817 -80 800 -80H160Q143 -80 131.5 -91.5Q120 -103 120 -120V-400Q120 -417 131.5 -428.5Q143 -440 160 -440ZM200 -360V-160H760V-360ZM200 -760V-560ZM200 -360V-160Z" />
+    </group>
 </vector>

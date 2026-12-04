@@ -51,6 +51,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         ODSignBaseURL: https://app.odsign.com.br
         UIUserInterfaceStyle: Light
+        # Google Sans Flex (fonte variável oficial, OFL 1.1) em ODSign/Resources/Fonts: o texto do app inteiro (M3).
+        UIAppFonts: [GoogleSansFlex.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

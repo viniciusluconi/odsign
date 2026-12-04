@@ -77,7 +77,7 @@ defineExpose({ openCreate });
             <UiDataTable class="mt-0">
                 <UiEmptyState v-if="!tokens.length" title="Nenhum token" description="Crie um token para cada sistema que vai usar a API, como o ERP ou o portal do cliente.">
                     <template #icon><KeyRound :size="28" /></template>
-                    <UiButton variant="secondary" @click="openCreate"><Plus :size="20" />Novo token</UiButton>
+                    <UiButton variant="secondary" @click="openCreate"><Plus :size="18" />Novo token</UiButton>
                 </UiEmptyState>
                 <div v-else class="relative overflow-x-auto">
                     <table class="ods-table">
@@ -97,12 +97,12 @@ defineExpose({ openCreate });
                                         <div class="min-w-0">
                                             <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
                                             <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
-                                            <p class="text-xs text-ink-700 sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
+                                            <p class="text-xs text-on-surface-variant sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
                                         </div>
                                     </div>
                                 </td>
                                 <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.created_at, false) }}</td>
-                                <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-ink-700': !t.last_used_at }">{{ lastUse(t) }}</td>
+                                <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !t.last_used_at }">{{ lastUse(t) }}</td>
                                 <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Revogar o token ${t.name}`" @click="askRevoke(t)">Revogar</UiButton></td>
                             </tr>
                         </tbody>
@@ -116,8 +116,8 @@ defineExpose({ openCreate });
                 <UiCopyField label="Endereço da API" :value="apiUrl" what="Endereço" compact />
                 <div>
                     <p class="ods-label">Autenticação</p>
-                    <p class="text-ink-700">Envie o token em todas as chamadas, no cabeçalho:</p>
-                    <code class="mt-2 block rounded-sm bg-ink-050 px-3 py-2 font-mono text-xs break-all">Authorization: Bearer ods_...</code>
+                    <p class="text-on-surface-variant">Envie o token em todas as chamadas, no cabeçalho:</p>
+                    <code class="mt-2 block rounded-md bg-surface-container px-3 py-2 font-mono text-xs break-all">Authorization: Bearer ods_...</code>
                 </div>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>

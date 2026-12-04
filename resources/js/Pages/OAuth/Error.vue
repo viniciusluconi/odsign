@@ -13,7 +13,7 @@ defineProps<{ message: string }>();
 <template>
     <Head title="Não foi possível conectar" />
     <AuthLayout title="Não foi possível conectar" :subtitle="message">
-        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <div class="ods-auth-actions">
             <!-- A única saída da página é a ação principal (como o "Receber outro link" do link vencido da senha). -->
             <UiButton variant="primary" :href="route('home')">Ir para o início</UiButton>
         </div>

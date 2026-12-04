@@ -51,14 +51,21 @@ watch(filter, (f) => {
     void load();
 });
 
+// Painel lateral das notificações: no computador, à esquerda da coluna da direita (como o do console do Firebase), do
+// topo ao pé com 8 px de folga; no celular, abaixo da barra superior, na largura toda.
 function place() {
+    const vw = document.documentElement.clientWidth;
+    const rail = trigger.value?.closest('.ods-railbar')?.getBoundingClientRect();
+    if (rail) {
+        pos.value = { top: '8px', right: Math.round(vw - rail.left + 8) + 'px', bottom: '8px', width: Math.min(448, vw - 16) + 'px' };
+        return;
+    }
     const header = trigger.value?.closest('header')?.getBoundingClientRect();
     if (!header) return;
-    const vw = document.documentElement.clientWidth;
     const mobile = vw < 640;
     const top = Math.max(0, Math.round(header.bottom));
     const width = mobile ? vw : Math.min(448, vw - 16);
-    const inset = mobile ? '0px' : '6px';
+    const inset = mobile ? '0px' : '8px';
     pos.value = { top: top + 'px', right: inset, bottom: inset, width: width + 'px' };
 }
 function onScroll(e: Event) {
@@ -171,19 +178,18 @@ onBeforeUnmount(() => {
         <button
             ref="trigger"
             type="button"
-            class="ods-tool relative"
-            v-tooltip.bottom="open ? null : 'Notificações'"
-            :class="open ? 'bg-ink-050 text-ink-900' : 'text-ink-700'"
+            class="ods-icon-button relative"
+            v-tooltip.left="open ? null : 'Notificações'"
             :aria-label="label"
             :aria-expanded="open"
             aria-haspopup="dialog"
             aria-controls="painel-notificacoes"
             @click="toggle"
         >
-            <Bell :size="20" />
+            <Bell :size="24" />
             <span
                 v-if="summary.unseen"
-                class="absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-surface"
+                class="ods-nav-badge"
                 aria-hidden="true"
                 >{{ badgeLabel(summary.unseen) }}</span
             >
@@ -203,30 +209,30 @@ onBeforeUnmount(() => {
                     role="dialog"
                     tabindex="-1"
                     aria-label="Notificações"
-                    class="ods-notifications ods-menu fixed z-20 flex flex-col overflow-hidden"
+                    class="ods-notifications fixed flex flex-col overflow-hidden"
                     :style="pos"
                     @keydown="onPanelKey"
                 >
-                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
-                        <h2 class="text-lg font-semibold">Notificações</h2>
+                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-1">
+                        <h2 class="ods-sheet-title">Notificações</h2>
                         <UiTooltip v-if="!readonly" :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
-                            <UiButton variant="link" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</UiButton>
+                            <UiButton variant="ghost" size="sm" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</UiButton>
                         </UiTooltip>
                     </div>
-                    <div class="flex shrink-0 items-end gap-2 border-b border-panel-edge px-4 pt-2">
+                    <div class="flex shrink-0 items-end gap-2 border-b border-outline-variant px-4 pt-1">
                         <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="min-w-0 flex-1 border-b-0!" />
-                        <div class="flex shrink-0 items-center gap-2 pb-2">
-                            <Link :href="route('settings.notifications')" class="ods-hit rounded-full p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
+                        <div class="flex shrink-0 items-center gap-1 pb-1">
+                            <Link :href="route('settings.notifications')" class="ods-icon-button" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
                                 <Settings :size="20" />
                             </Link>
-                            <button type="button" class="ods-hit rounded-full p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
+                            <button type="button" class="ods-icon-button" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
                         </div>
                     </div>
                     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">
                         <NotificationList :feed="feed" compact :readonly="readonly" @navigate="hide()" @retry="load()" @more="more()" />
                     </div>
-                    <div class="shrink-0 border-t border-ink-100 px-4 py-3 text-center">
-                        <UiButton variant="link" :href="route('notifications.index')">Ver todas as notificações</UiButton>
+                    <div class="shrink-0 border-t border-outline-variant px-4 py-2 text-right">
+                        <UiButton variant="ghost" :href="route('notifications.index')">Ver todas as notificações</UiButton>
                     </div>
                 </aside>
             </Transition>

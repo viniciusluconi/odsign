@@ -10,7 +10,7 @@ defineProps<{ links: { label: string; href: string }[] }>();
 </script>
 
 <template>
-    <ul class="space-y-2 border-t border-ink-100 pt-4 text-sm">
+    <ul class="space-y-2 border-t border-outline-variant pt-4 text-sm">
         <li v-for="l in links" :key="l.href">
             <UiButton variant="link" external :href="l.href" target="_blank" rel="noopener" class="text-left">{{ l.label }}<ExternalLink :size="16" class="shrink-0" /><span class="sr-only"> (abre em outra aba)</span></UiButton>
         </li>

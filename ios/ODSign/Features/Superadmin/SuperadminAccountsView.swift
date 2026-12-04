@@ -50,7 +50,7 @@ final class SuperadminAccountListModel {
     }
 }
 
-/// Contas: busca por nome, e-mail ou documento, filtro Todas/Ativas/Suspensas e páginas ao rolar.
+/// Contas: busca por nome, e-mail ou documento, chips Todas/Ativas/Suspensas e páginas ao rolar.
 struct SuperadminAccountsView: View {
     @Environment(AppModel.self) private var app
     @State private var model = SuperadminAccountListModel()
@@ -62,24 +62,28 @@ struct SuperadminAccountsView: View {
 
     var body: some View {
         List {
-            PillPicker(options: SuperadminAccountFilter.allCases, selection: $model.filter, label: \.label)
+            ChipPicker(options: SuperadminAccountFilter.allCases, selection: $model.filter, label: \.label)
+                .padding(.vertical, 4)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                     Task { await model.reload(app) }
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             }
             ForEach(model.items) { account in
-                NavigationLink {
+                LinkRow {
                     SuperadminAccountDetailView(id: account.id) { model.replace($0) }
                 } label: {
                     AccountRowView(account: account)
                 }
-                .listRowSeparatorTint(Theme.linhaTabela)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Theme.surface)
+                .listRowSeparatorTint(Theme.outlineVariant)
                 .onAppear {
                     if account.id == model.items.last?.id {
                         Task { await model.loadMore(app) }
@@ -87,12 +91,15 @@ struct SuperadminAccountsView: View {
                 }
             }
             if model.loadingMore {
-                ProgressView()
+                CircularProgress(size: 32)
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Theme.surface)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
         .overlay {
             if model.loading && model.items.isEmpty {
                 LoadingView()
@@ -115,30 +122,39 @@ struct SuperadminAccountsView: View {
     }
 }
 
+/// Item de lista da conta: nome, situação, e-mail e os números do mês.
 struct AccountRowView: View {
     let account: SuperadminAccount
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(account.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink900)
-                    .lineLimit(2)
-                Spacer(minLength: 8)
-                TonePill(text: account.situationLabel, tone: account.situationTone)
+        HStack(alignment: .top, spacing: 16) {
+            Icon("Building2", size: 24)
+                .foregroundStyle(Theme.onSurfaceVariant)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Theme.surfaceContainerHigh))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(account.name)
+                        .textStyle(.bodyLarge)
+                        .foregroundStyle(Theme.onSurface)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    TonePill(text: account.situationLabel, tone: account.situationTone)
+                }
+                if let email = account.email, !email.isEmpty {
+                    Text(email)
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .lineLimit(1)
+                }
+                Text(Self.counts(account))
+                    .textStyle(.bodySmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
             }
-            if let email = account.email, !email.isEmpty {
-                Text(email)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink700)
-                    .lineLimit(1)
-            }
-            Text(Self.counts(account))
-                .font(.footnote)
-                .foregroundStyle(Theme.ink500)
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
@@ -187,11 +203,11 @@ final class SuperadminAccountModel {
     }
 }
 
-/// Detalhe da conta: dados, usuários (cada um abre o detalhe), Suspender/Reativar com confirmação e "Abrir no site".
+/// Detalhe da conta: dados, usuários (cada um abre o detalhe), Suspender/Reativar com a confirmação na janela do M3 e
+/// "Abrir no site".
 struct SuperadminAccountDetailView: View {
     @Environment(AppModel.self) private var app
     @State private var model: SuperadminAccountModel
-    @State private var confirmStatus = false
     var onChange: ((SuperadminAccount) -> Void)?
 
     init(id: Int, onChange: ((SuperadminAccount) -> Void)? = nil) {
@@ -200,81 +216,86 @@ struct SuperadminAccountDetailView: View {
     }
 
     var body: some View {
-        List {
-            if let error = model.error, model.account == nil {
-                NoticeBanner(message: error, actionTitle: "Tentar de novo") {
-                    Task { await model.load(app) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if let error = model.error, model.account == nil {
+                    NoticeBanner(message: error, actionTitle: "Tentar de novo") {
+                        Task { await model.load(app) }
+                    }
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-            if let account = model.account {
-                Section {
+                if let account = model.account {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(account.name)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(Theme.ink900)
+                            .textStyle(.headlineSmall)
+                            .foregroundStyle(Theme.onSurface)
+                            .accessibilityAddTraits(.isHeader)
                         HStack(spacing: 8) {
                             TonePill(text: account.situationLabel, tone: account.situationTone)
                             if let reason = account.situation?.reason, !reason.isEmpty {
                                 Text(reason)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.ink700)
+                                    .textStyle(.bodySmall)
+                                    .foregroundStyle(Theme.onSurfaceVariant)
                             }
                         }
                     }
-                    .padding(.vertical, 4)
-                    if let email = account.email, !email.isEmpty {
-                        InfoRow(label: "E-mail", value: email)
-                    }
-                    if let document = account.document, !document.isEmpty {
-                        InfoRow(label: "Documento", value: document)
-                    }
-                    InfoRow(label: "Envelopes no mês", value: "\(account.envelopesMonth ?? 0)")
-                    if let total = account.envelopesTotal {
-                        InfoRow(label: "Envelopes enviados", value: "\(total)")
-                    }
-                    InfoRow(label: "Criada em", value: Formatting.date(account.createdAt))
-                    InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(account.lastActivityAt))
-                    if account.isSuspended, let suspended = account.suspendedAt {
-                        InfoRow(label: "Suspensa em", value: Formatting.dateTime(suspended))
-                    }
-                }
-                Section {
-                    if let users = account.users, !users.isEmpty {
-                        ForEach(users) { user in
-                            NavigationLink {
-                                SuperadminUserDetailView(id: user.id)
-                            } label: {
-                                UserRowView(user: user, showAccount: false)
-                            }
+                    .padding(.horizontal, 4)
+                    DetailSection {
+                        if let email = account.email, !email.isEmpty {
+                            InfoRow(label: "E-mail", value: email)
+                            ListDivider(inset: 16)
                         }
-                    } else {
-                        Text("Nenhum usuário nesta conta.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink700)
+                        if let document = account.document, !document.isEmpty {
+                            InfoRow(label: "Documento", value: document)
+                            ListDivider(inset: 16)
+                        }
+                        InfoRow(label: "Envelopes no mês", value: "\(account.envelopesMonth ?? 0)")
+                        if let total = account.envelopesTotal {
+                            ListDivider(inset: 16)
+                            InfoRow(label: "Envelopes enviados", value: "\(total)")
+                        }
+                        ListDivider(inset: 16)
+                        InfoRow(label: "Criada em", value: Formatting.date(account.createdAt))
+                        ListDivider(inset: 16)
+                        InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(account.lastActivityAt))
+                        if account.isSuspended, let suspended = account.suspendedAt {
+                            ListDivider(inset: 16)
+                            InfoRow(label: "Suspensa em", value: Formatting.dateTime(suspended))
+                        }
                     }
-                } header: {
-                    Text("Usuários (\(account.usersCount ?? account.users?.count ?? 0))")
-                } footer: {
-                    if (account.usersCount ?? 0) > (account.users?.count ?? 0) {
-                        Text("Mostrando os \(account.users?.count ?? 0) com acesso mais recente. A lista completa está em Usuários.")
+                    DetailSection("Usuários (\(account.usersCount ?? account.users?.count ?? 0))", footer: (account.usersCount ?? 0) > (account.users?.count ?? 0) ? "Mostrando os \(account.users?.count ?? 0) com acesso mais recente. A lista completa está em Usuários." : nil) {
+                        if let users = account.users, !users.isEmpty {
+                            ForEach(users) { user in
+                                NavigationLink {
+                                    SuperadminUserDetailView(id: user.id)
+                                } label: {
+                                    UserRowView(user: user, showAccount: false)
+                                }
+                                .buttonStyle(.listRow)
+                                if user.id != users.last?.id {
+                                    ListDivider(inset: 72)
+                                }
+                            }
+                        } else {
+                            ListItem("Nenhum usuário nesta conta.", headlineColor: Theme.onSurfaceVariant)
+                        }
                     }
+                    DetailSection(footer: "Plano, cobrança e exclusão ficam no Superadmin do site.") {
+                        ActionRow(title: account.isSuspended ? "Reativar conta" : "Suspender conta", icon: account.isSuspended ? "CircleCheck" : "Ban", destructive: !account.isSuspended, busy: model.busy) {
+                            confirmStatus(account)
+                        }
+                        if account.webURL != nil {
+                            ListDivider(inset: 56)
+                            OpenOnWebRow(url: account.webURL)
+                        }
+                    }
+                } else if model.error == nil {
+                    CircularProgress()
+                        .frame(maxWidth: .infinity, minHeight: 160)
                 }
-                Section {
-                    ActionRow(title: account.isSuspended ? "Reativar conta" : "Suspender conta", icon: account.isSuspended ? "CircleCheck" : "Ban", destructive: !account.isSuspended, busy: model.busy) {
-                        confirmStatus = true
-                    }
-                    OpenOnWebRow(url: account.webURL)
-                } footer: {
-                    Text("Plano, cobrança e exclusão ficam no Superadmin do site.")
-                }
-            } else if model.error == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 160)
-                    .listRowBackground(Color.clear)
             }
+            .padding(Theme.margin)
         }
+        .background(Theme.surface)
         .navigationTitle(model.account?.name ?? "Conta")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load(app) }
@@ -283,19 +304,22 @@ struct SuperadminAccountDetailView: View {
                 await model.load(app)
             }
         }
-        .confirmationDialog(model.account?.isSuspended == true ? "Reativar a conta?" : "Suspender a conta?", isPresented: $confirmStatus, titleVisibility: .visible) {
-            if let account = model.account {
-                Button(account.isSuspended ? "Reativar" : "Suspender", role: account.isSuspended ? nil : .destructive) {
-                    Task {
-                        if let updated = await model.setSuspended(!account.isSuspended, app) {
-                            onChange?(updated)
-                        }
-                    }
+    }
+
+    private func confirmStatus(_ account: SuperadminAccount) {
+        let suspended = account.isSuspended
+        app.dialog = DialogRequest(
+            title: suspended ? "Reativar a conta?" : "Suspender a conta?",
+            message: suspended ? "Os usuários da conta voltam a entrar e enviar envelopes." : "Os usuários da conta deixam de entrar e enviar envelopes até a conta ser reativada.",
+            icon: suspended ? "CircleCheck" : "Ban",
+            confirmTitle: suspended ? "Reativar" : "Suspender",
+            destructive: !suspended
+        ) {
+            Task {
+                if let updated = await model.setSuspended(!suspended, app) {
+                    onChange?(updated)
                 }
             }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text(model.account?.isSuspended == true ? "Os usuários da conta voltam a entrar e enviar envelopes." : "Os usuários da conta deixam de entrar e enviar envelopes até a conta ser reativada.")
         }
     }
 }

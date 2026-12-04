@@ -41,11 +41,11 @@ const set = (key: string, on: boolean) => (model.value = { ...model.value, [key]
         </section>
         <section :aria-labelledby="`${idPrefix}-modules`">
             <h3 :id="`${idPrefix}-modules`" class="mb-2 font-sans text-sm font-medium">Módulos</h3>
-            <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
+            <ul class="divide-y divide-outline-variant rounded-lg border border-outline-variant">
                 <li v-for="mod in modules" :key="mod.key" class="flex items-center justify-between gap-3 px-4 py-3">
                     <div class="min-w-0">
                         <p class="text-sm font-medium">{{ mod.name }}</p>
-                        <p class="text-xs text-ink-700">{{ mod.description }}</p>
+                        <p class="text-xs text-on-surface-variant">{{ mod.description }}</p>
                     </div>
                     <UiSwitch :model-value="!!model[mod.key]" :disabled="mod.key === locked" :aria-label="mod.name" @update:model-value="(v) => set(mod.key, !!v)" />
                 </li>

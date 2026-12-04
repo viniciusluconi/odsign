@@ -45,9 +45,9 @@ const tools = [
 </script>
 
 <template>
-    <div class="rounded-xl border border-ink-100 bg-white focus-within:border-ultramar">
-        <div class="flex items-center gap-0.5 border-b border-ink-100 px-1.5 py-1" role="toolbar" :aria-label="`Formatação: ${props.label}`">
-            <button v-for="t in tools" :key="t.label" type="button" class="rounded-md p-1.5 text-ink-700 hover:bg-ink-050" :aria-label="t.label" v-tooltip="t.label" @mousedown.prevent @click="t.cmd()">
+    <div class="rounded-md border border-outline bg-surface focus-within:border-primary">
+        <div class="flex items-center gap-0.5 border-b border-outline-variant px-1.5 py-1" role="toolbar" :aria-label="`Formatação: ${props.label}`">
+            <button v-for="t in tools" :key="t.label" type="button" class="rounded-md p-1.5 text-on-surface-variant hover:bg-surface-container-high" :aria-label="t.label" v-tooltip="t.label" @mousedown.prevent @click="t.cmd()">
                 <component :is="t.icon" :size="16" />
             </button>
         </div>
@@ -58,7 +58,7 @@ const tools = [
             aria-multiline="true"
             :aria-label="props.label"
             :data-placeholder="props.placeholder ?? 'Escreva a mensagem'"
-            class="ods-mail-editor max-w-none px-3 py-2.5 text-sm leading-relaxed text-ink-900 outline-none [&_a]:text-accent-600 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
+            class="ods-mail-editor max-w-none px-3 py-2.5 text-sm leading-relaxed text-on-surface outline-none [&_a]:text-accent-600 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
             :style="{ minHeight: props.minHeight ?? '180px' }"
             @input="sync"
             @blur="sync"
@@ -69,6 +69,6 @@ const tools = [
 <style scoped>
 .ods-mail-editor:empty::before {
     content: attr(data-placeholder);
-    color: var(--color-ink-500);
+    color: var(--on-surface-variant);
 }
 </style>

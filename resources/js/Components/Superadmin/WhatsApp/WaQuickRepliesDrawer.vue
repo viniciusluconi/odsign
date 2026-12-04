@@ -57,12 +57,12 @@ async function save() {
 
 <template>
     <UiDrawer v-model:open="open" title="Respostas rápidas">
-        <p class="text-sm text-ink-700">Na caixa de mensagem, digite <strong>/</strong> e o atalho para usar o texto. <strong>{nome}</strong> vira o primeiro nome da pessoa. Valem para toda a equipe.</p>
+        <p class="text-sm text-on-surface-variant">Na caixa de mensagem, digite <strong>/</strong> e o atalho para usar o texto. <strong>{nome}</strong> vira o primeiro nome da pessoa. Valem para toda a equipe.</p>
         <UiEmptyState v-if="!rows.length" class="mt-6" title="Nenhuma resposta rápida" description="Adicione os textos que a equipe mais usa.">
             <template #icon><Zap :size="28" /></template>
         </UiEmptyState>
         <ul class="mt-5 space-y-4">
-            <li v-for="(r, i) in rows" :key="i" class="rounded-lg border border-ink-100 p-4">
+            <li v-for="(r, i) in rows" :key="i" class="rounded-lg border border-outline-variant p-4">
                 <div class="mb-3 flex items-start gap-2">
                     <div class="min-w-0 flex-1">
                         <UiInput :id="`wa-reply-shortcut-${i}`" v-model="r.shortcut" label="Atalho" placeholder="boas-vindas" maxlength="30" :error="errors[`replies.${i}.shortcut`]?.[0]" @blur="r.shortcut = clean(r.shortcut)" />

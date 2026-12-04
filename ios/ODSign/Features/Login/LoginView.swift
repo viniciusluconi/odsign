@@ -12,12 +12,15 @@ struct LoginView: View {
     let close: () -> Void
     let forgot: (String) -> Void
     let signup: (String) -> Void
+    /// A conta usa a verificação em duas etapas: abre a tela do código.
+    let twoFactor: (TwoFactorChallenge) -> Void
 
-    init(initialEmail: String, close: @escaping () -> Void, forgot: @escaping (String) -> Void, signup: @escaping (String) -> Void) {
+    init(initialEmail: String, close: @escaping () -> Void, forgot: @escaping (String) -> Void, signup: @escaping (String) -> Void, twoFactor: @escaping (TwoFactorChallenge) -> Void) {
         _email = State(initialValue: initialEmail)
         self.close = close
         self.forgot = forgot
         self.signup = signup
+        self.twoFactor = twoFactor
     }
 
     private var ready: Bool {
@@ -58,6 +61,9 @@ struct LoginView: View {
             switch try await app.login(email: email, password: password) {
             case .signedIn(let session):
                 await app.finishSignIn(session)
+            case .twoFactor(let challenge):
+                password = ""
+                twoFactor(challenge)
             case .confirm, .signup:
                 break
             }
@@ -123,35 +129,32 @@ struct InactiveView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             Spacer()
-            Icon("Lock", size: 48)
-                .foregroundStyle(Theme.ink500)
-            Text("Acesso suspenso")
-                .font(.title.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
-            Text(message)
-                .font(.body)
-                .foregroundStyle(Theme.ink700)
-                .multilineTextAlignment(.center)
+            EmptyStateView(icon: "Lock", title: "Acesso suspenso", message: message)
             Spacer()
-            Button {
-                retrying = true
-                Task {
-                    await app.retryInactive()
-                    retrying = false
+            VStack(spacing: 0) {
+                Button {
+                    retrying = true
+                    Task {
+                        await app.retryInactive()
+                        retrying = false
+                    }
+                } label: {
+                    ButtonLabel("Tentar de novo", loading: retrying)
                 }
-            } label: {
-                if retrying { ProgressView().tint(.white) } else { Text("Tentar de novo") }
+                .buttonStyle(.m3(.filled, fullWidth: true))
+                .disabled(retrying)
+                Button("Sair desta conta") {
+                    Task { await app.signOut() }
+                }
+                .buttonStyle(.m3(.outlined, fullWidth: true))
             }
-            .buttonStyle(PillButtonStyle())
-            Button("Sair desta conta") {
-                Task { await app.signOut() }
-            }
-            .buttonStyle(PillButtonStyle(kind: .secondary))
+            .frame(maxWidth: 520)
         }
         .padding(24)
-        .background(Color.white.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
     }
 }
 
@@ -160,29 +163,34 @@ struct LockView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             Spacer()
             Image("Symbol")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 64, height: 64)
+                .frame(width: 56, height: 56)
                 .accessibilityHidden(true)
+                .padding(.bottom, 8)
             Text("ODSign bloqueado")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
+                .textStyle(.headlineSmall)
+                .foregroundStyle(Theme.onSurface)
+                .accessibilityAddTraits(.isHeader)
             Text("Use o \(app.biometryName) para ver os seus envelopes.")
-                .font(.body)
-                .foregroundStyle(Theme.ink700)
+                .textStyle(.bodyLarge)
+                .foregroundStyle(Theme.onSurfaceVariant)
                 .multilineTextAlignment(.center)
             Spacer()
-            Button("Desbloquear") {
+            Button {
                 Task { await app.unlock() }
+            } label: {
+                ButtonLabel("Desbloquear", icon: "ScanFace")
             }
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(.m3(.filled, fullWidth: true))
+            .frame(maxWidth: 520)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.white.ignoresSafeArea())
+        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
         .task { await app.unlock() }
     }
 }

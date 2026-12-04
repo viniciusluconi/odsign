@@ -93,7 +93,7 @@ function remove() {
 }
 const REVOCATION: Record<string, string> = { good: 'Não revogado', revoked: 'Revogado', unknown: 'Não confirmada', not_checked: 'Não conferida' };
 const checkIcon = (ok: boolean | null) => (ok === true ? CircleCheck : ok === false ? CircleAlert : CircleMinus);
-const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok === false ? 'text-danger-600' : 'text-ink-500');
+const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok === false ? 'text-danger-600' : 'text-on-surface-variant');
 </script>
 
 <template>
@@ -114,7 +114,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                         <span class="tabular-nums">{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}</span><span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span>
                     </UiDetail>
                     <UiDetail stacked label="Situação de revogação">
-                        {{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-ink-700"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span>
+                        {{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-on-surface-variant"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span>
                     </UiDetail>
                     <UiDetail stacked label="Senha" :value="cert.password_configured ? 'Configurada' : 'Não configurada'" />
                     <UiDetail stacked label="Chave" :value="cert.key_type" />
@@ -123,18 +123,18 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <UiDetail stacked class="sm:col-span-2" label="Políticas"><span class="text-xs font-medium break-all tabular-nums">{{ cert.policy_oids.join(', ') || '—' }}</span></UiDetail>
                 </dl>
                 <!-- Remover fica afastado das outras ações (à direita no computador). -->
-                <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
+                <div class="mt-4 flex flex-wrap gap-2 border-t border-outline-variant pt-4">
                     <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>
                     <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="18" />PDF do último teste</UiButton>
                     <UiButton variant="secondary-danger" size="sm" class="sm:ml-auto" @click="remove"><Trash2 :size="18" />Remover</UiButton>
                 </div>
             </template>
-            <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
+            <p v-else class="text-sm text-on-surface-variant">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
 
-            <form v-if="showUpload" class="mt-4 space-y-4 border-t border-ink-100 pt-4" @submit.prevent="submit">
-                <p v-if="cert" class="text-sm text-ink-700">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
+            <form v-if="showUpload" class="mt-4 space-y-4 border-t border-outline-variant pt-4" @submit.prevent="submit">
+                <p v-if="cert" class="text-sm text-on-surface-variant">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
                 <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" :help="CERTIFICATE_HELP" for="seal-file">
-                    <input id="seal-file" ref="fileInput" type="file" :aria-describedby="fieldDescription('seal-file', form.errors.certificate, CERTIFICATE_HELP)" :aria-invalid="form.errors.certificate ? true : undefined" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
+                    <input id="seal-file" ref="fileInput" type="file" :aria-describedby="fieldDescription('seal-file', form.errors.certificate, CERTIFICATE_HELP)" :aria-invalid="form.errors.certificate ? true : undefined" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-outline file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
                 </UiField>
                 <UiInput id="seal-password" v-model="form.password" type="password" label="Senha do arquivo" autocomplete="new-password" :error="form.errors.password" help="Usada só para abrir o arquivo; fica cifrada no cofre do selo e nunca é exibida." />
                 <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -160,10 +160,10 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
         </UiAlert>
 
         <UiCard v-if="seal.history.length" title="Certificados anteriores">
-            <ul class="divide-y divide-ink-100 text-sm">
+            <ul class="divide-y divide-outline-variant text-sm">
                 <li v-for="h in seal.history" :key="h.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span>{{ h.subject_name }} · {{ formatCnpj(h.cnpj) }} · até {{ formatDate(h.not_after, false) }}</span>
-                    <span class="text-xs text-ink-700">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDateTime(h.retired_at) }}</span>
+                    <span class="text-xs text-on-surface-variant">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDateTime(h.retired_at) }}</span>
                 </li>
             </ul>
         </UiCard>

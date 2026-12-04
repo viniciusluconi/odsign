@@ -4,6 +4,7 @@ import br.com.odsign.core.api.HttpRequest
 import br.com.odsign.core.api.HttpResponse
 import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.auth.DeepLink
+import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.app.features.auth.AuthSheet
@@ -441,6 +442,153 @@ class AppModelTest {
         assertEquals(SessionState.SignedIn, app.state)
         assertEquals("ods_token_novo", tokens.token)
         assertEquals(AuthStep.WELCOME, app.auth.step)
+    }
+
+    private fun twoFactor(method: String, phone: String? = null, fallback: String? = null): Pair<Int, String> =
+        403 to """{"message":"Atualize o app.","code":"two_factor","challenge":"desafio-1","expires_in":600,"method":"$method",""" +
+            """"phone":${phone?.let { "\"$it\"" } ?: "null"},"sms_fallback":${fallback?.let { "\"$it\"" } ?: "null"}}"""
+
+    private val smsSent = 200 to """{"status":"sent","phone":"(11) 9••••-4321","resend_in":60}"""
+
+    @Test
+    fun twoFactorWithTheAuthenticatorOffersSmsAndRecovery() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(twoFactor("totp", fallback = "(11) 9••••-4321")),
+            "auth/two-factor/sms" to listOf(smsSent),
+            "auth/two-factor" to listOf(
+                422 to """{"message":"Código inválido.","errors":{"code":["Código inválido."]}}""",
+                200 to signedIn,
+            ),
+        ))
+        val tokens = MemoryTokens()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertEquals(SessionState.SignedOut, app.state)
+        assertEquals(TwoFactorMode.AUTHENTICATOR, app.auth.twoFactorMode)
+        assertEquals(listOf(TwoFactorMode.SMS, TwoFactorMode.RECOVERY), app.auth.twoFactor!!.otherWays(TwoFactorMode.AUTHENTICATOR))
+        assertFalse("o app autenticador não gasta SMS", server.calls.any { it.first == "auth/two-factor/sms" })
+        assertEquals("a senha não fica guardada", "", app.auth.password)
+
+        app.auth.updateTwoFactorCode("12a3")
+        assertEquals("123", app.auth.code)
+        app.auth.verifyTwoFactor()
+        assertEquals("Informe o código de 6 dígitos.", app.auth.fieldError("code"))
+        app.auth.updateTwoFactorCode("000000")
+        app.auth.verifyTwoFactor()
+        assertEquals("Código inválido.", app.auth.fieldError("code"))
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+
+        app.auth.chooseTwoFactor(TwoFactorMode.SMS)
+        assertEquals(TwoFactorMode.SMS, app.auth.twoFactorMode)
+        assertEquals("{\"challenge\":\"desafio-1\"}", server.body("auth/two-factor/sms"))
+        assertTrue(app.auth.twoFactorSent)
+        assertEquals(60, app.auth.resendIn)
+        assertEquals("trocar de forma limpa o código", "", app.auth.code)
+
+        app.auth.chooseTwoFactor(TwoFactorMode.RECOVERY)
+        app.auth.updateTwoFactorCode(" abcd-efgh ")
+        app.auth.verifyTwoFactor()
+        val body = server.body("auth/two-factor")
+        assertTrue(body.contains("\"challenge\":\"desafio-1\"") && body.contains("\"code\":\"abcd-efgh\"") && body.contains("\"platform\":\"android\""))
+        assertEquals(SessionState.SignedIn, app.state)
+        assertEquals("ods_token_novo", tokens.token)
+        assertEquals(AuthStep.WELCOME, app.auth.step)
+        assertNull(app.auth.twoFactor)
+    }
+
+    @Test
+    fun twoFactorBySmsSendsTheCodeAtOnce() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(twoFactor("sms", phone = "(11) 9••••-4321")),
+            "auth/two-factor/sms" to listOf(smsSent),
+            "auth/two-factor" to listOf(200 to signedIn),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertEquals(TwoFactorMode.SMS, app.auth.twoFactorMode)
+        assertEquals(1, server.calls.count { it.first == "auth/two-factor/sms" })
+        assertTrue(app.auth.twoFactorSent)
+        assertEquals("sem app autenticador na conta do SMS", listOf(TwoFactorMode.RECOVERY), app.auth.twoFactor!!.otherWays(TwoFactorMode.SMS))
+        app.auth.resendTwoFactorSms()
+        assertEquals(2, server.calls.count { it.first == "auth/two-factor/sms" })
+        app.auth.updateTwoFactorCode("123456")
+        app.auth.verifyTwoFactor()
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    @Test
+    fun smsRefusedStaysOnTheCodeScreen() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(twoFactor("sms", phone = "(11) 9••••-4321")),
+            "auth/two-factor/sms" to listOf(422 to """{"message":"Aguarde para pedir outro código.","errors":{"code":["Aguarde para pedir outro código."]}}"""),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertFalse(app.auth.twoFactorSent)
+        assertEquals("Aguarde para pedir outro código.", app.auth.fieldError("code"))
+        assertNull(app.auth.busy)
+    }
+
+    @Test
+    fun expiredChallengeGoesBackToTheLogin() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(twoFactor("totp")),
+            "auth/two-factor" to listOf(403 to """{"message":"O tempo para digitar o código acabou. Entre de novo.","code":"refused"}"""),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals("sem SMS de alternativa, só o app e a recuperação", listOf(TwoFactorMode.RECOVERY), app.auth.twoFactor!!.otherWays(TwoFactorMode.AUTHENTICATOR))
+        app.auth.updateTwoFactorCode("123456")
+        app.auth.verifyTwoFactor()
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertEquals("O tempo para digitar o código acabou. Entre de novo.", app.auth.error)
+        assertEquals("o e-mail fica", "carla@odsign.com.br", app.auth.email)
+        assertNull(app.auth.twoFactor)
+    }
+
+    @Test
+    fun googleAndNewPasswordAlsoAskForTheCode() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(options),
+            "auth/google" to listOf(
+                200 to """{"status":"confirm","email":"carla@odsign.com.br","message":"Digite a senha."}""",
+                twoFactor("totp"),
+            ),
+            "auth/password/reset" to listOf(twoFactor("totp")),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.loadOptions()
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("id-token")))
+        app.auth.confirmPassword = "certa"
+        app.auth.confirmGoogle()
+        assertNull("a confirmação fecha", app.auth.confirm)
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertTrue(app.auth.back())
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.startPasswordReset()
+        app.auth.code = "123456"
+        app.auth.password = "nova-senha"
+        // Direto na senha nova (o envio do código por e-mail está em passwordResetSignsIn).
+        app.auth.resetPassword()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
     }
 
     @Test

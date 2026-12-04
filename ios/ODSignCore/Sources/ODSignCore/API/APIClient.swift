@@ -42,7 +42,7 @@ public final class APIClient: Sendable {
             let password: String
             let device: DeviceUpdate
         }
-        return try await send("POST", "auth/login", json: Body(email: email, password: password, device: device))
+        return try await authenticate { try await send("POST", "auth/login", json: Body(email: email, password: password, device: device)) }
     }
 
     /// id_token do Google; com `password`, confirma a ligação a uma conta que já existe.
@@ -52,7 +52,7 @@ public final class APIClient: Sendable {
             let password: String?
             let device: DeviceUpdate
         }
-        return try await send("POST", "auth/google", json: Body(idToken: idToken, password: password, device: device))
+        return try await authenticate { try await send("POST", "auth/google", json: Body(idToken: idToken, password: password, device: device)) }
     }
 
     /// identityToken e authorizationCode da Apple (o nome vem só na primeira vez).
@@ -65,7 +65,33 @@ public final class APIClient: Sendable {
             let password: String?
             let device: DeviceUpdate
         }
-        return try await send("POST", "auth/apple", json: Body(identityToken: identityToken, authorizationCode: authorizationCode, firstName: firstName, lastName: lastName, password: password, device: device))
+        return try await authenticate { try await send("POST", "auth/apple", json: Body(identityToken: identityToken, authorizationCode: authorizationCode, firstName: firstName, lastName: lastName, password: password, device: device)) }
+    }
+
+    /// Código da verificação em duas etapas (app autenticador, SMS ou um código de recuperação) → `signed_in`. Código
+    /// errado: `422` com `errors.code`; desafio vencido ou já usado: `403` (volte ao login).
+    public func verifyTwoFactor(challenge: String, code: String, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let challenge: String
+            let code: String
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "auth/two-factor", json: Body(challenge: challenge, code: code, device: device))
+    }
+
+    /// Pede (ou reenvia, depois do `resend_in`) o código por SMS da verificação em duas etapas.
+    public func sendTwoFactorSMS(challenge: String) async throws -> TwoFactorSMSSent {
+        struct Body: Encodable { let challenge: String }
+        return try await send("POST", "auth/two-factor/sms", json: Body(challenge: challenge))
+    }
+
+    /// As entradas que podem pedir a verificação em duas etapas devolvem o desafio como resultado, não como erro.
+    func authenticate(_ request: () async throws -> AuthResult) async throws -> AuthResult {
+        do {
+            return try await request()
+        } catch APIError.twoFactor(let challenge) {
+            return .twoFactor(challenge)
+        }
     }
 
     public func requestPasswordCode(email: String) async throws -> CodeSent {
@@ -80,7 +106,7 @@ public final class APIClient: Sendable {
             let password: String
             let device: DeviceUpdate
         }
-        return try await send("POST", "auth/password/reset", json: Body(email: email, code: code, password: password, device: device))
+        return try await authenticate { try await send("POST", "auth/password/reset", json: Body(email: email, code: code, password: password, device: device)) }
     }
 
     public func startSignup(email: String, marketing: Bool, identity: String? = nil) async throws -> SignupStarted {
@@ -415,7 +441,11 @@ public final class APIClient: Sendable {
         let message = body?.message ?? "Algo deu errado. Tente de novo."
         switch status {
         case 401: return .unauthorized
-        case 403: return body?.code == "inactive" ? .inactive(message) : .forbidden(message)
+        case 403:
+            if body?.code == "two_factor", let challenge = try? JSONCoding.decoder().decode(TwoFactorChallenge.self, from: data) {
+                return .twoFactor(challenge)
+            }
+            return body?.code == "inactive" ? .inactive(message) : .forbidden(message)
         case 404: return .notFound(message)
         case 422:
             // O `code` do servidor (exists, expired, unavailable...) vai junto dos erros, em APIError.codeKey.

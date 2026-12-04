@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue';
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from '@/icons';
+import { ArrowDropDown, Calendar, ChevronLeft, ChevronRight } from '@/icons';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { calendarDay, isoDay, parseDay } from '@/lib/calendar';
 import { formatDate, todayISO } from '@/lib/format';
 import UiField, { fieldDescription } from './UiField.vue';
 
 /**
- * Campo de data: digitação no campo de data do navegador (sem o ícone nativo) e o botão do calendário ao lado, que abre
- * um painel no <body> com mês e ano e a
- * grade dos dias, navegável pelo teclado. `v-model` é a data pura AAAA-MM-DD (ou null); `min`/`max` limitam o período e
+ * Campo de data (a caixa do campo do Firebase): digitação no campo de data do navegador (sem o ícone nativo) e o botão
+ * de ícone do calendário dentro dela, à direita, que abre um painel no <body> com mês e ano e a grade dos dias
+ * (o dia escolhido em círculo no primary), navegável pelo teclado. `v-model` é a data pura AAAA-MM-DD (ou null); `min`/`max` limitam o período e
  * desabilitam os dias de fora. `label` (obrigatório), `help`, `error` e `required` pela moldura do UiField, ligados ao
  * campo por aria-describedby. `disabled` fecha o calendário e impede a escolha pelo painel.
  */
@@ -132,16 +132,16 @@ function panelKey(e: KeyboardEvent) {
             <div v-if="open" :id="`${uid}-cal`" ref="panel" role="dialog" :aria-label="`Calendário de ${label}`" class="ods-menu ods-calendar" :style="position" @keydown="panelKey">
                 <div class="ods-calendar-nav">
                     <div>
-                        <button type="button" aria-label="Mês anterior" :disabled="!monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)"><ChevronLeft :size="16" /></button>
+                        <button type="button" aria-label="Mês anterior" :disabled="!monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)"><ChevronLeft :size="20" /></button>
                         <label><select :value="month" aria-label="Mês" @change="changeMonth(year, Number(($event.target as HTMLSelectElement).value))">
                             <option v-for="(name, i) in months" :key="name" :value="i" :disabled="!monthAllowed(year, i)">{{ name }}</option>
-                        </select><ChevronDown :size="16" aria-hidden="true" /></label>
-                        <button type="button" aria-label="Próximo mês" :disabled="!monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)"><ChevronRight :size="16" /></button>
+                        </select><ArrowDropDown :size="20" aria-hidden="true" /></label>
+                        <button type="button" aria-label="Próximo mês" :disabled="!monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)"><ChevronRight :size="20" /></button>
                     </div>
                     <div>
-                        <button type="button" aria-label="Ano anterior" :disabled="!monthAllowed(year - 1, month)" @click="changeMonth(year - 1, month)"><ChevronLeft :size="16" /></button>
+                        <button type="button" aria-label="Ano anterior" :disabled="!monthAllowed(year - 1, month)" @click="changeMonth(year - 1, month)"><ChevronLeft :size="20" /></button>
                         <input type="number" min="1" max="9999" aria-label="Ano" :value="year" @change="changeYear" />
-                        <button type="button" aria-label="Próximo ano" :disabled="!monthAllowed(year + 1, month)" @click="changeMonth(year + 1, month)"><ChevronRight :size="16" /></button>
+                        <button type="button" aria-label="Próximo ano" :disabled="!monthAllowed(year + 1, month)" @click="changeMonth(year + 1, month)"><ChevronRight :size="20" /></button>
                     </div>
                 </div>
                 <table role="grid" :aria-label="`${months[month]} ${year}`" class="ods-calendar-grid">

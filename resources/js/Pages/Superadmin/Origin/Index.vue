@@ -80,7 +80,7 @@ const monthLabel = (m: string) => {
         <template #actions>
             <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="20" />Exportar CSV</UiButton>
         </template>
-        <p class="-mt-2 mb-5 max-w-3xl text-sm text-ink-700">
+        <p class="-mt-2 mb-5 max-w-3xl text-sm text-on-surface-variant">
                 De onde vêm as visitas, os cadastros e os clientes pagantes, de {{ formatDate(range.from, false) }} a {{ formatDate(range.to, false) }}. As contas são as criadas no período, com os
                 marcos até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.
         </p>
@@ -118,7 +118,7 @@ const monthLabel = (m: string) => {
                     <tr v-for="r in [...funnel.rows, funnel.totals]" :key="r.key" :class="{ 'font-semibold': r === funnel.totals }">
                         <td class="w-full max-w-0">
                             <p v-tooltip.truncated="r.key" class="truncate">{{ r.key }}</p>
-                            <p class="text-xs text-ink-700 md:hidden">{{ r.visits.toLocaleString('pt-BR') }} visitas · {{ money(r.revenue) }}</p>
+                            <p class="text-xs text-on-surface-variant md:hidden">{{ r.visits.toLocaleString('pt-BR') }} visitas · {{ money(r.revenue) }}</p>
                         </td>
                         <td class="hidden text-right md:table-cell">{{ r.visits.toLocaleString('pt-BR') }}</td>
                         <td class="hidden text-right xl:table-cell">{{ r.signups }}</td>
@@ -148,7 +148,7 @@ const monthLabel = (m: string) => {
                 <dl v-if="spend.length" class="mt-5 space-y-3 text-sm">
                     <div v-for="m in spend" :key="m.month">
                         <dt class="font-medium capitalize">{{ monthLabel(m.month) }}</dt>
-                        <dd class="text-ink-700">
+                        <dd class="text-on-surface-variant">
                             <span v-for="(s, i) in m.sources" :key="s.source">{{ i ? ' · ' : '' }}{{ s.source }} {{ money(s.value) }}</span>
                         </dd>
                     </div>
@@ -174,9 +174,9 @@ const monthLabel = (m: string) => {
                             <tr v-for="s in unfinished" :key="s.id">
                                 <td class="w-full max-w-0">
                                     <p class="truncate font-medium">{{ s.name ?? s.email }}</p>
-                                    <p class="truncate text-xs text-ink-700">{{ s.name ? s.email : '' }}{{ s.name && s.origin ? ' · ' : '' }}{{ s.origin ?? (s.name ? '' : 'sem origem') }}</p>
-                                    <p class="text-xs text-ink-700 sm:hidden">Parou em {{ s.step }}</p>
-                                    <p v-if="s.created_at" class="text-xs text-ink-700 md:hidden">{{ formatDateTime(s.created_at) }}</p>
+                                    <p class="truncate text-xs text-on-surface-variant">{{ s.name ? s.email : '' }}{{ s.name && s.origin ? ' · ' : '' }}{{ s.origin ?? (s.name ? '' : 'sem origem') }}</p>
+                                    <p class="text-xs text-on-surface-variant sm:hidden">Parou em {{ s.step }}</p>
+                                    <p v-if="s.created_at" class="text-xs text-on-surface-variant md:hidden">{{ formatDateTime(s.created_at) }}</p>
                                 </td>
                                 <td class="hidden whitespace-nowrap sm:table-cell">{{ s.step }}</td>
                                 <td class="hidden whitespace-nowrap md:table-cell">{{ s.created_at ? formatDateTime(s.created_at) : '—' }}</td>
@@ -184,7 +184,7 @@ const monthLabel = (m: string) => {
                         </tbody>
                     </table>
                 </div>
-                <p v-else class="text-sm text-ink-700">Nenhum cadastro parado nos últimos 7 dias.</p>
+                <p v-else class="text-sm text-on-surface-variant">Nenhum cadastro parado nos últimos 7 dias.</p>
             </UiCard>
         </div>
     </SuperadminLayout>

@@ -37,16 +37,16 @@ const empty = computed(
     <div :aria-busy="feed.loading">
         <ul v-if="feed.loading || (!feed.loaded && !feed.error)" aria-label="Carregando notificações">
             <li v-for="i in 3" :key="i" class="flex gap-3 px-4 py-3">
-                <span v-if="!compact" class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-ink-050" />
+                <span v-if="!compact" class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-surface-container-high" />
                 <span class="flex-1 space-y-2 pt-1">
-                    <span class="block h-3.5 w-11/12 animate-pulse rounded-sm bg-ink-050" />
-                    <span class="block h-3.5 w-2/3 animate-pulse rounded-sm bg-ink-050" />
-                    <span class="block h-3 w-16 animate-pulse rounded-sm bg-ink-050" />
+                    <span class="block h-3.5 w-11/12 animate-pulse rounded-sm bg-surface-container-high" />
+                    <span class="block h-3.5 w-2/3 animate-pulse rounded-sm bg-surface-container-high" />
+                    <span class="block h-3 w-16 animate-pulse rounded-sm bg-surface-container-high" />
                 </span>
             </li>
         </ul>
         <div v-else-if="feed.error" class="flex flex-col items-center gap-3 px-6 py-10 text-center">
-            <p class="text-sm text-ink-700">Não foi possível carregar as notificações.</p>
+            <p class="text-sm text-on-surface-variant">Não foi possível carregar as notificações.</p>
             <UiButton size="sm" variant="secondary" @click="emit('retry')">Tentar de novo</UiButton>
         </div>
         <UiEmptyState v-else-if="!feed.items.length" compact :title="empty.title" :description="empty.text">
@@ -54,7 +54,7 @@ const empty = computed(
         </UiEmptyState>
         <template v-else>
             <section v-for="g in groups" :key="g.label" :aria-label="g.label">
-                <h3 :class="{ 'sr-only': compact }" class="px-4 pt-3 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>
+                <h3 :class="{ 'sr-only': compact }" class="px-4 pt-3 pb-1 text-sm font-semibold text-on-surface-variant">{{ g.label }}</h3>
                 <ul class="flex flex-col gap-1 py-1">
                     <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" :show-category="showCategory" @navigate="emit('navigate')" />
                 </ul>

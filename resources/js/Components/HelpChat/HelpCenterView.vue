@@ -16,11 +16,11 @@ function back() {
 
 <template>
     <div class="flex h-full flex-col">
-        <header class="shrink-0 border-b border-ink-100 px-4 pt-4 pb-3">
+        <header class="shrink-0 border-b border-outline-variant px-4 pt-4 pb-3">
             <div class="flex h-9 items-center justify-center px-10">
                 <h2 class="text-base font-semibold">Ajuda</h2>
             </div>
-            <!-- Campo de pesquisa padrão do app (pílula, com a borda de foco e o halo no campo inteiro). -->
+            <!-- Campo de pesquisa padrão do app (pílula, com a borda de foco no campo inteiro). -->
             <UiSearchInput
                 :model-value="helpChat.query"
                 pill
@@ -37,13 +37,13 @@ function back() {
                 </button>
                 <p v-if="helpChat.category" class="px-5 pt-3 text-base font-semibold">{{ helpChat.category.title }}</p>
                 <div v-if="helpChat.searching" class="flex justify-center py-8"><UiSpinner /></div>
-                <p v-else-if="!helpChat.articles.length" class="px-5 py-8 text-center text-sm text-ink-700">Nenhum artigo encontrado. Tente outras palavras ou envie uma mensagem.</p>
+                <p v-else-if="!helpChat.articles.length" class="px-5 py-8 text-center text-sm text-on-surface-variant">Nenhum artigo encontrado. Tente outras palavras ou envie uma mensagem.</p>
                 <ul v-else class="py-2">
                     <li v-for="a in helpChat.articles" :key="a.slug">
-                        <button type="button" class="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-tint" @click="openArticle(a.slug)">
+                        <button type="button" class="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-container-high" @click="openArticle(a.slug)">
                             <div class="min-w-0 flex-1">
-                                <p class="text-sm font-medium text-ink-900">{{ a.title }}</p>
-                                <p class="line-clamp-2 text-xs text-ink-700">{{ a.description }}</p>
+                                <p class="text-sm font-medium text-on-surface">{{ a.title }}</p>
+                                <p class="line-clamp-2 text-xs text-on-surface-variant">{{ a.description }}</p>
                             </div>
                             <ChevronRight :size="18" class="shrink-0 text-accent-600" />
                         </button>
@@ -54,11 +54,11 @@ function back() {
                 <p class="px-5 pt-4 pb-1 text-sm font-semibold">{{ helpChat.home?.categories.length ?? 0 }} categorias</p>
                 <ul>
                     <li v-for="c in helpChat.home?.categories ?? []" :key="c.slug">
-                        <button type="button" class="flex w-full items-center gap-3 border-b border-ink-100 px-5 py-4 text-left hover:bg-surface-tint" @click="openCategory(c)">
+                        <button type="button" class="flex w-full items-center gap-3 border-b border-outline-variant px-5 py-4 text-left hover:bg-surface-container-high" @click="openCategory(c)">
                             <div class="min-w-0 flex-1">
-                                <p class="text-sm font-semibold text-ink-900">{{ c.title }}</p>
-                                <p class="line-clamp-2 text-xs text-ink-700">{{ c.description }}</p>
-                                <p class="mt-1 text-xs text-ink-500">{{ c.count }} artigo{{ c.count === 1 ? '' : 's' }}</p>
+                                <p class="text-sm font-semibold text-on-surface">{{ c.title }}</p>
+                                <p class="line-clamp-2 text-xs text-on-surface-variant">{{ c.description }}</p>
+                                <p class="mt-1 text-xs text-on-surface-variant">{{ c.count }} artigo{{ c.count === 1 ? '' : 's' }}</p>
                             </div>
                             <ChevronRight :size="18" class="shrink-0 text-accent-600" />
                         </button>

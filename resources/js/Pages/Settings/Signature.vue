@@ -31,7 +31,7 @@ async function saveSignature() {
             <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
                 <div class="flex h-24 min-w-[12rem] flex-1 items-center border-l-2 border-accent-600 pl-4">
                     <img v-if="signature?.image" :src="signature.image" alt="Sua assinatura" class="max-h-20 max-w-full object-contain object-left" />
-                    <span v-else class="text-sm text-ink-700">Nenhuma assinatura salva. Ela é criada na primeira vez que você assina.</span>
+                    <span v-else class="text-sm text-on-surface-variant">Nenhuma assinatura salva. Ela é criada na primeira vez que você assina.</span>
                 </div>
                 <UiButton @click="sigOpen = true">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
             </div>

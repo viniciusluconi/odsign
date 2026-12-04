@@ -26,6 +26,8 @@ import br.com.odsign.core.models.NotificationUpdate
 import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.SignupStarted
+import br.com.odsign.core.models.TwoFactorChallenge
+import br.com.odsign.core.models.TwoFactorSmsSent
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -87,6 +89,17 @@ class ApiClient(
     /** Cadastro, etapa 3: o código do SMS cria a conta e a pessoa entra. */
     suspend fun signupVerify(signup: String, code: String, device: DeviceUpdate): AuthResult =
         auth("signup/verify", VerifyBody(signup, code, device), VerifyBody.serializer())
+
+    /**
+     * Verificação em duas etapas: o código (app autenticador, SMS ou recuperação) com o `challenge` do login. Código
+     * errado: 422 com `errors.code`; desafio vencido ou já usado: 403 com `code: refused` (volte ao login).
+     */
+    suspend fun twoFactor(challenge: String, code: String, device: DeviceUpdate): AuthResult =
+        auth("auth/two-factor", TwoFactorBody(challenge, code, device), TwoFactorBody.serializer())
+
+    /** Envia (ou reenvia) o código da verificação em duas etapas por SMS. Recusa: 422 com `message` e `errors.code`. */
+    suspend fun twoFactorSms(challenge: String): TwoFactorSmsSent =
+        sendJson("POST", "auth/two-factor/sms", ChallengeBody(challenge), ChallengeBody.serializer(), TwoFactorSmsSent.serializer())
 
     // Sessão e conta
 
@@ -233,9 +246,16 @@ class ApiClient(
 
     private fun <T> dataOf(serializer: KSerializer<T>): KSerializer<DataEnvelope<T>> = DataEnvelope.serializer(serializer)
 
-    /** Resposta com `status` (signed_in, confirm, signup); um status que o app não conhece é erro de leitura. */
+    /**
+     * Resposta com `status` (signed_in, confirm, signup); um status que o app não conhece é erro de leitura. O 403 da
+     * verificação em duas etapas (`code: two_factor`) vira [AuthResult.TwoFactor].
+     */
     private suspend fun <B> auth(path: String, payload: B, bodySerializer: KSerializer<B>): AuthResult {
-        val response = sendJson("POST", path, payload, bodySerializer, AuthResponse.serializer())
+        val response = try {
+            sendJson("POST", path, payload, bodySerializer, AuthResponse.serializer())
+        } catch (required: ApiError.TwoFactorRequired) {
+            return AuthResult.TwoFactor(required.challenge)
+        }
         return try {
             response.result()
         } catch (error: IllegalArgumentException) {
@@ -275,6 +295,12 @@ class ApiClient(
     private data class VerifyBody(val signup: String, val code: String, val device: DeviceUpdate)
 
     @Serializable
+    private data class TwoFactorBody(val challenge: String, val code: String, val device: DeviceUpdate)
+
+    @Serializable
+    private data class ChallengeBody(val challenge: String)
+
+    @Serializable
     private data class ReasonBody(val reason: String?)
 
     @Serializable
@@ -307,13 +333,22 @@ class ApiClient(
             return when (status) {
                 401 -> ApiError.Unauthorized
                 // Recusas do login (conta, bloqueado, suspensa, plano, celular, refused): o texto do servidor vale; sem ele, o do app.
-                403 -> if (code == "inactive") ApiError.Inactive(message) else ApiError.Forbidden(serverMessage ?: code?.let(AppLogin::refusalMessage) ?: message, code)
+                403 -> when {
+                    code == "inactive" -> ApiError.Inactive(message)
+                    // Verificação em duas etapas: o desafio; sem ele legível, a mensagem do servidor (pede para atualizar).
+                    code == "two_factor" -> twoFactorChallenge(body)?.let { ApiError.TwoFactorRequired(it) } ?: ApiError.Forbidden(message, code)
+                    else -> ApiError.Forbidden(serverMessage ?: code?.let(AppLogin::refusalMessage) ?: message, code)
+                }
                 404 -> ApiError.NotFound(message)
                 422 -> ApiError.Validation(message, errors, code)
                 429 -> ApiError.RateLimited(message)
                 else -> ApiError.Server(status, if (status >= 500) "O servidor não respondeu como esperado. Tente de novo em instantes." else message)
             }
         }
+
+        private fun twoFactorChallenge(body: JsonObject): TwoFactorChallenge? =
+            runCatching { JsonCoding.json.decodeFromJsonElement(TwoFactorChallenge.serializer(), body) }.getOrNull()
+                ?.takeIf { it.challenge.isNotBlank() }
 
         /**
          * Nome do arquivo no Content-Disposition: o filename* em UTF-8 (RFC 6266, com os acentos), quando houver, ou o

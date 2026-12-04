@@ -108,7 +108,7 @@ async function send() {
 <template>
     <UiDrawer :open="open" :title="title" wide @update:open="(v: boolean) => !v && close()">
         <div class="flex flex-col gap-4">
-            <p v-if="address" class="text-sm text-ink-700">De: {{ address }}</p>
+            <p v-if="address" class="text-sm text-on-surface-variant">De: {{ address }}</p>
             <div class="flex items-end gap-2">
                 <UiInput v-model="to" label="Para" help="Separe vários endereços com vírgula." placeholder="nome@exemplo.com" class="flex-1" />
                 <UiButton v-if="!showCc" variant="ghost" size="sm" class="mb-6" @click="showCc = true">Cc/Cco</UiButton>
@@ -123,27 +123,27 @@ async function send() {
                 <UiSelect v-model="signatureId" label="Assinatura" :options="[{ value: '', label: 'Sem assinatura' }, ...signatures.map((s) => ({ value: s.id, label: s.name }))]" />
             </div>
             <MailEditor v-model="html" label="Mensagem" />
-            <div v-if="signature?.html" class="rounded-xl border border-dashed border-ink-100 px-4 py-3 text-sm">
-                <p class="mb-2 text-xs text-ink-700">Assinatura</p>
+            <div v-if="signature?.html" class="rounded-lg border border-dashed border-outline-variant px-4 py-3 text-sm">
+                <p class="mb-2 text-xs text-on-surface-variant">Assinatura</p>
                 <!-- eslint-disable-next-line vue/no-v-html -->
                 <div class="[&_a]:text-accent-600 [&_p]:m-0" v-html="signature.html" />
             </div>
             <div v-if="quote" class="text-sm">
                 <UiButton variant="ghost" size="sm" @click="showQuote = !showQuote">{{ showQuote ? 'Ocultar' : 'Mostrar' }} a mensagem original</UiButton>
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <div v-if="showQuote" class="mt-2 max-h-72 overflow-auto rounded-xl bg-ink-050 p-3 text-ink-700" v-html="quote" />
+                <div v-if="showQuote" class="mt-2 max-h-72 overflow-auto rounded-lg bg-surface-container-high p-3 text-on-surface-variant" v-html="quote" />
             </div>
-            <p v-if="mode === 'forward' && src" class="text-sm text-ink-700">A mensagem de {{ who(src.from) }}{{ src.attachments.length ? `, com ${src.attachments.length} anexo(s),` : '' }} segue encaminhada abaixo do seu texto.</p>
+            <p v-if="mode === 'forward' && src" class="text-sm text-on-surface-variant">A mensagem de {{ who(src.from) }}{{ src.attachments.length ? `, com ${src.attachments.length} anexo(s),` : '' }} segue encaminhada abaixo do seu texto.</p>
             <div>
-                <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-ink-100 px-3 py-2 text-sm hover:bg-ink-050">
+                <label class="inline-flex items-center gap-2 rounded-md border border-outline-variant px-3 py-2 text-sm hover:bg-surface-container-high">
                     <Paperclip :size="16" />Anexar arquivos
                     <input type="file" multiple class="sr-only" @change="pick" />
                 </label>
-                <span v-if="files.length" class="ml-2 text-xs text-ink-700">{{ files.length }} arquivo(s) · {{ bytes(total) }} de 20 MB</span>
+                <span v-if="files.length" class="ml-2 text-xs text-on-surface-variant">{{ files.length }} arquivo(s) · {{ bytes(total) }} de 20 MB</span>
                 <ul v-if="files.length" class="mt-2 flex flex-wrap gap-2">
-                    <li v-for="(f, i) in files" :key="f.name + i" class="flex items-center gap-2 rounded-lg bg-ink-050 px-3 py-1.5 text-sm">
+                    <li v-for="(f, i) in files" :key="f.name + i" class="flex items-center gap-2 rounded-lg bg-surface-container-high px-3 py-1.5 text-sm">
                         <span class="max-w-48 truncate">{{ f.name }}</span>
-                        <button type="button" class="text-ink-700 hover:text-danger-600" :aria-label="`Remover ${f.name}`" @click="files = files.filter((_, j) => j !== i)"><Trash2 :size="16" /></button>
+                        <button type="button" class="text-on-surface-variant hover:text-danger-600" :aria-label="`Remover ${f.name}`" @click="files = files.filter((_, j) => j !== i)"><Trash2 :size="16" /></button>
                     </li>
                 </ul>
             </div>

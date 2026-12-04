@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { MessageSquareText } from '@/icons';
+import { Sms } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import OrDivider from '@/Components/Auth/OrDivider.vue';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
@@ -54,12 +53,12 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
 
 <template>
     <Head title="Confirme que é você" />
-    <AuthLayout title="Confirme que é você" subtitle="Primeira entrada com o Google nesta conta.">
-        <UiAlert tone="accent" :icon="GoogleIcon" class="mb-5">
-            <p>
-                Para ligar a conta Google <b class="[overflow-wrap:anywhere]">{{ googleEmail }}</b> à sua conta <b class="[overflow-wrap:anywhere]">{{ email }}</b>, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o Google.
-            </p>
-        </UiAlert>
+    <AuthLayout title="Confirme que é você" subtitle="Primeira entrada com o Google nesta conta." :account="email">
+        <template #icon><GoogleIcon :size="24" /></template>
+        <p class="ods-auth-text">
+            Para ligar a conta Google <b class="[overflow-wrap:anywhere]">{{ googleEmail }}</b> à sua conta, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o
+            Google.
+        </p>
         <form class="space-y-4" @submit.prevent="confirmPassword">
             <UiInput id="password" v-model="passwordForm.password" label="Senha atual" type="password" autocomplete="current-password" required autofocus :error="passwordForm.errors.password" />
             <UiButton type="submit" variant="primary" block :loading="passwordForm.processing">Confirmar e entrar</UiButton>
@@ -67,7 +66,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
         <template v-if="sms">
             <OrDivider class="my-5" />
             <template v-if="!sent">
-                <UiButton variant="secondary" block :loading="sending" @click="sendCode"><MessageSquareText v-if="!sending" :size="20" />Receber código por SMS em {{ sms }}</UiButton>
+                <UiButton variant="secondary" block :loading="sending" @click="sendCode"><Sms v-if="!sending" :size="20" />Receber código por SMS em {{ sms }}</UiButton>
                 <p v-if="smsError" class="ods-error" role="alert">{{ smsError }}</p>
             </template>
             <form v-else class="space-y-4" @submit.prevent="confirmCode">
@@ -76,7 +75,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
             </form>
         </template>
         <template #below>
-            <UiButton variant="link" :loading="canceling" @click="cancel">Voltar para o login</UiButton>
+            <UiButton variant="ghost" :loading="canceling" @click="cancel">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

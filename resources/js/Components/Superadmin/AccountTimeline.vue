@@ -22,14 +22,14 @@ defineProps<{ items: TimelineItem[]; empty?: string }>();
 </script>
 
 <template>
-    <ol v-if="items.length" class="relative space-y-4 border-l border-ink-100 pl-5">
+    <ol v-if="items.length" class="relative space-y-4 border-l border-outline-variant pl-5">
         <li v-for="i in items" :key="i.id" class="relative flex items-start gap-3">
             <template v-if="i.kind === 'log'">
                 <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-surface" :class="TONE_DOT[actionTone(i.action)]" aria-hidden="true" />
                 <UiAvatar :name="i.user" :src="i.avatar_url" :color-index="i.user_id ?? 0" size="md" />
                 <div class="min-w-0 flex-1">
                     <ActivitySentence :user="i.user" :action="i.action" :target-type="i.target_type" :description="i.description" :impersonated="i.impersonated" />
-                    <p class="mt-0.5 text-xs text-ink-500" v-tooltip="formatDate(i.at)">{{ relativeTime(i.at) }}</p>
+                    <p class="mt-0.5 text-xs text-on-surface-variant" v-tooltip="formatDate(i.at)">{{ relativeTime(i.at) }}</p>
                 </div>
             </template>
             <template v-else>
@@ -39,10 +39,10 @@ defineProps<{ items: TimelineItem[]; empty?: string }>();
                     <p class="text-sm break-words">
                         <Link v-if="i.url" :href="i.url" class="font-medium hover:underline">{{ i.title }}</Link><span v-else class="font-medium">{{ i.title }}</span>
                     </p>
-                    <p class="mt-0.5 text-xs text-ink-500"><span v-tooltip="formatDate(i.at)">{{ relativeTime(i.at) }}</span><template v-if="i.detail"> · {{ i.detail }}</template></p>
+                    <p class="mt-0.5 text-xs text-on-surface-variant"><span v-tooltip="formatDate(i.at)">{{ relativeTime(i.at) }}</span><template v-if="i.detail"> · {{ i.detail }}</template></p>
                 </div>
             </template>
         </li>
     </ol>
-    <p v-else class="text-sm text-ink-700">{{ empty ?? 'Nada registrado ainda.' }}</p>
+    <p v-else class="text-sm text-on-surface-variant">{{ empty ?? 'Nada registrado ainda.' }}</p>
 </template>

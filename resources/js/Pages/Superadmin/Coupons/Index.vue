@@ -206,9 +206,9 @@ const menu = (c: Coupon) => [
                                 <UiIconAvatar :icon="BadgePercent" :color-index="c.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block font-medium break-all tabular-nums hover:underline">{{ c.code }}</span>
-                                    <span v-if="c.description" v-tooltip.truncated="c.description" class="block truncate text-xs text-ink-700 md:max-w-[16rem]">{{ c.description }}</span>
+                                    <span v-if="c.description" v-tooltip.truncated="c.description" class="block truncate text-xs text-on-surface-variant md:max-w-[16rem]">{{ c.description }}</span>
                                     <!-- Até o computador largo: o que as colunas escondidas mostram (a validade entra só no xl) -->
-                                    <span class="block text-xs text-ink-700 xl:hidden"
+                                    <span class="block text-xs text-on-surface-variant xl:hidden"
                                         ><span class="sm:hidden">{{ c.discount_pct }}% · </span><span class="md:hidden">{{ plansLabel(c) }} · </span>{{ until(c) }}<span class="md:hidden"> · {{ usesText(c) }}</span
                                     ></span>
                                 </span>
@@ -217,16 +217,16 @@ const menu = (c: Coupon) => [
                         <td class="hidden whitespace-nowrap sm:table-cell"><span class="font-medium tabular-nums">{{ c.discount_pct }}%</span></td>
                         <td class="hidden text-sm md:table-cell">
                             <span class="block">{{ plansLabel(c) }}</span>
-                            <span class="block text-xs text-ink-700">{{ cyclesLabel(c) }}</span>
+                            <span class="block text-xs text-on-surface-variant">{{ cyclesLabel(c) }}</span>
                         </td>
                         <td class="hidden whitespace-nowrap text-sm xl:table-cell">
                             <span class="block">{{ c.ends_at ? formatDate(c.ends_at) : 'Sem prazo' }}</span>
-                            <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-ink-700">a partir de {{ formatDateTime(c.starts_at) }}</span>
+                            <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-on-surface-variant">a partir de {{ formatDateTime(c.starts_at) }}</span>
                         </td>
                         <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
                             <button type="button" class="text-right hover:underline" :aria-label="`Ver os usos do cupom ${c.code}`" @click="usesOf = c">
                                 <span class="block">{{ usesLabel(c) }}</span>
-                                <span v-if="c.held" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
+                                <span v-if="c.held" class="block text-xs text-on-surface-variant">{{ c.held }} aguardando pagamento</span>
                             </button>
                         </td>
                         <td class="whitespace-nowrap">
@@ -243,7 +243,7 @@ const menu = (c: Coupon) => [
                 <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton>
             </UiEmptyState>
         </UiDataTable>
-        <p v-if="coupons.length" class="mt-3 text-xs text-ink-700">
+        <p v-if="coupons.length" class="mt-3 text-xs text-on-surface-variant">
             O uso conta quando o pagamento é confirmado; um pedido aguardando pagamento segura a vaga do limite por até 7 dias. Desativar, mudar a validade ou excluir não muda quem já assina com o cupom.
         </p>
 
@@ -253,7 +253,7 @@ const menu = (c: Coupon) => [
                 <section class="space-y-5" aria-labelledby="coupon-sec-discount">
                     <div>
                         <h3 id="coupon-sec-discount" class="text-base font-semibold">Desconto</h3>
-                        <p class="text-sm text-ink-700">Incide sobre o preço já com o desconto do plano e vale em todas as renovações, enquanto o plano e o ciclo forem mantidos.</p>
+                        <p class="text-sm text-on-surface-variant">Incide sobre o preço já com o desconto do plano e vale em todas as renovações, enquanto o plano e o ciclo forem mantidos.</p>
                     </div>
                     <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                         <UiInput
@@ -283,14 +283,14 @@ const menu = (c: Coupon) => [
                             :help="editing ? 'O desconto não muda depois de criar.' : `Até ${maxPct}%. Não muda depois de criar.`"
                         />
                     </div>
-                    <p v-if="pct > 0 && examples.length" class="rounded-canto-sm bg-ink-050 px-3 py-2.5 text-xs text-ink-700">
+                    <p v-if="pct > 0 && examples.length" class="rounded-md bg-surface-container-high px-3 py-2.5 text-xs text-on-surface-variant">
                         Ex.: {{ examples[0].label }} de <span class="tabular-nums">{{ money(examples[0].from) }}</span> por
-                        <b class="font-medium text-ink-900 tabular-nums">{{ money(examples[0].to) }}</b>, em todas as renovações.
+                        <b class="font-medium text-on-surface tabular-nums">{{ money(examples[0].to) }}</b>, em todas as renovações.
                         <template v-if="tooLow.length"> Em {{ tooLow.map((e) => e.label).join(', ') }} a cobrança ficaria abaixo de {{ money(minCharge) }} e o cupom é recusado.</template>
                     </p>
                 </section>
 
-                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-where">
+                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-where">
                     <h3 id="coupon-sec-where" class="text-base font-semibold">Onde vale</h3>
                     <fieldset>
                         <legend class="ods-label">Planos</legend>
@@ -317,7 +317,7 @@ const menu = (c: Coupon) => [
                     </fieldset>
                 </section>
 
-                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-when">
+                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-when">
                     <h3 id="coupon-sec-when" class="text-base font-semibold">Validade e limite</h3>
                     <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                         <UiInput id="coupon-starts" v-model="form.starts_at" type="datetime-local" label="Válido a partir de" :error="form.errors.starts_at" help="Horário de Brasília. Em branco, já vale." />
@@ -328,7 +328,7 @@ const menu = (c: Coupon) => [
                     </div>
                 </section>
 
-                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-use">
+                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-use">
                     <h3 id="coupon-sec-use" class="text-base font-semibold">Uso</h3>
                     <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno." />
                     <UiSwitch v-model="form.active" label="Cupom ativo" description="Desligado, não vale para novas contratações. Quem já usou continua com o desconto." />

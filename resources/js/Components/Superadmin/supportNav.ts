@@ -8,7 +8,7 @@ import UiCount from '@/Components/ui/UiCount.vue';
  * Ícone do item Atendimento do menu do Superadmin com as conversas aguardando a equipe (prop compartilhada
  * support_waiting, calculada só para quem tem o módulo superadmin.support). Com os nomes, o número (UiCount, o mesmo
  * contador do "Aguardando você" do menu do app) vai para o fim da linha: fica fora do ícone e o `order-last` o leva para
- * depois do rótulo, no flex do link. No menu recolhido, o ponto ultramar sobre o ícone, como no app. As classes que o
+ * depois do rótulo, no flex do link. No menu recolhido, o ponto accent-600 sobre o ícone, como no app. As classes que o
  * menu passa ao ícone (shrink-0) ficam no ícone. O mesmo ícone devolve sempre o mesmo componente (o menu é recalculado a
  * cada navegação e um componente novo seria montado de novo).
  */

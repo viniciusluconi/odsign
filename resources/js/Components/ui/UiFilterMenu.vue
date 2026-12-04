@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronDown } from '@/icons';
+import { ArrowDropDown } from '@/icons';
 import UiDropdown, { type MenuItem } from './UiDropdown.vue';
 
 export interface FilterOption {
@@ -12,12 +12,13 @@ export interface FilterOption {
 }
 
 /**
- * Filtro das listagens, dentro do UiFilterBar: o rótulo de 12 px em cima e o campo com a escolha atual, que abre o menu
- * de opções (UiDropdown com a marca ✓ e aria-checked). `v-model` é o `value` da opção escolhida (`null` = todas, com o
- * `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar todos" no topo e "N selecionados" no campo. Cada
- * opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o campo (`short`). `pill`: o chip
- * compacto de 32 px, sem rótulo em cima (visões do Chat do Superadmin). O nome do botão para o leitor de tela diz o
- * filtro e a escolha ("Últimos 6 meses, Período").
+ * Filtro das listagens, dentro do UiFilterBar: o rótulo de 13 px em cima e o chip de filtro do Material 3 com a escolha
+ * atual e a seta (32 px, raio 8, contorno em outline-variant; com uma escolha feita, no contêiner do primary), que abre o
+ * menu de opções (UiDropdown com a marca ✓ e aria-checked). `v-model` é o `value` da opção escolhida (`null` = todas,
+ * com o `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar todos" no topo e "N selecionados" no chip.
+ * Cada opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o chip (`short`). `pill`: só o
+ * chip, sem rótulo em cima (visões do Chat do Superadmin). O nome do botão para o leitor de tela diz o filtro e a
+ * escolha ("Últimos 6 meses, Período").
  */
 const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
     multiple: false,
@@ -37,6 +38,8 @@ const text = computed(() => {
     if (props.multiple) return `${props.label}${selected.value.length ? ` (${selected.value.length})` : ''}`;
     return current.value?.short ?? current.value?.label ?? props.placeholder;
 });
+/** Há uma escolha feita (algo além de "todos"): o chip fica no contêiner do primary. */
+const filtered = computed(() => (props.multiple ? selected.value.length > 0 : model.value !== null && model.value !== undefined && model.value !== ''));
 const isActive = (o: FilterOption) => (props.multiple ? selected.value.includes(o.value as string | number) : o.value === model.value);
 function choose(o: FilterOption) {
     if (!props.multiple) {
@@ -65,8 +68,8 @@ const items = computed<MenuItem[]>(() => {
     <div :class="pill ? 'inline-flex' : 'ods-filter-field'">
         <span v-if="!pill" class="ods-filter-label">{{ label }}</span>
         <UiDropdown :items="items" :kind="multiple ? 'multiple' : 'single'" :match-width="!pill" align="left" :label="label" class="min-w-0">
-            <button type="button" :class="pill ? 'ods-hit inline-flex h-8 items-center gap-1 rounded-full bg-ink-050 pr-2.5 pl-3.5 text-sm hover:bg-ink-100' : 'ods-filter-control'" :aria-label="buttonLabel">
-                <span class="truncate">{{ text }}</span><span :class="{ 'ods-filter-chevron': !pill }"><ChevronDown :size="16" aria-hidden="true" /></span>
+            <button type="button" class="ods-filter-control ods-hit" :data-active="filtered ? 'true' : undefined" :aria-label="buttonLabel">
+                <span class="truncate">{{ text }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="20" aria-hidden="true" /></span>
             </button>
         </UiDropdown>
     </div>

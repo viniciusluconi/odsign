@@ -216,10 +216,10 @@ const FEATURE_OPTS = [
         </StatGrid>
 
         <!-- Plano em que começam as contas criadas pelo cadastro público (antes em Configurações gerais). -->
-        <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 ods-panel px-4 py-3 sm:px-5">
+        <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 ods-panel px-4 py-3 sm:px-6">
             <div class="min-w-[12rem] flex-1">
                 <p class="text-sm font-medium">Plano das novas contas do cadastro</p>
-                <p class="text-xs text-ink-700">Quem se cadastra pelo Experimente grátis começa neste plano. Só planos à venda.</p>
+                <p class="text-xs text-on-surface-variant">Quem se cadastra pelo Experimente grátis começa neste plano. Só planos à venda.</p>
             </div>
             <UiSelect class="w-full sm:w-80" :model-value="signup.plan_id" aria-label="Plano das novas contas do cadastro" :options="signupOptions" @update:model-value="saveSignupPlan" />
         </div>
@@ -229,36 +229,36 @@ const FEATURE_OPTS = [
         <!-- Planos em cartões de preço (01/12/2026; antes uma tabela): nome, ciclo e ações no topo; o preço em destaque; os
              limites e as funcionalidades; no pé, a situação, a nota do site e as contas no plano. -->
         <ul v-if="plans.length" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow hover:shadow-menu">
+            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-6 transition-shadow hover:shadow-md">
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                     <div class="min-w-0 flex-1">
                         <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" @click="open(p)">{{ p.name }}</button>
-                        <p class="text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
+                        <p class="text-xs text-on-surface-variant">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
                     </div>
                     <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
                 </div>
                 <div>
                     <template v-if="p.free_days">
                         <p class="text-2xl font-semibold">Grátis</p>
-                        <p class="text-xs text-ink-700">por {{ days(p.free_days) }}</p>
+                        <p class="text-xs text-on-surface-variant">por {{ days(p.free_days) }}</p>
                     </template>
                     <template v-else>
-                        <p><span class="text-2xl font-semibold tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-sm text-ink-700">/{{ per(p.cycle) }}</span></p>
-                        <p v-if="p.discount_pct" class="text-xs text-ink-700 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</p>
-                        <p v-if="p.cycle === 'yearly'" class="text-xs text-ink-700 tabular-nums">≈ {{ money(p.monthly) }}/mês</p>
-                        <p v-if="p.trial_days && Number(p.price) > 0" class="text-xs text-ink-700">teste grátis de {{ days(p.trial_days) }}</p>
+                        <p><span class="text-2xl font-semibold tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-sm text-on-surface-variant">/{{ per(p.cycle) }}</span></p>
+                        <p v-if="p.discount_pct" class="text-xs text-on-surface-variant tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</p>
+                        <p v-if="p.cycle === 'yearly'" class="text-xs text-on-surface-variant tabular-nums">≈ {{ money(p.monthly) }}/mês</p>
+                        <p v-if="p.trial_days && Number(p.price) > 0" class="text-xs text-on-surface-variant">teste grátis de {{ days(p.trial_days) }}</p>
                     </template>
                 </div>
-                <div class="space-y-2 text-xs text-ink-700">
+                <div class="space-y-2 text-xs text-on-surface-variant">
                     <ul class="space-y-0.5">
                         <li v-for="l in limits(p)" :key="l">{{ l }}</li>
                     </ul>
-                    <p v-if="included(p).length"><span class="text-ink-500">Inclui:</span> {{ included(p).join(', ') }}</p>
-                    <p v-if="excluded(p).length"><span class="text-ink-500">Sem:</span> {{ excluded(p).join(', ') }}</p>
-                    <p v-if="!included(p).length && !excluded(p).length" class="text-ink-500">Funcionalidades padrão</p>
+                    <p v-if="included(p).length"><span class="text-on-surface-variant">Inclui:</span> {{ included(p).join(', ') }}</p>
+                    <p v-if="excluded(p).length"><span class="text-on-surface-variant">Sem:</span> {{ excluded(p).join(', ') }}</p>
+                    <p v-if="!included(p).length && !excluded(p).length" class="text-on-surface-variant">Funcionalidades padrão</p>
                 </div>
-                <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-ink-700">
+                <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-outline-variant pt-3 text-xs text-on-surface-variant">
                     <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
                     <span v-if="siteNote(p)">{{ siteNote(p) }}</span>
                     <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="relative z-10 ml-auto tabular-nums hover:underline">{{ count(p.accounts_count, 'conta', 'contas') }}</Link>
@@ -271,7 +271,7 @@ const FEATURE_OPTS = [
                 <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
             </UiEmptyState>
         </div>
-        <p v-if="plans.length" class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam.</p>
+        <p v-if="plans.length" class="mt-3 text-xs text-on-surface-variant">Planos fora de venda continuam valendo para as contas que já os usam.</p>
 
         <!-- Cadastro do plano em quatro seções: preço, limites, funcionalidades e venda/site (os textos do cartão só com "Exibir no site"). -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar plano · ${editing.name}` : 'Novo plano'" wide>
@@ -288,7 +288,7 @@ const FEATURE_OPTS = [
                             <UiInput id="plan-discount" v-model="form.discount_pct" type="number" step="1" min="0" max="99" label="Desconto (%)" :disabled="!paid" :error="form.errors.discount_pct" />
                             <p v-if="!form.errors.discount_pct" class="ods-help mt-1">
                                 <template v-if="!paid">Plano gratuito não tem desconto.</template>
-                                <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-ink-900 tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
+                                <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-on-surface tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
                                 <template v-else>0 = sem desconto. Vale para quem contratar enquanto ele estiver no plano, em todas as renovações.</template>
                             </p>
                         </div>
@@ -300,16 +300,16 @@ const FEATURE_OPTS = [
                             </p>
                         </div>
                     </div>
-                    <p v-if="!paid" class="rounded-canto-sm bg-ink-050 px-3 py-2.5 text-xs text-ink-700">
+                    <p v-if="!paid" class="rounded-md bg-surface-container-high px-3 py-2.5 text-xs text-on-surface-variant">
                         Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é suspensa e só volta contratando outro plano. O
                         plano Interno, da operação, e as contas com cortesia ficam de fora.
                     </p>
                 </section>
 
-                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-limits">
+                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-limits">
                     <div>
                         <h3 id="plan-sec-limits" class="text-base font-semibold">Limites</h3>
-                        <p class="text-sm text-ink-700">Em branco, ilimitado. O armazenamento é ilimitado em todos os planos.</p>
+                        <p class="text-sm text-on-surface-variant">Em branco, ilimitado. O armazenamento é ilimitado em todos os planos.</p>
                     </div>
                     <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                         <UiInput id="plan-users" v-model.number="form.max_users" type="number" min="0" label="Usuários" placeholder="Ilimitado" :error="form.errors.max_users" />
@@ -323,24 +323,24 @@ const FEATURE_OPTS = [
                     </p>
                 </section>
 
-                <section class="space-y-3 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-features">
+                <section class="space-y-3 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-features">
                     <div>
                         <h3 id="plan-sec-features" class="text-base font-semibold">Funcionalidades</h3>
-                        <p class="text-sm text-ink-700">Padrão segue o ajuste global de cada funcionalidade.</p>
+                        <p class="text-sm text-on-surface-variant">Padrão segue o ajuste global de cada funcionalidade.</p>
                     </div>
-                    <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
+                    <ul class="divide-y divide-outline-variant rounded-lg border border-outline-variant">
                         <li v-for="f in planFeatures" :key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2">
-                            <span class="min-w-[10rem] flex-1 text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-ink-500">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
+                            <span class="min-w-[10rem] flex-1 text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-on-surface-variant">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
                             <UiSegmented v-model="form.features[f.key]" size="sm" :options="FEATURE_OPTS" :label="f.name" />
                         </li>
                     </ul>
                     <p v-if="baseFeatures.length" class="ods-help">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>
                 </section>
 
-                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-site">
+                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-site">
                     <div>
                         <h3 id="plan-sec-site" class="text-base font-semibold">Venda e site</h3>
-                        <p class="text-sm text-ink-700">
+                        <p class="text-sm text-on-surface-variant">
                             O cartão do plano em odsign.com.br/planos e em Configurações › Plano e cobrança do app. Preço, limites e funcionalidades entram sozinhos; a economia do anual sai dos preços.
                             <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">Ver no site</a>
                         </p>

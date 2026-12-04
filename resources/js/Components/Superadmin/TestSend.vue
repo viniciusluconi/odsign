@@ -21,9 +21,9 @@ function send() {
 </script>
 
 <template>
-    <fieldset class="rounded-canto border border-ink-100 p-4">
+    <fieldset class="rounded-lg border border-outline-variant p-4">
         <legend class="ods-label px-1">Enviar teste</legend>
-        <p class="mb-3 text-xs text-ink-700">{{ description }}</p>
+        <p class="mb-3 text-xs text-on-surface-variant">{{ description }}</p>
         <form class="flex flex-col gap-3 sm:flex-row sm:items-start" @submit.prevent="send">
             <div class="min-w-0 flex-1">
                 <UiPhoneInput v-model="phone" aria-label="Celular para o teste" :error="error" />
@@ -33,6 +33,6 @@ function send() {
             </UiTooltip>
         </form>
         <!-- O motivo também à vista (não só na dica do botão); o leitor de tela já o ouve no botão, pelo UiTooltip. -->
-        <p v-if="blocked" class="mt-2 text-xs text-ink-700" aria-hidden="true">{{ blocked }}</p>
+        <p v-if="blocked" class="mt-2 text-xs text-on-surface-variant" aria-hidden="true">{{ blocked }}</p>
     </fieldset>
 </template>

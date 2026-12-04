@@ -72,7 +72,7 @@ onMounted(() => {
             <UiListPanel class="py-1">
                 <NotificationList :feed="feed" :readonly="readonly" show-category @retry="load()" @more="more()" />
             </UiListPanel>
-            <p class="mt-3 text-xs text-ink-700">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
+            <p class="mt-3 text-xs text-on-surface-variant">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
         </div>
     </AppLayout>
 </template>

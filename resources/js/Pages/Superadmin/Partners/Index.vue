@@ -139,7 +139,7 @@ const menu = (p: Partner) => [
                                         <button type="button" class="truncate text-left font-medium hover:underline" @click="edit(p)">{{ p.name }}</button>
                                         <UiBadge v-if="p.status !== 'active'" tone="neutral">Inativo</UiBadge>
                                     </p>
-                                    <p class="truncate text-xs text-ink-700 tabular-nums">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} {{ (p.report?.accounts ?? 0) === 1 ? 'conta' : 'contas' }}</span></p>
+                                    <p class="truncate text-xs text-on-surface-variant tabular-nums">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} {{ (p.report?.accounts ?? 0) === 1 ? 'conta' : 'contas' }}</span></p>
                                 </div>
                             </div>
                         </td>

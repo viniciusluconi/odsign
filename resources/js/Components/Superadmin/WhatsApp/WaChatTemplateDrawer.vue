@@ -94,7 +94,7 @@ async function send() {
 
 <template>
     <UiDrawer v-model:open="open" title="Enviar modelo" wide>
-        <p class="text-sm text-ink-700">
+        <p class="text-sm text-on-surface-variant">
             Para {{ conversation.title }} ({{ conversation.phone }}). Mensagem aprovada pela Meta: é o que começa uma conversa e o que sai depois da janela de 24 h. Cada envio é cobrado pela Meta e não conta na cota das contas.
         </p>
         <div v-if="loading" class="flex justify-center py-12"><UiSpinner /></div>
@@ -106,7 +106,7 @@ async function send() {
                 <UiSelect id="wa-template" v-model="chosen" label="Modelo" :options="options" />
                 <p class="mt-2 flex flex-wrap items-center gap-2">
                     <UiBadge :tone="template.category === 'MARKETING' ? 'warning' : 'info'">{{ template.category_label }}</UiBadge>
-                    <span class="text-xs text-ink-700">{{ template.language }}</span>
+                    <span class="text-xs text-on-surface-variant">{{ template.language }}</span>
                 </p>
             </div>
             <UiAlert v-if="template.blocked" tone="warning">{{ template.blocked }}</UiAlert>

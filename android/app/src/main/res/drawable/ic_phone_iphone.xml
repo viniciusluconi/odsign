@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): phone_iphone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M280 -40Q247 -40 223.5 -63.5Q200 -87 200 -120V-840Q200 -873 223.5 -896.5Q247 -920 280 -920H680Q713 -920 736.5 -896.5Q760 -873 760 -840V-716Q778 -709 789 -694Q800 -679 800 -660V-580Q800 -561 789 -546Q778 -531 760 -524V-120Q760 -87 736.5 -63.5Q713 -40 680 -40ZM280 -120H680Q680 -120 680 -120Q680 -120 680 -120V-840Q680 -840 680 -840Q680 -840 680 -840H280Q280 -840 280 -840Q280 -840 280 -840V-120Q280 -120 280 -120Q280 -120 280 -120ZM280 -120Q280 -120 280 -120Q280 -120 280 -120V-840Q280 -840 280 -840Q280 -840 280 -840Q280 -840 280 -840Q280 -840 280 -840V-120Q280 -120 280 -120Q280 -120 280 -120ZM400 -160H560Q577 -160 588.5 -171.5Q600 -183 600 -200Q600 -217 588.5 -228.5Q577 -240 560 -240H400Q383 -240 371.5 -228.5Q360 -217 360 -200Q360 -183 371.5 -171.5Q383 -160 400 -160Z" />
+    </group>
+</vector>

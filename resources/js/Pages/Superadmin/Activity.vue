@@ -135,16 +135,16 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <thead><tr><th class="hidden xl:table-cell">Quando</th><th>Quem</th><th class="hidden sm:table-cell">Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden 2xl:table-cell">IP</th><th class="w-12"><span class="sr-only">Detalhes</span></th></tr></thead>
                 <tbody>
                     <tr v-for="l in logs.data" :key="l.id" data-clickable @click="show(l)">
-                        <td class="hidden whitespace-nowrap xl:table-cell">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
+                        <td class="hidden whitespace-nowrap xl:table-cell">{{ relativeTime(l.created_at) }}<span class="block text-xs text-on-surface-variant">{{ formatDate(l.created_at) }}</span></td>
                         <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
                                 <UiAvatar :name="l.user" :src="l.avatar_url" :color-index="l.user_id ?? 0" size="md" />
                                 <div class="min-w-0">
                                     <p class="truncate font-medium">{{ l.user }}</p>
-                                    <p v-if="l.email" class="max-w-[14rem] truncate text-xs text-ink-700">{{ l.email }}</p>
+                                    <p v-if="l.email" class="max-w-[14rem] truncate text-xs text-on-surface-variant">{{ l.email }}</p>
                                     <!-- Celular: a ação e quando, abaixo do nome (as colunas ficam escondidas). -->
-                                    <p class="mt-0.5 text-xs text-ink-700 sm:hidden">
-                                        <span class="font-medium text-ink-900">{{ actionLabel(l.action) }}</span><span v-if="l.impersonated" class="text-warning-600"> · via “acessar como”</span> · {{ relativeTime(l.created_at) }}
+                                    <p class="mt-0.5 text-xs text-on-surface-variant sm:hidden">
+                                        <span class="font-medium text-on-surface">{{ actionLabel(l.action) }}</span><span v-if="l.impersonated" class="text-warning-600"> · via “acessar como”</span> · {{ relativeTime(l.created_at) }}
                                     </p>
                                 </div>
                             </div>
@@ -153,21 +153,21 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             <div class="flex flex-col items-start gap-1">
                                 <UiBadge :tone="actionTone(l.action)" class="whitespace-nowrap">{{ actionLabel(l.action) }}</UiBadge>
                                 <UiBadge v-if="l.impersonated" tone="warning" class="whitespace-nowrap">acessar como</UiBadge>
-                                <span class="text-xs whitespace-nowrap text-ink-500 xl:hidden" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}</span>
+                                <span class="text-xs whitespace-nowrap text-on-surface-variant xl:hidden" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}</span>
                             </div>
                         </td>
                         <td class="hidden md:table-cell">
                             <template v-if="!hidesTarget(l.action)">
                                 <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
                                 <p class="max-w-xs [overflow-wrap:anywhere]">
-                                    <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
+                                    <span class="text-on-surface-variant">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
                                     <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
                                     <span v-else class="ml-1 font-medium">{{ l.description }}</span>
                                 </p>
-                                <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-ink-500">{{ Object.keys(l.changes).join(', ') }}</p>
+                                <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-on-surface-variant">{{ Object.keys(l.changes).join(', ') }}</p>
                             </template>
                         </td>
-                        <td class="hidden text-xs font-medium whitespace-nowrap text-ink-700 tabular-nums 2xl:table-cell">{{ l.ip }}</td>
+                        <td class="hidden text-xs font-medium whitespace-nowrap text-on-surface-variant tabular-nums 2xl:table-cell">{{ l.ip }}</td>
                         <td><UiButton icon variant="ghost" :aria-label="`Ver detalhes do evento de ${l.user}`" @click.stop="show(l)"><ChevronRight :size="24" /></UiButton></td>
                     </tr>
                 </tbody>
@@ -184,7 +184,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
                         <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
-                        <p class="text-xs text-ink-700">{{ formatDateTime(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
+                        <p class="text-xs text-on-surface-variant">{{ formatDateTime(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
                     </div>
                 </div>
                 <dl class="space-y-2.5 text-sm">
@@ -195,16 +195,16 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 </dl>
                 <div v-if="detail.changes" class="mt-5">
                     <p class="ods-label">Alterações</p>
-                    <table class="w-full overflow-hidden rounded-sm border border-ink-100 text-sm">
+                    <table class="w-full overflow-hidden rounded-lg border border-outline-variant text-sm">
                         <tbody>
-                            <tr v-for="(v, k) in detail.changes" :key="k" class="border-b border-ink-100 last:border-0">
-                                <td class="w-1/3 bg-surface-muted px-3 py-2 align-top font-mono text-xs">{{ k }}</td>
+                            <tr v-for="(v, k) in detail.changes" :key="k" class="border-b border-outline-variant last:border-0">
+                                <td class="w-1/3 bg-surface-container-high px-3 py-2 align-top font-mono text-xs">{{ k }}</td>
                                 <td class="px-3 py-2 break-all">{{ fmt(v) }}</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <UiButton v-if="targetHref(detail)" variant="link" :href="targetHref(detail)!" class="mt-5">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</UiButton>
+                <UiButton v-if="targetHref(detail)" variant="ghost" size="sm" :href="targetHref(detail)!" class="mt-5 -ml-3">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</UiButton>
             </template>
         </UiModal>
     </SuperadminLayout>

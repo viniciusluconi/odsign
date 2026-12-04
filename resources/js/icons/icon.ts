@@ -1,33 +1,41 @@
 /* eslint-disable vue/one-component-per-file -- fábricas de ícones: cada chamada gera um componente. */
-import { defineComponent, h, type Component, type PropType } from 'vue';
+import { defineComponent, h, type PropType } from 'vue';
 
+/** Escala dos ícones (Material 3): 20 nas listas, menus e botões, 24 nos botões de ícone e barras, 16/18 em texto. */
 export type IconSize = 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48;
 
 const a11y = (attrs: Record<string, unknown>) =>
     attrs['aria-label'] || attrs['aria-labelledby'] ? { role: 'img' } : { 'aria-hidden': 'true' };
 
-/** Ícone das telas: o componente do Lucide (preset shadcn-vue) na escala IconSize. */
-export function lucide(name: string, component: Component) {
+/** Tamanho óptico usado para cada tamanho desenhado (o eixo opsz da fonte dos Material Symbols; 24 também acima de 24). */
+const optical = (size: number) => (size <= 20 ? 20 : 24);
+
+/** Material Symbol Outlined (FILL 0, wght 400, GRAD 0), com o desenho do tamanho óptico mais próximo. */
+export function material(name: string, paths: Record<number, string>) {
     return defineComponent({
-        name: `Icon_${name}`,
+        name: `Symbol_${name}`,
         props: {
             size: { type: Number as PropType<IconSize>, default: 20 },
         },
         setup(props, { attrs }) {
-            return () => h(component, {
-                size: props.size,
+            return () => h('svg', {
+                xmlns: 'http://www.w3.org/2000/svg',
+                viewBox: '0 -960 960 960',
+                width: props.size,
+                height: props.size,
+                fill: 'currentColor',
                 'data-icon': name,
                 focusable: 'false',
                 ...a11y(attrs),
-            });
+            }, [h('path', { d: paths[optical(props.size)] })]);
         },
     });
 }
 
 /** Marca (Bootstrap Icons): o corpo do SVG vem exclusivamente do catálogo gerado na compilação. */
-export function icon(name: string, svg: string) {
+export function brand(name: string, svg: string) {
     return defineComponent({
-        name: `BootstrapIcon_${name}`,
+        name: `Brand_${name}`,
         props: {
             size: { type: Number as PropType<IconSize>, default: 20 },
         },

@@ -119,9 +119,9 @@ const sorts = [
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0">
                                 <Link :href="route('superadmin.users.show', u.id)" class="block truncate font-medium hover:underline">{{ u.name }}</Link>
-                                <p class="truncate text-xs text-ink-700">{{ u.email }}</p>
+                                <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
                                 <!-- Até o computador largo: o papel abaixo do nome (no celular, também a conta e a situação). -->
-                                <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 xl:hidden">
+                                <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-on-surface-variant xl:hidden">
                                     <span class="max-w-full truncate md:hidden">{{ u.account ?? 'sem conta' }} ·</span><span>{{ roles[u.role] }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
                                 </p>
                             </div>
@@ -133,7 +133,7 @@ const sorts = [
                     </td>
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
-                    <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
+                    <td class="whitespace-nowrap text-on-surface-variant hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                     <td><UiRowMenu :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x), ask })" :label="`Ações para ${u.name}`" /></td>
                 </tr>
             </tbody>
@@ -150,7 +150,7 @@ const sorts = [
     <ImpersonateDialog v-model:target="impersonating" />
     <ConfirmDialog v-model:request="confirmRequest" />
     <UiModal v-model:open="moveOpen" title="Mover para outra conta" size="sm">
-        <p class="mb-4 text-sm text-ink-700">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
+        <p class="mb-4 text-sm text-on-surface-variant">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
         <RemotePicker id="move-account" v-model:selected="moveTo" variant="field" label="Conta de destino" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
         <template #footer>
             <UiButton variant="ghost" @click="moveOpen = false">Cancelar</UiButton>

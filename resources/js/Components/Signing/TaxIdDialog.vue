@@ -76,7 +76,7 @@ async function submit() {
 <template>
     <UiModal v-model:open="open" title="Digite seu CPF" size="sm">
         <form @submit.prevent="submit">
-            <p class="text-sm text-ink-700">{{ sender }} pede o seu CPF para confirmar a assinatura. Se você assina por uma empresa, digite o CNPJ.</p>
+            <p class="text-sm text-on-surface-variant">{{ sender }} pede o seu CPF para confirmar a assinatura. Se você assina por uma empresa, digite o CNPJ.</p>
             <label for="sign-tax-id" class="ods-label mt-4">{{ isCnpj ? 'CNPJ' : 'CPF' }}</label>
             <div class="relative">
                 <input
@@ -94,18 +94,18 @@ async function submit() {
                     :placeholder="isCnpj ? '00.000.000/0000-00' : '000.000.000-00'"
                     :aria-invalid="feedback.tone === 'error'"
                     aria-describedby="sign-tax-id-help"
-                    class="h-14 w-full rounded-md border bg-white px-12 text-center text-2xl tracking-wide text-ink-900 tabular-nums placeholder:text-ink-500"
-                    :class="feedback.tone === 'error' ? 'border-danger-600' : valid ? 'border-success-600' : 'border-ink-500'"
+                    class="h-14 w-full rounded-md border bg-surface px-12 text-center text-2xl text-on-surface tabular-nums placeholder:text-on-surface-variant"
+                    :class="feedback.tone === 'error' ? 'border-danger-600' : valid ? 'border-success-600' : 'border-outline'"
                     @input="onInput"
                 />
                 <CircleCheck v-if="valid && !serverError" :size="24" class="absolute top-1/2 right-4 -translate-y-1/2 text-success-600" aria-hidden="true" />
             </div>
-            <p id="sign-tax-id-help" class="mt-2 text-sm" :class="feedback.tone === 'error' ? 'text-danger-600' : feedback.tone === 'ok' ? 'text-success-600' : 'text-ink-700'" :role="feedback.tone === 'error' ? 'alert' : undefined">{{ feedback.text }}</p>
+            <p id="sign-tax-id-help" class="mt-2 text-sm" :class="feedback.tone === 'error' ? 'text-danger-600' : feedback.tone === 'ok' ? 'text-success-600' : 'text-on-surface-variant'" :role="feedback.tone === 'error' ? 'alert' : undefined">{{ feedback.text }}</p>
             <UiButton variant="link" class="mt-3 text-left" @click="toggleLetters">
                 <template v-if="letters"><Dialpad :size="18" />Voltar ao teclado de números</template>
                 <template v-else><Keyboard :size="18" />O CNPJ tem letras? Usar o teclado com letras</template>
             </UiButton>
-            <p class="mt-4 text-xs text-ink-700">O número fica registrado na trilha de assinaturas do documento.</p>
+            <p class="mt-4 text-xs text-on-surface-variant">O número fica registrado na trilha de assinaturas do documento.</p>
         </form>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>

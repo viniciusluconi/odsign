@@ -157,8 +157,8 @@ const empty = computed(() => {
                                         <!-- O nome abre o cadastro para editar. -->
                                         <button type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
                                         <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->
-                                        <span v-if="c.email" class="block truncate text-xs text-ink-700 md:hidden">{{ c.email }}</span>
-                                        <span v-if="c.phone" class="block truncate text-xs text-ink-700 tabular-nums xl:hidden">{{ formatPhone(c.phone) }}</span>
+                                        <span v-if="c.email" class="block truncate text-xs text-on-surface-variant md:hidden">{{ c.email }}</span>
+                                        <span v-if="c.phone" class="block truncate text-xs text-on-surface-variant tabular-nums xl:hidden">{{ formatPhone(c.phone) }}</span>
                                     </div>
                                 </div>
                             </td>
@@ -196,7 +196,7 @@ const empty = computed(() => {
                     help="Preenchido sozinho quando a pessoa informa o número ao assinar."
                 />
                 <UiInput id="contact-company" v-model="form.company" label="Empresa" maxlength="150" :error="form.errors.company" />
-                <p class="text-xs text-ink-700">O contato fica disponível para todos os usuários da conta.</p>
+                <p class="text-xs text-on-surface-variant">O contato fica disponível para todos os usuários da conta.</p>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton>

@@ -50,6 +50,13 @@ public actor MockStore {
             return try ok(DataEnvelope(data: AuthOptions(signup: true, google: AuthOptions.Google(clientId: "000-exemplo.apps.googleusercontent.com"), apple: true, termsUrl: "https://odsign.com.br/termos", privacyUrl: "https://odsign.com.br/privacidade")))
         case ("POST", "auth", 3) where parts[1] == "password" && parts[2] == "code":
             return try ok(CodeSent(message: "Se o e-mail estiver cadastrado, enviamos para ele um código de 6 dígitos."))
+        case ("POST", "auth", 2) where parts[1] == "login" && Self.json("password", in: body) == "duas-etapas":
+            // Demonstração da verificação em duas etapas: a senha "duas-etapas" pede o código (app autenticador, com o
+            // SMS como alternativa); qualquer código entra.
+            let challenge = #"{"message": "Digite o código da verificação em duas etapas.", "code": "two_factor", "challenge": "desafio-de-exemplo", "expires_in": 600, "method": "totp", "phone": null, "sms_fallback": "+55 11 •••••-4321"}"#
+            return (403, Data(challenge.utf8), ["Content-Type": "application/json"])
+        case ("POST", "auth", 3) where parts[1] == "two-factor" && parts[2] == "sms":
+            return try ok(TwoFactorSMSSent(phone: "+55 11 •••••-4321", resendIn: 60))
         case ("POST", "auth", _):
             return try ok(SignedIn(status: "signed_in", token: "ods_exemplo_do_app", data: me()))
         case ("POST", "signup", 1):

@@ -327,13 +327,13 @@ const TIPS = [
 </script>
 
 <template>
-    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal" tabindex="-1" @keydown="trapTab">
+    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal" tabindex="-1" @keydown="trapTab">
         <!-- Introdução: tipo do documento e orientações -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Fotografe seu documento pessoal</h2>
-                    <p class="mt-1 text-sm text-ink-700">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
 
                     <DocTypeChoice v-model="docType" class="mt-5" :types="types" legend="Qual documento você vai usar?" name="doc-type" />
 
@@ -348,23 +348,23 @@ const TIPS = [
                     </div>
 
                     <CaptureTips class="mt-6" title="Dicas para a foto sair na primeira" :tips="TIPS" />
-                    <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                    <p class="mt-4 flex gap-2 text-xs text-on-surface-variant"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
                 <template v-else-if="step === 'done'">
                     <CircleCheck :size="48" class="mb-3 text-success-600" />
                     <h2 class="pr-10 text-xl font-semibold">Documento reconhecido</h2>
-                    <p class="mt-1 text-sm text-ink-700">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
-                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-md border border-ink-100 p-2 text-center">
+                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-md border border-outline-variant p-2 text-center">
                             <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-sm object-cover" />
-                            <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-sm bg-ink-050"><IdCard :size="28" class="text-ink-500" /></div>
-                            <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-ink-700"> · {{ sides[s]!.recognized }}</span></p>
+                            <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-sm bg-surface-container-high"><IdCard :size="28" class="text-ink-500" /></div>
+                            <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-on-surface-variant"> · {{ sides[s]!.recognized }}</span></p>
                             <UiButton variant="link" class="mt-1 gap-1 text-xs" :loading="opening && side === s" :disabled="opening" :aria-label="`Fotografar ${s === 'front' ? 'a frente' : 'o verso'} de novo`" @click="redo(s)"><RotateCcw v-if="!(opening && side === s)" :size="16" />Fotografar de novo</UiButton>
                         </div>
                     </div>
                     <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />
-                    <UiButton variant="accent" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
+                    <UiButton variant="primary" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
                 </template>
 
                 <CaptureHandoff
@@ -403,7 +403,7 @@ const TIPS = [
             </div>
 
             <!-- Barra superior -->
-            <div class="absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-brand-950/80 to-transparent px-4 pt-4 pb-8">
+            <div class="absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-nanquim/80 to-transparent px-4 pt-4 pb-8">
                 <div class="min-w-0 flex-1">
                     <p class="text-lg font-medium">{{ sideTitle }}</p>
                     <p class="text-sm text-white/75">{{ side === 'front' ? '1' : '2' }} de 2 · {{ types[docType] }}</p>
@@ -413,9 +413,9 @@ const TIPS = [
 
             <!-- Orientação ao vivo -->
             <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-brand-950/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
+                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
                 <div v-if="rejection" class="mt-3 flex flex-wrap justify-center gap-3">
-                    <UiButton variant="secondary" class="!border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                    <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
                     <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
                 </div>
             </div>
@@ -424,15 +424,15 @@ const TIPS = [
             <div v-if="step === 'checking'" class="absolute inset-0 flex items-center justify-center" role="status"><UiSpinner size="lg" /></div>
 
             <!-- Frente aceita: virar o documento -->
-            <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-brand-950/85 p-6 text-center" role="status">
+            <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-nanquim/85 p-6 text-center" role="status">
                 <CircleCheck :size="48" class="text-success-600" />
                 <p class="text-xl font-medium">Frente reconhecida</p>
                 <p class="text-white/80">Agora vire o documento para fotografar o verso.</p>
-                <UiButton variant="accent" @click="continueBack">Fotografar o verso</UiButton>
+                <UiButton variant="primary" @click="continueBack">Fotografar o verso</UiButton>
             </div>
 
             <!-- Controles -->
-            <div v-if="step === 'camera'" class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-8 bg-gradient-to-t from-brand-950/85 to-transparent px-6 pt-10 pb-8">
+            <div v-if="step === 'camera'" class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-8 bg-gradient-to-t from-nanquim/85 to-transparent px-6 pt-10 pb-8">
                 <button type="button" class="rounded-full bg-white/10 p-3 hover:bg-white/20 disabled:opacity-30" :disabled="cameras.length < 2 || opening" aria-label="Trocar de câmera" @click="switchCamera"><SwitchCamera :size="24" /></button>
                 <button
                     type="button"

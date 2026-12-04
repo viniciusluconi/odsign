@@ -51,11 +51,11 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
     <SettingsLayout title="API e automações">
         <template #actions>
             <PlanLock v-if="!webhooks" feature="webhooks" label="Webhooks" />
-            <UiButton v-if="tab === 'webhooks' && webhooks" variant="primary" @click="webhooksTab?.openCreate()"><Plus :size="20" />Novo webhook</UiButton>
-            <UiButton v-else-if="tab === 'tokens'" variant="primary" @click="tokensTab?.openCreate()"><Plus :size="20" />Novo token</UiButton>
+            <UiButton v-if="tab === 'webhooks' && webhooks" variant="primary" @click="webhooksTab?.openCreate()"><Plus :size="18" />Novo webhook</UiButton>
+            <UiButton v-else-if="tab === 'tokens'" variant="primary" @click="tokensTab?.openCreate()"><Plus :size="18" />Novo token</UiButton>
         </template>
         <div>
-            <UiPageTabs v-model="tab" :tabs="tabs" label="Recursos da API" class="mb-6" />
+            <UiPageTabs v-model="tab" :tabs="tabs" label="Recursos da API" />
             <section v-show="tab === 'tokens'" aria-label="Tokens">
                 <ApiTokens ref="tokensTab" :tokens="tokens" :new-token="newToken" :api-url="apiUrl" :docs="docs" />
             </section>

@@ -68,25 +68,25 @@ const usageLines = computed(() =>
         <div class="space-y-5">
             <!-- Quem pede -->
             <div class="flex items-center gap-3">
-                <img v-if="client.logo_url" :src="client.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-canto object-contain" />
+                <img v-if="client.logo_url" :src="client.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-md object-contain" />
                 <UiIconAvatar v-else :icon="Plug" size="md" />
                 <div class="min-w-0">
                     <p class="truncate font-medium">{{ client.name }}</p>
-                    <p v-if="client.host" class="truncate text-xs text-ink-700">{{ client.host }}</p>
+                    <p v-if="client.host" class="truncate text-xs text-on-surface-variant">{{ client.host }}</p>
                 </div>
             </div>
 
             <!-- Em qual conta e com qual usuário -->
-            <div class="rounded-canto border border-ink-100 px-4 py-3 text-sm">
+            <div class="rounded-lg border border-outline-variant px-4 py-3 text-sm">
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="Building2" size="sm" />
                     <div class="min-w-0 flex-1">
                         <p class="truncate font-medium">{{ account?.name ?? '—' }}</p>
-                        <p class="truncate text-ink-700">{{ user.name }} · {{ user.email }}</p>
-                        <p class="text-ink-700">{{ user.role_label }}</p>
+                        <p class="truncate text-on-surface-variant">{{ user.name }} · {{ user.email }}</p>
+                        <p class="text-on-surface-variant">{{ user.role_label }}</p>
                     </div>
                 </div>
-                <p v-if="canSwitch" class="mt-2 border-t border-ink-100 pt-2 text-ink-700">
+                <p v-if="canSwitch" class="mt-2 border-t border-outline-variant pt-2 text-on-surface-variant">
                     Não é você?
                     <UiButton variant="link" :loading="busy === 'switch'" :disabled="busy !== null" @click="switchAccount">Entrar com outra conta</UiButton>
                 </p>
@@ -96,20 +96,20 @@ const usageLines = computed(() =>
                 <UiAlert tone="warning" :title="refusal.title">
                     <p class="mt-1">{{ refusal.message }}</p>
                 </UiAlert>
-                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                    <UiButton v-if="refusal.link" variant="secondary" :href="refusal.link.href" external>{{ refusal.link.label }}</UiButton>
+                <div class="ods-auth-actions">
+                    <UiButton v-if="refusal.link" variant="ghost" :href="refusal.link.href" external>{{ refusal.link.label }}</UiButton>
                     <UiButton variant="primary" :loading="busy === 'deny'" :disabled="busy !== null" @click="decide('deny')">Voltar ao {{ client.name }}</UiButton>
                 </div>
             </template>
 
             <template v-else>
                 <!-- Plano atual: o aplicativo passa a mostrar e respeitar o que ele permite -->
-                <div v-if="plan" class="rounded-canto border border-ink-100 px-4 py-3 text-sm">
+                <div v-if="plan" class="rounded-lg border border-outline-variant px-4 py-3 text-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <p class="font-medium">Plano {{ plan.name }}</p>
                         <UiBadge :tone="statusTone">{{ statusText }}</UiBadge>
                     </div>
-                    <ul class="mt-2 space-y-1 text-ink-700">
+                    <ul class="mt-2 space-y-1 text-on-surface-variant">
                         <li v-for="line in usageLines" :key="line.key">{{ line.text }}</li>
                     </ul>
                 </div>
@@ -118,23 +118,23 @@ const usageLines = computed(() =>
                     <p class="text-sm font-medium">O {{ client.name }} poderá:</p>
                     <ul class="mt-3 space-y-3">
                         <li v-for="s in scopes" :key="s.key" class="flex items-start gap-3 text-sm">
-                            <component :is="iconFor(s.icon)" :size="20" class="shrink-0 text-ink-700" />
+                            <component :is="iconFor(s.icon)" :size="20" class="shrink-0 text-on-surface-variant" />
                             <div>
                                 <p class="font-medium">{{ s.label }}</p>
-                                <p class="text-ink-700">{{ s.description }}</p>
+                                <p class="text-on-surface-variant">{{ s.description }}</p>
                             </div>
                         </li>
                     </ul>
                 </div>
 
-                <p class="text-xs text-ink-700">
+                <p class="text-xs text-on-surface-variant">
                     Tudo é feito em seu nome, com o seu perfil, e você pode desconectar quando quiser em Configurações › API › Aplicativos conectados. O {{ client.name }} segue os próprios
                     <a v-if="client.terms_url" :href="client.terms_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">termos de uso<span class="sr-only"> (abre em outra aba)</span></a><template v-else>termos de uso</template>
                     e
                     <a v-if="client.privacy_url" :href="client.privacy_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">política de privacidade<span class="sr-only"> (abre em outra aba)</span></a><template v-else>política de privacidade</template>.
                 </p>
 
-                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <div class="ods-auth-actions">
                     <UiButton variant="ghost" :loading="busy === 'deny'" :disabled="busy !== null" @click="decide('deny')">Cancelar</UiButton>
                     <UiButton variant="primary" :loading="busy === 'allow'" :disabled="busy !== null" @click="decide('allow')">Permitir</UiButton>
                 </div>

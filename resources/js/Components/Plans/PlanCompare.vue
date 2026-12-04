@@ -17,26 +17,26 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
             <thead>
                 <tr>
                     <th scope="col" class="sticky left-0 z-[1] w-[34%] bg-surface"><span class="sr-only">Recurso</span></th>
-                    <th v-for="p in plans" :key="p.key" scope="col" class="text-center whitespace-normal" :class="{ 'bg-accent-100': p.badge }">
-                        <span class="block text-sm font-semibold text-ink-900">{{ p.name }}</span>
+                    <th v-for="p in plans" :key="p.key" scope="col" class="text-center whitespace-normal" :class="{ 'bg-primary-container': p.badge }">
+                        <span class="block text-sm font-semibold text-on-surface">{{ p.name }}</span>
                         <UiBadge v-if="p.current" tone="success" class="mt-1">Seu plano</UiBadge>
                     </th>
                 </tr>
             </thead>
             <tbody v-for="(rows, group) in comparison" :key="group">
                 <tr>
-                    <th scope="colgroup" :colspan="plans.length + 1" class="bg-ink-050 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">
+                    <th scope="colgroup" :colspan="plans.length + 1" class="bg-surface-container-high text-sm font-semibold text-on-surface-variant">
                         <span class="sticky left-2.5 inline-block sm:left-4">{{ group }}</span>
                     </th>
                 </tr>
                 <tr v-for="row in rows" :key="row.label">
                     <th scope="row" class="sticky left-0 z-[1] bg-surface font-normal whitespace-normal">
-                        <span class="block text-sm font-medium text-ink-900">{{ row.label }}</span>
-                        <span v-if="row.help" class="block text-xs text-ink-700">{{ row.help }}</span>
+                        <span class="block text-sm font-medium text-on-surface">{{ row.label }}</span>
+                        <span v-if="row.help" class="block text-xs text-on-surface-variant">{{ row.help }}</span>
                     </th>
-                    <td v-for="(v, i) in row.values" :key="i" class="text-center" :class="{ 'bg-accent-100/40': plans[i]?.badge }">
+                    <td v-for="(v, i) in row.values" :key="i" class="text-center" :class="{ 'bg-primary-container/40': plans[i]?.badge }">
                         <template v-if="v === true"><Check :size="20" class="mx-auto text-accent-600" /><span class="sr-only">Incluído</span></template>
-                        <template v-else-if="v === false"><Minus :size="20" class="mx-auto text-ink-500" /><span class="sr-only">Não incluído</span></template>
+                        <template v-else-if="v === false"><Minus :size="20" class="mx-auto text-on-surface-variant" /><span class="sr-only">Não incluído</span></template>
                         <span v-else-if="v === 'Ilimitado'" class="font-semibold text-accent-600">Ilimitado</span>
                         <span v-else class="font-medium tabular-nums">{{ v }}</span>
                     </td>

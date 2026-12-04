@@ -2,7 +2,6 @@ package br.com.odsign.app.features.account
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,22 +36,21 @@ import br.com.odsign.app.AppModel
 import br.com.odsign.app.Route
 import br.com.odsign.app.design.ActionRow
 import br.com.odsign.app.design.Avatar
+import br.com.odsign.app.design.ButtonKind
 import br.com.odsign.app.design.ConfirmDialog
-import br.com.odsign.app.design.FormRow
-import br.com.odsign.app.design.FormSection
-import br.com.odsign.app.design.FormTextField
 import br.com.odsign.app.design.Icon
-import br.com.odsign.app.design.InlineTopBar
-import br.com.odsign.app.design.LargeTitle
+import br.com.odsign.app.design.ListDivider
+import br.com.odsign.app.design.ListSection
 import br.com.odsign.app.design.NoticeBanner
-import br.com.odsign.app.design.RowDivider
-import br.com.odsign.app.design.StatusBarSpacer
+import br.com.odsign.app.design.OdsButton
+import br.com.odsign.app.design.OdsCard
+import br.com.odsign.app.design.OdsListItem
+import br.com.odsign.app.design.OdsScreen
+import br.com.odsign.app.design.OdsTextField
 import br.com.odsign.app.design.SwitchRow
 import br.com.odsign.app.design.Theme
-import br.com.odsign.app.design.Type
 import br.com.odsign.app.design.ValueRow
 import br.com.odsign.app.design.WebPages
-import br.com.odsign.app.design.medium
 import br.com.odsign.app.design.tabular
 import br.com.odsign.app.design.testTagged
 import br.com.odsign.core.domain.Tone
@@ -70,72 +69,69 @@ fun AccountScreen(app: AppModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh += 1 }
     val pushOn = remember(refresh, app.pushPermissionRequest) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
     val asked = remember(refresh, app.pushPermissionRequest) { app.pushPermissionRequest > 0 }
+    val scheme = MaterialTheme.colorScheme
 
-    Column(Modifier.fillMaxSize().background(Theme.background)) {
-        StatusBarSpacer()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            LargeTitle("Conta")
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                app.me?.let { me ->
-                    FormSection {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(me.user.name, me.user.id, 56.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(me.user.name, style = Type.title3, color = Theme.ink900)
-                                Text(me.user.email, style = Type.subheadline, color = Theme.ink700)
-                                Text(listOfNotNull(me.user.roleLabel, me.account.name).joinToString(" · "), style = Type.footnote.medium(), color = Theme.ink500)
-                            }
+    OdsScreen("Conta") { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            app.me?.let { me ->
+                OdsCard {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(me.user.name, me.user.id, 56.dp)
+                        Spacer(Modifier.width(16.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(me.user.name, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
+                            Text(me.user.email, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                            Text(listOfNotNull(me.user.roleLabel, me.account.name).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                         }
                     }
-                }
-
-                FormSection("Segurança", footer = "Pede ${app.biometryName} ao voltar para o app depois de 30 segundos fora.") {
-                    SwitchRow("Bloquear com ${app.biometryName}", app.lockEnabled, { app.updateLockEnabled(it) }, icon = "Lock")
-                }
-
-                FormSection("Notificações", footer = "Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.") {
-                    ValueRow("Bell", "Notificações no Android", if (pushOn) "Ativadas" else if (asked) "Desativadas" else "Não ativadas", if (pushOn) Theme.selo else Theme.ink500)
-                    if (!pushOn) {
-                        RowDivider()
-                        if (asked) {
-                            ActionRow("Ativar nas Configurações do Android", {
-                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                            })
-                        } else {
-                            ActionRow("Ativar notificações", { app.requestPushPermission() })
-                        }
-                    }
-                }
-
-                FormSection("Ajuda e informações") {
-                    LinkRow("Central de ajuda", "CircleHelp") { app.me?.links?.help?.let { WebPages.open(context, it) } }
-                    RowDivider(start = 50.dp)
-                    LinkRow("Termos de uso", "FileBadge") { app.me?.links?.terms?.let { WebPages.open(context, it) } }
-                    RowDivider(start = 50.dp)
-                    LinkRow("Política de privacidade", "ShieldLock") { app.me?.links?.privacy?.let { WebPages.open(context, it) } }
-                }
-
-                FormSection {
-                    ActionRow("Sair", { confirmSignOut = true }, color = Theme.danger600, icon = "LogOut", tag = "sign-out")
-                }
-
-                Column {
-                    FormSection {
-                        FormRow(onClick = { app.push(Route.DeleteAccount) }, modifier = Modifier.testTagged("delete-account")) {
-                            Text("Excluir minha conta", style = Type.body, color = Theme.danger600, modifier = Modifier.weight(1f))
-                            Icon("ChevronRight", size = 18.dp, tint = Theme.ink500)
-                        }
-                    }
-                    Text(
-                        "ODSign ${AppConfig.version} (${AppConfig.build})",
-                        style = Type.caption.medium().tabular(),
-                        color = Theme.ink700,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                    )
                 }
             }
+
+            ListSection("Segurança", footer = "Pede ${app.biometryName} ao voltar para o app depois de 30 segundos fora.") {
+                SwitchRow("Bloquear com ${app.biometryName}", app.lockEnabled, { app.updateLockEnabled(it) }, icon = "Lock")
+            }
+
+            ListSection("Notificações", footer = "Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.") {
+                ValueRow("Bell", "Notificações no Android", if (pushOn) "Ativadas" else if (asked) "Desativadas" else "Não ativadas", if (pushOn) Theme.selo else scheme.onSurfaceVariant)
+                if (!pushOn) {
+                    ListDivider(inset = 56.dp)
+                    if (asked) {
+                        ActionRow("Ativar nas Configurações do Android", {
+                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        }, icon = "Settings")
+                    } else {
+                        ActionRow("Ativar notificações", { app.requestPushPermission() }, icon = "Notifications")
+                    }
+                }
+            }
+
+            ListSection("Ajuda e informações") {
+                LinkRow("Central de ajuda", "CircleHelp") { app.me?.links?.help?.let { WebPages.open(context, it) } }
+                ListDivider(inset = 56.dp)
+                LinkRow("Termos de uso", "FileBadge") { app.me?.links?.terms?.let { WebPages.open(context, it) } }
+                ListDivider(inset = 56.dp)
+                LinkRow("Política de privacidade", "ShieldLock") { app.me?.links?.privacy?.let { WebPages.open(context, it) } }
+            }
+
+            ListSection {
+                ActionRow("Sair", { confirmSignOut = true }, color = scheme.error, icon = "LogOut", tag = "sign-out")
+                ListDivider(inset = 56.dp)
+                ActionRow(
+                    "Excluir minha conta", { app.push(Route.DeleteAccount) }, color = scheme.error, icon = "Trash",
+                    tag = "delete-account", trailingIcon = "ChevronRight",
+                )
+            }
+
+            Text(
+                "ODSign ${AppConfig.version} (${AppConfig.build})",
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
         }
     }
 
@@ -153,12 +149,10 @@ fun AccountScreen(app: AppModel) {
 
 @Composable
 private fun LinkRow(title: String, icon: String, onClick: () -> Unit) {
-    FormRow(onClick = onClick) {
-        Icon(icon, size = 20.dp, tint = Theme.accent)
-        Spacer(Modifier.width(14.dp))
-        Text(title, style = Type.body, color = Theme.ink900, modifier = Modifier.weight(1f))
-        Icon("ExternalLink", size = 16.dp, tint = Theme.ink500)
-    }
+    OdsListItem(
+        title, icon = icon, onClick = onClick,
+        trailing = { Icon("ExternalLink", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    )
 }
 
 /** Excluir a conta (exigência das lojas): o pedido sai daqui; a equipe confirma por e-mail e exclui em até 15 dias. */
@@ -181,31 +175,31 @@ fun DeleteAccountScreen(app: AppModel, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Theme.background)) {
-        InlineTopBar("Excluir minha conta", onBack)
+    OdsScreen("Excluir minha conta", onBack = onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            FormSection {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Ao pedir a exclusão, a equipe do ODSign exclui a sua conta e os seus dados pessoais e confirma pelo seu e-mail em até 15 dias.", style = Type.subheadline, color = Theme.ink900)
-                    Text("Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei, como explica a Política de privacidade.", style = Type.subheadline, color = Theme.ink900)
+            OdsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val body = MaterialTheme.typography.bodyMedium
+                    val color = MaterialTheme.colorScheme.onSurface
+                    Text("Ao pedir a exclusão, a equipe do ODSign exclui a sua conta e os seus dados pessoais e confirma pelo seu e-mail em até 15 dias.", style = body, color = color)
+                    Text("Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei, como explica a Política de privacidade.", style = body, color = color)
                     if (app.me?.user?.isAdmin == true) {
-                        Text("Se você administra a conta da empresa, diga no motivo se ela também deve ser excluída.", style = Type.subheadline, color = Theme.ink900)
+                        Text("Se você administra a conta da empresa, diga no motivo se ela também deve ser excluída.", style = body, color = color)
                     }
                 }
             }
-            FormSection("Motivo") {
-                FormTextField(reason, { reason = it.take(500) }, "Conte por que quer excluir (opcional)", singleLine = false, minLines = 2, maxLines = 5)
-            }
+            OdsTextField(reason, { reason = it.take(500) }, "Motivo (opcional)", help = "Conte por que quer excluir.", singleLine = false, minLines = 2, maxLines = 5)
             val message = done
             if (message != null) {
                 NoticeBanner(message, tone = Tone.INFO)
             } else {
-                FormSection {
-                    ActionRow("Pedir a exclusão da conta", { confirm = true }, color = Theme.danger600, loading = sending, tag = "request-deletion")
-                }
+                OdsButton(
+                    "Pedir a exclusão da conta", { confirm = true }, Modifier.fillMaxWidth(), kind = ButtonKind.FILLED, danger = true,
+                    loading = sending, testTag = "request-deletion",
+                )
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.odsign.app.design.OdsTheme
 import br.com.odsign.app.design.Theme
-import br.com.odsign.app.design.Type
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -58,19 +58,19 @@ class StoreAssetsTest {
     fun featureGraphic() {
         compose.setContent {
             OdsTheme {
-                Box(Modifier.fillMaxSize().background(Theme.nevoa).padding(horizontal = 72.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxSize().background(Theme.primaryContainer).padding(horizontal = 72.dp), contentAlignment = Alignment.CenterStart) {
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                         Image(painterResource(R.drawable.brand_logo_horizontal), contentDescription = null, modifier = Modifier.height(56.dp))
                         Text(
                             "Seus documentos assinados, onde você estiver",
-                            style = Type.largeTitle.copy(fontSize = 52.sp, lineHeight = 60.sp),
-                            color = Theme.ink900,
+                            style = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp, lineHeight = 60.sp),
+                            color = Theme.foreground,
                             modifier = Modifier.fillMaxWidth(0.82f),
                         )
                         Text(
                             "Envie para assinatura, acompanhe cada destinatário e compartilhe o documento assinado.",
-                            style = Type.title3.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
-                            color = Theme.ink700,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Theme.mutedForeground,
                             modifier = Modifier.fillMaxWidth(0.8f),
                         )
                     }

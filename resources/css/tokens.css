@@ -1,108 +1,127 @@
-/* Tokens próprios (espelho de resources/js/tokens.json). */
-:root {
-    /*
-     * Paleta oficial (Identidade visual · 04 — Paleta de cores). São as ÚNICAS cores do app.
-     * Proporção de uso: 60% branco, 25% nanquim, 10% ultramar, 5% apoio (luz, névoa, grafite, selo).
-     * "linha" é o cinza de divisórias usado no próprio arquivo da paleta.
-     * Exceção: cores de feedback (alertas, banners, informativos, toasts, badges e status de erro/aviso)
-     * mantêm os tons de antes, fora da paleta — veja success/danger/warning/info abaixo.
-     */
-    --branco: #ffffff;
-    --nanquim: #0e132f;
-    --ultramar: #2f4be3;
-    --luz: #8ea5fd;
-    --nevoa: #e9eeff;
-    --grafite: #575d6f;
-    --selo: #098356;
-    --linha: #e4e3e4;
-    /* Apoio (Identidade visual v2, handoff): divisória das linhas de tabela e fundo do status Rascunho. */
-    --linha-tabela: #f0eef4;
-    --rascunho: #f0eff0;
+/*
+ * Tokens do Material Design 3 do ODSign (04/12/2026), nas medidas do console do Firebase (docs/design-system.md).
+ * As cores vêm de palette.css (as paletas do ODSign, sem mudança); aqui só os papéis do M3 derivados delas, forma,
+ * tipografia, elevação, estados, movimento e tamanhos.
+ */
+:root,
+:root[data-ods-workspace],
+:root[data-ods-workspace='dark'] {
+    /* Papéis de cor do M3 (só a paleta, por color-mix). */
+    --canvas: color-mix(in oklab, var(--muted) 50%, var(--background));
+    --surface-container-lowest: var(--card);
+    --surface-container-low: color-mix(in oklab, var(--muted) 35%, var(--card));
+    --surface-container: color-mix(in oklab, var(--muted) 70%, var(--card));
+    --surface-container-high: var(--muted);
+    --surface-container-highest: color-mix(in oklab, var(--foreground) 8%, var(--card));
+    --on-surface: var(--foreground);
+    --on-surface-variant: color-mix(in oklab, var(--foreground) 62%, var(--card));
+    --outline: color-mix(in oklab, var(--foreground) 44%, var(--card));
+    --outline-variant: var(--border);
+    --primary-container: color-mix(in oklab, var(--primary) 12%, var(--card));
+    --on-primary-container: color-mix(in oklab, var(--primary) 70%, var(--foreground));
+    --inverse-surface: color-mix(in oklab, var(--foreground) 92%, var(--background));
+    --inverse-on-surface: var(--background);
+    --inverse-primary: var(--chart-1);
+    --scrim: color-mix(in oklab, oklch(0.145 0 0) 32%, transparent);
+    --shadow-key: color-mix(in oklab, oklch(0.145 0 0) 30%, transparent);
+    --shadow-ambient: color-mix(in oklab, oklch(0.145 0 0) 15%, transparent);
 
-    /* Papéis de interface: sempre uma cor da paleta, uma tinta dela com branco ou ela com transparência. */
-    --ink-900: var(--nanquim);
-    --ink-700: var(--grafite);
-    --ink-500: color-mix(in srgb, var(--grafite) 90%, transparent);
-    --ink-300: color-mix(in srgb, var(--grafite) 35%, transparent);
-    --ink-100: var(--linha);
-    --ink-050: color-mix(in srgb, var(--linha) 50%, transparent);
-    --brand-950: var(--nanquim);
-    --brand-900: var(--nanquim);
-    --brand-800: var(--grafite);
-    --accent-600: var(--ultramar);
-    --accent-700: var(--nanquim);
-    --accent-300: var(--luz);
-    --accent-100: var(--nevoa);
+    /* Estados (state layers). */
+    --state-hover: 8%;
+    --state-focus: 10%;
+    --state-pressed: 10%;
+    --state-dragged: 16%;
 
-    /* Feedback (exceção à paleta, tons anteriores mantidos de propósito). Links usam accent-600, não info-600. */
-    --success-600: #00875c;
-    --success-100: #e1f5ec;
-    --danger-600: #ec004c;
-    --danger-100: #fde6ee;
-    --warning-600: #b25e00;
-    --warning-100: #fff2df;
-    --info-600: #2463d1;
-    --info-100: #e7eefb;
+    /* Forma (shape scale). */
+    --shape-none: 0;
+    --shape-xs: 4px;
+    --shape-sm: 8px;
+    --shape-md: 12px;
+    --shape-lg: 16px;
+    --shape-xl: 28px;
+    --shape-full: 9999px;
 
-    /* Texto de situação sobre as respectivas tintas claras. */
-    --success-ink: color-mix(in srgb, var(--success-600) 83%, var(--nanquim));
-    --danger-ink: color-mix(in srgb, var(--danger-600) 81%, var(--nanquim));
-    --warning-ink: color-mix(in srgb, var(--warning-600) 83%, var(--nanquim));
+    /* Elevação (sombra dupla do Material: chave e ambiente). */
+    --elevation-0: none;
+    --elevation-1: 0 1px 2px 0 var(--shadow-key), 0 1px 3px 1px var(--shadow-ambient);
+    --elevation-2: 0 1px 2px 0 var(--shadow-key), 0 2px 6px 2px var(--shadow-ambient);
+    --elevation-3: 0 1px 3px 0 var(--shadow-key), 0 4px 8px 3px var(--shadow-ambient);
+    --elevation-4: 0 2px 3px 0 var(--shadow-key), 0 6px 10px 4px var(--shadow-ambient);
 
-    --surface: var(--branco);
-    --surface-muted: color-mix(in srgb, var(--nevoa) 50%, var(--branco));
+    /* Tipografia (Google Sans Flex; escala do M3 nas medidas do Firebase). */
+    --font-family: 'Google Sans Flex Variable', 'Google Sans Flex', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    --font-family-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --type-display: 400 2.25rem/2.75rem var(--font-family);
+    --type-headline-large: 400 1.625rem/2rem var(--font-family);
+    --type-headline-small: 400 1.5rem/2rem var(--font-family);
+    --type-title-large: 500 1.25rem/1.75rem var(--font-family);
+    --type-title-medium: 500 1rem/1.5rem var(--font-family);
+    --type-title-small: 500 .875rem/1.25rem var(--font-family);
+    --type-body-large: 400 1rem/1.5rem var(--font-family);
+    --type-body-medium: 400 .875rem/1.25rem var(--font-family);
+    --type-body-small: 400 .75rem/1rem var(--font-family);
+    --type-label-large: 500 .875rem/1.25rem var(--font-family);
+    --type-label-medium: 500 .75rem/1rem var(--font-family);
+    --type-label-small: 500 .6875rem/1rem var(--font-family);
 
-    /* Chat do WhatsApp (Superadmin): fundo da conversa e balão enviado, no lugar do bege e do verde do app. */
-    --chat-wallpaper: color-mix(in srgb, var(--linha) 85%, var(--branco));
-    --chat-outgoing: color-mix(in srgb, var(--selo) 12%, var(--branco));
+    /* Movimento. */
+    --motion-standard: 200ms cubic-bezier(.2, 0, 0, 1);
+    --motion-emphasized: 400ms cubic-bezier(.05, .7, .1, 1);
+    --motion-exit: 150ms cubic-bezier(.3, 0, 1, 1);
+    --motion-fast: 120ms cubic-bezier(.2, 0, 0, 1);
+    --motion-base: var(--motion-standard);
 
-    /* Papéis compartilhados pelo aplicativo e pelo Superadmin. */
-    --workspace: color-mix(in srgb, var(--nevoa) 30%, var(--branco));
-    --surface-tint: color-mix(in srgb, var(--nevoa) 54%, var(--branco));
-    --accent-hover: color-mix(in srgb, var(--ultramar) 84%, var(--nanquim));
-    --control-edge: color-mix(in srgb, var(--grafite) 71%, var(--branco));
-    --panel-edge: color-mix(in srgb, var(--ultramar) 5%, var(--linha));
-    --focus-ring: var(--ultramar);
-    /* Halo encostado à borda do campo focado (app, Superadmin e páginas públicas); acompanha o --focus-ring do tema. */
-    --field-halo: color-mix(in srgb, var(--focus-ring) 26%, transparent);
-    --type-page: clamp(1.5rem, 1.24rem + 1.1vw, 2rem);
-    --type-section: 1.125rem;
-    --type-body: 1rem;
-    --type-control: .875rem;
-    --type-caption: .75rem;
-    --control-sm: 2.125rem;
-    --control-md: 2.625rem;
-    --control-lg: 3rem;
-    --ui-radius-small: .5rem;
-    --ui-radius-control: .6875rem;
-    --ui-radius-panel: 1rem;
-    --ui-radius-row: .75rem;
-    --ui-shadow-card: 0 2px 8px -5px color-mix(in srgb, var(--nanquim) 15%, transparent);
-    --ui-shadow-menu: 0 8px 28px -9px color-mix(in srgb, var(--nanquim) 24%, transparent);
-    --ui-shadow-modal: 0 22px 70px -16px color-mix(in srgb, var(--nanquim) 32%, transparent);
+    /* Tamanhos. */
+    --control-sm: 2rem;
+    --control-md: 2.25rem;
+    --control-lg: 2.5rem;
+    --icon-button: 2.5rem;
+    --nav-w: 16rem;
+    --nav-w-mini: 4.5rem;
+    --topbar-h: 3rem;
+    --rail-w: 3.5rem;
+    --header-h: var(--topbar-h);
+    --drawer-w: 30rem;
 
-    --ods-font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
-    --ods-font-display: 'Inter Display', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
-    --radius-sm: var(--ui-radius-small);
-    --radius-md: var(--ui-radius-control);
-    --radius-lg: var(--ui-radius-panel);
-    /* Canto reto do símbolo: todos os cantos arredondados menos o superior esquerdo (rounded-canto-sm/-/-lg). */
-    --radius-canto-sm: 0 6px 6px 6px;
-    --radius-canto-md: 0 8px 8px 8px;
-    --radius-canto-lg: 0 10px 10px 10px;
-    --shadow-menu: var(--ui-shadow-menu);
-    --shadow-modal: var(--ui-shadow-modal);
-    --motion-fast: 140ms ease-out;
-    --motion-base: 180ms ease-out;
-
+    /* Camadas. */
     --z-header: 30;
     --z-drawer: 40;
     --z-modal: 50;
     --z-toast: 60;
     --z-tooltip: 70;
 
-    --header-h: 64px;
-    /* Menu lateral aberto (lg:w-64); o useSidebar troca por 4.5rem com o menu recolhido. */
-    --sidebar-w: 16rem;
-    --drawer-w: 480px;
+    /* Nomes antigos ainda lidos por estilos inline e componentes, já nos valores do M3. */
+    --ui-radius-small: var(--shape-xs);
+    --ui-radius-control: var(--shape-full);
+    --ui-radius-panel: var(--shape-md);
+    --ui-radius-row: 0;
+    --ui-shadow-card: var(--elevation-1);
+    --ui-shadow-menu: var(--elevation-2);
+    --ui-shadow-modal: var(--elevation-3);
+    --type-control: .875rem;
+    --type-caption: .75rem;
+    --type-body: 1rem;
 }
+
+/* Escuro: o fundo da página é o próprio fundo e os contêineres sobem de tom; as sombras ficam mais densas. */
+:root[data-ods-workspace='dark'] {
+    --canvas: var(--background);
+    --surface-container-low: color-mix(in oklab, var(--foreground) 4%, var(--card));
+    --surface-container: color-mix(in oklab, var(--foreground) 6%, var(--card));
+    --surface-container-high: color-mix(in oklab, var(--foreground) 9%, var(--card));
+    --surface-container-highest: color-mix(in oklab, var(--foreground) 13%, var(--card));
+    --on-surface-variant: color-mix(in oklab, var(--foreground) 72%, var(--card));
+    --outline: color-mix(in oklab, var(--foreground) 48%, var(--card));
+    --primary-container: color-mix(in oklab, var(--primary) 32%, var(--card));
+    --on-primary-container: color-mix(in oklab, var(--primary) 25%, var(--foreground));
+    --inverse-surface: color-mix(in oklab, var(--foreground) 90%, var(--background));
+    --inverse-primary: var(--primary);
+    --scrim: color-mix(in oklab, oklch(0 0 0) 50%, transparent);
+    --shadow-key: color-mix(in oklab, oklch(0 0 0) 50%, transparent);
+    --shadow-ambient: color-mix(in oklab, oklch(0 0 0) 30%, transparent);
+}
+
+/* Escala do texto por navegador (Aparência). */
+:root[data-ods-scale='-1'] { font-size: 93.75%; }
+:root[data-ods-scale='1'] { font-size: 112.5%; }
+:root[data-ods-scale='2'] { font-size: 125%; }

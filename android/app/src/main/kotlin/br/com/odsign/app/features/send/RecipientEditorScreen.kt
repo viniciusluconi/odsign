@@ -9,17 +9,24 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,28 +36,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.design.ActionRow
-import br.com.odsign.app.design.FormRow
-import br.com.odsign.app.design.FormSection
-import br.com.odsign.app.design.FormTextField
+import br.com.odsign.app.design.ButtonKind
 import br.com.odsign.app.design.Icon
+import br.com.odsign.app.design.ListDivider
+import br.com.odsign.app.design.ListSection
 import br.com.odsign.app.design.MenuItem
-import br.com.odsign.app.design.ModalTopBar
+import br.com.odsign.app.design.OdsButton
+import br.com.odsign.app.design.OdsListItem
 import br.com.odsign.app.design.OdsMenu
-import br.com.odsign.app.design.RowDivider
+import br.com.odsign.app.design.OdsScreen
+import br.com.odsign.app.design.OdsTextField
+import br.com.odsign.app.design.SectionTitle
 import br.com.odsign.app.design.SegmentedControl
 import br.com.odsign.app.design.SwitchRow
-import br.com.odsign.app.design.Theme
-import br.com.odsign.app.design.Type
+import br.com.odsign.app.design.TopBarAction
 import br.com.odsign.app.design.consumeTouches
-import br.com.odsign.app.design.medium
-import br.com.odsign.app.design.semibold
+import br.com.odsign.app.design.listColors
 import br.com.odsign.app.design.testTagged
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
@@ -106,66 +115,62 @@ fun RecipientEditorScreen(
 
     BackHandler { onClose() }
 
-    Column(Modifier.fillMaxSize().background(Theme.background).consumeTouches()) {
-        ModalTopBar(
-            if (isNew) "Novo destinatário" else "Destinatário", onClose,
-            confirm = "Salvar",
-            onConfirm = {
+    OdsScreen(
+        if (isNew) "Novo destinatário" else "Destinatário", Modifier.consumeTouches(),
+        onBack = onClose, navigationIcon = "X", navigationLabel = "Cancelar",
+        actions = {
+            TopBarAction("Salvar", {
                 attempted = true
                 if (value.problems(capabilities).isEmpty()) {
                     onSave(value)
                     onClose()
                 }
-            },
-            confirmTag = "save-recipient",
-        )
+            }, testTag = "save-recipient")
+        },
+    ) { padding ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (isNew) {
-                FormSection(if (recent.isEmpty()) "Preencher" else "Preencher com um contato ou recente") {
+                ListSection(if (recent.isEmpty()) "Preencher" else "Preencher com um contato ou recente") {
                     ActionRow("Escolher dos contatos", {
                         val type = if (value.channel == Channel.EMAIL) ContactsContract.CommonDataKinds.Email.CONTENT_TYPE else ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE
                         runCatching { contacts.launch(Intent(Intent.ACTION_PICK).setType(type)) }
                     }, icon = "Contact")
                     recent.take(5).forEach { item ->
-                        RowDivider()
-                        FormRow(onClick = {
+                        ListDivider(inset = 56.dp)
+                        OdsListItem(item.name, supporting = item.subtitle, icon = "CircleUser", onClick = {
                             val filled = DraftRecipient.fromRecent(item)
                             value = value.copy(name = filled.name, email = filled.email, phone = filled.phone, channel = filled.channel, authMethod = filled.authMethod)
-                        }) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(item.name, style = Type.subheadline.medium(), color = Theme.ink900)
-                                Text(item.subtitle, style = Type.footnote, color = Theme.ink700)
-                            }
-                        }
+                        })
                     }
                 }
             }
 
-            FormSection("Destinatário") {
-                FormTextField(value.name, { value = value.copy(name = it) }, "Nome completo", capitalization = KeyboardCapitalization.Words, testTag = "recipient-name")
-                RowDivider()
-                FormTextField(
-                    value.email, { value = value.copy(email = it.trim()) }, if (value.channel == Channel.EMAIL) "E-mail" else "E-mail (opcional)",
-                    keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrect = false, testTag = "recipient-email",
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Destinatário")
+                OdsTextField(
+                    value.name, { value = value.copy(name = it) }, "Nome completo", capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next, testTag = "recipient-name",
                 )
-                RowDivider()
-                FormTextField(
-                    value.phone, { value = value.copy(phone = PhoneNumber.typing(it)) }, if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
+                OdsTextField(
+                    value.email, { value = value.copy(email = it.trim()) }, if (value.channel == Channel.EMAIL) "E-mail" else "E-mail (opcional)",
+                    keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrect = false,
+                    imeAction = ImeAction.Next, testTag = "recipient-email",
+                )
+                OdsTextField(
+                    value.phone, { value = value.copy(phone = PhoneNumber.typing(it)) },
+                    if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
                     keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
                 )
-            }
-
-            FormSection {
+                // Papel: campo de seleção do M3 (contornado, com o arrow_drop_down) e o menu.
                 Box {
-                    FormRow(onClick = { kindMenu = true }) {
-                        Text("Papel", style = Type.body, color = Theme.ink900, modifier = Modifier.weight(1f))
-                        Text(value.kind.label, style = Type.body, color = Theme.ink700)
-                        Spacer(Modifier.width(6.dp))
-                        Icon("ChevronDown", size = 16.dp, tint = Theme.ink500)
-                    }
+                    OdsTextField(
+                        value.kind.label, {}, "Papel", readOnly = true,
+                        trailing = { Icon("ArrowDropDown", size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    )
+                    Box(Modifier.matchParentSize().padding(top = 8.dp).clickable(role = Role.DropdownList) { kindMenu = true })
                     OdsMenu(kindMenu, { kindMenu = false }, RecipientKind.entries.map { kind ->
                         MenuItem(kind.label, if (kind == value.kind) "Check" else if (kind.signs) "PenLine" else if (kind == RecipientKind.VIEWER) "Eye" else "Mail", { value = value.copy(kind = kind) })
                     })
@@ -174,56 +179,63 @@ fun RecipientEditorScreen(
 
             val missing = Channel.entries.filter { it !in channels }
             val base = if (value.channel == Channel.EMAIL) "O convite vai para o e-mail." else "O convite vai pelo ${value.channel.label} para o celular informado."
-            FormSection("Forma de envio", footer = if (missing.isEmpty()) base else "$base ${missing.joinToString(" e ") { it.label }}: indisponível para esta conta.") {
-                Box(Modifier.padding(12.dp)) {
-                    SegmentedControl(channels.map { it.label }, channels.indexOf(value.channel).coerceAtLeast(0), { value = value.copy(channel = channels[it]) })
-                }
+            Column {
+                SectionTitle("Forma de envio")
+                SegmentedControl(channels.map { it.label }, channels.indexOf(value.channel).coerceAtLeast(0), { value = value.copy(channel = channels[it]) })
+                Text(
+                    if (missing.isEmpty()) base else "$base ${missing.joinToString(" e ") { it.label }}: indisponível para esta conta.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
             }
 
             if (value.kind.signs) {
-                FormSection("Forma de autenticação") {
+                ListSection("Forma de autenticação") {
                     AuthMethod.entries.forEachIndexed { index, method ->
                         val reason = unavailableReason(method, value.channel, capabilities)
                         val active = value.authMethod == method
-                        FormRow(
-                            onClick = { value = value.copy(authMethod = method) },
-                            enabled = reason == null,
-                            modifier = Modifier.semantics { selected = active }.testTagged("auth-${method.raw}"),
-                        ) {
-                            Icon(method.icon, size = 20.dp, tint = if (reason == null) Theme.accent else Theme.ink300, modifier = Modifier.align(Alignment.Top).padding(top = 2.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(method.label, style = Type.subheadline.medium(), color = if (reason == null) Theme.ink900 else Theme.ink500)
-                                Text(reason ?: method.detail, style = Type.footnote, color = Theme.ink700)
-                            }
-                            if (active) {
-                                Spacer(Modifier.width(8.dp))
-                                Icon("CircleCheck", size = 20.dp, tint = Theme.accent)
-                            }
-                        }
-                        if (index < AuthMethod.entries.lastIndex) RowDivider(start = 48.dp)
+                        ListItem(
+                            headlineContent = { Text(method.label) },
+                            supportingContent = { Text(reason ?: method.detail) },
+                            leadingContent = {
+                                Icon(method.icon, size = 24.dp, tint = if (reason == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
+                            },
+                            trailingContent = { RadioButton(selected = active, onClick = null, enabled = reason == null) },
+                            colors = listColors(),
+                            modifier = Modifier
+                                .selectable(selected = active, enabled = reason == null, role = Role.RadioButton) { value = value.copy(authMethod = method) }
+                                .testTagged("auth-${method.raw}"),
+                        )
+                        if (index < AuthMethod.entries.lastIndex) ListDivider(inset = 56.dp)
                     }
                 }
-                FormSection(footer = "O número digitado vai para a trilha de assinaturas.") {
+                ListSection(footer = "O número digitado vai para a trilha de assinaturas.") {
                     SwitchRow("Pedir CPF ou CNPJ antes de assinar", value.requireTaxId, { value = value.copy(requireTaxId = it) })
                 }
             }
 
             if (problems.isNotEmpty()) {
-                FormSection {
+                Column(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.errorContainer).padding(vertical = 8.dp),
+                ) {
                     problems.forEach { problem ->
-                        Text(problem, style = Type.subheadline, color = Theme.danger600, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                            Icon("CircleAlert", size = 20.dp, tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(12.dp))
+                            Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }
 
             if (!isNew) {
-                FormSection {
-                    ActionRow("Remover destinatário", {
+                OdsButton(
+                    "Remover destinatário", {
                         onDelete()
                         onClose()
-                    }, color = Theme.danger600)
-                }
+                    },
+                    Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED, danger = true, icon = "Trash",
+                )
             }
         }
     }

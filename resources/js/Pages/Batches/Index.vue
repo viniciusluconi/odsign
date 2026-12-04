@@ -38,7 +38,7 @@ const shown = computed(() => {
             <UiPageHeader title="Envios em massa">
                 <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
             </UiPageHeader>
-            <p v-if="batches.data.length" class="mt-2 max-w-3xl text-sm text-ink-700">Um modelo enviado para muitas pessoas a partir de uma planilha: cada linha vira um envelope.</p>
+            <p v-if="batches.data.length" class="mt-2 max-w-3xl text-sm text-on-surface-variant">Um modelo enviado para muitas pessoas a partir de uma planilha: cada linha vira um envelope.</p>
             <UiDataTable class="mt-6" :meta="batches.data.length || batches.meta.current_page > 1 ? batches.meta : null" @page="(n) => router.get(route('batches.index'), { page: n }, { preserveState: true })">
                 <table v-if="batches.data.length" class="ods-table">
                     <thead>
@@ -48,7 +48,7 @@ const shown = computed(() => {
                         <tr v-for="b in batches.data" :key="b.id">
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                 <Link :href="route('batches.show', b.id)" class="block truncate text-sm font-medium hover:underline" v-tooltip.truncated="b.name">{{ b.name }}</Link>
-                                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-700 md:hidden">
+                                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-variant md:hidden">
                                     <BatchStatus :batch="b" /><span class="tabular-nums">{{ b.sent }} de {{ b.total }}</span><span>{{ formatDate(b.created_at) }}</span>
                                 </p>
                             </td>
@@ -71,25 +71,25 @@ const shown = computed(() => {
         <!-- Escolher o modelo: um clique segue para o envio em massa dele (planilha, conferência e envio). -->
         <UiModal v-model:open="choosing" title="Novo envio em massa" size="sm">
             <template v-if="templates.length">
-                <p class="text-sm text-ink-700">Escolha o modelo. Cada linha da planilha vira um envelope com os documentos e as funções dele.</p>
+                <p class="text-sm text-on-surface-variant">Escolha o modelo. Cada linha da planilha vira um envelope com os documentos e as funções dele.</p>
                 <UiSearchInput v-if="templates.length > 6" v-model="q" class="mt-4 w-full" placeholder="Pesquisar modelos" />
                 <div class="mt-3 space-y-1">
                     <Link
                         v-for="t in shown"
                         :key="t.id"
                         :href="route('batches.create', t.id)"
-                        class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-ink-050"
+                        class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-surface-container-high"
                         @click="choosing = false"
                     >
-                        <LayoutTemplate :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                        <LayoutTemplate :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                         <span class="min-w-0 flex-1 truncate">{{ t.name }}</span>
-                        <ChevronRight :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />
+                        <ChevronRight :size="16" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                     </Link>
-                    <p v-if="!shown.length" class="px-3 py-2.5 text-sm text-ink-700">Nenhum modelo encontrado.</p>
+                    <p v-if="!shown.length" class="px-3 py-2.5 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
                 </div>
             </template>
             <template v-else>
-                <p class="text-sm text-ink-700">Nenhum modelo com documento para enviar. Crie um modelo, adicione os documentos e volte aqui.</p>
+                <p class="text-sm text-on-surface-variant">Nenhum modelo com documento para enviar. Crie um modelo, adicione os documentos e volte aqui.</p>
                 <UiButton class="mt-4" variant="secondary" :href="route('templates.index')">Abrir Modelos</UiButton>
             </template>
         </UiModal>

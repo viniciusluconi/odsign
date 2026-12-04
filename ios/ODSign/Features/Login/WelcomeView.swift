@@ -2,15 +2,18 @@ import AuthenticationServices
 import ODSignCore
 import SwiftUI
 
-/// Por onde a pessoa entra nas telas de e-mail: o cadastro (com ou sem o Google ou a Apple) ou o login.
+/// Por onde a pessoa entra nas telas de e-mail: o cadastro (com ou sem o Google ou a Apple), o login ou, depois do
+/// Google ou da Apple, o código da verificação em duas etapas.
 enum AuthEntry: Identifiable, Equatable {
     case signup(email: String, identity: SignupIdentity?)
     case login(email: String)
+    case twoFactor(TwoFactorChallenge)
 
     var id: String {
         switch self {
         case .signup(let email, let identity): return "signup:\(email):\(identity?.identity ?? "")"
         case .login(let email): return "login:\(email)"
+        case .twoFactor(let challenge): return "two-factor:\(challenge.challenge)"
         }
     }
 }
@@ -24,6 +27,7 @@ enum AuthSheetMode: String, Identifiable {
 /// Telas que abrem por cima das de e-mail.
 enum AuthRoute: Hashable {
     case forgot(email: String)
+    case twoFactor(TwoFactorChallenge)
 }
 
 /// Primeira tela de quem não entrou: o fundo do topo do site, "Do combinado ao assinado.", a ilustração e os dois
@@ -31,7 +35,7 @@ enum AuthRoute: Hashable {
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 44
+    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 45
     @State private var sheet: AuthSheetMode?
     @State private var entry: AuthEntry?
     @State private var confirm: LinkConfirmation?
@@ -49,21 +53,21 @@ struct WelcomeView: View {
                 Image("LogoHorizontalNegativo")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 30)
+                    .frame(height: 28)
                     .accessibilityLabel("ODSign")
                     .padding(.top, 20)
-                VStack(spacing: -headline * 0.06) {
+                VStack(spacing: 0) {
                     Text("Do combinado")
                         .foregroundStyle(Color.white)
                     Text("ao assinado.")
-                        .foregroundStyle(Theme.luz)
+                        .foregroundStyle(Theme.light)
                 }
-                .font(.system(size: min(headline, 56), weight: .bold))
-                .tracking(-min(headline, 56) * 0.04)
+                .font(Font.custom(TypeRole.fontName, fixedSize: min(headline, 57)))
+                .tracking(-0.25)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.top, 28)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Image("WelcomeArt")
@@ -71,40 +75,33 @@ struct WelcomeView: View {
                     .scaledToFit()
                     .frame(maxWidth: 520, maxHeight: .infinity)
                     .accessibilityHidden(true)
-                VStack(spacing: 12) {
+                VStack(spacing: 4) {
                     if let message = app.loginError {
                         NoticeBanner(message: message)
-                            .padding(.bottom, 4)
+                            .padding(.bottom, 8)
                     }
+                    // No fundo escuro, as cores invertidas do M3: o preenchido em branco com o texto escuro e o
+                    // contornado em branco.
                     Button {
                         // Sem o cadastro público, os dois caminhos levam às opções de entrar.
                         open(app.authOptions.signup ? .start : .login)
                     } label: {
                         Text("Primeiros passos")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(Theme.nanquim)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Capsule().fill(Color.white))
-                            .contentShape(Capsule())
+                            .foregroundStyle(Theme.ink)
                     }
-                    .buttonStyle(PressableStyle())
+                    .buttonStyle(WelcomeButtonStyle(filled: true))
                     .accessibilityIdentifier("welcome-start")
                     Button {
                         open(.login)
                     } label: {
                         Text("Já tenho uma conta")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .overlay(Capsule().stroke(Color.white.opacity(0.38), lineWidth: 1.5))
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(PressableStyle())
+                    .buttonStyle(WelcomeButtonStyle(filled: false))
                     .accessibilityIdentifier("welcome-login")
                 }
                 .frame(maxWidth: 520)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
             }
         }
         .preferredColorScheme(.dark)
@@ -123,10 +120,11 @@ struct WelcomeView: View {
             .preferredColorScheme(.light)
             .environment(app)
         }
-        .sheet(item: $confirm) { pending in
+        .sheet(item: $confirm, onDismiss: runAfterSheet) { pending in
             LinkPasswordView(confirmation: pending) { result in
+                // O cadastro ou o código da verificação em duas etapas abrem depois de a janela da senha fechar.
+                afterSheet = { Task { await handle(result) } }
                 confirm = nil
-                Task { await handle(result) }
             }
             .presentationDetents([.medium, .large])
             .preferredColorScheme(.light)
@@ -217,7 +215,8 @@ struct WelcomeView: View {
         }
     }
 
-    /// O que o servidor respondeu ao Google ou à Apple: entra, pede a senha da conta para ligar, ou leva ao cadastro.
+    /// O que o servidor respondeu ao Google ou à Apple: entra, pede a senha da conta para ligar, leva ao cadastro ou pede o
+    /// código da verificação em duas etapas.
     private func handle(_ result: AuthResult, retry: (@Sendable (String) async throws -> AuthResult)? = nil) async {
         switch result {
         case .signedIn(let session):
@@ -233,13 +232,19 @@ struct WelcomeView: View {
                 confirm = pending
             }
         case .signup(let identity):
-            let next = AuthEntry.signup(email: identity.email, identity: identity)
-            if sheet != nil {
-                afterSheet = { entry = next }
-                sheet = nil
-            } else {
-                entry = next
-            }
+            present(.signup(email: identity.email, identity: identity))
+        case .twoFactor(let challenge):
+            present(.twoFactor(challenge))
+        }
+    }
+
+    /// Abre as telas de e-mail em tela cheia depois de fechar o painel (uma janela por vez).
+    private func present(_ next: AuthEntry) {
+        if sheet != nil {
+            afterSheet = { entry = next }
+            sheet = nil
+        } else {
+            entry = next
         }
     }
 }
@@ -274,47 +279,57 @@ struct AuthOptionsSheet: View {
 
     var body: some View {
         let options = app.authOptions
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Alça do painel de baixo do M3 (32 × 4).
+            Capsule()
+                .fill(Theme.onSurfaceVariant.opacity(0.4))
+                .frame(width: 32, height: 4)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+                .accessibilityHidden(true)
             Text(mode == .start ? "Primeiros passos" : "Entrar")
-                .font(.title.weight(.bold))
-                .foregroundStyle(Theme.ink900)
-                .padding(.top, 28)
-                .padding(.bottom, 10)
+                .textStyle(.headlineSmall)
+                .foregroundStyle(Theme.onSurface)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 8)
             if let error {
                 NoticeBanner(message: error)
+                    .padding(.bottom, 4)
             }
             if let google = options.google {
                 AuthProviderButton(title: "Continuar com Google", loading: busy == "google", identifier: "google-button") {
-                    Image("GoogleLogo").resizable().scaledToFit().frame(width: 22, height: 22)
+                    Image("GoogleLogo").resizable().scaledToFit()
                 } action: {
                     choose(.google(clientId: google.clientId))
                 }
             }
             if options.apple {
                 AuthProviderButton(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
-                    Icon("Apple", size: 24).foregroundStyle(Color.black)
+                    Icon("Apple", size: 20).foregroundStyle(Color.black)
                 } action: {
                     choose(.apple)
                 }
             }
             AuthProviderButton(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
-                Icon(mode == .start ? "Mail" : "CircleUser", size: 24).foregroundStyle(Theme.ink900)
+                Icon(mode == .start ? "Mail" : "CircleUser", size: 20).foregroundStyle(Theme.onSurfaceVariant)
             } action: {
                 choose(.email)
             }
             MarketingCheckbox(isOn: $marketing)
-                .padding(.top, 6)
-            TermsText(options: options, alignment: .center, open: open)
-            Button("Cancelar") { choose(.cancel) }
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .padding(.top, 4)
+                .padding(.top, 8)
+            TermsText(options: options, open: open)
+            HStack {
+                Spacer()
+                Button("Cancelar") { choose(.cancel) }
+                    .buttonStyle(.m3(.text))
+            }
+            .padding(.top, 4)
         }
         .disabled(busy != nil)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 24)
         .padding(.bottom, 8)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 560)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { proxy in
             Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
@@ -323,11 +338,35 @@ struct AuthOptionsSheet: View {
             if value > 0 { height = value }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.white.ignoresSafeArea())
+        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(28)
+        .presentationCornerRadius(Theme.Shape.extraLarge)
         .interactiveDismissDisabled(busy != nil)
+    }
+}
+
+/// Botões das boas-vindas no fundo escuro (pílula de 40 com o alvo de 48): o preenchido em branco e o contornado em
+/// branco, nas cores invertidas do M3.
+struct WelcomeButtonStyle: ButtonStyle {
+    let filled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .textStyle(.labelLarge)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
+            .background(Capsule().fill(filled ? Color.white : Color.clear))
+            .overlay {
+                if !filled {
+                    Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                }
+            }
+            .overlay(Capsule().fill((filled ? Theme.ink : Color.white).opacity(configuration.isPressed ? Theme.statePressed : 0)))
+            .padding(.vertical, (Theme.touchTarget - Theme.buttonHeight) / 2)
+            .contentShape(Rectangle())
+            .animation(Theme.motionStandard, value: configuration.isPressed)
     }
 }
 
@@ -367,17 +406,35 @@ struct AuthFlowView: View {
                         path.append(.forgot(email: email))
                     }, signup: { email in
                         current = .signup(email: email, identity: nil)
+                    }, twoFactor: { challenge in
+                        path.append(.twoFactor(challenge))
                     })
+                    .id(current.id)
+                case .twoFactor(let challenge):
+                    // Depois do Google ou da Apple: o X (ou o desafio vencido) volta às boas-vindas, com o aviso.
+                    TwoFactorView(challenge: challenge, leading: .close) { message in
+                        app.loginError = message
+                        close()
+                    }
                     .id(current.id)
                 }
             }
             .navigationDestination(for: AuthRoute.self) { route in
                 switch route {
                 case .forgot(let email):
-                    ForgotPasswordView(initialEmail: email)
+                    ForgotPasswordView(initialEmail: email) { challenge in
+                        path.append(.twoFactor(challenge))
+                    }
+                case .twoFactor(let challenge):
+                    // Depois da senha ou da nova senha: a seta (ou o desafio vencido) volta ao login, com o aviso.
+                    TwoFactorView(challenge: challenge, leading: .back) { message in
+                        app.loginError = message
+                        path = []
+                    }
                 }
             }
         }
-        .tint(Theme.accent)
+        .tint(Theme.primary)
+        .font(.m3(.bodyLarge))
     }
 }

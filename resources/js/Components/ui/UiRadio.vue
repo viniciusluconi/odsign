@@ -2,7 +2,8 @@
 import { useId } from 'vue';
 
 /**
- * Grupo de opções exclusivas (radiogroup): cada opção com o rótulo clicável e a `description` embaixo. `inline` deixa as
+ * Grupo de opções exclusivas (radiogroup), a opção do Material 3 (20 px, anel de 2 px e ponto de 10 no primary, camada de
+ * estado redonda de 40 px): cada opção com o rótulo clicável e a `description` embaixo. `inline` deixa as
  * opções lado a lado. Dê o nome do grupo com `aria-label` ou `aria-labelledby` (vão para o radiogroup). O nome de cada
  * opção é só o rótulo (aria-labelledby) e a descrição é a descrição dela (aria-describedby), para não ser lida duas
  * vezes. O cursor vem do app.css.
@@ -14,7 +15,7 @@ const uid = useId();
 
 <template>
     <div class="flex gap-4" :class="inline ? 'flex-row flex-wrap' : 'flex-col'" role="radiogroup">
-        <label v-for="(o, i) in options" :key="o.value" class="inline-flex items-start gap-2 text-sm">
+        <label v-for="(o, i) in options" :key="o.value" class="ods-choice">
             <input
                 v-model="model"
                 type="radio"
@@ -22,9 +23,9 @@ const uid = useId();
                 :value="o.value"
                 :aria-labelledby="o.description ? `${uid}-${i}-label` : undefined"
                 :aria-describedby="o.description ? `${uid}-${i}-desc` : undefined"
-                class="ods-radio-input mt-0.5 h-4 w-4 accent-accent-600"
+                class="ods-radio-input"
             />
-            <span><span :id="`${uid}-${i}-label`">{{ o.label }}</span><span v-if="o.description" :id="`${uid}-${i}-desc`" class="block text-xs text-ink-700">{{ o.description }}</span></span>
+            <span><span :id="`${uid}-${i}-label`">{{ o.label }}</span><span v-if="o.description" :id="`${uid}-${i}-desc`" class="ods-choice-description">{{ o.description }}</span></span>
         </label>
     </div>
 </template>

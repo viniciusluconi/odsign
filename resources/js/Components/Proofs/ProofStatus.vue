@@ -33,7 +33,7 @@ const attemptsText = computed(() => {
 </script>
 
 <template>
-    <div class="flex items-start gap-2 rounded-md border border-ink-100 bg-surface p-3">
+    <div class="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface p-3">
         <component :is="state.icon" :size="18" class="mt-px shrink-0" :class="TONE_TEXT[state.tone]" />
         <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -41,25 +41,25 @@ const attemptsText = computed(() => {
                 <UiBadge :tone="state.tone" class="shrink-0">{{ state.label }}</UiBadge>
             </div>
             <template v-if="proof?.issued">
-                <p class="mt-2 text-sm text-ink-700">{{ TEXTS[kind] }}</p>
+                <p class="mt-2 text-sm text-on-surface-variant">{{ TEXTS[kind] }}</p>
                 <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm" :class="{ 'sm:grid-cols-2': !compact }">
                     <template v-if="kind === 'timestamp'">
-                        <div><dt class="inline text-ink-700">Emitido pela FreeTSA em </dt><dd class="inline font-medium tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
-                        <div><dt class="inline text-ink-700">Série: </dt><dd class="inline text-xs font-medium break-all tabular-nums">{{ proof.serial?.toUpperCase() }}</dd></div>
-                        <div class="text-xs text-ink-700" :class="{ 'sm:col-span-2': !compact }">Autoridade independente da ICP-Brasil. Data e hora (genTime) informadas pela FreeTSA na emissão.</div>
+                        <div><dt class="inline text-on-surface-variant">Emitido pela FreeTSA em </dt><dd class="inline font-medium tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Série: </dt><dd class="inline text-xs font-medium break-all tabular-nums">{{ proof.serial?.toUpperCase() }}</dd></div>
+                        <div class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Autoridade independente da ICP-Brasil. Data e hora (genTime) informadas pela FreeTSA na emissão.</div>
                     </template>
                     <template v-else>
-                        <div><dt class="inline text-ink-700">Emitente: </dt><dd class="inline font-medium">{{ proof.authority }}</dd></div>
-                        <div><dt class="inline text-ink-700">CNPJ: </dt><dd class="inline tabular-nums">{{ formatCnpj(proof.cnpj) }}</dd></div>
-                        <div><dt class="inline text-ink-700">Selado em </dt><dd class="inline tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
-                        <div><dt class="inline text-ink-700">AC emissora: </dt><dd class="inline">{{ proof.issuer_name }}</dd></div>
-                        <div v-if="proof.policy" class="text-xs text-ink-700" :class="{ 'sm:col-span-2': !compact }">Assinatura PAdES · {{ proof.policy }}</div>
+                        <div><dt class="inline text-on-surface-variant">Emitente: </dt><dd class="inline font-medium">{{ proof.authority }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">CNPJ: </dt><dd class="inline tabular-nums">{{ formatCnpj(proof.cnpj) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Selado em </dt><dd class="inline tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">AC emissora: </dt><dd class="inline">{{ proof.issuer_name }}</dd></div>
+                        <div v-if="proof.policy" class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Assinatura PAdES · {{ proof.policy }}</div>
                     </template>
                 </dl>
                 <p v-if="proof.development" class="mt-2 text-xs font-medium text-warning-600">Credencial de desenvolvimento (fictícia): sem validade jurídica.</p>
             </template>
-            <p v-else-if="!proof" class="mt-1 text-sm text-ink-700">A integração não estava ativa quando o envelope foi concluído.</p>
-            <div v-else class="mt-1 space-y-1 text-sm text-ink-700">
+            <p v-else-if="!proof" class="mt-1 text-sm text-on-surface-variant">A integração não estava ativa quando o envelope foi concluído.</p>
+            <div v-else class="mt-1 space-y-1 text-sm text-on-surface-variant">
                 <p v-if="proof.status === 'pending'">
                     Aguardando emissão{{ proof.next_attempt_at ? ` · nova tentativa em ${formatDateTime(proof.next_attempt_at)}` : '' }}.
                     <template v-if="kind === 'timestamp'"> O envelope já está concluído; a hora do carimbo será a da emissão pela FreeTSA.</template>

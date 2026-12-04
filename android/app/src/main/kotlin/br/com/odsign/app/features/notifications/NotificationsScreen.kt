@@ -6,15 +6,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,31 +25,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.AppModel
 import br.com.odsign.app.Route
 import br.com.odsign.app.design.ConfirmDialog
 import br.com.odsign.app.design.EmptyState
-import br.com.odsign.app.design.IconButton
-import br.com.odsign.app.design.LargeTitle
 import br.com.odsign.app.design.ListDivider
 import br.com.odsign.app.design.LoadingView
 import br.com.odsign.app.design.MenuItem
 import br.com.odsign.app.design.NoticeBanner
+import br.com.odsign.app.design.OdsIconButton
 import br.com.odsign.app.design.OdsMenu
+import br.com.odsign.app.design.OdsScreen
 import br.com.odsign.app.design.Refreshable
 import br.com.odsign.app.design.SegmentedControl
 import br.com.odsign.app.design.Spinner
-import br.com.odsign.app.design.StatusBarSpacer
 import br.com.odsign.app.design.SwipeAction
 import br.com.odsign.app.design.SwipeRow
-import br.com.odsign.app.design.Theme
 import br.com.odsign.app.design.ToneCircle
-import br.com.odsign.app.design.Type
 import br.com.odsign.app.design.UnreadDot
-import br.com.odsign.app.design.medium
-import br.com.odsign.app.design.semibold
+import br.com.odsign.app.design.listColors
 import br.com.odsign.app.design.testTagged
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.models.AppNotification
@@ -144,68 +138,69 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
         item.envelopeId?.let { app.push(Route.Envelope(it)) }
     }
 
-    Column(Modifier.fillMaxSize().background(Theme.background)) {
-        StatusBarSpacer()
-        LargeTitle("Notificações") {
-            Box {
-                IconButton("MoreHorizontal", "Mais ações", { menu = true }, Modifier.testTagged("notifications-more"))
-                OdsMenu(menu, { menu = false }, listOf(
-                    MenuItem("Marcar todas como lidas", "CheckCheck", { scope.launch { model.apply(NotificationAction.READ, null, app) } }),
-                    MenuItem("Excluir lidas", "Trash", { deleting = PendingDelete(null) }, tag = "notifications-delete-read"),
-                ))
-            }
+    OdsScreen("Notificações", actions = {
+        Box {
+            OdsIconButton("MoreVertical", "Mais ações", { menu = true }, Modifier.testTagged("notifications-more"))
+            OdsMenu(menu, { menu = false }, listOf(
+                MenuItem("Marcar todas como lidas", "CheckCheck", { scope.launch { model.apply(NotificationAction.READ, null, app) } }),
+                MenuItem("Excluir lidas", "Trash", { deleting = PendingDelete(null) }, tag = "notifications-delete-read"),
+            ))
         }
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SegmentedControl(NotificationFilter.entries.map { it.label }, NotificationFilter.entries.indexOf(model.filter), { model.filter = NotificationFilter.entries[it] })
-        }
-        Refreshable(model.refreshing, onRefresh = {
-            scope.launch {
-                model.refreshing = true
-                model.load(app)
-                model.refreshing = false
-            }
-        }) {
-            Box(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize().background(Color.White), state = model.list) {
-                    model.error?.let { error ->
-                        item {
-                            Box(Modifier.background(Theme.background).padding(16.dp)) {
-                                NoticeBanner(error, actionTitle = "Tentar de novo") { scope.launch { model.load(app) } }
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            SegmentedControl(
+                NotificationFilter.entries.map { it.label }, NotificationFilter.entries.indexOf(model.filter),
+                { model.filter = NotificationFilter.entries[it] }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            Refreshable(model.refreshing, onRefresh = {
+                scope.launch {
+                    model.refreshing = true
+                    model.load(app)
+                    model.refreshing = false
+                }
+            }) {
+                Box(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize(), state = model.list) {
+                        model.error?.let { error ->
+                            item {
+                                Box(Modifier.padding(16.dp)) {
+                                    NoticeBanner(error, actionTitle = "Tentar de novo") { scope.launch { model.load(app) } }
+                                }
                             }
                         }
+                        items(model.items, key = { it.id }) { item ->
+                            SwipeRow(
+                                start = SwipeAction(if (item.read) "Não lida" else "Lida", "MailCheck", MaterialTheme.colorScheme.primary) {
+                                    scope.launch { model.apply(if (item.read) NotificationAction.UNREAD else NotificationAction.READ, listOf(item.id), app) }
+                                },
+                                end = SwipeAction("Excluir", "Trash", MaterialTheme.colorScheme.error) { deleting = PendingDelete(listOf(item.id)) },
+                            ) {
+                                NotificationRow(
+                                    item,
+                                    onClick = { open(item) },
+                                    onAction = { action -> scope.launch { model.apply(action, listOf(item.id), app) } },
+                                    onDelete = { deleting = PendingDelete(listOf(item.id)) },
+                                )
+                            }
+                            ListDivider(inset = 72.dp)
+                        }
+                        if (model.loadingMore) {
+                            item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() } }
+                        }
                     }
-                    items(model.items, key = { it.id }) { item ->
-                        SwipeRow(
-                            start = SwipeAction(if (item.read) "Não lida" else "Lida", "MailCheck", Theme.accent) {
-                                scope.launch { model.apply(if (item.read) NotificationAction.UNREAD else NotificationAction.READ, listOf(item.id), app) }
-                            },
-                            end = SwipeAction("Excluir", "Trash", Theme.danger600) { deleting = PendingDelete(listOf(item.id)) },
-                        ) {
-                            NotificationRow(
-                                item,
-                                onClick = { open(item) },
-                                onAction = { action -> scope.launch { model.apply(action, listOf(item.id), app) } },
-                                onDelete = { deleting = PendingDelete(listOf(item.id)) },
+                    if (model.loading && model.items.isEmpty()) {
+                        LoadingView(modifier = Modifier.background(MaterialTheme.colorScheme.background))
+                    } else if (model.items.isEmpty() && model.error == null) {
+                        Box(Modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+                            EmptyState(
+                                "Bell",
+                                when (model.filter) {
+                                    NotificationFilter.ALL -> "Nenhuma notificação"
+                                    NotificationFilter.UNREAD -> "Tudo lido por aqui"
+                                },
+                                "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.",
                             )
                         }
-                        ListDivider()
-                    }
-                    if (model.loadingMore) {
-                        item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() } }
-                    }
-                }
-                if (model.loading && model.items.isEmpty()) {
-                    LoadingView(modifier = Modifier.background(Theme.background))
-                } else if (model.items.isEmpty() && model.error == null) {
-                    Box(Modifier.fillMaxSize().background(Theme.background).padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
-                        EmptyState(
-                            "Bell",
-                            when (model.filter) {
-                                NotificationFilter.ALL -> "Nenhuma notificação"
-                                NotificationFilter.UNREAD -> "Tudo lido por aqui"
-                            },
-                            "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.",
-                        )
                     }
                 }
             }
@@ -225,32 +220,31 @@ fun NotificationsScreen(app: AppModel, model: NotificationsModel) {
     }
 }
 
-/** Aviso: ícone no tom, título (em semibold se não lido), texto, quando e o ponto de não lida. Toque longo: lida ou não lida e excluir. */
+/** Aviso (linha do M3): ícone no tom, título (500 se não lido), texto, quando e o ponto de não lida. Toque longo: lida ou não lida e excluir. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotificationRow(item: AppNotification, onClick: () -> Unit, onAction: (NotificationAction) -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
+        ListItem(
+            headlineContent = {
+                Text(item.title, style = if (item.read) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
+            },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item.body?.let { Text(it) }
+                    Text(Formatting.relative(item.createdAt), style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            leadingContent = { ToneCircle(item.iconName, item.notificationTone) },
+            trailingContent = if (item.read) null else {
+                { UnreadDot() }
+            },
+            colors = listColors(),
+            modifier = Modifier
                 .combinedClickable(onClick = onClick, onLongClick = { menu = true }, onLongClickLabel = "Mais ações")
-                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTagged("notification-${item.id}"),
-            verticalAlignment = Alignment.Top,
-        ) {
-            ToneCircle(item.iconName, item.notificationTone)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.title, style = if (item.read) Type.subheadline else Type.subheadline.semibold(), color = Theme.ink900)
-                item.body?.let { Text(it, style = Type.subheadline, color = Theme.ink700) }
-                Text(Formatting.relative(item.createdAt), style = Type.caption.medium(), color = Theme.ink500)
-            }
-            if (!item.read) {
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.padding(top = 6.dp)) { UnreadDot() }
-            }
-        }
+        )
         OdsMenu(menu, { menu = false }, listOf(
             MenuItem(if (item.read) "Marcar como não lida" else "Marcar como lida", "MailCheck", { onAction(if (item.read) NotificationAction.UNREAD else NotificationAction.READ) }),
             MenuItem("Excluir", "Trash", onDelete, tag = "notification-delete-${item.id}"),

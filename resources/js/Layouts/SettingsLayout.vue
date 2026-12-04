@@ -16,10 +16,10 @@ defineProps<{ title: string; description?: string; back?: { href: string; label:
     <AppLayout>
         <div class="flex">
             <section class="min-w-0 flex-1 ods-page">
-                <div class="mb-6">
+                <div class="ods-page-head">
                     <UiBackLink v-if="back" :href="back.href" :label="back.label" />
                     <UiPageHeader :title="title"><slot name="actions" /></UiPageHeader>
-                    <p v-if="description || $slots.description" class="mt-2 max-w-3xl text-sm text-ink-700">
+                    <p v-if="description || $slots.description" class="ods-page-description">
                         <slot name="description">{{ description }}</slot>
                     </p>
                 </div>

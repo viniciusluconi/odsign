@@ -32,10 +32,12 @@ const reload = computed(() => props.status === 419 || props.status === 429 || pr
 <template>
     <Head :title="text.title" />
     <AuthLayout :title="text.title" :subtitle="subtitle">
-        <UiButton v-if="reload" variant="primary" block @click="retry">Tentar de novo</UiButton>
-        <UiButton v-else variant="primary" block external href="/">Ir para o início</UiButton>
+        <div class="ods-auth-actions">
+            <UiButton v-if="reload" variant="primary" @click="retry">Tentar de novo</UiButton>
+            <UiButton v-else variant="primary" external href="/">Ir para o início</UiButton>
+        </div>
         <template #below>
-            <span class="text-ink-500">Erro {{ status }}</span>
+            <span class="text-on-surface-variant">Erro {{ status }}</span>
         </template>
     </AuthLayout>
 </template>

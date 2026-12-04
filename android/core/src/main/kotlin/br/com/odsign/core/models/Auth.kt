@@ -32,7 +32,31 @@ sealed class AuthResult {
 
     /** Não há conta com o e-mail: o cadastro abre com o e-mail travado e manda o `identity` (vale por 60 minutos). */
     data class Signup(val identity: String, val email: String, val firstName: String?, val lastName: String?) : AuthResult()
+
+    /**
+     * A conta usa a verificação em duas etapas: o login responde 403 com `code: two_factor` e o desafio; o app pede o
+     * código e manda `POST /api/app/auth/two-factor` (docs/modulos/app-login.md, seção "Verificação em duas etapas").
+     */
+    data class TwoFactor(val challenge: TwoFactorChallenge) : AuthResult()
 }
+
+/**
+ * Desafio da verificação em duas etapas (403 com `code: two_factor`). [method] é `totp` (app autenticador) ou `sms`
+ * (com o celular mascarado em [phone]); no `totp`, [smsFallback] traz o celular mascarado da alternativa por SMS, ou nulo.
+ */
+@Serializable
+data class TwoFactorChallenge(
+    val challenge: String,
+    val expiresIn: Int = 600,
+    val method: String = "totp",
+    val phone: String? = null,
+    val smsFallback: String? = null,
+    val message: String? = null,
+)
+
+/** Código da verificação em duas etapas enviado por SMS (`POST /api/app/auth/two-factor/sms`). */
+@Serializable
+data class TwoFactorSmsSent(val status: String = "sent", val phone: String? = null, val resendIn: Int = 60)
 
 /** Forma crua das respostas com `status`, convertida em [AuthResult]. */
 @Serializable

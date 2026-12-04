@@ -18,7 +18,7 @@ const id = useId();
     <div>
         <button type="button" class="ods-nav-item ods-subnav-toggle" :class="{ 'ods-subnav-item': nested }" :aria-expanded="open" :aria-controls="id" :data-section-active="active" @click="open = !open">
             <slot name="icon" /><span class="min-w-0 flex-1 truncate">{{ label }}</span><slot name="badge" />
-            <ChevronDown :size="16" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" />
+            <ChevronDown :size="20" class="ods-nav-chevron" :class="{ 'rotate-180': open }" />
         </button>
         <UiCollapse :id="id" :open="open"><div class="ods-subnav"><slot /></div></UiCollapse>
     </div>

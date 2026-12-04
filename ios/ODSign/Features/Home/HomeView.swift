@@ -21,8 +21,8 @@ final class HomeModel {
     }
 }
 
-/// Início: uso do mês (administrador com limite), saudação, o atalho de envio, o que aguarda a assinatura da pessoa, os
-/// últimos envelopes e a visão geral (cada número abre a lista filtrada).
+/// Início: uso do mês (administrador com limite), saudação, o botão de envio, o que aguarda a assinatura da pessoa, os
+/// últimos envelopes e a visão geral (cada número abre a lista filtrada), em cartões do M3 sobre o fundo das telas.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @State private var model = HomeModel()
@@ -37,9 +37,15 @@ struct HomeView: View {
                     }
                     greeting
                     if app.me?.user.canSend ?? false {
-                        SendShortcut {
+                        Button {
                             app.startNewEnvelope()
+                        } label: {
+                            Text("Enviar documento")
                         }
+                        .buttonStyle(.m3(.filled, fullWidth: true))
+                        .padding(.vertical, -4)
+                        .accessibilityLabel("Enviar documento para assinatura")
+                        .accessibilityIdentifier("home-send")
                     }
                     if let error = model.error {
                         NoticeBanner(message: error, actionTitle: "Tentar de novo") {
@@ -53,17 +59,17 @@ struct HomeView: View {
                         recent(data.recent)
                         overview(data.overview)
                     } else if model.loading {
-                        ProgressView()
+                        CircularProgress()
                             .frame(maxWidth: .infinity, minHeight: 200)
                     }
                 }
-                .padding(16)
+                .padding(Theme.margin)
             }
-            .background(Theme.background)
+            .background(Theme.surface)
             .navigationTitle("Início")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    HeaderBrandPill()
+                    BrandMark()
                 }
             }
             .refreshable { await model.load(app) }
@@ -84,14 +90,15 @@ struct HomeView: View {
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(greetingText)
-                .font(.title.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
+                .textStyle(.headlineSmall)
+                .foregroundStyle(Theme.onSurface)
             if let account = app.me?.account.name {
                 Text(account)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink700)
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Theme.onSurfaceVariant)
             }
         }
+        .padding(.horizontal, 4)
     }
 
     private var greetingText: String {
@@ -99,182 +106,123 @@ struct HomeView: View {
         return first.isEmpty ? "Olá" : "Olá, \(first)"
     }
 
-    /// Visão geral: as quatro contagens do momento em linhas (cada uma abre a lista filtrada), como o cartão do site.
+    /// Visão geral: as quatro contagens do momento em itens de lista (cada um abre a lista filtrada), como o cartão do site.
     private func overview(_ overview: HomeOverview) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Visão geral")
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 4)
-            OverviewRow(title: "Para você assinar", value: overview.action, icon: "FilePen") {
-                app.showEnvelopes(.action)
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Visão geral")
+            VStack(spacing: 0) {
+                OverviewRow(title: "Para você assinar", value: overview.action, icon: "FilePen") {
+                    app.showEnvelopes(.action)
+                }
+                ListDivider(inset: 56)
+                OverviewRow(title: "Aguardando outras pessoas", value: overview.waiting, icon: "Hourglass") {
+                    app.showEnvelopes(.waiting)
+                }
+                ListDivider(inset: 56)
+                OverviewRow(title: "Expiram em 7 dias", value: overview.expiring, icon: "AlarmClock") {
+                    app.showEnvelopes(.waiting)
+                }
+                ListDivider(inset: 56)
+                OverviewRow(title: "Concluídos (6 meses)", value: overview.completed, icon: "CircleCheck") {
+                    app.showEnvelopes(.completed)
+                }
             }
-            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
-            OverviewRow(title: "Aguardando outras pessoas", value: overview.waiting, icon: "Hourglass") {
-                app.showEnvelopes(.waiting)
-            }
-            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
-            OverviewRow(title: "Expiram em 7 dias", value: overview.expiring, icon: "AlarmClock") {
-                app.showEnvelopes(.waiting)
-            }
-            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
-            OverviewRow(title: "Concluídos (6 meses)", value: overview.completed, icon: "CircleCheck") {
-                app.showEnvelopes(.completed)
-            }
+            .m3Card(padding: 0)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
         }
-        .card(padding: 8)
     }
 
     private func tasks(_ rows: [EnvelopeRow]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Aguardando a sua assinatura")
-            VStack(spacing: 0) {
-                ForEach(rows) { row in
-                    NavigationLink(value: EnvelopeRoute(id: row.id)) {
-                        EnvelopeRowView(row: row)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.plain)
-                    if row.id != rows.last?.id {
-                        Divider().overlay(Theme.linhaTabela)
-                    }
-                }
-            }
-            .card(padding: 0)
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Aguardando a sua assinatura")
+            envelopeCard(rows)
         }
     }
 
     private func recent(_ rows: [EnvelopeRow]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Últimos envelopes", trailing: rows.isEmpty ? nil : "Ver todos") {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Últimos envelopes", trailing: rows.isEmpty ? nil : "Ver todos") {
                 app.showEnvelopes(.all)
             }
             if rows.isEmpty {
                 EmptyStateView(icon: "FileText", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou assinar aparecem aqui.")
-                    .card()
+                    .m3Card(padding: 0)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        NavigationLink(value: EnvelopeRoute(id: row.id)) {
-                            EnvelopeRowView(row: row)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.plain)
-                        if row.id != rows.last?.id {
-                            Divider().overlay(Theme.linhaTabela)
-                        }
-                    }
-                }
-                .card(padding: 0)
+                envelopeCard(rows)
             }
         }
     }
+
+    private func envelopeCard(_ rows: [EnvelopeRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                NavigationLink(value: EnvelopeRoute(id: row.id)) {
+                    EnvelopeRowView(row: row)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.listRow)
+                if row.id != rows.last?.id {
+                    ListDivider()
+                }
+            }
+        }
+        .m3Card(padding: 0)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+    }
 }
 
-/// Emblema do ODSign numa pílula à esquerda do cabeçalho. No iOS 26 a barra põe a pílula de Liquid Glass sozinha;
-/// antes dele, a pílula é branca com a borda da linha.
-struct HeaderBrandPill: View {
+/// Símbolo do ODSign no canto da barra de cima do Início.
+struct BrandMark: View {
     var body: some View {
-        let symbol = Image("Symbol")
+        Image("Symbol")
             .resizable()
             .scaledToFit()
-            .frame(width: 24, height: 24)
+            .frame(width: 28, height: 28)
             .accessibilityLabel("ODSign")
-        if #available(iOS 26.0, *) {
-            symbol
-                .padding(.horizontal, 4)
-        } else {
-            symbol
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Theme.branco))
-                .overlay(Capsule().stroke(Theme.linha, lineWidth: 1))
-        }
     }
 }
 
 /// Uso do mês no topo do Início (02/12/2026, como a faixa do plano do site, mas sem plano, data, preço nem botão de
-/// contratar, pela regra das lojas): ícone num quadrado na primária, a contagem em destaque na cor do estado e a barra
-/// (primária; âmbar a partir de 80%; vermelha e o cartão em âmbar no limite).
+/// contratar, pela regra das lojas): ícone no primary-container, a contagem em destaque na cor do estado e o indicador
+/// linear (primária; âmbar a partir de 80%; vermelho e o cartão em âmbar claro no limite).
 struct UsageCard: View {
     let usage: HomeUsage
 
     private var meter: Color {
-        usage.isFull ? Theme.danger600 : (usage.isNear ? Theme.warning600 : Theme.accent)
+        usage.isFull ? Theme.error : (usage.isNear ? Theme.warning : Theme.primary)
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Icon(usage.isFull ? "TriangleAlert" : "Send", size: 24)
-                .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
-                .background(RoundedRectangle(cornerRadius: Theme.radiusRow, style: .continuous).fill(usage.isFull ? Theme.warning600 : Theme.accent))
+                .foregroundStyle(usage.isFull ? Theme.warning : Theme.onPrimaryContainer)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(usage.isFull ? Theme.surfaceContainerLowest : Theme.primaryContainer))
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(Text("\(usage.used)").font(.title3.weight(.bold)).foregroundStyle(meter)) de \(usage.limit) envelopes usados neste mês")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink700)
+                Text("\(Text("\(usage.used)").font(.m3(.titleLarge)).foregroundStyle(meter)) de \(usage.limit) envelopes usados neste mês")
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .fixedSize(horizontal: false, vertical: true)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(meter.opacity(0.14))
-                        Capsule().fill(meter)
-                            .frame(width: usage.used > 0 ? max(0.04, usage.ratio) * proxy.size.width : 0)
-                    }
-                }
-                .frame(height: 8)
+                LinearProgress(value: usage.used > 0 ? max(0.04, usage.ratio) : 0, color: meter)
             }
         }
-        .card(padding: 14, fill: usage.isFull ? Theme.warning100 : Theme.card, stroke: usage.isFull ? Theme.warning600.opacity(0.25) : Theme.linha)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if usage.isFull {
+                RoundedRectangle(cornerRadius: Theme.Shape.medium).fill(Theme.warningContainer)
+            } else {
+                ElevatedBackground(shape: RoundedRectangle(cornerRadius: Theme.Shape.medium))
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(usage.used) de \(usage.limit) envelopes usados neste mês")
         .accessibilityIdentifier("home-usage")
     }
 }
 
-/// Atalho em destaque para enviar, no tom primary bem claro (ícone na primária e o texto).
-struct SendShortcut: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Icon("FileUp", size: 20)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.card))
-                Text("Enviar documento")
-                    .font(.headline.weight(.medium))
-                    .foregroundStyle(Theme.ink900)
-                Spacer(minLength: 8)
-                Icon("ChevronRight", size: 18)
-                    .foregroundStyle(Theme.accent)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
-        }
-        .buttonStyle(SoftTileStyle())
-        .accessibilityLabel("Enviar documento para assinatura")
-        .accessibilityIdentifier("home-send")
-    }
-}
-
-/// Bloco no tom primary bem claro (8%), mais forte ao tocar (14%).
-struct SoftTileStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.accentSoftPressed : Theme.accentSoft)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
-    }
-}
-
-/// Linha da Visão geral: ícone em muted-foreground, rótulo, número em semibold e a seta.
+/// Item da Visão geral: ícone em on-surface-variant, rótulo, o número e a seta.
 struct OverviewRow: View {
     let title: String
     let value: Int
@@ -283,37 +231,18 @@ struct OverviewRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Icon(icon, size: 20)
-                    .foregroundStyle(Theme.ink500)
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink900)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                Text("\(value)")
-                    .font(.body.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.ink900)
-                Icon("ChevronRight", size: 18)
-                    .foregroundStyle(Theme.ink500)
+            ListItem(title, icon: icon) {
+                HStack(spacing: 8) {
+                    Text("\(value)")
+                        .monospacedDigit()
+                        .textStyle(.titleMedium)
+                        .foregroundStyle(Theme.onSurface)
+                    ListChevron()
+                }
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
         }
-        .buttonStyle(RowHighlightStyle())
+        .buttonStyle(.listRow)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
-    }
-}
-
-/// Linha tocável com o destaque em muted e raio 12 ao pressionar.
-struct RowHighlightStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radiusRow, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.muted : Color.clear)
-            )
-            .contentShape(Rectangle())
     }
 }

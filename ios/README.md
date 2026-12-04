@@ -24,7 +24,7 @@ Recursos de marca (logotipos, cores e ícone do app), depois de mudar os arquivo
 php ios/scripts/brand.php
 ```
 
-Ícones (Bootstrap Icons, os mesmos do app web), depois de mudar `scripts/icons/map.json` › `ios` (o nome e os
+Ícones (Material Symbols, os mesmos nomes do app web), depois de mudar `scripts/icons/map.json` › `ios` (o nome e os
 tamanhos em que as telas usam cada ícone; `docs/design-system.md` › Ícones): o gerador do app web também grava o catálogo
 do iPhone (`ODSign/Resources/Assets.xcassets/Icons`), um imageset vetorial por tamanho natural.
 

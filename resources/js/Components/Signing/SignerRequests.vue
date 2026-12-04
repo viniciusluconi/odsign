@@ -70,17 +70,17 @@ async function remove(f: SignerFileInfo) {
 </script>
 
 <template>
-    <ul class="divide-y divide-linha-tabela">
+    <ul class="divide-y divide-outline-variant">
         <li v-for="q in requests" :key="q.id" class="py-3 first:pt-0 last:pb-0">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-[12rem] flex-1">
                     <p class="flex items-center gap-1.5 font-medium">
-                        <CircleCheck v-if="q.files.length" :size="18" class="shrink-0 text-success-600" aria-label="Enviado" />{{ q.name }}<span v-if="!q.required" class="text-xs font-normal text-ink-700">(opcional)</span>
+                        <CircleCheck v-if="q.files.length" :size="18" class="shrink-0 text-success-600" aria-label="Enviado" />{{ q.name }}<span v-if="!q.required" class="text-xs font-normal text-on-surface-variant">(opcional)</span>
                     </p>
-                    <p v-if="q.help" class="text-sm text-ink-700">{{ q.help }}</p>
+                    <p v-if="q.help" class="text-sm text-on-surface-variant">{{ q.help }}</p>
                 </div>
                 <UiButton :variant="q.files.length ? 'secondary' : 'primary'" :loading="uploading === q.id" :disabled="q.files.length >= MAX_FILES || busy" @click="inputs[q.id]?.click()">
-                    <Upload v-if="uploading !== q.id" :size="20" aria-hidden="true" />{{ q.files.length ? 'Enviar mais um' : 'Enviar arquivo' }}
+                    <Upload v-if="uploading !== q.id" :size="18" aria-hidden="true" />{{ q.files.length ? 'Enviar mais um' : 'Enviar arquivo' }}
                 </UiButton>
                 <input
                     :ref="(el) => (inputs[q.id] = el as HTMLInputElement)"
@@ -93,9 +93,9 @@ async function remove(f: SignerFileInfo) {
                 />
             </div>
             <ul v-if="q.files.length" class="mt-2 space-y-1">
-                <li v-for="f in q.files" :key="f.id" class="flex min-w-0 items-center gap-2 rounded-md bg-ink-050 py-1 pr-1 pl-3 text-sm">
+                <li v-for="f in q.files" :key="f.id" class="flex min-w-0 items-center gap-2 rounded-md bg-surface-container-high py-1 pr-1 pl-3 text-sm">
                     <span class="min-w-0 truncate" v-tooltip.truncated="f.name">{{ f.name }}</span>
-                    <span class="shrink-0 text-xs text-ink-700 tabular-nums">{{ bytes(f.size) }}</span>
+                    <span class="shrink-0 text-xs text-on-surface-variant tabular-nums">{{ bytes(f.size) }}</span>
                     <UiButton
                         variant="ghost"
                         icon

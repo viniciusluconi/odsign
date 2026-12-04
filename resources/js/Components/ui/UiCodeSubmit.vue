@@ -5,7 +5,7 @@ import UiTooltip from './UiTooltip.vue';
 import { codeHint } from '@/lib/validation';
 
 /**
- * Confirmar um código de 6 dígitos, logo abaixo do UiCodeInput e dentro do <form>: o botão de envio na largura toda,
+ * Confirmar um código de 6 dígitos, logo abaixo do UiCodeInput e dentro do <form>: o botão preenchido na largura toda,
  * desabilitado até os dígitos estarem completos, com a dica `codeHint` no UiTooltip ("Digite os 6 dígitos do código."),
  * e embaixo o UiResendButton, com o link ao lado dele no slot `aside` ("Entrar com a senha", "Usar outro número",
  * "Alterar celular"...). O rótulo do botão vai no slot padrão. Usado no login por SMS, na recuperação de senha pelo

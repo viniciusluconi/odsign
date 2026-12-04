@@ -4,7 +4,7 @@ import UiField, { fieldDescription } from './UiField.vue';
 import { formatPhone, maskPhoneInput } from '@/lib/phone';
 
 /**
- * Celular com máscara brasileira ((11) 99234-5678) e o código +55 ao lado. Para outro país, comece com "+".
+ * Celular com máscara brasileira ((11) 99234-5678) e o código +55 ao lado, num prefixo no contêiner do Material 3. Para outro país, comece com "+".
  * O v-model guarda o texto digitado; o backend normaliza para dígitos com o código do país. Sem `id`, um é gerado, para o
  * rótulo, a ajuda e o erro ficarem ligados ao campo.
  */
@@ -37,7 +37,7 @@ const international = computed(() => value.value.trim().startsWith('+'));
             <span
                 v-if="!international"
                 v-tooltip="countryHint"
-                class="ods-field flex shrink-0 items-center border border-panel-edge bg-workspace px-2.5 text-sm text-ink-700 tabular-nums"
+                class="ods-field-affix"
                 :class="{ 'ods-field--sm': size === 'sm' }"
                 aria-hidden="true"
                 >+55</span
@@ -54,8 +54,8 @@ const international = computed(() => value.value.trim().startsWith('+'));
                 :required="required"
                 :aria-invalid="error ? true : undefined"
                 :aria-describedby="describedBy"
-                class="ods-field w-full min-w-0 border bg-surface px-3 text-ink-900 tabular-nums"
-                :class="[error ? 'border-danger-600' : 'border-control-edge', { 'ods-field--sm': size === 'sm' }]"
+                class="ods-field w-full min-w-0 tabular-nums"
+                :class="{ 'ods-field--sm': size === 'sm' }"
             />
         </div>
     </UiField>

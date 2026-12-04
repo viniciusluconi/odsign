@@ -70,19 +70,19 @@ watch(() => [form.app, form.email], save, { deep: true });
         <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="impersonating" tone="warning">As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas.</UiAlert>
             <UiCard v-for="g in groups" :key="g.key" :title="g.label" :description="g.description" :padded="false">
-                <div class="hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-ink-100 px-5 pt-3 pb-2 text-xs font-semibold text-ink-700 sm:grid">
+                <div class="hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-outline-variant px-6 pt-3 pb-2 text-xs font-semibold text-on-surface-variant sm:grid">
                     <span>Notificação</span>
                     <span class="text-center">No app</span>
                     <span class="text-center">Por e-mail</span>
                 </div>
-                <ul class="divide-y divide-linha-tabela">
-                    <li v-for="t in g.types" :key="t.key" class="relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-5">
+                <ul class="divide-y divide-outline-variant">
+                    <li v-for="t in g.types" :key="t.key" class="relative grid min-h-14 grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-6">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
                             <!-- O mesmo ícone e a mesma cor do aviso no sino (UiIconAvatar md, como na lista). -->
                             <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" />
                             <span class="min-w-0">
-                                <span class="block text-sm font-medium text-ink-900">{{ t.label }}</span>
-                                <span class="block text-xs leading-4 text-ink-700">{{ t.description }}</span>
+                                <span class="block text-sm font-medium text-on-surface">{{ t.label }}</span>
+                                <span class="block text-xs leading-4 text-on-surface-variant">{{ t.description }}</span>
                             </span>
                         </div>
                         <div class="flex items-center gap-2 pl-13 sm:justify-center sm:pl-0">
@@ -98,12 +98,12 @@ watch(() => [form.app, form.email], save, { deep: true });
                                     <span class="sm:sr-only">Por e-mail</span><span class="sr-only">: {{ t.label }}</span>
                                 </UiSwitch>
                             </template>
-                            <span v-else class="hidden text-sm text-ink-500 sm:inline" aria-hidden="true">—</span>
+                            <span v-else class="hidden text-sm text-on-surface-variant sm:inline" aria-hidden="true">—</span>
                         </div>
                     </li>
                 </ul>
             </UiCard>
-            <p class="text-xs text-ink-700">As notificações ficam no sino por 90 dias.</p>
+            <p class="text-xs text-on-surface-variant">As notificações ficam no sino por 90 dias.</p>
         </div>
     </SettingsLayout>
 </template>

@@ -48,19 +48,19 @@ const statusTone = computed(() => {
 <template>
     <div class="space-y-5 text-sm">
         <section>
-            <h3 class="mb-2 font-sans text-xs font-medium text-ink-700">Pessoa</h3>
+            <h3 class="mb-2 font-sans text-xs font-medium text-on-surface-variant">Pessoa</h3>
             <p class="flex items-start gap-2">
-                <UserRound :size="18" class="mt-px shrink-0 text-ink-500" />
+                <UserRound :size="18" class="mt-px shrink-0 text-on-surface-variant" />
                 <span class="min-w-0">
                     <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', user.id)" class="block truncate font-medium text-accent-600 hover:underline">{{ user.name }}</Link>
                     <span v-else class="block truncate font-medium">{{ user.name }}</span>
-                    <span class="block truncate text-xs text-ink-700" v-tooltip.truncated="user.email">{{ user.email }}</span>
+                    <span class="block truncate text-xs text-on-surface-variant" v-tooltip.truncated="user.email">{{ user.email }}</span>
                 </span>
             </p>
-            <p class="mt-2 flex items-start gap-2 text-xs text-ink-700">
+            <p class="mt-2 flex items-start gap-2 text-xs text-on-surface-variant">
                 <CircleAlert :size="16" class="mt-px shrink-0" />Cadastro com o mesmo celular, identidade não confirmada
             </p>
-            <p class="mt-2 flex items-start gap-2 text-xs text-ink-700">
+            <p class="mt-2 flex items-start gap-2 text-xs text-on-surface-variant">
                 <Clock :size="16" class="mt-px shrink-0" />
                 <span v-if="user.last_login_at" v-tooltip="formatDateTime(user.last_login_at)">Último acesso {{ relativeTime(user.last_login_at) }}</span>
                 <span v-else>Nunca acessou o app</span>
@@ -68,38 +68,38 @@ const statusTone = computed(() => {
             <UiButton v-if="user.can_impersonate" size="sm" class="mt-3 w-full" @click="impersonate"><Eye :size="18" />Acessar como</UiButton>
         </section>
 
-        <section v-if="account" class="border-t border-ink-100 pt-4">
-            <h3 class="mb-2 font-sans text-xs font-medium text-ink-700">Conta</h3>
+        <section v-if="account" class="border-t border-outline-variant pt-4">
+            <h3 class="mb-2 font-sans text-xs font-medium text-on-surface-variant">Conta</h3>
             <p class="flex items-start gap-2">
-                <Building2 :size="18" class="mt-px shrink-0 text-ink-500" />
+                <Building2 :size="18" class="mt-px shrink-0 text-on-surface-variant" />
                 <span class="min-w-0 flex-1">
                     <span class="block truncate font-medium" v-tooltip.truncated="account.name">{{ account.name }}</span>
-                    <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700">
+                    <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant">
                         <span>{{ account.plan ? `Plano ${account.plan}` : 'Sem plano' }}</span>
                         <UiBadge :tone="statusTone">{{ account.status_label }}</UiBadge>
                     </span>
                 </span>
             </p>
             <div v-if="envelopes" class="mt-3">
-                <p class="flex justify-between gap-3 text-xs"><span class="text-ink-700">Envelopes no mês</span><span class="font-medium tabular-nums">{{ usageText }}</span></p>
+                <p class="flex justify-between gap-3 text-xs"><span class="text-on-surface-variant">Envelopes no mês</span><span class="font-medium tabular-nums">{{ usageText }}</span></p>
                 <UiProgress v-if="envelopes.limit" class="mt-1.5" :value="pct" :tone="usageTone(pct)" />
             </div>
             <UiButton size="sm" variant="secondary" class="mt-3 w-full" :href="route('superadmin.accounts.show', account.id)"><Building2 :size="18" />Abrir conta</UiButton>
         </section>
 
-        <section v-if="billing" class="border-t border-ink-100 pt-4">
-            <h3 class="mb-2 font-sans text-xs font-medium text-ink-700">Cobrança</h3>
+        <section v-if="billing" class="border-t border-outline-variant pt-4">
+            <h3 class="mb-2 font-sans text-xs font-medium text-on-surface-variant">Cobrança</h3>
             <template v-if="billing.overdue_count">
                 <p class="flex items-start gap-2 text-danger-600">
                     <CircleAlert :size="18" class="mt-px shrink-0" />
                     <span class="min-w-0"
                         ><span class="block font-medium">Cobrança vencida</span><span class="block text-xs">{{ overdueText }}</span
-                        ><span v-if="billing.oldest_due" class="block text-xs text-ink-700">Vencimento {{ billing.overdue_count > 1 ? 'mais antigo ' : '' }}em {{ formatDate(billing.oldest_due, false) }}</span></span
+                        ><span v-if="billing.oldest_due" class="block text-xs text-on-surface-variant">Vencimento {{ billing.overdue_count > 1 ? 'mais antigo ' : '' }}em {{ formatDate(billing.oldest_due, false) }}</span></span
                     >
                 </p>
-                <UiButton variant="link" class="mt-2" :href="route('superadmin.billing.index', { account: billing.account_id, status: 'overdue' })">Ver as cobranças vencidas</UiButton>
+                <UiButton variant="ghost" size="sm" class="mt-2 -ml-3" :href="route('superadmin.billing.index', { account: billing.account_id, status: 'overdue' })">Ver as cobranças vencidas</UiButton>
             </template>
-            <p v-else class="flex items-center gap-2 text-ink-700"><CircleCheck :size="18" class="shrink-0 text-success-600" />Nenhuma cobrança vencida</p>
+            <p v-else class="flex items-center gap-2 text-on-surface-variant"><CircleCheck :size="18" class="shrink-0 text-success-600" />Nenhuma cobrança vencida</p>
         </section>
     </div>
 </template>

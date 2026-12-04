@@ -53,7 +53,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
             </nav>
         </template>
         <template #rail-footer="{ mini }">
-            <div class="ods-rail-footer shrink-0 border-t border-panel-edge" :class="{ 'pb-1': !mini }">
+            <div class="ods-rail-footer">
                 <!-- Navegação: link (abre em outra aba, o leitor de tela diz "link"), no lugar do botão com router.visit. -->
                 <Link
                     :href="route('home')"
@@ -63,11 +63,11 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                     <ArrowLeft :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">Voltar ao app</span>
                 </Link>
             </div>
-            <p v-if="!mini" class="px-6 pb-3 text-xs text-ink-700">Versão {{ page.props.app.version }}</p>
+            <p v-if="!mini" class="ods-rail-version">Versão {{ page.props.app.version }}</p>
         </template>
         <div class="ods-page">
             <UiBackLink v-if="back" :href="back.href" :label="back.label" :action="back.action" />
-            <UiPageHeader v-else :title="title" class="mb-5"><slot name="actions" /></UiPageHeader>
+            <UiPageHeader v-else :title="title"><slot name="actions" /></UiPageHeader>
             <slot />
         </div>
     </WorkspaceLayout>

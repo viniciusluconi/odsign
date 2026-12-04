@@ -326,13 +326,13 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 </script>
 
 <template>
-    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento" tabindex="-1" @keydown="trapTab">
+    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento" tabindex="-1" @keydown="trapTab">
         <!-- Introdução, conclusão, erro da câmera e continuar no celular -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">
                     <ScanFace :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Tire uma selfie com seu documento</h2>
-                    <p class="mt-1 text-sm text-ink-700">{{ sender }} pediu uma foto do seu rosto segurando um documento oficial com foto, para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera da frente.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ sender }} pediu uma foto do seu rosto segurando um documento oficial com foto, para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera da frente.</p>
 
                     <!-- Como segurar: rosto na oval, documento ao lado com a foto virada para a câmera -->
                     <svg viewBox="0 0 240 132" class="mx-auto mt-5 h-32 w-auto" role="img" aria-label="Pessoa segurando o documento ao lado do rosto">
@@ -361,23 +361,23 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     </div>
 
                     <CaptureTips class="mt-6" title="Dicas para a selfie sair na primeira" :tips="TIPS" />
-                    <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                    <p class="mt-4 flex gap-2 text-xs text-on-surface-variant"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
                 <template v-else-if="step === 'done'">
                     <CircleCheck :size="48" class="mb-3 text-success-600" />
                     <h2 class="pr-10 text-xl font-semibold">Selfie aceita</h2>
-                    <p class="mt-1 text-sm text-ink-700">Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.</p>
+                    <p class="mt-1 text-sm text-on-surface-variant">Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 flex justify-center">
-                        <img v-if="taken?.preview" :src="taken.preview" alt="Sua selfie com o documento" class="max-h-72 w-auto rounded-md border border-ink-100" />
-                        <div v-else class="flex h-40 w-32 items-center justify-center rounded-md bg-ink-050"><ScanFace :size="40" class="text-ink-500" /></div>
+                        <img v-if="taken?.preview" :src="taken.preview" alt="Sua selfie com o documento" class="max-h-72 w-auto rounded-md border border-outline-variant" />
+                        <div v-else class="flex h-40 w-32 items-center justify-center rounded-md bg-surface-container-high"><ScanFace :size="40" class="text-ink-500" /></div>
                     </div>
-                    <p v-if="taken?.recognized" class="mt-2 text-center text-xs text-ink-700">{{ taken.recognized }}</p>
+                    <p v-if="taken?.recognized" class="mt-2 text-center text-xs text-on-surface-variant">{{ taken.recognized }}</p>
                     <div class="mt-2 flex justify-center">
                         <UiButton variant="link" :loading="opening" @click="start()"><RotateCcw v-if="!opening" :size="18" />Tirar de novo</UiButton>
                     </div>
                     <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />
-                    <UiButton variant="accent" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
+                    <UiButton variant="primary" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
                 </template>
 
                 <CaptureHandoff
@@ -405,7 +405,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     </mask>
                 </defs>
                 <!-- Fora das molduras escurecido; cada moldura fica verde quando o rosto ou o documento está bem enquadrado -->
-                <rect :width="size.w" :height="size.h" class="fill-brand-950/65" mask="url(#ods-selfie-mask)" />
+                <rect :width="size.w" :height="size.h" class="fill-nanquim/65" mask="url(#ods-selfie-mask)" />
                 <ellipse :cx="oval.cx" :cy="oval.cy" :rx="oval.rx" :ry="oval.ry" fill="none" stroke-width="3" class="transition-colors duration-200" :class="tone(faceOk)" />
                 <rect :x="guides.card.x" :y="guides.card.y" :width="guides.card.w" :height="guides.card.h" rx="10" fill="none" stroke-width="3" class="transition-colors duration-200" :class="tone(cardOk)" />
                 <!-- Silhueta do documento (some quando ele entra na moldura) -->
@@ -420,7 +420,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
             </svg>
 
             <!-- Barra superior -->
-            <div class="absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-brand-950/80 to-transparent px-4 pt-4 pb-8">
+            <div class="absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-nanquim/80 to-transparent px-4 pt-4 pb-8">
                 <div class="min-w-0 flex-1">
                     <p class="text-lg font-medium">Selfie com documento</p>
                     <p class="truncate text-sm text-white/75">{{ types[docType] }}</p>
@@ -430,15 +430,15 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 
             <!-- Orientação ao vivo -->
             <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${below}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-brand-950/80'">{{ message }}</p>
-                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ message }}</p>
+                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
             </div>
 
             <!-- Verificando -->
             <div v-if="step === 'checking'" class="absolute inset-0 flex items-center justify-center" role="status"><UiSpinner size="lg" /></div>
 
             <!-- Controles -->
-            <div v-if="step === 'camera'" class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-8 bg-gradient-to-t from-brand-950/85 to-transparent px-6 pt-8 pb-6">
+            <div v-if="step === 'camera'" class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-8 bg-gradient-to-t from-nanquim/85 to-transparent px-6 pt-8 pb-6">
                 <button type="button" class="rounded-full bg-white/10 p-3 hover:bg-white/20" aria-label="Trocar o lado do documento" v-tooltip="'Documento do outro lado'" @click="swapSide"><ArrowLeftRight :size="24" /></button>
                 <button type="button" class="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition disabled:opacity-40" :disabled="!canShoot" aria-label="Tirar a foto" @click="shoot()">
                     <span class="h-[54px] w-[54px] rounded-full" :class="ready ? 'bg-success-600' : 'bg-white'" />

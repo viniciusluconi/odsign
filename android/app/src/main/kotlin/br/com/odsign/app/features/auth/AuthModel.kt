@@ -9,6 +9,8 @@ import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.GoogleSignInResult
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.auth.TwoFactorFlow
+import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.models.AuthOptions
@@ -18,8 +20,11 @@ import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.SessionResponse
 import kotlinx.coroutines.CancellationException
 
-/** Telas da entrada: boas-vindas, login, senha nova (e-mail e código) e as três etapas do cadastro, como no site. */
-enum class AuthStep { WELCOME, LOGIN, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE }
+/**
+ * Telas da entrada: boas-vindas, login, senha nova (e-mail e código), as três etapas do cadastro, como no site, e o
+ * código da verificação em duas etapas (depois do login, do Google ou da senha nova).
+ */
+enum class AuthStep { WELCOME, LOGIN, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE, TWO_FACTOR }
 
 /** Folha das boas-vindas: "Primeiros passos" (cadastro) ou "Já tenho uma conta" (entrar). */
 enum class AuthSheet { START, SIGN_IN }
@@ -100,6 +105,16 @@ class AuthModel(
         private set
 
     private var signup: String? = null
+
+    /** Verificação em duas etapas: o desafio do login e a forma da vez (app autenticador, SMS ou recuperação). */
+    var twoFactor by mutableStateOf<TwoFactorFlow?>(null)
+        private set
+    var twoFactorMode by mutableStateOf(TwoFactorMode.AUTHENTICATOR)
+        private set
+
+    /** O SMS da verificação saiu (a frase muda de "Vamos enviar" para "Enviamos"). */
+    var twoFactorSent by mutableStateOf(false)
+        private set
 
     val passwordMin: Int get() = options?.passwordMin ?: DEFAULT_PASSWORD_MIN
     val googleAvailable: Boolean get() = options?.google != null
@@ -313,6 +328,83 @@ class AuthModel(
         perform(AuthBusy.SUBMIT) { signupCall { token -> handle(api.signupVerify(token, code, device())) } }
     }
 
+    // Verificação em duas etapas
+
+    /** "Tentar de outra forma": troca a forma do código; entrar no SMS pede o envio. */
+    suspend fun chooseTwoFactor(mode: TwoFactorMode) {
+        val flow = twoFactor ?: return
+        if (mode !in flow.modes || busy != null) return
+        twoFactorMode = mode
+        twoFactorSent = false
+        code = ""
+        error = null
+        fieldErrors = emptyMap()
+        if (flow.needsSending(mode)) perform(AuthBusy.RESEND) { twoFactorCall { sendTwoFactorSms(flow) } }
+    }
+
+    /** Reenviar o código por SMS (depois da espera do servidor). */
+    suspend fun resendTwoFactorSms() {
+        val flow = twoFactor ?: return
+        perform(AuthBusy.RESEND) { twoFactorCall { sendTwoFactorSms(flow) } }
+    }
+
+    /** O campo do código: só dígitos no app e no SMS; o de recuperação como foi digitado. */
+    fun updateTwoFactorCode(text: String) {
+        code = twoFactor?.normalize(twoFactorMode, text) ?: text
+        edited("code")
+    }
+
+    suspend fun verifyTwoFactor() {
+        val flow = twoFactor ?: return
+        flow.problem(twoFactorMode, code)?.let {
+            fieldErrors = mapOf("code" to it)
+            return
+        }
+        perform(AuthBusy.SUBMIT) { twoFactorCall { handle(api.twoFactor(flow.challenge.challenge, flow.payload(code), device())) } }
+    }
+
+    private suspend fun sendTwoFactorSms(flow: TwoFactorFlow) {
+        val sent = api.twoFactorSms(flow.challenge.challenge)
+        resendIn = sent.resendIn
+        codeRound += 1
+        twoFactorSent = true
+    }
+
+    /** Desafio vencido ou já usado (403 com `code: refused`) ou recusa da conta: volta ao login com o aviso. */
+    private suspend fun twoFactorCall(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: ApiError.Forbidden) {
+            backToLogin()
+            this.error = error.message
+        }
+    }
+
+    /** O login pediu o código: abre a tela na forma inicial e, no SMS, já pede o envio. */
+    private suspend fun startTwoFactor(flow: TwoFactorFlow) {
+        dismissConfirm()
+        password = ""
+        code = ""
+        twoFactor = flow
+        twoFactorMode = flow.initialMode
+        twoFactorSent = false
+        resendIn = 0
+        go(AuthStep.TWO_FACTOR)
+        if (!flow.needsSending(flow.initialMode)) return
+        // O envio falhou: o aviso fica na tela do código, com o Reenviar já liberado.
+        try {
+            twoFactorCall { sendTwoFactorSms(flow) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: ApiError.Validation) {
+            fieldErrors = mapOf("code" to error.message)
+        } catch (error: ApiError) {
+            this.error = error.message
+        } catch (_: Exception) {
+            this.error = GENERIC
+        }
+    }
+
     // Navegação
 
     /** Voltar do Android e do botão redondo: a etapa anterior; falso nas boas-vindas (o app fecha). */
@@ -324,6 +416,7 @@ class AuthModel(
             AuthStep.FORGOT_RESET -> go(AuthStep.FORGOT_EMAIL)
             AuthStep.SIGNUP_DETAILS -> go(AuthStep.SIGNUP_EMAIL)
             AuthStep.SIGNUP_CODE -> go(AuthStep.SIGNUP_DETAILS)
+            AuthStep.TWO_FACTOR -> backToLogin()
         }
         return true
     }
@@ -359,6 +452,8 @@ class AuthModel(
         withoutPassword = false
         signup = null
         masked = null
+        twoFactor = null
+        twoFactorSent = false
         password = ""
         code = ""
     }
@@ -412,6 +507,7 @@ class AuthModel(
                 go(AuthStep.SIGNUP_EMAIL)
                 startSignupCall(result.email)
             }
+            is AuthResult.TwoFactor -> startTwoFactor(TwoFactorFlow(result.challenge))
         }
     }
 

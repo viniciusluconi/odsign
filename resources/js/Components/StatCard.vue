@@ -23,19 +23,19 @@ const props = withDefaults(
 const toneClass = computed(() =>
     props.tone
         ? {
-              neutral: 'text-ink-700',
+              neutral: 'text-on-surface-variant',
               accent: 'text-accent-600',
               success: 'text-success-ink',
               warning: 'text-warning-ink',
               danger: 'text-danger-ink',
           }[props.tone]
-        : 'text-ink-900',
+        : 'text-on-surface',
 );
 </script>
 
 <template>
     <UiMetricCard :label="label" :href="href" :icon="icon">
         <p class="ods-metric-value break-words" :class="toneClass">{{ value }}</p>
-        <p v-if="detail" class="mt-1 text-xs leading-4 text-ink-700">{{ detail }}</p>
+        <p v-if="detail" class="mt-1 text-xs leading-4 text-on-surface-variant">{{ detail }}</p>
     </UiMetricCard>
 </template>

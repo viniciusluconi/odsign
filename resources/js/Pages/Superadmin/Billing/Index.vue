@@ -166,7 +166,7 @@ function clearFilters() {
 
         <UiAlert v-if="!asaasActive" tone="warning" class="mb-5">
             Asaas desligado: as cobranças ficam só registradas aqui (sem Pix, boleto ou cartão e sem baixa automática).
-            <template v-if="has('superadmin.integrations')" #action><UiButton variant="link" :href="route('superadmin.integrations.index', { tab: 'asaas' })">Configurar o Asaas</UiButton></template>
+            <template v-if="has('superadmin.integrations')" #action><UiButton variant="ghost" size="sm" :href="route('superadmin.integrations.index', { tab: 'asaas' })">Configurar o Asaas</UiButton></template>
         </UiAlert>
 
         <PageTabs v-model="tab" :tabs="tabs" label="Cobranças" />
@@ -192,9 +192,9 @@ function clearFilters() {
                                         <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', p.account_id)" class="block truncate font-medium hover:underline">{{ p.account }}</Link>
                                         <span v-else class="block truncate font-medium">{{ p.account }}</span>
                                         <!-- Tablet: a descrição abaixo do nome (a coluna entra no computador largo) -->
-                                        <p v-if="p.description" class="hidden truncate text-xs text-ink-700 md:block xl:hidden">{{ p.description }}</p>
+                                        <p v-if="p.description" class="hidden truncate text-xs text-on-surface-variant md:block xl:hidden">{{ p.description }}</p>
                                         <!-- Celular: vencimento e situação abaixo do nome -->
-                                        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 md:hidden">
+                                        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-on-surface-variant md:hidden">
                                             <span>Vence {{ formatDate(p.due_date, false) }}</span>
                                             <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="text-danger-600">{{ relativeTime(p.due_date) }}</span>
                                             <UiBadge class="sm:hidden" :tone="tone(p.status)">{{ p.status_label }}</UiBadge>
@@ -213,7 +213,7 @@ function clearFilters() {
                                 {{ formatDate(p.due_date, false) }}
                                 <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="block text-xs text-danger-600">{{ relativeTime(p.due_date) }}</span>
                             </td>
-                            <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell">{{ typeLabel(p.billing_type) }}</td>
+                            <td class="hidden whitespace-nowrap text-on-surface-variant xl:table-cell">{{ typeLabel(p.billing_type) }}</td>
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
                             <td><UiRowMenu :items="payMenu(p)" :label="`Ações da cobrança de ${p.account}`" /></td>
                         </tr>
@@ -246,7 +246,7 @@ function clearFilters() {
                                     <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', s.account_id)" class="block truncate font-medium hover:underline">{{ s.account }}</Link>
                                     <span v-else class="block truncate font-medium">{{ s.account }}</span>
                                     <!-- Até o computador largo: o plano abaixo do nome (no celular, também o próximo marco e a situação) -->
-                                    <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 xl:hidden">
+                                    <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-on-surface-variant xl:hidden">
                                         <span>{{ s.plan }}<span class="md:hidden"> · {{ subDue(s) }}</span></span>
                                         <UiBadge v-if="s.canceled_at" class="sm:hidden" tone="warning">Cancelada pelo cliente</UiBadge>
                                         <UiBadge v-else class="sm:hidden" :tone="tone(s.status)">{{ s.status_label }}</UiBadge>
@@ -257,7 +257,7 @@ function clearFilters() {
                         <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge></td>
                         <td class="text-right whitespace-nowrap tabular-nums">
                             <span class="font-medium">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</span>
-                            <span v-if="s.discount && !s.courtesy" class="block text-xs text-ink-500"><s>{{ money(s.value) }}</s> · −{{ money(s.discount) }}</span>
+                            <span v-if="s.discount && !s.courtesy" class="block text-xs text-on-surface-variant"><s>{{ money(s.value) }}</s> · −{{ money(s.discount) }}</span>
                         </td>
                         <td class="hidden whitespace-nowrap md:table-cell">{{ subDue(s) }}</td>
                         <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge v-if="s.canceled_at" tone="warning">Cancelada pelo cliente</UiBadge><UiBadge v-else :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
@@ -305,7 +305,7 @@ function clearFilters() {
                 <dl class="ods-detail-summary ods-payment-summary">
                     <UiDetail stacked label="Cobrança"><span class="font-medium tabular-nums">#{{ payment.id }}</span></UiDetail>
                     <UiDetail stacked label="Vencimento"><span class="tabular-nums">{{ formatDate(payment.due_date, false) }}</span></UiDetail>
-                    <UiDetail stacked label="Valor"><span class="font-display text-xl font-semibold tabular-nums">{{ money(payment.value) }}</span></UiDetail>
+                    <UiDetail stacked label="Valor"><span class="text-xl font-semibold tabular-nums">{{ money(payment.value) }}</span></UiDetail>
                 </dl>
                 <dl class="ods-payment-details">
                     <UiDetail stacked label="Conta" :value="payment.account" />

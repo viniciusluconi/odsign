@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): camera. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M15 12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h1.172a3 3 0 0 0 2.12-.879l.83-.828A1 1 0 0 1 6.827 3h2.344a1 1 0 0 1 .707.293l.828.828A3 3 0 0 0 12.828 5H14a1 1 0 0 1 1 1zM2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4z" />
-    <path android:fillColor="#FF000000" android:pathData="M8 11a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5m0 1a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 6.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): photo_camera). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M480 -260Q555 -260 607.5 -312.5Q660 -365 660 -440Q660 -515 607.5 -567.5Q555 -620 480 -620Q405 -620 352.5 -567.5Q300 -515 300 -440Q300 -365 352.5 -312.5Q405 -260 480 -260ZM480 -340Q438 -340 409 -369Q380 -398 380 -440Q380 -482 409 -511Q438 -540 480 -540Q522 -540 551 -511Q580 -482 580 -440Q580 -398 551 -369Q522 -340 480 -340ZM160 -120Q127 -120 103.5 -143.5Q80 -167 80 -200V-680Q80 -713 103.5 -736.5Q127 -760 160 -760H286L360 -840H600L674 -760H800Q833 -760 856.5 -736.5Q880 -713 880 -680V-200Q880 -167 856.5 -143.5Q833 -120 800 -120ZM160 -200H800Q800 -200 800 -200Q800 -200 800 -200V-680Q800 -680 800 -680Q800 -680 800 -680H638L565 -760H395L322 -680H160Q160 -680 160 -680Q160 -680 160 -680V-200Q160 -200 160 -200Q160 -200 160 -200ZM480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Q480 -440 480 -440Z" />
+    </group>
 </vector>

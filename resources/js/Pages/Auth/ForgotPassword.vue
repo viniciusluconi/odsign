@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Sms, KeyRound } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import OrDivider from '@/Components/Auth/OrDivider.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -28,7 +28,8 @@ const subtitle = computed(() =>
 <template>
     <Head title="Recuperar senha" />
     <AuthLayout title="Recuperar senha" :subtitle="subtitle">
-        <UiAlert v-if="status" tone="success" class="mb-5">{{ status }}</UiAlert>
+        <template #icon><KeyRound :size="24" /></template>
+        <UiAlert v-if="status" tone="success" class="mb-4">{{ status }}</UiAlert>
         <form class="space-y-4" @submit.prevent="form.post(route('password.email'))">
             <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="form.errors.email" />
             <UiButton type="submit" variant="primary" block :loading="form.processing && !via">Enviar link por e-mail</UiButton>
@@ -36,10 +37,10 @@ const subtitle = computed(() =>
         <div v-if="phone" class="mt-5 space-y-3">
             <OrDivider />
             <UiButton v-if="whatsapp" variant="secondary" block :loading="via === 'whatsapp'" :disabled="form.processing" @click="byPhone('whatsapp')"><WhatsAppIcon v-if="via !== 'whatsapp'" :size="20" />Receber código pelo WhatsApp</UiButton>
-            <UiButton v-if="sms" variant="secondary" block :loading="via === 'sms'" :disabled="form.processing" @click="byPhone('sms')"><MessageSquareText v-if="via !== 'sms'" :size="20" />Receber código por SMS</UiButton>
+            <UiButton v-if="sms" variant="secondary" block :loading="via === 'sms'" :disabled="form.processing" @click="byPhone('sms')"><Sms v-if="via !== 'sms'" :size="20" />Receber código por SMS</UiButton>
         </div>
         <template #below>
-            <UiButton variant="link" :href="route('login')">Voltar para o login</UiButton>
+            <UiButton variant="ghost" :href="route('login')">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

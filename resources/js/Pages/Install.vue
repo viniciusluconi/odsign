@@ -25,7 +25,9 @@ const cfError = computed(() => (form.password_confirmation ? confirmError(form.p
             <div class="sm:col-span-2"><UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :error="form.errors.email" /></div>
             <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.password || pwError" />
             <UiInput id="password_confirmation" v-model="form.password_confirmation" label="Confirmar senha" type="password" autocomplete="new-password" required :error="cfError" />
-            <UiButton type="submit" variant="primary" block class="sm:col-span-2" :loading="form.processing" :disabled="!props.database.ok || !!pwError || !!cfError">Concluir instalação</UiButton>
+            <div class="ods-auth-actions !mt-4 sm:col-span-2">
+                <UiButton type="submit" variant="primary" :loading="form.processing" :disabled="!props.database.ok || !!pwError || !!cfError">Concluir instalação</UiButton>
+            </div>
         </form>
     </AuthLayout>
 </template>

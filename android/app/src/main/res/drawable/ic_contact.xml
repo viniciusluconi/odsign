@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): person-rolodex. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M8 9.05a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" />
-    <path android:fillColor="#FF000000" android:pathData="M1 1a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.5a.5.5 0 0 0 .5-.5.5.5 0 0 1 1 0 .5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5.5.5 0 0 1 1 0 .5.5 0 0 0 .5.5h.5a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1H6.707L6 1.293A1 1 0 0 0 5.293 1zm0 1h4.293L6 2.707A1 1 0 0 0 6.707 3H15v10h-.085a1.5 1.5 0 0 0-2.4-.63C11.885 11.223 10.554 10 8 10c-2.555 0-3.886 1.224-4.514 2.37a1.5 1.5 0 0 0-2.4.63H1z" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): contacts). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M160 -40V-120H800V-40ZM160 -840V-920H800V-840ZM480 -440Q530 -440 565 -475Q600 -510 600 -560Q600 -610 565 -645Q530 -680 480 -680Q430 -680 395 -645Q360 -610 360 -560Q360 -510 395 -475Q430 -440 480 -440ZM160 -160Q127 -160 103.5 -183.5Q80 -207 80 -240V-720Q80 -753 103.5 -776.5Q127 -800 160 -800H800Q833 -800 856.5 -776.5Q880 -753 880 -720V-240Q880 -207 856.5 -183.5Q833 -160 800 -160ZM230 -240Q275 -296 339 -328Q403 -360 480 -360Q557 -360 621 -328Q685 -296 730 -240H800Q800 -240 800 -240Q800 -240 800 -240V-720Q800 -720 800 -720Q800 -720 800 -720H160Q160 -720 160 -720Q160 -720 160 -720V-240Q160 -240 160 -240Q160 -240 160 -240ZM348 -240H612Q583 -260 549.5 -270Q516 -280 480 -280Q444 -280 410.5 -270Q377 -260 348 -240ZM480 -520Q463 -520 451.5 -531.5Q440 -543 440 -560Q440 -577 451.5 -588.5Q463 -600 480 -600Q497 -600 508.5 -588.5Q520 -577 520 -560Q520 -543 508.5 -531.5Q497 -520 480 -520ZM480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Q480 -480 480 -480Z" />
+    </group>
 </vector>

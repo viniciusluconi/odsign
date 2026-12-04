@@ -47,7 +47,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
         <!-- Um formulário, um cartão e um Salvar: antes do vencimento e em atraso são duas seções do mesmo ajuste. -->
         <form class="lg:col-span-2" @submit.prevent="save">
             <UiCard title="Lembretes por SMS" description="Para os administradores da conta, uma vez por fatura em cada dia escolhido.">
-                <div class="divide-y divide-ink-100">
+                <div class="divide-y divide-outline-variant">
                     <section class="space-y-4 pb-5" aria-label="Antes do vencimento">
                         <UiSwitch v-model="form.before_enabled" label="Antes do vencimento" description="Faturas pendentes. Assinaturas no cartão de crédito ficam de fora: o Asaas cobra sozinho." />
                         <div v-if="form.before_enabled">
@@ -82,18 +82,18 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="16" class="shrink-0" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
                     </span>
                 </UiDetail>
-                <p v-if="issue(reminders.before_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.before_ready) }}</p>
+                <p v-if="issue(reminders.before_ready)" class="-mt-2 text-xs text-on-surface-variant">{{ issue(reminders.before_ready) }}</p>
                 <UiDetail label="Em atraso">
                     <span class="inline-flex items-center gap-1" :class="reminders.overdue_ready.ready ? 'text-success-600' : 'text-warning-600'">
                         <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="16" class="shrink-0" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
                     </span>
                 </UiDetail>
-                <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.overdue_ready) }}</p>
+                <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-on-surface-variant">{{ issue(reminders.overdue_ready) }}</p>
                 <UiDetail label="Enviados no mês"><span class="tabular-nums">{{ reminders.sent_month }}</span></UiDetail>
                 <UiDetail label="Sem celular do administrador"><span class="tabular-nums">{{ reminders.skipped_month }}</span></UiDetail>
             </dl>
             <p class="ods-help mt-4">Saem todo dia às 09:00 de Brasília pelo agendador (<code>billing:sms-reminders</code>), para os administradores com celular (os confirmados primeiro). Não contam na cota de SMS do plano.</p>
-            <UiButton v-if="has('superadmin.integrations')" variant="link" class="mt-3" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>
+            <UiButton v-if="has('superadmin.integrations')" variant="ghost" size="sm" class="mt-3 -ml-3" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>
         </UiCard>
     </div>
 </template>

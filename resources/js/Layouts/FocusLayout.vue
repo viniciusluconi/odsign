@@ -13,12 +13,13 @@ const emit = defineEmits<{ close: [] }>();
 
 <template>
     <!-- Celular com a barra de ações embaixo: a altura dela (--ods-bottom-bar) leva os avisos rápidos para cima dela. -->
-    <div class="ods-workspace flex h-dvh flex-col overflow-hidden" :class="{ 'max-sm:[--ods-bottom-bar:calc(3.625rem_+_max(0.75rem,env(safe-area-inset-bottom)))]': $slots.actions }">
-        <header class="ods-workspace-header z-30 flex min-h-(--header-h) shrink-0 items-center gap-3 px-4">
-            <button type="button" class="rounded-full p-2 hover:bg-muted" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
-            <a v-if="backHref" :href="backHref" class="rounded-full p-2 hover:bg-muted" aria-label="Voltar"><ArrowLeft :size="24" /></a>
-            <span class="h-8 w-px bg-ink-100" aria-hidden="true" />
-            <h1 v-if="steps.length === 1" class="min-w-0 text-sm font-medium text-ink-900">{{ steps[0].label }}</h1>
+    <div class="ods-workspace ods-focus flex h-dvh flex-col overflow-hidden" :class="{ 'max-sm:[--ods-bottom-bar:calc(3.625rem_+_max(0.75rem,env(safe-area-inset-bottom)))]': $slots.actions }">
+        <!-- Barra superior do fluxo em tela cheia (como os assistentes do console do Firebase): fechar, voltar, o título ou os
+             passos e as ações à direita. -->
+        <header class="ods-focus-bar">
+            <button type="button" class="ods-icon-button" aria-label="Guardar e fechar" v-tooltip.bottom="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
+            <a v-if="backHref" :href="backHref" class="ods-icon-button" aria-label="Voltar"><ArrowLeft :size="24" /></a>
+            <h1 v-if="steps.length === 1" class="ods-focus-title">{{ steps[0].label }}</h1>
             <UiStepper v-else :steps="steps" :current="current" />
             <div class="ml-auto flex items-center gap-2 max-sm:hidden"><slot name="actions" /></div>
         </header>
@@ -27,7 +28,7 @@ const emit = defineEmits<{ close: [] }>();
              segunda barra de rolagem), e o quadro inteiro fica na altura da janela, sem rolar. -->
         <main id="conteudo" tabindex="-1" class="relative min-h-0 flex-1 overflow-y-auto"><slot /></main>
         <!-- Celular: as ações do fluxo numa barra fixa compacta embaixo, na zona do polegar (a principal por último, a mais larga). -->
-        <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2 border-t border-panel-edge bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden [&>*:last-child]:flex-1">
+        <div v-if="$slots.actions" class="ods-bottom-actions sm:hidden">
             <slot name="actions" />
         </div>
         <UiToaster />

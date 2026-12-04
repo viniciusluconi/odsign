@@ -1,5 +1,0 @@
-/* Rótulos, instruções e erros compartilhados por todos os controles de formulário. */
-.ods-label { display: block; margin-bottom: .375rem; color: var(--ink-900); font-size: var(--type-control); font-weight: 500; line-height: 1.4; }
-.ods-help, .ods-error { font-size: var(--type-caption); line-height: 1.5; }
-.ods-help { color: var(--ink-700); }
-.ods-error { margin-top: .25rem; color: var(--danger-ink); }

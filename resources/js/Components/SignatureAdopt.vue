@@ -150,27 +150,27 @@ defineExpose({ produce });
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
                 <!-- Celular: nome longo quebra a linha em vez de alargar a janela; as iniciais ficam à direita. -->
-                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex items-center gap-3 rounded-md border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
+                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex items-center gap-3 rounded-lg border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-primary bg-primary-container' : 'border-outline-variant hover:border-outline'">
                     <input v-model="font" type="radio" name="sig-font" :value="f.key" class="shrink-0 accent-accent-600" />
                     <span class="min-w-0 border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"
-                        ><span class="block text-[9px] font-bold tracking-[0.1em] text-ink-700 uppercase">Assinado eletronicamente</span
+                        ><span class="block text-xs font-semibold text-on-surface-variant">Assinado eletronicamente</span
                         ><span :class="f.cls" class="block text-2xl leading-tight break-words sm:text-3xl">{{ fullName || 'Seu nome' }}</span></span
                     >
                     <span :class="f.cls" class="ml-auto shrink-0 text-2xl">{{ ini }}</span>
                 </label>
             </div>
             <div v-else-if="tab === 'draw'">
-                <div class="relative overflow-hidden rounded-md border border-ink-500 bg-white">
+                <div class="relative overflow-hidden rounded-md border border-outline bg-branco">
                     <canvas ref="canvas" class="w-full touch-none" :class="drawOnly ? 'h-56' : 'h-48'" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
-                    <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" aria-hidden="true" />
+                    <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-outline" aria-hidden="true" />
                     <UiButton variant="ghost" size="sm" class="absolute top-1 right-1" @click="setupCanvas"><Eraser :size="18" />Limpar</UiButton>
                 </div>
                 <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
             </div>
             <div v-else>
-                <label class="relative flex h-48 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink-300 bg-ink-050 text-sm transition-colors hover:border-accent-600 hover:bg-accent-100">
+                <label class="relative flex h-48 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline bg-surface-container-low text-sm transition-colors hover:border-primary hover:bg-primary-container">
                     <img v-if="uploaded" :src="uploaded" alt="Pré-visualização da assinatura" class="max-h-32" />
-                    <template v-else><Upload :size="24" />Carregar a sua assinatura<span class="text-xs text-ink-700">GIF, JPG, PNG ou BMP · até 3 MB</span></template>
+                    <template v-else><Upload :size="24" />Carregar a sua assinatura<span class="text-xs text-on-surface-variant">GIF, JPG, PNG ou BMP · até 3 MB</span></template>
                     <input type="file" class="sr-only" accept="image/png,image/jpeg,image/gif,image/bmp" @change="onFile" />
                 </label>
             </div>

@@ -309,9 +309,9 @@ function when(iso: string | null) {
              até a direita, com o canto de baixo do painel; no celular, abaixo do cabeçalho, na largura toda. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
-            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
+            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-outline-variant', thread?.summary && !summaryHidden ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
-            <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
+            <aside class="min-h-0 flex-col border-outline-variant lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
                 <!-- Lista no formato do WhatsApp para computador: título e Nova conversa no topo, busca em pílula, sem
                      divisórias, conversa aberta destacada em cinza. -->
@@ -341,25 +341,25 @@ function when(iso: string | null) {
                         <button
                             type="button"
                             class="flex w-full items-center gap-3 rounded-row px-3 py-3 text-left transition-colors"
-                            :class="thread?.conversation.id === c.id ? 'bg-muted' : 'hover:bg-muted/50'"
+                            :class="thread?.conversation.id === c.id ? 'bg-surface-container-high' : 'hover:bg-surface-container-high/50'"
                             :aria-current="thread?.conversation.id === c.id ? 'true' : undefined"
                             @click="open(c.id)"
                         >
                             <UiAvatar class="shrink-0" :name="c.title" :src="c.avatar_url" :color-index="c.id" />
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline gap-2">
-                                    <span class="truncate text-sm font-medium text-ink-900">{{ c.title }}</span>
-                                    <span class="ml-auto shrink-0 text-xs" :class="c.unread ? 'font-medium text-selo' : 'text-ink-700'">{{ when(c.last_message_at) }}</span>
+                                    <span class="truncate text-sm font-medium text-on-surface">{{ c.title }}</span>
+                                    <span class="ml-auto shrink-0 text-xs" :class="c.unread ? 'font-medium text-selo' : 'text-on-surface-variant'">{{ when(c.last_message_at) }}</span>
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-2">
-                                    <span class="truncate text-sm text-ink-700">{{ c.preview || c.phone }}</span>
+                                    <span class="truncate text-sm text-on-surface-variant">{{ c.preview || c.phone }}</span>
                                     <UiCount v-if="c.unread" class="ml-auto" tone="selo" :value="c.unread" :label="c.unread === 1 ? 'mensagem não lida' : 'mensagens não lidas'" />
                                     <UiSpinner v-else-if="opening === c.id" size="sm" class="ml-auto" />
                                 </span>
                                 <span class="mt-1 flex items-center gap-1.5">
                                     <!-- shrink-0: o nome da conta, ao lado, é que encurta; a pílula não quebra em duas linhas. -->
                                     <UiBadge v-if="c.has_inbound" :tone="modeBadge(c, chat.me).tone" class="shrink-0">{{ modeBadge(c, chat.me).label }}</UiBadge>
-                                    <span class="truncate text-xs text-ink-500">{{ c.account ?? c.phone }}</span>
+                                    <span class="truncate text-xs text-on-surface-variant">{{ c.account ?? c.phone }}</span>
                                 </span>
                             </span>
                         </button>
@@ -406,12 +406,12 @@ function when(iso: string | null) {
                 @summary-toggle="toggleSummary"
             />
             <!-- Tela larga: o resumo da conta numa terceira coluna, ao lado da conversa. -->
-            <aside v-if="thread.summary && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-surface p-4 2xl:block" aria-label="Resumo da conta">
+            <aside v-if="thread.summary && !summaryHidden" class="hidden min-h-0 overflow-y-auto border-l border-outline-variant bg-surface p-4 2xl:block" aria-label="Resumo da conta">
                 <h2 class="mb-4 text-base font-medium">Resumo da conta</h2>
                 <WaAccountSummary :summary="thread.summary" />
             </aside>
             </template>
-            <div v-else class="hidden items-center justify-center bg-background lg:flex">
+            <div v-else class="hidden items-center justify-center bg-surface lg:flex">
                 <UiSpinner v-if="opening" />
                 <UiEmptyState v-else title="Escolha uma conversa" description="Aqui ficam as mensagens trocadas com a pessoa, quem está atendendo e a resposta da equipe.">
                     <template #icon><MessagesSquare :size="28" /></template>

@@ -11,11 +11,12 @@ import androidx.compose.ui.unit.dp
 import br.com.odsign.app.R
 
 /**
- * Bootstrap Icons do catálogo (scripts/icons/build.mjs), com os nomes compartilhados com o app web e o iPhone, sempre
- * em contorno. O glifo do WhatsApp (marca de terceiro) mantém a cor de quem chama, como os outros.
+ * Ícone do catálogo (scripts/icons/build.mjs): Material Symbols Outlined em vetores de 24 dp, com os nomes
+ * compartilhados com o app web e o iPhone. 24 dp por padrão (barras e botões de ícone); 20 em listas, menus e botões,
+ * 16/18 dentro de texto e selos, 48 em estados vazios. As marcas (WhatsApp, Apple) seguem no Bootstrap Icons.
  */
 @Composable
-fun Icon(name: String, modifier: Modifier = Modifier, size: Dp = 20.dp, tint: Color = LocalContentColor.current, contentDescription: String? = null) {
+fun Icon(name: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current, contentDescription: String? = null) {
     androidx.compose.material3.Icon(
         painter = painterResource(iconCatalog[name] ?: R.drawable.ic_info),
         contentDescription = contentDescription,

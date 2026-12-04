@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): bounding-box. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="M5 2V0H0v5h2v6H0v5h5v-2h6v2h5v-5h-2V5h2V0h-5v2zm6 1v2h2v6h-2v2H5v-2H3V5h2V3zm1-2h3v3h-3zm3 11v3h-3v-3zM4 15H1v-3h3zM1 4V1h3v3z" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): document_scanner). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M80 -720V-920H280V-840H160V-720ZM800 -720V-840H680V-920H880V-720ZM80 -40V-240H160V-120H280V-40ZM680 -40V-120H800V-240H880V-40ZM280 -240Q280 -240 280 -240Q280 -240 280 -240H680Q680 -240 680 -240Q680 -240 680 -240V-720Q680 -720 680 -720Q680 -720 680 -720H280Q280 -720 280 -720Q280 -720 280 -720ZM280 -160Q247 -160 223.5 -183.5Q200 -207 200 -240V-720Q200 -753 223.5 -776.5Q247 -800 280 -800H680Q713 -800 736.5 -776.5Q760 -753 760 -720V-240Q760 -207 736.5 -183.5Q713 -160 680 -160ZM360 -560H600V-640H360ZM360 -440H600V-520H360ZM360 -320H600V-400H360ZM280 -240V-720Q280 -720 280 -720Q280 -720 280 -720Q280 -720 280 -720Q280 -720 280 -720V-240Q280 -240 280 -240Q280 -240 280 -240Q280 -240 280 -240Q280 -240 280 -240Z" />
+    </group>
 </vector>

@@ -100,13 +100,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="root" class="w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-100 bg-surface shadow-menu" role="dialog" aria-label="Emojis">
-        <div class="flex border-b border-ink-100 px-1" role="tablist" aria-label="Categorias de emojis">
+    <div ref="root" class="w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-lg bg-surface-container shadow-md" role="dialog" aria-label="Emojis">
+        <div class="flex border-b border-outline-variant px-1" role="tablist" aria-label="Categorias de emojis">
             <button
                 type="button"
                 role="tab"
                 class="flex h-10 flex-1 items-center justify-center border-b-2 text-lg leading-none"
-                :class="active === 'recent' ? 'border-ultramar text-ink-900' : 'border-transparent text-ink-500'"
+                :class="active === 'recent' ? 'border-primary text-on-surface' : 'border-transparent text-on-surface-variant'"
                 :aria-selected="active === 'recent'"
                 aria-label="Recentes"
                 v-tooltip.bottom="'Recentes'"
@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
                 type="button"
                 role="tab"
                 class="flex h-10 flex-1 items-center justify-center border-b-2 text-lg leading-none"
-                :class="active === c.key ? 'border-ultramar' : 'border-transparent opacity-60 hover:opacity-100'"
+                :class="active === c.key ? 'border-primary' : 'border-transparent opacity-60 hover:opacity-100'"
                 :aria-selected="active === c.key"
                 :aria-label="c.label"
                 v-tooltip.bottom="c.label"
@@ -129,10 +129,10 @@ onBeforeUnmount(() => {
                 {{ c.tab }}
             </button>
         </div>
-        <p class="px-3 pt-2 pb-1 text-xs font-medium text-ink-700">{{ shown.label }}</p>
+        <p class="px-3 pt-2 pb-1 text-xs font-medium text-on-surface-variant">{{ shown.label }}</p>
         <div class="grid h-60 grid-cols-8 content-start gap-0.5 overflow-y-auto px-2 pb-2">
-            <button v-for="e in shown.list" :key="e" type="button" class="flex h-9 w-full items-center justify-center rounded-md text-2xl leading-none hover:bg-ink-050" :aria-label="e" @click="pick(e)">{{ e }}</button>
-            <p v-if="!shown.list.length" class="col-span-8 py-8 text-center text-sm text-ink-700">Os emojis que você usar aparecem aqui.</p>
+            <button v-for="e in shown.list" :key="e" type="button" class="flex h-9 w-full items-center justify-center rounded-md text-2xl leading-none hover:bg-surface-container-high" :aria-label="e" @click="pick(e)">{{ e }}</button>
+            <p v-if="!shown.list.length" class="col-span-8 py-8 text-center text-sm text-on-surface-variant">Os emojis que você usar aparecem aqui.</p>
         </div>
     </div>
 </template>

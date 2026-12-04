@@ -16,13 +16,13 @@ const note = computed(() => (props.max === null ? 'Ilimitado' : props.max === 0 
 </script>
 
 <template>
-    <div class="ods-panel px-4 py-3 sm:px-5 sm:py-4">
+    <div class="ods-panel px-4 py-3 sm:px-6 sm:py-4">
         <!-- Rótulo em até duas linhas (em 2 colunas no celular, "WhatsApp neste mês" não cabe numa só). -->
-        <p v-tooltip.truncated="label" class="line-clamp-2 min-h-10 text-sm text-ink-700 sm:min-h-0">{{ label }}</p>
-        <p class="mt-1 truncate font-display text-2xl font-semibold tabular-nums">
-            {{ num(value) }}<span v-if="max" class="text-base font-medium text-ink-500"> / {{ num(max) }}</span><span v-if="unit" class="text-base font-medium text-ink-500"> {{ unit }}</span>
+        <p v-tooltip.truncated="label" class="line-clamp-2 min-h-10 text-sm text-on-surface-variant sm:min-h-0">{{ label }}</p>
+        <p class="mt-1 truncate text-2xl font-semibold tabular-nums">
+            {{ num(value) }}<span v-if="max" class="text-base font-medium text-on-surface-variant"> / {{ num(max) }}</span><span v-if="unit" class="text-base font-medium text-on-surface-variant"> {{ unit }}</span>
         </p>
         <UiProgress class="mt-2" :value="max ? pct : null" :tone="usageTone(pct)" />
-        <p class="mt-1.5 text-xs" :class="pct >= 90 ? 'text-danger-600' : 'text-ink-500'">{{ note }}</p>
+        <p class="mt-1.5 text-xs" :class="pct >= 90 ? 'text-danger-600' : 'text-on-surface-variant'">{{ note }}</p>
     </div>
 </template>

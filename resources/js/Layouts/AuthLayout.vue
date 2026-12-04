@@ -1,28 +1,35 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
+import { CircleUser } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 
 /**
- * Páginas públicas de um cartão só (entrar, recuperar a senha, confirmar o celular, verificar documento, instalação):
- * o logotipo, o cartão com título e subtítulo e, abaixo dele, os links de navegação (slot `below`). `wide`: cartão mais
- * largo, para resultados e formulários em duas colunas (Verificar documento, Instalação).
+ * Páginas públicas de um cartão só (entrar, cadastro, recuperar a senha, confirmar o celular, verificação em duas
+ * etapas, verificar documento, instalação), no desenho Material 3 da entrada das contas do Google (04/12/2026): cartão
+ * de 28 px no canvas; no computador, o logotipo, o ícone (slot `icon`, opcional), o título, o subtítulo e o chip da
+ * conta (`account`, o e-mail em que se está entrando) na coluna da esquerda e o formulário na da direita; no celular,
+ * tudo numa coluna. Abaixo do cartão, os links de navegação (slot `below`); no topo da página, o slot `top` (a faixa da pré-visualização do cadastro). `wide`: uma coluna só, mais larga, para
+ * resultados e formulários grandes (Verificar documento, Instalação).
  */
-defineProps<{ title: string; subtitle?: string; wide?: boolean }>();
+defineProps<{ title: string; subtitle?: string; account?: string | null; wide?: boolean }>();
 const page = usePage();
 </script>
 
 <template>
-    <div class="flex min-h-screen items-center ods-auth justify-center px-4 py-8 sm:py-10">
-        <main class="w-full" :class="wide ? 'max-w-xl' : 'max-w-md'">
-            <div class="mb-6 flex justify-center sm:mb-8"><AppLogo :name="page.props.app?.name ?? 'ODSign'" /></div>
-            <div class="ods-panel p-6 sm:p-8">
-                <h1 class="ods-page-title">{{ title }}</h1>
-                <p v-if="subtitle" class="mt-1 text-sm text-ink-700">{{ subtitle }}</p>
-                <div class="mt-6"><slot /></div>
+    <div class="ods-auth">
+        <slot name="top" />
+        <main class="ods-auth-card" :class="{ 'ods-auth-card--wide': wide }">
+            <div class="ods-auth-head">
+                <AppLogo :name="page.props.app?.name ?? 'ODSign'" />
+                <span v-if="$slots.icon" class="ods-auth-icon" aria-hidden="true"><slot name="icon" /></span>
+                <h1 class="ods-auth-title">{{ title }}</h1>
+                <p v-if="subtitle" class="ods-auth-subtitle">{{ subtitle }}</p>
+                <p v-if="account" class="ods-auth-account"><CircleUser :size="20" aria-hidden="true" /><span>{{ account }}</span></p>
             </div>
-            <div v-if="$slots.below" class="mt-6 text-center text-sm text-ink-700"><slot name="below" /></div>
+            <div class="ods-auth-body"><slot /></div>
         </main>
+        <div v-if="$slots.below" class="ods-auth-below"><slot name="below" /></div>
         <UiToaster />
     </div>
 </template>

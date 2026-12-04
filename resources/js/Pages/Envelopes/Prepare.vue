@@ -605,8 +605,8 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
         <template #actions>
             <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o exclui depois de anulado. -->
-            <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="20" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
-            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="20" />{{ sendLabel }}</UiButton>
+            <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="18" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
+            <UiButton variant="primary" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="18" />{{ sendLabel }}</UiButton>
         </template>
 
         <div>
@@ -631,21 +631,21 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 </section>
 
                 <!-- Documentos -->
-                <section class="border-b border-ink-300 pb-6">
+                <section class="border-b border-outline-variant pb-6">
                     <UiCollapseHeading v-model:open="sections.docs" title="Adicionar documentos" controls="secao-docs" />
                     <UiCollapse id="secao-docs" :open="sections.docs">
                         <div class="space-y-3">
                             <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou exclui -->
-                            <ul v-if="documents.length" class="divide-y divide-linha-tabela ods-panel">
-                                <li v-for="(d, i) in documents" :key="d.id" class="flex items-center gap-3 px-3 py-3 sm:px-4">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-ink-050"><FileText :size="20" class="text-ink-500" aria-hidden="true" /></span>
+                            <ul v-if="documents.length" class="divide-y divide-outline-variant ods-panel">
+                                <li v-for="(d, i) in documents" :key="d.id" class="flex min-h-14 items-center gap-3 px-4 py-3 sm:px-6">
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-container-high"><FileText :size="20" class="text-on-surface-variant" aria-hidden="true" /></span>
                                     <div class="min-w-0 flex-1">
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium [overflow-wrap:anywhere] hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
-                                        <p class="text-xs text-ink-700">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
+                                        <p class="text-xs text-on-surface-variant">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
-                                    <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-ink-700">
-                                        <Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Assinado, não muda
+                                    <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">
+                                        <Lock :size="16" class="shrink-0 text-on-surface-variant" aria-hidden="true" />Assinado, não muda
                                         <UiInfoTip :label="`Por que ${d.name} não muda`" text="Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida." />
                                     </p>
                                     <!-- gap-2: as áreas de toque de 40 px dos botões de 36 não se sobrepõem. -->
@@ -664,7 +664,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 v-if="!documentsLocked"
                                 class="flex items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors"
                                 :class="[
-                                    dragOver ? 'border-accent-600 bg-accent-100' : 'border-ink-300 bg-ink-050 hover:border-ink-500',
+                                    dragOver ? 'border-primary bg-primary-container' : 'border-outline bg-surface-container-low hover:border-on-surface-variant',
                                     documents.length ? 'min-h-[72px] flex-wrap gap-x-3 gap-y-2 px-4 py-3' : 'min-h-[230px] flex-col gap-3 p-6',
                                 ]"
                                 @dragover.prevent="dragOver = true"
@@ -673,17 +673,17 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             >
                                 <UiSpinner v-if="uploading" :size="documents.length ? 'md' : 'lg'" />
                                 <template v-else-if="documents.length">
-                                    <Upload :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
+                                    <Upload :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                                     <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
                                     <!-- O visual do botão do kit (a área toda é o rótulo do campo de arquivo, por isso não é um <button>). -->
                                     <span class="ods-button ods-button--primary ods-button--sm">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
-                                    <span class="hidden text-xs text-ink-700 md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
+                                    <span class="hidden text-xs text-on-surface-variant md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <template v-else>
-                                    <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
+                                    <span class="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container-highest"><Upload :size="24" /></span>
                                     <span>Arraste os arquivos aqui ou</span>
                                     <span class="ods-button ods-button--primary ods-button--md">Carregar</span>
-                                    <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
+                                    <span class="text-xs text-on-surface-variant">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
                             </label>
@@ -693,7 +693,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 </section>
 
                 <!-- Destinatários -->
-                <section class="border-b border-ink-300 pb-6">
+                <section class="border-b border-outline-variant pb-6">
                     <UiCollapseHeading v-model:open="sections.recipients" title="Adicionar destinatários" controls="secao-recipients" />
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
@@ -704,15 +704,15 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex ods-panel" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <!-- Só a borda do bloco, sem a faixa colorida à esquerda (28/11/2026). -->
                                 <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
-                                <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
-                                    <span v-if="form.signing_order_enabled" v-tooltip="'Ordem de assinatura'" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-canto-sm bg-ink-050 text-sm font-medium tabular-nums"><span class="sr-only">Ordem de assinatura: </span>{{ r.routing_order }}</span>
+                                <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-6">
+                                    <span v-if="form.signing_order_enabled" v-tooltip="'Ordem de assinatura'" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground tabular-nums"><span class="sr-only">Ordem de assinatura: </span>{{ r.routing_order }}</span>
                                     <div class="min-w-[12rem] flex-1">
                                         <p class="truncate font-medium" v-tooltip.truncated="r.name">{{ r.name }}</p>
-                                        <p class="truncate text-sm text-ink-700" v-tooltip.truncated="lockedDetails(r)">{{ lockedDetails(r) }}</p>
+                                        <p class="truncate text-sm text-on-surface-variant" v-tooltip.truncated="lockedDetails(r)">{{ lockedDetails(r) }}</p>
                                     </div>
                                     <UiBadge :tone="lockedStatus(r) === 'declined' ? 'rascunho' : 'selo'">{{ lockedLabel(r) }}</UiBadge>
                                 </div>
-                                <div v-else class="min-w-0 flex-1 p-4 sm:p-5">
+                                <div v-else class="min-w-0 flex-1 p-4 sm:p-6">
                                     <!-- No celular, a ordem fica acima dos campos e o X no canto: os campos usam a largura toda -->
                                     <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
                                         <div v-if="form.signing_order_enabled" class="w-24 shrink-0 sm:w-20">
@@ -720,7 +720,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         </div>
                                         <div class="@container/recipient min-w-0 flex-1 space-y-4">
                                             <!-- Envelope de um modelo: a função de cada pessoa (Locatário, Fiador) no topo do cartão. -->
-                                            <p v-if="!isTemplate && r.role_name" class="-mb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ r.role_name }}</p>
+                                            <p v-if="!isTemplate && r.role_name" class="-mb-1 text-xs font-semibold text-on-surface-variant">{{ r.role_name }}</p>
                                             <!--
                                                 Uma coluna, na ordem de 28/11/2026: nome; forma de envio com o e-mail ou o celular; forma de autenticação;
                                                 papel; e as opções numa linha, sempre visíveis (sem "Mais opções").
@@ -830,7 +830,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
                                                     <!-- Agenda de contatos: quem veio dela fica ligado (o CPF ou CNPJ digitado ao assinar vai para o contato); quem não está entra no envio, com a opção marcada. -->
                                                     <template v-if="contactsOn">
-                                                        <p v-if="linked(r)" class="flex items-center gap-1.5 text-sm text-ink-700"><Contact :size="18" class="shrink-0 text-ink-500" aria-hidden="true" />Já está nos contatos</p>
+                                                        <p v-if="linked(r)" class="flex items-center gap-1.5 text-sm text-on-surface-variant"><Contact :size="18" class="shrink-0 text-on-surface-variant" aria-hidden="true" />Já está nos contatos</p>
                                                         <UiCheckbox v-else-if="!isSelf(r)" v-model="r.save_contact" label="Adicionar aos contatos" />
                                                     </template>
                                                     <template v-if="signs(r)">
@@ -847,7 +847,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 </div>
                                                 <ul v-if="signs(r) && r.attachment_requests.length" class="flex flex-wrap gap-1.5" aria-label="Documentos pedidos">
                                                     <li v-for="a in r.attachment_requests" :key="a.id ?? a.name" class="min-w-0">
-                                                        <UiBadge class="break-words">{{ a.name }}<span v-if="!a.required" class="text-ink-700">(opcional)</span></UiBadge>
+                                                        <UiBadge class="break-words">{{ a.name }}<span v-if="!a.required" class="text-on-surface-variant">(opcional)</span></UiBadge>
                                                     </li>
                                                 </ul>
                                                     <PlanLock v-if="!showCode(r)" feature="access_code" inline v-slot="{ plan }">O código de acesso faz parte do plano {{ plan }}.</PlanLock>
@@ -875,10 +875,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 </div>
                             </div>
                             <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
-                            <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
-                            <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
+                            <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-on-surface-variant">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
+                            <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-on-surface-variant">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
                             <div class="flex flex-wrap gap-2">
-                                <UiButton variant="primary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
+                                <UiButton variant="primary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
                                 <UiButton v-if="!isTemplate && !meIncluded && !onlySigner" variant="secondary" @click="addMe">Incluir-me</UiButton>
                             </div>
                         </div>
@@ -901,11 +901,11 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     <!-- ods-field: a altura, o raio e a borda dos campos, alinhado à Categoria ao lado. -->
                                     <button
                                         type="button"
-                                        class="ods-field flex w-full items-center gap-2 border border-control-edge bg-surface px-3 text-left"
+                                        class="ods-field flex w-full items-center gap-2 bg-surface px-3 text-left"
                                         :aria-label="`Lembretes e expiração: ${remindersSummary}. Alterar`"
                                         @click="advanced = true"
                                     >
-                                        <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                                        <Clock :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                                         <span class="min-w-0 flex-1 truncate">{{ remindersSummary }}</span>
                                         <span class="shrink-0 text-sm font-medium text-accent-600">Alterar</span>
                                     </button>
@@ -919,7 +919,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
 
         <!-- Os mesmos nomes e a mesma arrumação dos padrões em Configurações › Conta -->
         <UiModal v-model:open="advanced" title="Lembretes e expiração" size="md">
-            <div class="-my-4 divide-y divide-linha-tabela">
+            <div class="-my-4 divide-y divide-outline-variant">
                 <PlanLock v-if="!remindersEnabled" feature="reminders" inline class="py-4" v-slot="{ plan }">Lembretes automáticos fazem parte do plano {{ plan }}.</PlanLock>
                 <div v-if="remindersEnabled" class="py-4">
                     <UiSwitch
@@ -945,7 +945,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
 
         <!-- Documentos pedidos a quem assina: as sugestões entram com um clique; cada documento numa linha -->
         <UiModal v-model:open="docsOpen" :title="`Documentos pedidos a ${docsFor?.name || 'quem assina'}`" size="md">
-            <p class="text-sm text-ink-700">A pessoa envia os documentos antes de assinar, em PDF, JPG ou PNG. Só você e os administradores da conta abrem os arquivos.</p>
+            <p class="text-sm text-on-surface-variant">A pessoa envia os documentos antes de assinar, em PDF, JPG ou PNG. Só você e os administradores da conta abrem os arquivos.</p>
             <!-- Sem a funcionalidade no plano: os pedidos que vieram do modelo ou da cópia ficam como estão ou saem -->
             <UiAlert v-if="!attachmentsEnabled" tone="warning" class="mt-3">O plano da conta não inclui pedir documentos. Você pode manter ou tirar os que vieram do modelo ou da cópia.</UiAlert>
             <div v-if="attachmentsEnabled && unusedSuggestions.length && docsDraft.length < MAX_REQUESTS" class="mt-4">
@@ -955,7 +955,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <UiChip v-for="sg in unusedSuggestions" :key="sg" @click="addDocRequest(sg)"><Plus :size="16" aria-hidden="true" />{{ sg }}</UiChip>
                 </div>
             </div>
-            <ul v-if="docsDraft.length" class="mt-4 divide-y divide-linha-tabela border-y border-linha-tabela">
+            <ul v-if="docsDraft.length" class="mt-4 divide-y divide-outline-variant border-y border-outline-variant">
                 <li v-for="(a, ai) in docsDraft" :key="ai" class="py-3">
                     <!-- No celular, o nome na largura toda e, embaixo, Obrigatório e a lixeira -->
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -982,14 +982,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <ul class="list-disc space-y-1 pl-5">
                         <li v-for="r in willInvite" :key="r.key"><b>{{ r.name || 'Sem nome' }}</b> · <span :class="{ 'tabular-nums': r.channel !== 'email' }">{{ r.channel === 'email' ? r.email : formatPhone(r.phone) }}</span></li>
                     </ul>
-                    <p v-if="pendingRecipients.length > willInvite.length" class="text-ink-700">Quem vem depois na ordem recebe o convite na sua vez.</p>
+                    <p v-if="pendingRecipients.length > willInvite.length" class="text-on-surface-variant">Quem vem depois na ordem recebe o convite na sua vez.</p>
                 </template>
                 <UiAlert v-else tone="warning">Todas as pessoas que ficaram no envelope já assinaram: ao enviar, o envelope será concluído com essas assinaturas.</UiAlert>
-                <p v-if="keptSignatures.length" class="text-ink-700">{{ keptSignatures.length === 1 ? '1 pessoa já assinou e mantém a assinatura' : `${keptSignatures.length} pessoas já assinaram e mantêm as assinaturas` }}. Cada mudança fica registrada no histórico do envelope.</p>
+                <p v-if="keptSignatures.length" class="text-on-surface-variant">{{ keptSignatures.length === 1 ? '1 pessoa já assinou e mantém a assinatura' : `${keptSignatures.length} pessoas já assinaram e mantêm as assinaturas` }}. Cada mudança fica registrada no histórico do envelope.</p>
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="confirmOpen = false">Voltar</UiButton>
-                <UiButton variant="accent" :loading="saving" @click="save(true, true)"><Send :size="20" />Enviar correções</UiButton>
+                <UiButton variant="primary" :loading="saving" @click="save(true, true)"><Send :size="18" />Enviar correções</UiButton>
             </template>
         </UiModal>
         <ConfirmDialog v-model:request="confirmRequest" />

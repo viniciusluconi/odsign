@@ -12,23 +12,23 @@ const enabled = computed(() => helpChat.home?.enabled ?? true);
 </script>
 
 <template>
-    <div class="h-full overflow-y-auto bg-surface-muted">
-        <header class="relative bg-linear-to-b from-ultramar via-ultramar to-ultramar/70 px-6 pt-6 pb-24 text-branco">
+    <div class="h-full overflow-y-auto bg-canvas">
+        <header class="relative bg-linear-to-b from-primary via-primary to-primary/70 px-6 pt-6 pb-24 text-primary-foreground">
             <div class="flex items-center justify-between">
                 <img src="/brand/odsign-horizontal-negativo.svg" alt="ODSign" class="h-6 w-auto" />
                 <div class="flex -space-x-2 pr-10 sm:pr-0">
-                    <HelpAvatar size="md" class="ring-2 ring-ultramar" />
+                    <HelpAvatar size="md" />
                 </div>
             </div>
-            <p class="mt-12 font-display text-[28px] leading-tight font-semibold text-branco/70">Olá{{ helpChat.home?.first_name ? `, ${helpChat.home.first_name}` : '' }} 👋</p>
-            <p class="font-display text-[28px] leading-tight font-semibold">Como podemos ajudar?</p>
+            <p class="mt-12 text-3xl font-semibold text-primary-foreground/70">Olá{{ helpChat.home?.first_name ? `, ${helpChat.home.first_name}` : '' }} 👋</p>
+            <p class="text-3xl font-semibold">Como podemos ajudar?</p>
         </header>
 
         <div class="relative -mt-16 space-y-3 px-4 pb-6">
             <button
                 v-if="recent"
                 type="button"
-                class="block w-full rounded-xl bg-surface p-4 text-left shadow-sm ring-1 ring-panel-edge hover:ring-ink-300"
+                class="block w-full rounded-lg bg-surface p-4 text-left shadow-sm transition-shadow hover:shadow-md"
                 @click="openConversation(recent.id)"
             >
                 <p class="text-sm font-semibold">Mensagem recente</p>
@@ -36,29 +36,29 @@ const enabled = computed(() => helpChat.home?.enabled ?? true);
                     <HelpAvatar :kind="recent.last_source === 'team' ? 'team' : 'ai'" :name="recent.assignee" />
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-sm" :class="recent.unread ? 'font-semibold' : ''">{{ recent.preview }}</p>
-                        <p class="text-xs text-ink-700">{{ recent.mode === 'human' ? (recent.assignee ?? 'Equipe ODSign') : 'Assistente ODSign' }} · {{ relativeTime(recent.last_message_at) }}</p>
+                        <p class="text-xs text-on-surface-variant">{{ recent.mode === 'human' ? (recent.assignee ?? 'Equipe ODSign') : 'Assistente ODSign' }} · {{ relativeTime(recent.last_message_at) }}</p>
                     </div>
                     <span v-if="recent.unread" class="size-2.5 shrink-0 rounded-full bg-danger-600" aria-label="não lida" />
                     <ChevronRight v-else :size="20" class="shrink-0 text-accent-600" />
                 </div>
             </button>
 
-            <button type="button" class="flex w-full items-center gap-3 rounded-xl bg-surface p-4 text-left shadow-sm ring-1 ring-panel-edge hover:ring-ink-300" @click="newConversation">
+            <button type="button" class="flex w-full items-center gap-3 rounded-lg bg-surface p-4 text-left shadow-sm transition-shadow hover:shadow-md" @click="newConversation">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold">Envie uma mensagem</p>
-                    <p class="text-sm text-ink-700">{{ enabled ? 'O assistente responde na hora' : 'A equipe responde por aqui' }}</p>
+                    <p class="text-sm text-on-surface-variant">{{ enabled ? 'O assistente responde na hora' : 'A equipe responde por aqui' }}</p>
                 </div>
                 <SendHorizontal :size="20" class="shrink-0 text-accent-600" />
             </button>
 
-            <div v-if="helpChat.home?.help_url" class="rounded-xl bg-surface p-2 shadow-sm ring-1 ring-panel-edge">
-                <button type="button" class="flex w-full items-center gap-3 rounded-lg bg-surface-muted px-3 py-2.5 text-left text-sm font-semibold hover:bg-surface-tint" @click="go('help')">
+            <div v-if="helpChat.home?.help_url" class="rounded-lg bg-surface p-2 shadow-sm">
+                <button type="button" class="flex w-full items-center gap-3 rounded-full bg-surface-container-high px-4 py-2.5 text-left text-sm font-semibold hover:bg-surface-container-highest" @click="go('help')">
                     <span class="flex-1">Buscar ajuda</span>
                     <Search :size="20" class="text-accent-600" />
                 </button>
                 <ul class="mt-1">
                     <li v-for="a in helpChat.home?.featured ?? []" :key="a.slug">
-                        <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left text-sm text-ink-900 hover:bg-surface-tint" @click="openArticle(a.slug)">
+                        <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left text-sm text-on-surface hover:bg-surface-container-high" @click="openArticle(a.slug)">
                             <span class="min-w-0 flex-1">{{ a.title }}</span>
                             <ChevronRight :size="18" class="shrink-0 text-accent-600" />
                         </button>

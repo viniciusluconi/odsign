@@ -125,7 +125,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
         >
             <span class="truncate">{{ selected?.name ?? placeholder }}</span><span class="ods-filter-chevron"><ChevronDown :size="16" aria-hidden="true" /></span>
         </button>
-        <div v-if="open" class="absolute top-full z-30 mt-1 rounded-sm border border-ink-100 bg-surface p-2 shadow-menu" :style="panelPos">
+        <div v-if="open" class="absolute top-full z-30 mt-1 rounded-sm bg-surface-container p-2 shadow-md" :style="panelPos">
             <UiSearchInput
                 ref="field"
                 v-model="q"
@@ -146,33 +146,33 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                     :key="o ? o.id : 'all'"
                     role="option"
                     :aria-selected="i === active"
-                    class="min-h-10 rounded-row px-2 py-2 text-sm hover:bg-ink-050"
-                    :class="{ 'bg-ink-050': i === active }"
+                    class="min-h-10 rounded-row px-2 py-2 text-sm hover:bg-surface-container-high"
+                    :class="{ 'bg-surface-container-high': i === active }"
                     @mousedown.prevent
                     @click="choose(o)"
                     @mousemove="active = i"
                 >
                     <template v-if="o">
                         <span class="block truncate font-medium">{{ o.name }}</span>
-                        <span v-if="o.detail" class="block truncate text-xs text-ink-700">{{ o.detail }}</span>
+                        <span v-if="o.detail" class="block truncate text-xs text-on-surface-variant">{{ o.detail }}</span>
                     </template>
                     <span v-else class="text-accent-600">{{ allLabel }}</span>
                 </li>
             </ul>
-            <p v-if="loading" role="status" class="flex items-center gap-2 px-2 py-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando…</p>
+            <p v-if="loading" role="status" class="flex items-center gap-2 px-2 py-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando…</p>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="hint" role="status" class="px-2 py-2 text-xs text-ink-700">{{ hint }}</p>
+            <p v-else-if="hint" role="status" class="px-2 py-2 text-xs text-on-surface-variant">{{ hint }}</p>
         </div>
     </div>
 
     <!-- Campo de formulário: a escolhida numa caixa (com Trocar) ou a busca com a lista embaixo. -->
     <UiField v-else :label="label" :error="error" :help="help" :required="required" :for="id">
-        <div v-if="selected" class="flex min-h-10 items-center gap-2 rounded-md border border-ink-500 bg-surface px-3 py-1.5" :class="{ 'opacity-60': disabled }">
+        <div v-if="selected" class="flex min-h-10 items-center gap-2 rounded-md border border-outline bg-surface px-3 py-1.5" :class="{ 'opacity-60': disabled }">
             <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-medium">{{ selected.name }}</span>
-                <span v-if="selected.detail" class="block truncate text-xs text-ink-700">{{ selected.detail }}</span>
+                <span v-if="selected.detail" class="block truncate text-xs text-on-surface-variant">{{ selected.detail }}</span>
             </span>
-            <button v-if="!disabled" ref="trigger" type="button" class="ods-hit -mr-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="18" /></button>
+            <button v-if="!disabled" ref="trigger" type="button" class="ods-hit -mr-1 shrink-0 rounded-sm p-1 text-on-surface-variant hover:bg-surface-container-high" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="18" /></button>
         </div>
         <div v-else ref="root" class="relative" @focusout="onFocusOut">
             <UiSearchInput
@@ -195,7 +195,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 @keydown="onKey"
             />
             <!-- A lista fica no fluxo (empurra o resto, como a busca de candidatos da Equipe): nada é cortado na gaveta ou na janela. -->
-            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-ink-100 bg-surface p-1">
+            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-outline-variant bg-surface p-1">
                 <ul :id="listId" role="listbox" :aria-label="label" class="max-h-64 overflow-y-auto">
                     <li
                         v-for="(o, i) in items"
@@ -203,19 +203,19 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                         :key="o.id"
                         role="option"
                         :aria-selected="i === active"
-                        class="min-h-10 rounded-row px-3 py-2 text-sm hover:bg-ink-050"
-                        :class="{ 'bg-ink-050': i === active }"
+                        class="min-h-10 rounded-row px-3 py-2 text-sm hover:bg-surface-container-high"
+                        :class="{ 'bg-surface-container-high': i === active }"
                         @mousedown.prevent
                         @click="choose(o)"
                         @mousemove="active = i"
                     >
                         <span class="block truncate font-medium">{{ o.name }}</span>
-                        <span v-if="o.detail" class="block truncate text-xs text-ink-700">{{ o.detail }}</span>
+                        <span v-if="o.detail" class="block truncate text-xs text-on-surface-variant">{{ o.detail }}</span>
                     </li>
                 </ul>
-                <p v-if="loading" role="status" class="flex items-center gap-2 px-3 py-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando…</p>
+                <p v-if="loading" role="status" class="flex items-center gap-2 px-3 py-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando…</p>
                 <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-                <p v-else-if="hint" role="status" class="px-3 py-2 text-xs text-ink-700">{{ hint }}</p>
+                <p v-else-if="hint" role="status" class="px-3 py-2 text-xs text-on-surface-variant">{{ hint }}</p>
             </div>
         </div>
     </UiField>

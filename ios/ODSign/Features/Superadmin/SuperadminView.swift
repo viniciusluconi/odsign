@@ -53,16 +53,16 @@ struct SuperadminView: View {
                         kpis(summary.kpis)
                     }
                 } else if model.loading {
-                    ProgressView()
+                    CircularProgress()
                         .frame(maxWidth: .infinity, minHeight: 160)
                 }
                 if let health = model.health {
                     HealthCard(health: health)
                 }
             }
-            .padding(16)
+            .padding(Theme.margin)
         }
-        .background(Theme.background)
+        .background(Theme.surface)
         .navigationTitle("Super Administrador")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load(app) }
@@ -73,36 +73,35 @@ struct SuperadminView: View {
         }
     }
 
-    /// Atalhos para as listas, como as linhas da Visão geral do Início.
+    /// Atalhos para as listas, como os itens da Visão geral do Início.
     private var sections: some View {
-        VStack(spacing: 4) {
+        DetailSection {
             NavigationLink {
                 SuperadminAccountsView()
             } label: {
                 SectionLinkLabel(title: "Contas", icon: "Building2", value: model.summary?.totals.accounts)
             }
-            .buttonStyle(RowHighlightStyle())
-            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
+            .buttonStyle(.listRow)
+            ListDivider(inset: 56)
             NavigationLink {
                 SuperadminUsersView()
             } label: {
                 SectionLinkLabel(title: "Usuários", icon: "Users", value: model.summary?.totals.users)
             }
-            .buttonStyle(RowHighlightStyle())
-            Divider().overlay(Theme.linhaTabela).padding(.horizontal, 8)
+            .buttonStyle(.listRow)
+            ListDivider(inset: 56)
             NavigationLink {
                 SupportListView()
             } label: {
                 SectionLinkLabel(title: "Atendimento", icon: "Headset", value: nil)
             }
-            .buttonStyle(RowHighlightStyle())
+            .buttonStyle(.listRow)
         }
-        .card(padding: 8)
     }
 
     private func totals(_ totals: SuperadminTotals) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Resumo")
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Resumo")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 TotalTile(title: "Contas", value: totals.accounts, detail: totals.accountsSuspended > 0 ? "\(totals.accountsSuspended) suspensa\(totals.accountsSuspended == 1 ? "" : "s")" : nil)
                 TotalTile(title: "Usuários", value: totals.users, detail: nil)
@@ -114,101 +113,59 @@ struct SuperadminView: View {
     }
 
     private func attention(_ items: [SuperadminAttention]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Precisa de atenção")
-            VStack(spacing: 0) {
-                ForEach(items) { item in
-                    HStack(alignment: .top, spacing: 12) {
-                        let colors = Theme.colors(item.attentionTone)
-                        Icon(item.attentionTone == .danger ? "CircleAlert" : "TriangleAlert", size: 20)
-                            .foregroundStyle(colors.foreground)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.label)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Theme.ink900)
-                            if let detail = item.detail, !detail.isEmpty {
-                                Text(detail)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.ink700)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        TonePill(text: "\(item.count)", tone: item.attentionTone)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .accessibilityElement(children: .combine)
-                    if item.id != items.last?.id {
-                        Divider().overlay(Theme.linhaTabela)
-                    }
+        DetailSection("Precisa de atenção") {
+            ForEach(items) { item in
+                ListItem(item.label, supporting: item.detail, icon: item.attentionTone == .danger ? "CircleAlert" : "TriangleAlert", iconTint: Theme.colors(item.attentionTone).foreground) {
+                    TonePill(text: "\(item.count)", tone: item.attentionTone)
+                }
+                .accessibilityElement(children: .combine)
+                if item.id != items.last?.id {
+                    ListDivider(inset: 56)
                 }
             }
-            .card(padding: 0)
         }
     }
 
     private func kpis(_ items: [SuperadminKPI]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Indicadores")
-            VStack(spacing: 0) {
-                ForEach(items) { kpi in
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(kpi.label)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Theme.ink900)
-                            if let detail = kpi.detail, !detail.isEmpty {
-                                Text(detail)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.ink700)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        Text("\(kpi.value)")
-                            .font(.title3.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Theme.ink900)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .accessibilityElement(children: .combine)
-                    if kpi.id != items.last?.id {
-                        Divider().overlay(Theme.linhaTabela)
-                    }
+        DetailSection("Indicadores") {
+            ForEach(items) { kpi in
+                ListItem(kpi.label, supporting: kpi.detail, leading: { EmptyView() }, trailing: {
+                    Text("\(kpi.value)")
+                        .monospacedDigit()
+                        .textStyle(.titleLarge)
+                        .foregroundStyle(Theme.onSurface)
+                })
+                .accessibilityElement(children: .combine)
+                if kpi.id != items.last?.id {
+                    ListDivider()
                 }
             }
-            .card(padding: 0)
         }
     }
 }
 
-/// Rótulo das linhas de atalho do painel (ícone, título, número e seta).
+/// Rótulo dos itens de atalho do painel (ícone, título, número e seta).
 struct SectionLinkLabel: View {
     let title: String
     let icon: String
     let value: Int?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Icon(icon, size: 20)
-                .foregroundStyle(Theme.accent)
-            Text(title)
-                .font(.body)
-                .foregroundStyle(Theme.ink900)
-            Spacer(minLength: 8)
-            if let value {
-                Text("\(value)")
-                    .font(.body.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.ink700)
+        ListItem(title, icon: icon, iconTint: Theme.primary) {
+            HStack(spacing: 8) {
+                if let value {
+                    Text("\(value)")
+                        .monospacedDigit()
+                        .textStyle(.titleMedium)
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                }
+                ListChevron()
             }
-            Icon("ChevronRight", size: 18)
-                .foregroundStyle(Theme.ink500)
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
     }
 }
 
-/// Número do resumo (2 colunas).
+/// Número do resumo (2 colunas): cartão do M3 com o número em display.
 struct TotalTile: View {
     let title: String
     let value: Int
@@ -217,49 +174,50 @@ struct TotalTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(value)")
-                .font(.title2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Theme.ink900)
+                .monospacedDigit()
+                .textStyle(.headlineMedium)
+                .foregroundStyle(Theme.onSurface)
             Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.ink700)
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Theme.onSurfaceVariant)
                 .lineLimit(2)
             if let detail {
                 Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(Theme.warning600)
+                    .textStyle(.labelMedium)
+                    .foregroundStyle(Theme.warning)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .m3Card()
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Saúde do servidor: CPU, memória e disco com a barra (âmbar a partir de 80%, vermelha a partir de 90%) e as tarefas
-/// da fila que falharam.
+/// Saúde do servidor: CPU, memória e disco com o indicador linear (âmbar a partir de 80%, vermelho a partir de 90%) e as
+/// tarefas da fila que falharam.
 struct HealthCard: View {
     let health: ServerHealth
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Servidor")
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Servidor")
+            VStack(alignment: .leading, spacing: 16) {
                 resource("CPU", health.cpu)
                 resource("Memória", health.memory)
                 resource("Disco", health.disk)
-                Divider().overlay(Theme.linhaTabela)
-                HStack(spacing: 12) {
-                    Icon("Server", size: 20)
-                        .foregroundStyle(Theme.ink500)
+                ListDivider()
+                HStack(spacing: 16) {
+                    Icon("Server", size: 24)
+                        .foregroundStyle(Theme.onSurfaceVariant)
                     Text("Tarefas com falha")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink900)
+                        .textStyle(.bodyLarge)
+                        .foregroundStyle(Theme.onSurface)
                     Spacer()
                     TonePill(text: "\(health.failedJobs)", tone: health.failedJobs > 0 ? .danger : .success)
                 }
                 .accessibilityElement(children: .combine)
             }
-            .card()
+            .m3Card()
         }
     }
 
@@ -267,29 +225,23 @@ struct HealthCard: View {
     private func resource(_ title: String, _ resource: ServerResource?) -> some View {
         if let resource {
             let colors = Theme.colors(resource.tone)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.ink900)
+                        .textStyle(.titleSmall)
+                        .foregroundStyle(Theme.onSurface)
                     if let detail = resource.detail {
                         Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.ink700)
+                            .textStyle(.bodySmall)
+                            .foregroundStyle(Theme.onSurfaceVariant)
                     }
                     Spacer()
                     Text(resource.percentText)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(resource.tone == .accent ? Theme.ink900 : colors.foreground)
+                        .monospacedDigit()
+                        .textStyle(.titleSmall)
+                        .foregroundStyle(resource.tone == .accent ? Theme.onSurface : colors.foreground)
                 }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.muted)
-                        Capsule().fill(colors.foreground)
-                            .frame(width: (resource.ratio ?? 0) * proxy.size.width)
-                    }
-                }
-                .frame(height: 6)
+                LinearProgress(value: resource.ratio ?? 0, color: colors.foreground)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(title): \(resource.percentText)\(resource.detail.map { ", \($0)" } ?? "")")

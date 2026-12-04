@@ -75,15 +75,15 @@ onBeforeUnmount(() => void doc.value?.cleanup());
         <div v-if="loading" class="py-16"><UiSpinner size="lg" label="Carregando o documento" /></div>
         <!-- Falha ao abrir (rede instável no celular, por exemplo): o motivo e como tentar de novo, sem recarregar a página -->
         <div v-if="error" class="mx-4 flex max-w-sm flex-col items-center ods-panel px-6 py-8 text-center" role="alert">
-            <FileText :size="32" class="text-ink-500" aria-hidden="true" />
+            <FileText :size="32" class="text-on-surface-variant" aria-hidden="true" />
             <p class="mt-3 font-medium">{{ error }}</p>
-            <p class="mt-1 text-sm text-ink-700">Confira a sua conexão e tente de novo.</p>
-            <UiButton variant="secondary" class="mt-4" @click="load"><RotateCcw :size="20" />Tentar de novo</UiButton>
+            <p class="mt-1 text-sm text-on-surface-variant">Confira a sua conexão e tente de novo.</p>
+            <UiButton variant="secondary" class="mt-4" @click="load"><RotateCcw :size="18" />Tentar de novo</UiButton>
         </div>
         <div
             v-for="(s, i) in sizes"
             :key="i"
-            class="relative bg-white shadow-sm ring-1 ring-ink-100"
+            class="relative bg-branco shadow-sm"
             :style="{ width: `${s.w * scale}px`, height: `${s.h * scale}px` }"
             :data-page="i + 1"
             :data-document="documentId"

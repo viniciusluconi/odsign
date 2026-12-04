@@ -84,11 +84,11 @@ function voidAll() {
                 <div class="min-w-[12rem] flex-1">
                     <BatchStatus :batch="batch" />
                     <h1 class="mt-2 ods-page-title">{{ batch.name }}</h1>
-                    <p class="mt-1 text-sm text-ink-700">Iniciado por {{ batch.user ?? '—' }} em {{ formatDateTime(batch.created_at) }}<template v-if="batch.finished_at"> · terminou em {{ formatDateTime(batch.finished_at) }}</template></p>
+                    <p class="mt-1 text-sm text-on-surface-variant">Iniciado por {{ batch.user ?? '—' }} em {{ formatDateTime(batch.created_at) }}<template v-if="batch.finished_at"> · terminou em {{ formatDateTime(batch.finished_at) }}</template></p>
                 </div>
                 <!-- Ver envelopes à direita; o relatório ao lado; anular, que não tem Desfazer, no menu ⋮. -->
                 <div class="flex flex-wrap items-center gap-2">
-                    <UiButton variant="secondary" external :href="route('batches.report', batch.id)"><Download :size="20" />Relatório (.csv)</UiButton>
+                    <UiButton variant="secondary" external :href="route('batches.report', batch.id)"><Download :size="18" />Relatório (.csv)</UiButton>
                     <UiButton variant="primary" :href="route('envelopes.index', { lote: batch.id, date: 'all', sender: 'all' })">Ver envelopes</UiButton>
                     <UiRowMenu v-if="batch.in_progress" :items="moreMenu" label="Mais ações do envio em massa" bordered />
                 </div>
@@ -104,7 +104,7 @@ function voidAll() {
             <div v-if="batch.running" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
                 <div class="min-w-[12rem] flex-1">
                     <UiProgress size="lg" :value="progress" label="Enviando" />
-                    <p class="mt-1 text-xs text-ink-700">Enviando pela fila: {{ done }} de {{ batch.total }}. Você pode sair desta página; avisamos no sino quando terminar.</p>
+                    <p class="mt-1 text-xs text-on-surface-variant">Enviando pela fila: {{ done }} de {{ batch.total }}. Você pode sair desta página; avisamos no sino quando terminar.</p>
                 </div>
                 <UiButton variant="secondary-danger" size="sm" :loading="canceling" @click="cancel">Cancelar o que falta</UiButton>
             </div>
@@ -112,7 +112,7 @@ function voidAll() {
 
             <h2 class="mt-8 text-base font-semibold">Linhas da planilha</h2>
             <UiPageTabs v-if="batch.failed || batch.canceled" v-model="filter" class="mt-3" :tabs="rowTabs" label="Filtrar linhas da planilha" />
-            <UiDataTable class="mt-3">
+            <UiDataTable :class="{ 'mt-3': !(batch.failed || batch.canceled) }">
                 <table class="ods-table">
                     <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>
                     <tbody>
@@ -145,7 +145,7 @@ function voidAll() {
         </div>
 
         <UiModal v-model:open="voidOpen" title="Anular os envelopes em curso" size="md">
-            <p class="text-sm text-ink-700">{{ batch.in_progress === 1 ? 'O envelope deste envio que ainda está em curso será anulado' : `Os ${batch.in_progress} envelopes deste envio que ainda estão em curso serão anulados` }}, e quem já recebeu o convite é avisado. Os concluídos não mudam. Não dá para desfazer.</p>
+            <p class="text-sm text-on-surface-variant">{{ batch.in_progress === 1 ? 'O envelope deste envio que ainda está em curso será anulado' : `Os ${batch.in_progress} envelopes deste envio que ainda estão em curso serão anulados` }}, e quem já recebeu o convite é avisado. Os concluídos não mudam. Não dá para desfazer.</p>
             <div class="mt-4"><UiTextarea id="batch-void-reason" v-model="reason" label="Motivo" required maxlength="200" :rows="3" /></div>
             <template #footer>
                 <UiButton variant="ghost" @click="voidOpen = false">Cancelar</UiButton>

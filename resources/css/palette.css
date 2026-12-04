@@ -1,0 +1,135 @@
+/*
+ * Paletas de cores do ODSign (claro e escuro). Decisão do dono em 04/12/2026: no redesenho Material 3 (espelhado no
+ * console do Firebase) ficam SÓ estas cores, sem mudança de valor; formas, tipografia, elevação, estados, componentes e
+ * ícones vêm de tokens.css e do design system (docs/design-system.md). Os papéis do Material 3 (--canvas,
+ * --on-surface, --outline, --primary-container…) ficam em tokens.css e derivam destas cores por color-mix.
+ * E-mails e PDFs usam a paleta de resources/js/tokens.json.
+ */
+
+/* Neutros e primary (claro). O primary é o ultramar do logotipo (#2f4be3, oklch 0.499 0.23 268). */
+:root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.499 0.23 268);
+    --primary-foreground: oklch(0.962 0.018 272.314);
+    --secondary: oklch(0.967 0.001 286.375);
+    --secondary-foreground: oklch(0.21 0.006 285.885);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.785 0.115 274.713);
+    --chart-2: oklch(0.585 0.233 277.117);
+    --chart-3: oklch(0.511 0.262 276.966);
+    --chart-4: oklch(0.457 0.24 277.023);
+    --chart-5: oklch(0.398 0.195 277.366);
+
+    /* Cores de situação (sucesso, aviso, erro, informação) e o selo. */
+    --selo: #098356;
+    --success-600: #00875c;
+    --success-100: #e1f5ec;
+    --warning-600: #b25e00;
+    --warning-100: #fff2df;
+    --info-600: #2463d1;
+    --info-100: #e7eefb;
+    --success-ink: color-mix(in srgb, var(--success-600) 83%, oklch(0.145 0 0));
+    --warning-ink: color-mix(in srgb, var(--warning-600) 83%, oklch(0.145 0 0));
+}
+
+/* Neutros e primary (escuro: data-ods-workspace='dark' no app e no Superadmin). */
+.dark,
+:root[data-ods-workspace='dark'] {
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.499 0.23 268);
+    --primary-foreground: oklch(0.962 0.018 272.314);
+    --secondary: oklch(0.274 0.006 286.033);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+}
+
+/* Nomes do ODSign usados pelas telas (as mesmas cores, nos dois temas). */
+:root,
+:root[data-ods-workspace],
+:root[data-ods-workspace='dark'] {
+    --branco: oklch(1 0 0);
+    --nanquim: oklch(0.145 0 0);
+    --ultramar: var(--primary);
+    --luz: var(--chart-1);
+    --nevoa: var(--muted);
+    --grafite: var(--muted-foreground);
+    --linha: var(--border);
+    --linha-tabela: var(--border);
+    --rascunho: var(--muted);
+
+    --ink-900: var(--foreground);
+    --ink-700: var(--muted-foreground);
+    --ink-500: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
+    --ink-300: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+    --ink-100: var(--border);
+    --ink-050: var(--muted);
+    --brand-950: var(--foreground);
+    --brand-900: var(--foreground);
+    --brand-800: var(--muted-foreground);
+    --accent-600: var(--primary);
+    --accent-700: var(--foreground);
+    --accent-300: var(--chart-1);
+    --accent-100: var(--accent);
+    --accent-hover: color-mix(in oklab, var(--primary) 80%, var(--background));
+
+    --danger-600: var(--destructive);
+    --danger-100: color-mix(in oklab, var(--destructive) 10%, var(--background));
+    --danger-ink: var(--destructive);
+
+    --surface: var(--card);
+    --surface-muted: var(--muted);
+    --surface-tint: var(--accent);
+    --workspace: var(--background);
+    --control-edge: var(--input);
+    --panel-edge: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --focus-ring: var(--primary);
+
+    /* Chat do WhatsApp (Superadmin). */
+    --chat-wallpaper: color-mix(in srgb, var(--border) 85%, var(--branco));
+    --chat-outgoing: color-mix(in srgb, var(--selo) 12%, var(--branco));
+}
+
+/* Escuro: links e destaques em texto num tom claro do primary; situações sobre o fundo escuro. */
+:root[data-ods-workspace='dark'] {
+    --accent-600: color-mix(in oklab, var(--primary) 55%, var(--foreground));
+    --accent-hover: color-mix(in oklab, var(--primary) 80%, var(--foreground));
+    --nanquim: var(--card);
+    --success-ink: color-mix(in srgb, var(--success-600) 30%, var(--muted));
+    --warning-ink: color-mix(in srgb, var(--warning-600) 35%, var(--branco));
+    --success-100: color-mix(in srgb, var(--selo) 28%, var(--surface));
+    --warning-100: color-mix(in srgb, var(--warning-600) 22%, var(--surface));
+    --info-100: var(--surface-tint);
+    --chat-wallpaper: var(--workspace);
+    --chat-outgoing: var(--surface-tint);
+}
+:root[data-ods-workspace='dark'] :is(.text-brand-900, .text-brand-950) { color: var(--ink-900); }
+:root[data-ods-workspace='dark'] .text-success-600 { color: var(--success-ink); }
+:root[data-ods-workspace='dark'] .text-warning-600 { color: var(--warning-ink); }
+:root[data-ods-workspace='dark'] .text-danger-600 { color: var(--danger-ink); }
+:root[data-ods-workspace='dark'] .text-info-600 { color: var(--luz); }
+:root[data-ods-workspace='dark'] .bg-accent-600.text-white { background: var(--ultramar); }

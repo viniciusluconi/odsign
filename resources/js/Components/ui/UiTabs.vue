@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import UiCount from './UiCount.vue';
 
 /**
- * Abas sublinhadas (role tab), só onde a aba em pasta do UiPageTabs não cabe: janela, menu do sino, painel de ajuda e a
- * adoção da assinatura (desde 28/11/2026, as páginas usam o UiPageTabs), com o v-model na chave da aba ativa e `count` entre parênteses. Sem espaço (celular), a
- * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas (como
- * as abas de página, UiPageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`
- * (obrigatório, como no UiPageTabs): o nome do grupo de abas para o leitor de tela ("Seções do envelope").
+ * Abas (role tab) com o mesmo desenho do UiPageTabs (as abas do Firebase: 40 px, a ativa no primary com o indicador de
+ * 3 px, divisória embaixo), para trocar o conteúdo sem mudar de endereço: janela, menu do sino, painel de ajuda e a
+ * adoção da assinatura; o v-model é a chave da aba ativa e `count` vai num contador pequeno ao lado. Sem espaço
+ * (celular), a linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas
+ * escondidas. Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label` (obrigatório): o nome do grupo de
+ * abas para o leitor de tela ("Seções do envelope").
  */
 defineProps<{ tabs: { key: string; label: string; count?: number }[]; label: string }>();
 const model = defineModel<string>();
@@ -70,7 +72,7 @@ watch(model, () =>
             @click="model = t.key"
             @keydown="onKey($event, tabs, i)"
         >
-            {{ t.label }}<span v-if="t.count !== undefined" class="tabular-nums"> ({{ t.count }})</span>
+            {{ t.label }}<UiCount v-if="t.count !== undefined" :value="t.count" tone="neutral" />
         </button>
     </div>
 </template>

@@ -19,7 +19,7 @@ function confirm() {
 
 <template>
     <UiModal v-model:open="open" title="Corrigir o envelope?" size="sm">
-        <p class="text-sm text-ink-700">
+        <p class="text-sm text-on-surface-variant">
             Enquanto você corrige, ninguém consegue assinar. Quem já assinou continua com a assinatura, e os outros voltam a assinar quando você enviar as correções. Se mudar de ideia
             antes de alterar algo, é só desistir da correção na página do envelope.
         </p>

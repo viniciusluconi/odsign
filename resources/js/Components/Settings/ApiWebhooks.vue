@@ -92,11 +92,11 @@ const links = computed(() =>
             <UiCard v-if="!webhooks.length" :padded="false">
                 <UiEmptyState title="Nenhum webhook" description="Crie um para notificar seu sistema quando envelopes forem assinados.">
                     <template #icon><Webhook :size="28" /></template>
-                    <UiButton variant="secondary" @click="open()"><Plus :size="20" />Novo webhook</UiButton>
+                    <UiButton variant="secondary" @click="open()"><Plus :size="18" />Novo webhook</UiButton>
                 </UiEmptyState>
             </UiCard>
             <UiCard v-for="w in webhooks" :key="w.id" :padded="false">
-                <div class="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5">
+                <div class="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-6">
                     <UiIconAvatar :icon="Webhook" :color-index="w.id" size="md" />
                     <div class="min-w-[12rem] flex-1">
                         <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
@@ -118,8 +118,8 @@ const links = computed(() =>
                         />
                     </div>
                 </div>
-                <div class="border-t border-ink-100">
-                    <p class="px-4 pt-3 text-xs font-semibold tracking-wide text-ink-700 uppercase sm:px-5">Últimas entregas</p>
+                <div class="border-t border-outline-variant">
+                    <p class="px-4 pt-3 text-sm font-semibold text-on-surface-variant sm:px-6">Últimas entregas</p>
                     <div v-if="w.deliveries.length" class="relative mt-1 overflow-x-auto">
                         <table class="ods-table">
                             <thead>
@@ -137,13 +137,13 @@ const links = computed(() =>
                                     <td class="whitespace-nowrap">
                                         {{ formatDate(d.created_at) }}
                                         <!-- Celular: o evento abaixo da data (a coluna fica escondida). -->
-                                        <p class="text-xs text-ink-700 sm:hidden">{{ d.event }}</p>
+                                        <p class="text-xs text-on-surface-variant sm:hidden">{{ d.event }}</p>
                                     </td>
                                     <td class="hidden sm:table-cell">{{ d.event }}</td>
                                     <td>
                                         <UiBadge :tone="status(d).tone">{{ status(d).label }}</UiBadge>
                                         <!-- Até 2xl (com o menu e a coluna Como funciona ao lado): tentativas e erro embaixo da situação. -->
-                                        <p v-if="d.attempts > 1" class="mt-1 text-xs text-ink-700 2xl:hidden">{{ d.attempts }} tentativas</p>
+                                        <p v-if="d.attempts > 1" class="mt-1 text-xs text-on-surface-variant 2xl:hidden">{{ d.attempts }} tentativas</p>
                                         <p v-if="d.error" class="mt-1 text-xs text-danger-600 2xl:hidden">{{ d.error }}</p>
                                     </td>
                                     <td class="hidden md:table-cell">{{ d.status_code ?? '—' }}</td>
@@ -153,26 +153,26 @@ const links = computed(() =>
                             </tbody>
                         </table>
                     </div>
-                    <p v-else class="px-4 pt-1 pb-4 text-sm text-ink-700 sm:px-5">Nenhuma entrega ainda. Use <b class="font-medium">Testar</b> para enviar um evento <code>test.ping</code> agora.</p>
+                    <p v-else class="px-4 pt-1 pb-4 text-sm text-on-surface-variant sm:px-6">Nenhuma entrega ainda. Use <b class="font-medium">Testar</b> para enviar um evento <code>test.ping</code> agora.</p>
                 </div>
             </UiCard>
         </div>
 
         <UiCard title="Como funciona" class="self-start">
             <div class="space-y-4 text-sm">
-                <p class="text-ink-700">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com dois cabeçalhos:</p>
+                <p class="text-on-surface-variant">A cada evento escolhido, o {{ appName }} faz um <code>POST</code> com o JSON do evento para a URL do webhook, com dois cabeçalhos:</p>
                 <dl class="space-y-2">
                     <div>
                         <dt><code>X-Event</code></dt>
-                        <dd class="text-ink-700">o nome do evento, como <code>envelope.completed</code>;</dd>
+                        <dd class="text-on-surface-variant">o nome do evento, como <code>envelope.completed</code>;</dd>
                     </div>
                     <div>
                         <dt><code>X-Signature</code></dt>
-                        <dd class="text-ink-700">o HMAC-SHA256 do corpo, calculado com o segredo do webhook.</dd>
+                        <dd class="text-on-surface-variant">o HMAC-SHA256 do corpo, calculado com o segredo do webhook.</dd>
                     </div>
                 </dl>
-                <p class="text-ink-700">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida: são até 3 tentativas.</p>
-                <p class="text-ink-700"><b class="font-medium text-ink-900">Testar</b> envia na hora um evento <code>test.ping</code>, assinado da mesma forma, e mostra o resultado.</p>
+                <p class="text-on-surface-variant">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida: são até 3 tentativas.</p>
+                <p class="text-on-surface-variant"><b class="font-medium text-on-surface">Testar</b> envia na hora um evento <code>test.ping</code>, assinado da mesma forma, e mostra o resultado.</p>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>
         </UiCard>
@@ -184,7 +184,7 @@ const links = computed(() =>
                     <legend class="ods-label">Eventos</legend>
                     <div class="space-y-4">
                         <div v-for="g in groups" :key="g.label">
-                            <p class="mb-2 text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</p>
+                            <p class="mb-2 text-sm font-semibold text-on-surface-variant">{{ g.label }}</p>
                             <div class="grid gap-3">
                                 <UiCheckbox v-for="e in g.events" :key="e.key" :model-value="form.events.includes(e.key)" :description="e.description ?? undefined" @update:model-value="(v) => toggle(e.key, v)">
                                     <code class="text-sm">{{ e.key }}</code>

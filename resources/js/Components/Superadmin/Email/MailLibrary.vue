@@ -64,7 +64,7 @@ async function save() {
 </script>
 
 <template>
-    <div class="rounded-2xl border border-ink-100 bg-white p-4 sm:p-6">
+    <div class="ods-panel p-4 sm:p-6">
         <div class="mb-4 flex flex-wrap items-center gap-3">
             <UiTabs v-model="tab" :tabs="[{ key: 'signatures', label: `Assinaturas (${draft?.signatures.length ?? 0})` }, { key: 'templates', label: `Modelos (${draft?.templates.length ?? 0})` }]" label="Assinaturas e modelos" @update:model-value="selected = null" />
             <UiButton class="ml-auto" :loading="saving" :disabled="!draft" @click="save">Salvar</UiButton>
@@ -73,7 +73,7 @@ async function save() {
             <div class="flex flex-col gap-2">
                 <ul class="flex flex-col gap-1">
                     <li v-for="i in items" :key="i.id">
-                        <button type="button" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm hover:bg-ink-050" :class="current?.id === i.id ? 'bg-ink-050 font-medium' : 'text-ink-700'" @click="selected = i.id">
+                        <button type="button" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm hover:bg-surface-container-high" :class="current?.id === i.id ? 'bg-surface-container-high font-medium' : 'text-on-surface-variant'" @click="selected = i.id">
                             <component :is="tab === 'signatures' ? PenLine : FileText" :size="16" />
                             <span class="min-w-0 flex-1 truncate">{{ i.name || 'Sem nome' }}</span>
                             <UiBadge v-if="'default' in i && i.default" tone="info">Padrão</UiBadge>

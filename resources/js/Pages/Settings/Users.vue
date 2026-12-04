@@ -131,7 +131,7 @@ function actions(u: U) {
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
         <!-- Quantos usuários a conta tem e quantos o plano permite. -->
-        <p class="text-right text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</p>
+        <p class="text-right text-sm text-on-surface-variant" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</p>
         <UiDataTable>
             <UiEmptyState v-if="!users.length" title="Nenhum usuário" description="Convide as pessoas da sua equipe que vão usar a conta.">
                 <template #icon><UsersIcon :size="28" /></template>
@@ -152,12 +152,12 @@ function actions(u: U) {
                             <div class="flex items-center gap-3">
                                 <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                                 <div class="min-w-0">
-                                    <p class="truncate">{{ u.name }}<span v-if="u.id === meId" class="text-ink-700"> (você)</span></p>
-                                    <p class="truncate text-xs text-ink-700">
+                                    <p class="truncate">{{ u.name }}<span v-if="u.id === meId" class="text-on-surface-variant"> (você)</span></p>
+                                    <p class="truncate text-xs text-on-surface-variant">
                                         {{ u.email }}<template v-if="u.phone"> · <span class="tabular-nums">{{ formatPhone(u.phone) }}</span><span v-if="!u.phone_verified" class="text-warning-600"> (não confirmado)</span></template>
                                     </p>
                                     <!-- Celular: papel e situação abaixo do nome (as colunas ficam escondidas). -->
-                                    <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
+                                    <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant md:hidden">
                                         {{ roles[u.role] }}
                                         <span class="inline-flex items-center gap-1 sm:hidden"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge><UiInfoTip v-if="status(u).tip" :label="`Sobre a situação de ${u.name}`" :text="status(u).tip!" /></span>
                                     </p>
@@ -169,7 +169,7 @@ function actions(u: U) {
                         <td class="hidden whitespace-nowrap sm:table-cell">
                             <span class="inline-flex items-center gap-1"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge><UiInfoTip v-if="status(u).tip" :label="`Sobre a situação de ${u.name}`" :text="status(u).tip!" /></span>
                         </td>
-                        <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-ink-700': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
+                        <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-on-surface-variant': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
                         <td>
                             <UiRowMenu :items="actions(u)" :label="`Ações para ${u.name}`" />
                         </td>
@@ -199,11 +199,11 @@ function actions(u: U) {
                     :error="form.errors.role"
                 />
                 <UiSelect v-if="editing && !editingSelf" id="user-status" v-model="form.status" label="Situação" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" help="Bloqueado não entra, mas os envelopes dele continuam na conta." />
-                <p v-if="!editing" class="text-xs text-ink-700">O {{ appName }} envia um convite para o e-mail da pessoa, com um link para ela criar a própria senha. O link vale por {{ linkDays }} dias.</p>
+                <p v-if="!editing" class="text-xs text-on-surface-variant">O {{ appName }} envia um convite para o e-mail da pessoa, com um link para ela criar a própria senha. O link vale por {{ linkDays }} dias.</p>
                 <!-- A senha é só da pessoa: no lugar de digitá-la, o link para criar uma nova (ou o convite de novo). -->
-                <div v-if="editing" class="border-t border-linha-tabela pt-4">
-                    <p class="text-sm font-medium text-ink-900">Senha</p>
-                    <p class="mt-1 text-xs text-ink-700">{{ passwordHelp }}</p>
+                <div v-if="editing" class="border-t border-outline-variant pt-4">
+                    <p class="text-sm font-medium text-on-surface">Senha</p>
+                    <p class="mt-1 text-xs text-on-surface-variant">{{ passwordHelp }}</p>
                     <UiButton v-if="editing.status === 'active'" size="sm" class="mt-3" :loading="sending === editing.id" @click="sendLink(editing)">{{ linkLabel(editing) }}</UiButton>
                 </div>
             </form>

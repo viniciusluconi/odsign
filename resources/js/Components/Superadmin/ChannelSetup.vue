@@ -15,8 +15,8 @@ defineProps<{ icon: Component; title: string; steps: string[] }>();
         <UiIconAvatar :icon="icon" tone="accent" size="lg" />
         <div class="min-w-[14rem] flex-1">
             <h2 class="text-xl font-semibold">{{ title }}</h2>
-            <p class="mt-1 max-w-2xl text-sm text-ink-700"><slot /></p>
-            <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-700">
+            <p class="mt-1 max-w-2xl text-sm text-on-surface-variant"><slot /></p>
+            <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-on-surface-variant">
                 <li v-for="s in steps" :key="s">{{ s }}</li>
             </ol>
             <div v-if="$slots.actions" class="mt-4 flex flex-wrap gap-3"><slot name="actions" /></div>

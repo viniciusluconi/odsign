@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { formatDate, formatTime } from '@/lib/format';
 
 /**
- * Data e hora numa célula de tabela (Última alteração, Data): a data em cima e, embaixo, a hora em 12 px grafite, num
+ * Data e hora numa célula de tabela (Última alteração, Data): a data em cima e, embaixo, a hora em 12 px on-surface-variant, num
  * `<time>` com o instante completo. No lugar da cópia `formatDate(x, false)<br>hora` com o `split('| ')`. A célula
  * (`<td>`) continua de quem usa (as classes de coluna escondida e o `whitespace-nowrap`). Sem data, "—".
  */
@@ -13,7 +13,7 @@ const valid = computed(() => !!props.value && !Number.isNaN(new Date(props.value
 
 <template>
     <time v-if="valid" :datetime="value!" class="block tabular-nums">
-        {{ formatDate(value, false) }}<span class="block text-xs text-ink-700">{{ formatTime(value!) }}</span>
+        {{ formatDate(value, false) }}<span class="block text-xs text-on-surface-variant">{{ formatTime(value!) }}</span>
     </time>
-    <span v-else class="text-ink-700">—</span>
+    <span v-else class="text-on-surface-variant">—</span>
 </template>

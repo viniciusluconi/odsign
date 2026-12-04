@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch, type Component } from 'vue';
 import { anchoredPosition } from '@/composables/useAnchoredPopover';
-import { ChevronDown } from '@/icons';
+import { ArrowDropDown } from '@/icons';
 import UiField, { fieldDescription } from './UiField.vue';
 
 export interface SelectOption {
@@ -13,7 +13,8 @@ export interface SelectOption {
 }
 
 /**
- * Seleção de uma opção (combobox com lista própria, no lugar do <select> nativo): rótulo, ajuda e erro pelo UiField,
+ * Seleção de uma opção (combobox com lista própria, no lugar do <select> nativo), no desenho do campo do Firebase (a
+ * caixa de 36 com a seta `arrow_drop_down`) e a lista no menu do Material 3: rótulo, ajuda e erro pelo UiField,
  * teclado completo (↑ ↓ Home End, Enter, Esc, digitar a primeira letra), lista no <body> sem ser cortada por tabelas.
  * `placeholder` vira a opção vazia (null). `size="sm"` nos filtros e na paginação; `variant="bare"` sem borda, embutido
  * (chips, campos sobre o PDF). Opção com `icon` mostra o ícone na lista e no campo. Sem `label`, passe `aria-label`.
@@ -191,16 +192,12 @@ onBeforeUnmount(() => {
     window.removeEventListener('resize', place);
 });
 
-// Campo compacto (sm ou bare, texto de 14 px): ícone 18 e chevron 16; no tamanho padrão (16 px), os dois com 20.
+// Campo compacto (sm ou bare): ícone 18; no tamanho padrão, 20.
 const compact = computed(() => props.size === 'sm' || props.variant === 'bare');
 const triggerClasses = computed(() => {
     if (props.triggerClass) return props.triggerClass;
     if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
-    return [
-        'ods-field ods-select-control w-full border bg-surface pl-3 pr-2',
-        props.error ? 'border-danger-600' : 'border-control-edge',
-        { 'ods-hit ods-field--sm': props.size === 'sm' },
-    ];
+    return ['ods-field ods-select-control w-full', { 'ods-hit ods-field--sm': props.size === 'sm' }];
 });
 </script>
 
@@ -220,14 +217,14 @@ const triggerClasses = computed(() => {
             :disabled="disabled"
             v-bind="triggerAttrs"
             :aria-describedby="describedBy"
-            class="flex min-w-0 items-center gap-2 text-left text-ink-900 disabled:opacity-50"
+            class="flex min-w-0 items-center gap-2 text-left"
             :class="triggerClasses"
             @click="toggle"
             @keydown="onKey"
         >
             <component :is="current.icon" v-if="current?.icon" :size="compact ? 18 : 20" aria-hidden="true" class="shrink-0" />
-            <span class="min-w-0 flex-1 truncate" :class="{ 'text-ink-700': isPlaceholder }">{{ display }}</span>
-            <span class="ods-select-arrow"><ChevronDown :size="16" aria-hidden="true" :class="{ 'rotate-180': open }" /></span>
+            <span class="min-w-0 flex-1 truncate" :class="{ 'text-on-surface-variant': isPlaceholder }">{{ display }}</span>
+            <span class="ods-select-arrow"><ArrowDropDown :size="20" aria-hidden="true" /></span>
         </button>
         <Teleport :to="target">
             <ul
@@ -237,7 +234,7 @@ const triggerClasses = computed(() => {
                 role="listbox"
                 :aria-labelledby="(attrs['aria-labelledby'] as string | undefined)"
                 :aria-label="label ?? (attrs['aria-label'] as string | undefined)"
-                class="ods-menu ods-choice-menu fixed z-[60] overflow-y-auto p-1"
+                class="ods-menu ods-choice-menu fixed z-[60] overflow-y-auto"
                 :style="pos"
             >
                 <li
@@ -249,16 +246,12 @@ const triggerClasses = computed(() => {
                     :aria-selected="o.value === (model ?? null)"
                     :aria-disabled="o.disabled || undefined"
                     class="ods-menu-item"
-                    :class="[
-                        o.disabled ? 'opacity-40' : 'text-ink-900',
-                        i === active && !o.disabled ? 'bg-surface-tint' : '',
-                        o.value === (model ?? null) ? 'font-medium text-accent-600' : '',
-                    ]"
+                    :data-active="i === active && !o.disabled ? 'true' : undefined"
                     @mouseenter="!o.disabled && (active = i)"
                     @mousedown.prevent
                     @click="choose(o)"
                 >
-                    <component :is="o.icon" v-if="o.icon" :size="18" aria-hidden="true" class="shrink-0" />
+                    <component :is="o.icon" v-if="o.icon" :size="20" aria-hidden="true" />
                     {{ o.label }}
                 </li>
             </ul>

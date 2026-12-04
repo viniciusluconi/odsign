@@ -1,7 +1,8 @@
 # ODSign para Android
 
 App nativo (Kotlin + Jetpack Compose, Android 9+, celular) de quem envia documentos para assinatura: as mesmas telas,
-funções e regras do app do iPhone (`ios/`), com o design system dele. Funcionamento e diferenças de plataforma em
+funções e regras do app do iPhone (`ios/`), com o mesmo design system (Material Design 3 desde 04/12/2026, só com as
+cores do ODSign). Funcionamento e diferenças de plataforma em
 [`docs/modulos/app-android.md`](../docs/modulos/app-android.md); estratégia e regras das lojas em
 [`docs/estrategia-app-ios.md`](../docs/estrategia-app-ios.md) (valem para o Android, com as notas do módulo).
 
@@ -40,7 +41,8 @@ android/scripts/docker-gradle.sh :app:assembleRelease :app:bundleRelease
 Saem em `android/app/build/outputs/apk/release/app-release.apk` e `android/app/build/outputs/bundle/release/app-release.aab`.
 Lint do Android: `android/scripts/docker-gradle.sh :app:lintRelease`.
 
-Ícones (Bootstrap Icons, os mesmos do app web e do iPhone), depois de mudar `scripts/icons/map.json` (`ios` e `android`):
+Ícones (Material Symbols Outlined em vetores de 24 dp, os mesmos do app web e do iPhone; marcas no Bootstrap Icons),
+depois de mudar `scripts/icons/map.json` (`ios` e `android`):
 
 ```bash
 node scripts/icons/build.mjs
@@ -101,7 +103,8 @@ Passo a passo da publicação em `docs/modulos/app-android.md` § 8.
   Os testes rodam na JVM 21, mas o núcleo vai para o Android 9: só APIs do Java que existem na API 28 (ex.:
   `URLEncoder.encode(texto, "UTF-8")`, nunca com `Charsets.UTF_8`, que é da API 33 e fechava o app no Entrar). O lint do
   Android não confere módulo JVM; o `AndroidCompatibilityTest` barra os casos conhecidos.
-- `app/`: o app (Compose): `design/` (paleta, tipografia, ícones, componentes e barras), `features/` (Login e
+- `app/`: o app (Compose): `design/` (tema do Material 3 com a paleta, Google Sans Flex, ícones, componentes, barras e
+  as telas de código), `features/` (Login e
   cadastro, Início, Envelopes, Enviar, Notificações, Conta), `AppModel` (sessão, navegação, push, bloqueio), serviços do Android e testes.
 - `scripts/`: Gradle no contêiner e a marca.
 - `metadata/`: textos da página da Play Store, segurança dos dados e notas para a revisão.

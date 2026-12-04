@@ -6,7 +6,8 @@ import UiField, { fieldDescription } from './UiField.vue';
  * Campo de texto longo. autoGrow: começa com `rows` linhas e cresce com o texto até `maxRows` (depois rola).
  * Slot `append`: ação embutida no canto inferior direito do campo (ex.: o botão de enviar do Chat); `prepend`, no canto
  * inferior esquerdo (ex.: anexos e emojis do Chat, até dois botões de 36 px).
- * pill: caixa arredondada, sem borda e com sombra, como a caixa de mensagem do WhatsApp (Chat do Superadmin).
+ * pill: caixa arredondada sobre o contêiner, sem contorno até o foco, como a caixa de mensagem do WhatsApp (Chat do
+ * Superadmin). Sem `pill`, o campo do Firebase (raio 4, contorno de 1 px, 2 px no primary com o foco).
  * Sem `id`, um é gerado, para o rótulo, a ajuda e o erro ficarem ligados ao campo.
  */
 defineOptions({ inheritAttrs: false });
@@ -38,8 +39,7 @@ defineExpose({ focus: () => el.value?.focus(), el });
 
 <template>
     <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
-        <!-- Na pílula a sombra fica no invólucro: no campo ela tomaria o lugar do halo de foco. -->
-        <div :class="pill ? 'relative rounded-3xl' : slots.append || slots.prepend ? 'relative' : undefined">
+        <div :class="slots.append || slots.prepend ? 'relative' : undefined">
             <textarea
                 :id="fieldId"
                 ref="el"
@@ -49,17 +49,16 @@ defineExpose({ focus: () => el.value?.focus(), el });
                 :aria-required="required || undefined"
                 :aria-invalid="error ? true : undefined"
                 :aria-describedby="describedBy"
-                class="ods-field w-full border bg-surface text-ink-900"
+                class="ods-field block w-full"
                 :class="[
-                    pill ? 'rounded-3xl py-[13px]' : 'rounded-2xl py-2.5',
-                    error ? 'border-danger-600' : pill ? 'border-transparent' : 'border-control-edge',
-                    slots.append ? (pill ? 'block pr-14' : 'block pr-12') : pill ? 'pr-5' : 'pr-3.5',
-                    slots.prepend ? (pill ? 'pl-[5.75rem]' : 'pl-20') : pill ? 'pl-5' : 'pl-3.5',
-                    autoGrow ? 'resize-none' : '',
+                    { 'ods-field--pill': pill, 'resize-none': autoGrow },
+                    pill ? 'py-3' : '',
+                    slots.append ? (pill ? 'pr-14' : 'pr-12') : pill ? 'pr-5' : '',
+                    slots.prepend ? (pill ? 'pl-24' : 'pl-20') : pill ? 'pl-5' : '',
                 ]"
             />
-            <div v-if="slots.prepend" class="absolute flex items-center gap-1" :class="pill ? 'bottom-2 left-2' : 'bottom-[5px] left-[5px]'"><slot name="prepend" /></div>
-            <div v-if="slots.append" class="absolute flex items-center" :class="pill ? 'right-2 bottom-2' : 'right-[5px] bottom-[5px]'"><slot name="append" /></div>
+            <div v-if="slots.prepend" class="absolute flex items-center gap-1" :class="pill ? 'bottom-2 left-2' : 'bottom-1 left-1'"><slot name="prepend" /></div>
+            <div v-if="slots.append" class="absolute flex items-center" :class="pill ? 'right-2 bottom-2' : 'right-1 bottom-1'"><slot name="append" /></div>
         </div>
         <p v-if="counter" class="ods-help text-right tabular-nums"><span aria-hidden="true">{{ (model ?? '').length }}/{{ counter }}</span><span :id="`${fieldId}-limite`" class="sr-only">Até {{ counter }} caracteres.</span></p>
     </UiField>

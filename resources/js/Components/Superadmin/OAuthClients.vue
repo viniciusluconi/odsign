@@ -49,31 +49,31 @@ function toggle(c: OAuthClientRow) {
 <template>
     <!-- Aplicativos OAuth em cartões (01/12/2026), na mesma grade das integrações (o pai é o <ul>): um por aplicativo, com
          o interruptor, as contas conectadas, os escopos, o client_id e os endereços de retorno para copiar e os eventos. -->
-    <li v-if="!clients.length" class="ods-panel flex flex-col gap-4 p-5">
+    <li v-if="!clients.length" class="ods-panel flex flex-col gap-4 p-6">
         <div class="flex items-start gap-3">
             <UiIconAvatar :icon="Plug" tone="accent" />
             <div class="min-w-0 flex-1">
                 <p class="font-medium">Aplicativos OAuth</p>
-                <p class="mt-0.5 text-sm text-ink-700">Sistemas que se conectam às contas pelo botão Conectar com ODSign. Nenhum aplicativo cadastrado.</p>
+                <p class="mt-0.5 text-sm text-on-surface-variant">Sistemas que se conectam às contas pelo botão Conectar com ODSign. Nenhum aplicativo cadastrado.</p>
             </div>
         </div>
-        <p class="mt-auto text-xs text-ink-700">Cadastre com <code>php artisan oauth:client</code>: o segredo aparece uma única vez.</p>
+        <p class="mt-auto text-xs text-on-surface-variant">Cadastre com <code>php artisan oauth:client</code>: o segredo aparece uma única vez.</p>
     </li>
-    <li v-for="c in clients" :key="c.id" class="ods-panel flex flex-col gap-4 p-5">
+    <li v-for="c in clients" :key="c.id" class="ods-panel flex flex-col gap-4 p-6">
         <div class="flex items-start gap-3">
             <UiIconAvatar :icon="Plug" :tone="c.active ? 'accent' : 'neutral'" />
             <div class="min-w-0 flex-1">
                 <p class="truncate font-medium" v-tooltip.truncated="c.name">{{ c.name }}</p>
-                <p class="mt-0.5 text-sm text-ink-700">Aplicativo OAuth · {{ c.active_connections }} {{ c.active_connections === 1 ? 'conta conectada' : 'contas conectadas' }}</p>
+                <p class="mt-0.5 text-sm text-on-surface-variant">Aplicativo OAuth · {{ c.active_connections }} {{ c.active_connections === 1 ? 'conta conectada' : 'contas conectadas' }}</p>
             </div>
             <UiSwitch :model-value="c.active" :aria-label="c.active ? `Desativar ${c.name}` : `Ativar ${c.name}`" :disabled="busy === c.id" @update:model-value="toggle(c)" />
         </div>
-        <p class="text-xs text-ink-700">Escopos: {{ c.scopes.join(', ') }}</p>
+        <p class="text-xs text-on-surface-variant">Escopos: {{ c.scopes.join(', ') }}</p>
         <div class="grid grid-cols-1 gap-3">
             <UiCopyField label="client_id" :value="c.client_id" what="client_id" compact />
             <UiCopyField v-for="(uri, i) in c.redirect_uris" :key="uri" :label="i === 0 ? 'Endereço de retorno' : `Endereço de retorno ${i + 1}`" :value="uri" what="Endereço" compact />
         </div>
-        <div class="mt-auto space-y-1 border-t border-border pt-3 text-xs text-ink-700">
+        <div class="mt-auto space-y-1 border-t border-outline-variant pt-3 text-xs text-on-surface-variant">
             <div class="flex flex-wrap items-center gap-2">
                 <UiBadge :tone="c.active ? 'success' : 'neutral'">{{ c.active ? 'Ativo' : 'Desativado' }}</UiBadge>
                 <span v-if="!c.events_url">Sem eventos do aplicativo.</span>

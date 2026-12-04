@@ -49,12 +49,12 @@ function why(f: FeatureRow): { text: string; href?: string; link?: string } {
 <template>
     <UiCard :title="title" :description="hint">
         <ul class="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-            <li v-for="f in features" :key="f.key" class="flex min-h-[60px] items-center justify-between gap-3 border-b border-linha-tabela py-2.5">
+            <li v-for="f in features" :key="f.key" class="flex min-h-14 items-center justify-between gap-3 border-b border-outline-variant py-2.5">
                 <div class="min-w-0">
                     <p class="text-sm font-medium">{{ f.name }}</p>
                     <p class="text-xs">
-                        <span :class="f.effective ? 'text-success-600' : 'text-ink-500'">{{ f.effective ? 'Ligada' : 'Desligada' }}</span>
-                        <span class="text-ink-700"> · {{ why(f).text }}</span>
+                        <span :class="f.effective ? 'text-success-600' : 'text-on-surface-variant'">{{ f.effective ? 'Ligada' : 'Desligada' }}</span>
+                        <span class="text-on-surface-variant"> · {{ why(f).text }}</span>
                         <template v-if="why(f).href">
                             · <Link :href="why(f).href!" class="text-accent-600 hover:underline">{{ why(f).link }}</Link>
                         </template>

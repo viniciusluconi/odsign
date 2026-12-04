@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): menu). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M120 -240V-320H840V-240ZM120 -440V-520H840V-440ZM120 -640V-720H840V-640Z" />
+    </group>
+</vector>

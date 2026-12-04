@@ -68,7 +68,7 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
         <div class="ods-page">
             <!-- Mesmo arranjo das listas: título e exportação no cabeçalho, o período na linha de filtros. -->
             <UiPageHeader title="Relatórios">
-                <UiButton variant="secondary" external :href="csv"><Download :size="20" />Exportar CSV</UiButton>
+                <UiButton variant="secondary" external :href="csv"><Download :size="18" />Exportar CSV</UiButton>
             </UiPageHeader>
             <UiFilterBar class="mt-6">
                 <UiFilterMenu label="Período" :model-value="days" :options="periods" @update:model-value="setDays" />
@@ -80,23 +80,23 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
 
             <UiCard title="Utilização de envelopes" class="mt-6">
                 <template #actions>
-                    <div class="flex gap-4 text-xs text-ink-700">
+                    <div class="flex gap-4 text-xs text-on-surface-variant">
                         <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-300" aria-hidden="true" />Enviados</span>
                         <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-600" aria-hidden="true" />Concluídos</span>
                     </div>
                 </template>
                 <div class="relative">
                     <!-- Cada coluna ocupa a altura toda (a área da dica); a barra de enviados sobe da base e os concluídos ficam dentro dela, também a partir da base. -->
-                    <div class="flex h-56 items-stretch gap-[2px] border-b border-ink-100" role="img" :aria-label="chartLabel">
+                    <div class="flex h-56 items-stretch gap-0.5 border-b border-outline-variant" role="img" :aria-label="chartLabel">
                         <div v-for="b in bars" :key="b.from" class="flex min-w-0 flex-1 flex-col justify-end" v-tooltip="barTip(b)">
                             <div class="mx-auto flex w-full max-w-10 flex-col justify-end overflow-hidden rounded-t-sm bg-accent-300" :style="{ height: `${(b.sent / max) * 100}%` }">
                                 <div class="w-full bg-accent-600" :style="{ height: b.sent ? `${(b.completed / b.sent) * 100}%` : '0' }" />
                             </div>
                         </div>
                     </div>
-                    <p v-if="!totals.sent" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-ink-700">Nenhum envelope enviado no período.</p>
+                    <p v-if="!totals.sent" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-on-surface-variant">Nenhum envelope enviado no período.</p>
                 </div>
-                <div v-if="bars.length" class="mt-2 flex justify-between gap-4 text-xs text-ink-700 tabular-nums">
+                <div v-if="bars.length" class="mt-2 flex justify-between gap-4 text-xs text-on-surface-variant tabular-nums">
                     <span>{{ formatDate(bars[0].from) }}</span>
                     <span>{{ formatDate(bars[bars.length - 1].to) }}</span>
                 </div>

@@ -17,8 +17,8 @@ export interface Suggestion {
  * Campo com sugestões (o nome do destinatário em Preparar): a partir de 2 letras, `fetcher` traz as sugestões, que abrem
  * numa lista ligada ao campo (combobox com aria-controls e a opção ativa em aria-activedescendant). ↑ ↓ escolhem, Enter
  * usa, Esc fecha; `select` devolve a sugestão escolhida. `label`, `help`, `error` e `required` como nos outros campos
- * (UiField, ligados por aria-describedby); sem `id`, um é gerado. A opção ativa no mesmo realce névoa do UiSelect e do
- * UiDropdown.
+ * (UiField, ligados por aria-describedby); sem `id`, um é gerado. A lista é o menu do Material 3, com a opção ativa na
+ * camada de estado, como no UiSelect.
  */
 const props = defineProps<{ label?: string; error?: string | null; help?: string; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string; disabled?: boolean }>();
 const model = defineModel<string | null>();
@@ -105,29 +105,28 @@ function onKey(e: KeyboardEvent) {
                 autocomplete="off"
                 :placeholder="placeholder"
                 :disabled="disabled"
-                class="ods-field w-full border bg-surface px-3 disabled:opacity-50"
-                :class="error ? 'border-danger-600' : 'border-control-edge'"
+                class="ods-field w-full"
                 @keydown="onKey"
                 @focus="focused = true"
                 @blur="onBlur"
             />
-            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 w-full overflow-hidden p-1">
+            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu ods-choice-menu absolute z-30 mt-1 w-full overflow-hidden">
                 <li
                     v-for="(s, i) in items"
                     :id="`${listId}-${i}`"
                     :key="i"
                     role="option"
                     :aria-selected="i === active"
-                    class="flex min-h-10 items-center gap-2 rounded-row px-3 py-2 text-sm hover:bg-surface-tint"
-                    :class="{ 'bg-surface-tint': i === active }"
+                    class="ods-menu-item"
+                    :data-active="i === active ? 'true' : undefined"
                     @mousedown.prevent
                     @click="choose(s)"
                 >
                     <span class="min-w-0 flex-1 truncate">
-                        <span class="font-medium">{{ s.name }}</span> <span class="text-ink-700">{{ s.email || formatPhone(s.phone) }}</span>
+                        <span class="font-medium">{{ s.name }}</span> <span class="text-on-surface-variant">{{ s.email || formatPhone(s.phone) }}</span>
                     </span>
                     <!-- De onde vem a sugestão: a agenda de contatos da conta ou um envio recente de quem prepara. -->
-                    <span class="shrink-0 text-xs text-ink-700">{{ s.contact_id ? 'Contato' : 'Envio recente' }}</span>
+                    <span class="ods-menu-secondary">{{ s.contact_id ? 'Contato' : 'Envio recente' }}</span>
                 </li>
             </ul>
         </div>

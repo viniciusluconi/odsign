@@ -60,25 +60,25 @@ const count = computed(() => props.connections.length);
                         <tr v-for="c in connections" :key="c.id">
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                 <div class="flex items-center gap-3">
-                                    <img v-if="c.app.logo_url" :src="c.app.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-canto object-contain" />
+                                    <img v-if="c.app.logo_url" :src="c.app.logo_url" alt="" referrerpolicy="no-referrer" class="size-10 shrink-0 rounded-md object-contain" />
                                     <UiIconAvatar v-else :icon="Plug" :color-index="c.id" size="md" />
                                     <div class="min-w-0">
                                         <p v-tooltip.truncated="c.app.name ?? ''" class="truncate font-medium">{{ c.app.name }}</p>
-                                        <p class="text-xs text-ink-700">Conectado em {{ formatDateTime(c.connected_at) }}</p>
+                                        <p class="text-xs text-on-surface-variant">Conectado em {{ formatDateTime(c.connected_at) }}</p>
                                         <!-- Celular: o essencial das colunas escondidas. -->
-                                        <p v-if="c.connected_by" class="text-xs text-ink-700 md:hidden">Por {{ c.connected_by }}</p>
-                                        <p class="text-xs text-ink-700 sm:hidden">{{ c.last_used_at ? `Último uso em ${formatDateTime(c.last_used_at)}` : 'Nunca usado' }}</p>
-                                        <p v-if="c.scopes.length" class="text-xs text-ink-700 [overflow-wrap:anywhere] xl:hidden">Permissões: {{ c.scopes.map((scope) => scope.label).join(', ') }}</p>
+                                        <p v-if="c.connected_by" class="text-xs text-on-surface-variant md:hidden">Por {{ c.connected_by }}</p>
+                                        <p class="text-xs text-on-surface-variant sm:hidden">{{ c.last_used_at ? `Último uso em ${formatDateTime(c.last_used_at)}` : 'Nunca usado' }}</p>
+                                        <p v-if="c.scopes.length" class="text-xs text-on-surface-variant [overflow-wrap:anywhere] xl:hidden">Permissões: {{ c.scopes.map((scope) => scope.label).join(', ') }}</p>
                                     </div>
                                 </div>
                             </td>
                             <td class="hidden md:table-cell">{{ c.connected_by ?? '—' }}</td>
                             <td class="hidden xl:table-cell">
-                                <ul class="space-y-0.5 text-sm text-ink-700">
+                                <ul class="space-y-0.5 text-sm text-on-surface-variant">
                                     <li v-for="s in c.scopes" :key="s.key">{{ s.label }}</li>
                                 </ul>
                             </td>
-                            <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-ink-700': !c.last_used_at }">{{ lastUse(c) }}</td>
+                            <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !c.last_used_at }">{{ lastUse(c) }}</td>
                             <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Desconectar ${c.app.name}`" @click="ask(c)">Desconectar</UiButton></td>
                         </tr>
                     </tbody>
@@ -86,7 +86,7 @@ const count = computed(() => props.connections.length);
             </div>
         </UiDataTable>
         <UiModal v-model:open="open" :title="`Desconectar ${target?.app.name ?? ''}?`" size="sm">
-            <p class="text-sm text-ink-700">
+            <p class="text-sm text-on-surface-variant">
                 O {{ target?.app.name }} perde o acesso à conta na hora e é avisado. Os envelopes e documentos continuam no {{ appName }}. Para voltar a usar, um administrador conecta de novo pelo próprio aplicativo.
             </p>
             <template #footer>

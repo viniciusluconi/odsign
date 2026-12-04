@@ -4,8 +4,10 @@ import { X } from '@/icons';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 
 /**
- * Janela (dialog) com título, conteúdo que rola e rodapé de ações, sempre [Cancelar] [Principal] (a principal é a última
- * do slot `footer`; no celular os botões empilham na largura toda, a principal em cima). `size`: sm (confirmações), md
+ * Janela do Material 3 (dialog: raio 28, surface, elevação 3, 24 px de respiro, título 24/32 400, sobre o scrim sem
+ * desfoque, com a entrada enfatizada) com título, conteúdo que rola e as ações à direita, sempre [Cancelar] [Principal]
+ * (Cancelar de texto, `variant="ghost"`; a principal preenchida, a última do slot `footer`; no celular os botões
+ * empilham na largura toda, a principal em cima). `size`: sm (confirmações), md
  * (padrão), lg e full (histórico, sem a folha do celular). No celular, sm/md/lg sobem da base da tela como folha.
  * `dismissible` false: sem o X, o Esc e o clique fora (enquanto algo é gravado). Slot `header` no lugar do título.
  * O foco entra na janela ao abrir, gira dentro dela e volta para quem abriu (useDialogFocus).
@@ -57,12 +59,12 @@ function onKey(e: KeyboardEvent) {
 
 <template>
     <Teleport to="body">
-        <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-150" leave-active-class="transition duration-150">
+        <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-200" leave-active-class="transition duration-150">
             <!-- Celular: a janela sobe da base da tela (folha), com os botões ao alcance do polegar; do sm para cima, centralizada. -->
             <div
                 v-if="open"
-                class="ods-modal-backdrop fixed inset-0 z-50 flex justify-center bg-brand-950/30 backdrop-blur-[2px]"
-                :class="size === 'full' ? 'items-center p-4' : 'items-end sm:items-center sm:p-4'"
+                class="ods-modal-backdrop fixed inset-0 z-50 flex justify-center"
+                :class="size === 'full' ? 'items-center p-4' : 'items-end sm:items-center sm:p-6'"
                 @mousedown.self="dismissible && (open = false)"
             >
                 <div
@@ -71,27 +73,27 @@ function onKey(e: KeyboardEvent) {
                     aria-modal="true"
                     :aria-label="title"
                     tabindex="-1"
-                    class="ods-modal flex w-full flex-col overflow-hidden bg-surface shadow-modal"
+                    class="ods-modal"
                     :class="{
-                        'max-h-[92dvh] rounded-t-lg sm:max-h-[92vh] sm:rounded-lg': size !== 'full',
+                        'max-h-[92dvh] sm:max-h-[90vh]': size !== 'full',
                         'sm:max-w-md': size === 'sm',
                         'sm:max-w-xl': size === 'md',
-                        'sm:max-w-[46rem]': size === 'lg',
-                        'sm:max-w-[54rem]': size === 'xl',
-                        'h-full max-h-[92vh] max-w-none rounded-none': size === 'full',
+                        'sm:max-w-3xl': size === 'lg',
+                        'sm:max-w-4xl': size === 'xl',
+                        'ods-modal--full h-full max-h-[92vh] max-w-none': size === 'full',
                     }"
                     @keydown="onKey"
                 >
-                    <header v-if="title || $slots.header" class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
-                        <slot name="header"><h2 class="text-base font-medium">{{ title }}</h2></slot>
+                    <header v-if="title || $slots.header">
+                        <slot name="header"><h2 class="ods-modal-title">{{ title }}</h2></slot>
                         <div v-if="$slots.actions || dismissible" class="ml-auto flex shrink-0 items-center gap-2">
                             <slot name="actions" />
-                            <button v-if="dismissible" type="button" class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary hover:bg-muted" aria-label="Fechar" @click="open = false"><X :size="18" /></button>
+                            <button v-if="dismissible" type="button" class="ods-icon-button ods-modal-close" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
                         </div>
                     </header>
-                    <div ref="body" class="ods-modal-body min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" @focusin="scheduleReveal"><slot /></div>
+                    <div ref="body" class="ods-modal-body" @focusin="scheduleReveal"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
-                    <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 border-t border-linha-tabela bg-workspace px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3 sm:px-6 sm:py-4 [&>*]:max-sm:w-full"><slot name="footer" /></footer>
+                    <footer v-if="$slots.footer"><slot name="footer" /></footer>
                 </div>
             </div>
         </Transition>

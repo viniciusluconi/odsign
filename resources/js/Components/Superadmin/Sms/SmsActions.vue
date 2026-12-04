@@ -41,8 +41,8 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
 
 <template>
     <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-5">
-            <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
+        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-6">
+            <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">
                 No SMS não há modelo para aprovar: cada ação usa o texto abaixo (o padrão foi adaptado das mensagens do WhatsApp). Clique numa ação para editar o texto, ver a prévia com o número de partes e enviar um teste.
             </p>
             <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="20" />Ligar todas ({{ off }})</UiButton>
@@ -67,18 +67,18 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                                 <UiIconAvatar :icon="icon(a)" tone="accent" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
-                                    <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
+                                    <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), tamanho do texto e envios do mês. -->
                                     <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge></span>
-                                    <span class="mt-0.5 block text-xs text-ink-500 xl:hidden">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }} · {{ a.sent_month }} no mês</span>
+                                    <span class="mt-0.5 block text-xs text-on-surface-variant xl:hidden">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }} · {{ a.sent_month }} no mês</span>
                                     <span v-if="a.length_note" class="mt-0.5 block text-xs text-warning-600 xl:hidden">{{ a.length_note }}</span>
                                 </span>
                             </button>
                         </td>
                         <td class="hidden xl:table-cell">
                             <!-- Largura limitada no próprio texto (max-width na célula não vale para a tabela). -->
-                            <span class="line-clamp-2 max-w-xs text-xs text-ink-700">{{ a.preview }}</span>
-                            <span class="mt-0.5 block text-xs text-ink-500">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }}</span>
+                            <span class="line-clamp-2 max-w-xs text-xs text-on-surface-variant">{{ a.preview }}</span>
+                            <span class="mt-0.5 block text-xs text-on-surface-variant">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }}</span>
                             <span v-if="a.length_note" class="mt-0.5 block max-w-xs text-xs text-warning-600">{{ a.length_note }}</span>
                         </td>
                         <td class="hidden sm:table-cell">
@@ -86,7 +86,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                                 <UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             </UiTooltip>
                             <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
-                            <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-ink-500">não conta na cota</span>
+                            <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-on-surface-variant">não conta na cota</span>
                         </td>
                         <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>
                         <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>

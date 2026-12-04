@@ -38,8 +38,8 @@ final class SupportListModel {
     }
 }
 
-/// Atendimento (WhatsApp com a equipe): filas Aguardando, Comigo e Não lidas com os contadores, busca e as conversas
-/// mais recentes primeiro.
+/// Atendimento (WhatsApp com a equipe): filas Aguardando, Comigo e Não lidas em chips com os contadores, busca e as
+/// conversas mais recentes primeiro.
 struct SupportListView: View {
     @Environment(AppModel.self) private var app
     @State private var model = SupportListModel()
@@ -51,36 +51,43 @@ struct SupportListView: View {
 
     var body: some View {
         List {
-            PillPicker(options: SupportQueue.allCases, selection: $model.queue, label: \.label, count: { $0.count(in: model.counts) })
+            ChipPicker(options: SupportQueue.allCases, selection: $model.queue, label: \.label, count: { $0.count(in: model.counts) })
+                .padding(.vertical, 4)
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                     Task { await model.reload(app) }
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             }
             ForEach(model.conversations) { conversation in
-                NavigationLink {
+                LinkRow {
                     SupportConversationView(id: conversation.id, title: conversation.title) { model.update($0) }
                 } label: {
                     SupportRowView(conversation: conversation)
                 }
-                .listRowSeparatorTint(Theme.linhaTabela)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Theme.surface)
+                .listRowSeparatorTint(Theme.outlineVariant)
             }
             if model.more {
                 Text("Mostrando as conversas mais recentes. Use a busca para encontrar outras.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink700)
+                    .textStyle(.bodySmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
+                    .padding(.vertical, 8)
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.surface)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
         .overlay {
             if model.loading && model.conversations.isEmpty {
                 LoadingView()
@@ -103,46 +110,50 @@ struct SupportListView: View {
     }
 }
 
+/// Item de lista da conversa: avatar, nome, quando, a prévia, o contador de não lidas e a conta.
 struct SupportRowView: View {
     let conversation: SupportConversation
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 16) {
             AvatarView(name: conversation.title, colorIndex: conversation.id, size: 40)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(conversation.title)
-                        .font(.body.weight(conversation.unread > 0 ? .semibold : .medium))
-                        .foregroundStyle(Theme.ink900)
+                        .textStyle(conversation.unread > 0 ? .titleMedium : .bodyLarge)
+                        .foregroundStyle(Theme.onSurface)
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Text(Formatting.relative(conversation.lastMessageAt))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(conversation.unread > 0 ? Theme.accent : Theme.ink500)
+                        .textStyle(.labelSmall)
+                        .foregroundStyle(conversation.unread > 0 ? Theme.primary : Theme.onSurfaceVariant)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(previewText)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink700)
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Theme.onSurfaceVariant)
                         .lineLimit(2)
                     Spacer(minLength: 8)
                     if conversation.unread > 0 {
                         Text(Formatting.badge(conversation.unread) ?? "")
-                            .font(.caption2.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                            .textStyle(.labelSmall)
+                            .foregroundStyle(Theme.onPrimary)
                             .padding(.horizontal, 6)
                             .frame(minWidth: 20, minHeight: 20)
-                            .background(Capsule().fill(Theme.accent))
+                            .background(Capsule().fill(Theme.primary))
                             .accessibilityLabel("\(conversation.unread) não lidas")
                     }
                 }
                 Text([conversation.account, conversation.modeLabel].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink500)
+                    .textStyle(.bodySmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .lineLimit(1)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

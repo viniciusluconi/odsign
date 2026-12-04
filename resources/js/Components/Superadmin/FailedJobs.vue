@@ -47,11 +47,11 @@ function retryAll() {
         <template v-if="data.total" #actions>
             <UiButton size="sm" @click="retryAll"><RotateCcw :size="18" />Reprocessar todos</UiButton>
         </template>
-        <ul v-if="data.items.length" class="divide-y divide-linha-tabela">
-            <li v-for="j in data.items" :key="j.uuid" class="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+        <ul v-if="data.items.length" class="divide-y divide-outline-variant">
+            <li v-for="j in data.items" :key="j.uuid" class="flex min-h-14 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
                 <div class="min-w-[12rem] flex-1">
-                    <p class="text-sm font-medium break-words">{{ j.job }} <span class="font-normal text-ink-700">· fila {{ j.queue }}</span></p>
-                    <p class="text-xs text-ink-700" v-tooltip="formatDate(j.failed_at)">{{ relativeTime(j.failed_at) }}</p>
+                    <p class="text-sm font-medium break-words">{{ j.job }} <span class="font-normal text-on-surface-variant">· fila {{ j.queue }}</span></p>
+                    <p class="text-xs text-on-surface-variant" v-tooltip="formatDate(j.failed_at)">{{ relativeTime(j.failed_at) }}</p>
                     <p class="mt-1 line-clamp-2 text-xs break-words text-danger-600" v-tooltip.truncated="j.error">{{ j.error || 'Sem a mensagem do erro.' }}</p>
                 </div>
                 <div class="flex shrink-0 gap-1">
@@ -60,8 +60,8 @@ function retryAll() {
                 </div>
             </li>
         </ul>
-        <p v-else class="px-4 py-5 text-sm text-ink-700 sm:px-5">Nenhum job com falha.</p>
-        <p v-if="data.total > data.items.length" class="border-t border-ink-100 px-4 py-3 text-xs text-ink-700 sm:px-5">Mostrando os {{ data.items.length }} mais recentes de {{ data.total.toLocaleString('pt-BR') }}.</p>
+        <p v-else class="px-4 py-5 text-sm text-on-surface-variant sm:px-6">Nenhum job com falha.</p>
+        <p v-if="data.total > data.items.length" class="border-t border-outline-variant px-4 py-3 text-xs text-on-surface-variant sm:px-6">Mostrando os {{ data.items.length }} mais recentes de {{ data.total.toLocaleString('pt-BR') }}.</p>
         <ConfirmDialog v-model:request="confirmRequest" />
     </UiCard>
 </template>

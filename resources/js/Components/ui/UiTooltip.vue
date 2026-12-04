@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, onUpdated, ref, useId } from 'vue
 import { TOOLTIP_CLASS, placeTooltip } from '@/lib/tooltip';
 
 /**
- * Dica de ferramenta que envolve o gatilho (mesmo visual da diretiva `v-tooltip`, veja `@/lib/tooltip`). Use para botões
+ * Dica simples do Material 3 que envolve o gatilho (mesmo visual da diretiva `v-tooltip`, veja `@/lib/tooltip`). Use para botões
  * desabilitados (e o ⓘ ao lado de um campo); no resto, prefira `v-tooltip`. Sem `text`, renderiza só o conteúdo.
  * Leitor de tela: o texto fica num `sr-only` logo depois do gatilho, ligado a ele por aria-describedby. Assim o motivo
  * de um botão desabilitado (que não recebe o foco) é lido junto dele, e o ⓘ focado diz o que explica; a bolha visível

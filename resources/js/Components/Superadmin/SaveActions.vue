@@ -15,7 +15,7 @@ const IDLE = 'Nenhuma alteração para salvar.';
 </script>
 
 <template>
-    <span v-if="dirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
+    <span v-if="dirty" class="text-center text-sm text-on-surface-variant">Há alterações não salvas.</span>
     <UiTooltip v-if="discard" :text="dirty ? null : IDLE">
         <UiButton variant="ghost" class="max-sm:w-full" :disabled="!dirty || processing" @click="emit('discard')">Descartar</UiButton>
     </UiTooltip>

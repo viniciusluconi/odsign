@@ -31,15 +31,15 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                     <UiInput id="account-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
                     <UiInput id="account-email" v-model="form.email" label="E-mail de cobrança" type="email" help="Recebe as cobranças do plano." :error="form.errors.email" />
                 </div>
-                <div class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linha-tabela pt-4 text-sm">
-                    <span class="text-ink-700">Plano atual: <b class="font-semibold text-ink-900">{{ account.plan ?? 'Sem plano' }}</b></span>
+                <div class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-outline-variant pt-4 text-sm">
+                    <span class="text-on-surface-variant">Plano atual: <b class="font-semibold text-on-surface">{{ account.plan ?? 'Sem plano' }}</b></span>
                     <UiButton variant="link" :href="route('settings.plan')">Ver plano e cobrança</UiButton>
                 </div>
                 <template #footer><UiButton type="submit" variant="primary" :loading="form.processing">Salvar</UiButton></template>
             </UiCard>
 
             <UiCard title="Padrões dos envelopes" description="Valem para os envelopes novos. Em cada envelope, dá para mudar em Lembretes e expiração.">
-                <div class="-my-4 divide-y divide-linha-tabela">
+                <div class="-my-4 divide-y divide-outline-variant">
                     <PlanLock v-if="!has('reminders')" feature="reminders" label="Lembretes automáticos" class="my-4" />
                     <div v-else class="py-4">
                         <UiSwitch v-model="form.reminders.enabled" label="Lembretes automáticos" description="Os envelopes novos saem com lembretes para quem ainda não assinou." />

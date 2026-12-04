@@ -1,130 +1,2169 @@
+/*
+ * Componentes do ODSign no Material Design 3, espelhados no console do Firebase (04/12/2026, docs/design-system.md).
+ * Cores só pelos papéis de tokens.css (derivados de palette.css); formas, tipografia, elevação, estados e movimento pelos
+ * tokens do M3. As classes `ods-*` são usadas pelos componentes Vue de resources/js/Components/ui e pelas páginas.
+ *
+ * Camada de estado (state layer): a cor do conteúdo a 8% por cima do fundo no hover e a 10% pressionado, desenhada como
+ * `background-image` (o fundo de cada variante continua em `background-color`). Cada componente liga a camada pelo
+ * `--state`; o hover só vale com mouse (`hover: hover`), para o toque não deixar a camada presa.
+ *
+ * Alturas: escritas aqui (36 px nos controles, 32 nos compactos, 40 nos botões de ícone), as mesmas de `--control-*`.
+ *
+ * Texto e ícones "no primary" usam `--accent-600` (palette.css): o próprio primary no claro e o tom claro dele no escuro,
+ * legível sobre o cartão escuro; fundos e contornos usam `--primary`.
+ */
 @layer components {
-    .ods-panel {
-        min-width: 0;
-        border: 1px solid var(--panel-edge);
-        border-radius: var(--ui-radius-panel);
-        background: var(--surface);
-        box-shadow: var(--ui-shadow-card);
+    /* ---------------------------------------------------------------- Camada de estado (compartilhada) */
+    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button) {
+        --state: 0%;
+        background-image: linear-gradient(color-mix(in oklab, currentColor var(--state), transparent) 0 0);
+        transition: background-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-standard);
     }
+    @media (hover: hover) {
+        :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button):where(:hover):not(:disabled, [aria-disabled='true']) {
+            --state: var(--state-hover);
+        }
+    }
+    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button):where(:active):not(:disabled, [aria-disabled='true']) {
+        --state: var(--state-pressed);
+    }
+
+    /* ---------------------------------------------------------------- Tipografia das páginas e dos cartões */
+    /* Título da página: headline 26/32 400 (o título das páginas do Firebase). */
     .ods-page-title {
         min-width: 0;
-        color: var(--ink-900);
-        font-size: var(--type-page);
-        font-weight: 600;
-        line-height: 1.22;
-        letter-spacing: -.02em;
+        margin: 0;
+        color: var(--on-surface);
+        font: var(--type-headline-large);
         overflow-wrap: anywhere;
     }
+    /* Título de cartão e de seção: title-medium 16/24 500. */
     .ods-section-title {
-        color: var(--ink-900);
-        font-size: var(--type-section);
-        font-weight: 600;
-        line-height: 1.4;
-        letter-spacing: -.015em;
+        color: var(--on-surface);
+        font: var(--type-title-medium);
     }
+    /* Rótulo acima de um cartão (como "Projetos" no Firebase): 14/24 500 em on-surface-variant. */
+    .ods-section-label {
+        margin: 0 0 .5rem;
+        color: var(--on-surface-variant);
+        font: var(--type-title-small);
+        line-height: 1.5rem;
+    }
+
+    /* ---------------------------------------------------------------- Cartão (UiCard, .ods-panel) */
+    .ods-panel {
+        min-width: 0;
+        border-radius: var(--shape-md);
+        background: var(--surface);
+        box-shadow: var(--elevation-1);
+    }
+    a.ods-panel {
+        transition: box-shadow var(--motion-standard);
+    }
+    a.ods-panel:hover {
+        box-shadow: var(--elevation-2);
+    }
+    .ods-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem 1rem;
+        padding: 1.25rem 1.5rem 0;
+    }
+    .ods-card-header:has(+ .ods-card-body--flush) {
+        padding-bottom: 1rem;
+    }
+    .ods-card-description {
+        margin-top: .125rem;
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+    }
+    .ods-card-body {
+        padding: 1rem 1.5rem 1.5rem;
+    }
+    .ods-card-body:first-child {
+        padding-top: 1.5rem;
+    }
+    .ods-card-body--flush,
+    .ods-card-body--flush:first-child {
+        padding: 0;
+    }
+    .ods-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: .5rem;
+        padding: 1rem 1.5rem;
+        border-top: 1px solid var(--outline-variant);
+    }
+    /* Bloco de resumo dentro de cartões e janelas (dados do envelope, da cobrança): o contêiner do M3, sem borda. */
+    .ods-detail-summary {
+        padding: 1rem 1.25rem;
+        border-radius: var(--shape-sm);
+        background: var(--surface-container-low);
+    }
+    .ods-detail-summary dt {
+        font: var(--type-body-small);
+    }
+
+    /* ---------------------------------------------------------------- Botões (UiButton) */
     .ods-button {
-        --button-height: var(--control-md);
+        --button-height: 2.25rem;
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: .5rem;
         min-height: var(--button-height);
-        padding: .375rem 1rem;
-        border: 1px solid transparent;
-        border-radius: var(--ui-radius-control);
-        font-size: var(--type-control);
-        font-weight: 600;
-        line-height: 1.35;
+        padding: 0 1rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--accent-600);
+        font: var(--type-label-large);
+        letter-spacing: .00625rem;
         text-align: center;
+        text-decoration: none;
+        white-space: nowrap;
         user-select: none;
-        transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
     }
-    .ods-button--sm { --button-height: var(--control-sm); padding-inline: .75rem; }
-    .ods-button--lg { --button-height: var(--control-lg); padding-inline: 1.25rem; }
-    .ods-button--icon { width: var(--button-height); height: var(--button-height); flex: none; padding: 0; }
-    .ods-button--primary, .ods-button--accent { color: var(--branco); background: var(--ultramar); }
-    .ods-button--secondary, .ods-button--secondary-danger { color: var(--ink-900); border-color: var(--control-edge); background: var(--surface); }
-    .ods-button--secondary-danger { color: var(--danger-ink); }
-    .ods-button--ghost { color: var(--ink-700); }
-    .ods-button--danger { color: var(--branco); background: var(--danger-ink); }
-    .ods-button--link { min-height: auto; padding: .125rem 0; color: var(--accent-600); text-underline-offset: .2em; }
-    .ods-button:disabled, .ods-button[aria-disabled='true'] { opacity: .5; }
+    /* Ícone à esquerda do texto: 12 px de respiro antes dele. */
+    .ods-button:not(.ods-button--icon, .ods-button--link):has(> svg:first-child, > .ods-spinner:first-child) {
+        padding-left: .75rem;
+    }
+    .ods-button > svg {
+        flex: none;
+    }
+    .ods-button--sm {
+        --button-height: 2rem;
+        padding-inline: .75rem;
+    }
+    .ods-button--lg {
+        --button-height: 2.5rem;
+        padding-inline: 1.5rem;
+    }
+    /* Preenchido. */
+    .ods-button--primary,
+    .ods-button--accent {
+        background-color: var(--primary);
+        color: var(--primary-foreground);
+    }
     @media (hover: hover) {
-        .ods-button--primary:enabled:hover, a.ods-button--primary:hover,
-        .ods-button--accent:enabled:hover, a.ods-button--accent:hover { background: var(--accent-hover); }
-        .ods-button--secondary:hover, .ods-button--secondary-danger:hover, .ods-button--ghost:hover { background: var(--surface-tint); }
-        .ods-button--danger:hover { background: color-mix(in srgb, var(--danger-600) 83%, var(--nanquim)); }
-        .ods-button--link:hover { text-decoration: underline; }
+        :is(.ods-button--primary, .ods-button--accent, .ods-button--danger, .ods-button--tonal):hover:not(:disabled, [aria-disabled='true']) {
+            box-shadow: var(--elevation-1);
+        }
     }
+    /* Tonal (contêiner do primary). */
+    .ods-button--tonal {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    /* Contornado: contorno de 1 px por dentro, texto no primary (ou no destructive). */
+    .ods-button--secondary,
+    .ods-button--secondary-danger {
+        box-shadow: inset 0 0 0 1px var(--outline-variant);
+        color: var(--accent-600);
+    }
+    .ods-button--secondary-danger {
+        color: var(--destructive);
+    }
+    /* Texto (ghost, text): sem fundo, no primary. */
+    .ods-button--ghost,
+    .ods-button--text {
+        padding-inline: .75rem;
+        color: var(--accent-600);
+    }
+    .ods-button--danger {
+        background-color: var(--destructive);
+        color: var(--branco);
+    }
+    /* Link de texto dentro de frases e ao lado dos campos (sem camada de estado: sublinha no hover). */
+    .ods-button.ods-button--link {
+        --state: 0%;
+        min-height: auto;
+        padding: .125rem 0;
+        border-radius: var(--shape-xs);
+        color: var(--accent-600);
+        text-underline-offset: .2em;
+        white-space: normal;
+    }
+    @media (hover: hover) {
+        .ods-button.ods-button--link:hover {
+            --state: 0%;
+        }
+        .ods-button--link:hover:not(:disabled) {
+            text-decoration: underline;
+        }
+    }
+    /* Botão de ícone (`icon`, `variant="icon"`): 40 × 40 redondo (32 no sm); o de texto em on-surface-variant. */
+    .ods-button--icon {
+        width: var(--button-height);
+        height: var(--button-height);
+        flex: none;
+        padding: 0;
+    }
+    .ods-button--icon:not(.ods-button--sm) {
+        --button-height: 2.5rem;
+    }
+    :is(.ods-button--ghost, .ods-button--text).ods-button--icon {
+        color: var(--on-surface-variant);
+    }
+    /* Desativado: preenchidos com o fundo on-surface a 6% e o texto a 30%; texto e contornado com o texto a 30%. Enquanto
+       grava (aria-busy), o botão mantém a cor, com o indicador. */
+    .ods-button:is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+        color: color-mix(in oklab, var(--on-surface) 30%, transparent);
+        box-shadow: none;
+    }
+    :is(.ods-button--primary, .ods-button--accent, .ods-button--danger, .ods-button--tonal):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+        background-color: color-mix(in oklab, var(--on-surface) 6%, transparent);
+    }
+    :is(.ods-button--secondary, .ods-button--secondary-danger):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--on-surface) 12%, transparent);
+    }
+
+    /* Botão de ícone do M3 (layout e UiButton variant="icon"): 40 × 40, redondo, on-surface-variant; ligado ou aberto no
+       contêiner do primary; desativado a 38%. */
+    .ods-icon-button {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: .5rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+    }
+    .ods-icon-button:is([aria-pressed='true'], [aria-expanded='true']) {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-icon-button:is(:disabled, [aria-disabled='true']) {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+
+    /* ---------------------------------------------------------------- Campos (rótulo, ajuda, erro, caixa) */
+    .ods-field-group {
+        min-width: 0;
+    }
+    /* Rótulo em cima, 13/20 em on-surface-variant (o rótulo dos campos do Firebase). */
+    .ods-label {
+        display: block;
+        margin: 0 0 .25rem;
+        color: var(--on-surface-variant);
+        font: 400 .8125rem/1.25rem var(--font-family);
+    }
+    .ods-label-row {
+        display: flex;
+        align-items: center;
+        gap: .375rem;
+    }
+    .ods-help,
+    .ods-error {
+        font: var(--type-body-small);
+    }
+    .ods-help {
+        color: var(--on-surface-variant);
+    }
+    .ods-field-group > .ods-help {
+        margin-top: .25rem;
+    }
+    .ods-error {
+        margin-top: .25rem;
+        color: var(--destructive);
+    }
+    /* O rótulo acompanha o foco e o erro do campo, como no M3. */
+    .ods-field-group:focus-within > .ods-label,
+    .ods-field-group:has([aria-expanded='true']) > .ods-label {
+        color: var(--accent-600);
+    }
+    .ods-field-group:has([aria-invalid='true']) > .ods-label {
+        color: var(--destructive);
+    }
+
+    /* Caixa do campo: 36 px, raio 4, fundo surface, contorno de 1 px por dentro; hover em on-surface; foco ou aberto com
+       2 px no primary; erro com 2 px no destructive; desativado com o fundo a 4% e o texto a 38%. */
     .ods-field {
-        min-height: var(--control-md);
-        border-radius: var(--ui-radius-control);
-        font-size: var(--type-control);
-        line-height: 1.45;
-        transition: border-color var(--motion-fast), background-color var(--motion-fast);
-    }
-    .ods-field--sm { min-height: var(--control-sm); }
-    .ods-field::placeholder { color: var(--ink-700); opacity: 1; }
-    .ods-field:hover:not(:disabled, [aria-invalid='true']) { border-color: var(--grafite); }
-    .ods-menu {
-        border: 1px solid var(--panel-edge);
-        border-radius: var(--ui-radius-control);
+        min-height: 2.25rem;
+        padding-inline: .75rem;
+        border-radius: var(--shape-xs);
         background-color: var(--surface);
-        box-shadow: var(--ui-shadow-menu);
+        color: var(--on-surface);
+        box-shadow: inset 0 0 0 1px var(--outline);
+        font: var(--type-body-medium);
+        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
+    }
+    textarea.ods-field {
+        padding-block: .5rem;
+    }
+    .ods-field--sm {
+        min-height: 2rem;
+    }
+    .ods-field::placeholder {
+        color: var(--on-surface-variant);
+        opacity: 1;
+    }
+    @media (hover: hover) {
+        .ods-field:hover:not(:disabled, :focus, [aria-invalid='true'], [aria-expanded='true'], [readonly]) {
+            box-shadow: inset 0 0 0 1px var(--on-surface);
+        }
+    }
+    .ods-field:is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']) {
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+    .ods-field:is([aria-invalid='true'], [data-invalid='true']) {
+        box-shadow: inset 0 0 0 2px var(--destructive);
+    }
+    .ods-field:disabled,
+    .ods-field[aria-disabled='true'] {
+        background-color: color-mix(in oklab, var(--on-surface) 4%, transparent);
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--on-surface) 12%, transparent);
+    }
+    /* Prefixo fixo ao lado do campo (o +55 do celular): o contêiner do M3, sem contorno. */
+    .ods-field-affix {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        min-height: 2.25rem;
+        padding-inline: .625rem;
+        border-radius: var(--shape-xs);
+        background: var(--surface-container);
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+        font-variant-numeric: tabular-nums;
+    }
+    .ods-field-affix.ods-field--sm {
+        min-height: 2rem;
+    }
+    /* Caixa de mensagem em pílula (Chat do Superadmin): sem contorno até o foco, sobre o contêiner. */
+    .ods-field.ods-field--pill {
+        border-radius: 1.5rem;
+        background-color: var(--surface-container-high);
+        box-shadow: none;
+    }
+    .ods-field.ods-field--pill:focus {
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+
+    /* Campos sem a classe (controles escritos à mão nas páginas): o mesmo foco de 2 px no primary por dentro. */
+    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select):focus-visible {
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+
+    /* Seletor (UiSelect): a caixa com a seta `arrow_drop_down` à direita, no primary quando aberta. */
+    .ods-select-control {
+        padding-right: .25rem;
+    }
+    .ods-select-arrow {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1.5rem;
+        color: var(--on-surface-variant);
+    }
+    .ods-select-arrow > svg {
+        transition: transform var(--motion-standard);
+    }
+    .ods-select-control[aria-expanded='true'] .ods-select-arrow {
+        color: var(--accent-600);
+    }
+    .ods-select-control[aria-expanded='true'] .ods-select-arrow > svg {
+        transform: rotate(180deg);
+    }
+
+    /* Busca (UiSearchInput): pílula de 40 com o fundo surface-container-high, a lupa à esquerda e sem contorno até o foco. */
+    .ods-search {
+        position: relative;
+        display: block;
+    }
+    .ods-search-icon {
+        position: absolute;
+        top: 50%;
+        left: .75rem;
+        color: var(--on-surface-variant);
+        pointer-events: none;
+        transform: translateY(-50%);
+    }
+    .ods-search-input {
+        display: block;
+        width: 100%;
+        min-height: 2.5rem;
+        padding: 0 1rem 0 2.75rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background: var(--surface-container-high);
+        color: var(--on-surface);
+        font: var(--type-body-medium);
+        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
+    }
+    .ods-search-input::placeholder {
+        color: var(--on-surface-variant);
+        opacity: 1;
+    }
+    @media (hover: hover) {
+        .ods-search-input:hover:not(:focus) {
+            background: color-mix(in oklab, var(--on-surface) 4%, var(--surface-container-high));
+        }
+    }
+    .ods-search-input:focus {
+        outline: none;
+        background: var(--surface);
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+
+    /* Data (UiDateInput, filtro de período): a caixa do campo com o botão do calendário dentro, à direita. */
+    .ods-date-field {
+        display: flex;
+        min-width: 0;
+        min-height: 2.25rem;
+        align-items: stretch;
+        border-radius: var(--shape-xs);
+        background: var(--surface);
+        color: var(--on-surface);
+        box-shadow: inset 0 0 0 1px var(--outline);
+        transition: box-shadow var(--motion-standard);
+    }
+    @media (hover: hover) {
+        .ods-date-field:hover:not(:focus-within, [data-open='true'], [data-invalid='true']) {
+            box-shadow: inset 0 0 0 1px var(--on-surface);
+        }
+    }
+    .ods-date-field:is(:focus-within, [data-open='true']) {
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+    .ods-date-field[data-invalid='true'] {
+        box-shadow: inset 0 0 0 2px var(--destructive);
+    }
+    .ods-date-field:has(input:disabled) {
+        background: color-mix(in oklab, var(--on-surface) 4%, transparent);
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-date-field input {
+        width: 100%;
+        min-width: 0;
+        flex: 1;
+        padding-inline: .75rem .25rem;
+        border: 0;
+        border-radius: inherit;
+        background: transparent;
+        color: inherit;
+        font: var(--type-body-medium);
+        font-variant-numeric: tabular-nums;
+    }
+    .ods-date-field input:focus,
+    .ods-date-field input:focus-visible {
+        box-shadow: none;
+        outline: none;
+    }
+    .ods-date-field input::-webkit-calendar-picker-indicator {
+        display: none;
+    }
+    .ods-date-field button {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 2rem;
+        margin: 2px;
+        border-radius: var(--shape-full);
+        color: var(--on-surface-variant);
+    }
+    @media (hover: hover) {
+        .ods-date-field button:hover:enabled {
+            background: color-mix(in oklab, var(--on-surface) 8%, transparent);
+        }
+    }
+    .ods-date-field button[aria-expanded='true'] {
+        color: var(--accent-600);
+    }
+    .ods-date-field button:focus-visible {
+        outline-offset: -2px;
+    }
+
+    /* Código de verificação (UiCodeInput): seis caixas de 48 × 56, raio 8, o dígito em 24/32 500. Um <input> só, por
+       cima das caixas e transparente, recebe a digitação, a colagem e o preenchimento pelo SMS. */
+    .ods-code {
+        position: relative;
+        display: flex;
+        gap: .5rem;
+        width: max-content;
+        max-width: 100%;
+    }
+    .ods-code-box {
+        display: grid;
+        flex: 0 1 3rem;
+        place-items: center;
+        width: 3rem;
+        min-width: 2.25rem;
+        height: 3.5rem;
+        border-radius: var(--shape-sm);
+        background: var(--surface);
+        color: var(--on-surface);
+        box-shadow: inset 0 0 0 1px var(--outline);
+        font: 500 1.5rem/2rem var(--font-family);
+        font-variant-numeric: tabular-nums;
+        transition: box-shadow var(--motion-standard);
+    }
+    .ods-code-box[data-active='true'] {
+        box-shadow: inset 0 0 0 2px var(--primary);
+    }
+    .ods-code-box[data-active='true']:empty::after {
+        content: '';
+        width: 2px;
+        height: 1.5rem;
+        background: var(--primary);
+        animation: ods-caret 1s steps(1) infinite;
+    }
+    .ods-code[data-invalid='true'] .ods-code-box {
+        box-shadow: inset 0 0 0 2px var(--destructive);
+    }
+    .ods-code[data-disabled='true'] .ods-code-box {
+        background: color-mix(in oklab, var(--on-surface) 4%, transparent);
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-code-input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: transparent;
+        caret-color: transparent;
+        font-size: 1rem;
+        opacity: .01;
+    }
+    .ods-code-input:focus,
+    .ods-code-input:focus-visible {
+        box-shadow: none;
+        outline: none;
+    }
+    @keyframes ods-caret {
+        50% { opacity: 0; }
+    }
+
+    /* ---------------------------------------------------------------- Caixa, opção e interruptor */
+    /* Caixa de 18 px, raio 2, borda de 2 px em on-surface-variant; marcada no primary com o `check` (Material Symbols)
+       em on-primary; indeterminada com o `remove`. Camada de estado redonda de 40 px no hover, no toque e no foco. */
+    .ods-checkbox-input,
+    .ods-radio-input {
+        position: relative;
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1.125rem;
+        height: 1.125rem;
+        margin: .0625rem 0 0;
+        border: 2px solid var(--on-surface-variant);
+        border-radius: 2px;
+        background: transparent;
+        color: var(--on-surface);
+        appearance: none;
+        transition: background-color var(--motion-standard), border-color var(--motion-standard);
+    }
+    .ods-checkbox-input::before,
+    .ods-radio-input::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        transition: opacity var(--motion-standard);
+    }
+    @media (hover: hover) {
+        .ods-checkbox-input:hover:enabled::before,
+        .ods-radio-input:hover:enabled::before {
+            opacity: .08;
+        }
+    }
+    .ods-checkbox-input:focus-visible::before,
+    .ods-radio-input:focus-visible::before,
+    .ods-checkbox-input:active:enabled::before,
+    .ods-radio-input:active:enabled::before {
+        opacity: .1;
+    }
+    .ods-checkbox-input:is(:checked, :indeterminate) {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: var(--accent-600);
+    }
+    .ods-checkbox-input:is(:checked, :indeterminate)::after {
+        content: '';
+        position: absolute;
+        inset: -2px;
+        background: var(--primary-foreground);
+        mask: url('../icons/material-symbols/20/check.svg') center / 100% no-repeat;
+    }
+    .ods-checkbox-input:indeterminate::after {
+        mask-image: url('../icons/material-symbols/20/remove.svg');
+    }
+    /* Opção: 20 px com o anel de 2 px e o ponto de 10 no primary. */
+    .ods-radio-input {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin-top: 0;
+        border-radius: 50%;
+    }
+    .ods-radio-input:checked {
+        border-color: var(--primary);
+        color: var(--accent-600);
+    }
+    .ods-radio-input:checked::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: var(--primary);
+    }
+    .ods-checkbox-input:disabled,
+    .ods-radio-input:disabled {
+        border-color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-checkbox-input:disabled:is(:checked, :indeterminate) {
+        background: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-radio-input:disabled:checked::after {
+        background: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    /* O foco da caixa e da opção é a camada de 40 px mais o contorno de 2 px em volta da própria caixa. */
+    .ods-checkbox-input:focus-visible,
+    .ods-radio-input:focus-visible {
+        outline-offset: 3px;
+    }
+    /* Marca desenhada (sem <input>): a mesma caixa, nos menus de várias escolhas e no "lida" das notificações. */
+    .ods-check-mark {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1.125rem;
+        height: 1.125rem;
+        border: 2px solid var(--on-surface-variant);
+        border-radius: 2px;
+        color: var(--primary-foreground);
+    }
+    .ods-check-mark:is([data-checked='true'], [data-checked='mixed']) {
+        border-color: var(--primary);
+        background: var(--primary);
+    }
+    .ods-check-mark > svg {
+        width: .875rem;
+        height: .875rem;
+    }
+    /* Rótulo ao lado da caixa, da opção e do interruptor: 14/20, a descrição 12/16 em on-surface-variant. */
+    .ods-choice {
+        display: inline-flex;
+        align-items: flex-start;
+        gap: .75rem;
+        color: var(--on-surface);
+        font: var(--type-body-medium);
+    }
+    .ods-choice-description {
+        display: block;
+        margin-top: .125rem;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    .ods-choice[data-disabled='true'],
+    .ods-choice[data-disabled='true'] .ods-choice-description {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+
+    /* Interruptor do M3: 52 × 32. Desligado: trilho surface-container-highest com a borda de 2 px em outline e a bolinha
+       de 16 em outline; ligado: trilho primary e a bolinha de 24 em on-primary com o `check` de 16; pressionado, 28. */
+    .ods-switch {
+        position: relative;
+        display: inline-block;
+        flex: none;
+        width: 3.25rem;
+        height: 2rem;
+        padding: 0;
+        border: 2px solid var(--outline);
+        border-radius: var(--shape-full);
+        background: var(--surface-container-highest);
+        transition: background-color var(--motion-standard), border-color var(--motion-standard);
+    }
+    .ods-switch-handle {
+        position: absolute;
+        top: 50%;
+        left: .875rem;
+        display: grid;
+        place-items: center;
+        width: 1rem;
+        height: 1rem;
+        border-radius: 50%;
+        background: var(--outline);
+        color: var(--accent-600);
+        transform: translate(-50%, -50%);
+        transition: width var(--motion-standard), height var(--motion-standard), left var(--motion-standard), background-color var(--motion-standard);
+    }
+    /* Camada de estado de 40 px em volta da bolinha. */
+    .ods-switch-handle::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        background: var(--on-surface);
+        opacity: 0;
+        transform: translate(-50%, -50%);
+        transition: opacity var(--motion-standard);
+    }
+    .ods-switch-handle > svg {
+        position: relative;
+        opacity: 0;
+        transition: opacity var(--motion-standard);
+    }
+    .ods-switch[aria-checked='true'] {
+        border-color: var(--primary);
+        background: var(--primary);
+    }
+    .ods-switch[aria-checked='true'] .ods-switch-handle {
+        left: calc(100% - .875rem);
+        width: 1.5rem;
+        height: 1.5rem;
+        background: var(--primary-foreground);
+    }
+    .ods-switch[aria-checked='true'] .ods-switch-handle::before {
+        background: var(--primary);
+    }
+    .ods-switch[aria-checked='true'] .ods-switch-handle > svg {
+        opacity: 1;
+    }
+    @media (hover: hover) {
+        .ods-switch:hover:enabled .ods-switch-handle::before {
+            opacity: .08;
+        }
+        .ods-switch:hover:enabled:not([aria-checked='true']) .ods-switch-handle {
+            background: var(--on-surface-variant);
+        }
+    }
+    .ods-switch:active:enabled .ods-switch-handle {
+        width: 1.75rem;
+        height: 1.75rem;
+    }
+    .ods-switch:active:enabled .ods-switch-handle::before,
+    .ods-switch:focus-visible .ods-switch-handle::before {
+        opacity: .1;
+    }
+    .ods-switch:disabled {
+        border-color: color-mix(in oklab, var(--on-surface) 12%, transparent);
+        background: color-mix(in oklab, var(--surface-container-highest) 12%, transparent);
+    }
+    .ods-switch:disabled .ods-switch-handle {
+        background: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-switch:disabled[aria-checked='true'] {
+        border-color: transparent;
+        background: color-mix(in oklab, var(--on-surface) 12%, transparent);
+    }
+    .ods-switch:disabled[aria-checked='true'] .ods-switch-handle {
+        background: var(--surface);
+    }
+
+    /* ---------------------------------------------------------------- Chips e botões segmentados */
+    /* Chip do M3: 32 px, raio 8, contorno de 1 px em outline-variant, 14/20 500; escolhido no contêiner do primary, sem
+       contorno, com o `check` de 18 antes do texto. */
+    .ods-chip {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        min-height: 2rem;
+        padding: 0 1rem;
+        border: 0;
+        border-radius: var(--shape-sm);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+        box-shadow: inset 0 0 0 1px var(--outline-variant);
+        font: var(--type-label-large);
+        white-space: nowrap;
+    }
+    .ods-chip:has(> svg:first-child) {
+        padding-left: .5rem;
+    }
+    .ods-chip:is([aria-pressed='true'], [aria-checked='true'], [data-selected='true']) {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+        box-shadow: none;
+    }
+    .ods-chip:disabled {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--on-surface) 12%, transparent);
+    }
+    /* Chip de entrada com o X (UiChip removable): dois botões na mesma moldura, no contêiner do primary. */
+    .ods-chip-group {
+        display: inline-flex;
+        align-items: stretch;
+        min-height: 2rem;
+        border-radius: var(--shape-sm);
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-chip-group > .ods-chip {
+        background-color: transparent;
+        color: inherit;
+        box-shadow: none;
+    }
+    .ods-chip-group > .ods-chip + .ods-chip {
+        width: 2rem;
+        justify-content: center;
+        padding: 0;
+    }
+    .ods-chip-group > .ods-chip:first-child:not(:last-child) {
+        padding-right: .25rem;
+        border-radius: var(--shape-sm) 0 0 var(--shape-sm);
+    }
+    .ods-chip-group > .ods-chip:last-child:not(:first-child) {
+        border-radius: 0 var(--shape-sm) var(--shape-sm) 0;
+    }
+
+    /* Botões segmentados do M3: 40 px, pílula por fora, contorno em outline e divisórias; o escolhido no contêiner do
+       primary com o `check`. */
+    .ods-segmented {
+        display: flex;
+        min-width: 0;
+        border-radius: var(--shape-full);
+    }
+    .ods-segmented > button {
+        position: relative;
+        display: inline-flex;
+        flex: 1 1 0;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        min-width: 0;
+        min-height: 2.5rem;
+        padding: 0 .75rem;
+        border: 0;
+        background-color: transparent;
+        color: var(--on-surface);
+        box-shadow: inset 0 0 0 1px var(--outline);
+        font: var(--type-label-large);
+        white-space: nowrap;
+    }
+    /* Cada segmento tem o próprio contorno; os vizinhos se sobrepõem em 1 px, que vira a divisória. */
+    .ods-segmented > button + button {
+        margin-left: -1px;
+    }
+    .ods-segmented > button:first-child {
+        border-radius: var(--shape-full) 0 0 var(--shape-full);
+    }
+    .ods-segmented > button:last-child {
+        border-radius: 0 var(--shape-full) var(--shape-full) 0;
+    }
+    .ods-segmented > button:only-child {
+        border-radius: var(--shape-full);
+    }
+    .ods-segmented > button[aria-checked='true'] {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-segmented > button:focus-visible {
+        z-index: 1;
+        outline-offset: -2px;
+    }
+    .ods-segmented--sm {
+        flex: none;
+    }
+    .ods-segmented--sm > button {
+        flex: none;
+        gap: .25rem;
+        min-height: 2rem;
+        padding: 0 .625rem;
+        font: var(--type-label-medium);
+    }
+    .ods-segmented-hint {
+        color: var(--success-ink);
+        font: var(--type-label-medium);
+    }
+
+    /* ---------------------------------------------------------------- Selos e contadores */
+    /* Selo: 24 px, pílula, 0 8px, 12/16 500, o fundo da cor bem claro e o texto na tinta da cor, sem caixa-alta. */
+    .ods-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .25rem;
+        min-height: 1.5rem;
+        max-width: 100%;
+        padding: 0 .5rem;
+        border-radius: var(--shape-full);
+        font: var(--type-label-medium);
+    }
+    .ods-tone-neutral { background: var(--surface-container-high); color: var(--on-surface-variant); }
+    .ods-tone-success { background: var(--success-100); color: var(--success-ink); }
+    .ods-tone-danger { background: var(--danger-100); color: var(--danger-ink); }
+    .ods-tone-warning { background: var(--warning-100); color: var(--warning-ink); }
+    .ods-tone-info { background: var(--info-100); color: color-mix(in srgb, var(--info-600) 83%, var(--foreground)); }
+    .ods-tone-accent { background: var(--primary-container); color: var(--on-primary-container); }
+    .ods-tone-selo { background: color-mix(in srgb, var(--selo) 14%, var(--surface)); color: color-mix(in srgb, var(--selo) 80%, var(--foreground)); }
+    .ods-tone-rascunho { background: var(--surface-container-high); color: var(--on-surface-variant); }
+    :root[data-ods-workspace='dark'] .ods-tone-info { color: var(--luz); }
+    :root[data-ods-workspace='dark'] .ods-tone-selo { background: var(--success-100); color: var(--success-ink); }
+    /* Contador: 20 px (16 nas abas), pílula, 11/16 500 com algarismos tabulares. */
+    .ods-count {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 .375rem;
+        border-radius: var(--shape-full);
+        font: var(--type-label-small);
+        font-variant-numeric: tabular-nums;
+    }
+    .ods-count.ods-tone-selo {
+        background: var(--selo);
+        color: var(--branco);
+    }
+
+    /* ---------------------------------------------------------------- Aviso (callout do Firebase) */
+    /* Raio 8, 12px 16px, o fundo da cor bem claro, ícone de 20 na cor, texto 14/20 em on-surface, ações de texto à direita. */
+    .ods-alert {
+        display: flex;
+        align-items: flex-start;
+        gap: .75rem;
+        padding: .75rem 1rem;
+        border-radius: var(--shape-sm);
+        color: var(--on-surface);
+        font: var(--type-body-medium);
+    }
+    .ods-alert > svg {
+        flex: none;
+    }
+    .ods-alert-title {
+        font: var(--type-title-small);
+    }
+    .ods-alert-action {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: .25rem;
+        margin: -.375rem -.5rem -.375rem 0;
+    }
+    .ods-alert--info { background: var(--info-100); }
+    .ods-alert--info > svg { color: var(--info-600); }
+    .ods-alert--success { background: var(--success-100); }
+    .ods-alert--success > svg { color: var(--success-600); }
+    .ods-alert--warning { background: var(--warning-100); }
+    .ods-alert--warning > svg { color: var(--warning-600); }
+    .ods-alert--danger { background: var(--danger-100); }
+    .ods-alert--danger > svg { color: var(--danger-600); }
+    .ods-alert--accent { background: var(--primary-container); }
+    .ods-alert--accent > svg { color: var(--primary); }
+    :root[data-ods-workspace='dark'] .ods-alert--success > svg { color: var(--success-ink); }
+    :root[data-ods-workspace='dark'] .ods-alert--warning > svg { color: var(--warning-ink); }
+    :root[data-ods-workspace='dark'] .ods-alert--info > svg { color: var(--luz); }
+    :root[data-ods-workspace='dark'] .ods-alert--accent > svg { color: var(--on-primary-container); }
+
+    /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
+    /* Menu do M3: raio 4, surface, elevação 2, 8px 0; itens de 40 px (0 12px), ícone 20 em on-surface-variant, 14/20;
+       hover a 8%, escolhido no contêiner do primary; divisórias de 1 px com 8 px acima e abaixo. */
+    .ods-menu {
+        padding: .5rem 0;
+        border-radius: var(--shape-xs);
+        background-color: var(--surface);
+        color: var(--on-surface);
+        box-shadow: var(--elevation-2);
+        font: var(--type-body-medium);
     }
     .ods-menu-item {
         display: flex;
         align-items: center;
-        gap: .625rem;
-        min-height: 2.375rem;
-        border-radius: var(--ui-radius-small);
+        gap: .75rem;
+        width: 100%;
+        min-height: 2.5rem;
         padding: .5rem .75rem;
-        font-size: var(--type-control);
-        line-height: 1.4;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+        color: var(--on-surface);
+        font: var(--type-body-medium);
         text-align: left;
     }
-    .ods-topbar {
-        height: var(--header-h);
-        border-bottom: 1px solid var(--panel-edge);
-        background-color: var(--surface);
+    .ods-menu-item > svg {
+        flex: none;
+        color: var(--on-surface-variant);
     }
-    @supports (backdrop-filter: blur(12px)) {
-        .ods-topbar {
-            background: color-mix(in srgb, var(--branco) 94%, transparent);
-            backdrop-filter: blur(12px);
+    /* A opção ativa pelo teclado (UiSelect, UiAutocomplete, que deixam o foco no campo): a camada de hover. */
+    .ods-menu-item[data-active='true'] {
+        --state: var(--state-hover);
+    }
+    .ods-menu-item:is([role='menuitemradio'][aria-checked='true'], [role='option'][aria-selected='true'], [aria-current='page'], [data-selected='true']) {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-menu-item:is([role='menuitemradio'][aria-checked='true'], [role='option'][aria-selected='true'], [data-selected='true']) > svg {
+        color: inherit;
+    }
+    .ods-menu-item:is([data-danger='true'], .text-danger-600),
+    .ods-menu-item:is([data-danger='true'], .text-danger-600) > svg {
+        color: var(--destructive);
+    }
+    .ods-menu-item:is(:disabled, [aria-disabled='true']),
+    .ods-menu-item:is(:disabled, [aria-disabled='true']) > svg {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-menu-item:focus-visible {
+        outline-offset: -2px;
+    }
+    .ods-menu [role='separator'],
+    .ods-menu-divider {
+        height: 0;
+        margin: .5rem 0;
+        border: 0;
+        border-top: 1px solid var(--outline-variant);
+    }
+    .ods-menu-header {
+        margin-bottom: .5rem;
+        padding: .5rem 1rem .75rem;
+        border-bottom: 1px solid var(--outline-variant);
+    }
+    /* Lista de escolha (UiSelect, filtros): o texto longo quebra em vez de alargar o menu. */
+    .ods-choice-menu .ods-menu-item {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .ods-choice-menu[data-match] {
+        min-width: 0;
+    }
+    /* Coluna da marca ✓ nos menus de ação com opções marcáveis. */
+    .ods-menu-check {
+        display: flex;
+        flex: none;
+        justify-content: center;
+        width: 1.25rem;
+        color: var(--accent-600);
+    }
+    .ods-menu-secondary {
+        flex: none;
+        margin-left: auto;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+
+    /* ---------------------------------------------------------------- Abas (UiPageTabs e UiTabs, o desenho do Firebase) */
+    /* Faixa com a divisória de 1 px embaixo; abas de 40 px, 0 16px, 14/20 500 com 0,25 px entre as letras; ativa no
+       primary com o indicador de 3 px arredondado em cima, na largura do texto. */
+    .ods-page-tabs,
+    .ods-section-tabs {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        overflow-x: auto;
+        box-shadow: inset 0 -1px 0 var(--outline-variant);
+    }
+    .ods-page-tabs {
+        margin-bottom: 1.5rem;
+    }
+    .ods-page-tab,
+    .ods-section-tab {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        min-height: 2.5rem;
+        padding: 0 1rem;
+        border: 0;
+        background-color: transparent;
+        color: var(--on-surface-variant);
+        font: var(--type-label-large);
+        letter-spacing: .015625rem;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .ods-page-tab::after,
+    .ods-section-tab::after {
+        content: '';
+        position: absolute;
+        right: 1rem;
+        bottom: 0;
+        left: 1rem;
+        height: 3px;
+        border-radius: 3px 3px 0 0;
+        background: var(--primary);
+        opacity: 0;
+        transition: opacity var(--motion-standard);
+    }
+    .ods-page-tab[aria-current='page'],
+    .ods-section-tab[aria-selected='true'] {
+        color: var(--accent-600);
+    }
+    .ods-page-tab[aria-current='page']::after,
+    .ods-section-tab[aria-selected='true']::after {
+        opacity: 1;
+    }
+    .ods-page-tab:focus-visible,
+    .ods-section-tab:focus-visible {
+        outline-offset: -2px;
+    }
+    .ods-tab-icon {
+        display: inline-flex;
+        flex: none;
+    }
+    .ods-tab-dot {
+        width: .5rem;
+        height: .5rem;
+        border-radius: 50%;
+    }
+    .ods-page-tab .ods-count,
+    .ods-section-tab .ods-count {
+        min-width: 1rem;
+        height: 1rem;
+        padding: 0 .25rem;
+    }
+    .ods-page-tab[aria-current='page'] .ods-count.ods-tone-neutral,
+    .ods-section-tab[aria-selected='true'] .ods-count.ods-tone-neutral {
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-tabs-end {
+        display: flex;
+        flex: none;
+        align-items: center;
+        margin-left: auto;
+        padding-left: 1rem;
+    }
+
+    /* ---------------------------------------------------------------- Tabela (.ods-table, UiDataTable, UiSortHeader) */
+    /* Cabeçalho 12/16 500 em on-surface-variant, 8px 16px (a primeira coluna com 24 px à esquerda), sem fundo, com a
+       divisória de 1 px; células 14/20, linhas de 52 px sem raio, hover a 4%, escolhida no contêiner do primary. Na camada
+       components: as classes utilitárias das células (text-right, whitespace-nowrap, align-top...) valem por cima. */
+    .ods-table {
+        width: 100%;
+        border-collapse: collapse;
+        color: var(--on-surface);
+        font: var(--type-body-medium);
+        font-variant-numeric: tabular-nums;
+    }
+    .ods-table th {
+        height: 3.5rem;
+        padding: .5rem 1rem;
+        border-bottom: 1px solid var(--outline-variant);
+        background: transparent;
+        color: var(--on-surface-variant);
+        font: var(--type-label-medium);
+        text-align: left;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    .ods-table th[aria-sort] {
+        color: var(--on-surface);
+    }
+    .ods-table td {
+        height: 3.25rem;
+        padding: .5rem 1rem;
+        border-bottom: 1px solid var(--outline-variant);
+        vertical-align: middle;
+    }
+    .ods-table :is(th, td):first-child {
+        padding-left: 1.5rem;
+    }
+    .ods-table tbody tr {
+        transition: background-color var(--motion-standard);
+    }
+    @media (hover: hover) {
+        .ods-table tbody tr:hover {
+            background: color-mix(in oklab, var(--on-surface) 4%, transparent);
         }
     }
-    .ods-nav-item {
+    .ods-table tbody tr:focus-within {
+        background: color-mix(in oklab, var(--on-surface) 4%, transparent);
+    }
+    .ods-table tbody tr:is([data-selected='true'], [aria-selected='true']) {
+        background: var(--primary-container);
+    }
+    .ods-table tbody tr:last-child td {
+        border-bottom-color: transparent;
+    }
+    /* Botões dentro das linhas: os compactos de 32. */
+    .ods-table .ods-button:not(.ods-button--icon, .ods-button--link) {
+        --button-height: 2rem;
+    }
+    /* Botão de coluna ordenável (UiSortHeader): o texto do cabeçalho com a seta; a coluna ordenada em on-surface. */
+    .ods-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: .25rem;
+        margin: 0 -.25rem;
+        padding: .25rem;
+        border: 0;
+        border-radius: var(--shape-xs);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+    }
+    .ods-sort > svg {
+        flex: none;
+        opacity: .7;
+    }
+    th[aria-sort] .ods-sort > svg {
+        opacity: 1;
+    }
+    @media (hover: hover) {
+        .ods-sort:hover {
+            color: var(--on-surface);
+        }
+    }
+
+    /* Cartão das listas (UiDataTable, UiListPanel): o cartão de 12 com elevação 1; a tabela rola de lado dentro dele. */
+    .ods-list-panel {
+        overflow: clip;
+    }
+    .ods-data-table {
+        margin-top: 1rem;
+    }
+    .ods-table-scroll {
+        min-width: 0;
+    }
+    /* O ⋮ da linha: botão de ícone de 40 em on-surface-variant. */
+    .ods-row-action {
+        display: inline-grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+    }
+    .ods-row-action[aria-expanded='true'] {
+        --state: var(--state-pressed);
+        color: var(--on-surface);
+    }
+    .ods-row-action--inverse,
+    .ods-row-action--inverse[aria-expanded='true'] {
+        color: var(--branco);
+    }
+
+    /* Paginação (UiPagination): à direita, como nas tabelas do Firebase: "Itens por página", "1–25 de 120" e os botões
+       de ícone ‹ ›. */
+    .ods-pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: .25rem 1.5rem;
+        min-height: 3.5rem;
+        padding: .5rem .5rem .5rem 1.5rem;
+        border-top: 1px solid var(--outline-variant);
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    .ods-page-size,
+    .ods-page-navigation {
         display: flex;
         align-items: center;
+        gap: .5rem;
+    }
+    .ods-page-navigation {
+        gap: .25rem;
+    }
+    .ods-page-total,
+    .ods-page-number,
+    .ods-page-denominator {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .ods-page-navigation button {
+        display: inline-grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+    }
+    .ods-page-navigation button:disabled {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+
+    /* ---------------------------------------------------------------- Filtros (UiFilterBar, UiFilterMenu) */
+    /* Barra de ações de 56 px: um cartão próprio ou, logo antes da lista, o topo do mesmo cartão. */
+    .ods-filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
         gap: .75rem;
-        border-radius: var(--ui-radius-control);
-        color: var(--ink-700);
-        font-size: var(--type-control);
-        font-weight: 500;
-        line-height: 1.3;
-        transition: color var(--motion-fast), background-color var(--motion-fast);
+        min-height: 3.5rem;
+        padding: .625rem 1rem;
+        border-radius: var(--shape-md);
+        background: var(--surface);
+        box-shadow: var(--elevation-1);
     }
-    .ods-nav-item:hover { background: var(--surface-tint); color: var(--ink-900); }
-    .ods-nav-item[aria-current='page'], .ods-nav-item[data-section-active='true'] { background: var(--nevoa); color: var(--accent-hover); font-weight: 600; }
-    .ods-section-tabs { position: relative; display: flex; gap: 1.5rem; overflow-x: auto; border-bottom: 1px solid var(--panel-edge); }
-    .ods-section-tab { flex: none; padding: .5rem .25rem .75rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-700); font-size: var(--type-control); font-weight: 500; white-space: nowrap; }
-    .ods-section-tab:hover { color: var(--ink-900); }
-    .ods-section-tab[aria-selected='true'] { border-bottom-color: currentColor; color: var(--accent-600); font-weight: 600; }
-    .ods-metric-head { display: flex; align-items: center; gap: .625rem; min-width: 0; }
-    .ods-metric-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--accent-600); background: var(--surface-tint); }
-    .ods-metric-label { min-width: 0; color: var(--ink-700); font-size: var(--type-control); line-height: 1.35; overflow-wrap: anywhere; }
+    /* Sem rótulos em cima (busca e chips), os itens ficam centrados na barra. */
+    .ods-filter-bar:not(:has(.ods-filter-label, .ods-label)) {
+        align-items: center;
+    }
+    .ods-filter-bar > .ods-button--link {
+        align-self: center;
+        margin-left: .25rem;
+    }
+    /* A barra de seleção (UiBulkBar) fica fixa, fora do fluxo, mas no DOM entre os filtros e a lista. */
+    .ods-filter-bar:has(+ .ods-list-panel, + .ods-bulk-bar + .ods-list-panel) {
+        border-bottom-right-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+    .ods-filter-bar + .ods-list-panel,
+    .ods-filter-bar + .ods-bulk-bar + .ods-list-panel {
+        margin-top: 0;
+        border-top: 1px solid var(--outline-variant);
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+    .ods-filter-field {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .ods-filter-bar > .ods-filter-field {
+        flex: 0 1 auto;
+        max-width: 19rem;
+    }
+    .ods-filter-label {
+        display: block;
+        margin: 0 0 .25rem;
+        color: var(--on-surface-variant);
+        font: 400 .8125rem/1.25rem var(--font-family);
+    }
+    .ods-filter-field:focus-within > .ods-filter-label,
+    .ods-filter-field:has([aria-expanded='true']) > .ods-filter-label {
+        color: var(--accent-600);
+    }
+    /* O filtro é um chip do M3 com a seta: 32 px, raio 8, contorno em outline-variant; com uma escolha feita
+       (data-active), no contêiner do primary, sem contorno. */
+    .ods-filter-control {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem;
+        width: 100%;
+        min-width: 0;
+        min-height: 2rem;
+        padding: 0 .5rem 0 .75rem;
+        border: 0;
+        border-radius: var(--shape-sm);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+        box-shadow: inset 0 0 0 1px var(--outline-variant);
+        font: var(--type-label-large);
+        text-align: left;
+    }
+    .ods-filter-control[data-active='true'] {
+        background-color: var(--primary-container);
+        color: var(--on-primary-container);
+        box-shadow: none;
+    }
+    .ods-filter-control[aria-expanded='true']:not([data-active='true']) {
+        box-shadow: inset 0 0 0 1px var(--on-surface-variant);
+    }
+    .ods-filter-chevron {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+    }
+    .ods-filter-chevron > svg {
+        transition: transform var(--motion-standard);
+    }
+    .ods-filter-control[aria-expanded='true'] .ods-filter-chevron > svg {
+        transform: rotate(180deg);
+    }
+    .ods-filter-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+    .ods-envelope-filters > .ods-envelope-search {
+        flex: 2 1 13rem;
+        min-width: 0;
+        max-width: none;
+    }
+    .ods-envelope-filters > .ods-period-field {
+        flex: 0 1 auto;
+    }
+    .ods-advanced-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.25rem 1rem;
+    }
+    .ods-advanced-fields > .ods-envelope-search {
+        grid-column: 1 / -1;
+    }
+
+    /* Período (EnvelopePeriodFilter): o chip com o ícone do calendário e o painel das opções. */
+    .ods-period-trigger {
+        justify-content: flex-start;
+    }
+    .ods-period-trigger > svg {
+        flex: none;
+    }
+    .ods-period-options,
+    .ods-calendar {
+        position: fixed;
+        z-index: var(--z-toast);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 1rem;
+    }
+    .ods-period-options [role='radiogroup'] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .25rem .75rem;
+    }
+    .ods-period-options [role='radiogroup'] label {
+        min-height: 2.5rem;
+        align-items: center;
+    }
+    .ods-range-dates {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .5rem;
+        margin-top: 1rem;
+    }
+
+    /* Calendário (UiDateInput): mês e ano no topo e a grade dos dias, com o dia escolhido em círculo no primary. */
+    .ods-calendar {
+        border-radius: var(--shape-lg);
+    }
+    .ods-calendar-nav,
+    .ods-calendar-nav > div,
+    .ods-calendar-nav label {
+        display: flex;
+        align-items: center;
+    }
+    .ods-calendar-nav {
+        justify-content: space-between;
+        gap: .5rem;
+        margin-bottom: .5rem;
+    }
+    .ods-calendar-nav > div {
+        gap: .125rem;
+    }
+    .ods-calendar-nav button {
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--on-surface-variant);
+    }
+    .ods-calendar-nav button:disabled {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-calendar-nav label {
+        position: relative;
+    }
+    .ods-calendar-nav label svg {
+        position: absolute;
+        right: 0;
+        color: var(--on-surface-variant);
+        pointer-events: none;
+    }
+    .ods-calendar-nav select,
+    .ods-calendar-nav input {
+        min-height: 2rem;
+        border: 0;
+        border-radius: var(--shape-xs);
+        background: transparent;
+        color: var(--on-surface);
+        font: var(--type-label-large);
+        appearance: none;
+    }
+    .ods-calendar-nav select {
+        padding-inline: .375rem 1.25rem;
+    }
+    .ods-calendar-nav input {
+        width: 3.5rem;
+        text-align: center;
+        -moz-appearance: textfield;
+    }
+    .ods-calendar-nav input::-webkit-inner-spin-button {
+        appearance: none;
+    }
+    .ods-calendar-grid {
+        width: 100%;
+        table-layout: fixed;
+        font: var(--type-body-medium);
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+    }
+    .ods-calendar-grid th {
+        height: 2.25rem;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    .ods-calendar-grid td {
+        height: 2.75rem;
+    }
+    .ods-calendar-grid button {
+        width: 2.5rem;
+        max-width: 100%;
+        height: 2.5rem;
+        border: 0;
+        border-radius: var(--shape-full);
+        background-color: transparent;
+        color: var(--on-surface);
+    }
+    .ods-calendar-grid button:disabled {
+        color: color-mix(in oklab, var(--on-surface) 38%, transparent);
+    }
+    .ods-calendar-grid [aria-current='date'] {
+        color: var(--accent-600);
+        box-shadow: inset 0 0 0 1px var(--primary);
+    }
+    .ods-calendar-grid [aria-selected='true'] button {
+        background-color: var(--primary);
+        color: var(--primary-foreground);
+        box-shadow: none;
+    }
+
+    /* ---------------------------------------------------------------- Ações em lote (UiBulkBar) */
+    /* Barra de seleção do M3: surface, raio 12, elevação 2, fixa e flutuando acima da base da janela. */
+    .ods-bulk-bar {
+        position: fixed;
+        z-index: 18;
+        right: 1rem;
+        bottom: max(1rem, env(safe-area-inset-bottom));
+        left: 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem 1rem;
+        max-width: 60rem;
+        min-height: 3.5rem;
+        margin-inline: auto;
+        padding: .5rem 1rem .5rem .5rem;
+        border-radius: var(--shape-md);
+        background: var(--surface);
+        color: var(--on-surface);
+        box-shadow: var(--elevation-2);
+        font: var(--type-body-medium);
+    }
+    .ods-selection-count,
+    .ods-selection-actions {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+    }
+    .ods-selection-count {
+        font: var(--type-title-small);
+    }
+    .ods-selection-actions {
+        flex-wrap: wrap;
+        margin-left: auto;
+    }
+
+    /* ---------------------------------------------------------------- Janela (UiModal, ConfirmDialog) e painel lateral */
+    .ods-modal-backdrop,
+    .ods-drawer-backdrop {
+        background: var(--scrim);
+    }
+    /* Janela do M3: raio 28, surface, elevação 3, 24 px; título 24/32 400; ações à direita; entra com o movimento
+       enfatizado. */
+    .ods-modal {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: hidden;
+        border-radius: var(--shape-xl);
+        background: var(--surface);
+        color: var(--on-surface);
+        box-shadow: var(--elevation-3);
+        animation: ods-dialog-in var(--motion-emphasized);
+    }
+    .ods-modal > header {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+        padding: 1.5rem 1.5rem 1rem;
+    }
+    .ods-modal:has(> header .ods-modal-close) > header {
+        padding-right: 1rem;
+    }
+    .ods-modal-title,
+    .ods-drawer-title {
+        min-width: 0;
+        margin: 0;
+        color: var(--on-surface);
+        font: var(--type-headline-small);
+        overflow-wrap: anywhere;
+    }
+    .ods-modal-body {
+        min-height: 0;
+        flex: 1;
+        overflow-y: auto;
+        padding: 0 1.5rem 1.5rem;
+        font: var(--type-body-medium);
+    }
+    .ods-modal > .ods-modal-body:first-child {
+        padding-top: 1.5rem;
+    }
+    .ods-modal-body:has(+ footer) {
+        padding-bottom: .5rem;
+    }
+    .ods-modal > footer,
+    .ods-drawer > footer {
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: .5rem;
+        padding: 1rem 1.5rem 1.5rem;
+    }
+    /* Texto de apoio da janela (ConfirmDialog): 14/20 em on-surface-variant. */
+    .ods-modal-text {
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+    }
+    .ods-modal--full {
+        border-radius: var(--shape-xl);
+    }
+    /* Celular: a janela sobe da base como folha (raio 28 só em cima) e as ações empilham, a principal em cima. */
+    @media (max-width: 639px) {
+        .ods-modal:not(.ods-modal--full) {
+            border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+            animation-name: ods-sheet-in;
+        }
+        .ods-modal > footer,
+        .ods-drawer > footer {
+            flex-direction: column-reverse;
+            align-items: stretch;
+        }
+        .ods-modal > footer > *,
+        .ods-drawer > footer > * {
+            width: 100%;
+        }
+    }
+    @keyframes ods-dialog-in {
+        from { opacity: 0; transform: scale(.92); }
+    }
+    @keyframes ods-sheet-in {
+        from { transform: translateY(100%); }
+    }
+
+    /* Painel lateral modal do M3: largura --drawer-w, cantos de 16 do lado de dentro, título 22/28. */
+    .ods-drawer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        max-width: var(--drawer-w);
+        height: 100%;
+        border-radius: var(--shape-lg) 0 0 var(--shape-lg);
+        background: var(--surface);
+        color: var(--on-surface);
+        box-shadow: var(--elevation-3);
+        animation: ods-drawer-in var(--motion-emphasized);
+    }
+    .ods-drawer--wide {
+        max-width: 40rem;
+    }
+    .ods-drawer > header {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+        min-height: 4.5rem;
+        padding: .75rem .75rem .75rem 1.5rem;
+    }
+    .ods-drawer-title {
+        font: 400 1.375rem/1.75rem var(--font-family);
+    }
+    .ods-drawer-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: .25rem 1.5rem 1.5rem;
+    }
+    .ods-drawer > footer {
+        border-top: 1px solid var(--outline-variant);
+    }
+    @media (max-width: 639px) {
+        .ods-drawer {
+            border-radius: 0;
+        }
+        .ods-drawer-body {
+            padding-inline: 1rem;
+        }
+    }
+    @keyframes ods-drawer-in {
+        from { transform: translateX(100%); }
+    }
+
+    /* ---------------------------------------------------------------- Aviso rápido (snackbar) e dica */
+    /* Snackbar do M3: inverse-surface, 14/20, raio 4, 48 px, elevação 3, ação de texto em inverse-primary. */
+    .ods-snackbar {
+        display: flex;
+        align-items: center;
+        gap: .25rem;
+        min-height: 3rem;
+        padding: .25rem .25rem .25rem 1rem;
+        border-radius: var(--shape-xs);
+        background: var(--inverse-surface);
+        color: var(--inverse-on-surface);
+        box-shadow: var(--elevation-3);
+        font: var(--type-body-medium);
+        pointer-events: auto;
+    }
+    .ods-snackbar-text {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        padding-block: .625rem;
+    }
+    .ods-snackbar-icon {
+        flex: none;
+        margin-right: .5rem;
+        color: color-mix(in oklab, var(--destructive) 55%, var(--inverse-on-surface));
+    }
+    .ods-snackbar .ods-button {
+        color: var(--inverse-primary);
+    }
+    .ods-snackbar .ods-icon-button {
+        color: var(--inverse-on-surface);
+    }
+    /* Dica simples do M3: inverse-surface, 12/16, 4px 8px, raio 4. */
+    .ods-tooltip-bubble {
+        position: fixed;
+        z-index: var(--z-tooltip);
+        width: max-content;
+        max-width: min(20rem, calc(100vw - 1rem));
+        padding: .25rem .5rem;
+        border-radius: var(--shape-xs);
+        background: var(--inverse-surface);
+        color: var(--inverse-on-surface);
+        font: var(--type-body-small);
+        overflow-wrap: break-word;
+        pointer-events: none;
+    }
+
+    /* ---------------------------------------------------------------- Progresso (UiProgress, UiSpinner) */
+    /* Linear do M3: 4 px, trilho no contêiner do primary, barra no primary, pontas arredondadas. */
+    .ods-progress {
+        --progress: var(--primary);
+        --progress-track: var(--primary-container);
+        height: .25rem;
+        overflow: hidden;
+        border-radius: var(--shape-full);
+        background: var(--progress-track);
+    }
+    .ods-progress--lg {
+        height: .375rem;
+    }
+    .ods-progress[data-empty='true'] {
+        background: var(--surface-container-highest);
+    }
+    .ods-progress > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--progress);
+        transition: width 500ms cubic-bezier(.2, 0, 0, 1);
+    }
+    .ods-progress[data-tone='success'] { --progress: var(--success-600); --progress-track: var(--success-100); }
+    .ods-progress[data-tone='warning'] { --progress: var(--warning-600); --progress-track: var(--warning-100); }
+    .ods-progress[data-tone='danger'] { --progress: var(--danger-600); --progress-track: var(--danger-100); }
+    /* Circular do M3: traço no primary (dentro do botão, na cor do texto), o arco cresce e encolhe enquanto gira. */
+    .ods-spinner {
+        display: inline-block;
+        flex: none;
+        color: var(--accent-600);
+    }
+    .ods-button .ods-spinner,
+    .ods-snackbar .ods-spinner {
+        color: currentColor;
+    }
+    .ods-spinner circle {
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-dasharray: 80 200;
+        animation: ods-spinner-dash 1.4s ease-in-out infinite;
+    }
+    @keyframes ods-spinner-dash {
+        0% { stroke-dasharray: 1 200; stroke-dashoffset: 0; }
+        50% { stroke-dasharray: 90 200; stroke-dashoffset: -35; }
+        100% { stroke-dasharray: 90 200; stroke-dashoffset: -124; }
+    }
+
+    /* ---------------------------------------------------------------- Indicadores (UiMetricCard, StatCard, ResourceCard) */
+    /* Cartão de 12 com elevação 1: rótulo 14/20 em on-surface-variant e o número display 36/44 400. */
+    .ods-metric-card {
+        padding: 1rem 1.25rem 1.25rem;
+    }
+    .ods-metric-head {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        min-width: 0;
+    }
+    .ods-metric-icon {
+        display: inline-flex;
+        flex: none;
+        color: var(--on-surface-variant);
+    }
+    .ods-metric-label {
+        min-width: 0;
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+        overflow-wrap: anywhere;
+    }
     @container (max-width: 12rem) {
-        .ods-metric-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
-        .ods-metric-head:has(.ods-metric-icon) .ods-metric-label { grid-column: 1 / -1; grid-row: 2; min-height: 2.7em; }
-        .ods-metric-head > svg { grid-column: 2; grid-row: 1; }
+        .ods-metric-head {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: .25rem .5rem;
+        }
+        .ods-metric-head:has(.ods-metric-icon) .ods-metric-label {
+            grid-column: 1 / -1;
+            grid-row: 2;
+        }
+        .ods-metric-head > svg {
+            grid-column: 2;
+            grid-row: 1;
+        }
     }
-    .ods-metric-value { font-family: var(--font-display); font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-    a.ods-panel { transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
-    a.ods-panel:hover { border-color: var(--luz); box-shadow: 0 4px 14px -8px color-mix(in srgb, var(--ultramar) 35%, transparent); }
-    .ods-auth { background: radial-gradient(ellipse at 80% 0%, var(--nevoa), transparent 48%), var(--workspace); }
+    .ods-metric-value {
+        color: var(--on-surface);
+        font: var(--type-display);
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------------------------------------------------------------- Estado vazio, cabeçalho, voltar, passos */
+    /* Estado vazio: ícone de 48 em on-surface-variant (sem quadrado), título 16/24 500, texto 14/20 e a ação. */
+    .ods-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 3rem 1.5rem;
+        text-align: center;
+    }
+    .ods-empty--compact {
+        padding: 2rem 1.25rem;
+    }
+    .ods-empty-icon {
+        display: inline-flex;
+        margin-bottom: 1rem;
+        color: var(--on-surface-variant);
+    }
+    .ods-empty--compact .ods-empty-icon {
+        margin-bottom: .75rem;
+    }
+    .ods-empty-title {
+        margin: 0;
+        color: var(--on-surface);
+        font: var(--type-title-medium);
+    }
+    .ods-empty-text {
+        max-width: 28rem;
+        margin-top: .25rem;
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+    }
+    .ods-empty-action {
+        margin-top: 1.25rem;
+    }
+
+    /* Cabeçalho da página: título headline, a descrição embaixo e as ações à direita. */
+    .ods-page-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem 1rem;
+        min-height: 2.5rem;
+    }
+    .ods-page-header-text {
+        min-width: 0;
+        flex: 1 1 16rem;
+    }
+    /* .ods-page-description: em workspace.css (cabeçalho das páginas do layout). */
+    .ods-page-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+    }
+
+    /* Voltar: o botão de ícone `arrow_back` com o texto ao lado. */
+    .ods-back {
+        display: inline-flex;
+        align-items: center;
+        gap: .125rem;
+        margin: 0 0 1rem -.5rem;
+        padding-right: .75rem;
+        border-radius: var(--shape-full);
+        color: var(--on-surface-variant);
+        font: var(--type-label-large);
+        text-decoration: none;
+    }
+    .ods-back-icon {
+        display: inline-grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: var(--shape-full);
+        transition: background-color var(--motion-standard);
+    }
+    @media (hover: hover) {
+        .ods-back:hover {
+            color: var(--on-surface);
+        }
+        .ods-back:hover > .ods-back-icon {
+            background: color-mix(in oklab, var(--on-surface) 8%, transparent);
+        }
+    }
+
+    /* Passos do M3: círculo de 24 no primary com o número 12/16 500 e a linha de 1 px entre eles. */
+    .ods-stepper {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        color: var(--on-surface-variant);
+        font: var(--type-label-large);
+    }
+    .ods-step {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        color: inherit;
+        text-decoration: none;
+    }
+    .ods-step-number {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 50%;
+        background: color-mix(in oklab, var(--on-surface) 12%, transparent);
+        color: var(--on-surface-variant);
+        font: var(--type-label-medium);
+    }
+    .ods-step[aria-current='step'] {
+        color: var(--on-surface);
+    }
+    .ods-step:is([aria-current='step'], a) .ods-step-number {
+        background: var(--primary);
+        color: var(--primary-foreground);
+    }
+    @media (hover: hover) {
+        a.ods-step:hover {
+            color: var(--accent-600);
+        }
+    }
+    .ods-step-line {
+        flex: 0 1 2rem;
+        min-width: .75rem;
+        height: 1px;
+        background: var(--outline-variant);
+    }
+
+    /* Avatar e círculo com ícone (UiAvatar, UiIconAvatar): círculos de 32 e 40, com as cores da paleta. */
+    .ods-avatar {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        border-radius: 50%;
+        font-weight: 500;
+    }
+    .ods-avatar--xs { width: 1.25rem; height: 1.25rem; font: 500 .5625rem/1 var(--font-family); }
+    .ods-avatar--sm { width: 2rem; height: 2rem; font: var(--type-label-medium); }
+    .ods-avatar--md { width: 2.5rem; height: 2.5rem; font: var(--type-label-large); }
+    .ods-avatar--lg { width: 3.5rem; height: 3.5rem; font: var(--type-title-large); }
+    .ods-avatar--xl { width: 6rem; height: 6rem; font: var(--type-headline-large); }
+
+    /* Valor para copiar (UiCopyField): o contêiner do M3 com o texto e as ações. */
+    .ods-copy {
+        display: flex;
+        align-items: center;
+        gap: .25rem;
+        min-height: 2.5rem;
+        padding: .25rem .25rem .25rem .75rem;
+        border-radius: var(--shape-xs);
+        background: var(--surface-container);
+    }
+    .ods-copy-value {
+        min-width: 0;
+        flex: 1;
+        color: var(--on-surface);
+        font: 500 .75rem/1rem var(--font-family);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+    }
+
+    /* Notificações em lista compacta (NotificationItem no sino). */
+    .ods-feed-item {
+        padding: .75rem 1rem;
+    }
+    .ods-feed-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .375rem;
+        margin-top: .5rem;
+    }
+    .ods-feed-meta time {
+        margin-left: auto;
+    }
+    .ods-feed-link {
+        display: inline-flex;
+        align-items: center;
+        gap: .25rem;
+        color: var(--accent-600);
+        font: var(--type-label-medium);
+    }
+
+    /* Cobranças (Superadmin): resumo e grade dos detalhes; os pares são o UiDetail stacked. */
+    .ods-payment-summary,
+    .ods-payment-details {
+        display: grid;
+        gap: 1.25rem;
+        align-items: start;
+        font: var(--type-body-medium);
+    }
+    .ods-payment-summary {
+        grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+        align-items: center;
+    }
+    .ods-payment-details {
+        grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+        margin-top: 1.5rem;
+    }
+
+    /* ---------------------------------------------------------------- Celular, toque e alto contraste */
+    @media (max-width: 639px) {
+        .ods-card-header { padding-inline: 1rem; }
+        .ods-card-body { padding-inline: 1rem; }
+        .ods-card-body--flush { padding: 0; }
+        .ods-card-footer { flex-direction: column-reverse; align-items: stretch; padding-inline: 1rem; }
+        .ods-card-footer > * { width: 100%; }
+        .ods-table :is(th, td) { padding-inline: .625rem; }
+        .ods-table :is(th, td):first-child { padding-left: 1rem; }
+        .ods-filter-bar > .ods-filter-field { max-width: none; }
+        .ods-filter-control > .truncate { white-space: normal; overflow-wrap: anywhere; }
+        .ods-envelope-filters > .ods-envelope-search,
+        .ods-envelope-filters > .ods-period-field { flex-basis: 100%; }
+        .ods-filter-actions { flex: 1 1 auto; }
+        .ods-filter-actions .ods-button { flex: 1; }
+        .ods-advanced-fields { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+        .ods-pager { justify-content: space-between; padding-left: 1rem; }
+        .ods-bulk-bar { right: .5rem; left: .5rem; padding-right: .5rem; }
+        .ods-selection-actions { margin-left: 0; }
+        .ods-selection-actions .ods-button { padding-inline: .75rem; }
+    }
     @media (pointer: coarse) {
-        .ods-button:not(.ods-button--link), .ods-field, .ods-nav-item, .ods-menu-item { min-height: 44px; }
-        input.ods-field, textarea.ods-field { font-size: var(--type-body); }
+        .ods-button:not(.ods-button--link, .ods-button--icon),
+        .ods-field,
+        .ods-field-affix,
+        .ods-date-field,
+        .ods-menu-item {
+            min-height: 44px;
+        }
+        .ods-page-tab,
+        .ods-section-tab {
+            min-height: 48px;
+        }
+        input.ods-field,
+        textarea.ods-field,
+        .ods-search-input,
+        .ods-date-field input {
+            font-size: 1rem;
+        }
+        .ods-period-options [role='radiogroup'] label,
+        .ods-calendar-grid button {
+            min-height: 44px;
+        }
+        .ods-calendar-nav button {
+            width: 2.5rem;
+            height: 2.5rem;
+        }
     }
+    @media (forced-colors: active) {
+        .ods-field:is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']),
+        .ods-date-field:is(:focus-within, [data-open='true']),
+        .ods-search-input:focus,
+        .ods-code-box[data-active='true'] {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+        .ods-checkbox-input,
+        .ods-radio-input {
+            appearance: auto;
+        }
+        .ods-checkbox-input::after,
+        .ods-checkbox-input::before,
+        .ods-radio-input::before,
+        .ods-radio-input::after {
+            display: none;
+        }
+        .ods-page-tab::after,
+        .ods-section-tab::after {
+            background: Highlight;
+        }
+        .ods-calendar-grid [aria-selected='true'] button {
+            outline: 1px solid Highlight;
+        }
+    }
+}
+
+/*
+ * Fora das camadas, de propósito: a caixa do campo é o contorno por box-shadow, sem borda. Páginas antigas ainda
+ * escrevem `border border-control-edge` junto do `.ods-field` (utilitários, que venceriam a camada components); aqui a
+ * borda sai em qualquer caso, para não desenhar dois contornos.
+ */
+.ods-field {
+    border-width: 0;
+}
+
+/* Impressão do histórico do envelope: só a janela, sem o fundo, a sombra e o X. */
+@media print {
+    body:has(.ods-history-summary) > :not(.ods-modal-backdrop) { display: none; }
+    .ods-modal-backdrop:has(.ods-history-summary),
+    .ods-modal:has(.ods-history-summary),
+    .ods-modal-body:has(.ods-history-summary) {
+        position: static;
+        display: block;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        overflow: visible;
+        background: var(--branco);
+        color: var(--nanquim);
+        box-shadow: none;
+        animation: none;
+    }
+    .ods-modal:has(.ods-history-summary) header button { display: none; }
+    .ods-modal-body:has(.ods-history-summary) .overflow-x-auto { overflow: visible; }
+    .ods-modal-body:has(.ods-history-summary) tr { break-inside: avoid; }
 }

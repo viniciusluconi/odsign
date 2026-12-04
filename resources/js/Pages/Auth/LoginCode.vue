@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { MessageSquareText } from '@/icons';
+import { Sms } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
@@ -31,15 +30,14 @@ function resend() {
 
 <template>
     <Head title="Código por SMS" />
-    <AuthLayout title="Digite o código" subtitle="Para entrar na sua conta.">
-        <UiAlert tone="accent" :icon="MessageSquareText" class="mb-5">
-            <p>Se <b class="[overflow-wrap:anywhere]">{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código por SMS. Ele vale por {{ ttl }} minutos.</p>
-        </UiAlert>
+    <AuthLayout title="Digite o código" subtitle="Enviamos um código por SMS para entrar na sua conta." :account="email">
+        <template #icon><Sms :size="24" /></template>
+        <p class="ods-auth-text">Se o e-mail estiver cadastrado com um celular confirmado, o código chega por SMS em instantes. Ele vale por {{ ttl }} minutos.</p>
         <form class="space-y-4" @submit.prevent="form.post(route('login.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
             <UiCodeSubmit :code="form.code" :loading="form.processing" :wait="wait" :sending="resending" @resend="resend">
                 Entrar
-                <template #aside><UiButton variant="link" class="min-h-11" :href="route('login', { email })">Entrar com a senha</UiButton></template>
+                <template #aside><UiButton variant="ghost" :href="route('login', { email })">Entrar com a senha</UiButton></template>
             </UiCodeSubmit>
         </form>
     </AuthLayout>

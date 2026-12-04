@@ -56,7 +56,8 @@ final class NewEnvelopeModel {
 }
 
 /// Enviar documento: arquivos (Arquivos, câmera ou Fotos), assunto e mensagem, destinatários com a forma de envio e a
-/// de autenticação de cada um (como a tela Preparar do site, sem campos) e a ordem de assinatura.
+/// de autenticação de cada um (como a tela Preparar do site, sem campos) e a ordem de assinatura. Janela de tela cheia
+/// do M3: fechar (X) à esquerda e Enviar à direita, lista com os rótulos de seção, campos contornados e o interruptor.
 struct NewEnvelopeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -65,7 +66,7 @@ struct NewEnvelopeView: View {
     @State private var showScanner = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var editing: EditingRecipient?
-    @State private var confirmDiscard = false
+    @State private var dialog: DialogRequest?
     let initialFile: UploadFile?
 
     struct EditingRecipient: Identifiable {
@@ -98,31 +99,34 @@ struct NewEnvelopeView: View {
             .toolbar {
                 if model.created == nil {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancelar") {
-                            if model.isDirty { confirmDiscard = true } else { dismiss() }
+                        IconButton("X", label: "Cancelar", target: 40) {
+                            if model.isDirty { confirmDiscard() } else { dismiss() }
                         }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
                             Task { await model.send(app) }
                         } label: {
-                            if model.sending { ProgressView() } else { Text("Enviar").font(.body.weight(.semibold)) }
+                            if model.sending {
+                                CircularProgress(size: 24, lineWidth: 3)
+                            } else {
+                                Text("Enviar")
+                                    .textStyle(.labelLarge)
+                                    .foregroundStyle(Theme.primary)
+                            }
                         }
                         .disabled(model.sending)
+                        .accessibilityLabel("Enviar")
                         .accessibilityIdentifier("send-envelope")
                     }
                 } else {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Fechar") { dismiss() }
+                    ToolbarItem(placement: .cancellationAction) {
+                        IconButton("X", label: "Fechar", target: 40) { dismiss() }
                     }
                 }
             }
-            .confirmationDialog("Descartar este envelope?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                Button("Descartar", role: .destructive) { dismiss() }
-            } message: {
-                Text("Os documentos e destinatários escolhidos não serão enviados.")
-            }
         }
+        .dialogHost($dialog)
         .interactiveDismissDisabled(model.isDirty && model.created == nil)
         .task {
             if let initialFile, model.draft.files.isEmpty {
@@ -132,58 +136,110 @@ struct NewEnvelopeView: View {
         }
     }
 
+    private func confirmDiscard() {
+        dialog = DialogRequest(title: "Descartar este envelope?", message: "Os documentos e destinatários escolhidos não serão enviados.", confirmTitle: "Descartar", destructive: true) {
+            dismiss()
+        }
+    }
+
     private var problems: [String] {
         model.attempted ? model.draft.problems(capabilities: app.me?.capabilities) : []
     }
 
+    private func header(_ title: String) -> some View {
+        SectionHeader(title)
+            .padding(.horizontal, Theme.margin - 4)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface)
+            .listRowInsets(EdgeInsets())
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text)
+            .textStyle(.bodySmall)
+            .foregroundStyle(Theme.onSurfaceVariant)
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowInsets(EdgeInsets())
+    }
+
     private var form: some View {
-        Form {
+        List {
             documentsSection
             Section {
-                TextField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = String($0.prefix(100)); model.subjectEdited = true }))
-                    .font(.body)
-                    .accessibilityIdentifier("subject")
-                TextField("Mensagem para os destinatários (opcional)", text: $model.draft.message, axis: .vertical)
-                    .lineLimit(3...6)
-                    .font(.body)
+                VStack(spacing: 16) {
+                    OutlinedTextField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = String($0.prefix(100)); model.subjectEdited = true }), identifier: "subject")
+                    OutlinedTextField("Mensagem para os destinatários (opcional)", text: $model.draft.message, lines: 3...6, identifier: "message")
+                }
+                .padding(.horizontal, Theme.margin)
+                .padding(.vertical, 8)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Theme.surface)
             } header: {
-                Text("Assunto e mensagem")
+                header("Assunto e mensagem")
             }
             recipientsSection
             Section {
                 Toggle(isOn: $model.draft.signingOrder) {
-                    Label {
+                    HStack(spacing: 16) {
+                        ListItemIcon(name: "ListOrdered")
                         Text("Seguir a ordem da lista")
-                    } icon: {
-                        Icon("ListOrdered", size: 20)
+                            .textStyle(.bodyLarge)
+                            .foregroundStyle(Theme.onSurface)
                     }
                 }
-                .font(.body)
+                .toggleStyle(.m3)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 56)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Theme.surface)
             } footer: {
-                Text(model.draft.signingOrder ? "Cada pessoa recebe o convite depois que a anterior concluir." : "Todos recebem o convite ao mesmo tempo.")
+                footer(model.draft.signingOrder ? "Cada pessoa recebe o convite depois que a anterior concluir." : "Todos recebem o convite ao mesmo tempo.")
             }
             if !problems.isEmpty {
                 Section {
-                    ForEach(problems, id: \.self) { problem in
-                        Label {
-                            Text(problem)
-                                .font(.subheadline)
-                        } icon: {
-                            Icon("CircleAlert", size: 18)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(problems, id: \.self) { problem in
+                            HStack(alignment: .top, spacing: 12) {
+                                Icon("CircleAlert", size: 20)
+                                    .foregroundStyle(Theme.error)
+                                Text(problem)
+                                    .textStyle(.bodyMedium)
+                                    .foregroundStyle(Theme.onSurface)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
-                        .foregroundStyle(Theme.danger600)
                     }
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: Theme.Shape.small).fill(Theme.errorContainer))
+                    .padding(.horizontal, Theme.margin)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Theme.surface)
                 } header: {
-                    Text("Antes de enviar")
+                    header("Antes de enviar")
                 }
             }
             if let error = model.error {
                 Section {
                     NoticeBanner(message: error)
+                        .padding(.horizontal, Theme.margin)
+                        .padding(.vertical, 8)
                         .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Theme.surface)
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
+        .environment(\.fieldContainer, Theme.surface)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result {
                 for url in urls {
@@ -221,19 +277,10 @@ struct NewEnvelopeView: View {
     private var documentsSection: some View {
         Section {
             ForEach(model.draft.files) { file in
-                HStack(spacing: 12) {
-                    Icon(file.fileExtension == "pdf" ? "FilePdf" : (["jpg", "jpeg", "png"].contains(file.fileExtension) ? "Camera" : "FileText"), size: 24)
-                        .foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(file.filename)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.ink900)
-                            .lineLimit(2)
-                        Text([Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote)
-                            .foregroundStyle(Theme.ink700)
-                    }
-                }
+                ListItem(file.filename, supporting: [Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · "), icon: file.fileExtension == "pdf" ? "FilePdf" : (["jpg", "jpeg", "png"].contains(file.fileExtension) ? "Camera" : "FileText"), iconTint: Theme.primary)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Theme.surface)
+                    .listRowSeparatorTint(Theme.outlineVariant)
             }
             .onDelete { offsets in
                 model.draft.files.remove(atOffsets: offsets)
@@ -255,19 +302,16 @@ struct NewEnvelopeView: View {
                     Label { Text("Escolher fotos") } icon: { Icon.image("Camera") }
                 }
             } label: {
-                Label {
-                    Text(model.draft.files.isEmpty ? "Adicionar documento" : "Adicionar outro documento")
-                        .font(.body.weight(.semibold))
-                } icon: {
-                    Icon("FileUp", size: 20)
-                }
-                .foregroundStyle(Theme.accent)
+                ListItem(model.draft.files.isEmpty ? "Adicionar documento" : "Adicionar outro documento", icon: "FileUp", iconTint: Theme.primary, headlineColor: Theme.primary)
             }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Theme.surface)
+            .listRowSeparator(.hidden)
             .accessibilityIdentifier("add-document")
         } header: {
-            Text("Documentos")
+            header("Documentos")
         } footer: {
-            Text(filesFooter)
+            footer(filesFooter)
         }
     }
 
@@ -285,7 +329,10 @@ struct NewEnvelopeView: View {
                 } label: {
                     DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder ? index + 1 : nil, problem: model.attempted ? recipient.problems(capabilities: app.me?.capabilities).first : nil)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.listRow)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Theme.surface)
+                .listRowSeparatorTint(Theme.outlineVariant)
             }
             .onDelete { offsets in
                 model.draft.recipients.remove(atOffsets: offsets)
@@ -296,20 +343,18 @@ struct NewEnvelopeView: View {
             Button {
                 editing = EditingRecipient(recipient: DraftRecipient(), isNew: true)
             } label: {
-                Label {
-                    Text("Adicionar destinatário")
-                        .font(.body.weight(.semibold))
-                } icon: {
-                    Icon("UserPlus", size: 20)
-                }
-                .foregroundStyle(Theme.accent)
+                ListItem("Adicionar destinatário", icon: "UserPlus", iconTint: Theme.primary, headlineColor: Theme.primary)
             }
+            .buttonStyle(.listRow)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Theme.surface)
+            .listRowSeparator(.hidden)
             .accessibilityIdentifier("add-recipient")
         } header: {
-            Text("Destinatários")
+            header("Destinatários")
         } footer: {
             if model.draft.recipients.count > 1 && model.draft.signingOrder {
-                Text("Para mudar a ordem, toque e segure um destinatário e arraste.")
+                footer("Para mudar a ordem, toque e segure um destinatário e arraste.")
             }
         }
     }
@@ -339,48 +384,51 @@ enum AccountFileTypes {
     static let defaults = ["pdf", "jpg", "jpeg", "png"]
 }
 
-/// Destinatário na lista do envio: nome, contato, forma de envio e autenticação.
+/// Destinatário na lista do envio (item de lista do M3): nome, contato, forma de envio e autenticação.
 struct DraftRecipientRow: View {
     let recipient: DraftRecipient
     var order: Int?
     var problem: String?
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 16) {
             if let order {
                 Text("\(order)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Theme.nanquim))
+                    .textStyle(.labelLarge)
+                    .foregroundStyle(Theme.onPrimaryContainer)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Theme.primaryContainer))
+            } else {
+                AvatarView(name: recipient.name, colorIndex: recipient.name.unicodeScalars.reduce(0) { $0 + Int($1.value) }, size: 40)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(recipient.name.isEmpty ? "Sem nome" : recipient.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink900)
+                    .textStyle(.bodyLarge)
+                    .foregroundStyle(Theme.onSurface)
                 Text(contact)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink700)
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Theme.onSurfaceVariant)
                     .lineLimit(1)
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Icon(recipient.channel.icon, size: 16)
                     Text(recipient.channel.label)
                     Text("·")
                     Text(recipient.kind.signs ? recipient.authMethod.label : recipient.kind.label)
                         .lineLimit(1)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.ink500)
+                .textStyle(.labelMedium)
+                .foregroundStyle(Theme.onSurfaceVariant)
                 if let problem {
                     Text(problem)
-                        .font(.caption)
-                        .foregroundStyle(Theme.danger600)
+                        .textStyle(.bodySmall)
+                        .foregroundStyle(Theme.error)
                 }
             }
-            Spacer(minLength: 0)
-            Icon("ChevronRight", size: 18)
-                .foregroundStyle(Theme.ink500)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ListChevron()
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -393,7 +441,7 @@ struct DraftRecipientRow: View {
     }
 }
 
-/// Confirmação do envio.
+/// Confirmação do envio: o ícone de 48 no verde do selo, o título e os botões preenchido e contornado.
 struct SentView: View {
     let detail: EnvelopeDetail
     let onOpen: () -> Void
@@ -403,25 +451,29 @@ struct SentView: View {
         VStack(spacing: 16) {
             Spacer()
             Icon("CircleCheck", size: 48)
-                .foregroundStyle(Theme.selo)
+                .foregroundStyle(Theme.seal)
             Text("Envelope enviado")
-                .font(.title.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
+                .textStyle(.headlineSmall)
+                .foregroundStyle(Theme.onSurface)
+                .accessibilityAddTraits(.isHeader)
             Text(detail.recipients.count == 1 ? "\(detail.recipients[0].displayName) vai receber o convite para \(detail.recipients[0].kind == .cc ? "a cópia" : "assinar")." : "Os destinatários vão receber o convite\(detail.signingOrderEnabled ? ", um de cada vez, na ordem da lista" : "").")
-                .font(.body)
-                .foregroundStyle(Theme.ink700)
+                .textStyle(.bodyLarge)
+                .foregroundStyle(Theme.onSurfaceVariant)
                 .multilineTextAlignment(.center)
             Text("Você recebe um aviso a cada assinatura.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink500)
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Theme.onSurfaceVariant)
             Spacer()
-            Button("Ver envelope", action: onOpen)
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("open-sent")
-            Button("Enviar outro documento", action: onNew)
-                .buttonStyle(SecondaryButtonStyle())
+            VStack(spacing: 0) {
+                Button("Ver envelope", action: onOpen)
+                    .buttonStyle(.m3(.filled, fullWidth: true))
+                    .accessibilityIdentifier("open-sent")
+                Button("Enviar outro documento", action: onNew)
+                    .buttonStyle(.m3(.outlined, fullWidth: true))
+            }
         }
         .padding(24)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.surfaceContainerLowest)
     }
 }

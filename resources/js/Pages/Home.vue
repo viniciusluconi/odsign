@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowRight, BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, Rocket, Sparkles, TriangleAlert, UserRound } from '@/icons';
+import { BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, Rocket, Sparkles, TriangleAlert, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -171,7 +171,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
         <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
             <!-- Faixa do plano (administrador), só quando importa: na largura toda, acima da saudação. -->
             <section v-if="planBanner" class="ods-plan-banner" :data-tone="planBanner.tone" aria-labelledby="plano-atual">
-                <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="28" /></span>
+                <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="24" /></span>
                 <div class="ods-plan-banner-body">
                     <p id="plano-atual" class="ods-plan-banner-title">
                         <span>{{ planBanner.tail ? `${planBanner.lead} ${planBanner.tail}` : planBanner.lead }}</span>
@@ -186,12 +186,12 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     </div>
                 </div>
                 <UiButton variant="primary" class="ods-plan-banner-action" :href="route('settings.plan')">
-                    {{ planBanner.action }}<ArrowRight :size="16" aria-hidden="true" />
+                    {{ planBanner.action }}
                 </UiButton>
             </section>
             <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <div class="ods-greeting-row">
-                <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
+                <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, {{ firstName }}</template></h1>
             </div>
             <div class="ods-home-grid">
                 <div class="ods-home-column">
@@ -199,35 +199,35 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                         <h2 id="enviar-documentos" class="sr-only">Documentos</h2>
                         <div class="ods-action-tiles">
                             <button v-if="canSend" type="button" class="ods-action-tile" :disabled="uploading" @click="start">
-                                <FilePlus2 :size="20" />Enviar documento
+                                <FilePlus2 :size="24" />Enviar documento
                             </button>
-                            <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="20" />Usar modelo</Link>
+                            <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="24" />Usar modelo</Link>
                             <!-- Fora do plano: o mesmo ícone do recurso e o cadeado no fim, como no menu lateral. -->
                             <button v-else-if="templatesLock && canSend" type="button" class="ods-action-tile" :aria-label="`Usar modelo (no plano ${templatesLock})`" v-tooltip="`No plano ${templatesLock}`" @click="lockedTemplates">
-                                <LayoutTemplate :size="20" /><span class="min-w-0 flex-1">Usar modelo</span><Lock :size="16" class="text-ink-500!" aria-hidden="true" />
+                                <LayoutTemplate :size="24" /><span>Usar modelo</span><Lock :size="16" class="text-on-surface-variant" aria-hidden="true" />
                             </button>
                             <button v-if="canSend" class="ods-action-tile" type="button" :disabled="uploading" :data-dragging="dragging" @click="fileInput?.click()">
-                                <CloudUpload :size="20" />
-                                <span>{{ uploading ? 'Enviando arquivo…' : dragging ? 'Solte o arquivo aqui' : 'Escolher arquivo' }}<small v-if="!dragging && !uploading" class="block text-xs font-normal text-ink-700 [@media(hover:none)]:hidden">ou arraste até aqui</small></span>
+                                <CloudUpload :size="24" />
+                                <span>{{ uploading ? 'Enviando arquivo…' : dragging ? 'Solte o arquivo aqui' : 'Escolher arquivo' }}<small v-if="!dragging && !uploading" class="block text-xs font-normal text-on-surface-variant [@media(hover:none)]:hidden">ou arraste até aqui</small></span>
                             </button>
-                            <Link v-if="canContacts" :href="route('contacts.index')" class="ods-action-tile"><UserRound :size="20" />Contatos</Link>
-                            <Link v-if="has('reports')" :href="route('reports.index')" class="ods-action-tile"><BarChart3 :size="20" />Relatórios</Link>
+                            <Link v-if="canContacts" :href="route('contacts.index')" class="ods-action-tile"><UserRound :size="24" />Contatos</Link>
+                            <Link v-if="has('reports')" :href="route('reports.index')" class="ods-action-tile"><BarChart3 :size="24" />Relatórios</Link>
                             <button v-else-if="reportsLock" type="button" class="ods-action-tile" :aria-label="`Relatórios (no plano ${reportsLock})`" v-tooltip="`No plano ${reportsLock}`" @click="lockedReports">
-                                <BarChart3 :size="20" /><span class="min-w-0 flex-1">Relatórios</span><Lock :size="16" class="text-ink-500!" aria-hidden="true" />
+                                <BarChart3 :size="24" /><span>Relatórios</span><Lock :size="16" class="text-on-surface-variant" aria-hidden="true" />
                             </button>
                         </div>
                         <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                     </section>
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
                         <template v-if="tasks.length >= 5" #actions>
-                            <UiButton variant="link" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
+                            <UiButton variant="ghost" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
                         </template>
-                        <ul class="divide-y divide-linha-tabela">
-                            <li v-for="t in tasks" :key="t.id" class="flex min-h-14 items-center gap-3 px-3 py-3 sm:gap-4">
+                        <ul class="divide-y divide-outline-variant">
+                            <li v-for="t in tasks" :key="t.id" class="flex min-h-14 items-center gap-4 px-4 py-3 sm:px-6">
                                 <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
                                 <div class="min-w-0 flex-1">
                                     <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
-                                    <p class="truncate text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
+                                    <p class="truncate text-xs text-on-surface-variant">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
                                 </div>
                                 <UiButton variant="primary" class="shrink-0" :loading="busy === t.id" @click="run(t.id, route('envelopes.sign-now', t.id))">Assinar<span class="sr-only"> {{ t.subject }}</span></UiButton>
                             </li>
@@ -235,12 +235,12 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     </UiCard>
                     <UiCard title="Últimos envelopes" :padded="false" class="min-w-0">
                         <template v-if="activity.length" #actions>
-                            <UiButton variant="link" :href="route('envelopes.index')">Ver todos</UiButton>
+                            <UiButton variant="ghost" :href="route('envelopes.index')">Ver todos</UiButton>
                         </template>
                         <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes que você enviar ou assinar aparecem aqui.'">
                             <template #icon><Mail :size="28" /></template>
                         </UiEmptyState>
-                        <ul v-else class="divide-y divide-linha-tabela">
+                        <ul v-else class="divide-y divide-outline-variant">
                             <li v-for="a in activity" :key="a.id">
                                 <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
                                 <Link :href="route('envelopes.show', a.id)" class="ods-activity-row">
@@ -250,7 +250,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                                     </time>
                                     <div class="min-w-0 flex-1">
                                         <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
-                                        <p class="truncate text-xs text-ink-700">{{ a.sender }} · {{ relativeTime(a.updated_at) }}</p>
+                                        <p class="truncate text-xs text-on-surface-variant">{{ a.sender }} · {{ relativeTime(a.updated_at) }}</p>
                                     </div>
                                     <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" :signed-count="a.signed_count" :total-count="a.total_count" :waiting-names="a.waiting_names" />
                                 </Link>
@@ -260,7 +260,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                 </div>
                 <aside class="ods-home-column" aria-label="Resumo e atalhos">
                     <UiCard title="Visão geral" :padded="false">
-                        <ul class="divide-y divide-linha-tabela">
+                        <ul class="divide-y divide-outline-variant">
                             <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-summary-row">
                                 <component :is="o.icon" :size="18" /><span>{{ o.label }}</span><strong>{{ o.value }}</strong><ChevronRight :size="16" />
                             </Link></li>
@@ -268,7 +268,7 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     </UiCard>
                     <!-- Acesso rápido no layout da Visão geral (03/12/2026): linhas com ícone, nome e seta. -->
                     <UiCard title="Acesso rápido" :padded="false">
-                        <ul class="divide-y divide-linha-tabela">
+                        <ul class="divide-y divide-outline-variant">
                             <li><Link :href="route('settings.signature')" class="ods-summary-row"><PenLine :size="18" /><span>Minha assinatura</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
                             <li><Link :href="route('notifications.index')" class="ods-summary-row"><Bell :size="18" /><span>Notificações</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
                             <li><a :href="route('verify.show')" class="ods-summary-row"><ShieldCheck :size="18" /><span>Verificar autenticidade</span><ChevronRight :size="16" class="ml-auto" /></a></li>
@@ -276,16 +276,16 @@ const lockedReports = () => openLocked('reports', 'Relatórios');
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
                         <template v-if="onboarding?.dismissible" #actions>
-                            <UiButton variant="link" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
+                            <UiButton variant="ghost" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
                         </template>
-                        <ul class="divide-y divide-linha-tabela">
-                            <li v-for="(s, i) in steps" :key="s.key" class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3">
+                        <ul class="divide-y divide-outline-variant">
+                            <li v-for="(s, i) in steps" :key="s.key" class="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
                                 <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
-                                <!-- Marcador numerado com o canto reto da marca (o mesmo da ordem de assinatura no envelope). -->
-                                <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
+                                <!-- Marcador numerado: o passo do M3 (círculo de 24 no primary). -->
+                                <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">{{ i + 1 }}</span>
                                 <div class="min-w-0 flex-[1_1_9rem]">
-                                    <p class="font-medium" :class="{ 'text-ink-700 line-through': s.done }">{{ s.title }}</p>
-                                    <p v-if="!s.done" class="text-sm text-ink-700">{{ s.text }}</p>
+                                    <p class="font-medium" :class="{ 'text-on-surface-variant line-through': s.done }">{{ s.title }}</p>
+                                    <p v-if="!s.done" class="text-sm text-on-surface-variant">{{ s.text }}</p>
                                 </div>
                                 <template v-if="!s.done">
                                     <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>

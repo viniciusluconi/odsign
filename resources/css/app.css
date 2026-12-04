@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './fonts.css';
+@import './palette.css';
 @import './tokens.css';
 @import './theme.css';
 /* As manuscritas são exclusivas da assinatura digitada. */
@@ -8,47 +9,57 @@
 @import '@fontsource/allura/400.css';
 @import '@fontsource/sacramento/400.css';
 @import '@fontsource/caveat/500.css';
-@import './fields.css';
 @import './components.css';
 @import './workspace.css';
-/* shadcn-vue (preset a3yk6PkB, estilo Luma; components.json): as variáveis do fim deste arquivo e, em preset.css, a
-   paleta e as formas do ODSign ligadas a elas. A fonte continua a Inter servida pelo app (fonts.css). */
-@import './preset.css';
-@import 'tw-animate-css';
-@import 'shadcn-vue/tailwind.css';
 
 @custom-variant dark (&:where(.dark, .dark *, [data-ods-workspace='dark'], [data-ods-workspace='dark'] *));
 
 @source '../js/**/*.{vue,ts}';
 @source '../views/**/*.blade.php';
 
-
-/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans e font-mono usam a Inter e font-display a
-   Inter Display (fonts.css, desde 27/11/2026). Títulos de página e de seção grandes (h1 e h2) usam font-display; h3 e h4
-   ficam na de texto. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
+/*
+ * Base do Material 3 (04/12/2026, docs/design-system.md): Google Sans Flex em tudo, texto padrão body-medium (14/20) no
+ * app; títulos h1 e h2 na escala headline. O peso vem de cada componente (400 e 500).
+ */
 @layer base {
+    html {
+        color: var(--on-surface);
+        background: var(--canvas);
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+    }
+    body {
+        color: var(--on-surface);
+        background: var(--canvas);
+        font: var(--type-body-medium);
+    }
     h1,
-    h2 {
-        font-family: var(--font-display);
+    h2,
+    h3,
+    h4 {
+        font-weight: 500;
+    }
+    h1 {
+        font-weight: 400;
+    }
+    code,
+    kbd,
+    samp,
+    pre {
+        font-family: var(--font-mono);
     }
 }
 
-html,
-body {
-    color: var(--ink-900);
-    background: var(--surface);
-    font-family: var(--font-sans);
-    font-size: 1rem;
-    line-height: 1.5;
-}
-
-/* Barra de rolagem: fina, sem setas, trilho transparente e polegar na cor "linha" da paleta.
-   No Chromium as propriedades padrão (scrollbar-width/color) anulam os pseudo-elementos
-   ::-webkit-scrollbar e trazem as setas de volta, então só as usamos onde eles não existem (Firefox). */
+/* Barra de rolagem do Firebase: fina, sem setas, trilho transparente e polegar no contorno a 30%. No Chromium as
+   propriedades padrão (scrollbar-width/color) anulam os pseudo-elementos, então só valem onde eles não existem. */
 @supports not selector(::-webkit-scrollbar) {
     * {
         scrollbar-width: thin;
-        scrollbar-color: var(--linha) transparent;
+        scrollbar-color: color-mix(in oklab, var(--on-surface) 30%, transparent) transparent;
     }
 }
 ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
@@ -56,8 +67,8 @@ body {
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-track-piece,
 ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--linha); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background-color: var(--ink-300); }
+::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--on-surface) 30%, transparent); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--on-surface) 50%, transparent); }
 
 /* Rola sem mostrar a barra (ex.: abas que só rolam quando não cabem na largura). */
 @utility scrollbar-none {
@@ -67,22 +78,36 @@ body {
     }
 }
 
+/* Destaques que antes tinham o canto reto: no M3, o mesmo raio nos quatro cantos (8, 12 e 16). */
+@utility rounded-canto-sm {
+    border-radius: var(--shape-sm);
+}
+@utility rounded-canto {
+    border-radius: var(--shape-md);
+}
+@utility rounded-canto-lg {
+    border-radius: var(--shape-lg);
+}
+
+/* Elevação do M3 como utilitário (cartões 1, menus 2, janelas 3). */
+@utility elevation-1 {
+    box-shadow: var(--elevation-1);
+}
+@utility elevation-2 {
+    box-shadow: var(--elevation-2);
+}
+@utility elevation-3 {
+    box-shadow: var(--elevation-3);
+}
+
 /*
- * Foco ÚNICO do sistema: a borda do elemento não muda e aparece só um halo ultramar de 2px
- * separado da borda acompanhando o arredondamento. Vale para campos, selects, botões, links, abas,
- * switches e checkboxes. Componentes não devem declarar focus:/focus-visible: próprios.
- * Campos de texto e combobox mostram o halo em qualquer foco (inclusive clique); os demais
- * só no foco por teclado (:focus-visible).
- */
-/*
- * Cursor ÚNICO do sistema: mãozinha (pointer) em tudo que é clicável — botões, links, filtros, itens de menu (também os
- * marcáveis dos filtros), cabeçalhos ordenáveis, abas, switches, checkboxes, radios, selects e opções de lista, o rótulo
- * que envolve uma caixa, uma opção, um interruptor ou um envio de arquivo (o texto todo clica) e as linhas de tabela que
- * abrem um detalhe (`data-clickable`, sempre com um botão na linha para o teclado) — e "não permitido" quando
- * desabilitado. O Tailwind 4 deixa botões com o cursor padrão; componentes não declaram cursor-pointer.
+ * Cursor ÚNICO do sistema: mãozinha (pointer) em tudo que é clicável — botões, links, itens de menu, abas, interruptores,
+ * caixas, opções, seletores, o rótulo que envolve uma caixa, opção, interruptor ou envio de arquivo e as linhas de tabela
+ * que abrem um detalhe (`data-clickable`, sempre com um botão na linha para o teclado) — e "não permitido" quando
+ * desabilitado. Componentes não declaram cursor-pointer.
  */
 @layer base {
-    :where(button, [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='tab'], [role='switch'], [role='radio'], [role='option'], a[href], summary, label[for], select, input[type='checkbox'], input[type='radio'], input[type='file'], input[type='submit'], input[type='button'], [data-clickable]):not(:disabled, [aria-disabled='true']),
+    :where(button, [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='switch'], [role='radio'], [role='option'], a[href], summary, label[for], select, input[type='checkbox'], input[type='radio'], input[type='file'], input[type='submit'], input[type='button'], [data-clickable]):not(:disabled, [aria-disabled='true']),
     :where(label):has(> input[type='checkbox'], > input[type='radio'], > input[type='file'], > [role='switch']) {
         cursor: pointer;
     }
@@ -95,30 +120,38 @@ body {
     }
 }
 
+/*
+ * Foco ÚNICO do sistema (como o console do Firebase): contorno de 2 px no primary, afastado 2 px do elemento, só no
+ * foco por teclado (:focus-visible). Campos de texto não ganham contorno: o próprio campo troca o contorno de 1 px pelo
+ * de 2 px no primary (components.css). Componentes não declaram focus:/focus-visible: próprios.
+ */
 @layer base {
     :focus,
     :focus-visible {
         outline: none;
     }
     :focus-visible,
-    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus,
-    /* Envio de arquivo por um rótulo com o campo escondido (sr-only): o halo vai para a área que a pessoa vê. */
     :where(label):has(> input[type='file'].sr-only:focus-visible) {
         outline: 2px solid var(--focus-ring);
         outline-offset: 2px;
     }
+    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus-visible {
+        outline: none;
+    }
     /* Alvos de foco que não são controles (o conteúdo depois do "Pular para o conteúdo", a janela e a gaveta que recebem o
-       foco ao abrir): recebem o foco, para o teclado e o leitor de tela seguirem dali, sem o halo. */
+       foco ao abrir): recebem o foco sem o contorno. */
     :where(main, [role='dialog'])[tabindex='-1']:focus-visible {
         outline: none;
         box-shadow: none;
     }
+    @media (forced-colors: active) {
+        :focus-visible { outline-color: Highlight; }
+    }
 }
 
 /*
- * Movimento reduzido (prefers-reduced-motion): as transições (janelas, gavetas, menu do celular, expansões, toasts,
- * interruptores) e as animações ficam instantâneas em todo o app, sem depender de cada componente lembrar do
- * motion-reduce:. O spinner (animate-spin) segue girando, mais devagar: é ele que diz que algo está carregando.
+ * Movimento reduzido (prefers-reduced-motion): transições e animações instantâneas em todo o app. O indicador circular
+ * (animate-spin) segue girando, mais devagar: é ele que diz que algo está carregando.
  */
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -127,7 +160,7 @@ body {
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
-    *:not(.animate-spin),
+    *:not(.animate-spin, .ods-progress-indeterminate),
     *::before,
     *::after {
         animation-duration: 0.01ms !important;
@@ -139,38 +172,29 @@ body {
 }
 
 @layer components {
-    /* "Pular para o conteúdo" (UiSkipLink): primeiro item do Tab nos layouts do app e do Superadmin, escondido até receber
-       o foco; leva ao <main id="conteudo">. */
+    /* "Pular para o conteúdo" (UiSkipLink): primeiro item do Tab, escondido até receber o foco; leva ao <main id="conteudo">. */
     .ods-skip {
         position: fixed;
-        top: 0.5rem;
-        left: 0.5rem;
+        top: .5rem;
+        left: .5rem;
         z-index: 80;
-        padding: 0.5rem 1rem;
-        border-radius: var(--radius-md);
-        background: var(--brand-950);
-        color: var(--branco);
-        font-size: 14px;
-        font-weight: 500;
-        line-height: 20px;
+        padding: .5rem 1rem;
+        border-radius: var(--shape-full);
+        background: var(--inverse-surface);
+        color: var(--inverse-on-surface);
+        font: var(--type-label-large);
         transform: translateY(calc(-100% - 1rem));
     }
     .ods-skip:focus {
         transform: none;
     }
 
-    /* Avisos rápidos (UiToaster): acima de qualquer barra fixa de baixo, para o aviso (o erro, o "Desfazer") não cobrir a
-       ação principal: a faixa das ações em lote (--ods-selection-height, do UiBulkBar), a barra do Assinar e a do fluxo de
-       Preparar no celular (--ods-bottom-bar, de quem tem a barra). Sem barra, 16 px da base, como antes. */
+    /* Avisos rápidos (UiToaster): acima de qualquer barra fixa de baixo (seleção em lote, Assinar, Preparar no celular). */
     .ods-toaster {
         bottom: calc(max(var(--ods-selection-height, 0px), var(--ods-bottom-bar, 0px)) + 1rem);
     }
 
-    /*
-     * Área de toque de 40 px sem mudar o desenho: controles de 32 px (botão sm, pílulas, chips, paginação, campo sm) ganham
-     * uma área invisível de no mínimo 40 × 40 centrada neles. Fica na camada components: um `absolute`/`fixed`/`sticky` da
-     * tela vale por cima do `relative` daqui (o ::after só precisa de um elemento posicionado).
-     */
+    /* Área de toque de 40 px sem mudar o desenho (controles de 32 px). */
     .ods-hit {
         position: relative;
     }
@@ -190,130 +214,3 @@ body {
 .font-sig-3 { font-family: 'Allura', cursive; }
 .font-sig-4 { font-family: 'Sacramento', cursive; }
 .font-sig-5 { font-family: 'Caveat', cursive; font-weight: 500; }
-
-/* Tabela padrão (cabeçalho 12/600, células 14/400). Identidade visual v2: linhas com no mínimo 52 px, divisória
-   linha-tabela e algarismos tabulares nas datas, valores e contagens. Na camada components: as classes utilitárias das
-   células (text-right nas colunas de números, whitespace-nowrap, text-xs, align-top...) valem por cima destes padrões. */
-@layer components {
-    .ods-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    .ods-table th { font-size: var(--type-caption); font-weight: 600; line-height: 18px; color: var(--ink-700); background: var(--workspace); text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--ink-100); white-space: nowrap; }
-    .ods-table td { font-size: var(--type-control); line-height: 21px; height: 56px; padding: 10px 16px; border-bottom: 1px solid var(--linha-tabela); vertical-align: middle; }
-    .ods-table tbody { background: var(--surface); }
-    .ods-table tbody tr:hover, .ods-table tbody tr:focus-within { background: var(--surface-tint); }
-    .ods-table tbody tr:last-child td { border-bottom-color: transparent; }
-    /* Celular: menos recuo nas células, para as colunas não se espremerem. */
-    @media (max-width: 639px) {
-        .ods-table th { padding: 10px 10px; }
-        .ods-table td { padding: 10px 10px; }
-    }
-}
-
-/* Rótulo, ajuda e erro dos campos (.ods-label, .ods-help, .ods-error): em fields.css, importado lá em cima. */
-
-/* Cores do shadcn-vue (preset). Sem --font-sans nem --radius-*: a fonte e os raios seguem o theme.css. */
-@theme inline {
-    --font-heading: var(--font-display);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-}
-
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    /* Primary = ultramar do logotipo (#2f4be3, --ultramar de tokens.css; 02/12/2026), no claro e no escuro. */
-    --primary: oklch(0.499 0.23 268);
-    --primary-foreground: oklch(0.962 0.018 272.314);
-    --secondary: oklch(0.967 0.001 286.375);
-    --secondary-foreground: oklch(0.21 0.006 285.885);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.785 0.115 274.713);
-    --chart-2: oklch(0.585 0.233 277.117);
-    --chart-3: oklch(0.511 0.262 276.966);
-    --chart-4: oklch(0.457 0.24 277.023);
-    --chart-5: oklch(0.398 0.195 277.366);
-    --radius: 0.875rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.499 0.23 268);
-    --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark,
-:root[data-ods-workspace='dark'] {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    /* Primary = ultramar do logotipo (#2f4be3, --ultramar de tokens.css; 02/12/2026), no claro e no escuro. */
-    --primary: oklch(0.499 0.23 268);
-    --primary-foreground: oklch(0.962 0.018 272.314);
-    --secondary: oklch(0.274 0.006 286.033);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.785 0.115 274.713);
-    --chart-2: oklch(0.585 0.233 277.117);
-    --chart-3: oklch(0.511 0.262 276.966);
-    --chart-4: oklch(0.457 0.24 277.023);
-    --chart-5: oklch(0.398 0.195 277.366);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.499 0.23 268);
-    --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-}

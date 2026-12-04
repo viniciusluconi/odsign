@@ -18,6 +18,13 @@ final class ODSignUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    /// Item da barra de navegação de baixo do M3 (desenhada pelo app, no lugar da barra de abas do iOS).
+    private func tab(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        let item = app.buttons[identifier]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "item \(identifier) da barra de navegação")
+        return item
+    }
+
     private func capture(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -31,7 +38,7 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(element(app, containing: "Aguardando a sua assinatura").waitForExistence(timeout: 5))
         capture(app, "01-inicio")
 
-        app.tabBars.buttons["Envelopes"].tap()
+        tab(app, "tab-envelopes").tap()
         let envelope = element(app, containing: "Grupo Vértice")
         XCTAssertTrue(envelope.waitForExistence(timeout: 5))
         capture(app, "02-envelopes")
@@ -40,11 +47,11 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(element(app, containing: "Destinatários").waitForExistence(timeout: 5))
         capture(app, "03-envelope")
 
-        app.tabBars.buttons["Notificações"].tap()
+        tab(app, "tab-notifications").tap()
         XCTAssertTrue(element(app, containing: "Bruno Lima assinou").waitForExistence(timeout: 5))
         capture(app, "04-notificacoes")
 
-        app.tabBars.buttons["Enviar"].tap()
+        tab(app, "tab-send").tap()
         XCTAssertTrue(app.navigationBars["Enviar documento"].waitForExistence(timeout: 5))
         capture(app, "05-enviar")
     }
@@ -60,7 +67,7 @@ final class ODSignUITests: XCTestCase {
 
     func testAccountHasDeletionAndNoPlans() {
         let app = launch()
-        app.tabBars.buttons["Conta"].tap()
+        tab(app, "tab-account").tap()
         XCTAssertTrue(element(app, containing: "Segurança").waitForExistence(timeout: 5))
         // O item fica no fim da lista: a lista só cria as linhas visíveis.
         let deletion = element(app, containing: "Excluir minha conta")

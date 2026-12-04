@@ -20,17 +20,55 @@ Comandos: [`android/README.md`](../../android/README.md).
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.
   Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`.
-- Design system do `Theme.swift`: só a paleta oficial e as cores de feedback, raio 8 nos botões e campos e 10 nos
-  cartões, pílulas de situação, cartões brancos com a borda Linha, alertas de canto reto, formulários agrupados com
-  cabeçalho em caixa-alta e rodapé, barra de abas com o "+" do Enviar no meio e o número de não vistas, ícones Bootstrap
-  Icons em contorno com os nomes do app web (`scripts/icons/build.mjs` grava os vetores do Android e o catálogo
-  `IconCatalog.kt` a partir de `scripts/icons/map.json`).
+- Design system (04/12/2026): o mesmo dos dois apps e do web, o **Material Design 3** no padrão móvel, espelhado no
+  console do Firebase (`docs/design-system.md` › Apps do celular). Detalhes do Android na § 1.1.
+
+### 1.1 Design (Material Design 3, desde 04/12/2026)
+
+Do design anterior (Luma: pílulas de 44 dp, cartões de 20 com borda e sombra própria, campos preenchidos em muted,
+Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose.material3`:
+
+- **Tema** (`design/Theme.kt`): `MaterialTheme` com `lightColorScheme` e `darkColorScheme` montados só com as cores de
+  sempre (primária `#2F4BE3`, texto `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas
+  `#FAFAFA`, cartões brancos e as cores de situação). Papéis derivados, sem matiz novo: `primaryContainer` (e
+  `secondaryContainer`) é a primária a 12% sobre o fundo; `surface`/`background` `#FAFAFA`; `surfaceContainerLow` e
+  `High` brancos (cartões, janelas, folhas); `surfaceContainer` muted (barra inferior); `surfaceContainerHighest` o
+  texto a 6% sobre o fundo (busca, trilho do interruptor); `outline` `#737373` (campos, 4,7:1) e `outlineVariant`
+  `#E5E5E5` (divisórias, contorno dos botões); `inverseSurface` o texto (snackbar); erro `#EC004C`. O escuro usa os
+  neutros do escuro da paleta do web e fica pronto, mas o app segue só no modo claro.
+- **Tipografia**: Google Sans Flex (`res/font/google_sans_flex.ttf`, a fonte variável oficial, OFL 1.1 em
+  `android/licenses`), com o eixo de peso em 400, 500 e 600 (`FontVariation`), na escala do M3 em `sp`: display 36/44,
+  headline 24/32 e 28/36, título da barra 22/28, title-medium 16/24 500, body 16/24, 14/20 e 12/16, label 14/20, 12/16 e
+  11/16 500. A Inter saiu do app.
+- **Formas**: `Shapes(4, 8, 12, 16, 28)`: campos e menus 4, avisos e caixas do código 8, cartões 12, janelas e folhas 28;
+  botões, chips e selos em pílula.
+- **Componentes** (`design/Components.kt`, `Chrome.kt`, `Verification.kt`): `TopAppBar` de 64 dp (título 22/28, fica no
+  `surfaceContainer` quando o conteúdo rola por baixo; nas telas por cima, o X à esquerda e a ação em texto à direita),
+  `NavigationBar` de 80 dp com o indicador em pílula no `primaryContainer` e o número de não vistas em `Badge`,
+  `ElevatedCard` de 12 com elevação 1 e linhas `ListItem` dentro, botões `Button`/`FilledTonalButton`/`OutlinedButton`/
+  `TextButton` de 40 dp (48 de toque) por `OdsButton`, `OutlinedTextField` (56 dp, raio 4, rótulo flutuante, ajuda ou
+  erro embaixo, mostrar senha), `FilterChip` nos filtros dos envelopes, `SingleChoiceSegmentedButtonRow` (forma de envio
+  e Todas/Não lidas), `RadioButton` nas formas de autenticação, `Switch` com o check, `Checkbox`, `AlertDialog` de 28,
+  `ModalBottomSheet` nas boas-vindas, `DropdownMenu` de raio 4, `SnackbarHost` acima da barra inferior,
+  `LinearProgressIndicator` e `CircularProgressIndicator`, puxar para atualizar do M3. Selos de situação de 24 dp em
+  pílula (fundo claro da cor e o texto na cor) e avisos no desenho do callout do Firebase (raio 8, ícone de 20).
+- **Ícones**: Material Symbols Outlined em vetores de 24 dp (`res/drawable/ic_*.xml` e `IconCatalog.kt`, gerados por
+  `node scripts/icons/build.mjs`, com os nomes de antes); o `Icon` do design desenha 24 por padrão, 20 em listas, menus e
+  botões. Marcas (Google, WhatsApp, Apple) seguem como estavam.
+- **Telas de código** (verificação do celular no cadastro, código da senha nova e verificação em duas etapas), no
+  desenho das telas de verificação do Google: ícone num círculo do `primaryContainer`, título 24/32, a frase com o
+  número ou o e-mail, seis caixas de 48 × 56 (raio 8, dígito 24/32, foco de 2 dp no primary; colar o código inteiro
+  funciona, teclado numérico e o código do SMS oferecido pelo preenchimento automático), o botão preenchido de confirmar, **Reenviar código** de texto com a contagem
+  e **Tentar de outra forma** como lista do M3 (no cadastro, Alterar celular; nas duas etapas, as outras formas do
+  desafio). Componentes em `design/Verification.kt`: `VerificationHeader`, `CodeBoxes`, `ResendCodeButton` e
+  `OtherWays`. A verificação em duas etapas (desde 04/12/2026) abre depois da senha, do Google e da senha nova, com o
+  SMS e o código de recuperação (o modo do app autenticador só num desafio `totp` de servidor antigo); regras e contrato em `app-login.md` › Verificação em duas etapas.
 
 ## 2. O que muda por ser Android
 
 | iPhone | Android | Por quê |
 |---|---|---|
-| Fonte do sistema (SF) com Dynamic Type | Inter (Display nos títulos grandes), em `sp`, com a mesma escala de estilos | A fonte do sistema do Android é a Roboto, que a marca não usa; `sp` segue o tamanho de fonte escolhido no Android |
+| Google Sans Flex com o Dynamic Type | Google Sans Flex (a mesma fonte variável), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
 | Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |
 | Face ID / Touch ID / código | BiometricPrompt: biometria ou o bloqueio de tela | "Bloquear com a biometria" |
@@ -44,7 +82,7 @@ Comandos: [`android/README.md`](../../android/README.md).
 | Folha de compartilhar | Seletor de compartilhamento do Android (FileProvider) | |
 | Avaliação da App Store | Avaliação da Play Store (In-App Review), nas mesmas condições | |
 | Arrastar para reordenar, deslizar para apagar | Setas para subir e descer e a lixeira em cada linha; nas notificações, deslizar e o toque longo | Acessível e sem gesto escondido |
-| Folhas ("sheets"), confirmações e menus | Telas por cima com fechar (X), diálogos e menus suspensos do Android | |
+| Folhas ("sheets"), confirmações e menus | Telas cheias do M3 por cima com fechar (X), `AlertDialog`, `ModalBottomSheet` e menus suspensos | |
 | Número no ícone do app | O Android mostra o ponto/número pelas notificações | Não há API de número do ícone |
 
 Só modo claro e só retrato, como o iPhone. Android 9 (API 28) ou mais novo; alvo API 36 (o exigido pela Play Store),
@@ -91,14 +129,15 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
   do navegador). Toda entrada bem-sucedida guarda o token no Keystore e segue como antes (Início, pedido das
   notificações e o link pendente). Cadastro vencido volta ao início (`code: expired`); o Google vencido volta à etapa 2
   pedindo uma senha (`identity_expired`). Nenhum plano, preço ou teste grátis aparece no app.
-- Layout da entrada (30/11/2026, `docs/identidade-visual/10-app-boas-vindas`): a tela inicial sem sessão é a de
-  boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo negativo
-  (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e as pílulas **Primeiros passos** e
-  **Já tenho uma conta**. Cada uma abre uma folha (Continuar com Google; Continuar com um e-mail ou Usar e-mail e senha;
-  o aceite das novidades, o mesmo da tela do e-mail; os Termos de uso e a Política de privacidade; Cancelar). As telas
-  brancas (e-mail do cadastro, Entrar, etapas 2 e 3 e senha nova) têm o botão redondo no alto (X volta às boas-vindas,
-  a seta à etapa anterior), o símbolo, o título centrado, campos em pílula cinza e o botão principal cinza até os campos
-  estarem preenchidos. Pela folha, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
+- Layout da entrada (30/11/2026, `docs/identidade-visual/10-app-boas-vindas`; no M3 desde 04/12/2026): a tela inicial
+  sem sessão é a de boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo
+  negativo (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e os botões **Primeiros passos**
+  (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre a folha inferior do M3 (Continuar com
+  Google; Continuar com um e-mail ou Usar e-mail e senha; o aceite das novidades, o mesmo da tela do e-mail; os Termos
+  de uso e a Política de privacidade; Cancelar). As telas de entrada (e-mail do cadastro, Entrar, etapas 2 e 3 e senha
+  nova) seguem a entrada das contas do Google: botão de ícone no alto (X volta às boas-vindas, a seta à etapa
+  anterior), o símbolo, o título 24/32 centrado, campos contornados do M3 e o botão preenchido, desligado até os campos
+  estarem preenchidos; as de código seguem as telas de verificação do Google (§ 1.1). Pela folha, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
 - Continuar com o Google: o Credential Manager (`androidx.credentials` com o `GetSignInWithGoogleOption`, em
   `CredentialManagerGoogleSignIn`) usa como `serverClientId` o `google.client_id` das opções e devolve o ID token, que
   vai para `POST /api/app/auth/google`. `confirm` abre por cima (com o X) a tela da senha da conta e repete a chamada com `password`;
@@ -124,9 +163,9 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 |---|---|
 | `core/` | Núcleo Kotlin (kotlinx.serialization e coroutines): `models` (com `Auth.kt`: opções, `AuthResult` de `signed_in`, `confirm` e `signup`, código enviado, cadastro), `api` (cliente com o login, o cadastro e a senha nova, erros em português com o `code`, multipart, HttpURLConnection), `auth` (textos das recusas, links), `domain`, `mock` (o servidor falso responde também à entrada). |
 | `app/src/main/kotlin/.../app` | `AppModel` (sessão, abas e pilhas de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`. |
-| `.../app/design` | `Theme` (paleta, Inter e estilos), `Icon` e `IconCatalog` (gerado), `Components` (botões, pílulas, cartões, alertas, formulários), `Chrome` (abas, barras, puxar para atualizar, deslizar, campos, chaves, diálogos, menus), `System` (guia do navegador, arquivos, compartilhar, PDF, avaliação). |
-| `.../app/features` | `auth` (`AuthModel`, estado da entrada sem nada do Android, e `AuthScreens`: login, senha nova, cadastro e a senha para ligar o Google), `root` (abertura, acesso suspenso, bloqueio, abas, prévia do PDF), `home`, `envelopes`, `send`, `notifications`, `account`. |
-| `app/src/main/res` | Vetores dos ícones e da marca (gerados), ícone adaptativo com o monocromático, Inter (OFL) e o tema. |
+| `.../app/design` | `Theme` (esquemas de cor do M3 com a paleta, Google Sans Flex, escala de tipos e formas), `Icon` e `IconCatalog` (gerado), `Components` (botões, selos, cartões, linhas, avisos, indicadores, snackbar, segmentados), `Chrome` (barra inferior, barra superior e `OdsScreen`, puxar para atualizar, deslizar, campos, interruptores, diálogos, menus, busca), `Verification` (cabeçalho, caixas do código, Reenviar código, Tentar de outra forma), `System` (guia do navegador, arquivos, compartilhar, PDF, avaliação). |
+| `.../app/features` | `auth` (`AuthModel`, estado da entrada sem nada do Android, e `AuthScreens`: login, senha nova, cadastro, a senha para ligar o Google e o código da verificação em duas etapas), `root` (abertura, acesso suspenso, bloqueio, abas, prévia do PDF), `home`, `envelopes`, `send`, `notifications`, `account`. |
+| `app/src/main/res` | Vetores dos ícones (Material Symbols) e da marca (gerados), ícone adaptativo com o monocromático, Google Sans Flex (OFL) e o tema. |
 | `app/src/test` | `AppModelTest` (sessão, login com senha e com o Google falso, confirmação da senha, cadastro, senha nova, links, arquivo recebido, bloqueio) e `ScreensTest` (Robolectric + Roborazzi: percorre o app com os dados de exemplo e grava a imagem de cada tela). |
 | `metadata/` | Página da Play Store, segurança dos dados, classificação e notas para a revisão. |
 
@@ -168,8 +207,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 ## Resumo das regras
 
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
-9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone com o design system dele (Inter no lugar da fonte do
-sistema, ícones Bootstrap do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
+9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone, com o Material Design 3 dos dois apps desde
+04/12/2026 (só as cores do ODSign, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
 Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
 tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`), sem GitHub Actions; chave de upload só em
 `android/signing/` (fora do git). Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo

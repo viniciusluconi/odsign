@@ -31,6 +31,7 @@ struct SignupView: View {
     @State private var existing: String?
     @State private var loading = false
     @State private var resending = false
+    @State private var resends = 0
     @State private var page: WebPage?
 
     init(initialEmail: String, identity: SignupIdentity?, marketing: Binding<Bool>, close: @escaping () -> Void, goToLogin: @escaping (String) -> Void) {
@@ -49,7 +50,8 @@ struct SignupView: View {
             case .email:
                 if identity != nil {
                     if signup == nil && (loading || (errors.general == nil && existing == nil)) {
-                        ProgressView()
+                        CircularProgress()
+                            .frame(maxWidth: .infinity)
                             .padding(.top, 40)
                     } else {
                         banners
@@ -98,12 +100,12 @@ struct SignupView: View {
         }
     }
 
+    /// "Etapa 2 de 3" acima do título, em label-large na primária.
     private func stepHint(_ number: Int) -> some View {
         Text("Etapa \(number) de 3")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .frame(maxWidth: .infinity)
-            .padding(.top, -12)
+            .textStyle(.labelLarge)
+            .foregroundStyle(Theme.primary)
+            .padding(.bottom, -16)
     }
 
     @ViewBuilder
@@ -118,7 +120,7 @@ struct SignupView: View {
     }
 
     private var emailStep: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 24) {
             AuthHeading(title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar")
             banners
             AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
@@ -131,15 +133,21 @@ struct SignupView: View {
     }
 
     private var detailsStep: some View {
-        VStack(spacing: 20) {
-            AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
+        VStack(alignment: .leading, spacing: 24) {
             stepHint(2)
+            AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
             banners
+            // O e-mail da etapa 1, como o chip da conta nas telas do Google.
             HStack(spacing: 8) {
-                Icon("Mail", size: 16).foregroundStyle(Theme.ink500)
-                Text(email).font(.subheadline).foregroundStyle(Theme.ink700)
+                Icon("Mail", size: 18).foregroundStyle(Theme.onSurfaceVariant)
+                Text(email)
+                    .textStyle(.labelLarge)
+                    .foregroundStyle(Theme.onSurface)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .overlay(Capsule().strokeBorder(Theme.outlineVariant, lineWidth: 1))
             AuthField(label: "Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
             AuthField(label: "Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
             AuthField(label: "Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
@@ -160,25 +168,28 @@ struct SignupView: View {
         return filled && (withIdentity || !password.isEmpty)
     }
 
+    /// Código por SMS no desenho das telas de verificação do Google: ícone, título, a frase com o celular mascarado,
+    /// as seis caixas, Criar conta, Reenviar código com a contagem e, em "Tentar de outra forma", voltar aos dados.
     private var codeStep: some View {
-        VStack(spacing: 20) {
-            AuthHeading(title: "Confirme o seu celular", subtitle: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." })
+        VStack(alignment: .leading, spacing: 24) {
             stepHint(3)
+            VerificationHeader(icon: "MessageSquareText", title: "Confirme o seu celular", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
             banners
-            AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "signup-code")
-            AuthPrimaryButton(title: "Criar conta", enabled: code.count == 6, loading: loading, identifier: "signup-verify") {
-                Task { await verify() }
+            VerificationCodeField(code: $code, error: errors["code"], identifier: "signup-code")
+            VStack(alignment: .leading, spacing: 0) {
+                AuthPrimaryButton(title: "Criar conta", enabled: code.count == 6, loading: loading, identifier: "signup-verify") {
+                    Task { await verify() }
+                }
+                ResendCodeButton(seconds: sent?.resendIn ?? 60, sending: resending, round: resends) {
+                    Task { await resend() }
+                }
             }
-            .padding(.top, 8)
-            ResendCodeButton(seconds: sent?.resendIn ?? 60, sending: resending) {
-                Task { await resend() }
-            }
-            Button("Alterar o celular ou os dados") {
-                errors = FieldErrors()
-                step = .details
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Theme.accent)
+            TryAnotherWayList(options: [
+                VerificationAlternative(id: "signup-change-phone", icon: "PenLine", title: "Alterar o celular ou os dados") {
+                    errors = FieldErrors()
+                    step = .details
+                },
+            ])
         }
     }
 
@@ -227,6 +238,7 @@ struct SignupView: View {
         defer { resending = false }
         do {
             sent = try await app.api.resendSignupCode(signup: signup)
+            resends += 1
             errors = FieldErrors()
         } catch {
             handle(error)

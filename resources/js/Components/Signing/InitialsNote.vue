@@ -7,11 +7,11 @@ defineProps<{ text: string; pages: number; date: string }>();
 </script>
 
 <template>
-    <div class="flex items-center gap-4 rounded-canto bg-ink-050 p-3">
-        <div class="shrink-0 border-t border-l border-ink-900 bg-white px-2.5 pt-1.5 pb-1">
-            <p class="font-display text-lg leading-6 font-semibold text-ink-900">{{ text }}</p>
-            <p class="text-xs text-ink-700">Rubrica · {{ date }}</p>
+    <div class="flex items-center gap-4 rounded-lg bg-surface-container-high p-3">
+        <div class="shrink-0 border-t border-l border-on-surface bg-surface px-2.5 pt-1.5 pb-1">
+            <p class="text-lg leading-6 font-semibold text-on-surface">{{ text }}</p>
+            <p class="text-xs text-on-surface-variant">Rubrica · {{ date }}</p>
         </div>
-        <p class="text-sm text-ink-700">Suas iniciais vão no canto {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado.</p>
+        <p class="text-sm text-on-surface-variant">Suas iniciais vão no canto {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado.</p>
     </div>
 </template>

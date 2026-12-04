@@ -10,7 +10,7 @@ import HelpConversation from './HelpConversation.vue';
 import HelpArticleView from './HelpArticleView.vue';
 
 /**
- * Chat de ajuda do app web, no formato dos mensageiros de atendimento: o botão redondo no canto inferior direito abre a
+ * Chat de ajuda do app web, no formato dos mensageiros de atendimento: o FAB do Material 3 no canto inferior direito abre a
  * janela com Início, Mensagens e Ajuda (central); a conversa com o assistente de IA (e a equipe) abre por cima. No
  * celular a janela ocupa a tela toda. Esc fecha.
  */
@@ -54,7 +54,7 @@ watch(() => page.props.help_chat, () => {
                 v-if="helpChat.open"
                 role="dialog"
                 aria-label="Ajuda do ODSign"
-                class="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-surface text-ink-900 sm:inset-auto sm:right-5 sm:bottom-24 sm:h-[min(704px,calc(100dvh-120px))] sm:w-[400px] sm:origin-bottom-right sm:rounded-2xl sm:shadow-modal sm:ring-1 sm:ring-panel-edge"
+                class="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-surface text-on-surface sm:inset-auto sm:right-5 sm:bottom-24 sm:h-[min(704px,calc(100dvh-120px))] sm:w-[400px] sm:origin-bottom-right sm:rounded-2xl sm:shadow-lg"
             >
                 <div class="relative min-h-0 flex-1">
                     <HelpHome v-if="helpChat.view === 'home'" />
@@ -65,28 +65,32 @@ watch(() => page.props.help_chat, () => {
                     <button
                         type="button"
                         class="absolute top-3.5 right-3 z-10 grid size-9 place-items-center rounded-full sm:hidden"
-                        :class="helpChat.view === 'home' ? 'text-branco hover:bg-branco/15' : 'text-ink-700 hover:bg-surface-tint'"
+                        :class="helpChat.view === 'home' ? 'text-primary-foreground hover:bg-primary-foreground/15' : 'text-on-surface-variant hover:bg-surface-container-high'"
                         aria-label="Fechar a ajuda"
                         @click="closeMessenger"
                     >
                         <X :size="20" />
                     </button>
                 </div>
-                <nav v-if="tabbed" class="grid shrink-0 grid-cols-3 border-t border-ink-100 bg-surface pb-[env(safe-area-inset-bottom)]" aria-label="Seções da ajuda">
+                <nav v-if="tabbed" class="grid shrink-0 grid-cols-3 border-t border-outline-variant bg-surface pb-[env(safe-area-inset-bottom)]" aria-label="Seções da ajuda">
                     <button
                         v-for="t in tabs"
                         :key="t.view"
                         type="button"
-                        class="relative flex flex-col items-center gap-1 py-3 text-xs font-semibold"
-                        :class="helpChat.view === t.view ? 'text-accent-600' : 'text-ink-700 hover:text-ink-900'"
+                        class="group relative flex flex-col items-center gap-1 pt-3 pb-4 text-xs font-semibold"
+                        :class="helpChat.view === t.view ? 'text-on-surface' : 'text-on-surface-variant hover:text-on-surface'"
                         :aria-current="helpChat.view === t.view ? 'page' : undefined"
                         @click="go(t.view)"
                     >
-                        <component :is="t.icon" :size="24" />
+                        <span
+                            class="grid h-8 w-16 place-items-center rounded-full transition-colors"
+                            :class="helpChat.view === t.view ? 'bg-primary-container text-on-primary-container' : 'group-hover:bg-surface-container-high'"
+                            ><component :is="t.icon" :size="24"
+                        /></span>
                         <span>{{ t.label }}</span>
                         <span
                             v-if="t.view === 'messages' && unread > 0"
-                            class="absolute top-2 left-1/2 ml-2 min-w-4 rounded-full bg-danger-600 px-1 text-center text-[10px] leading-4 font-bold text-branco"
+                            class="absolute top-2 left-1/2 ml-2 min-w-4 rounded-full bg-danger-600 px-1 text-center text-xs leading-4 font-bold text-branco"
                             >{{ unread > 9 ? '9+' : unread }}</span
                         >
                     </button>
@@ -96,7 +100,7 @@ watch(() => page.props.help_chat, () => {
 
         <button
             type="button"
-            class="fixed right-5 bottom-5 z-[70] grid size-14 place-items-center rounded-full bg-ultramar text-branco shadow-modal transition-transform duration-150 hover:scale-105 active:scale-95"
+            class="fixed right-5 bottom-5 z-[70] grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-colors hover:bg-primary/90"
             :class="helpChat.open ? 'max-sm:hidden' : ''"
             :aria-label="helpChat.open ? 'Fechar a ajuda' : 'Abrir a ajuda'"
             :aria-expanded="helpChat.open"
@@ -114,7 +118,7 @@ watch(() => page.props.help_chat, () => {
             </Transition>
             <span
                 v-if="!helpChat.open && unread > 0"
-                class="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-danger-600 px-1 text-[11px] leading-5 font-bold text-branco ring-2 ring-surface"
+                class="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-danger-600 px-1 text-xs leading-5 font-bold text-branco"
                 :aria-label="`${unread} mensagem(ns) nova(s)`"
                 >{{ unread > 9 ? '9+' : unread }}</span
             >

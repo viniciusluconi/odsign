@@ -211,8 +211,8 @@ function removePhoto() {
                             {{ phone.formatted }}
                             <UiBadge :tone="phone.verified ? 'success' : 'warning'">{{ phone.verified ? 'Confirmado' : 'Não confirmado' }}</UiBadge>
                         </p>
-                        <p v-else class="text-sm text-ink-700">Nenhum celular cadastrado.</p>
-                        <p class="mt-1 text-xs text-ink-700">
+                        <p v-else class="text-sm text-on-surface-variant">Nenhum celular cadastrado.</p>
+                        <p class="mt-1 text-xs text-on-surface-variant">
                             {{ !phone.number ? 'O número é confirmado com um código enviado a ele.' : phone.verified ? 'Trocar o número pede um código enviado ao novo número.' : 'Confirme o número com um código enviado a ele.' }}
                         </p>
                     </div>
@@ -239,19 +239,19 @@ function removePhoto() {
                     <UiSwitch v-model="comms.email" :disabled="communications.impersonating" label="Por e-mail" :description="sinceLabel('email')" />
                 </div>
                 <p v-if="communications.impersonating" class="mt-4 text-xs text-warning-600">O aceite é da própria pessoa: não dá para alterar no "acessar como".</p>
-                <p v-else class="mt-4 text-xs text-ink-700">Cada mudança é salva na hora. As mensagens da sua conta, como pagamentos e o plano, continuam chegando mesmo desligadas.</p>
+                <p v-else class="mt-4 text-xs text-on-surface-variant">Cada mudança é salva na hora. As mensagens da sua conta, como pagamentos e o plano, continuam chegando mesmo desligadas.</p>
             </UiCard>
             </div>
         </div>
         <UiModal v-model:open="emailOpen" title="Alterar e-mail" size="sm">
             <form v-if="emailStep === 'request'" id="email-change-form" class="space-y-4" @submit.prevent="requestEmail">
-                <p class="text-sm text-ink-700">Enviaremos um código para o novo e-mail. O login só muda depois que você digitar o código.</p>
+                <p class="text-sm text-on-surface-variant">Enviaremos um código para o novo e-mail. O login só muda depois que você digitar o código.</p>
                 <UiInput id="email-change-email" v-model="emailForm.email" label="Novo e-mail" type="email" required autocomplete="email" :error="emailForm.errors.email" />
                 <UiInput id="email-change-password" v-model="emailForm.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="emailForm.errors.current_password" />
             </form>
             <form v-else id="email-change-code" class="space-y-4" @submit.prevent="confirmEmail">
-                <p class="text-sm text-ink-700">
-                    Digite o código enviado para <b class="break-all text-ink-900">{{ emailForm.email || emailChange.pending }}</b>.
+                <p class="text-sm text-on-surface-variant">
+                    Digite o código enviado para <b class="break-all text-on-surface">{{ emailForm.email || emailChange.pending }}</b>.
                 </p>
                 <UiCodeInput id="email-change-code-input" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" />
                 <UiButton variant="link" class="justify-start" @click="emailStep = 'request'">Não recebeu? Pedir outro código</UiButton>

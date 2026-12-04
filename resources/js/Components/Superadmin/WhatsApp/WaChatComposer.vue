@@ -203,18 +203,18 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
 <template>
     <form class="relative" @submit.prevent="submit">
         <!-- Menu do "+" e emojis abrem acima da caixa, como no WhatsApp. -->
-        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-2xl border border-border bg-popover p-1 shadow-menu" role="menu" aria-label="Anexar">
-            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm font-medium text-ink-900 hover:bg-accent" @click="m.run">
-                <component :is="m.icon" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />{{ m.label }}
-                <kbd v-if="'hint' in m" class="ml-auto rounded-sm border border-ink-100 px-1.5 font-sans text-xs text-ink-700" v-tooltip="'Digite / na caixa de mensagem'">{{ m.hint }}</kbd>
+        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 ods-menu overflow-hidden" role="menu" aria-label="Anexar">
+            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-row px-3 py-2 text-left text-sm font-medium text-on-surface hover:bg-surface-container-high" @click="m.run">
+                <component :is="m.icon" :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />{{ m.label }}
+                <kbd v-if="'hint' in m" class="ml-auto rounded-sm border border-outline-variant px-1.5 font-sans text-xs text-on-surface-variant" v-tooltip="'Digite / na caixa de mensagem'">{{ m.hint }}</kbd>
             </button>
         </div>
         <WaEmojiPicker v-if="emojiOpen" class="absolute bottom-full left-0 z-20 mb-2" @pick="insert" @close="emojiOpen = false" />
-        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-2xl border border-border bg-popover p-1 shadow-menu" role="listbox" aria-label="Respostas rápidas">
+        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 ods-menu max-h-72 overflow-y-auto" role="listbox" aria-label="Respostas rápidas">
             <li v-for="(r, i) in suggestions" :key="r.shortcut" role="option" :aria-selected="i === highlighted">
-                <button type="button" class="block w-full rounded-xl px-3 py-2 text-left" :class="i === highlighted ? 'bg-accent' : 'hover:bg-accent'" @mousedown.prevent @click="fill(r)" @mouseenter="highlighted = i">
-                    <span class="block text-sm font-medium text-ink-900">/{{ r.shortcut }}</span>
-                    <span class="block truncate text-sm text-ink-700">{{ r.text }}</span>
+                <button type="button" class="block w-full px-3 py-2 text-left" :class="i === highlighted ? 'bg-surface-container-high' : 'hover:bg-surface-container-high'" @mousedown.prevent @click="fill(r)" @mouseenter="highlighted = i">
+                    <span class="block text-sm font-medium text-on-surface">/{{ r.shortcut }}</span>
+                    <span class="block truncate text-sm text-on-surface-variant">{{ r.text }}</span>
                 </button>
             </li>
         </ul>
@@ -238,8 +238,8 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
                 <button
                     type="button"
                     data-attach-toggle
-                    class="flex h-9 w-9 items-center justify-center rounded-full text-ink-700 transition-transform duration-150 hover:bg-ink-050"
-                    :class="menuOpen ? 'rotate-45 bg-ink-050' : ''"
+                    class="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-high"
+                    :class="menuOpen ? 'rotate-45 bg-surface-container-high' : ''"
                     aria-label="Anexar"
                     :aria-expanded="menuOpen"
                     v-tooltip="'Anexar'"
@@ -250,8 +250,8 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
                 <button
                     type="button"
                     data-emoji-toggle
-                    class="flex h-9 w-9 items-center justify-center rounded-full text-ink-700 hover:bg-ink-050"
-                    :class="emojiOpen ? 'bg-ink-050' : ''"
+                    class="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high"
+                    :class="emojiOpen ? 'bg-surface-container-high' : ''"
                     aria-label="Emojis"
                     :aria-expanded="emojiOpen"
                     v-tooltip="'Emojis'"
@@ -264,7 +264,7 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
                 <button
                     type="submit"
                     class="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100"
-                    :class="text.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-ink-500'"
+                    :class="text.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-on-surface-variant'"
                     :disabled="!text.trim() || busy === 'send'"
                     aria-label="Enviar"
                 >
@@ -276,14 +276,14 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
 
         <UiModal v-model:open="previewOpen" :title="pending ? `Enviar ${media[pending.type].label.toLowerCase()}` : ''" size="md">
             <template v-if="pending">
-                <img v-if="pending.type === 'image'" :src="pending.url!" alt="Prévia da imagem" class="mx-auto max-h-[50vh] rounded-md bg-ink-050 object-contain" />
+                <img v-if="pending.type === 'image'" :src="pending.url!" alt="Prévia da imagem" class="mx-auto max-h-[50vh] rounded-md bg-surface-container-high object-contain" />
                 <video v-else-if="pending.type === 'video'" :src="pending.url!" controls class="mx-auto max-h-[50vh] w-full rounded-md bg-nanquim" />
                 <audio v-else-if="pending.type === 'audio'" :src="pending.url!" controls class="w-full" />
-                <div v-else class="flex items-center gap-3 rounded-md bg-ink-050 px-4 py-3">
-                    <FileText :size="40" class="shrink-0 text-ink-500" aria-hidden="true" />
+                <div v-else class="flex items-center gap-3 rounded-md bg-surface-container-high px-4 py-3">
+                    <FileText :size="40" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                     <span class="min-w-0">
                         <span class="block truncate font-medium" v-tooltip.truncated="pending.file.name">{{ pending.file.name }}</span>
-                        <span class="block text-sm text-ink-700">{{ bytes(pending.file.size) }}</span>
+                        <span class="block text-sm text-on-surface-variant">{{ bytes(pending.file.size) }}</span>
                     </span>
                 </div>
                 <div v-if="pending.type !== 'audio'" class="mt-4">

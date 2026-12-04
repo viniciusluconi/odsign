@@ -115,29 +115,29 @@ const sorts = [
                             <UiIconAvatar :icon="Building2" :color-index="a.id" size="md" />
                             <div class="min-w-0">
                                 <Link :href="route('superadmin.accounts.show', a.id)" class="block truncate font-medium hover:underline">{{ a.name }}</Link>
-                                <p class="truncate text-xs text-ink-700">{{ a.email ?? 'sem e-mail' }}{{ a.document ? ` · ${a.document}` : '' }}</p>
+                                <p class="truncate text-xs text-on-surface-variant">{{ a.email ?? 'sem e-mail' }}{{ a.document ? ` · ${a.document}` : '' }}</p>
                                 <!-- Celular: plano e situação abaixo do nome (as colunas ficam escondidas). -->
                                 <p class="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                                     <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge>
                                     <UiBadge class="sm:hidden" :tone="statusOf(a).tone">{{ statusOf(a).label }}</UiBadge>
-                                    <span v-if="statusOf(a).reason" class="text-xs text-ink-700 sm:hidden">{{ statusOf(a).reason }}</span>
+                                    <span v-if="statusOf(a).reason" class="text-xs text-on-surface-variant sm:hidden">{{ statusOf(a).reason }}</span>
                                 </p>
                             </div>
                         </div>
                     </td>
                     <td class="hidden whitespace-nowrap md:table-cell">
-                        <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-ink-500">Sem plano</span>
-                        <span v-if="hasCustomLimits(a)" class="mt-0.5 block text-xs text-ink-500">limites próprios</span>
+                        <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-on-surface-variant">Sem plano</span>
+                        <span v-if="hasCustomLimits(a)" class="mt-0.5 block text-xs text-on-surface-variant">limites próprios</span>
                     </td>
                     <td class="hidden text-right tabular-nums xl:table-cell">{{ a.users_count }}</td>
                     <td class="hidden text-right tabular-nums xl:table-cell">{{ a.envelopes_month }}</td>
                     <td class="hidden whitespace-nowrap md:table-cell">
-                        <span class="text-ink-700" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</span>
-                        <span class="block text-xs text-ink-500">cliente desde {{ formatDate(a.created_at, false) }}</span>
+                        <span class="text-on-surface-variant" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</span>
+                        <span class="block text-xs text-on-surface-variant">cliente desde {{ formatDate(a.created_at, false) }}</span>
                     </td>
                     <td class="hidden sm:table-cell">
                         <UiBadge :tone="statusOf(a).tone" class="whitespace-nowrap">{{ statusOf(a).label }}</UiBadge>
-                        <span v-if="statusOf(a).reason" class="mt-0.5 block max-w-[11rem] text-xs text-ink-700">{{ statusOf(a).reason }}</span>
+                        <span v-if="statusOf(a).reason" class="mt-0.5 block max-w-[11rem] text-xs text-on-surface-variant">{{ statusOf(a).reason }}</span>
                     </td>
                     <td><UiRowMenu :items="menu(a)" :label="`Ações para ${a.name}`" /></td>
                 </tr>

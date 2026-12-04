@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Sms } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
@@ -22,15 +21,14 @@ function resend() {
 
 <template>
     <Head :title="sms ? 'Código por SMS' : 'Código pelo WhatsApp'" />
-    <AuthLayout title="Digite o código" subtitle="Para criar uma nova senha.">
-        <UiAlert tone="accent" :icon="sms ? MessageSquareText : WhatsAppIcon" class="mb-5">
-            <p>Se <b class="[overflow-wrap:anywhere]">{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</p>
-        </UiAlert>
+    <AuthLayout title="Digite o código" subtitle="Para criar uma nova senha." :account="email">
+        <template #icon><component :is="sms ? Sms : WhatsAppIcon" :size="24" /></template>
+        <p class="ods-auth-text">Se o e-mail estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</p>
         <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
             <UiCodeSubmit :code="form.code" :loading="form.processing" :wait="wait" :sending="resending" @resend="resend">
                 Continuar
-                <template #aside><UiButton variant="link" class="min-h-11" :href="route('password.request')">Receber o link por e-mail</UiButton></template>
+                <template #aside><UiButton variant="ghost" :href="route('password.request')">Receber o link por e-mail</UiButton></template>
             </UiCodeSubmit>
         </form>
     </AuthLayout>

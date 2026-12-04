@@ -98,7 +98,7 @@ function sendTest() {
 <template>
     <UiDrawer v-model:open="open" :title="action ? action.label : 'Ação'" wide>
         <div v-if="action" class="space-y-5">
-            <p class="text-sm text-ink-700">{{ action.description }}</p>
+            <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
             <UiAlert v-if="errors.mapping || errors.template_id" tone="danger">{{ errors.mapping || errors.template_id }}</UiAlert>
 
             <div>
@@ -127,7 +127,7 @@ function sendTest() {
                 <div class="flex flex-wrap items-center gap-2">
                     <UiBadge :tone="TEMPLATE_TONE[template.status] ?? 'neutral'">{{ template.status_label }}</UiBadge>
                     <UiBadge :tone="template.category === 'MARKETING' ? 'warning' : 'neutral'">{{ template.category_label }}</UiBadge>
-                    <span v-if="template.quality_label" class="text-xs text-ink-700">Qualidade: {{ template.quality_label }}</span>
+                    <span v-if="template.quality_label" class="text-xs text-on-surface-variant">Qualidade: {{ template.quality_label }}</span>
                 </div>
                 <UiAlert v-if="pendingApproval" tone="warning">O modelo está "{{ template.status_label }}". A ação começa a enviar quando a Meta aprovar.</UiAlert>
                 <UiAlert v-if="categoryWarning" tone="warning" :title="`Código em modelo de ${categoryWarning}`">A Meta exige a categoria Autenticação para códigos de verificação. Um modelo de {{ categoryWarning }} com código pode ser recusado ou reclassificado pela Meta, e o uso repetido pode restringir os modelos de utilidade da conta. Use um modelo de Autenticação assim que puder.</UiAlert>
@@ -136,7 +136,7 @@ function sendTest() {
 
                 <fieldset v-if="template.parameters.length">
                     <legend class="ods-label">Informação em cada parâmetro</legend>
-                    <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">
+                    <ul class="divide-y divide-outline-variant rounded-lg border border-outline-variant">
                         <li v-for="p in template.parameters" :key="p.key" class="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                             <span class="text-sm">{{ p.label }}</span>
                             <div class="w-60">
@@ -148,7 +148,7 @@ function sendTest() {
                 </fieldset>
             </template>
 
-            <div class="space-y-3 border-t border-ink-100 pt-4">
+            <div class="space-y-3 border-t border-outline-variant pt-4">
                 <UiTooltip :text="templateId ? null : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
                     <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
                 </UiTooltip>
@@ -158,8 +158,8 @@ function sendTest() {
                     label="Confirmação obrigatória para usar o app"
                     description="Antes de liberar o app, cada usuário confirma o celular com o código (no primeiro acesso ou na próxima visita). Superadmins não são bloqueados."
                 />
-                <p v-if="action.quota" class="text-xs text-ink-700">Conta na cota mensal de WhatsApp do plano da conta{{ action.key === 'signing_code' ? ' (o código sai mesmo com a cota esgotada, para a assinatura não travar)' : '' }}.</p>
-                <p v-else class="text-xs text-ink-700">Mensagem de segurança da conta: não conta na cota do plano.</p>
+                <p v-if="action.quota" class="text-xs text-on-surface-variant">Conta na cota mensal de WhatsApp do plano da conta{{ action.key === 'signing_code' ? ' (o código sai mesmo com a cota esgotada, para a assinatura não travar)' : '' }}.</p>
+                <p v-else class="text-xs text-on-surface-variant">Mensagem de segurança da conta: não conta na cota do plano.</p>
             </div>
 
             <TestSend

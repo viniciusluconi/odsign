@@ -158,7 +158,7 @@ struct SupportComposer: View {
             .accessibilityLabel("Emojis")
             TextField("Mensagem", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
-                .font(.body)
+                .font(.m3(.bodyLarge))
                 .foregroundStyle(Theme.chatText)
                 .tint(Theme.chatGreen)
                 .focused($focused)
@@ -193,10 +193,10 @@ struct SupportComposer: View {
                 .onDisappear { pulse = false }
                 .accessibilityHidden(true)
             Text(Formatting.duration(recorder.elapsed))
-                .font(.body.monospacedDigit())
+                .font(.m3(.bodyLarge).monospacedDigit())
                 .foregroundStyle(Theme.chatText)
             Text("Gravando…")
-                .font(.subheadline)
+                .font(.m3(.bodyMedium))
                 .foregroundStyle(Theme.chatMeta)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -220,7 +220,7 @@ struct SupportComposer: View {
             ZStack {
                 Circle().fill(Theme.chatGreen)
                 if busy {
-                    ProgressView().tint(.white)
+                    CircularProgress(size: 22, lineWidth: 2.5, color: .white)
                 } else if recorder.isRecording || hasText {
                     Icon("Send", size: 20)
                         .foregroundStyle(.white)
@@ -265,20 +265,14 @@ struct EmojiPicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Categoria", selection: $category) {
-                ForEach(Self.categories.indices, id: \.self) { index in
-                    Text(Self.categories[index].symbol)
-                        .accessibilityLabel(Self.categories[index].title)
-                        .tag(index)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.top, 20)
-            .padding(.bottom, 8)
+            // Categorias nos botões segmentados do M3 (o nome da categoria aparece logo abaixo).
+            SegmentedButtons(options: Array(Self.categories.indices), selection: $category) { Self.categories[$0].symbol }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .accessibilityLabel("Categoria")
             Text(Self.categories[category].title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.ink700)
+                .font(.m3(.labelMedium))
+                .foregroundStyle(Theme.onSurfaceVariant)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 4)
@@ -301,6 +295,6 @@ struct EmojiPicker: View {
                 .padding(.bottom, 16)
             }
         }
-        .background(Theme.background)
+        .background(Theme.surface)
     }
 }

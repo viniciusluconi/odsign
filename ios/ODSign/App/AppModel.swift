@@ -75,6 +75,10 @@ final class AppModel {
     var loginError: String?
     var authOptions: AuthOptions = .fallback
     var toast: Toast?
+    /// Confirmação na janela do M3, mostrada por cima de todo o app (RootView).
+    var dialog: DialogRequest?
+    /// Tela que esconde a barra de navegação de baixo (a conversa do Atendimento, com o campo colado embaixo).
+    var hidesNavigationBar = false
 
     var isLocked = false
     var lockEnabled: Bool {

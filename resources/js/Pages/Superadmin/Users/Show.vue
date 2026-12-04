@@ -66,12 +66,12 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 <UiBadge tone="info">{{ roles[user.role] }}</UiBadge>
                 <UiBadge v-if="user.is_superadmin" tone="accent">Equipe Superadmin</UiBadge>
             </template>
-            <p class="mt-1 text-sm break-words text-ink-700">
+            <p class="mt-1 text-sm break-words text-on-surface-variant">
                 {{ user.email }} ·
-                <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="font-medium text-ink-900 hover:underline">{{ user.account }}</Link>
+                <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="font-medium text-on-surface hover:underline">{{ user.account }}</Link>
                 <span v-else>{{ user.account ?? 'sem conta' }}</span>
             </p>
-            <p class="mt-0.5 text-xs text-ink-500">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
+            <p class="mt-0.5 text-xs text-on-surface-variant">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
             <template #actions>
                 <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="20" />Acessar como</UiButton>
                 <UiButton @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
@@ -122,7 +122,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">
-                        <p class="min-w-[12rem] flex-1 text-sm text-ink-700">Encerrar desconecta a pessoa de todos os aparelhos.</p>
+                        <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">Encerrar desconecta a pessoa de todos os aparelhos.</p>
                         <UiButton @click="router.post(route('superadmin.users.sessions', user.id), {}, { preserveScroll: true })">Encerrar todas</UiButton>
                     </div>
                     <UiDataTable>
@@ -131,8 +131,8 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                             <tbody>
                                 <tr v-for="s in sessions" :key="s.id">
                                     <td v-tooltip="s.agent">
-                                        {{ browser(s.agent) }} <span class="text-ink-500">{{ os(s.agent) }}</span>
-                                        <span v-if="s.ip" class="block text-xs font-medium text-ink-700 tabular-nums sm:hidden">{{ s.ip }}</span>
+                                        {{ browser(s.agent) }} <span class="text-on-surface-variant">{{ os(s.agent) }}</span>
+                                        <span v-if="s.ip" class="block text-xs font-medium text-on-surface-variant tabular-nums sm:hidden">{{ s.ip }}</span>
                                     </td>
                                     <td class="hidden text-xs font-medium tabular-nums sm:table-cell">{{ s.ip ?? '—' }}</td>
                                     <td v-tooltip="formatDate(s.last_activity)" class="whitespace-nowrap">{{ relativeTime(s.last_activity) }}</td>

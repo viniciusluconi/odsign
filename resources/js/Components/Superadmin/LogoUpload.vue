@@ -46,7 +46,7 @@ function clear() {
             type="button"
             :aria-describedby="id ? `${id}-error ${id}-help` : undefined"
             class="group relative flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-dashed transition-colors"
-            :class="[dark ? 'border-white/30 bg-brand-950 hover:border-white/70' : 'border-ink-500 bg-surface-muted hover:border-ink-900', favicon ? 'w-11' : 'min-w-28 px-2.5']"
+            :class="[dark ? 'border-inverse-on-surface/30 bg-inverse-surface hover:border-inverse-on-surface/70' : 'border-outline bg-surface-container-high hover:border-on-surface', favicon ? 'w-11' : 'min-w-28 px-2.5']"
             :aria-label="`${preview ? 'Trocar' : 'Enviar'} ${label.toLowerCase()}`"
             v-tooltip="preview ? 'Trocar imagem' : 'Enviar imagem'"
             @click="input?.click()"
@@ -54,12 +54,12 @@ function clear() {
             <template v-if="preview">
                 <img :src="preview" alt="" :class="favicon ? 'size-6 object-contain' : 'h-7 w-auto max-w-[150px] object-contain'" />
                 <span
-                    class="absolute inset-0 flex items-center justify-center gap-1.5 bg-brand-950/75 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    class="absolute inset-0 flex items-center justify-center gap-1.5 bg-inverse-surface/75 text-xs font-medium text-inverse-on-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                 >
                     <ImageUp :size="16" /><span v-if="!favicon">Trocar</span>
                 </span>
             </template>
-            <span v-else class="flex items-center gap-1.5 text-xs" :class="dark ? 'text-white/70 group-hover:text-white' : 'text-ink-700 group-hover:text-ink-900'">
+            <span v-else class="flex items-center gap-1.5 text-xs" :class="dark ? 'text-inverse-on-surface/70 group-hover:text-inverse-on-surface' : 'text-on-surface-variant group-hover:text-on-surface'">
                 <ImageUp :size="16" /><span v-if="!favicon">Enviar imagem</span>
             </span>
         </button>

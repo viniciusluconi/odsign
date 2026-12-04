@@ -220,7 +220,7 @@ const showSender = computed(() => user.value.role !== 'sender');
 
                 <UiPageTabs class="mt-6" :tabs="views" :model-value="filters.folder" label="Situações dos envelopes" />
 
-                <UiFilterBar as="form" class="mt-4 ods-envelope-filters" :clearable="clearable" @clear="clearFilters" @submit.prevent="submit()">
+                <UiFilterBar as="form" class="ods-envelope-filters" :clearable="clearable" @clear="clearFilters" @submit.prevent="submit()">
                     <EnvelopeFilterFields v-model="draft" :show-sender="showSender" :sender-default="senderDefault" :period-error="periodError(draft)" />
                     <div class="ods-filter-actions">
                         <UiTooltip :text="periodError(draft) || null" class="max-sm:flex-1"><UiButton type="submit" variant="primary" :disabled="!!periodError(draft)">Filtrar</UiButton></UiTooltip>
@@ -252,7 +252,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                                 <!-- O nome encolhe e corta com "…": a tabela cabe na largura de notebooks com o menu lateral aberto. -->
                                 <td class="w-full max-w-0">
                                     <Link :href="route('envelopes.show', e.id)" class="block truncate text-sm font-medium hover:underline">{{ e.subject }}</Link>
-                                    <span class="block truncate text-xs text-muted-foreground">
+                                    <span class="block truncate text-xs text-on-surface-variant">
                                         <template v-if="showSender && e.sender_id !== user.id && e.sender">De: {{ e.sender }} · </template>Para: {{ e.recipients || '—' }}<span class="xl:hidden"> · {{ relativeTime(e.updated_at) }}</span>
                                     </span>
                                     <!-- Celular: a situação vai abaixo do nome (a coluna fica escondida) e, quando é a sua vez, o botão Assinar. -->

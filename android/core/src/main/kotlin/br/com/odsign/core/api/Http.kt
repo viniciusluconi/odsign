@@ -89,6 +89,10 @@ sealed class ApiError(override val message: String) : Exception(message) {
     data class Forbidden(val text: String, val code: String? = null) : ApiError(text)
     data class NotFound(val text: String) : ApiError(text)
 
+    /** 403 com `code: two_factor`: falta o código da verificação em duas etapas (as entradas viram [br.com.odsign.core.models.AuthResult.TwoFactor]). */
+    data class TwoFactorRequired(val challenge: br.com.odsign.core.models.TwoFactorChallenge) :
+        ApiError(challenge.message ?: "Digite o código da verificação em duas etapas.")
+
     /** 422: erros por campo e, às vezes, um `code` (no cadastro: exists, unavailable, expired, identity_expired). */
     data class Validation(val text: String, val errors: Map<String, List<String>>, val code: String? = null) :
         ApiError(errors.values.firstOrNull()?.firstOrNull() ?: text)

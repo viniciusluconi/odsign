@@ -163,6 +163,30 @@ class ScreensTest {
     }
 
     @Test
+    fun twoFactorScreens() {
+        val app = launch(mock = false)
+        openLogin()
+        compose.onNodeWithTag("login-email").performTextInput("carla@odsign.com.br")
+        compose.onNodeWithTag("login-password").performTextInput("duas-etapas")
+        compose.onNodeWithTag("login-button").performClick()
+        waitFor("Verificação em duas etapas")
+        waitFor("app autenticador")
+        compose.onNodeWithTag("two-factor-verify").assertIsNotEnabled()
+        capture("00-duas-etapas-app")
+        compose.onNodeWithTag("two-factor-way-sms").performScrollTo().performClick()
+        waitFor("Enviamos um código por SMS para (11) 9••••-4321")
+        compose.onNodeWithTag("resend-code").assertIsNotEnabled()
+        capture("00-duas-etapas-sms")
+        compose.onNodeWithTag("two-factor-way-recovery").performScrollTo().performClick()
+        waitFor("códigos de recuperação")
+        compose.onNodeWithTag("two-factor-recovery").performTextInput("abcd-efgh")
+        capture("00-duas-etapas-recuperacao")
+        compose.onNodeWithTag("two-factor-verify").performClick()
+        waitFor("Olá, Carla")
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    @Test
     fun googleConfirmDialog() {
         val app = model(MainScope(), mock = false)
         compose.setContent {

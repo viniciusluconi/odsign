@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,16 +38,15 @@ import androidx.core.graphics.createBitmap
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.PreviewDocument
 import br.com.odsign.app.design.EmptyState
-import br.com.odsign.app.design.IconButton
-import br.com.odsign.app.design.InlineTopBar
 import br.com.odsign.app.design.LoadingView
+import br.com.odsign.app.design.OdsIconButton
+import br.com.odsign.app.design.OdsTopBar
 import br.com.odsign.app.design.TemporaryFiles
-import br.com.odsign.app.design.Theme
 import br.com.odsign.app.design.consumeTouches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Prévia do documento (o Quick Look do iPhone): páginas do PDF, com zoom de pinça e o compartilhar. */
+/** Prévia do documento (o Quick Look do iPhone): páginas do PDF sobre o contêiner neutro, com zoom de pinça e o compartilhar na barra do M3. */
 @Composable
 fun PdfViewer(document: PreviewDocument, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -87,9 +87,9 @@ fun PdfViewer(document: PreviewDocument, onClose: () -> Unit) {
     }
     BackHandler(onBack = onClose)
 
-    Column(Modifier.fillMaxSize().background(Theme.background).consumeTouches()) {
-        InlineTopBar(document.title, onClose, navigationIcon = "X", navigationLabel = "Fechar") {
-            IconButton("Share", "Compartilhar", { TemporaryFiles.share(context, document.file) })
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).consumeTouches()) {
+        OdsTopBar(document.title, onClose, navigationIcon = "X", navigationLabel = "Fechar") {
+            OdsIconButton("Share", "Compartilhar", { TemporaryFiles.share(context, document.file) })
         }
         val loaded = pages
         when {

@@ -80,7 +80,7 @@ function sendTest() {
 <template>
     <UiDrawer v-model:open="open" :title="action ? `SMS · ${action.label}` : 'SMS'" wide>
         <div v-if="action" class="space-y-6">
-            <p class="text-sm text-ink-700">{{ action.description }}</p>
+            <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
             <UiAlert v-if="action.issues.filter((i) => i !== 'Ação desligada.').length" tone="warning">
                 <ul class="list-disc space-y-0.5 pl-4">
                     <li v-for="i in action.issues.filter((x) => x !== 'Ação desligada.')" :key="i">{{ i }}</li>
@@ -98,7 +98,7 @@ function sendTest() {
                         :key="v.key"
                         type="button"
                         class="ods-hit rounded-full border px-2.5 py-1 text-xs"
-                        :class="used.includes(v.key) ? 'border-accent-300 bg-accent-100 text-accent-600' : 'border-ink-100 text-ink-700 hover:bg-ink-050'"
+                        :class="used.includes(v.key) ? 'border-accent-300 bg-accent-100 text-accent-600' : 'border-outline-variant text-on-surface-variant hover:bg-surface-container-high'"
                         v-tooltip="v.label"
                         @click="insert(v.key)"
                     >
@@ -107,13 +107,13 @@ function sendTest() {
                 </div>
                 <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
                 <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>
-                <UiButton v-if="!isDefault" variant="link" class="mt-2" @click="form.body = action.default"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
+                <UiButton v-if="!isDefault" variant="ghost" size="sm" class="mt-2 -ml-3" @click="form.body = action.default"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
             </div>
 
             <div>
                 <p class="ods-label">Prévia</p>
-                <div class="rounded-lg rounded-tl-sm bg-accent-100 px-4 py-3 text-sm whitespace-pre-line text-ink-900">{{ preview }}</div>
-                <p class="mt-1.5 text-xs" :class="size.segments > 2 ? 'text-warning-600' : 'text-ink-700'">
+                <div class="rounded-lg rounded-tl-sm bg-accent-100 px-4 py-3 text-sm whitespace-pre-line text-on-surface">{{ preview }}</div>
+                <p class="mt-1.5 text-xs" :class="size.segments > 2 ? 'text-warning-600' : 'text-on-surface-variant'">
                     {{ size.chars }} caracteres · {{ size.segments }} {{ size.segments === 1 ? 'parte' : 'partes' }} de até {{ size.per_segment }}{{ size.unicode ? ' (com acentos ou símbolos: Unicode)' : '' }}. Cada parte é cobrada como um SMS.
                 </p>
                 <p v-if="overLimit && limit" class="mt-1 text-xs text-warning-600">

@@ -111,24 +111,24 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
         <!-- Funcionalidades em cartões (01/12/2026; antes uma tabela): nome, chave e o padrão global no topo; os ajustes
              próprios por plano e por conta no pé (abrem a lista de quem tem). -->
         <ul v-if="rows.length" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <li v-for="f in rows" :key="f.key" class="ods-panel flex flex-col gap-4 p-5">
+            <li v-for="f in rows" :key="f.key" class="ods-panel flex flex-col gap-4 p-6">
                 <div class="flex items-start gap-3">
                     <UiIconAvatar :icon="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :tone="f.enabled ? 'accent' : 'neutral'" />
                     <div class="min-w-0 flex-1">
                         <p class="font-medium">{{ label(f) }}</p>
-                        <p class="truncate font-mono text-xs text-ink-700" v-tooltip.truncated="f.key">{{ f.key }}</p>
+                        <p class="truncate font-mono text-xs text-on-surface-variant" v-tooltip.truncated="f.key">{{ f.key }}</p>
                     </div>
                     <UiSwitch v-if="canChange(f)" :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f, !!v)" />
                     <UiTooltip v-else :text="lockedReason(f)">
                         <UiSwitch :model-value="f.enabled" :aria-label="f.name" disabled />
                     </UiTooltip>
                 </div>
-                <div class="mt-auto flex flex-wrap items-center gap-2 text-xs text-ink-700">
+                <div class="mt-auto flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
                     <span>{{ f.enabled ? 'Ligada' : 'Desligada' }} no padrão global</span>
                     <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="flex flex-wrap gap-1 text-left" :aria-label="`Ver os ajustes próprios de ${label(f)}`" v-tooltip="'Ver quem tem ajuste próprio'" @click="overridesOf = f">
                         <UiBadge v-for="(n, sc) in f.overrides" :key="sc" tone="info">{{ n }} por {{ SCOPE[sc] ?? sc }}</UiBadge>
                     </button>
-                    <span v-else class="text-ink-500">· sem ajustes próprios</span>
+                    <span v-else class="text-on-surface-variant">· sem ajustes próprios</span>
                 </div>
             </li>
         </ul>
@@ -137,8 +137,8 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
                 <UiButton v-if="filtered" @click="clearFilters">Limpar filtros</UiButton>
             </UiEmptyState>
         </div>
-        <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Configurações › Equipe Superadmin › Permissões.</p>
-        <p v-if="tab === 'app' && !can.app" class="mt-3 text-xs text-ink-700">As funcionalidades do app mudam só com o módulo Planos.</p>
+        <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-on-surface-variant">Para dar ou tirar módulos de um membro específico, use Configurações › Equipe Superadmin › Permissões.</p>
+        <p v-if="tab === 'app' && !can.app" class="mt-3 text-xs text-on-surface-variant">As funcionalidades do app mudam só com o módulo Planos.</p>
 
         <ConfirmDialog v-model:request="confirmRequest" />
         <FeatureOverridesDrawer :feature="overridesOf ? { key: overridesOf.key, name: label(overridesOf) } : null" @close="overridesOf = null" />

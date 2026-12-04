@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,18 +42,16 @@ import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.R
 import br.com.odsign.app.Route
 import br.com.odsign.app.SessionState
+import br.com.odsign.app.design.ButtonKind
 import br.com.odsign.app.design.Icon
-import br.com.odsign.app.design.PrimaryButton
-import br.com.odsign.app.design.SecondaryButton
+import br.com.odsign.app.design.OdsButton
+import br.com.odsign.app.design.OdsSnackbarHost
 import br.com.odsign.app.design.TabBar
 import br.com.odsign.app.design.TabItem
-import br.com.odsign.app.design.Theme
-import br.com.odsign.app.design.ToastHost
-import br.com.odsign.app.design.Type
 import br.com.odsign.app.design.consumeTouches
 import br.com.odsign.app.features.account.AccountScreen
-import br.com.odsign.app.features.auth.AuthFlow
 import br.com.odsign.app.features.account.DeleteAccountScreen
+import br.com.odsign.app.features.auth.AuthFlow
 import br.com.odsign.app.features.envelopes.AuditScreen
 import br.com.odsign.app.features.envelopes.EnvelopeDetailScreen
 import br.com.odsign.app.features.envelopes.EnvelopeListModel
@@ -67,7 +66,7 @@ import kotlinx.coroutines.launch
 /** Escolhe a tela pela sessão: abertura, login (com cadastro e senha nova), conta parada ou o app (com o bloqueio por biometria por cima). */
 @Composable
 fun RootScreen(app: AppModel, google: GoogleSignIn, onUnlock: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Crossfade(app.state, label = "sessao") { state ->
             when (state) {
                 SessionState.Launching -> LaunchScreen()
@@ -79,13 +78,18 @@ fun RootScreen(app: AppModel, google: GoogleSignIn, onUnlock: () -> Unit) {
         AnimatedVisibility(app.isLocked && app.state == SessionState.SignedIn, enter = fadeIn(), exit = fadeOut()) {
             LockScreen(app, onUnlock)
         }
-        ToastHost(app.toast, onDismiss = { app.toast = null })
+        // Snackbar do M3 acima da barra de navegação inferior (80 dp) quando ela está na tela.
+        val aboveTabs = app.state == SessionState.SignedIn && app.newEnvelope == null && !app.isLocked
+        OdsSnackbarHost(
+            app.toast, onDismiss = { app.toast = null },
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (aboveTabs) 80.dp else 0.dp),
+        )
     }
 }
 
 @Composable
 fun LaunchScreen() {
-    Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.brand_symbol), contentDescription = "ODSign", modifier = Modifier.size(72.dp))
     }
 }
@@ -96,23 +100,23 @@ fun InactiveScreen(app: AppModel, message: String) {
     var retrying by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.weight(1f))
-        Icon("Lock", size = 48.dp, tint = Theme.ink500)
-        Text("Acesso suspenso", style = Type.title, color = Theme.ink900)
-        Text(message, style = Type.body, color = Theme.ink700, textAlign = TextAlign.Center)
+        Icon("Lock", size = 48.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Acesso suspenso", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.weight(1f))
-        PrimaryButton("Tentar de novo", {
+        OdsButton("Tentar de novo", {
             retrying = true
             scope.launch {
                 app.retryInactive()
                 retrying = false
             }
-        }, loading = retrying)
-        SecondaryButton("Sair desta conta", { scope.launch { app.signOut() } })
+        }, Modifier.fillMaxWidth(), loading = retrying)
+        OdsButton("Sair desta conta", { scope.launch { app.signOut() } }, Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED)
     }
 }
 
@@ -122,20 +126,23 @@ fun LockScreen(app: AppModel, onUnlock: () -> Unit) {
     LaunchedEffect(Unit) { onUnlock() }
     BackHandler { }
     Column(
-        Modifier.fillMaxSize().background(Color.White).consumeTouches().statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).consumeTouches().statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.weight(1f))
         Image(painterResource(R.drawable.brand_symbol), contentDescription = null, modifier = Modifier.size(64.dp))
-        Text("ODSign bloqueado", style = Type.title2, color = Theme.ink900)
-        Text("Use ${app.biometryName} para ver os seus envelopes.", style = Type.body, color = Theme.ink700, textAlign = TextAlign.Center)
+        Text("ODSign bloqueado", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Use ${app.biometryName} para ver os seus envelopes.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.weight(1f))
-        PrimaryButton("Desbloquear", onUnlock, testTag = "unlock")
+        OdsButton("Desbloquear", onUnlock, Modifier.fillMaxWidth(), icon = "Lock", testTag = "unlock")
     }
 }
 
-/** Abas do app. "Enviar" não é uma tela: abre o envio de documento por cima e fica na aba anterior. */
+/** Abas do app na barra de navegação inferior do M3. "Enviar" não é uma tela: abre o envio de documento por cima e fica na aba anterior. */
 @Composable
 fun MainTabs(app: AppModel) {
     val home = remember { HomeModel() }

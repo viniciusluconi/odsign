@@ -151,7 +151,7 @@ function save() {
                     </UiAlert>
                     <UiCopyField label="Endereço do cadastro" :value="signup.url" what="Endereço" compact openable />
                     <p class="text-sm">
-                        <span class="text-ink-700">Plano das novas contas:</span> <b class="font-medium">{{ signup.default_plan ?? 'nenhum plano gratuito à venda' }}</b>.
+                        <span class="text-on-surface-variant">Plano das novas contas:</span> <b class="font-medium">{{ signup.default_plan ?? 'nenhum plano gratuito à venda' }}</b>.
                         <template v-if="has('superadmin.plans')"> <UiButton variant="link" :href="route('superadmin.plans.index')">Mudar em Planos</UiButton></template
                         ><template v-else> Ele é escolhido em Planos.</template>
                     </p>
@@ -168,7 +168,7 @@ function save() {
                         <UiInput v-model="form.mail_from_address" label="E-mail remetente" type="email" :error="form.errors.mail_from_address" help="Endereço usado nos convites, lembretes e avisos." />
                         <UiInput v-model="form.mail_from_name" label="Nome remetente" :error="form.errors.mail_from_name" />
                     </div>
-                    <div class="border-t border-ink-100 pt-5">
+                    <div class="border-t border-outline-variant pt-5">
                         <p class="text-sm font-medium">Links do rodapé</p>
                         <p class="ods-help mb-3">Endereço completo de uma página ou um e-mail; os vazios não aparecem. Termos de Uso e Privacidade vêm do Cadastro público.</p>
                         <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -181,7 +181,7 @@ function save() {
             </UiCard>
 
             <!-- Um Salvar para os quatro cartões, no fim da página e à direita (no celular, na largura toda). -->
-            <div class="flex flex-col-reverse gap-2 border-t border-ink-100 pt-5 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
+            <div class="flex flex-col-reverse gap-2 border-t border-outline-variant pt-5 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
                 <SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar alterações" submit discard @discard="(form.reset(), (ownBrand = hasOwnBrand()))" />
             </div>
         </form>

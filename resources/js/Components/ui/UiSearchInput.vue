@@ -3,8 +3,10 @@ import { ref } from 'vue';
 import { Search } from '@/icons';
 
 /**
- * Campo de pesquisa padrão (listas e cabeçalho). Atributos extras vão para o <input>; a largura vem de `class`.
- * pill: arredondado e preenchido, sem borda, como a busca de conversas do WhatsApp (Chat do Superadmin).
+ * Campo de pesquisa padrão (listas e cabeçalho), a busca do Firebase: pílula de 40 px com o fundo
+ * surface-container-high, a lupa à esquerda e sem contorno até o foco (2 px no primary). Atributos extras vão para o
+ * <input>; a largura vem de `class`. `caption`: rótulo de 13 px acima (nos filtros). `pill` continua aceito (a busca já
+ * é em pílula; era a busca de conversas do Chat do Superadmin).
  */
 defineOptions({ inheritAttrs: false });
 defineProps<{ placeholder?: string; label?: string; caption?: string; pill?: boolean }>();
@@ -16,8 +18,8 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
 <template>
     <label class="relative block" :class="$attrs.class">
         <span v-if="caption" class="ods-filter-label">{{ caption }}</span>
-        <span class="relative block">
-            <Search :size="20" class="pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-700" :class="pill ? 'left-4' : 'left-3'" aria-hidden="true" />
+        <span class="ods-search">
+            <Search :size="20" class="ods-search-icon" aria-hidden="true" />
             <input
                 ref="input"
                 v-model="model"
@@ -25,8 +27,7 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
                 type="search"
                 :placeholder="placeholder"
                 :aria-label="label ?? placeholder ?? caption"
-                class="ods-field block w-full border"
-                :class="pill ? 'rounded-full border-panel-edge bg-workspace pr-4 pl-11' : 'border-control-edge bg-surface pr-3 pl-10'"
+                class="ods-search-input"
             />
         </span>
     </label>

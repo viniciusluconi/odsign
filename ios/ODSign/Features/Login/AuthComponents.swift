@@ -3,13 +3,14 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-// MARK: - Moldura das telas de e-mail, login, cadastro e nova senha
+// MARK: - Moldura das telas de e-mail, login, cadastro, nova senha e códigos (como a entrada das contas do Google)
 
 /// O botão do canto das telas de e-mail: X fecha, a seta volta à etapa anterior.
 enum AuthLeading { case close, back }
 
-/// Tela branca das entradas por e-mail: botão redondo no canto (X para fechar ou seta para voltar), símbolo do ODSign,
-/// título centrado e, no pé, a linha com o atalho para a outra tela ("Entrar em uma conta existente").
+/// Tela branca das entradas por e-mail no desenho das contas do Google em M3: botão de ícone no canto (X para fechar
+/// ou seta para voltar), símbolo do ODSign, título 24/32 à esquerda, os campos contornados e, no pé, o atalho para a
+/// outra tela ("Entrar em uma conta existente").
 struct AuthScreen<Content: View, Footer: View>: View {
     let leading: AuthLeading
     let action: () -> Void
@@ -26,31 +27,31 @@ struct AuthScreen<Content: View, Footer: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                CircleIconButton(icon: leading == .close ? "X" : "ArrowLeft", label: leading == .close ? "Fechar" : "Voltar", action: action)
+                IconButton(leading == .close ? "X" : "ArrowLeft", label: leading == .close ? "Fechar" : "Voltar", action: action)
                 Spacer()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.horizontal, 4)
+            .frame(height: 64)
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 24) {
                     Image("Symbol")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 56, height: 56)
+                        .frame(width: 40, height: 40)
                         .accessibilityLabel("ODSign")
-                        .padding(.top, 36)
-                        .padding(.bottom, 4)
                     content()
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
                 .padding(.bottom, 24)
-                .frame(maxWidth: 520)
+                .frame(maxWidth: 520, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             footer()
         }
-        .background(Color.white.ignoresSafeArea())
+        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
+        .environment(\.fieldContainer, Theme.surfaceContainerLowest)
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
     }
@@ -62,91 +63,63 @@ extension AuthScreen where Footer == EmptyView {
     }
 }
 
-/// Pé das telas de e-mail: linha fina e o atalho centrado.
+/// Pé das telas de e-mail: o atalho para a outra tela como botão de texto.
 struct AuthFooterLink: View {
     let title: String
     var identifier: String?
     let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Theme.linha).frame(height: 1)
-                .padding(.horizontal, 20)
-            Button(title, action: action)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .accessibilityIdentifier(identifier ?? title)
-        }
-        .padding(.bottom, 8)
-        .background(Color.white)
+        Button(title, action: action)
+            .buttonStyle(.m3(.text))
+            .accessibilityIdentifier(identifier ?? title)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 8)
+            .background(Theme.surfaceContainerLowest)
     }
 }
 
-/// Botão redondo de 44 pt com borda fina e sombra leve (fechar ou voltar).
-struct CircleIconButton: View {
-    let icon: String
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Icon(icon, size: 24)
-                .foregroundStyle(Theme.ink900)
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(Color.white))
-                .overlay(Circle().stroke(Theme.linha, lineWidth: 1))
-                .shadow(color: Theme.nanquim.opacity(0.08), radius: 8, y: 2)
-        }
-        .accessibilityLabel(label)
-    }
-}
-
-/// Título centrado e o texto de apoio de cada tela.
+/// Título (headline-small 24/32) e o texto de apoio de cada tela, à esquerda.
 struct AuthHeading: View {
     let title: String
     var subtitle: String?
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.title.weight(.bold))
-                .foregroundStyle(Theme.ink900)
+                .textStyle(.headlineSmall)
+                .foregroundStyle(Theme.onSurface)
+                .accessibilityAddTraits(.isHeader)
             if let subtitle {
                 Text(subtitle)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink700)
+                    .textStyle(.bodyLarge)
+                    .foregroundStyle(Theme.onSurfaceVariant)
             }
         }
-        .multilineTextAlignment(.center)
+        .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// Campo em pílula cinza, sem rótulo por cima: o nome fica dentro do campo e sobe, pequeno, quando há texto. O foco e
-/// o erro ganham a borda; o erro do servidor aparece embaixo.
+/// Campo das telas de entrada: o campo contornado do M3 com rótulo flutuante e o erro do servidor embaixo.
 struct AuthField: View {
     let label: String
     @Binding var text: String
-    var placeholder: String = ""
     var secure = false
     var error: String?
+    var supporting: String?
     var keyboard: UIKeyboardType = .default
     var content: UITextContentType?
     var capitalization: TextInputAutocapitalization = .sentences
     var identifier: String?
 
-    @FocusState private var focused: Bool
-    @State private var revealed = false
-
-    init(label: String, text: Binding<String>, placeholder: String = "", secure: Bool = false, error: String? = nil, keyboard: UIKeyboardType = .default, content: UITextContentType? = nil, capitalization: TextInputAutocapitalization = .sentences, identifier: String? = nil) {
+    init(label: String, text: Binding<String>, secure: Bool = false, error: String? = nil, supporting: String? = nil, keyboard: UIKeyboardType = .default, content: UITextContentType? = nil, capitalization: TextInputAutocapitalization = .sentences, identifier: String? = nil) {
         self.label = label
         _text = text
-        self.placeholder = placeholder
         self.secure = secure
         self.error = error
+        self.supporting = supporting
         self.keyboard = keyboard
         self.content = content
         self.capitalization = capitalization
@@ -154,75 +127,11 @@ struct AuthField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if !text.isEmpty {
-                        Text(label)
-                            .font(.caption)
-                            .foregroundStyle(Theme.ink500)
-                            .accessibilityHidden(true)
-                    }
-                    Group {
-                        if secure && !revealed {
-                            SecureField("", text: $text, prompt: prompt)
-                        } else {
-                            TextField("", text: $text, prompt: prompt)
-                                .keyboardType(keyboard)
-                                .textInputAutocapitalization(capitalization)
-                        }
-                    }
-                    .textContentType(content)
-                    .autocorrectionDisabled(secure || keyboard == .emailAddress)
-                    .focused($focused)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink900)
-                    .accessibilityLabel(label)
-                    .accessibilityIdentifier(identifier ?? label)
-                }
-                if secure {
-                    Button {
-                        revealed.toggle()
-                    } label: {
-                        Icon("Eye", size: 20)
-                            .foregroundStyle(revealed ? Theme.accent : Theme.ink500)
-                    }
-                    .accessibilityLabel(revealed ? "Esconder a senha" : "Mostrar a senha")
-                }
-            }
-            .padding(.horizontal, 20)
-            .frame(minHeight: 58)
-            // Campo preenchido do preset: muted a 50%, sem borda até o foco; no foco (ou com erro), borda na cor e halo de
-            // 3 pt por fora a 20%.
-            .background(Capsule().fill(Theme.field))
-            .background(
-                Capsule().stroke((error != nil ? Theme.danger600 : Theme.accent).opacity(0.2), lineWidth: 6)
-                    .opacity(focused || error != nil ? 1 : 0)
-            )
-            .overlay(
-                Capsule().stroke(error != nil ? Theme.danger600 : Theme.accent, lineWidth: 1)
-                    .opacity(focused || error != nil ? 1 : 0)
-            )
-            .animation(.easeOut(duration: 0.15), value: focused)
-            .contentShape(Capsule())
-            .onTapGesture { focused = true }
-            if let error {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger600)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
-            }
-        }
-    }
-
-    /// O nome do campo dentro dele, como no site em pílula (o `placeholder` antigo não é mais mostrado).
-    private var prompt: Text {
-        Text(label).foregroundStyle(Theme.ink500)
+        OutlinedTextField(label, text: $text, supporting: supporting, error: error, secure: secure, keyboard: keyboard, content: content, capitalization: capitalization, identifier: identifier)
     }
 }
 
-/// Botão principal em pílula: cinza e apagado até a tela estar pronta, ultramar quando dá para seguir.
+/// Botão principal preenchido, na largura toda: desativado até a tela estar pronta, com o indicador ao enviar.
 struct AuthPrimaryButton: View {
     let title: String
     var enabled = true
@@ -240,33 +149,15 @@ struct AuthPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                if loading {
-                    ProgressView().tint(.white)
-                } else {
-                    Text(title)
-                }
-            }
-            .font(.headline.weight(.medium))
-            .foregroundStyle(enabled ? Color.white : Theme.ink300)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Capsule().fill(enabled ? Theme.accent : Theme.rascunho))
-            .contentShape(Capsule())
+            ButtonLabel(title, loading: loading)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(.m3(.filled, fullWidth: true))
         .disabled(!enabled || loading)
         .accessibilityIdentifier(identifier ?? title)
     }
 }
 
-/// Só a transparência ao tocar, para os botões desenhados aqui.
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
-    }
-}
-
-/// Link de texto à esquerda ("Esqueceu a senha?").
+/// Botão de texto à esquerda ("Esqueceu a senha?").
 struct AuthTextLink: View {
     let title: String
     var identifier: String?
@@ -274,10 +165,9 @@ struct AuthTextLink: View {
 
     var body: some View {
         Button(title, action: action)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Theme.accent)
+            .buttonStyle(.m3(.text))
+            .padding(.leading, -12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
             .accessibilityIdentifier(identifier ?? title)
     }
 }
@@ -291,25 +181,16 @@ struct MarketingCheckbox: View {
         Button {
             isOn.toggle()
         } label: {
-            HStack(alignment: .center, spacing: 14) {
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(isOn ? Theme.accent : Theme.ink500, lineWidth: 2)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(isOn ? Theme.accent : Color.clear))
-                    .overlay {
-                        if isOn {
-                            Icon("Check", size: 16)
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .frame(width: 24, height: 24)
+            HStack(alignment: .center, spacing: 4) {
+                CheckboxMark(isOn: isOn)
                 Text("Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink900)
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Theme.onSurface)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, -11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -328,9 +209,9 @@ struct TermsText: View {
     var body: some View {
         if let text {
             Text(text)
-                .font(.footnote)
-                .foregroundStyle(Theme.ink500)
-                .tint(Theme.ink900)
+                .textStyle(.bodySmall)
+                .foregroundStyle(Theme.onSurfaceVariant)
+                .tint(Theme.onSurface)
                 .multilineTextAlignment(alignment)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
@@ -362,31 +243,161 @@ struct TermsText: View {
     private func link(_ name: String, _ url: URL) -> AttributedString {
         var part = AttributedString(name)
         part.link = url
-        part.font = Font.footnote.weight(.semibold)
+        part.font = Font.m3(.bodySmall).weight(.medium)
         part.underlineStyle = Text.LineStyle.single
-        part.foregroundColor = Theme.ink900
+        part.foregroundColor = Theme.onSurface
         return part
+    }
+}
+
+// MARK: - Telas de verificação (código por SMS, código por e-mail e, quando o app tiver, as duas etapas)
+
+/// Topo das telas de código, como as de verificação do Google: o ícone (Material Symbol), o título 24/32 e a frase com
+/// o número ou o e-mail mascarado em destaque.
+struct VerificationHeader: View {
+    let icon: String
+    let title: String
+    var message: String?
+    /// Parte da frase em destaque (o celular mascarado ou o e-mail).
+    var highlight: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Icon(icon, size: 48)
+                .foregroundStyle(Theme.primary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .textStyle(.headlineSmall)
+                    .foregroundStyle(Theme.onSurface)
+                    .accessibilityAddTraits(.isHeader)
+                if let message {
+                    Text(attributed(message))
+                        .textStyle(.bodyLarge)
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func attributed(_ message: String) -> AttributedString {
+        var text = AttributedString(message)
+        if let highlight, !highlight.isEmpty, let range = text.range(of: highlight) {
+            text[range].foregroundColor = Theme.onSurface
+            text[range].font = Font.m3(.bodyLarge).weight(.medium)
+        }
+        return text
+    }
+}
+
+/// Uma forma alternativa de receber ou digitar o código ("Tentar de outra forma").
+struct VerificationAlternative: Identifiable {
+    let id: String
+    let icon: String
+    let title: String
+    var detail: String?
+    let action: () -> Void
+}
+
+/// "Tentar de outra forma" como lista do M3: ícone, título, a linha de apoio e a seta. Só as formas que o fluxo da tela
+/// aceita.
+struct TryAnotherWayList: View {
+    let options: [VerificationAlternative]
+    var title = "Tentar de outra forma"
+
+    var body: some View {
+        if !options.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .textStyle(.titleSmall)
+                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(options) { option in
+                        Button(action: option.action) {
+                            ListItem(option.title, supporting: option.detail, icon: option.icon) {
+                                ListChevron()
+                            }
+                        }
+                        .buttonStyle(.listRow)
+                        .accessibilityIdentifier(option.id)
+                        if option.id != options.last?.id {
+                            ListDivider(inset: 56)
+                        }
+                    }
+                }
+                .padding(.horizontal, -16)
+            }
+        }
+    }
+}
+
+/// "Reenviar código" como botão de texto, com a contagem regressiva do servidor (`resend_in`). A contagem recomeça quando
+/// `seconds` muda ou a cada envio novo (`round`, que a tela soma a cada código enviado).
+struct ResendCodeButton: View {
+    let seconds: Int
+    let sending: Bool
+    var round = 0
+    let action: () -> Void
+    @State private var left = 0
+    @State private var timer: Timer?
+
+    init(seconds: Int, sending: Bool, round: Int = 0, action: @escaping () -> Void) {
+        self.seconds = seconds
+        self.sending = sending
+        self.round = round
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ButtonLabel(left > 0 ? "Reenviar código em \(left) s" : "Reenviar código", loading: sending)
+        }
+        .buttonStyle(.m3(.text))
+        .disabled(left > 0 || sending)
+        .padding(.leading, -12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("resend-code")
+        .onAppear { restart(seconds) }
+        .onChange(of: seconds) { _, value in restart(value) }
+        .onChange(of: round) { _, _ in restart(seconds) }
+        .onDisappear { timer?.invalidate() }
+    }
+
+    private func restart(_ value: Int) {
+        timer?.invalidate()
+        left = value
+        guard value > 0 else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
+            Task { @MainActor in
+                left = max(0, left - 1)
+                if left == 0 { timer.invalidate() }
+            }
+        }
     }
 }
 
 // MARK: - Boas-vindas e opções de entrada
 
-/// O fundo do topo do site (`.s-hero-dark`): nanquim com o brilho ultramar no canto de cima e o luz embaixo.
+/// O fundo do topo do site (`.s-hero-dark`): o escuro da marca com o brilho ultramar no canto de cima e o azul claro
+/// embaixo.
 struct WelcomeBackground: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack {
-                Theme.nanquim
-                RadialGradient(colors: [Theme.ultramar.opacity(0.7), Theme.ultramar.opacity(0)], center: UnitPoint(x: 1, y: -0.04), startRadius: 0, endRadius: max(size.width, 360) * 0.95)
-                RadialGradient(colors: [Theme.luz.opacity(0.35), Theme.luz.opacity(0)], center: UnitPoint(x: -0.12, y: 1.04), startRadius: 0, endRadius: max(size.width, 360) * 0.8)
+                Theme.ink
+                RadialGradient(colors: [Theme.primary.opacity(0.7), Theme.primary.opacity(0)], center: UnitPoint(x: 1, y: -0.04), startRadius: 0, endRadius: max(size.width, 360) * 0.95)
+                RadialGradient(colors: [Theme.light.opacity(0.35), Theme.light.opacity(0)], center: UnitPoint(x: -0.12, y: 1.04), startRadius: 0, endRadius: max(size.width, 360) * 0.8)
             }
         }
         .ignoresSafeArea()
     }
 }
 
-/// Botão das opções de entrada: pílula com contorno, o ícone à esquerda e o texto no meio.
+/// Opção de entrada: botão contornado do M3 na largura toda, com a marca à esquerda e o texto no meio.
 struct AuthProviderButton<Mark: View>: View {
     let title: String
     var loading = false
@@ -407,28 +418,18 @@ struct AuthProviderButton<Mark: View>: View {
             ZStack {
                 HStack {
                     mark()
-                        .frame(width: 24, height: 24)
+                        .frame(width: 20, height: 20)
                         .accessibilityHidden(true)
                     Spacer()
                 }
-                if loading {
-                    ProgressView().tint(Theme.ink900)
-                } else {
-                    Text(title)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(Theme.ink900)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 36)
-                }
+                ButtonLabel(title, loading: loading)
+                    .foregroundStyle(Theme.onSurface)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 28)
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Capsule().fill(Color.white))
-            .overlay(Capsule().stroke(Theme.ink300, lineWidth: 1))
-            .contentShape(Capsule())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(.m3(.outlined, fullWidth: true))
         .disabled(loading)
         .accessibilityIdentifier(identifier ?? title)
     }
@@ -475,44 +476,7 @@ final class AppleAuthorization: NSObject, ASAuthorizationControllerDelegate, ASA
     }
 }
 
-// MARK: - Código e erros
-
-/// "Reenviar código" com a contagem regressiva do servidor (`resend_in`).
-struct ResendCodeButton: View {
-    let seconds: Int
-    let sending: Bool
-    let action: () -> Void
-    @State private var left = 0
-    @State private var timer: Timer?
-
-    init(seconds: Int, sending: Bool, action: @escaping () -> Void) {
-        self.seconds = seconds
-        self.sending = sending
-        self.action = action
-    }
-
-    var body: some View {
-        Button(left > 0 ? "Reenviar código em \(left) s" : "Reenviar código", action: action)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(left > 0 || sending ? Theme.ink500 : Theme.accent)
-            .disabled(left > 0 || sending)
-            .onAppear { restart(seconds) }
-            .onChange(of: seconds) { _, value in restart(value) }
-            .onDisappear { timer?.invalidate() }
-    }
-
-    private func restart(_ value: Int) {
-        timer?.invalidate()
-        left = value
-        guard value > 0 else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
-            Task { @MainActor in
-                left = max(0, left - 1)
-                if left == 0 { timer.invalidate() }
-            }
-        }
-    }
-}
+// MARK: - Erros
 
 /// Erros de campo de uma resposta 422 (o primeiro texto de cada campo).
 struct FieldErrors: Equatable {

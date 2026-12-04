@@ -181,12 +181,12 @@ onBeforeUnmount(() => {
         />
         <!-- Do tablet para cima, o painel é mais largo que o campo: o nome do envelope cabe ao lado da situação. -->
         <div v-if="showPanel" id="busca-global" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
-            <div v-if="ready && loading && !results" role="status" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" decorative />Pesquisando…</div>
+            <div v-if="ready && loading && !results" role="status" class="flex items-center gap-2 px-3 py-3 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Pesquisando…</div>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="ready && !groups.length && !loading" role="status" class="px-3 py-3 text-sm text-ink-700">Nenhum resultado para “{{ q.trim() }}”.</p>
+            <p v-else-if="ready && !groups.length && !loading" role="status" class="px-3 py-3 text-sm text-on-surface-variant">Nenhum resultado para “{{ q.trim() }}”.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
                 <div class="flex items-center justify-between px-3 pt-1 pb-1">
-                    <span class="text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</span>
+                    <span class="text-sm font-semibold text-on-surface-variant">{{ g.label }}</span>
                     <a v-if="g.all" :href="g.all" tabindex="-1" class="text-xs text-accent-600 hover:underline" @click.prevent="go(g.all)">Ver todos</a>
                 </div>
                 <div
@@ -196,23 +196,23 @@ onBeforeUnmount(() => {
                     role="option"
                     :aria-selected="indexOf(h) === active"
                     :aria-keyshortcuts="g.key === 'recent' ? 'Delete' : undefined"
-                    class="group ods-menu-item hover:bg-surface-tint"
-                    :class="{ 'bg-surface-tint': indexOf(h) === active }"
+                    class="group ods-menu-item hover:bg-surface-container-high"
+                    :class="{ 'bg-surface-container-high': indexOf(h) === active }"
                     @mousedown.prevent
                     @click="go(h.url, kindOf(g, h), h)"
                     @mousemove="active = indexOf(h)"
                 >
-                    <component :is="icons[kindOf(g, h)]" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
+                    <component :is="icons[kindOf(g, h)]" :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                     <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm text-ink-900">{{ h.title }}</span>
-                        <span v-if="h.subtitle" class="block truncate text-xs text-ink-700">{{ h.subtitle }}</span>
+                        <span class="block truncate text-sm text-on-surface">{{ h.title }}</span>
+                        <span v-if="h.subtitle" class="block truncate text-xs text-on-surface-variant">{{ h.subtitle }}</span>
                     </span>
                     <UiStatus v-if="h.status" :status="h.status" :label="h.status_label ?? ''" class="shrink-0" />
                     <button
                         v-if="g.key === 'recent'"
                         type="button"
                         tabindex="-1"
-                        class="ods-hit shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-100 hover:text-ink-900"
+                        class="ods-hit shrink-0 rounded-full p-1 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface"
                         :aria-label="`Remover ${h.title} dos recentes`"
                         @mousedown.prevent.stop
                         @click.stop="forget(h as Recent)"

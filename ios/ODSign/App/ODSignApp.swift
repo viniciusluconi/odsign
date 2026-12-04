@@ -15,7 +15,8 @@ struct ODSignApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.accent)
+                .tint(Theme.primary)
+                .font(.m3(.bodyLarge))
                 .task {
                     delegate.model = model
                     await model.start()

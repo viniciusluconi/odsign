@@ -618,14 +618,14 @@ const doneInfo = computed(() => {
     switch (props.state) {
         case 'signed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Pronto! Você concluiu sua parte.', text: 'Quando todos concluírem, você receberá o documento assinado.' };
         case 'finalizing': return finalizePolls.value >= FINALIZE_POLLS
-            ? { icon: Clock, tone: 'text-ink-500', title: 'Finalizando o documento', text: 'Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto.' }
+            ? { icon: Clock, tone: 'text-on-surface-variant', title: 'Finalizando o documento', text: 'Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto.' }
             : { icon: null, tone: '', title: 'Finalizando o documento…', text: 'Todos assinaram. Estamos gerando o documento assinado; ele aparece aqui em instantes.' };
         case 'completed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Documento concluído', text: props.envelope.final_url ? 'Todos assinaram. Baixe o documento assinado ou confira abaixo.' : props.envelope.has_final ? 'Todos assinaram. Baixe o documento assinado.' : 'Todos assinaram.' };
         case 'declined': return { icon: CircleX, tone: 'text-danger-600', title: 'Documento recusado', text: 'Este documento foi recusado e não pode mais ser assinado.' };
-        case 'voided': return { icon: Ban, tone: 'text-ink-500', title: 'Documento anulado', text: props.envelope.void_reason ? `O remetente anulou este documento. Motivo: ${props.envelope.void_reason}` : 'O remetente anulou este documento.' };
+        case 'voided': return { icon: Ban, tone: 'text-on-surface-variant', title: 'Documento anulado', text: props.envelope.void_reason ? `O remetente anulou este documento. Motivo: ${props.envelope.void_reason}` : 'O remetente anulou este documento.' };
         case 'expired': return { icon: Clock, tone: 'text-warning-600', title: 'Documento expirado', text: 'O prazo para assinatura terminou. Fale com o remetente.' };
-        case 'waiting': return { icon: Clock, tone: 'text-ink-500', title: 'Ainda não é a sua vez', text: 'Você receberá um aviso quando o documento estiver pronto para você.' };
-        case 'correcting': return { icon: Clock, tone: 'text-ink-500', title: 'Documento em correção', text: 'O remetente está corrigindo o documento. Você receberá um novo aviso quando ele terminar.' };
+        case 'waiting': return { icon: Clock, tone: 'text-on-surface-variant', title: 'Ainda não é a sua vez', text: 'Você receberá um aviso quando o documento estiver pronto para você.' };
+        case 'correcting': return { icon: Clock, tone: 'text-on-surface-variant', title: 'Documento em correção', text: 'O remetente está corrigindo o documento. Você receberá um novo aviso quando ele terminar.' };
         default: return null;
     }
 });
@@ -642,18 +642,18 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 <template>
     <Head :title="envelope.subject" />
     <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
-    <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : undefined">
-        <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:gap-4 sm:px-5">
+    <div class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : undefined">
+        <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-outline-variant bg-surface px-4 sm:gap-4 sm:px-5">
             <AppLogo name="" />
             <div class="min-w-0 flex-1">
                 <h1 v-tooltip.truncated.bottom="envelope.subject" class="truncate text-base font-medium sm:text-lg">{{ envelope.subject }}</h1>
-                <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-muted-foreground">Enviado por {{ envelope.sender.name }}</p>
+                <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-on-surface-variant">Enviado por {{ envelope.sender.name }}</p>
             </div>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
                 <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece. Com campos
-                     pendentes, o secundário do cabeçalho claro (Luma, 01/12/2026); pronto, o primary. -->
+                     pendentes, o contornado; pronto, o preenchido. -->
                 <UiButton
-                    :variant="ready ? 'accent' : 'secondary'"
+                    :variant="ready ? 'primary' : 'secondary'"
                     :class="{ 'max-sm:hidden': barVisible }"
                     :loading="signBusy"
                     @click="finish"
@@ -669,7 +669,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <!-- Código de acesso -->
         <SigningGate v-if="needsCode" :icon="Lock" title="Código de acesso" :contact="`Não tem o código? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
             <form @submit.prevent="codeForm.post(route('signing.code', token))">
-                <p class="mt-1 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
+                <p class="mt-1 text-sm text-on-surface-variant">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
                 <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" /></div>
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
             </form>
@@ -677,12 +677,12 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Código pelo WhatsApp ou por SMS (a mesma tela, só muda o canal) -->
         <SigningGate v-else-if="phoneGate" :icon="phoneGate.icon" title="Confirme que é você" :contact="`Não reconhece este número? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
-            <p class="mt-1 text-sm text-ink-700">
+            <p class="mt-1 text-sm text-on-surface-variant">
                 {{ envelope.sender.name }} pediu uma confirmação extra. {{ phoneGate.info.sent ? 'Enviamos' : 'Enviaremos' }} um código {{ phoneGate.via }} para
-                <b class="text-ink-900 tabular-nums">{{ phoneGate.info.masked }}</b>.
+                <b class="text-on-surface tabular-nums">{{ phoneGate.info.masked }}</b>.
             </p>
             <UiButton v-if="!phoneGate.info.sent" variant="primary" block class="mt-5" :loading="phoneGate.sending" @click="sendPhoneCode">
-                <component :is="phoneGate.icon" v-if="!phoneGate.sending" :size="20" />Enviar código {{ phoneGate.via }}
+                <component :is="phoneGate.icon" v-if="!phoneGate.sending" :size="18" />Enviar código {{ phoneGate.via }}
             </UiButton>
             <form v-else class="mt-5 space-y-4" @submit.prevent="verifyPhoneCode">
                 <UiCodeInput :id="phoneGate.inputId" v-model="phoneGate.form.code" required autofocus :error="phoneGate.form.errors.code" :help="`O código vale por ${phoneGate.info.ttl} minutos.`" />
@@ -693,36 +693,36 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center px-4 py-6 sm:p-6" :class="{ 'justify-center': !envelope.final_url }">
-            <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-6 text-center sm:p-10">
+            <div class="w-full max-w-lg rounded-lg bg-surface p-6 text-center shadow-sm sm:p-10">
                 <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
-                <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
+                <p class="mt-2 text-on-surface-variant">{{ doneInfo.text }}</p>
                 <!-- Downloads: o documento com a trilha no fim (em destaque), o original e a trilha completa (ZIP com tudo) -->
                 <div v-if="downloads.length" class="mt-6 grid gap-2 text-left">
                     <a
                         v-for="d in downloads"
                         :key="d.kind"
                         :href="route('signing.download', [token, d.kind])"
-                        class="flex min-h-14 items-center gap-3 rounded-md border px-4 py-3 transition-colors hover:bg-ink-050"
-                        :class="d.main ? 'border-accent-600' : 'border-ink-100'"
+                        class="flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 transition-colors hover:bg-surface-container-low"
+                        :class="d.main ? 'border-primary' : 'border-outline-variant'"
                     >
                         <component :is="d.icon" :size="20" class="shrink-0 text-accent-600" aria-hidden="true" />
-                        <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900">{{ d.label }}</span><span class="block text-sm text-ink-700">{{ d.help }}</span></span>
-                        <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                        <span class="min-w-0 flex-1"><span class="block font-medium text-on-surface">{{ d.label }}</span><span class="block text-sm text-on-surface-variant">{{ d.help }}</span></span>
+                        <Download :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                     </a>
                 </div>
                 <!-- O documento e quem enviou (com o e-mail, para falar com o remetente) -->
-                <div class="mt-6 border-t border-ink-100 pt-4 text-sm">
-                    <p class="font-medium break-words text-ink-900">{{ envelope.subject }}</p>
-                    <p class="mt-0.5 text-ink-700">Enviado por {{ envelope.sender.name }}</p>
-                    <p v-if="envelope.sender.email" class="text-ink-700 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</p>
+                <div class="mt-6 border-t border-outline-variant pt-4 text-sm">
+                    <p class="font-medium break-words text-on-surface">{{ envelope.subject }}</p>
+                    <p class="mt-0.5 text-on-surface-variant">Enviado por {{ envelope.sender.name }}</p>
+                    <p v-if="envelope.sender.email" class="text-on-surface-variant [overflow-wrap:anywhere]">{{ envelope.sender.email }}</p>
                 </div>
                 <!-- Convite a quem assinou sem conta (App\Support\SignerInvite): abaixo de tudo, um bloco só, sem janela. -->
-                <div v-if="signupUrl" class="mt-6 flex flex-col gap-3 rounded-md border border-ink-100 p-4 sm:flex-row sm:items-center">
+                <div v-if="signupUrl" class="mt-6 flex flex-col gap-3 rounded-lg border border-outline-variant p-4 sm:flex-row sm:items-center">
                     <p class="min-w-0 flex-1 text-sm">
-                        <span class="block font-medium text-ink-900">Também precisa colher assinaturas?</span>
-                        <span class="block text-ink-700">Envie seus documentos pelo {{ appName }}. Comece grátis, sem cartão de crédito.</span>
+                        <span class="block font-medium text-on-surface">Também precisa colher assinaturas?</span>
+                        <span class="block text-on-surface-variant">Envie seus documentos pelo {{ appName }}. Comece grátis, sem cartão de crédito.</span>
                     </p>
                     <UiButton variant="secondary" external :href="signupUrl" class="shrink-0">Criar conta grátis</UiButton>
                 </div>
@@ -736,21 +736,21 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <main v-else class="relative flex-1 pb-8">
             <!-- Aviso do topo, alinhado ao documento: o que é, quem enviou e para quê, a mensagem e os documentos pedidos -->
             <div class="px-4 pt-4 sm:pt-6">
-                <section class="mx-auto mb-4 w-full rounded-lg border border-ink-100 bg-white p-4 sm:p-5" :style="alignStyle">
+                <section class="mx-auto mb-4 w-full rounded-lg bg-surface p-4 shadow-sm sm:p-5" :style="alignStyle">
                     <h2 class="text-base font-semibold break-words">{{ envelope.subject }}</h2>
                     <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>
-                    <p v-if="method" class="mt-1 text-sm text-ink-700">{{ stepsText }}</p>
-                    <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-700">
+                    <p v-if="method" class="mt-1 text-sm text-on-surface-variant">{{ stepsText }}</p>
+                    <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-on-surface-variant">
                         <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
-                    <p v-if="envelope.message" class="mt-3 border-l-2 border-ink-100 pl-3 text-sm whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
+                    <p v-if="envelope.message" class="mt-3 border-l-2 border-outline-variant pl-3 text-sm whitespace-pre-line text-on-surface-variant">{{ envelope.message }}</p>
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
-                    <p v-if="!consented && !barVisible" class="mt-3 text-xs text-ink-700">
+                    <p v-if="!consented && !barVisible" class="mt-3 text-xs text-on-surface-variant">
                         Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
                     </p>
                     <!-- Documentos pedidos: enviados na janela que abre ao assinar (ou já aqui, por quem preferir) -->
-                    <div v-if="requests.length" class="mt-3 flex items-start gap-2 border-t border-ink-100 pt-3 text-sm">
+                    <div v-if="requests.length" class="mt-3 flex items-start gap-2 border-t border-outline-variant pt-3 text-sm">
                         <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />
                         <CircleCheck v-else :size="18" class="mt-px shrink-0 text-success-600" aria-hidden="true" />
                         <p class="min-w-0">
@@ -771,8 +771,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div v-for="(d, i) in documents" :key="d.id" class="mb-8">
                 <!-- Mais de um documento: o nome e a posição de cada um, para quem assina saber onde está. -->
                 <div v-if="documents.length > 1" class="mx-auto mb-2 flex items-baseline justify-between gap-3 px-4 text-sm" :style="alignStyle">
-                    <p class="min-w-0 truncate font-medium text-ink-900" v-tooltip.truncated="d.name">Documento {{ i + 1 }} de {{ documents.length }} · {{ d.name }}</p>
-                    <span class="shrink-0 text-xs text-ink-700 tabular-nums">{{ d.pages === 1 ? '1 página' : `${d.pages} páginas` }}</span>
+                    <p class="min-w-0 truncate font-medium text-on-surface" v-tooltip.truncated="d.name">Documento {{ i + 1 }} de {{ documents.length }} · {{ d.name }}</p>
+                    <span class="shrink-0 text-xs text-on-surface-variant tabular-nums">{{ d.pages === 1 ? '1 página' : `${d.pages} páginas` }}</span>
                 </div>
                 <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id" @loaded="(sizes) => i === 0 && onDocumentLoaded(sizes)">
                     <template #overlay="{ page, scale }">
@@ -788,30 +788,30 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             <button
                                 v-if="f.type === 'signature' || f.type === 'initials'"
                                 type="button"
-                                class="flex h-full w-full flex-col items-center justify-center rounded-[2px] text-[10px] font-semibold transition"
-                                :class="filled(f) ? 'border-l-2 border-accent-600 bg-transparent' : 'bg-accent-600 text-white hover:bg-accent-700'"
+                                class="flex h-full w-full flex-col items-center justify-center rounded-xs text-xs leading-none font-semibold transition"
+                                :class="filled(f) ? 'border-l-2 border-primary bg-transparent' : 'bg-primary text-primary-foreground hover:bg-primary/90'"
                                 :aria-label="filled(f) ? (f.type === 'signature' ? 'Assinatura aplicada' : 'Rubrica aplicada') + (hasSignature ? (f.type === 'signature' ? '. Trocar a assinatura' : '. Trocar a rubrica') : '') : f.type === 'signature' ? 'Assinar aqui' : 'Rubricar aqui'"
                                 @click="clickSignature(f)"
                             >
                                 <template v-if="filled(f)">
                                     <img v-if="(f.type === 'signature' ? signaturePreview : initialsPreview)" :src="(f.type === 'signature' ? signaturePreview : initialsPreview)!" alt="Assinatura aplicada" class="max-h-full max-w-full object-contain" />
-                                    <span v-else class="font-sig-1 text-lg text-brand-950">{{ f.type === 'signature' ? recipient.name : recipient.initials }}</span>
+                                    <span v-else class="font-sig-1 text-lg text-nanquim">{{ f.type === 'signature' ? recipient.name : recipient.initials }}</span>
                                 </template>
                                 <template v-else><span>{{ f.type === 'signature' ? 'Assinar' : 'Rubricar' }}</span><PenLine :size="16" /></template>
                             </button>
                             <!-- automáticos -->
-                            <div v-else-if="isAuto(f.type)" class="flex h-full w-full items-center bg-ink-050/60 px-1 text-ink-700">
+                            <div v-else-if="isAuto(f.type)" class="flex h-full w-full items-center bg-surface-container-high/60 px-1 text-on-surface-variant">
                                 {{ f.type === 'name' ? recipient.name : f.type === 'email' ? recipient.email : 'Data da assinatura' }}
                             </div>
                             <!-- caixa de seleção -->
-                            <label v-else-if="f.type === 'checkbox'" class="flex h-full w-full items-center justify-center rounded-[2px] border border-accent-600 bg-accent-100/70">
-                                <input type="checkbox" class="h-full w-full accent-accent-600" :disabled="f.read_only" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
+                            <label v-else-if="f.type === 'checkbox'" class="flex h-full w-full items-center justify-center rounded-xs border border-primary bg-primary-container/70">
+                                <input type="checkbox" class="h-full w-full accent-primary" :disabled="f.read_only" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
                             </label>
                             <!-- lista -->
                             <UiSelect
                                 v-else-if="f.type === 'dropdown'"
                                 class="h-full w-full"
-                                trigger-class="h-full w-full rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
+                                trigger-class="h-full w-full rounded-xs border border-primary bg-primary-container/70 px-1"
                                 :model-value="f.value ?? null"
                                 :disabled="f.read_only"
                                 :aria-label="f.label || 'Lista'"
@@ -822,7 +822,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             <!-- texto / número / nota / empresa / cargo -->
                             <textarea
                                 v-else-if="f.type === 'note'"
-                                class="h-full w-full resize-none rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
+                                class="h-full w-full resize-none rounded-xs border border-primary bg-primary-container/70 px-1"
                                 :value="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
@@ -832,8 +832,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             />
                             <input
                                 v-else
-                                class="h-full w-full rounded-[2px] border bg-accent-100/70 px-1"
-                                :class="f.required && !filled(f) ? 'border-accent-600' : 'border-ink-500'"
+                                class="h-full w-full rounded-xs border bg-primary-container/70 px-1"
+                                :class="f.required && !filled(f) ? 'border-primary' : 'border-outline'"
                                 :value="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
@@ -848,28 +848,28 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </div>
 
             <!-- Barra de baixo: no celular, compacta (a frase e o botão na largura toda) para o documento continuar à vista -->
-            <div v-if="barVisible" ref="bar" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-modal sm:px-6 sm:py-4">
+            <div v-if="barVisible" ref="bar" class="fixed inset-x-0 bottom-0 z-20 border-t border-outline-variant bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6 sm:py-4">
                 <div class="mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6" :style="alignStyle">
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
                         <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
                         <div class="min-w-0">
                             <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
-                            <p class="text-sm text-ink-700 sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
-                            <p v-if="!consented" class="mt-1 text-xs text-ink-700">
+                            <p class="text-sm text-on-surface-variant sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
+                            <p v-if="!consented" class="mt-1 text-xs text-on-surface-variant">
                                 Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
                             </p>
-                            <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-ink-700">
-                                {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-ink-900 tabular-nums">{{ taxIdValue }}</b> ·
+                            <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-on-surface-variant">
+                                {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-on-surface tabular-nums">{{ taxIdValue }}</b> ·
                                 <UiButton variant="link" :aria-label="`Alterar o ${taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF'}`" @click="changeTaxId">Alterar</UiButton>
                             </p>
                         </div>
                     </div>
-                    <UiButton variant="accent" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="finish">{{ actionLabel }}</UiButton>
+                    <UiButton variant="primary" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="finish">{{ actionLabel }}</UiButton>
                 </div>
             </div>
         </main>
 
-        <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
+        <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-outline-variant px-4 py-3 text-xs text-on-surface-variant sm:px-6">
             <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="ods-hit hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a :href="route('verify.show')" class="ods-hit hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="ods-hit hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
@@ -877,8 +877,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <UiModal v-model:open="termOpen" title="Termo de uso de assinatura eletrônica" size="md">
             <p class="text-sm">{{ envelope.sender.name }} enviou <b class="font-semibold">{{ envelope.subject }}</b> para você.</p>
             <!-- O termo rola dentro do quadro (a caixa de concordar fica sempre à vista); o esmaecido embaixo mostra que há mais -->
-            <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-ink-100 bg-white px-4 pt-4 text-sm text-ink-700" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
-                <p class="mb-2 font-semibold text-ink-900">Termo de uso de assinatura eletrônica</p>
+            <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-outline-variant bg-surface px-4 pt-4 text-sm text-on-surface-variant" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
+                <p class="mb-2 font-semibold text-on-surface">Termo de uso de assinatura eletrônica</p>
                 <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico e admite como válida a assinatura eletrônica feita nesta plataforma, como meio de comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).</p>
                 <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no certificado de conclusão.</p>
                 <p v-if="has('link')" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
@@ -893,9 +893,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     {{ envelope.sender.name }} é responsável pelo documento e pelos dados pedidos nele; o {{ appName }} trata esses dados em nome do remetente, só para viabilizar a assinatura. Saiba mais
                     <template v-if="legal.terms_url">nos <a :href="legal.terms_url" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de uso<span class="sr-only"> (abre em outra aba)</span></a></template><template v-if="legal.terms_url && legal.privacy_url"> e </template><template v-if="legal.privacy_url">na <a :href="legal.privacy_url" target="_blank" rel="noopener" class="text-accent-600 underline">Política de privacidade<span class="sr-only"> (abre em outra aba)</span></a></template>.
                 </p>
-                <div class="pointer-events-none sticky bottom-0 -mx-4 h-8 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />
+                <div class="pointer-events-none sticky bottom-0 -mx-4 h-8 bg-gradient-to-t from-surface to-transparent" aria-hidden="true" />
             </div>
-            <p class="mt-4 text-xs text-ink-700">O termo vale quando você seleciona {{ actionLabel }} (ou envia os documentos pedidos), e o aceite fica registrado na trilha de assinaturas.</p>
+            <p class="mt-4 text-xs text-on-surface-variant">O termo vale quando você seleciona {{ actionLabel }} (ou envia os documentos pedidos), e o aceite fica registrado na trilha de assinaturas.</p>
             <template #footer><UiButton variant="primary" @click="termOpen = false">Fechar</UiButton></template>
         </UiModal>
 
@@ -903,10 +903,10 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura manuscrita' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
             <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
-            <p class="mt-4 text-xs text-ink-700">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
+            <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>
                 <UiButton variant="ghost" @click="adoptOpen = false">Cancelar</UiButton>
-                <UiButton :variant="finishAfterAdopt ? 'accent' : 'primary'" :loading="adopting || finishing" @click="adopt">{{ adoptButton }}</UiButton>
+                <UiButton variant="primary" :loading="adopting || finishing" @click="adopt">{{ adoptButton }}</UiButton>
             </template>
         </UiModal>
 
@@ -919,26 +919,26 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <template #footer>
                 <UiButton variant="ghost" @click="linkConfirmOpen = false">Cancelar</UiButton>
-                <UiButton variant="accent" :loading="finishing" @click="submitFinish()">{{ confirmLabel }}</UiButton>
+                <UiButton variant="primary" :loading="finishing" @click="submitFinish()">{{ confirmLabel }}</UiButton>
             </template>
         </UiModal>
 
         <!-- Código por e-mail, SMS ou WhatsApp, pedido na hora de assinar -->
         <UiModal v-model:open="tokenOpen" :title="`${actionLabel} com código ${tokenVia}`" size="sm">
-            <p class="text-sm text-ink-700">
-                <template v-if="tokenSent">Enviamos um código de 6 dígitos {{ tokenVia }} para <b class="text-ink-900 tabular-nums">{{ auth?.token?.masked }}</b>. Digite-o para confirmar.</template>
-                <template v-else>Vamos enviar um código de 6 dígitos {{ tokenVia }} para <b class="text-ink-900 tabular-nums">{{ auth?.token?.masked }}</b>.</template>
+            <p class="text-sm text-on-surface-variant">
+                <template v-if="tokenSent">Enviamos um código de 6 dígitos {{ tokenVia }} para <b class="text-on-surface tabular-nums">{{ auth?.token?.masked }}</b>. Digite-o para confirmar.</template>
+                <template v-else>Vamos enviar um código de 6 dígitos {{ tokenVia }} para <b class="text-on-surface tabular-nums">{{ auth?.token?.masked }}</b>.</template>
             </p>
             <form class="mt-4" @submit.prevent="tokenCode.length === 6 && submitFinish(tokenCode)">
                 <UiCodeInput id="sign-token" v-model="tokenCode" autofocus :error="tokenError" :help="tokenHelp" />
                 <UiResendButton class="mt-1" :wait="tokenWait" :sending="tokenSending" :sent="tokenSent" @resend="sendToken" />
             </form>
             <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
-            <p class="mt-4 border-t border-ink-100 pt-3 text-xs break-words text-ink-700">Não reconhece {{ tokenMethod === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
+            <p class="mt-4 border-t border-outline-variant pt-3 text-xs break-words text-on-surface-variant">Não reconhece {{ tokenMethod === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
             <template #footer>
                 <UiButton variant="ghost" @click="tokenOpen = false">Cancelar</UiButton>
                 <UiTooltip :text="codeHint(tokenCode)">
-                    <UiButton variant="accent" class="max-sm:w-full" :disabled="tokenCode.length !== 6" :loading="finishing" @click="submitFinish(tokenCode)">{{ confirmLabel }}</UiButton>
+                    <UiButton variant="primary" class="max-sm:w-full" :disabled="tokenCode.length !== 6" :loading="finishing" @click="submitFinish(tokenCode)">{{ confirmLabel }}</UiButton>
                 </UiTooltip>
             </template>
         </UiModal>
@@ -974,7 +974,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Documentos pedidos pelo remetente: enviados antes de assinar; aberta pelo botão de assinar, segue para a assinatura -->
         <UiModal v-if="requests.length" v-model:open="requestsOpen" :title="requests.length === 1 ? 'Envie o documento pedido' : 'Envie os documentos pedidos'" size="md" @update:open="(v) => !v && (continueAfterRequests = false)">
-            <p class="mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente abre os arquivos.</p>
+            <p class="mb-4 text-sm text-on-surface-variant">{{ envelope.sender.name }} pediu {{ requests.length === 1 ? 'este documento' : 'estes documentos' }}. Envie em PDF, JPG ou PNG, até 10 MB por arquivo; só o remetente abre os arquivos.</p>
             <SignerRequests v-model="requests" v-model:busy="requestsBusy" :token="token" />
             <template #footer>
                 <UiButton variant="ghost" @click="requestsOpen = false">{{ continueAfterRequests ? 'Cancelar' : 'Fechar' }}</UiButton>
@@ -989,7 +989,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Recusar -->
         <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">
-            <p class="text-sm text-ink-700">O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.</p>
+            <p class="text-sm text-on-surface-variant">O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.</p>
             <div class="mt-4"><UiTextarea id="decline-reason" v-model="declineForm.reason" label="Motivo" required maxlength="500" :rows="3" :error="declineForm.errors.reason" help="O remetente recebe o motivo junto com o aviso da recusa." /></div>
             <template #footer>
                 <UiButton variant="ghost" @click="declineOpen = false">Cancelar</UiButton>
@@ -998,9 +998,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </UiTooltip>
             </template>
         </UiModal>
-        <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-white/80" role="status">
+        <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-surface/80" role="status">
             <UiSpinner size="lg" decorative />
-            <p class="font-medium text-ink-900">Finalizando a sua assinatura…</p>
+            <p class="font-medium text-on-surface">Finalizando a sua assinatura…</p>
         </div>
         <UiToaster />
     </div>

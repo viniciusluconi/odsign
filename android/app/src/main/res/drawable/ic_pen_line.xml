@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gerado por scripts/icons/build.mjs (Bootstrap Icons 1.13.2 (MIT)): pen. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="16" android:viewportHeight="16">
-    <path android:fillColor="#FF000000" android:pathData="m13.498.795.149-.149a1.207 1.207 0 1 1 1.707 1.708l-.149.148a1.5 1.5 0 0 1-.059 2.059L4.854 14.854a.5.5 0 0 1-.233.131l-4 1a.5.5 0 0 1-.606-.606l1-4a.5.5 0 0 1 .131-.232l9.642-9.642a.5.5 0 0 0-.642.056L6.854 4.854a.5.5 0 1 1-.708-.708L9.44.854A1.5 1.5 0 0 1 11.5.796a1.5 1.5 0 0 1 1.998-.001m-.644.766a.5.5 0 0 0-.707 0L1.95 11.756l-.764 3.057 3.057-.764L14.44 3.854a.5.5 0 0 0 0-.708z" />
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): draw). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M160 -120V-290L687 -816Q699 -828 714 -834Q729 -840 744 -840Q760 -840 774.5 -834Q789 -828 800 -816L856 -760Q868 -749 874 -734.5Q880 -720 880 -704Q880 -689 874 -674Q868 -659 856 -647L330 -120ZM240 -200H296L689 -592L661 -621L632 -649L240 -256ZM800 -703 743 -760ZM661 -621 632 -649 689 -592ZM560 -120Q634 -120 697 -157Q760 -194 760 -260Q760 -296 741 -322Q722 -348 690 -367L631 -308Q654 -298 667 -286Q680 -274 680 -260Q680 -237 643.5 -218.5Q607 -200 560 -200Q543 -200 531.5 -188.5Q520 -177 520 -160Q520 -143 531.5 -131.5Q543 -120 560 -120ZM183 -426 243 -486Q223 -494 211.5 -502.5Q200 -511 200 -520Q200 -532 218 -544Q236 -556 294 -581Q382 -619 411 -650Q440 -681 440 -720Q440 -775 396 -807.5Q352 -840 280 -840Q235 -840 199.5 -824Q164 -808 145 -785Q134 -772 136 -756Q138 -740 151 -730Q164 -719 180 -721Q196 -723 207 -734Q221 -748 238 -754Q255 -760 280 -760Q321 -760 340.5 -748Q360 -736 360 -720Q360 -706 342.5 -694.5Q325 -683 262 -654Q182 -619 151 -590.5Q120 -562 120 -520Q120 -488 137 -465.5Q154 -443 183 -426Z" />
+    </group>
 </vector>

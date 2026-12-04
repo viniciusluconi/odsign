@@ -136,9 +136,9 @@ onMounted(() => {
                                 <UiAvatar :name="m.name" :src="m.avatar_url" :color-index="m.id" size="md" />
                                 <div class="min-w-0">
                                     <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="truncate font-medium">{{ m.name }}</span><UiBadge v-if="m.me" tone="info">Você</UiBadge><UiBadge v-if="m.status !== 'active'" tone="danger">Bloqueado</UiBadge></p>
-                                    <p class="truncate text-xs text-ink-700">{{ m.email }}</p>
+                                    <p class="truncate text-xs text-on-surface-variant">{{ m.email }}</p>
                                     <!-- Até o computador largo: o último acesso abaixo do nome (no celular, também o perfil de acesso). -->
-                                    <p class="mt-0.5 truncate text-xs text-ink-700 xl:hidden"><span class="md:hidden">{{ presetOf(enabledOf(m)) }} · </span>último acesso {{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</p>
+                                    <p class="mt-0.5 truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ presetOf(enabledOf(m)) }} · </span>último acesso {{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</p>
                                 </div>
                             </div>
                         </td>
@@ -146,13 +146,13 @@ onMounted(() => {
                             <p class="text-sm font-medium">{{ presetOf(enabledOf(m)) }}</p>
                             <div class="mt-1 flex flex-wrap gap-1">
                                 <!-- O riscado não chega ao leitor de tela: a situação de cada módulo vai em texto escondido. -->
-                                <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-xs leading-4" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-700 line-through'" v-tooltip="mod.description"
+                                <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-xs leading-4" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-surface-container-high text-on-surface-variant line-through'" v-tooltip="mod.description"
                                     >{{ mod.name }}<span class="sr-only">{{ m.modules[mod.key] ? ' (com acesso)' : ' (sem acesso)' }}</span></span
                                 >
                             </div>
                         </td>
-                        <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
-                        <td class="hidden text-right tabular-nums sm:table-cell"><span class="inline-flex items-center gap-1" v-tooltip="plural(m.sessions, 'sessão ativa', 'sessões ativas')"><MonitorSmartphone :size="16" class="text-ink-700" />{{ m.sessions }}</span></td>
+                        <td class="hidden whitespace-nowrap text-on-surface-variant xl:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
+                        <td class="hidden text-right tabular-nums sm:table-cell"><span class="inline-flex items-center gap-1" v-tooltip="plural(m.sessions, 'sessão ativa', 'sessões ativas')"><MonitorSmartphone :size="16" class="text-on-surface-variant" />{{ m.sessions }}</span></td>
                         <td class="text-right">
                             <!-- Ver atividade: o Log de atividades filtrado pelo que a pessoa fez (no celular, só o ícone). -->
                             <span class="inline-flex items-center justify-end gap-1">
@@ -164,15 +164,15 @@ onMounted(() => {
                 </tbody>
             </table>
         </UiDataTable>
-        <p class="mt-3 text-xs text-ink-700">A equipe fica fora da lista de usuários dos clientes e não pode ser acessada pelo “Acessar como”.</p>
+        <p class="mt-3 text-xs text-on-surface-variant">A equipe fica fora da lista de usuários dos clientes e não pode ser acessada pelo “Acessar como”.</p>
 
         <!-- Permissões -->
         <UiDrawer v-model:open="permOpen" :title="current ? `Permissões · ${current.name}` : 'Permissões'">
             <div v-if="current" class="space-y-6">
                 <ModuleAccess v-model="perms" :modules="modules" :presets="PRESETS" :locked="current.me ? 'superadmin.team' : null" id-prefix="perm" />
-                <section v-if="!current.me" class="rounded-canto border border-danger-600/30 bg-danger-100/40 p-4" aria-labelledby="perm-revoke">
+                <section v-if="!current.me" class="rounded-lg border border-danger-600/30 bg-danger-100/40 p-4" aria-labelledby="perm-revoke">
                     <h3 id="perm-revoke" class="font-sans text-sm font-medium text-danger-600">Revogar acesso de Superadmin</h3>
-                    <p class="mt-1 text-xs text-ink-700">{{ current.name }} volta a ser um usuário comum{{ current.account ? ` da conta ${current.account}` : '' }} e todas as sessões são encerradas.</p>
+                    <p class="mt-1 text-xs text-on-surface-variant">{{ current.name }} volta a ser um usuário comum{{ current.account ? ` da conta ${current.account}` : '' }} e todas as sessões são encerradas.</p>
                     <UiButton class="mt-3" size="sm" variant="danger" @click="revoke">Revogar acesso</UiButton>
                 </section>
             </div>
@@ -189,18 +189,18 @@ onMounted(() => {
                     <div v-if="addMode === 'promote'">
                         <div v-if="picked" class="flex items-center gap-3 rounded-md border border-accent-600/40 bg-accent-100/30 px-3 py-2">
                             <UiAvatar :name="picked.name" :src="picked.avatar_url" :color-index="picked.id" size="sm" />
-                            <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ picked.name }}</p><p class="truncate text-xs text-ink-700">{{ picked.email }} · {{ picked.account ?? 'sem conta' }}</p></div>
-                            <UiButton variant="link" :aria-label="`Trocar ${picked.name} por outro usuário`" @click="picked = null">Trocar</UiButton>
+                            <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ picked.name }}</p><p class="truncate text-xs text-on-surface-variant">{{ picked.email }} · {{ picked.account ?? 'sem conta' }}</p></div>
+                            <UiButton variant="ghost" size="sm" :aria-label="`Trocar ${picked.name} por outro usuário`" @click="picked = null">Trocar</UiButton>
                         </div>
                         <template v-else>
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />
-                            <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando usuários…</p>
+                            <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando usuários…</p>
                             <UiSearchError v-else-if="failed" @retry="retry" />
-                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100 p-1">
+                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-outline-variant rounded-lg border border-outline-variant p-1">
                                 <li v-for="c in results" :key="c.id">
-                                    <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left hover:bg-ink-050" @click="picked = c">
+                                    <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left hover:bg-surface-container-high" @click="picked = c">
                                         <UiAvatar :name="c.name" :src="c.avatar_url" :color-index="c.id" size="md" />
-                                        <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ c.name }}</span><span class="block truncate text-xs text-ink-700">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>
+                                        <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ c.name }}</span><span class="block truncate text-xs text-on-surface-variant">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>
                                     </button>
                                 </li>
                             </ul>
@@ -214,7 +214,7 @@ onMounted(() => {
                         <UiInput id="team-password" v-model="form.password" label="Senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres. Fica na conta interna da plataforma.`" :error="form.errors.password" />
                     </form>
                 </section>
-                <div class="border-t border-ink-100 pt-5">
+                <div class="border-t border-outline-variant pt-5">
                     <ModuleAccess v-model="addMods" :modules="modules" :presets="PRESETS" id-prefix="add" />
                 </div>
             </div>

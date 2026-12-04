@@ -52,6 +52,105 @@ final class NativeAuthTests: XCTestCase {
         }
     }
 
+    // MARK: - Verificação em duas etapas
+
+    func testTwoFactorChallengeComesBackAsAResult() async throws {
+        let (api, _) = try client(status: 403, fixture: "auth-two-factor")
+        let result = try await api.login(email: "carla@empresa.test", password: "segredo", device: DeviceUpdate())
+        guard case .twoFactor(let challenge) = result else {
+            return XCTFail("deveria pedir o código: \(result)")
+        }
+        XCTAssertEqual(challenge.challenge, "Njnybiksl04kpnqPTjY889lvDz6nZNNdDkm5m94hPDpjTo70")
+        XCTAssertEqual(challenge.expiresIn, 600)
+        // Desde 04/12/2026 a verificação é só por SMS: o servidor manda sempre "sms" e sms_fallback null.
+        XCTAssertEqual(challenge.method, .sms)
+        XCTAssertEqual(challenge.phone, "+55 11 •••••-4321")
+        XCTAssertNil(challenge.smsFallback)
+        XCTAssertTrue(challenge.offersSMS)
+        XCTAssertNil(result.session)
+    }
+
+    func testEveryEntryCanAskForTheCode() async throws {
+        let device = DeviceUpdate()
+        let (google, _) = try client(status: 403, fixture: "auth-two-factor")
+        if case .twoFactor = try await google.google(idToken: "x", device: device) {} else { XCTFail("Google") }
+        let (apple, _) = try client(status: 403, fixture: "auth-two-factor")
+        if case .twoFactor = try await apple.apple(identityToken: "x", authorizationCode: nil, firstName: nil, lastName: nil, device: device) {} else { XCTFail("Apple") }
+        let (reset, _) = try client(status: 403, fixture: "auth-two-factor")
+        if case .twoFactor = try await reset.resetPassword(email: "carla@empresa.test", code: "123456", password: "123456", device: device) {} else { XCTFail("nova senha") }
+    }
+
+    func testOtherForbiddenAnswersStayErrors() async throws {
+        let transport = RecordingTransport(status: 403, body: #"{"message": "Esta conta está suspensa.", "code": "suspensa"}"#)
+        let api = APIClient(baseURL: base, transport: transport, token: { nil })
+        do {
+            _ = try await api.login(email: "carla@empresa.test", password: "segredo", device: DeviceUpdate())
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .forbidden("Esta conta está suspensa."))
+        }
+    }
+
+    func testSmsMethodAndFallback() throws {
+        let decoder = JSONCoding.decoder()
+        let sms = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"message": "m", "code": "two_factor", "challenge": "c", "expires_in": 600, "method": "sms", "phone": "+55 11 •••••-4321"}"#.utf8))
+        XCTAssertEqual(sms.method, .sms)
+        XCTAssertEqual(sms.smsPhone, "+55 11 •••••-4321")
+        XCTAssertTrue(sms.offersSMS)
+        let fallback = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c", "expires_in": 600, "method": "totp", "phone": null, "sms_fallback": "+55 11 •••••-4321"}"#.utf8))
+        XCTAssertEqual(fallback.method, .totp)
+        XCTAssertEqual(fallback.smsPhone, "+55 11 •••••-4321")
+        // Servidor sem `method` (antes de 04/12/2026): o app autenticador, sem SMS.
+        let old = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c", "expires_in": 300}"#.utf8))
+        XCTAssertEqual(old.method, .totp)
+        XCTAssertFalse(old.offersSMS)
+    }
+
+    func testVerifyTwoFactorSendsTheChallengeAndSignsIn() async throws {
+        let (api, transport) = try client(fixture: "auth-signed-in")
+        let result = try await api.verifyTwoFactor(challenge: "c", code: "123456", device: DeviceUpdate(name: "iPhone"))
+        XCTAssertTrue(result.session?.token.hasPrefix("ods_") ?? false)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/two-factor")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(json["challenge"] as? String, "c")
+        XCTAssertEqual(json["code"] as? String, "123456")
+        XCTAssertEqual((json["device"] as? [String: Any])?["name"] as? String, "iPhone")
+    }
+
+    func testWrongTwoFactorCodeIsAFieldError() async throws {
+        let transport = RecordingTransport(status: 422, body: #"{"message": "Código inválido.", "errors": {"code": ["Código inválido."]}}"#)
+        let api = APIClient(baseURL: base, transport: transport, token: { nil })
+        do {
+            _ = try await api.verifyTwoFactor(challenge: "c", code: "000000", device: DeviceUpdate())
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error.errors(for: "code"), ["Código inválido."])
+        }
+    }
+
+    func testTwoFactorSmsDecodes() async throws {
+        let transport = RecordingTransport(body: #"{"status": "sent", "phone": "+55 11 •••••-4321", "resend_in": 60}"#)
+        let api = APIClient(baseURL: base, transport: transport, token: { nil })
+        let sent = try await api.sendTwoFactorSMS(challenge: "c")
+        XCTAssertEqual(sent.phone, "+55 11 •••••-4321")
+        XCTAssertEqual(sent.resendIn, 60)
+        XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/two-factor/sms")
+    }
+
+    func testMockDemonstratesTheTwoFactorFlow() async throws {
+        let api = APIClient(baseURL: base, transport: MockTransport(latency: 0), token: { nil })
+        let result = try await api.login(email: "voce@empresa.com.br", password: "duas-etapas", device: DeviceUpdate())
+        guard case .twoFactor(let challenge) = result else {
+            return XCTFail("deveria pedir o código: \(result)")
+        }
+        XCTAssertEqual(challenge.smsPhone, "+55 11 •••••-4321")
+        let sent = try await api.sendTwoFactorSMS(challenge: challenge.challenge)
+        XCTAssertEqual(sent.resendIn, 60)
+        let signedIn = try await api.verifyTwoFactor(challenge: challenge.challenge, code: "123456", device: DeviceUpdate())
+        XCTAssertNotNil(signedIn.session)
+    }
+
     func testSignupCodesTravelWithTheError() async throws {
         let (api, _) = try client(status: 422, fixture: "signup-exists")
         do {

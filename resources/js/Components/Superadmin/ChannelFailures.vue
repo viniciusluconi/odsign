@@ -82,12 +82,12 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                 </thead>
                 <tbody>
                     <tr v-for="r in rows.data" :key="r.id">
-                        <td class="hidden align-top whitespace-nowrap text-ink-700 md:table-cell">{{ formatDate(r.at) }}</td>
+                        <td class="hidden align-top whitespace-nowrap text-on-surface-variant md:table-cell">{{ formatDate(r.at) }}</td>
                         <td class="w-full max-w-0 align-top">
                             <span class="block truncate font-medium" v-tooltip.truncated="r.action_label">{{ r.action_label }}</span>
-                            <span v-if="r.template || r.provider" class="block truncate text-xs text-ink-700">{{ r.template ? `Modelo ${r.template}` : `via ${r.provider}` }}</span>
+                            <span v-if="r.template || r.provider" class="block truncate text-xs text-on-surface-variant">{{ r.template ? `Modelo ${r.template}` : `via ${r.provider}` }}</span>
                             <!-- O que as colunas escondidas mostrariam: a data (celular), o destino e a conta (até o xl) e o erro (celular). -->
-                            <span class="block truncate text-xs text-ink-700 xl:hidden"><span class="md:hidden">{{ formatDate(r.at) }} · </span><span class="tabular-nums">{{ r.to || '—' }}</span><template v-if="r.account"> · {{ r.account.name }}</template></span>
+                            <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(r.at) }} · </span><span class="tabular-nums">{{ r.to || '—' }}</span><template v-if="r.account"> · {{ r.account.name }}</template></span>
                             <span v-if="r.error || r.code" class="mt-1 block text-xs break-words text-danger-600 md:hidden"><template v-if="codeLabel(r)">{{ codeLabel(r) }}: </template>{{ r.error }}</span>
                             <UiButton v-if="r.conversation_id && has('superadmin.support')" variant="link" class="mt-1" :href="route('superadmin.support.index', { conversa: r.conversation_id })"><MessagesSquare :size="18" />Ver a conversa</UiButton>
                         </td>
@@ -95,11 +95,11 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                         <td class="hidden align-top xl:table-cell">
                             <Link v-if="r.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', r.account.id)" class="hover:underline">{{ r.account.name }}</Link>
                             <span v-else-if="r.account">{{ r.account.name }}</span>
-                            <span v-else class="text-xs text-ink-500">Plataforma</span>
+                            <span v-else class="text-xs text-on-surface-variant">Plataforma</span>
                         </td>
                         <td class="hidden align-top md:table-cell">
                             <span v-if="codeLabel(r)" class="block text-xs font-medium whitespace-nowrap text-danger-600 tabular-nums">{{ codeLabel(r) }}</span>
-                            <span class="line-clamp-3 max-w-sm text-sm break-words text-ink-900" v-tooltip.truncated="r.error ?? ''">{{ r.error || '—' }}</span>
+                            <span class="line-clamp-3 max-w-sm text-sm break-words text-on-surface" v-tooltip.truncated="r.error ?? ''">{{ r.error || '—' }}</span>
                         </td>
                     </tr>
                 </tbody>

@@ -50,8 +50,8 @@ const s = computed(() => integrationSituation(props.state));
         <component :is="s.icon" :size="20" class="shrink-0" :class="TONE_TEXT[s.tone]" aria-hidden="true" />
         <div class="min-w-0">
             <p class="text-sm font-medium">{{ s.label }}</p>
-            <p class="text-sm break-words text-ink-700">{{ s.detail }}</p>
-            <p v-if="state.tested_at" class="mt-1 text-xs text-ink-500 tabular-nums">{{ formatDateTime(state.tested_at) }}</p>
+            <p class="text-sm break-words text-on-surface-variant">{{ s.detail }}</p>
+            <p v-if="state.tested_at" class="mt-1 text-xs text-on-surface-variant tabular-nums">{{ formatDateTime(state.tested_at) }}</p>
         </div>
     </div>
 </template>

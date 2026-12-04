@@ -29,6 +29,8 @@ import br.com.odsign.core.models.Proofs
 import br.com.odsign.core.models.Recipient
 import br.com.odsign.core.models.GoogleOptions
 import br.com.odsign.core.models.SignupStarted
+import br.com.odsign.core.models.TwoFactorChallenge
+import br.com.odsign.core.models.TwoFactorSmsSent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,6 +78,30 @@ class MockStore(now: Instant = Instant.now()) {
     private fun <T> data(serializer: KSerializer<T>, value: T, status: Int = 200) = ok(DataEnvelope.serializer(serializer), DataEnvelope(value), status)
 
     private fun fail(status: Int, message: String) = ok(MessageResponse.serializer(), MessageResponse(message), status)
+
+    private fun fail(status: Int, message: String, code: String) = HttpResponse(
+        status,
+        buildJsonObject {
+            put("message", message)
+            put("code", code)
+        }.toString().toByteArray(),
+        mapOf("Content-Type" to "application/json"),
+    )
+
+    /** 403 da verificação em duas etapas, como o servidor (`code: two_factor` e o desafio). */
+    private fun twoFactor(challenge: TwoFactorChallenge) = HttpResponse(
+        403,
+        buildJsonObject {
+            put("message", "Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código.")
+            put("code", "two_factor")
+            put("challenge", challenge.challenge)
+            put("expires_in", challenge.expiresIn)
+            put("method", challenge.method)
+            put("phone", challenge.phone)
+            put("sms_fallback", challenge.smsFallback)
+        }.toString().toByteArray(),
+        mapOf("Content-Type" to "application/json"),
+    )
 
     suspend fun handle(method: String, path: String, query: Map<String, String>, body: ByteArray?): HttpResponse = mutex.withLock {
         val parts = path.split("/").filter { it.isNotEmpty() }
@@ -147,7 +173,9 @@ class MockStore(now: Instant = Instant.now()) {
 
     /**
      * Login, cadastro e senha (docs/modulos/app-login.md). Senha "errada" recusa; o código certo é 123456; o e-mail da
-     * Carla já tem conta; no Google, um token com "novo" leva ao cadastro e um com "existente" pede a senha.
+     * Carla já tem conta; no Google, um token com "novo" leva ao cadastro e um com "existente" pede a senha. Verificação
+     * em duas etapas: a senha "duas-etapas" pede o código do app autenticador (com o SMS de alternativa) e
+     * "duas-etapas-sms" pede o código por SMS; vale o 123456 ou o código de recuperação abcd-efgh.
      */
     private fun auth(method: String, parts: List<String>, query: Map<String, String>, body: ByteArray?): HttpResponse {
         val input = runCatching { json.parseToJsonElement(body?.toString(Charsets.UTF_8) ?: "{}") as JsonObject }.getOrDefault(JsonObject(emptyMap()))
@@ -162,8 +190,17 @@ class MockStore(now: Instant = Instant.now()) {
                     privacyUrl = "https://odsign.com.br/privacidade", passwordMin = 6,
                 ),
             )
-            method == "POST" && route == "auth/login" ->
-                if (text("password") == null || text("password") == "errada") invalid(mapOf("email" to "E-mail ou senha incorretos.")) else signedIn()
+            method == "POST" && route == "auth/login" -> when (text("password")) {
+                null, "errada" -> invalid(mapOf("email" to "E-mail ou senha incorretos."))
+                "duas-etapas" -> twoFactor(TwoFactorChallenge(TWO_FACTOR, 600, "totp", null, MASKED_PHONE))
+                "duas-etapas-sms" -> twoFactor(TwoFactorChallenge(TWO_FACTOR, 600, "sms", MASKED_PHONE, null))
+                else -> signedIn()
+            }
+            method == "POST" && parts.take(2) == listOf("auth", "two-factor") && text("challenge") != TWO_FACTOR ->
+                fail(403, "O tempo para digitar o código acabou. Entre de novo.", "refused")
+            method == "POST" && route == "auth/two-factor" ->
+                if (text("code") == CODE || text("code") == RECOVERY) signedIn() else invalid(mapOf("code" to "Código inválido. Tente de novo."))
+            method == "POST" && route == "auth/two-factor/sms" -> ok(TwoFactorSmsSent.serializer(), TwoFactorSmsSent("sent", MASKED_PHONE, 60))
             method == "POST" && route == "auth/google" -> {
                 val token = text("id_token").orEmpty()
                 when {
@@ -310,6 +347,9 @@ class MockStore(now: Instant = Instant.now()) {
         /** Código certo do servidor falso (senha nova e cadastro). */
         const val CODE = "123456"
         private const val SIGNUP = "cadastro-de-exemplo"
+        private const val TWO_FACTOR = "desafio-de-exemplo"
+        private const val RECOVERY = "abcd-efgh"
+        private const val MASKED_PHONE = "(11) 9••••-4321"
 
         fun field(name: String, body: ByteArray?): String? {
             val text = body?.toString(Charsets.UTF_8) ?: return null

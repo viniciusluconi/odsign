@@ -6,8 +6,9 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import type { ConfirmRequest } from '@/composables/useConfirm';
 
 /**
- * Confirmação das ações sem volta (app e Superadmin; Excluir é sempre definitivo): o que acontece (o impacto real, em frases curtas), os dados do alvo
- * (conta, valor, vencimento...) e o rodapé [Cancelar] [Ação]. A ação roda pelo `run` do pedido, que chama `done` no fim
+ * Confirmação das ações sem volta (app e Superadmin; Excluir é sempre definitivo), na janela do Material 3: o que
+ * acontece (o impacto real, em frases curtas, 14/20 em on-surface-variant), os dados do alvo (conta, valor,
+ * vencimento...) num bloco do contêiner e as ações à direita, [Cancelar] de texto e [Ação] preenchida. A ação roda pelo `run` do pedido, que chama `done` no fim
  * da visita (sucesso ou erro) para fechar a janela.
  */
 const request = defineModel<ConfirmRequest | null>('request', { default: null });
@@ -28,10 +29,10 @@ function confirm() {
 <template>
     <UiModal v-model:open="open" :title="request?.title" size="sm" :dismissible="!busy">
         <template v-if="request">
-            <dl v-if="request.details?.length" class="mb-4 space-y-2 rounded-canto bg-surface-muted px-4 py-3 text-sm">
+            <dl v-if="request.details?.length" class="ods-detail-summary mb-4 space-y-2">
                 <UiDetail v-for="d in request.details" :key="d.label" :label="d.label"><span class="font-medium">{{ d.value }}</span></UiDetail>
             </dl>
-            <div class="space-y-2 text-sm">
+            <div class="ods-modal-text space-y-2">
                 <p v-for="(p, i) in paragraphs" :key="i">{{ p }}</p>
             </div>
             <slot />

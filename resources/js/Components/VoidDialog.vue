@@ -28,7 +28,7 @@ function submit() {
 
 <template>
     <UiModal v-model:open="open" title="Anular envelope" size="md">
-        <p class="text-sm text-ink-700">
+        <p class="text-sm text-on-surface-variant">
             Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento. Não dá para desfazer.
         </p>
         <!-- O rótulo nomeia o grupo de opções para o leitor de tela; o asterisco no vermelho dos campos obrigatórios. -->

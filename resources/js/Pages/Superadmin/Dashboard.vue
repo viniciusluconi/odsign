@@ -29,25 +29,25 @@ const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, Fi
         </StatGrid>
 
         <UiCard title="Precisa de atenção" :padded="false">
-            <ul v-if="attention.length" class="divide-y divide-linha-tabela">
+            <ul v-if="attention.length" class="divide-y divide-outline-variant">
                 <li v-for="a in attention" :key="a.key">
-                    <Link :href="a.href" class="flex min-h-[64px] items-center gap-3 rounded-row px-4 py-3 hover:bg-ink-050 sm:px-5">
+                    <Link :href="a.href" class="flex min-h-14 items-center gap-3 rounded-row px-4 py-3 hover:bg-surface-container-high sm:px-6">
                         <UiIconAvatar :icon="ICONS[a.icon] ?? TriangleAlert" :tone="a.tone" />
                         <span class="min-w-0 flex-1">
-                            <span class="block text-sm font-medium text-ink-900">{{ a.label }}</span>
-                            <span v-if="a.detail" class="block text-xs text-ink-700">{{ a.detail }}</span>
+                            <span class="block text-sm font-medium text-on-surface">{{ a.label }}</span>
+                            <span v-if="a.detail" class="block text-xs text-on-surface-variant">{{ a.detail }}</span>
                         </span>
                         <!-- As cores de texto das situações, as mesmas do número do StatCard (contraste do -ink). -->
-                        <span class="font-display text-xl font-semibold tabular-nums" :class="a.tone === 'danger' ? 'text-danger-ink' : 'text-warning-ink'">{{ a.count.toLocaleString('pt-BR') }}</span>
-                        <ChevronRight :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                        <span class="text-xl font-semibold tabular-nums" :class="a.tone === 'danger' ? 'text-danger-ink' : 'text-warning-ink'">{{ a.count.toLocaleString('pt-BR') }}</span>
+                        <ChevronRight :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                     </Link>
                 </li>
             </ul>
-            <div v-else class="flex items-center gap-3 px-4 py-6 sm:px-5">
+            <div v-else class="flex items-center gap-3 px-4 py-6 sm:px-6">
                 <UiIconAvatar :icon="CircleCheck" tone="success" />
                 <div>
                     <p class="text-sm font-medium">Tudo em dia</p>
-                    <p class="text-xs text-ink-700">Nada pede atenção nas áreas que você acompanha.</p>
+                    <p class="text-xs text-on-surface-variant">Nada pede atenção nas áreas que você acompanha.</p>
                 </div>
             </div>
         </UiCard>

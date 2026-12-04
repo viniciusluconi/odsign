@@ -23,7 +23,7 @@ const { has } = useFeature();
 const { desktop, mini, toggle } = useSidebar();
 const header = ref<HTMLElement | null>(null);
 const rail = ref<HTMLElement | null>(null);
-const { open: mobileOpen, top: navTop } = useMobileNav(header, rail);
+const { open: mobileOpen } = useMobileNav(header, rail);
 const searchOpen = ref(false);
 watch(mobileOpen, (open) => { if (open) searchOpen.value = false; });
 const searchToggle = ref<HTMLButtonElement | null>(null);
@@ -46,12 +46,12 @@ const accountItem = { label: 'Dados da empresa', icon: Building2, action: () => 
 const planItem = { label: 'Plano e cobrança', icon: CreditCard, action: () => router.visit(route('settings.plan')) };
 const go = (label: string, icon: typeof UserRound, name: string) => ({ label, icon, action: () => router.visit(route(name)) });
 const backItem = { label: 'Voltar ao app', icon: ArrowLeft, action: () => router.visit(route('home')) };
-// Superadmin no menu do perfil (01/12/2026; antes no rodapé do menu lateral): só para o superadmin, fora do "acessar como".
+// Superadmin no menu do perfil: só para o superadmin, fora do "acessar como".
 const superadminItem = { label: 'Superadmin', icon: ShieldCheck, action: () => router.visit(route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard')) };
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
-// Menu do avatar (28/11/2026): Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na
-// ordem das Configurações; os da empresa só para o administrador da conta e, no Superadmin, o Voltar ao app no fim.
+// Menu do avatar: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na ordem das
+// Configurações; os da empresa só para o administrador da conta e, no Superadmin, o Voltar ao app no fim.
 const menu = computed(() => [
     profileItem,
     go('Assinatura', PenLine, 'settings.signature'),
@@ -64,6 +64,7 @@ const menu = computed(() => [
     { divider: true, label: '' },
     { label: 'Sair', icon: Power, action: () => router.post(route('logout')) },
 ]);
+// Seletor da conta na barra superior (como o seletor do projeto do console do Firebase).
 const accountMenu = computed(() => {
     if (props.superadmin) return [
         ...(has('superadmin.system') ? [{ label: 'Configurações', icon: Settings, action: () => router.visit(settingsUrl.value) }] : []),
@@ -76,83 +77,83 @@ const contextTitle = computed(() => props.superadmin ? 'Superadmin' : user.value
 const contextDetail = computed(() => props.superadmin ? 'Administração da plataforma' : user.value && { admin: 'Administrador', viewer: 'Visualizador', sender: 'Remetente' }[user.value.role]);
 
 const { dark, scale } = useWorkspaceAppearance();
-const toggleIcon = computed(() => desktop.value ? (mini.value ? PanelLeftOpen : PanelLeftClose) : mobileOpen.value ? X : Menu);
-const menuLabel = computed(() => desktop.value ? (mini.value ? 'Expandir o menu' : 'Recolher o menu') : mobileOpen.value ? 'Fechar menu' : 'Abrir menu');
-function toggleNav() {
-    if (desktop.value) toggle();
-    else mobileOpen.value = !mobileOpen.value;
-}
+const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher o menu');
 </script>
 
 <template>
-    <!-- Layout "inset" do Sidebar do preset shadcn-vue (01/12/2026): no computador, o menu lateral na altura toda, com o
-         logotipo no topo, e o conteúdo num painel arredondado com o cabeçalho dentro; no celular, o cabeçalho no topo e o
-         menu abrindo abaixo dele, como antes. -->
-    <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini }">
+    <!-- Layout do console do Firebase (Material 3, 04/12/2026): menu lateral fixo à esquerda (superfície), conteúdo no
+         canvas com a barra superior (seletor da conta e busca) e, no computador, a coluna da direita com o perfil, as
+         notificações e a aparência. Abaixo de 1024 px, barra superior com o botão Menu e o menu como gaveta modal. -->
+    <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini, 'ods-workspace--superadmin': superadmin }">
         <UiSkipLink v-if="!mobileOpen" />
         <slot name="notice" />
         <div class="ods-shell">
-            <aside id="menu-principal" ref="rail" class="ods-rail" :data-open="mobileOpen" :style="{ '--nav-top': navTop + 'px' }">
-                <div v-if="desktop" class="ods-rail-brand">
-                    <Link :href="home" class="ods-workspace-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
-                        <AppLogo :superadmin="superadmin" :dark="dark && !superadmin" :name="mini ? '' : page.props.app.name" />
+            <div v-if="mobileOpen" class="ods-nav-scrim" aria-hidden="true" @click="mobileOpen = false" />
+            <aside id="menu-principal" ref="rail" class="ods-nav" :data-open="mobileOpen" :aria-label="superadmin ? 'Menu do Superadmin' : 'Menu'">
+                <div class="ods-nav-brand">
+                    <Link :href="home" class="ods-nav-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
+                        <AppLogo :superadmin="superadmin" :dark="dark" :name="mini ? '' : page.props.app.name" />
                     </Link>
+                    <button v-if="!desktop" type="button" class="ods-icon-button" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
                 </div>
-                <!-- Topo do menu lateral: a ação principal da área (no app, "Enviar documento"; 01/12/2026). -->
+                <!-- Topo do menu lateral: a ação principal da área (no app, "Enviar documento"). -->
                 <slot name="rail-top" :mini="mini" />
                 <slot name="navigation" :mini="mini" />
                 <slot name="rail-footer" :mini="mini" />
-                <!-- Bloco da empresa (ou do Superadmin) no rodapé do menu lateral (01/12/2026); o menu abre para cima. -->
-                <div v-if="user" class="ods-rail-account">
-                    <UiDropdown v-if="user" align="left" match-width :label="superadmin ? 'Área administrativa' : 'Minha conta'" :items="accountMenu" class="ods-account-menu block!">
+                <div v-if="!desktop" class="ods-nav-appearance">
+                    <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" />
+                </div>
+                <div v-if="desktop" class="ods-nav-collapse">
+                    <button type="button" class="ods-icon-button" :aria-label="collapseLabel" :aria-expanded="!mini" aria-controls="menu-principal" v-tooltip.right="collapseLabel" @click="toggle">
+                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" aria-hidden="true" />
+                    </button>
+                </div>
+            </aside>
+            <div class="ods-main" :inert="mobileOpen">
+                <header ref="header" class="ods-topbar">
+                    <button v-if="!desktop" type="button" class="ods-icon-button" aria-label="Abrir menu" :aria-expanded="mobileOpen" aria-controls="menu-principal" data-mobile-nav-toggle @click="mobileOpen = true">
+                        <Menu :size="24" aria-hidden="true" />
+                    </button>
+                    <Link v-if="!desktop" :href="home" class="ods-topbar-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
+                        <AppLogo :superadmin="superadmin" :dark="dark" name="" />
+                    </Link>
+                    <UiDropdown v-if="user" align="left" :label="superadmin ? 'Área administrativa' : 'Minha conta'" :items="accountMenu" class="ods-context">
                         <template #default="{ open }">
-                            <button type="button" class="ods-account-switch" :aria-expanded="open" :aria-label="mini ? contextTitle : undefined" v-tooltip.right="mini ? contextTitle : null">
-                                <span class="ods-account-icon"><component :is="superadmin ? ShieldCheck : Building2" :size="16" /></span>
-                                <span v-if="!mini" class="min-w-0 flex-1 text-left"><strong class="block truncate">{{ contextTitle }}</strong><span class="block truncate">{{ contextDetail }}</span></span>
-                                <ChevronDown v-if="!mini" :size="16" :class="{ 'rotate-180': open }" />
+                            <button type="button" class="ods-context-trigger" :aria-expanded="open" :aria-label="`${contextTitle}${contextDetail ? ', ' + contextDetail : ''}`">
+                                <span class="truncate">{{ contextTitle }}</span>
+                                <ChevronDown :size="18" class="shrink-0" :class="{ 'rotate-180': open }" aria-hidden="true" />
                             </button>
                         </template>
                     </UiDropdown>
-                </div>
-                <WorkspaceAppearance v-if="mobileOpen" v-model:dark="dark" v-model:scale="scale" class="ods-rail-appearance" />
-            </aside>
-            <div class="ods-inset">
-                <header ref="header" class="ods-workspace-header">
-                    <div class="ods-workspace-bar">
-                        <button type="button" class="ods-menu-toggle" :aria-label="menuLabel" :aria-expanded="desktop ? !mini : mobileOpen" aria-controls="menu-principal" data-mobile-nav-toggle v-tooltip.bottom="menuLabel" @click="toggleNav">
-                            <component :is="toggleIcon" :size="20" aria-hidden="true" />
+                    <div v-if="user" id="busca-workspace" class="ods-topbar-search" :data-open="searchOpen" @keydown.esc="closeSearch">
+                        <component :is="superadmin ? SuperadminSearch : GlobalSearch" @shortcut="searchOpen = true" />
+                    </div>
+                    <div v-if="user && !desktop" class="ods-topbar-actions">
+                        <button ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
+                            <component :is="searchOpen ? X : Search" :size="24" />
                         </button>
-                        <Link v-if="!desktop" :href="home" class="ods-workspace-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
-                            <AppLogo :superadmin="superadmin" :dark="dark && !superadmin" :name="page.props.app.name" />
-                        </Link>
-                        <span v-else class="ods-bar-separator" aria-hidden="true" />
-                        <div v-if="user" class="ods-toolbar">
-                            <div id="busca-workspace" class="ods-toolbar-search" :data-open="searchOpen" @keydown.esc="closeSearch">
-                                <component :is="superadmin ? SuperadminSearch : GlobalSearch" @shortcut="searchOpen = true" />
-                            </div>
-                            <button v-if="!desktop" ref="searchToggle" type="button" class="ods-tool" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
-                                <component :is="searchOpen ? X : Search" :size="20" />
-                            </button>
-                            <WorkspaceAppearance v-if="desktop" v-model:dark="dark" v-model:scale="scale" />
-                            <!-- Atividades no cabeçalho do Superadmin (03/12/2026, como no Orvya): fora do menu e de Configurações. -->
-                            <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-tool" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="20" /></Link>
-                            <Link :href="settingsUrl" class="ods-tool hidden! lg:inline-flex!" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="20" /></Link>
-                            <NotificationBell />
-                            <UserMenu :user="user" :items="menu" />
-                        </div>
+                        <NotificationBell />
+                        <UserMenu :user="user" :items="menu" />
                     </div>
                 </header>
-                <!-- No computador, a área que rola (o painel fica parado, com o cabeçalho e as bordas à vista); scroll-region: o
-                     Inertia guarda e restaura a posição dela ao navegar. -->
-                <div class="ods-workspace-body" scroll-region :inert="mobileOpen">
+                <!-- A área que rola; scroll-region: o Inertia guarda e restaura a posição dela ao navegar. -->
+                <div class="ods-workspace-body" scroll-region>
                     <slot name="banner" />
                     <main id="conteudo" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
                     <slot name="footer" />
                 </div>
             </div>
+            <!-- Coluna da direita do console do Firebase: perfil no topo, notificações, atividades (Superadmin), configurações
+                 e, no pé, o tema e o tamanho do texto. -->
+            <aside v-if="user && desktop" class="ods-railbar" aria-label="Ferramentas">
+                <UserMenu :user="user" :items="menu" />
+                <NotificationBell />
+                <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.left="'Atividades'"><History :size="24" /></Link>
+                <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.left="'Configurações'"><Settings :size="24" /></Link>
+                <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" vertical class="mt-auto" />
+            </aside>
         </div>
-        <!-- Com o menu do celular aberto, o botão da Ajuda fica atrás dele: fora do Tab e do leitor de tela, como o
-             conteúdo (a Ajuda fecha quando o menu abre; janelas e o painel da Ajuda vão para o <body>). -->
+        <!-- Com o menu do celular aberto, o botão da Ajuda fica atrás dele: fora do Tab e do leitor de tela. -->
         <div :inert="mobileOpen"><slot name="overlays" /></div>
         <UiToaster />
     </div>

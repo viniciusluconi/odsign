@@ -3,8 +3,8 @@ import { computed, useAttrs, useId } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
 
 /**
- * Campo de texto de uma linha, na altura do `--control-md` (48 px no app e no Superadmin, 42 nas páginas públicas;
- * `size="sm"`, o `--control-sm`, 36 ou 34 px, nos filtros e quadros densos; 44 px na tela de toque). `label`, `help`,
+ * Campo de texto de uma linha, o campo do Firebase: caixa de 36 px, raio 4, contorno de 1 px que vira 2 px no primary com
+ * o foco e no destructive com o erro (`size="sm"`, 32 px, nos filtros e quadros densos; 44 px na tela de toque). `label`, `help`,
  * `error` e `required` pela moldura do UiField; sem `id`, um é gerado, para o rótulo e a ajuda ficarem ligados ao campo.
  * `counter`: o limite de caracteres, contado embaixo à direita. Os outros atributos (type, autocomplete, maxlength,
  * placeholder...) vão para o <input>.
@@ -28,9 +28,9 @@ const describedBy = computed(() => [fieldDescription(fieldId.value, props.error,
             :required="required"
             :aria-invalid="error ? true : undefined"
             :aria-describedby="describedBy"
-            class="ods-field w-full border bg-surface px-3 text-ink-900 disabled:opacity-50"
-            :class="[error ? 'border-danger-600' : 'border-control-edge', { 'ods-field--sm': size === 'sm' }]"
+            class="ods-field w-full"
+            :class="{ 'ods-field--sm': size === 'sm' }"
         />
-        <p v-if="counter" class="ods-help mt-1 text-right tabular-nums"><span aria-hidden="true">{{ String(model ?? '').length }}/{{ counter }}</span><span :id="`${fieldId}-limite`" class="sr-only">Até {{ counter }} caracteres.</span></p>
+        <p v-if="counter" class="ods-help text-right tabular-nums"><span aria-hidden="true">{{ String(model ?? '').length }}/{{ counter }}</span><span :id="`${fieldId}-limite`" class="sr-only">Até {{ counter }} caracteres.</span></p>
     </UiField>
 </template>

@@ -95,7 +95,7 @@ const empty = computed(() => {
                     <UiButton v-if="canSend" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
                 <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />
-                <UiFilterBar class="mt-4"><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
+                <UiFilterBar><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
                 <UiDataTable :meta="templates.data.length || templates.meta.current_page > 1 ? templates.meta : null" @page="(n) => apply({ page: n })">
                     <table v-if="templates.data.length" class="ods-table">
                         <thead>
@@ -115,7 +115,7 @@ const empty = computed(() => {
                                     <button v-if="canSend && tpl.documents" type="button" class="block max-w-full text-left text-base break-words hover:underline" @click="use(tpl)">{{ tpl.name }}</button>
                                     <Link v-else-if="canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="block text-base break-words hover:underline">{{ tpl.name }}</Link>
                                     <p v-else class="text-base break-words">{{ tpl.name }}</p>
-                                    <p v-if="tpl.description" class="line-clamp-2 text-xs text-ink-700">{{ tpl.description }}</p>
+                                    <p v-if="tpl.description" class="line-clamp-2 text-xs text-on-surface-variant">{{ tpl.description }}</p>
                                     <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
                                 </td>
                                 <td class="hidden md:table-cell"><div class="flex flex-wrap gap-1"><UiBadge v-for="r in tpl.roles" :key="r" class="whitespace-nowrap">{{ r }}</UiBadge></div></td>

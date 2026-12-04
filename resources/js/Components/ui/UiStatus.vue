@@ -4,10 +4,10 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
 
 /**
- * Situação do envelope (lista de envelopes, Início e busca), em pílula (identidade visual v2). Em curso, com o progresso:
- * barra fina em ultramar com "1 de 3" ao lado e, embaixo, a pílula névoa com quem falta ("Falta Ana e mais 1" ou
- * "Aguardando você"). Concluído em Selo com texto branco, Rascunho e Anulado no cinza de rascunho; recusa e expiração nas
- * cores de feedback. Só o texto, sem ícone (28/11/2026).
+ * Situação do envelope (lista de envelopes, Início e busca), no selo do Material 3. Em curso, com o progresso: o
+ * indicador linear de 4 px no primary com "1 de 3" ao lado e, embaixo, o selo no contêiner do primary com quem falta
+ * ("Falta Ana e mais 1" ou "Aguardando você"). Concluído no verde do selo, Rascunho e Anulado no neutro; recusa e
+ * expiração nas cores de feedback. Só o texto, sem ícone.
  */
 type Tone = 'neutral' | 'success' | 'danger' | 'warning' | 'info' | 'accent' | 'selo' | 'rascunho';
 const props = defineProps<{
@@ -35,10 +35,10 @@ const count = computed(() => (props.totalCount && props.totalCount > 1 ? `${prop
 </script>
 
 <template>
-    <div v-if="inProgress && progress !== undefined" class="flex min-w-[180px] flex-col items-start gap-1.5">
+    <div v-if="inProgress && progress !== undefined" class="flex min-w-44 flex-col items-start gap-1.5">
         <div class="flex w-full items-center gap-2">
             <UiProgress class="min-w-0 flex-1" size="sm" :value="Math.max(progress, 4)" />
-            <span v-if="count" class="shrink-0 text-xs font-medium text-ink-700 tabular-nums">{{ count }}</span>
+            <span v-if="count" class="shrink-0 text-xs font-medium text-on-surface-variant tabular-nums">{{ count }}</span>
         </div>
         <UiBadge tone="accent" class="max-w-full">
             <!-- Mais de uma pessoa na vez: a dica mostra todos os nomes (só com o mouse); o leitor de tela lê a lista inteira. -->

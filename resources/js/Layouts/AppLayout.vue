@@ -167,15 +167,15 @@ const folderModal = ref(false);
 <template>
     <WorkspaceLayout :home="route('home')">
         <template #notice>
-            <div v-if="imp" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warning-100 px-4 py-2 text-center text-sm">
+            <div v-if="imp" class="ods-impersonation">
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
-                <UiButton variant="link" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
+                <UiButton variant="ghost" size="sm" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
             </div>
         </template>
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Principal">
                 <template v-for="i in items" :key="i.key">
-                    <hr v-if="i.divider" class="mx-4 my-4 border-border" aria-hidden="true" />
+                    <hr v-if="i.divider" class="ods-nav-divider" aria-hidden="true" />
                     <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
                     <button
                         v-if="i.locked"
@@ -186,7 +186,7 @@ const folderModal = ref(false);
                         @click="openLocked(i.key, i.label)"
                     >
                         <component :is="i.icon" :size="20" class="shrink-0" />
-                        <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" /></template>
+                        <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="18" class="shrink-0 text-on-surface-variant" aria-hidden="true" /></template>
                     </button>
                     <!-- Recolhido: só o ícone (com a dica à direita); o grupo leva à primeira página dele. -->
                     <Link
@@ -197,7 +197,7 @@ const folderModal = ref(false);
                         :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
                         :aria-current="i.active ? 'page' : undefined"
                         v-tooltip.right="i.label"
-                        ><component :is="i.icon" :size="20" class="shrink-0" /><span v-if="i.count" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent-600" aria-hidden="true"
+                        ><component :is="i.icon" :size="20" class="shrink-0" /><span v-if="i.count" class="ods-nav-dot" aria-hidden="true"
                     /></Link>
                     <Link
                         v-else-if="!i.children"
@@ -205,7 +205,7 @@ const folderModal = ref(false);
                         class="ods-nav-item"
                         :class="{ 'ods-nav-promo': i.key === 'referral' }"
                         :aria-current="i.active ? 'page' : undefined"
-                        ><component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
+                        ><component :is="i.icon" :size="20" class="shrink-0" /><span class="flex-1">{{ i.label }}</span
                         ><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></Link
                     >
                     <UiNavGroup v-else :label="i.label" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
@@ -218,7 +218,7 @@ const folderModal = ref(false);
                         <template v-if="i.key === 'envelopes' && has('folders')">
                             <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item ods-subnav-item"
                                 :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="min-w-0 flex-1 truncate">{{ f.name }}</span></Link>
-                            <button type="button" class="ods-nav-item ods-subnav-item ods-subnav-action w-full text-left" @click="folderModal = true"><FolderPlus :size="18" class="shrink-0" />Nova pasta</button>
+                            <button type="button" class="ods-nav-item ods-subnav-item ods-subnav-action w-full text-left" @click="folderModal = true"><FolderPlus :size="20" class="shrink-0" />Nova pasta</button>
                         </template>
                     </UiNavGroup>
                 </template>
@@ -238,22 +238,20 @@ const folderModal = ref(false);
             </div>
         </template>
         <template #banner>
-            <!-- O aviso do kit (névoa e ultramar, canto reto), com as duas respostas embaixo do texto; mt-4 o descola do cabeçalho. -->
-            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle" class="mt-4">
+            <!-- Aviso (callout do Firebase) com as duas respostas embaixo do texto, no respiro da página. -->
+            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle" class="ods-page-banner">
                 <p>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <UiButton size="sm" variant="secondary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
+                    <UiButton size="sm" variant="tonal" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
                     <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
                 </div>
             </UiAlert>
         </template>
         <slot />
         <template #footer>
-            <footer
-                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 pr-4 text-xs text-ink-700 sm:pr-6"
-            >
+            <footer class="ods-workspace-footer">
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
-                <a :href="route('verify.show')" class="hover:underline">Verificar autenticidade</a>
+                <a :href="route('verify.show')">Verificar autenticidade</a>
             </footer>
         </template>
         <template #overlays>

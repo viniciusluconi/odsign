@@ -25,6 +25,6 @@ defineProps<{ title: string }>();
             </div>
             <div v-if="$slots.actions" class="flex shrink-0 flex-wrap items-center gap-2"><slot name="actions" /></div>
         </div>
-        <div v-if="$slots.footer" class="border-t border-ink-100 px-4 py-4 sm:px-6"><slot name="footer" /></div>
+        <div v-if="$slots.footer" class="border-t border-outline-variant px-4 py-4 sm:px-6"><slot name="footer" /></div>
     </section>
 </template>
