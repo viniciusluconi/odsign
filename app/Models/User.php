@@ -46,6 +46,8 @@ class User extends Authenticatable
             'marketing_prompted_at' => 'datetime',
             'marketing_paused_until' => 'datetime',
             'marketing_whatsapp_stopped_at' => 'datetime',
+            // Oposição ao envio das conversões ao Google Ads (ConversionTracker).
+            'ad_tracking_opt_out_at' => 'datetime',
             'notification_preferences' => 'array',
             'onboarding_dismissed_at' => 'datetime',
             // Verificação em duas etapas por SMS (App\Services\Auth\TwoFactor): só os hashes dos códigos de recuperação.

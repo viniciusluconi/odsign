@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Bot, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
+import { BarChart3, Bot, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -28,7 +28,7 @@ import IntegrationHealth, { integrationSituation, type IntegrationState } from '
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -36,6 +36,7 @@ const GROUPS = [
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
     { key: 'dev', label: 'API e código' },
+    { key: 'ads', label: 'Anúncios e conversões' },
     { key: 'support', label: 'Atendimento' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
@@ -58,6 +59,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'anthropic', group: 'support', name: 'Anthropic', title: 'Anthropic (chat de ajuda com IA)', description: 'Assistente de IA do chat de ajuda do app web: o agente criado nos Managed Agents da Anthropic, que tira dúvidas, diagnostica e resolve problemas da conta.', icon: Bot },
+    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -75,6 +77,16 @@ const page = usePage();
 const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, string>)[`credentials.${f}`];
 /** Erro do destinatário do e-mail de teste. */
 const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
+
+/** Marcos que podem ir ao Google Ads, com o nome sugerido da conversão (igual ao criado lá). */
+const AD_EVENTS = [
+    { key: 'cadastro', label: 'Cadastro', placeholder: 'ODSign - Cadastro' },
+    { key: 'ativacao', label: '1º envio a outra pessoa', placeholder: 'ODSign - Ativacao' },
+    { key: 'teste_iniciado', label: 'Teste grátis iniciado', placeholder: 'ODSign - Teste' },
+    { key: 'checkout_iniciado', label: 'Contratação iniciada', placeholder: 'ODSign - Checkout' },
+    { key: 'pagamento_1', label: '1º pagamento (com o valor)', placeholder: 'ODSign - Pagamento' },
+    { key: 'renovacao', label: 'Renovação (com o valor)', placeholder: 'ODSign - Renovacao' },
+];
 
 const icpBrand = computed(() => [true, 1, '1', 'true'].includes(forms.icp_seal?.credentials.icp_brand as never));
 
@@ -134,6 +146,7 @@ const OFF_IMPACT: Record<string, string> = {
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
+    google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
     anthropic: 'o botão do chat de ajuda some do app para os clientes; as conversas ficam em Atendimento › Chat do app.',
 };
 function offText(t: string): string {
@@ -293,6 +306,32 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
+                        </template>
+                        <template v-else-if="current.type === 'google_ads'">
+                            <p class="text-sm text-on-surface-variant">
+                                Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Cobranças › Origem dos clientes, Identificadores de clique). Sai só o código do
+                                clique, o nome da conversão, a hora e o valor: nada de nome, e-mail ou celular. Deixe em branco o que não deve ir.
+                            </p>
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <UiInput
+                                    v-for="e in AD_EVENTS"
+                                    :id="`google-ads-name-${e.key}`"
+                                    :key="e.key"
+                                    v-model="forms.google_ads.credentials[`name_${e.key}`]"
+                                    :label="e.label"
+                                    :placeholder="e.placeholder"
+                                    help="Nome da conversão, igual ao criado no Google Ads."
+                                    :error="credError(`name_${e.key}`)"
+                                />
+                            </div>
+                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
+                                <UiCopyField :value="conversionFeed.url" what="Endereço do arquivo" label="Arquivo de importação (HTTPS)" />
+                                <UiCopyField v-if="integrations.google_ads?.credentials.feed_password" :value="integrations.google_ads.credentials.feed_password" what="Senha" label="Senha do arquivo (gerada ao salvar)" />
+                                <p class="text-xs text-on-surface-variant">
+                                    Usuário <b class="font-medium">{{ conversionFeed.user }}</b>. No Google Ads: Metas › Conversões › Uploads › Programações › HTTPS, todo dia. Na fila: {{ conversionFeed.counts.pending ?? 0 }} · já exportadas:
+                                    {{ conversionFeed.counts.exported ?? 0 }} · sem envio por oposição: {{ conversionFeed.counts.skipped ?? 0 }}
+                                </p>
+                            </div>
                         </template>
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-on-surface-variant">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>

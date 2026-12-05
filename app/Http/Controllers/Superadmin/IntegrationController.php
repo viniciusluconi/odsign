@@ -15,6 +15,8 @@ use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
 use App\Services\HelpChat\HelpAgent;
 use App\Services\IntegrationConfigurator;
+use App\Services\Marketing\ConversionDestinations;
+use App\Services\Marketing\ConversionFeeds;
 use App\Services\Notifier;
 use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\SealPolicies;
@@ -68,6 +70,9 @@ class IntegrationController extends Controller
         // Iniciar sessão com a Apple no app do iPhone: Team ID (sem ele, o IOS_TEAM_ID), Key ID e a chave .p8 com o
         // serviço Sign in with Apple, para trocar e revogar os tokens da Apple (AppleSignIn).
         'apple' => ['team_id', 'key_id', 'private_key'],
+        // Conversões offline do Google Ads (docs/modulos/medicao-e-atribuicao.md): o Google lê o arquivo de importação
+        // (usuário odsign e a senha gerada aqui), com o nome de cada conversão como foi criada lá.
+        'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
     public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
@@ -112,6 +117,8 @@ class IntegrationController extends Controller
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
             'webhookUrl' => route('webhooks.asaas'),
             'webhookTestUrl' => route('webhooks.test-receiver'),
+            // Arquivo de importação do Google Ads: endereço e usuário (a senha fica na integração).
+            'conversionFeed' => ['user' => ConversionDestinations::FEED_USER, 'url' => route('conversions.feed', 'google'), 'counts' => ConversionDestinations::counts()['google'] ?? []],
             // Continuar com o Google: endereço de retorno e domínio para cadastrar no Google Cloud.
             'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => rtrim((string) config('app.url'), '/'), 'domain' => config('site.domain')],
             // Iniciar sessão com a Apple: o app (Bundle ID) e o Team ID do .env, que a integração pode trocar.
@@ -144,7 +151,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false, 'google_ads' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -243,6 +250,7 @@ class IntegrationController extends Controller
                 'credentials.key_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
                 'credentials.private_key' => ['nullable', 'string', 'max:5000'],
             ],
+            'google_ads' => collect(ConversionDestinations::EVENTS)->mapWithKeys(fn ($e) => ["credentials.name_{$e}" => ['nullable', 'string', 'max:100']])->all(),
             'icp_seal' => ['credentials.operator_cnpj' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
                 if ($value !== null && $value !== '' && ! Cnpj::valid($value)) {
                     $fail('Informe um CNPJ válido.');
@@ -269,6 +277,10 @@ class IntegrationController extends Controller
             // Token de verificação do webhook gerado aqui (a Meta pede o mesmo valor na configuração do webhook).
             $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
             $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
+        }
+        if ($type === 'google_ads') {
+            // Senha do arquivo de importação (Basic, usuário odsign): gerada uma vez, aqui.
+            $current['feed_password'] = ($current['feed_password'] ?? null) ?: Str::random(40);
         }
         if ($type === 'smsmais') {
             // O provedor de SMS não assina os callbacks: o token secreto vai na URL do webhook (gerado uma vez, aqui).
@@ -515,6 +527,16 @@ class IntegrationController extends Controller
                 case 'apple':
                     $msg = app(AppleSignIn::class)->test($c);
                     $ok = true;
+                    break;
+                case 'google_ads':
+                    // Confere os nomes e conta as linhas do arquivo, sem marcar nada como exportado.
+                    $names = collect(ConversionDestinations::EVENTS)->filter(fn ($e) => trim((string) ($c["name_{$e}"] ?? '')) !== '')->count();
+                    if (! $names) {
+                        throw new \RuntimeException('Informe o nome de pelo menos uma conversão, igual ao criado no Google Ads.');
+                    }
+                    $lines = $i->active ? max(0, substr_count(app(ConversionFeeds::class)->csv('google', false), "\n") - 2) : 0;
+                    $ok = true;
+                    $msg = "Arquivo pronto: {$lines} conversões, {$names} nomes de conversão configurados.".($i->active ? '' : ' Ligue a integração para o arquivo ser servido.');
                     break;
             }
         } catch (\Throwable $e) {

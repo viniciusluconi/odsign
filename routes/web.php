@@ -10,6 +10,7 @@ use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ConversionFeedController;
 use App\Http\Controllers\DevUiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EnvelopeController;
@@ -107,6 +108,9 @@ Route::get('/marca/favicon', [BrandingController::class, 'favicon'])->name('bran
 Route::get('/marca/favicon-superadmin', [BrandingController::class, 'superadminFavicon'])->name('branding.superadmin_favicon');
 Route::post('/webhooks/asaas', AsaasWebhookController::class)->name('webhooks.asaas');
 Route::post('/webhooks/teste', WebhookTestController::class)->middleware('throttle:30,1')->name('webhooks.test-receiver');
+// Conversões offline do Google Ads (lidas pela importação programada): usuário e senha da integração, só com ela ligada
+// (ConversionFeeds).
+Route::get('/conversoes/{destination}.csv', [ConversionFeedController::class, 'show'])->whereIn('destination', ['google'])->middleware('throttle:30,1')->name('conversions.feed');
 // WhatsApp (Meta): GET verifica o endereço; POST traz status das mensagens e mudanças em modelos/números.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
@@ -369,6 +373,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/origem/gasto', [Superadmin\OriginController::class, 'spend'])->name('origin.spend');
             // Guardar os identificadores de clique (desligado até a Política de privacidade 2.11).
             Route::put('/origem/identificadores', [Superadmin\OriginController::class, 'clickIds'])->name('origin.click-ids');
+            Route::get('/origem/conversoes/{destination}.csv', [Superadmin\OriginController::class, 'feed'])->whereIn('destination', ['google'])->name('origin.feed');
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');

@@ -8,7 +8,7 @@ real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem
 | Dado | Onde nasce | Onde fica |
 |---|---|---|
 | UTM (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`) | na URL de chegada | origem do cadastro, da conta e do pedido |
-| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (desligado até a Política de privacidade 2.11) |
+| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (desligado até a Política de privacidade 2.12) |
 | `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
 | `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
 | `ts`: momento da chegada (UTC) | idem | idem |
@@ -86,16 +86,29 @@ site e o cadastro público ligados e quando o e-mail não é de um usuário; o r
 chega com `utm_source=assinatura`, `utm_campaign=convite` e `utm_medium` `pagina-de-assinatura` ou `email-concluido`
 (relatório Origem). Nunca pelo WhatsApp ou SMS.
 
-## Envio às plataformas de anúncio (saiu em 01/12/2026)
+## Envio ao Google Ads (volta em 05/12/2026, só o Google)
 
-As integrações Google Ads, Meta (Conversions API) e Microsoft Ads saíram por decisão do dono, com a tabela
-`marketing_conversions`, os arquivos `GET /conversoes/{google|microsoft}.csv` (e o download em Cobranças › Origem dos
-clientes), o job `SendMetaConversion` e o interruptor Meu perfil › Comunicações › Medição de anúncios (coluna
-`users.ad_tracking_opt_out_at`). Ficam os marcos do funil (`marketing_events`), o relatório Origem e o interruptor
-**Guardar os identificadores de clique** (`marketing.click_ids`) em Origem: o `gclid`, o `fbclid` e o `msclkid` seguem
-guardados na origem e aparecem no relatório, sem sair do ODSign.
+As integrações Google Ads, Meta e Microsoft Ads saíram em 01/12/2026; em 05/12/2026 o dono pediu a volta **só do Google
+Ads**, pela importação de cliques no servidor, sem tag, pixel nem cookie no site (a Meta e a Microsoft seguem fora).
+Desligada até a Política de privacidade 2.12 (`docs/legal/privacidade-2.12.md`), porque a 2.11 no ar diz que a origem
+não vai a plataformas de anúncio.
+
+- `ConversionTracker::record` põe uma linha em `marketing_conversions` (destino `google`) quando a integração
+  `google_ads` está ligada, o marco tem um nome configurado e a conta tem o `gclid` na origem, até 90 dias depois do
+  clique (`ConversionDestinations`). Marcos: `cadastro`, `ativacao`, `teste_iniciado`, `checkout_iniciado`,
+  `pagamento_1` e `renovacao`.
+- `GET /conversoes/google.csv` (`ConversionFeedController`, `ConversionFeeds`): o arquivo da importação programada do
+  Google Ads, com Basic (usuário `odsign` e a senha gerada ao salvar a integração, que aparece inteira para ser copiada
+  no Google); sem a integração ligada ou sem a senha certa, 401. Só o gclid, o nome da conversão, a hora (Brasília), o
+  valor e a moeda; cada linha que sai fica `exported`. Para conferir sem marcar: Cobranças › Origem dos clientes ›
+  Arquivo (`superadmin.origin.feed`).
+- Oposição: Meu perfil › Comunicações › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
+  opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
+  linha nasce `skipped` e não entra no arquivo.
+- Passo a passo para ligar (publicar a 2.12, criar as ações no Google Ads, ligar os identificadores de clique e a
+  integração, programar a importação e as metas da campanha): fim de `docs/legal/privacidade-2.12.md`.
 
 ## Pendente (decisão ou credencial)
 
-- Política de privacidade 2.11 (rascunho em `docs/legal/privacidade-2.11.md`, revisto em 01/12/2026 sem o envio de
-  conversões) publicada no site antes de ligar `marketing.click_ids`.
+- Política de privacidade 2.12 (rascunho em `docs/legal/privacidade-2.12.md`, 05/12/2026) revista pelo dono e publicada
+  no site antes de ligar `marketing.click_ids` e a integração Google Ads.

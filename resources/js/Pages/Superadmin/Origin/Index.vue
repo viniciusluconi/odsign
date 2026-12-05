@@ -47,10 +47,20 @@ const props = defineProps<{
     funnel: { rows: Row[]; totals: Row };
     spend: { month: string; sources: { source: string; value: number }[] }[];
     unfinished: { id: number; created_at: string | null; email: string; name: string | null; step: string; origin: string | null }[];
-    conversions: { click_ids: boolean };
+    conversions: { click_ids: boolean; destinations: { key: string; enabled: boolean; counts: Record<string, number> }[] };
 }>();
 
-// Identificadores de clique: ligar só depois de publicada a Política de privacidade 2.11.
+// Identificadores de clique e Google Ads: ligar só depois de publicada a Política de privacidade 2.12.
+const DESTINATION: Record<string, string> = { google: 'Google Ads' };
+const countsLabel = (c: Record<string, number>) =>
+    [
+        ['pending', 'na fila'],
+        ['exported', 'exportadas'],
+        ['skipped', 'sem envio (oposição)'],
+    ]
+        .filter(([k]) => c[k])
+        .map(([k, l]) => `${c[k]} ${l}`)
+        .join(' · ') || 'nenhuma ainda';
 const togglingIds = ref(false);
 function toggleClickIds(v: boolean | undefined) {
     router.put(route('superadmin.origin.click-ids'), { enabled: !!v }, { preserveScroll: true, onStart: () => (togglingIds.value = true), onFinish: () => (togglingIds.value = false) });
@@ -156,7 +166,7 @@ const monthLabel = (m: string) => {
                 <template #footer><UiButton type="submit" form="spend-form" variant="primary" :loading="spendForm.processing">Salvar gasto</UiButton></template>
             </UiCard>
 
-            <UiCard title="Identificadores de clique" description="Desligado até publicar a Política de privacidade 2.11 (docs/legal/privacidade-2.11.md).">
+            <UiCard title="Identificadores de clique e Google Ads" description="Desligado até publicar a Política de privacidade 2.12 (docs/legal/privacidade-2.12.md).">
                 <UiSwitch
                     :model-value="conversions.click_ids"
                     :disabled="togglingIds"
@@ -164,6 +174,16 @@ const monthLabel = (m: string) => {
                     description="gclid, gbraid e wbraid (Google), fbclid (Meta) e msclkid (Microsoft) na origem dos cadastros. Desligado, eles seguem no endereço, mas não são guardados."
                     @update:model-value="toggleClickIds"
                 />
+                <ul class="mt-5 space-y-3 text-sm">
+                    <li v-for="d in conversions.destinations" :key="d.key" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <span class="min-w-[12rem] flex-1">
+                            <b class="font-medium">{{ DESTINATION[d.key] ?? d.key }}</b> · {{ d.enabled ? 'ligado' : 'desligado' }}
+                            <span class="block text-xs text-on-surface-variant">{{ countsLabel(d.counts) }}</span>
+                        </span>
+                        <UiButton size="sm" :href="route('superadmin.origin.feed', d.key)" external><Download :size="20" />Arquivo</UiButton>
+                    </li>
+                </ul>
+                <p class="mt-4 text-xs text-on-surface-variant">Nomes das conversões e a senha do arquivo em Integrações › Anúncios e conversões.</p>
             </UiCard>
 
             <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados).">
