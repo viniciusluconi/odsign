@@ -109,10 +109,17 @@ anúncios".
 - Passos 3 e 4 feitos: identificadores de clique ligados, integração Google Ads ligada com `name_cadastro` e
   `name_pagamento_1` (os outros marcos ficam sem nome e não vão ao Google); o feed responde com a senha (só o cabeçalho
   por enquanto).
-- Passo 5: no Google Ads a programação passou para **Ferramentas › Central de dados › Conectar produto › HTTPS ›
-  Conversões › off-line**, sem escolher uma ação (o arquivo traz o nome de cada uma). URL e usuário preenchidos; falta o
-  dono colar a senha (Superadmin › Integrações › Google Ads, campo copiável), mapear os campos e escolher a frequência
-  diária.
+- Passo 5 feito: no Google Ads a programação passou para **Ferramentas › Central de dados › Conectar produto › HTTPS**
+  (ou, na ação, **Conectar fonte de dados › Conectar um novo produto › HTTPS**). A Central liga cada conexão a uma única
+  ação e ignora a coluna do nome, então são duas conexões, usuário `odsign` e a senha da integração:
+  **ODSign - Cadastro** (`/conversoes/google-cadastro.csv`, data/hora e gclid, todo dia entre 12h e 13h) e
+  **ODSign - Pagamento** (`/conversoes/google-pagamento_1.csv`, data/hora, gclid, valor e moeda, todo dia entre 11h e
+  12h), sem conversões otimizadas. Ajustes feitos para isso: a linha `Parameters:TimeZone=` saiu (a Central lê a primeira
+  linha como cabeçalho; o fuso vai na hora, `-03:00`); a Central recusa arquivo sem linha de dados, então sem conversões
+  vai a linha `ODSIGN_SEM_DADOS`, que o Google recusa como gclid inválido (uma linha com erro no histórico nesses dias; a
+  origem HTTPS não tem filtro); regra 11030 do WAF (o robô do Google manda `Content-Type: text/csv` no GET e a 920420 do
+  CRS recusava com 403). Mudar o arquivo do WAF pelo git troca o inode e o container, montado só para leitura, continua
+  vendo o antigo: depois de mudá-lo, `docker restart odsign-hostinger-waf-1`.
 - Passo 6 adiado: as metas da campanha são por categoria e origem e só usam ações principais; tornar as do ODSign
   principais na conta muda as metas das campanhas do Orvya que usam as metas padrão. Fazer junto com a troca para
   Maximizar conversões, quando houver de 15 a 30 cadastros medidos em 30 dias, e conferir antes as metas das campanhas
