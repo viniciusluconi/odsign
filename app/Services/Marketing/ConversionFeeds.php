@@ -20,6 +20,13 @@ class ConversionFeeds
 {
     public const TIMEZONE = 'America/Sao_Paulo';
 
+    /**
+     * Código de clique da linha de marcação que vai quando não há conversões: a Central de dados recusa (na criação da
+     * conexão e na importação) um arquivo sem nenhuma linha de dados. A conexão no Google Ads tem um filtro que descarta
+     * essa linha (Google_Click_ID diferente de ODSIGN_SEM_DADOS), então nada é importado.
+     */
+    public const PLACEHOLDER = 'ODSIGN_SEM_DADOS';
+
     public const LAYOUT = [
         'google' => [['Google Click ID', 'Conversion Name', 'Conversion Time', 'Conversion Value', 'Conversion Currency'], 'gclid'],
     ];
@@ -55,6 +62,9 @@ class ConversionFeeds
                 $marco->value_cents !== null ? $marco->currency : '',
             ], escape: '');
             $exported[] = $row->id;
+        }
+        if (! $exported) {
+            fputcsv($out, [self::PLACEHOLDER, '', now()->timezone(self::TIMEZONE)->format('Y-m-d H:i:sP'), '', ''], escape: '');
         }
         rewind($out);
         $csv = (string) stream_get_contents($out);

@@ -95,6 +95,11 @@ class MarketingConversionsTest extends TestCase
         ], array_values(array_filter(explode("\n", $this->call('GET', '/conversoes/google-pagamento_1.csv', [], [], [], $auth)->assertOk()->getContent()))));
         $this->assertCount(2, array_filter(explode("\n", $this->call('GET', '/conversoes/google-cadastro.csv', [], [], [], $auth)->assertOk()->getContent())));
         $this->call('GET', '/conversoes/google-qualquer.csv', [], [], [], $auth)->assertNotFound();
+        // Sem conversões, a linha de marcação (a Central de dados recusa arquivo vazio; o filtro da conexão a descarta).
+        $this->assertSame([
+            '"Google Click ID","Conversion Name","Conversion Time","Conversion Value","Conversion Currency"',
+            'ODSIGN_SEM_DADOS,,"2026-12-05 12:00:00-03:00",,',
+        ], array_values(array_filter(explode("\n", $this->call('GET', '/conversoes/google-renovacao.csv', [], [], [], $auth)->assertOk()->getContent()))));
     }
 
     public function test_opposition_is_respected_and_the_payment_flow_is_untouched(): void

@@ -103,7 +103,9 @@ não vai a plataformas de anúncio.
   valor e a moeda; cada linha que sai fica `exported`. Para conferir sem marcar: Cobranças › Origem dos clientes ›
   Arquivo (`superadmin.origin.feed`). `GET /conversoes/google-{marco}.csv` (ex.: `google-cadastro.csv`,
   `google-pagamento_1.csv`) traz só aquele marco: a Central de dados liga cada conexão a uma única ação e ignora a
-  coluna do nome, então é uma conexão por ação. A Central só aceita criar a conexão com pelo menos uma linha de dados.
+  coluna do nome, então é uma conexão por ação. A Central recusa arquivo sem linha de dados (ao criar a conexão e ao importar): sem conversões, o arquivo leva
+  a linha de marcação `ODSIGN_SEM_DADOS` (`ConversionFeeds::PLACEHOLDER`), descartada pelo filtro da conexão
+  (Google_Click_ID diferente de `ODSIGN_SEM_DADOS`).
 - Oposição: Meu perfil › Comunicações › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
   opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
   linha nasce `skipped` e não entra no arquivo.
