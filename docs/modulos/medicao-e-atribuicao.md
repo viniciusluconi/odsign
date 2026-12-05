@@ -101,7 +101,9 @@ não vai a plataformas de anúncio.
   Google Ads, com Basic (usuário `odsign` e a senha gerada ao salvar a integração, que aparece inteira para ser copiada
   no Google); sem a integração ligada ou sem a senha certa, 401. Só o gclid, o nome da conversão, a hora (Brasília), o
   valor e a moeda; cada linha que sai fica `exported`. Para conferir sem marcar: Cobranças › Origem dos clientes ›
-  Arquivo (`superadmin.origin.feed`).
+  Arquivo (`superadmin.origin.feed`). `GET /conversoes/google-{marco}.csv` (ex.: `google-cadastro.csv`,
+  `google-pagamento_1.csv`) traz só aquele marco: a Central de dados liga cada conexão a uma única ação e ignora a
+  coluna do nome, então é uma conexão por ação. A Central só aceita criar a conexão com pelo menos uma linha de dados.
 - Oposição: Meu perfil › Comunicações › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
   opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
   linha nasce `skipped` e não entra no arquivo.

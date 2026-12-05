@@ -325,10 +325,17 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 />
                             </div>
                             <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
-                                <UiCopyField :value="conversionFeed.url" what="Endereço do arquivo" label="Arquivo de importação (HTTPS)" />
+                                <template v-for="e in AD_EVENTS" :key="`feed-${e.key}`">
+                                    <UiCopyField
+                                        v-if="integrations.google_ads?.credentials[`name_${e.key}`]"
+                                        :value="conversionFeed.url.replace(/\.csv$/, `-${e.key}.csv`)"
+                                        what="Endereço do arquivo"
+                                        :label="`Arquivo de importação (HTTPS): ${e.label}`"
+                                    />
+                                </template>
                                 <UiCopyField v-if="integrations.google_ads?.credentials.feed_password" :value="integrations.google_ads.credentials.feed_password" what="Senha" label="Senha do arquivo (gerada ao salvar)" />
                                 <p class="text-xs text-on-surface-variant">
-                                    Usuário <b class="font-medium">{{ conversionFeed.user }}</b>. No Google Ads: Metas › Conversões › Uploads › Programações › HTTPS, todo dia. Na fila: {{ conversionFeed.counts.pending ?? 0 }} · já exportadas:
+                                    Usuário <b class="font-medium">{{ conversionFeed.user }}</b>. No Google Ads: Ferramentas › Central de dados › Conectar produto › HTTPS, uma conexão por ação (cada arquivo traz só aquele marco), todo dia. Na fila: {{ conversionFeed.counts.pending ?? 0 }} · já exportadas:
                                     {{ conversionFeed.counts.exported ?? 0 }} · sem envio por oposição: {{ conversionFeed.counts.skipped ?? 0 }}
                                 </p>
                             </div>

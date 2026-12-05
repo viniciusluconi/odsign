@@ -24,8 +24,11 @@ class ConversionFeeds
         'google' => [['Google Click ID', 'Conversion Name', 'Conversion Time', 'Conversion Value', 'Conversion Currency'], 'gclid'],
     ];
 
-    /** O arquivo do destino. $mark: marca as linhas que saíram como exportadas. */
-    public function csv(string $destination, bool $mark = true): string
+    /**
+     * O arquivo do destino. $mark: marca as linhas que saíram como exportadas. $event: só aquele marco (a Central de dados
+     * liga cada conexão a uma única ação de conversão e ignora a coluna do nome, então há um arquivo por ação).
+     */
+    public function csv(string $destination, bool $mark = true, ?string $event = null): string
     {
         [$header, $key] = self::LAYOUT[$destination];
         $rows = MarketingConversion::with('event.account')->where('destination', $destination)->whereIn('status', ['pending', 'exported'])
@@ -34,19 +37,22 @@ class ConversionFeeds
         fputcsv($out, $header, escape: '');
         $exported = [];
         foreach ($rows as $row) {
-            $event = $row->event;
-            $origin = SignupOrigin::normalize($event?->account?->settings['signup']['origin'] ?? null) ?? [];
+            if ($event !== null && $row->event?->event !== $event) {
+                continue;
+            }
+            $marco = $row->event;
+            $origin = SignupOrigin::normalize($marco?->account?->settings['signup']['origin'] ?? null) ?? [];
             $click = $origin['click'][$key] ?? null;
-            $name = $event ? ConversionDestinations::conversionName($destination, $event->event) : null;
+            $name = $marco ? ConversionDestinations::conversionName($destination, $marco->event) : null;
             if (! $click || ! $name) {
                 continue;
             }
             fputcsv($out, [
                 $click,
                 $name,
-                CarbonImmutable::instance($event->occurred_at)->timezone(self::TIMEZONE)->format('Y-m-d H:i:sP'),
-                $event->value_cents !== null ? number_format($event->value_cents / 100, 2, '.', '') : '',
-                $event->value_cents !== null ? $event->currency : '',
+                CarbonImmutable::instance($marco->occurred_at)->timezone(self::TIMEZONE)->format('Y-m-d H:i:sP'),
+                $marco->value_cents !== null ? number_format($marco->value_cents / 100, 2, '.', '') : '',
+                $marco->value_cents !== null ? $marco->currency : '',
             ], escape: '');
             $exported[] = $row->id;
         }

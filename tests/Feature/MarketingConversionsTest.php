@@ -86,6 +86,15 @@ class MarketingConversionsTest extends TestCase
         ], array_values(array_filter(explode("\n", $csv))));
         $this->assertStringNotContainsString('escritorio.test', $csv);
         $this->assertSame(2, MarketingConversion::where('destination', 'google')->where('status', 'exported')->count());
+
+        $auth = ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'senha-do-arquivo'];
+        $this->get('/conversoes/google-pagamento_1.csv')->assertUnauthorized();
+        $this->assertSame([
+            '"Google Click ID","Conversion Name","Conversion Time","Conversion Value","Conversion Currency"',
+            'CLIQUE1,"ODSign - Pagamento","2026-12-05 12:00:00-03:00",19.99,BRL',
+        ], array_values(array_filter(explode("\n", $this->call('GET', '/conversoes/google-pagamento_1.csv', [], [], [], $auth)->assertOk()->getContent()))));
+        $this->assertCount(2, array_filter(explode("\n", $this->call('GET', '/conversoes/google-cadastro.csv', [], [], [], $auth)->assertOk()->getContent())));
+        $this->call('GET', '/conversoes/google-qualquer.csv', [], [], [], $auth)->assertNotFound();
     }
 
     public function test_opposition_is_respected_and_the_payment_flow_is_untouched(): void

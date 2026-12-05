@@ -36,6 +36,7 @@ use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Services\Marketing\ConversionDestinations;
 use App\Services\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -111,6 +112,7 @@ Route::post('/webhooks/teste', WebhookTestController::class)->middleware('thrott
 // Conversões offline do Google Ads (lidas pela importação programada): usuário e senha da integração, só com ela ligada
 // (ConversionFeeds).
 Route::get('/conversoes/{destination}.csv', [ConversionFeedController::class, 'show'])->whereIn('destination', ['google'])->middleware('throttle:30,1')->name('conversions.feed');
+Route::get('/conversoes/{destination}-{event}.csv', [ConversionFeedController::class, 'show'])->whereIn('destination', ['google'])->whereIn('event', ConversionDestinations::EVENTS)->middleware('throttle:30,1')->name('conversions.feed.event');
 // WhatsApp (Meta): GET verifica o endereço; POST traz status das mensagens e mudanças em modelos/números.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
