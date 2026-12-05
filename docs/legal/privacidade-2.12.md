@@ -99,6 +99,27 @@ anúncios".
 ## Depois de publicar (passo a passo)
 
 1. ~~Publicar a 2.12 no site (Hostinger) e trocar `LegalInfo::VERSION`.~~ Feito em 05/12/2026, sem aviso prévio.
+**Situação dos passos 2 a 6 em 05/12/2026:**
+
+- Código publicado em produção nesse dia (main em `b7ece65`, migração `2026_12_05_120000` aplicada, build feito, backup
+  `/root/odsign-backups/odsign-2026-12-05-google-ads.sql.gz`).
+- Passo 2 feito: **ODSign - Cadastro** (Inscrição, sem valor) e **ODSign - Pagamento** (Compra, valor de cada conversão),
+  as duas secundárias, contagem "Uma", janela de 90 dias, fonte "conectar depois" (o assistente novo não pediu a
+  declaração de conformidade).
+- Passos 3 e 4 feitos: identificadores de clique ligados, integração Google Ads ligada com `name_cadastro` e
+  `name_pagamento_1` (os outros marcos ficam sem nome e não vão ao Google); o feed responde com a senha (só o cabeçalho
+  por enquanto).
+- Passo 5: no Google Ads a programação passou para **Ferramentas › Central de dados › Conectar produto › HTTPS ›
+  Conversões › off-line**, sem escolher uma ação (o arquivo traz o nome de cada uma). URL e usuário preenchidos; falta o
+  dono colar a senha (Superadmin › Integrações › Google Ads, campo copiável), mapear os campos e escolher a frequência
+  diária.
+- Passo 6 adiado: as metas da campanha são por categoria e origem e só usam ações principais; tornar as do ODSign
+  principais na conta muda as metas das campanhas do Orvya que usam as metas padrão. Fazer junto com a troca para
+  Maximizar conversões, quando houver de 15 a 30 cadastros medidos em 30 dias, e conferir antes as metas das campanhas
+  do Orvya.
+
+Passos originais:
+
 2. Google Ads › Metas › Conversões › Nova ação de conversão › Importar › Outras fontes de dados ou CRMs › Acompanhar
    conversões de cliques. Criar **ODSign - Cadastro** (Inscrição) e **ODSign - Pagamento** (Compra, valor de cada
    conversão), contagem "Uma", janela de 90 dias, **secundárias** (para não mudar a otimização das campanhas do Orvya). O
