@@ -1,8 +1,12 @@
-# Política de privacidade 2.12 — rascunho para revisão
+# Política de privacidade 2.12
 
-**Situação:** rascunho de 05/12/2026, **não publicado**. A versão no ar é a 2.11 (vigente desde 30/11/2026, na página
-`/privacidade` do site, que fica fora deste repositório). Precisa da revisão do dono (e do jurídico) antes de ir ao ar.
-Os textos legais só vão ao ar com essa revisão (`CLAUDE.md`).
+**Situação:** **publicada em 05/12/2026**, a pedido do dono, vigente desde 05/12/2026, sem aviso prévio por e-mail aos
+administradores (decisão do dono). Substituiu a 2.11 (vigente desde 30/11/2026). A página `/privacidade` do site fica
+fora deste repositório: na Hostinger (`ssh` porta 65002, usuário `u949417175`, servidor `89.117.7.123`), em
+`~/domains/odsign.com.br/public_html/.odsign-runtime/resources/views/site/legal/privacy.blade.php`, com a versão e a
+vigência em `.odsign-runtime/app/Support/LegalInfo.php` (valem para os Termos e o Acordo também). Cópias da 2.11 em
+`~/backups-politica/`. O texto publicado segue as alterações abaixo; no "Em resumo", as duas frases novas ficaram num
+item só, depois da frase dos cookies.
 
 **Por que muda:** o ODSign volta a medir no Google Ads quais anúncios viram cadastro e cliente pagante
 (`docs/modulos/medicao-e-atribuicao.md`, integração Google Ads em Superadmin › Integrações). A 2.11 diz que a origem do
@@ -94,8 +98,7 @@ anúncios".
 
 ## Depois de publicar (passo a passo)
 
-1. Publicar a 2.12 no site (Hostinger) e trocar `LegalInfo::VERSION`. Se houver aviso prévio por e-mail aos
-   administradores (seção 16, "mudanças relevantes"), enviar antes e esperar a data de vigência.
+1. ~~Publicar a 2.12 no site (Hostinger) e trocar `LegalInfo::VERSION`.~~ Feito em 05/12/2026, sem aviso prévio.
 2. Google Ads › Metas › Conversões › Nova ação de conversão › Importar › Outras fontes de dados ou CRMs › Acompanhar
    conversões de cliques. Criar **ODSign - Cadastro** (Inscrição) e **ODSign - Pagamento** (Compra, valor de cada
    conversão), contagem "Uma", janela de 90 dias, **secundárias** (para não mudar a otimização das campanhas do Orvya). O

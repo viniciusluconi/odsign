@@ -77,9 +77,10 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   logotipo nos anúncios); redes sociais e serviços no Perfil; no site, trocar o telefone e tirar o endereço do escritório
   do JSON-LD Organization.
 - A integração Google Ads (importação programada do `google.csv`) voltou em 05/12/2026, só o Google (a Meta e a
-  Microsoft Ads seguem fora desde 01/12/2026), **desligada**. Esperando o dono: revisar e publicar a Política de
-  privacidade 2.12 (`docs/legal/privacidade-2.12.md`); depois, seguir o passo a passo do fim do rascunho (ações de
-  conversão no Google Ads, identificadores de clique, integração, importação programada e metas da campanha).
+  Microsoft Ads seguem fora desde 01/12/2026), **desligada**. A Política de privacidade 2.12
+  (`docs/legal/privacidade-2.12.md`) foi publicada em 05/12/2026. Esperando o dono: seguir os passos 2 a 6 do fim
+  desse documento (ações de conversão no Google Ads, identificadores de clique, integração, importação programada e
+  metas da campanha) e publicar este código.
 
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
 
