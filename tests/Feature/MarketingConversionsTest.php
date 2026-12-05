@@ -80,10 +80,9 @@ class MarketingConversionsTest extends TestCase
         $this->call('GET', '/conversoes/google.csv', [], [], [], ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'errada'])->assertUnauthorized();
         $csv = $this->call('GET', '/conversoes/google.csv', [], [], [], ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'senha-do-arquivo'])->assertOk()->getContent();
         $this->assertSame([
-            'Parameters:TimeZone=America/Sao_Paulo',
             '"Google Click ID","Conversion Name","Conversion Time","Conversion Value","Conversion Currency"',
-            'CLIQUE1,"ODSign - Cadastro","2026-12-05 12:00:00",,',
-            'CLIQUE1,"ODSign - Pagamento","2026-12-05 12:00:00",19.99,BRL',
+            'CLIQUE1,"ODSign - Cadastro","2026-12-05 12:00:00-03:00",,',
+            'CLIQUE1,"ODSign - Pagamento","2026-12-05 12:00:00-03:00",19.99,BRL',
         ], array_values(array_filter(explode("\n", $csv))));
         $this->assertStringNotContainsString('escritorio.test', $csv);
         $this->assertSame(2, MarketingConversion::where('destination', 'google')->where('status', 'exported')->count());
