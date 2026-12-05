@@ -1,5 +1,6 @@
 import ODSignCore
 import PhotosUI
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -67,6 +68,7 @@ struct NewEnvelopeView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var editing: EditingRecipient?
     @State private var confirmingDiscard = false
+    @State private var previewURL: URL?
     let initialFile: UploadFile?
 
     struct EditingRecipient: Identifiable {
@@ -220,6 +222,7 @@ struct NewEnvelopeView: View {
             guard !items.isEmpty else { return }
             Task { await loadPhotos(items) }
         }
+        .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
             RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent) { saved in
                 model.upsert(saved)
@@ -232,20 +235,40 @@ struct NewEnvelopeView: View {
     private var documentsSection: some View {
         Section {
             ForEach(model.draft.files) { file in
-                HStack(spacing: 12) {
-                    IconTile(Self.symbol(for: file), tone: file.fileExtension == "pdf" ? .danger : .accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(file.filename)
-                            .lineLimit(2)
-                        let info = [Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · ")
-                        if !info.isEmpty {
-                            Text(info)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                // Tocar abre a prévia (Quick Look), para conferir o documento antes de enviar.
+                Button {
+                    preview(file)
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(Self.symbol(for: file), tone: file.fileExtension == "pdf" ? .danger : .accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.filename)
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                            let info = [Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !info.isEmpty {
+                                Text(info)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityHint("Mostra o documento.")
+                .contextMenu {
+                    Button {
+                        preview(file)
+                    } label: {
+                        Label("Visualizar", systemImage: "eye")
+                    }
+                    Button(role: .destructive) {
+                        model.draft.files.removeAll { $0.id == file.id }
+                    } label: {
+                        Label("Remover", systemImage: "trash")
                     }
                 }
-                .accessibilityElement(children: .combine)
             }
             .onDelete { offsets in
                 model.draft.files.remove(atOffsets: offsets)
@@ -326,6 +349,14 @@ struct NewEnvelopeView: View {
             types.append(contentsOf: [UTType(filenameExtension: "doc"), UTType(filenameExtension: "docx")].compactMap { $0 })
         }
         return types
+    }
+
+    private func preview(_ file: UploadFile) {
+        do {
+            previewURL = try TemporaryFiles.write(file.data, named: file.filename)
+        } catch {
+            app.show(message: "Não foi possível abrir \(file.filename).")
+        }
     }
 
     private func loadPhotos(_ items: [PhotosPickerItem]) async {

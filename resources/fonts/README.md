@@ -1,12 +1,12 @@
 # Fontes do ODSign
 
 Desde 04/12/2026 (redesenho no Material Design 3, `docs/design-system.md`) o app, o Superadmin, as páginas de
-assinatura, as páginas públicas e os apps do iPhone e do Android usam a **Google Sans Flex** (Google, fonte variável com
+assinatura, as páginas públicas e o app do Android usam a **Google Sans Flex** (Google, fonte variável com
 os eixos opsz, wdth, wght, ROND e slnt), com a **Roboto Mono** nos códigos. Na web vêm dos pacotes
 `@fontsource-variable/google-sans-flex` (corte `wght`) e `@fontsource/roboto-mono` (400), importados em
-`resources/css/fonts.css` e servidos pelo próprio app; nos apps, a TTF variável oficial do repositório google/fonts, sem
-alteração (`ios/ODSign/Resources/Fonts/GoogleSansFlex.ttf` com `OFL-GoogleSansFlex.txt` e
-`android/app/src/main/res/font/google_sans_flex.ttf`). Licença: SIL Open Font License 1.1, uso e distribuição livres,
+`resources/css/fonts.css` e servidos pelo próprio app; no Android, a TTF variável oficial do repositório google/fonts, sem
+alteração (`android/app/src/main/res/font/google_sans_flex.ttf`). O app do iPhone usa a SF Pro do sistema, com o
+Dynamic Type, desde 05/12/2026 (Liquid Glass do iOS 26, `docs/modulos/app-ios.md`). Licença: SIL Open Font License 1.1, uso e distribuição livres,
 inclusive comercial.
 
 Os e-mails e as imagens geradas seguem com a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1),
@@ -24,7 +24,7 @@ como faz com qualquer fonte).
 As fontes do próprio arquivo enviado para assinatura nunca mudam. A Amazon Ember saiu de vez em 27/11/2026 (arquivos e
 pilhas). Nenhum arquivo vem de serviço externo: tudo sai desta pasta. As cinco fontes manuscritas
 (`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e `caveat`, importadas em `resources/css/app.css`) só
-desenham a assinatura digitada. No iPhone, a Google Sans Flex segue o tamanho de texto escolhido pelo usuário (Dynamic Type). O site e a central de ajuda ficam fora deste repositório.
+desenham a assinatura digitada. O site e a central de ajuda ficam fora deste repositório.
 
 Antes: Inter no app (27/11 a 04/12/2026); Amazon Ember (Display nos títulos) em tudo, com a licença assumida pelo dono (25 a 27/11/2026); Inter Tight,
 Sanchez e Slabo no app, Arial nos e-mails e Arimo nos PDFs (algumas horas de 25/11/2026); SF Pro no app e Roboto nos

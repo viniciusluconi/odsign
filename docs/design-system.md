@@ -1,11 +1,12 @@
 # Design system do ODSign
 
-Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e os apps do iPhone e do Android usam o
+Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e o app do Android usam o
 **Material Design 3** (https://m3.material.io) espelhado nos componentes do **console do Firebase**
 (`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992`). Do design anterior (preset shadcn-vue
 Luma, Inter, Lucide) ficam **só as paletas de cores** do ODSign (decisão do dono no mesmo dia): `--primary` ultramar
 `#2f4be3`, os neutros e as cores de situação de `resources/css/palette.css` (claro e escuro) e, nos apps, os mesmos
 valores. Todo o resto (formas, tipografia, elevação, estados, componentes, layout e ícones) segue as tabelas abaixo.
+O app do iPhone segue o Liquid Glass do iOS 26 desde 05/12/2026, com as mesmas cores (seção Apps do celular).
 
 Arquivos: paleta em `resources/css/palette.css` (as cores de antes, sem mudança), tokens do M3 em
 `resources/css/tokens.css`, tema do Tailwind em `resources/css/theme.css`, componentes em `resources/css/components.css`
@@ -155,27 +156,36 @@ Regras: as telas usam só os `Ui*` e as classes `ods-*`; nada de raio, sombra ou
 
 ## Ícones
 
-Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase, nas telas web e nos dois apps.
+Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase, nas telas web e no app do Android (o iPhone usa os SF Symbols desde 05/12/2026).
 `scripts/icons/map.json` liga o nome usado nas telas (o mesmo de antes: `Plus`, `Trash2`, `FileText`…) ao símbolo
 (`add`, `delete`, `description`…); os desenhos ficam em `resources/icons/material-symbols/{20,24,48}` (tamanhos ópticos
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
 `scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
-escolhe o tamanho óptico pelo `size`), os imagesets do iPhone e os vetores de 24 dp do Android. Marcas (WhatsApp, Apple)
+escolhe o tamanho óptico pelo `size`), os vetores de 24 dp do Android e, no iPhone, só a marca do WhatsApp. Marcas (WhatsApp, Apple)
 seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos: 20 em listas, menus, botões e menu lateral; 24 em
 botões de ícone e barras; 16/18 dentro de texto e selos; 48 em estados vazios.
 
 ## Apps do celular
 
-iPhone (`ios/ODSign/Design`) e Android (`android/app/.../design`) seguem os mesmos tokens no padrão móvel do M3: Google
-Sans Flex (a fonte variável oficial, sem alteração, em `ios/ODSign/Resources/Fonts` e `android/app/src/main/res/font`,
-com a escala do M3 e o Dynamic Type no iPhone), Material Symbols, as cores de antes (primária `#2f4be3`, texto
-`#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas `#FAFAFA`), barra superior do M3
-(64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de 64 × 32 no primary-container),
-cartões contornados de 12 (contorno de 1 dp em texto a 10%, sem sombra), botões em pílula de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo
-flutuante), caixas do código de 48 × 56, janelas de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o
-desenho das telas de verificação do Google: ícone, título 24/32, a frase com o número mascarado, as caixas do código,
-**Reenviar código** de texto com a contagem e **Tentar de outra forma** (código por SMS e código de recuperação; a verificação
-em duas etapas é só por SMS desde 04/12/2026) como lista do M3.
+**Android** (`android/app/.../design`) segue os mesmos tokens no padrão móvel do M3: Google Sans Flex (a fonte variável
+oficial, sem alteração, em `android/app/src/main/res/font`, com a escala do M3), Material Symbols, as cores de antes
+(primária `#2f4be3`, texto `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas
+`#FAFAFA`), barra superior do M3 (64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de
+64 × 32 no primary-container), cartões contornados de 12 (contorno de 1 dp em texto a 10%, sem sombra), botões em pílula
+de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo flutuante), caixas do código de 48 × 56, janelas
+de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o desenho das telas de verificação do Google: ícone,
+título 24/32, a frase com o número mascarado, as caixas do código, **Reenviar código** de texto com a contagem e
+**Tentar de outra forma** (código por SMS e código de recuperação; a verificação em duas etapas é só por SMS desde
+04/12/2026) como lista do M3.
+
+**iPhone** (`ios/ODSign/Design`, desde 05/12/2026): o **Liquid Glass do iOS 26** nos componentes do próprio sistema
+(barra de abas que recolhe ao rolar, barras de navegação e de ferramentas, busca, folhas, alertas e menus), listas e
+formulários do sistema, SF Pro (a fonte do sistema) com Dynamic Type, SF Symbols, claro e escuro pela escolha do iPhone e
+só as cores do ODSign como cor (primária `#2f4be3`, no escuro `#5f78f0`, a mistura com o azul claro; neutros e fundos do
+sistema; `Theme.swift`). Botões de ação no vidro (`.glassProminent` na primária, `.glass` nos demais) só dentro de
+`if #available(iOS 26.0, *)`, com o estilo de antes do sistema no iOS 17 e 18 (`Design/Glass.swift`). As telas de código
+mantêm a ordem de sempre (símbolo, título, a frase com o número mascarado, seis caixas, o botão, **Reenviar código** com a
+contagem e **Tentar de outra forma** no cartão agrupado do sistema). Detalhes em `docs/modulos/app-ios.md` › Design.
 
 # Regras do app (cores, marca, tipografia, ícones, celular e interação)
 
@@ -223,7 +233,7 @@ Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); con
 ## Tipografia
 
 Google Sans Flex (fonte variável, licença OFL; `@fontsource-variable/google-sans-flex` na web, a TTF oficial sem
-alteração nos apps) em todo texto do app, do Superadmin, da assinatura e das páginas públicas, com a escala do M3 da
+alteração no app do Android; o iPhone usa a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e das páginas públicas, com a escala do M3 da
 seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm` 14/20, `text-base` 16/24, `text-2xl` 24/32…;
 `font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento extra entre letras nos rótulos). Roboto Mono
 em códigos (`font-mono`). Códigos, IDs e valores numéricos usam `tabular-nums`. E-mails seguem com Inter e Arial de
@@ -232,7 +242,7 @@ reserva e os PDFs com Arial (`App\Services\Pdf\PdfFont`); manuscritas só na ass
 
 ## Ícones (resumo)
 
-Material Symbols Outlined nas telas e nos apps (seção Ícones: mapa, tamanhos ópticos e o comando de geração), sempre
+Material Symbols Outlined nas telas e no app do Android (SF Symbols no iPhone desde 05/12/2026; seção Ícones: mapa, tamanhos ópticos e o comando de geração), sempre
 pelos componentes de `@/icons`; marcas no Bootstrap Icons; e-mails e PDFs no Bootstrap Icons em contorno.
 
 
