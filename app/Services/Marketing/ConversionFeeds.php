@@ -22,8 +22,8 @@ class ConversionFeeds
 
     /**
      * Código de clique da linha de marcação que vai quando não há conversões: a Central de dados recusa (na criação da
-     * conexão e na importação) um arquivo sem nenhuma linha de dados. A conexão no Google Ads tem um filtro que descarta
-     * essa linha (Google_Click_ID diferente de ODSIGN_SEM_DADOS), então nada é importado.
+     * conexão e na importação) um arquivo sem nenhuma linha de dados. O Google recusa essa linha (gclid inválido, uma linha
+     * com erro no histórico da conexão) e nada é contado; o filtro da conexão não existe para a origem HTTPS.
      */
     public const PLACEHOLDER = 'ODSIGN_SEM_DADOS';
 
