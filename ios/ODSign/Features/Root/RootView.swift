@@ -1,10 +1,10 @@
-import Combine
 import ODSignCore
 import SwiftUI
 import UIKit
 
 /// Escolhe a tela pela sessão: abertura, boas-vindas (entrar e criar conta), conta parada ou o app (com o bloqueio por
-/// Face ID por cima). As janelas de confirmação (M3) e o aviso rápido ficam aqui, por cima de tudo.
+/// Face ID por cima). As confirmações (alerta do sistema) e o aviso rápido (no vidro, no topo) ficam aqui, por cima de
+/// tudo.
 struct RootView: View {
     @Environment(AppModel.self) private var app
 
@@ -29,102 +29,72 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: app.state)
         .animation(.easeInOut(duration: 0.2), value: app.isLocked)
-        .toast($app.toast, bottomInset: toastInset)
-        .dialogHost($app.dialog)
-    }
-
-    /// O aviso rápido fica acima da barra de navegação de baixo quando ela está na tela.
-    private var toastInset: CGFloat {
-        app.state == .signedIn && !app.hidesNavigationBar ? Theme.navigationBarHeight + 12 : 16
+        .toast($app.toast)
+        .dialogAlert($app.dialog)
     }
 }
 
+/// A mesma imagem da tela de abertura do sistema (`UILaunchScreen`: o fundo e o símbolo de 96 pt, claro ou escuro).
 struct LaunchView: View {
     var body: some View {
         ZStack {
-            Theme.surfaceContainerLowest.ignoresSafeArea()
+            Color("LaunchBackground").ignoresSafeArea()
             Image("Symbol")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 72, height: 72)
+                .frame(width: 96, height: 96)
                 .accessibilityLabel("ODSign")
         }
     }
 }
 
-/// Abas do app com a barra de navegação de baixo do M3 (no lugar da barra de abas do iOS, que fica escondida). "Enviar"
-/// não é uma tela: abre o envio de documento por cima e a aba atual continua.
+/// As quatro abas na barra de abas do sistema (no vidro no iOS 26, recolhendo ao rolar). Tocar na aba que já está
+/// aberta volta ao começo dela. O envio de documento abre por cima, a partir do Início ou de Envelopes.
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
-    @State private var keyboardVisible = false
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.selectedTab) {
-            tab(HomeView(), .home)
-            tab(EnvelopesView(), .envelopes)
-            tab(Color.clear, .send)
-            tab(NotificationsView(), .notifications)
-            tab(AccountView(), .account)
+        TabView(selection: selection) {
+            HomeView()
+                .tabItem { Label("Início", systemImage: "house") }
+                .tag(AppTab.home)
+            EnvelopesView()
+                .tabItem { Label("Envelopes", systemImage: "doc.text") }
+                .tag(AppTab.envelopes)
+            NotificationsView()
+                .tabItem { Label("Notificações", systemImage: "bell") }
+                .badge(app.summary.unseen)
+                .tag(AppTab.notifications)
+            AccountView()
+                .tabItem { Label("Conta", systemImage: "person.crop.circle") }
+                .tag(AppTab.account)
         }
-        .onChange(of: app.selectedTab) { previous, current in
-            if current == .send {
-                app.selectedTab = previous == .send ? .home : previous
-                app.startNewEnvelope()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            keyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardVisible = false
-        }
+        .minimizingTabBar()
         .sheet(item: $app.newEnvelope) { request in
             NewEnvelopeView(initialFile: request.file)
                 .environment(app)
-                .font(.m3(.bodyLarge))
         }
     }
 
-    /// Cada aba esconde a barra do iOS (aplicado fora da pilha de navegação, vale para todas as telas dela) e leva a
-    /// barra do M3 embaixo, menos com o teclado aberto ou na conversa do Atendimento.
-    private func tab<Content: View>(_ content: Content, _ tab: AppTab) -> some View {
-        content
-            .toolbar(.hidden, for: .tabBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboardVisible && !app.hidesNavigationBar {
-                    navigationBar
-                }
-            }
-            .tag(tab)
-    }
-
-    private var navigationBar: some View {
-        BottomNavigationBar(items: [
-            NavigationBarItem(id: .home, title: "Início", icon: "House", identifier: "tab-home"),
-            NavigationBarItem(id: .envelopes, title: "Envelopes", icon: "FileText", identifier: "tab-envelopes"),
-            NavigationBarItem(id: .send, title: "Enviar", icon: "Plus", identifier: "tab-send"),
-            NavigationBarItem(id: .notifications, title: "Notificações", icon: "Bell", badge: app.summary.unseen, identifier: "tab-notifications"),
-            NavigationBarItem(id: .account, title: "Conta", icon: "CircleUser", identifier: "tab-account"),
-        ], selected: app.selectedTab) { tab in
-            if tab == .send {
-                app.startNewEnvelope()
-            } else if tab == app.selectedTab {
+    /// A aba escolhida; o toque na aba que já está aberta volta ao começo dela, como nos apps do sistema.
+    private var selection: Binding<AppTab> {
+        Binding {
+            app.selectedTab
+        } set: { tab in
+            if tab == app.selectedTab {
                 popToRoot(tab)
-            } else {
-                app.selectedTab = tab
             }
+            app.selectedTab = tab
         }
     }
 
-    /// Tocar na aba que já está aberta volta ao começo dela, como na barra de abas do iOS.
     private func popToRoot(_ tab: AppTab) {
         switch tab {
         case .home: app.homePath = NavigationPath()
         case .envelopes: app.envelopesPath = NavigationPath()
         case .notifications: app.notificationsPath = NavigationPath()
         case .account: app.accountPath = NavigationPath()
-        case .send: break
         }
     }
 }

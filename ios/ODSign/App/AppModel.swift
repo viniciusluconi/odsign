@@ -15,10 +15,11 @@ enum SessionState: Equatable {
     case inactive(String)
 }
 
+/// Abas do app (a barra de abas do sistema, no vidro no iOS 26). Enviar documento é um botão (no Início e em Envelopes),
+/// não uma aba.
 enum AppTab: Hashable {
     case home
     case envelopes
-    case send
     case notifications
     case account
 }
@@ -48,6 +49,8 @@ struct Toast: Identifiable, Equatable {
     let id = UUID()
     let message: String
     var isError = false
+    /// SF Symbol do aviso que não é de sucesso nem de erro (o padrão é o check verde ou o alerta vermelho).
+    var symbol: String?
 }
 
 /// Estado do app: sessão, quem está logado, contadores, navegação entre abas e links que abrem uma tela.
@@ -75,10 +78,8 @@ final class AppModel {
     var loginError: String?
     var authOptions: AuthOptions = .fallback
     var toast: Toast?
-    /// Confirmação na janela do M3, mostrada por cima de todo o app (RootView).
+    /// Confirmação no alerta do sistema, mostrada por cima de todo o app (RootView).
     var dialog: DialogRequest?
-    /// Tela que esconde a barra de navegação de baixo (a conversa do Atendimento, com o campo colado embaixo).
-    var hidesNavigationBar = false
 
     var isLocked = false
     var lockEnabled: Bool {
@@ -122,6 +123,10 @@ final class AppModel {
     func start() async {
         guard state == .launching else { return }
         if isMock {
+            if AppConfig.startsSignedOut {
+                state = .signedOut
+                return
+            }
             me = (try? await api.me()) ?? SampleData.me
             summary = me?.notifications ?? SampleData.me.notifications
             state = .signedIn
@@ -360,7 +365,7 @@ final class AppModel {
             if state == .signedIn {
                 newEnvelope = NewEnvelopeRequest(file: file)
             } else {
-                toast = Toast(message: "Entre na sua conta para enviar o documento.")
+                toast = Toast(message: "Entre na sua conta para enviar o documento.", symbol: "person.crop.circle")
             }
             return
         }
@@ -435,6 +440,16 @@ final class AppModel {
         case .touchID: return "Touch ID"
         case .opticID: return "Optic ID"
         default: return "código do iPhone"
+        }
+    }
+
+    /// Símbolo da biometria do aparelho (o cadeado quando só há o código).
+    var biometrySymbol: String {
+        switch biometryName {
+        case "Face ID": return "faceid"
+        case "Touch ID": return "touchid"
+        case "Optic ID": return "opticid"
+        default: return "lock.fill"
         }
     }
 }

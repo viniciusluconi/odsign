@@ -31,11 +31,12 @@ enum AuthRoute: Hashable {
 }
 
 /// Primeira tela de quem não entrou: o fundo do topo do site, "Do combinado ao assinado.", a ilustração e os dois
-/// caminhos (docs/modulos/app-login.md). As opções abrem no painel de baixo; o e-mail, em tela cheia.
+/// caminhos em botões de vidro (docs/modulos/app-login.md). As opções abrem no painel de baixo; o e-mail, em tela cheia.
+/// As boas-vindas são sempre escuras; o que abre por cima segue a aparência do iPhone.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 45
+    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 46
     @State private var sheet: AuthSheetMode?
     @State private var entry: AuthEntry?
     @State private var confirm: LinkConfirmation?
@@ -62,8 +63,8 @@ struct WelcomeView: View {
                     Text("ao assinado.")
                         .foregroundStyle(Theme.light)
                 }
-                .font(Font.custom(TypeRole.fontName, fixedSize: min(headline, 57)))
-                .tracking(-0.25)
+                .font(.system(size: min(headline, 58), weight: .bold))
+                .tracking(-0.6)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.top, 28)
@@ -75,29 +76,34 @@ struct WelcomeView: View {
                     .scaledToFit()
                     .frame(maxWidth: 520, maxHeight: .infinity)
                     .accessibilityHidden(true)
-                VStack(spacing: 4) {
+                VStack(spacing: 12) {
                     if let message = app.loginError {
                         NoticeBanner(message: message)
-                            .padding(.bottom, 8)
+                            .environment(\.colorScheme, .light)
+                            .padding(.bottom, 4)
                     }
-                    // No fundo escuro, as cores invertidas do M3: o preenchido em branco com o texto escuro e o
-                    // contornado em branco.
-                    Button {
-                        // Sem o cadastro público, os dois caminhos levam às opções de entrar.
-                        open(app.authOptions.signup ? .start : .login)
-                    } label: {
-                        Text("Primeiros passos")
-                            .foregroundStyle(Theme.ink)
+                    GlassGroup(spacing: 12) {
+                        VStack(spacing: 12) {
+                            Button {
+                                // Sem o cadastro público, os dois caminhos levam às opções de entrar.
+                                open(app.authOptions.signup ? .start : .login)
+                            } label: {
+                                ButtonLabel("Primeiros passos", spinner: Theme.ink)
+                                    .foregroundStyle(Theme.ink)
+                            }
+                            .actionButton(.primary)
+                            .tint(.white)
+                            .accessibilityIdentifier("welcome-start")
+                            Button {
+                                open(.login)
+                            } label: {
+                                ButtonLabel("Já tenho uma conta")
+                                    .foregroundStyle(.white)
+                            }
+                            .actionButton(.secondary)
+                            .accessibilityIdentifier("welcome-login")
+                        }
                     }
-                    .buttonStyle(WelcomeButtonStyle(filled: true))
-                    .accessibilityIdentifier("welcome-start")
-                    Button {
-                        open(.login)
-                    } label: {
-                        Text("Já tenho uma conta")
-                    }
-                    .buttonStyle(WelcomeButtonStyle(filled: false))
-                    .accessibilityIdentifier("welcome-login")
                 }
                 .frame(maxWidth: 520)
                 .padding(.horizontal, 24)
@@ -110,14 +116,14 @@ struct WelcomeView: View {
             AuthOptionsSheet(mode: mode, marketing: $marketing, busy: busy, error: sheetError, open: openPage) { choice in
                 choose(choice, from: mode)
             }
-            .preferredColorScheme(.light)
+            .preferredColorScheme(systemColorScheme())
             .environment(app)
         }
         .fullScreenCover(item: $entry) { entry in
             AuthFlowView(entry: entry, marketing: $marketing) {
                 self.entry = nil
             }
-            .preferredColorScheme(.light)
+            .preferredColorScheme(systemColorScheme())
             .environment(app)
         }
         .sheet(item: $confirm, onDismiss: runAfterSheet) { pending in
@@ -127,11 +133,11 @@ struct WelcomeView: View {
                 confirm = nil
             }
             .presentationDetents([.medium, .large])
-            .preferredColorScheme(.light)
+            .preferredColorScheme(systemColorScheme())
         }
         .sheet(item: $page) { page in
             SafariView(url: page.url).ignoresSafeArea()
-                .preferredColorScheme(.light)
+                .preferredColorScheme(systemColorScheme())
         }
     }
 
@@ -249,8 +255,8 @@ struct WelcomeView: View {
     }
 }
 
-/// Painel de baixo com as opções: Google, Apple (quando o servidor oferece) e o e-mail, a caixa das novidades, os termos
-/// e Cancelar.
+/// Painel de baixo com as opções (no vidro do sistema no iOS 26): Google, Apple (quando o servidor oferece) e o e-mail,
+/// a opção das novidades, os termos e o X para fechar.
 struct AuthOptionsSheet: View {
     enum Choice {
         case google(clientId: String)
@@ -279,56 +285,55 @@ struct AuthOptionsSheet: View {
 
     var body: some View {
         let options = app.authOptions
-        VStack(alignment: .leading, spacing: 8) {
-            // Alça do painel de baixo do M3 (32 × 4).
-            Capsule()
-                .fill(Theme.onSurfaceVariant.opacity(0.4))
-                .frame(width: 32, height: 4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 16)
-                .padding(.bottom, 12)
-                .accessibilityHidden(true)
-            Text(mode == .start ? "Primeiros passos" : "Entrar")
-                .textStyle(.headlineSmall)
-                .foregroundStyle(Theme.onSurface)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 8)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                Text(mode == .start ? "Primeiros passos" : "Entrar")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                CloseButton(label: "Cancelar") { choose(.cancel) }
+            }
+            .padding(.bottom, 4)
             if let error {
                 NoticeBanner(message: error)
-                    .padding(.bottom, 4)
             }
-            if let google = options.google {
-                AuthProviderButton(title: "Continuar com Google", loading: busy == "google", identifier: "google-button") {
-                    Image("GoogleLogo").resizable().scaledToFit()
-                } action: {
-                    choose(.google(clientId: google.clientId))
+            GlassGroup(spacing: 12) {
+                VStack(spacing: 12) {
+                    if let google = options.google {
+                        AuthProviderButton(title: "Continuar com Google", loading: busy == "google", identifier: "google-button") {
+                            Image("GoogleLogo").resizable().scaledToFit()
+                        } action: {
+                            choose(.google(clientId: google.clientId))
+                        }
+                    }
+                    if options.apple {
+                        AuthProviderButton(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
+                            Image(systemName: "apple.logo")
+                                .resizable()
+                                .scaledToFit()
+                                .foregroundStyle(.primary)
+                        } action: {
+                            choose(.apple)
+                        }
+                    }
+                    AuthProviderButton(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
+                        Image(systemName: mode == .start ? "envelope.fill" : "person.crop.circle.fill")
+                            .resizable()
+                            .scaledToFit()
+                            .foregroundStyle(.secondary)
+                    } action: {
+                        choose(.email)
+                    }
                 }
-            }
-            if options.apple {
-                AuthProviderButton(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
-                    Icon("Apple", size: 20).foregroundStyle(Color.black)
-                } action: {
-                    choose(.apple)
-                }
-            }
-            AuthProviderButton(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
-                Icon(mode == .start ? "Mail" : "CircleUser", size: 20).foregroundStyle(Theme.onSurfaceVariant)
-            } action: {
-                choose(.email)
             }
             MarketingCheckbox(isOn: $marketing)
-                .padding(.top, 8)
+                .padding(.top, 6)
             TermsText(options: options, open: open)
-            HStack {
-                Spacer()
-                Button("Cancelar") { choose(.cancel) }
-                    .buttonStyle(.m3(.text))
-            }
-            .padding(.top, 4)
         }
         .disabled(busy != nil)
         .padding(.horizontal, 24)
-        .padding(.bottom, 8)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
         .frame(maxWidth: 560)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { proxy in
@@ -338,35 +343,9 @@ struct AuthOptionsSheet: View {
             if value > 0 { height = value }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
         .presentationDetents([.height(height)])
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(Theme.Shape.extraLarge)
+        .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(busy != nil)
-    }
-}
-
-/// Botões das boas-vindas no fundo escuro (pílula de 40 com o alvo de 48): o preenchido em branco e o contornado em
-/// branco, nas cores invertidas do M3.
-struct WelcomeButtonStyle: ButtonStyle {
-    let filled: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .textStyle(.labelLarge)
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
-            .background(Capsule().fill(filled ? Color.white : Color.clear))
-            .overlay {
-                if !filled {
-                    Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
-                }
-            }
-            .overlay(Capsule().fill((filled ? Theme.ink : Color.white).opacity(configuration.isPressed ? Theme.statePressed : 0)))
-            .padding(.vertical, (Theme.touchTarget - Theme.buttonHeight) / 2)
-            .contentShape(Rectangle())
-            .animation(Theme.motionStandard, value: configuration.isPressed)
     }
 }
 
@@ -434,7 +413,6 @@ struct AuthFlowView: View {
                 }
             }
         }
-        .tint(Theme.primary)
-        .font(.m3(.bodyLarge))
+        .tint(Theme.accent)
     }
 }

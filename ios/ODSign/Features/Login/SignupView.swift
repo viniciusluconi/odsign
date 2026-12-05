@@ -50,7 +50,8 @@ struct SignupView: View {
             case .email:
                 if identity != nil {
                     if signup == nil && (loading || (errors.general == nil && existing == nil)) {
-                        CircularProgress()
+                        ProgressView()
+                            .controlSize(.large)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 40)
                     } else {
@@ -100,11 +101,11 @@ struct SignupView: View {
         }
     }
 
-    /// "Etapa 2 de 3" acima do título, em label-large na primária.
+    /// "Etapa 2 de 3" acima do título, na primária.
     private func stepHint(_ number: Int) -> some View {
         Text("Etapa \(number) de 3")
-            .textStyle(.labelLarge)
-            .foregroundStyle(Theme.primary)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.accent)
             .padding(.bottom, -16)
     }
 
@@ -137,17 +138,14 @@ struct SignupView: View {
             stepHint(2)
             AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
             banners
-            // O e-mail da etapa 1, como o chip da conta nas telas do Google.
-            HStack(spacing: 8) {
-                Icon("Mail", size: 18).foregroundStyle(Theme.onSurfaceVariant)
-                Text(email)
-                    .textStyle(.labelLarge)
-                    .foregroundStyle(Theme.onSurface)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .overlay(Capsule().strokeBorder(Theme.outlineVariant, lineWidth: 1))
+            // O e-mail da etapa 1, na pílula da conta.
+            Label(email, systemImage: "envelope.fill")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Capsule().fill(Color(.tertiarySystemFill)))
             AuthField(label: "Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
             AuthField(label: "Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
             AuthField(label: "Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
@@ -168,12 +166,12 @@ struct SignupView: View {
         return filled && (withIdentity || !password.isEmpty)
     }
 
-    /// Código por SMS no desenho das telas de verificação do Google: ícone, título, a frase com o celular mascarado,
+    /// Código por SMS no desenho das telas de verificação: o símbolo, o título, a frase com o celular mascarado,
     /// as seis caixas, Criar conta, Reenviar código com a contagem e, em "Tentar de outra forma", voltar aos dados.
     private var codeStep: some View {
         VStack(alignment: .leading, spacing: 24) {
             stepHint(3)
-            VerificationHeader(icon: "MessageSquareText", title: "Confirme o seu celular", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
+            VerificationHeader(symbol: "message.fill", title: "Confirme o seu celular", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
             banners
             VerificationCodeField(code: $code, error: errors["code"], identifier: "signup-code")
             VStack(alignment: .leading, spacing: 0) {
@@ -185,7 +183,7 @@ struct SignupView: View {
                 }
             }
             TryAnotherWayList(options: [
-                VerificationAlternative(id: "signup-change-phone", icon: "PenLine", title: "Alterar o celular ou os dados") {
+                VerificationAlternative(id: "signup-change-phone", symbol: "pencil", title: "Alterar o celular ou os dados") {
                     errors = FieldErrors()
                     step = .details
                 },

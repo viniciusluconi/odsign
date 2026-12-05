@@ -164,7 +164,7 @@ struct DeliveryTicks: View {
         Group {
             switch delivery {
             case .pending:
-                Icon("Clock", size: 12)
+                Image(systemName: "clock").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.chatMeta)
             case .sent:
                 CheckmarkShape()
@@ -184,7 +184,7 @@ struct DeliveryTicks: View {
                 }
                 .frame(width: 16, alignment: .leading)
             case .failed:
-                Icon("CircleAlert", size: 14)
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 12))
                     .foregroundStyle(Theme.chatError)
             }
         }
@@ -203,17 +203,17 @@ struct DeliveryTicks: View {
     }
 }
 
-/// Separador de dia ("Hoje", "Ontem", a data) em pílula branca no centro.
+/// Separador de dia ("Hoje", "Ontem", a data) em pílula clara (escura no modo escuro) no centro.
 struct ChatDayPill: View {
     let label: String
 
     var body: some View {
         Text(label)
-            .font(.m3(.labelMedium))
+            .font(.caption.weight(.medium))
             .foregroundStyle(Theme.chatSystemText)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Capsule().fill(Color.white.opacity(0.92)))
+            .background(Capsule().fill(Theme.chatPill))
             .shadow(color: Color.black.opacity(0.08), radius: 0.5, x: 0, y: 1)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
@@ -228,7 +228,7 @@ struct ChatSystemPill: View {
 
     var body: some View {
         Text(text)
-            .font(.m3(.bodySmall))
+            .font(.footnote)
             .foregroundStyle(Theme.chatSystemText)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
@@ -283,7 +283,7 @@ struct SupportMessageBubble: View {
         VStack(alignment: .leading, spacing: 4) {
             if let caption {
                 Text(caption)
-                    .font(.m3(.labelMedium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(item.source == "team" ? Theme.chatGreen : Theme.chatMeta)
             }
             if let media = item.media {
@@ -291,15 +291,15 @@ struct SupportMessageBubble: View {
             }
             if let text = item.caption {
                 // O espaço invisível no fim guarda o lugar da hora na última linha, como no WhatsApp.
-                Text("\(text)\(Text(metaSpacer).font(.m3(.labelSmall)))")
-                    .font(.m3(.bodyLarge))
+                Text("\(text)\(Text(metaSpacer).font(.caption2))")
+                    .font(.body)
                     .foregroundStyle(Theme.chatText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .overlay(alignment: .bottomTrailing) { meta }
             } else if item.media == nil {
-                Text("\(item.displayText)\(Text(metaSpacer).font(.m3(.labelSmall)))")
-                    .font(.m3(.bodyLarge).italic())
+                Text("\(item.displayText)\(Text(metaSpacer).font(.caption2))")
+                    .font(.body.italic())
                     .foregroundStyle(Theme.chatMeta)
                     .overlay(alignment: .bottomTrailing) { meta }
             } else {
@@ -310,7 +310,7 @@ struct SupportMessageBubble: View {
             }
             if item.failed {
                 Text(item.error.flatMap { $0.isEmpty ? nil : $0 } ?? "A mensagem não foi enviada.")
-                    .font(.m3(.bodySmall))
+                    .font(.footnote)
                     .foregroundStyle(Theme.chatError)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -326,7 +326,7 @@ struct SupportMessageBubble: View {
     private var meta: some View {
         HStack(spacing: 3) {
             Text(Formatting.time(item.at))
-                .font(Font.custom(TypeRole.fontName, size: 11, relativeTo: .caption2))
+                .font(Font.caption2)
                 .foregroundStyle(Theme.chatMeta)
             if outgoing {
                 DeliveryTicks(delivery: item.delivery)
@@ -348,10 +348,10 @@ struct SupportMediaView: View {
     var body: some View {
         if let error = media.error, !error.isEmpty, media.kind != .location {
             HStack(alignment: .top, spacing: 8) {
-                Icon("CircleAlert", size: 16)
+                Image(systemName: "exclamationmark.circle").font(.subheadline)
                     .foregroundStyle(Theme.chatMeta)
                 Text("\(media.displayName): \(error)")
-                    .font(.m3(.bodySmall))
+                    .font(.footnote)
                     .foregroundStyle(Theme.chatMeta)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -366,7 +366,7 @@ struct SupportMediaView: View {
                 Button {
                     if let url = media.locationURL { openURL(url) }
                 } label: {
-                    fileRow(icon: "MapPin", title: "Localização", detail: "Abrir no mapa")
+                    fileRow(symbol: "mappin.circle.fill", title: "Localização", detail: "Abrir no mapa")
                 }
                 .buttonStyle(.plain)
             case .video, .document, .other:
@@ -378,7 +378,7 @@ struct SupportMediaView: View {
                         }
                     }
                 } label: {
-                    fileRow(icon: media.kind == .video ? "Play" : "FileText", title: media.displayName, detail: [media.kind == .video ? "Vídeo" : nil, Formatting.fileSize(media.size).isEmpty ? nil : Formatting.fileSize(media.size)].compactMap { $0 }.joined(separator: " · "))
+                    fileRow(symbol: media.kind == .video ? "play.rectangle.fill" : "doc.text.fill", title: media.displayName, detail: [media.kind == .video ? "Vídeo" : nil, Formatting.fileSize(media.size).isEmpty ? nil : Formatting.fileSize(media.size)].compactMap { $0 }.joined(separator: " · "))
                 }
                 .buttonStyle(.plain)
                 .disabled(!media.isAvailable)
@@ -386,26 +386,27 @@ struct SupportMediaView: View {
         }
     }
 
-    private func fileRow(icon: String, title: String, detail: String) -> some View {
+    private func fileRow(symbol: String, title: String, detail: String) -> some View {
         HStack(spacing: 10) {
             ZStack {
                 if store.loadingKey == item.key {
-                    CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
+                    ProgressView().tint(Theme.chatMeta)
                 } else {
-                    Icon(icon, size: 24)
+                    Image(systemName: symbol)
+                        .font(.title3)
                         .foregroundStyle(Theme.chatMeta)
                 }
             }
             .frame(width: 40, height: 40)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.06)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.m3(.titleSmall))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.chatText)
                     .lineLimit(2)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.m3(.bodySmall))
+                        .font(.footnote)
                         .foregroundStyle(Theme.chatMeta)
                 }
             }
@@ -413,7 +414,7 @@ struct SupportMediaView: View {
         }
         .padding(6)
         .frame(width: 240)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)))
         .contentShape(Rectangle())
     }
 }
@@ -436,7 +437,7 @@ struct SupportAudioView: View {
                     Circle()
                         .fill(outgoing ? Theme.chatGreen.opacity(0.18) : Theme.chatMeta.opacity(0.15))
                         .frame(width: 40, height: 40)
-                    Icon("Mic", size: 16)
+                    Image(systemName: "mic.fill").font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.chatGreen)
                         .padding(2)
                 }
@@ -451,9 +452,9 @@ struct SupportAudioView: View {
             } label: {
                 ZStack {
                     if store.loadingKey == item.key {
-                        CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
+                        ProgressView().tint(Theme.chatMeta)
                     } else {
-                        Icon(isCurrent && store.isPlaying ? "Pause" : "Play", size: 34)
+                        Image(systemName: isCurrent && store.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26))
                             .foregroundStyle(Theme.chatMeta)
                     }
                 }
@@ -467,7 +468,7 @@ struct SupportAudioView: View {
                 Waveform(seed: item.key, progress: isCurrent ? store.progress : 0, played: outgoing ? Theme.chatGreen : Theme.chatRead)
                     .frame(height: 22)
                 Text(durationText)
-                    .font(Font.custom(TypeRole.fontName, size: 11, relativeTo: .caption2).monospacedDigit())
+                    .font(Font.caption2.monospacedDigit())
                     .foregroundStyle(Theme.chatMeta)
             }
         }
@@ -536,19 +537,19 @@ struct SupportImageView: View {
             if image != nil { fullScreen = true }
         } label: {
             ZStack {
-                Rectangle().fill(Color.black.opacity(0.06))
+                Rectangle().fill(Color.primary.opacity(0.06))
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                 } else if failed {
                     Text("Não foi possível carregar a imagem.")
-                        .font(.m3(.bodySmall))
+                        .font(.footnote)
                         .foregroundStyle(Theme.chatMeta)
                         .multilineTextAlignment(.center)
                         .padding(12)
                 } else {
-                    CircularProgress(size: 24, lineWidth: 3, color: Theme.chatMeta)
+                    ProgressView().tint(Theme.chatMeta)
                 }
             }
             .frame(width: 240, height: 240)
@@ -597,17 +598,20 @@ struct ImageViewer: View {
                 }
             }
             .background(Color.black.ignoresSafeArea())
-            .toolbarBackground(Color.black, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Fechar") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Fechar")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         sharing = true
                     } label: {
-                        Icon("Share", size: 20)
+                        Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Compartilhar")
                 }
@@ -616,5 +620,6 @@ struct ImageViewer: View {
                 ShareSheet(items: [image])
             }
         }
+        .preferredColorScheme(.dark)
     }
 }

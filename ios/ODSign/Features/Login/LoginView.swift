@@ -95,6 +95,12 @@ struct LinkPasswordView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            form
+        }
+    }
+
+    private var form: some View {
         AuthScreen(leading: .close, action: { dismiss() }) {
             AuthHeading(title: "Confirme que é você", subtitle: confirmation.message)
             if let message = errors.general {
@@ -130,31 +136,32 @@ struct InactiveView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer()
-            EmptyStateView(icon: "Lock", title: "Acesso suspenso", message: message)
-            Spacer()
-            VStack(spacing: 0) {
-                Button {
-                    retrying = true
-                    Task {
-                        await app.retryInactive()
-                        retrying = false
+            EmptyStateView(symbol: "lock.fill", title: "Acesso suspenso", message: message)
+            GlassGroup(spacing: 12) {
+                VStack(spacing: 12) {
+                    Button {
+                        retrying = true
+                        Task {
+                            await app.retryInactive()
+                            retrying = false
+                        }
+                    } label: {
+                        ButtonLabel("Tentar de novo", loading: retrying)
                     }
-                } label: {
-                    ButtonLabel("Tentar de novo", loading: retrying)
+                    .actionButton(.primary)
+                    .disabled(retrying)
+                    Button {
+                        Task { await app.signOut() }
+                    } label: {
+                        ButtonLabel("Sair desta conta")
+                    }
+                    .actionButton(.secondary)
                 }
-                .buttonStyle(.m3(.filled, fullWidth: true))
-                .disabled(retrying)
-                Button("Sair desta conta") {
-                    Task { await app.signOut() }
-                }
-                .buttonStyle(.m3(.outlined, fullWidth: true))
             }
             .frame(maxWidth: 520)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
     }
 }
 
@@ -163,34 +170,30 @@ struct LockView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             Spacer()
-            Image("Symbol")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 56, height: 56)
+            BrandSymbol(size: 64)
                 .accessibilityHidden(true)
-                .padding(.bottom, 8)
+                .padding(.bottom, 10)
             Text("ODSign bloqueado")
-                .textStyle(.headlineSmall)
-                .foregroundStyle(Theme.onSurface)
+                .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             Text("Use o \(app.biometryName) para ver os seus envelopes.")
-                .textStyle(.bodyLarge)
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.body)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
             Button {
                 Task { await app.unlock() }
             } label: {
-                ButtonLabel("Desbloquear", icon: "ScanFace")
+                ButtonLabel("Desbloquear", symbol: app.biometrySymbol)
             }
-            .buttonStyle(.m3(.filled, fullWidth: true))
+            .actionButton(.primary)
             .frame(maxWidth: 520)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
+        .background(Color(.systemBackground).ignoresSafeArea())
         .task { await app.unlock() }
     }
 }

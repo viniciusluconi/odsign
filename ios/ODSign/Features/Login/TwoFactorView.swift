@@ -76,10 +76,10 @@ struct TwoFactorView: View {
     private var header: some View {
         switch mode {
         case .authenticator:
-            VerificationHeader(icon: "ShieldLock", title: "Verificação em duas etapas", message: "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign.")
+            VerificationHeader(symbol: "lock.shield.fill", title: "Verificação em duas etapas", message: "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign.")
         case .sms:
             VerificationHeader(
-                icon: "Sms",
+                symbol: "message.fill",
                 title: "Digite o código",
                 message: smsSent == nil
                     ? (phone.isEmpty ? "Enviando um código por SMS para o seu celular." : "Enviando um código por SMS para \(phone).")
@@ -87,7 +87,7 @@ struct TwoFactorView: View {
                 highlight: phone
             )
         case .recovery:
-            VerificationHeader(icon: "Password", title: "Use um código de recuperação", message: "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só.")
+            VerificationHeader(symbol: "key.fill", title: "Use um código de recuperação", message: "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só.")
         }
     }
 
@@ -96,12 +96,12 @@ struct TwoFactorView: View {
     private var alternatives: [VerificationAlternative] {
         var options: [VerificationAlternative] = []
         if mode != .authenticator && challenge.method == .totp {
-            options.append(VerificationAlternative(id: "two-factor-authenticator", icon: "ShieldLock", title: "Usar o app autenticador", detail: "O código de 6 dígitos do app") {
+            options.append(VerificationAlternative(id: "two-factor-authenticator", symbol: "lock.shield", title: "Usar o app autenticador", detail: "O código de 6 dígitos do app") {
                 switchTo(.authenticator)
             })
         }
         if mode != .sms && challenge.offersSMS {
-            options.append(VerificationAlternative(id: "two-factor-sms", icon: "Sms", title: "Receber código por SMS", detail: phone.isEmpty ? nil : phone) {
+            options.append(VerificationAlternative(id: "two-factor-sms", symbol: "message", title: "Receber código por SMS", detail: phone.isEmpty ? nil : phone) {
                 switchTo(.sms)
                 if smsSent == nil {
                     Task { await sendSMS() }
@@ -109,7 +109,7 @@ struct TwoFactorView: View {
             })
         }
         if mode != .recovery {
-            options.append(VerificationAlternative(id: "two-factor-recovery-option", icon: "Password", title: "Usar um código de recuperação", detail: "Um dos códigos que você guardou") {
+            options.append(VerificationAlternative(id: "two-factor-recovery-option", symbol: "key", title: "Usar um código de recuperação", detail: "Um dos códigos que você guardou") {
                 switchTo(.recovery)
             })
         }

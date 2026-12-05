@@ -103,9 +103,9 @@ final class VoiceRecorder {
     }
 }
 
-/// Barra de digitação como a do WhatsApp: botão de emoji dentro do campo em pílula branca (que cresce até 5 linhas) e, à
-/// direita, o botão verde redondo: microfone com o campo vazio e enviar com texto. Gravando: lixeira para cancelar, ponto
-/// vermelho, o tempo correndo e o enviar.
+/// Campo de digitação como o do WhatsApp, no vidro (iOS 26): o botão de emoji dentro do campo em pílula (que cresce até
+/// 5 linhas) e, à direita, o botão verde redondo: microfone com o campo vazio e enviar com texto. Gravando: lixeira para
+/// cancelar, ponto vermelho, o tempo correndo e o enviar.
 struct SupportComposer: View {
     @Binding var draft: String
     let recorder: VoiceRecorder
@@ -120,21 +120,23 @@ struct SupportComposer: View {
     private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if recorder.isRecording {
-                recording
-            } else {
-                field
+        GlassGroup(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                Group {
+                    if recorder.isRecording {
+                        recording
+                    } else {
+                        field
+                    }
+                }
+                .glass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                actionButton
             }
-            actionButton
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .padding(.top, 6)
-        .padding(.bottom, 6)
-        .background(Theme.chatBar.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) {
-            Rectangle().fill(Color.black.opacity(0.08)).frame(height: 0.5)
-        }
+        .padding(.bottom, 8)
+        .animation(.snappy(duration: 0.25), value: recorder.isRecording)
         .sheet(isPresented: $showEmoji) {
             EmojiPicker { emoji in
                 draft += emoji
@@ -145,31 +147,29 @@ struct SupportComposer: View {
     }
 
     private var field: some View {
-        HStack(alignment: .bottom, spacing: 4) {
+        HStack(alignment: .bottom, spacing: 2) {
             Button {
                 showEmoji = true
             } label: {
-                Icon("Smile", size: 24)
-                    .foregroundStyle(Theme.chatMeta)
-                    .frame(width: 36, height: 36)
+                Image(systemName: "face.smiling")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Emojis")
             TextField("Mensagem", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
-                .font(.m3(.bodyLarge))
-                .foregroundStyle(Theme.chatText)
+                .font(.body)
                 .tint(Theme.chatGreen)
                 .focused($focused)
-                .padding(.vertical, 8)
-                .padding(.trailing, 12)
+                .padding(.vertical, 11)
+                .padding(.trailing, 14)
                 .accessibilityIdentifier("support-reply")
         }
-        .padding(.leading, 4)
-        .frame(minHeight: 40)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+        .padding(.leading, 2)
+        .frame(minHeight: 44)
     }
 
     private var recording: some View {
@@ -177,9 +177,10 @@ struct SupportComposer: View {
             Button {
                 recorder.cancel()
             } label: {
-                Icon("Trash2", size: 24)
-                    .foregroundStyle(Theme.chatMeta)
-                    .frame(width: 40, height: 40)
+                Image(systemName: "trash")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -193,15 +194,16 @@ struct SupportComposer: View {
                 .onDisappear { pulse = false }
                 .accessibilityHidden(true)
             Text(Formatting.duration(recorder.elapsed))
-                .font(.m3(.bodyLarge).monospacedDigit())
-                .foregroundStyle(Theme.chatText)
+                .font(.body.monospacedDigit())
+                .foregroundStyle(.primary)
             Text("Gravando…")
-                .font(.m3(.bodyMedium))
-                .foregroundStyle(Theme.chatMeta)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 40)
+        .padding(.leading, 2)
+        .frame(minHeight: 44)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Gravando mensagem de voz, \(Formatting.duration(recorder.elapsed))")
     }
@@ -218,29 +220,29 @@ struct SupportComposer: View {
             }
         } label: {
             ZStack {
-                Circle().fill(Theme.chatGreen)
                 if busy {
-                    CircularProgress(size: 22, lineWidth: 2.5, color: .white)
-                } else if recorder.isRecording || hasText {
-                    Icon("Send", size: 20)
-                        .foregroundStyle(.white)
+                    ProgressView()
+                        .tint(.white)
                 } else {
-                    Icon("Mic", size: 24)
+                    Image(systemName: recorder.isRecording || hasText ? "paperplane.fill" : "mic.fill")
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 44, height: 44)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .glass(in: Circle(), tint: Theme.chatGreen, interactive: true)
         .disabled(busy)
         .accessibilityLabel(recorder.isRecording ? "Enviar a mensagem de voz" : (hasText ? "Enviar" : "Gravar mensagem de voz"))
         .accessibilityIdentifier("support-send")
     }
 }
 
-/// Seletor de emojis: as categorias mais usadas em abas e a grade; cada toque insere no campo (o teclado do sistema
-/// continua aceitando emoji).
+/// Seletor de emojis: as categorias mais usadas no controle segmentado do sistema e a grade; cada toque insere no campo
+/// (o teclado do sistema continua aceitando emoji).
 struct EmojiPicker: View {
     let onPick: (String) -> Void
     @State private var category = 0
@@ -265,36 +267,41 @@ struct EmojiPicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Categorias nos botões segmentados do M3 (o nome da categoria aparece logo abaixo).
-            SegmentedButtons(options: Array(Self.categories.indices), selection: $category) { Self.categories[$0].symbol }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .accessibilityLabel("Categoria")
+            Picker("Categoria", selection: $category) {
+                ForEach(Self.categories.indices, id: \.self) { index in
+                    Text(Self.categories[index].symbol)
+                        .accessibilityLabel(Self.categories[index].title)
+                        .tag(index)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
             Text(Self.categories[category].title)
-                .font(.m3(.labelMedium))
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
+                .padding(.top, 8)
                 .padding(.bottom, 4)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
                     ForEach(Self.categories[category].emojis, id: \.self) { emoji in
                         Button {
                             onPick(emoji)
-                            UISelectionFeedbackGenerator().selectionChanged()
                         } label: {
                             Text(emoji)
                                 .font(.system(size: 30))
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 16)
             }
         }
-        .background(Theme.surface)
+        .sensoryFeedback(.selection, trigger: category)
     }
 }

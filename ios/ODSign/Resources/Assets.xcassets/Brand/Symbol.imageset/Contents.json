@@ -3,6 +3,16 @@
         {
             "filename": "odsign-simbolo-ultramar.svg",
             "idiom": "universal"
+        },
+        {
+            "appearances": [
+                {
+                    "appearance": "luminosity",
+                    "value": "dark"
+                }
+            ],
+            "filename": "odsign-simbolo-luz.svg",
+            "idiom": "universal"
         }
     ],
     "info": {

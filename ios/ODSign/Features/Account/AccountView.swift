@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Conta: quem está no app, o painel Super Administrador (só para o Superadmin completo), bloqueio com Face ID, notificações, ajuda e documentos legais, sair e excluir a conta.
-/// Sem plano, preço ou contratação (o app é igual para todos; ver docs/estrategia-app-ios.md). Cartões do M3 com itens
-/// de lista e o interruptor do M3.
+/// Conta, no desenho dos Ajustes do iPhone: quem está no app, o painel Super Administrador (só para o Superadmin
+/// completo), bloqueio com Face ID, notificações, ajuda e documentos legais, sair e excluir a conta. Sem plano, preço ou
+/// contratação (o app é igual para todos; ver docs/estrategia-app-ios.md).
 struct AccountView: View {
     @Environment(AppModel.self) private var app
     @State private var page: WebPage?
@@ -14,103 +14,107 @@ struct AccountView: View {
     var body: some View {
         @Bindable var app = app
         NavigationStack(path: $app.accountPath) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if let me = app.me {
+            List {
+                if let me = app.me {
+                    Section {
                         profile(me)
-                        if me.user.superadmin {
-                            section(nil, footer: "Resumo, contas, usuários e atendimento da plataforma.") {
-                                NavigationLink {
-                                    SuperadminView()
-                                } label: {
-                                    ListItem("Super Administrador", icon: "ShieldCheck", iconTint: Theme.primary) {
-                                        ListChevron()
-                                    }
-                                }
-                                .buttonStyle(.listRow)
-                                .accessibilityIdentifier("superadmin")
-                            }
-                        }
                     }
-                    section("Segurança", footer: "Pede o \(app.biometryName) ao voltar para o app depois de 30 segundos fora.") {
-                        Toggle(isOn: $app.lockEnabled) {
-                            HStack(spacing: 16) {
-                                ListItemIcon(name: "Lock")
-                                Text("Bloquear com \(app.biometryName)")
-                                    .textStyle(.bodyLarge)
-                                    .foregroundStyle(Theme.onSurface)
-                            }
-                        }
-                        .toggleStyle(.m3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 56)
-                    }
-                    section("Notificações", footer: "Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.") {
-                        ListItem("Notificações no iPhone", icon: "Bell") {
-                            Text(pushLabel)
-                                .textStyle(.labelLarge)
-                                .foregroundStyle(pushStatus == .authorized ? Theme.seal : Theme.onSurfaceVariant)
-                        }
-                        if pushStatus == .denied {
-                            ListDivider(inset: 56)
-                            Button("Ativar nos Ajustes do iPhone") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
+                    if me.user.superadmin {
+                        Section {
+                            NavigationLink {
+                                SuperadminView()
+                            } label: {
+                                Label {
+                                    Text("Super Administrador")
+                                } icon: {
+                                    IconTile("checkmark.shield.fill")
                                 }
                             }
-                            .buttonStyle(.m3(.text))
-                            .padding(.leading, 44)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        } else if pushStatus == .notDetermined {
-                            ListDivider(inset: 56)
-                            Button("Ativar notificações") {
-                                Task {
-                                    await app.requestPushPermission()
-                                    await refreshPushStatus()
-                                }
-                            }
-                            .buttonStyle(.m3(.text))
-                            .padding(.leading, 44)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("superadmin")
+                        } footer: {
+                            Text("Resumo, contas, usuários e atendimento da plataforma.")
                         }
                     }
-                    section("Ajuda e informações") {
-                        linkRow("Central de ajuda", icon: "CircleHelp", url: app.me?.links.help)
-                        ListDivider(inset: 56)
-                        linkRow("Termos de uso", icon: "FileBadge", url: app.me?.links.terms)
-                        ListDivider(inset: 56)
-                        linkRow("Política de privacidade", icon: "ShieldLock", url: app.me?.links.privacy)
-                    }
-                    section(nil) {
-                        Button {
-                            app.dialog = DialogRequest(title: "Sair do ODSign neste iPhone?", message: "O aparelho é desconectado e deixa de receber as notificações.", icon: "LogOut", confirmTitle: "Sair", destructive: true) {
-                                Task { await app.signOut() }
-                            }
-                        } label: {
-                            ListItem("Sair", icon: "LogOut")
+                }
+                Section {
+                    Toggle(isOn: $app.lockEnabled) {
+                        Label {
+                            Text("Bloquear com \(app.biometryName)")
+                        } icon: {
+                            IconTile(app.biometrySymbol, tone: .success)
                         }
-                        .buttonStyle(.listRow)
-                        .accessibilityIdentifier("sign-out")
-                        ListDivider(inset: 56)
-                        NavigationLink {
-                            DeleteAccountView()
-                        } label: {
-                            ListItem("Excluir minha conta", icon: "Trash2", iconTint: Theme.error, headlineColor: Theme.error) {
-                                ListChevron()
+                    }
+                    .accessibilityIdentifier("lock-toggle")
+                } header: {
+                    SectionHeader("Segurança")
+                } footer: {
+                    Text("Pede o \(app.biometryName) ao voltar para o app depois de 30 segundos fora.")
+                }
+                Section {
+                    LabeledContent {
+                        Text(pushLabel)
+                            .foregroundStyle(pushStatus == .authorized ? Theme.seal : Color.secondary)
+                    } label: {
+                        Label {
+                            Text("Notificações no iPhone")
+                        } icon: {
+                            IconTile("bell.badge.fill", tone: .danger)
+                        }
+                    }
+                    if pushStatus == .denied {
+                        Button("Ativar nos Ajustes do iPhone") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
                             }
                         }
-                        .buttonStyle(.listRow)
+                    } else if pushStatus == .notDetermined {
+                        Button("Ativar notificações") {
+                            Task {
+                                await app.requestPushPermission()
+                                await refreshPushStatus()
+                            }
+                        }
                     }
+                } header: {
+                    SectionHeader("Notificações")
+                } footer: {
+                    Text("Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.")
+                }
+                Section {
+                    linkRow("Central de ajuda", symbol: "questionmark.circle.fill", tone: .info, url: app.me?.links.help)
+                    linkRow("Termos de uso", symbol: "doc.text.fill", tone: .neutral, url: app.me?.links.terms)
+                    linkRow("Política de privacidade", symbol: "hand.raised.fill", tone: .accent, url: app.me?.links.privacy)
+                } header: {
+                    SectionHeader("Ajuda e informações")
+                }
+                Section {
+                    Button(role: .destructive) {
+                        app.dialog = DialogRequest(title: "Sair do ODSign neste iPhone?", message: "O aparelho é desconectado e deixa de receber as notificações.", confirmTitle: "Sair", destructive: true) {
+                            Task { await app.signOut() }
+                        }
+                    } label: {
+                        Text("Sair")
+                            .foregroundStyle(Theme.danger)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .accessibilityIdentifier("sign-out")
+                }
+                Section {
+                    NavigationLink {
+                        DeleteAccountView()
+                    } label: {
+                        Text("Excluir minha conta")
+                            .foregroundStyle(Theme.danger)
+                    }
+                    .accessibilityIdentifier("delete-account")
+                } footer: {
                     Text("ODSign \(AppConfig.version) (\(AppConfig.build))")
                         .monospacedDigit()
-                        .textStyle(.labelSmall)
-                        .foregroundStyle(Theme.onSurfaceVariant)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 12)
                 }
-                .padding(Theme.margin)
             }
-            .background(Theme.surface)
+            .listStyle(.insetGrouped)
             .navigationTitle("Conta")
             .navigationDestination(for: SuperadminRoute.self) { route in
                 switch route {
@@ -124,46 +128,34 @@ struct AccountView: View {
                     .ignoresSafeArea()
             }
             .task { await refreshPushStatus() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                // Voltou dos Ajustes do iPhone: a situação das notificações pode ter mudado.
+                Task { await refreshPushStatus() }
+            }
         }
     }
 
-    /// Quem está no app: avatar, nome (title-large), e-mail e o perfil na conta.
+    /// Quem está no app: o avatar, o nome, o e-mail e o perfil na conta (como o cartão do topo dos Ajustes).
     private func profile(_ me: Me) -> some View {
-        HStack(spacing: 16) {
-            AvatarView(name: me.user.name, colorIndex: me.user.id, size: 56)
+        HStack(spacing: 14) {
+            AvatarView(name: me.user.name, colorIndex: me.user.id, size: 60)
             VStack(alignment: .leading, spacing: 2) {
                 Text(me.user.name)
-                    .textStyle(.titleLarge)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(2)
                 Text(me.user.email)
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Text([me.user.roleLabel, me.account.name].compactMap { $0 }.joined(separator: " · "))
-                    .textStyle(.labelMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
         }
-        .m3Card()
-    }
-
-    /// Rótulo acima do cartão, o cartão com os itens e o texto de apoio embaixo.
-    private func section<Content: View>(_ title: String?, footer: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title {
-                SectionHeader(title)
-            }
-            VStack(spacing: 0) {
-                content()
-            }
-            .m3Card(padding: 0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
-            if let footer {
-                Text(footer)
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .padding(.horizontal, 16)
-            }
-        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 
     private var pushLabel: String {
@@ -178,18 +170,26 @@ struct AccountView: View {
         pushStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
-    private func linkRow(_ title: String, icon: String, url: String?) -> some View {
+    private func linkRow(_ title: String, symbol: String, tone: Tone, url: String?) -> some View {
         Button {
             if let url, let link = URL(string: url) {
                 page = WebPage(url: link)
             }
         } label: {
-            ListItem(title, icon: icon) {
-                Icon("ExternalLink", size: 20)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+            HStack {
+                Label {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                } icon: {
+                    IconTile(symbol, tone: tone)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
         }
-        .buttonStyle(.listRow)
+        .accessibilityHint("Abre a página")
     }
 }
 
@@ -201,39 +201,62 @@ struct DeleteAccountView: View {
     @State private var done: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+        Form {
+            Section {
                 VStack(alignment: .leading, spacing: 12) {
+                    TonalIcon(symbol: "person.crop.circle.badge.xmark", tone: .danger, size: 48)
                     Text("Ao pedir a exclusão, a equipe do ODSign exclui a sua conta e os seus dados pessoais e confirma pelo seu e-mail em até 15 dias.")
                     Text("Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei, como explica a Política de privacidade.")
+                        .foregroundStyle(.secondary)
                     if app.me?.user.isAdmin ?? false {
                         Text("Se você administra a conta da empresa, diga no motivo se ela também deve ser excluída.")
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Theme.onSurface)
+                .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
-                .m3Card()
-                if let done {
+                .padding(.vertical, 6)
+            }
+            if let done {
+                Section {
                     NoticeBanner(message: done, tone: .info)
-                } else {
-                    OutlinedTextField("Conte por que quer excluir (opcional)", text: Binding(get: { reason }, set: { reason = String($0.prefix(500)) }), supporting: "\(reason.count)/500", lines: 2...5, identifier: "deletion-reason")
-                        .environment(\.fieldContainer, Theme.surface)
-                    Button {
-                        app.dialog = DialogRequest(title: "Pedir a exclusão da conta?", message: "A equipe do ODSign confirma pelo seu e-mail antes de excluir.", icon: "Trash2", confirmTitle: "Pedir exclusão", destructive: true) {
+                        .bareRow()
+                }
+            } else {
+                Section {
+                    TextField("Conte por que quer excluir (opcional)", text: Binding(get: { reason }, set: { reason = String($0.prefix(500)) }), axis: .vertical)
+                        .lineLimit(3...6)
+                        .accessibilityIdentifier("deletion-reason")
+                } header: {
+                    SectionHeader("Motivo")
+                } footer: {
+                    Text("\(reason.count)/500")
+                        .monospacedDigit()
+                }
+                Section {
+                    Button(role: .destructive) {
+                        app.dialog = DialogRequest(title: "Pedir a exclusão da conta?", message: "A equipe do ODSign confirma pelo seu e-mail antes de excluir.", confirmTitle: "Pedir exclusão", destructive: true) {
                             Task { await send() }
                         }
                     } label: {
-                        ButtonLabel("Pedir a exclusão da conta", loading: sending)
+                        HStack {
+                            Spacer()
+                            if sending {
+                                ProgressView()
+                            } else {
+                                Text("Pedir a exclusão da conta")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(Theme.danger)
+                            }
+                            Spacer()
+                        }
                     }
-                    .buttonStyle(.m3(.filled, fullWidth: true, destructive: true))
                     .disabled(sending)
                     .accessibilityIdentifier("request-deletion")
                 }
             }
-            .padding(Theme.margin)
         }
-        .background(Theme.surface)
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Excluir minha conta")
         .navigationBarTitleDisplayMode(.inline)
     }

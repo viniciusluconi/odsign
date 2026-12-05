@@ -113,10 +113,10 @@ final class SupportConversationModel {
 }
 
 /// Conversa do Atendimento no visual do WhatsApp: cabeçalho com avatar, nome e a situação do atendimento (Assumir e
-/// Devolver no menu), fundo bege, balões com hora e checks, mensagens de voz, imagens e documentos, e a barra de
-/// digitação com emoji e microfone. Sem a barra de navegação de baixo (`hidesNavigationBar`), para o campo ficar colado
-/// embaixo. Relê a conversa a cada 10 segundos (e na hora, quando chega o push dela) enquanto está aberta. Os textos
-/// usam a Google Sans Flex do app; as cores do WhatsApp ficam só nesta tela.
+/// Devolver no menu), fundo bege, balões com hora e checks, mensagens de voz, imagens e documentos, e o campo de
+/// digitação no vidro, com emoji e microfone. Sem a barra de abas, para o campo ficar colado embaixo. Relê a conversa a
+/// cada 10 segundos (e na hora, quando chega o push dela) enquanto está aberta. As cores do WhatsApp ficam só nesta
+/// tela.
 struct SupportConversationView: View {
     @Environment(AppModel.self) private var app
     @State private var model: SupportConversationModel
@@ -146,7 +146,8 @@ struct SupportConversationView: View {
                                 .id(row.id)
                         }
                     } else if model.error == nil {
-                        CircularProgress()
+                        ProgressView()
+                            .controlSize(.large)
                             .frame(maxWidth: .infinity, minHeight: 240)
                     }
                     Color.clear.frame(height: 8).id("fim")
@@ -173,6 +174,7 @@ struct SupportConversationView: View {
                 )
             }
         }
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(model.thread?.conversation.title ?? title)
         .toolbar {
@@ -203,13 +205,11 @@ struct SupportConversationView: View {
         }
         .onAppear {
             app.visibleSupportConversation = model.id
-            app.hidesNavigationBar = true
         }
         .onDisappear {
             if app.visibleSupportConversation == model.id {
                 app.visibleSupportConversation = nil
             }
-            app.hidesNavigationBar = false
             model.media.stop()
             if model.recorder.isRecording {
                 model.recorder.cancel()
@@ -256,13 +256,13 @@ struct SupportConversationView: View {
             AvatarView(name: name, colorIndex: model.id, size: 34)
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
-                    .textStyle(.titleMedium)
-                    .foregroundStyle(Theme.chatText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let conversation {
                     Text(Self.status(conversation))
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.chatMeta)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
@@ -283,25 +283,28 @@ struct SupportConversationView: View {
     private func menu(_ conversation: SupportConversation) -> some View {
         Menu {
             if conversation.assignee?.id == app.me?.user.id {
-                Button("Devolver às respostas automáticas") {
+                Button {
                     Task { await model.release(app) }
+                } label: {
+                    Label("Devolver às respostas automáticas", systemImage: "arrow.uturn.backward")
                 }
             } else {
-                Button("Assumir a conversa") {
+                Button {
                     Task { await model.take(app) }
+                } label: {
+                    Label("Assumir a conversa", systemImage: "person.crop.circle.badge.checkmark")
                 }
             }
-            Button("Recarregar") {
+            Button {
                 Task { await model.load(app) }
+            } label: {
+                Label("Recarregar", systemImage: "arrow.clockwise")
             }
         } label: {
             if model.busy == "take" || model.busy == "release" {
-                CircularProgress(size: 24, lineWidth: 3)
+                ProgressView()
             } else {
-                Icon("MoreHorizontal", size: 24)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .frame(width: 40, height: 40)
-                    .contentShape(Circle())
+                Label("Opções da conversa", systemImage: ToolbarSymbol.more)
             }
         }
         .accessibilityLabel("Opções da conversa")

@@ -5,10 +5,11 @@
  *
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
- * - cores AccentColor (ultramar) e LaunchBackground (branco).
+ * - cores AccentColor (ultramar; no escuro, meio a meio com o azul claro, como o Theme.accent) e LaunchBackground
+ *   (branco; preto no escuro), e o símbolo no azul claro para o modo escuro.
  *
- * Os ícones (Assets.xcassets/Icons: Bootstrap Icons) não saem daqui: vêm do mesmo gerador
- * do app web, `node scripts/icons/build.mjs`, a partir de scripts/icons/map.json ("ios").
+ * O app usa SF Symbols (05/12/2026, Liquid Glass): o único ícone do catálogo, Assets.xcassets/Icons/brand-whatsapp,
+ * vem do gerador do app web, `node scripts/icons/build.mjs`.
  *
  * Uso: php ios/scripts/brand.php   (na raiz do repositório; precisa da extensão GD)
  */
@@ -38,28 +39,45 @@ writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);
 
 $brand = "{$assets}/Brand";
 writeJson("{$brand}/Contents.json", ['info' => catalogInfo()]);
-foreach (['LogoHorizontal' => 'odsign-horizontal-cor.svg', 'LogoHorizontalNegativo' => 'odsign-horizontal-negativo.svg', 'Symbol' => 'odsign-simbolo-ultramar.svg', 'SymbolLuz' => 'odsign-simbolo-luz.svg'] as $asset => $file) {
-    @mkdir("{$brand}/{$asset}.imageset", 0777, true);
-    // O SVG do logotipo traz metadados (C2PA) que o compilador de catálogos não precisa: só os desenhos.
+/** O SVG oficial sem os metadados (C2PA) que o compilador de catálogos não precisa: só os desenhos. */
+$brandSvg = function (string $file) use ($root): string {
     $svg = (string) file_get_contents("{$root}/public/brand/{$file}");
     $svg = preg_replace('#<metadata.*?</metadata>#s', '', $svg);
-    $svg = preg_replace('#\sxmlns:c2pa="[^"]*"#', '', $svg);
+    $svg = preg_replace('#\sxmlns:c2pa="[^"]*"#', '', (string) $svg);
     // O símbolo aparece no tamanho natural na tela de abertura (UILaunchScreen): 96 pt, como um ícone grande.
-    if (str_starts_with($asset, 'Symbol')) {
+    if (str_starts_with($file, 'odsign-simbolo')) {
         $svg = preg_replace('/\swidth="400" height="400"/', ' width="96" height="96"', (string) $svg, 1);
     }
-    file_put_contents("{$brand}/{$asset}.imageset/{$file}", $svg);
-    writeJson("{$brand}/{$asset}.imageset/Contents.json", ['images' => [['filename' => $file, 'idiom' => 'universal']], 'info' => catalogInfo(), 'properties' => ['preserves-vector-representation' => true]]);
+
+    return (string) $svg;
+};
+$dark = [['appearance' => 'luminosity', 'value' => 'dark']];
+foreach (['LogoHorizontal' => 'odsign-horizontal-cor.svg', 'LogoHorizontalNegativo' => 'odsign-horizontal-negativo.svg', 'Symbol' => 'odsign-simbolo-ultramar.svg', 'SymbolLuz' => 'odsign-simbolo-luz.svg'] as $asset => $file) {
+    $dir = "{$brand}/{$asset}.imageset";
+    @mkdir($dir, 0777, true);
+    file_put_contents("{$dir}/{$file}", $brandSvg($file));
+    $images = [['filename' => $file, 'idiom' => 'universal']];
+    // No modo escuro, o símbolo ultramar dá lugar ao azul claro da marca (abertura, entrada e bloqueio).
+    if ($asset === 'Symbol') {
+        file_put_contents("{$dir}/odsign-simbolo-luz.svg", $brandSvg('odsign-simbolo-luz.svg'));
+        $images[] = ['appearances' => $dark, 'filename' => 'odsign-simbolo-luz.svg', 'idiom' => 'universal'];
+    }
+    writeJson("{$dir}/Contents.json", ['images' => $images, 'info' => catalogInfo(), 'properties' => ['preserves-vector-representation' => true]]);
 }
 
-$color = fn (string $hex) => [
-    'colors' => [['color' => ['color-space' => 'srgb', 'components' => [
-        'red' => sprintf('0x%s', substr($hex, 1, 2)), 'green' => sprintf('0x%s', substr($hex, 3, 2)), 'blue' => sprintf('0x%s', substr($hex, 5, 2)), 'alpha' => '1.000',
-    ]], 'idiom' => 'universal']],
+$components = fn (string $hex) => ['color-space' => 'srgb', 'components' => [
+    'red' => sprintf('0x%s', substr($hex, 1, 2)), 'green' => sprintf('0x%s', substr($hex, 3, 2)), 'blue' => sprintf('0x%s', substr($hex, 5, 2)), 'alpha' => '1.000',
+]];
+/** Cor do catálogo com a variante do modo escuro. */
+$color = fn (string $light, string $night) => [
+    'colors' => [
+        ['color' => $components($light), 'idiom' => 'universal'],
+        ['appearances' => $dark, 'color' => $components($night), 'idiom' => 'universal'],
+    ],
     'info' => catalogInfo(),
 ];
-writeJson("{$assets}/AccentColor.colorset/Contents.json", $color('#2F4BE3'));
-writeJson("{$assets}/LaunchBackground.colorset/Contents.json", $color('#FFFFFF'));
+writeJson("{$assets}/AccentColor.colorset/Contents.json", $color('#2F4BE3', '#5F78F0'));
+writeJson("{$assets}/LaunchBackground.colorset/Contents.json", $color('#FFFFFF', '#000000'));
 
 // ---------------------------------------------------------------- ícone do app
 $iconSet = "{$assets}/AppIcon.appiconset";

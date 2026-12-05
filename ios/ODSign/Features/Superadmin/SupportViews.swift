@@ -39,7 +39,7 @@ final class SupportListModel {
 }
 
 /// Atendimento (WhatsApp com a equipe): filas Aguardando, Comigo e Não lidas em chips com os contadores, busca e as
-/// conversas mais recentes primeiro.
+/// conversas mais recentes primeiro, na lista simples como a das conversas do WhatsApp.
 struct SupportListView: View {
     @Environment(AppModel.self) private var app
     @State private var model = SupportListModel()
@@ -51,49 +51,43 @@ struct SupportListView: View {
 
     var body: some View {
         List {
-            ChipPicker(options: SupportQueue.allCases, selection: $model.queue, label: \.label, count: { $0.count(in: model.counts) })
-                .padding(.vertical, 4)
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.surface)
+            ChipBar(options: SupportQueue.allCases, selection: $model.queue, label: \.label) { queue in
+                queue.count(in: model.counts)
+            }
+            .bareRow()
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                     Task { await model.reload(app) }
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.surface)
+                .bareRow(top: 6, bottom: 6, horizontal: Theme.margin)
             }
             ForEach(model.conversations) { conversation in
-                LinkRow {
+                NavigationLink {
                     SupportConversationView(id: conversation.id, title: conversation.title) { model.update($0) }
                 } label: {
                     SupportRowView(conversation: conversation)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Theme.surface)
-                .listRowSeparatorTint(Theme.outlineVariant)
             }
             if model.more {
                 Text("Mostrando as conversas mais recentes. Use a busca para encontrar outras.")
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 8)
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.surface)
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Theme.surface)
         .overlay {
             if model.loading && model.conversations.isEmpty {
                 LoadingView()
             } else if model.conversations.isEmpty && model.error == nil && !model.loading {
-                EmptyStateView(icon: model.search.isEmpty ? "MessageCircle" : "Search", title: model.search.isEmpty ? "Nenhuma conversa nesta fila." : "Nada encontrado para “\(model.search)”.")
-                    .padding(.top, 60)
+                if model.search.isEmpty {
+                    EmptyStateView(symbol: "bubble.left.and.bubble.right", title: "Nenhuma conversa nesta fila")
+                } else {
+                    EmptyStateView(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”")
+                }
             }
         }
         .searchable(text: $model.search, prompt: "Nome, celular ou conta")
@@ -110,50 +104,50 @@ struct SupportListView: View {
     }
 }
 
-/// Item de lista da conversa: avatar, nome, quando, a prévia, o contador de não lidas e a conta.
+/// Linha da conversa: avatar, nome, quando, a prévia, o contador de não lidas e a conta.
 struct SupportRowView: View {
     let conversation: SupportConversation
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            AvatarView(name: conversation.title, colorIndex: conversation.id, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: 12) {
+            AvatarView(name: conversation.title, colorIndex: conversation.id, size: 46)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(conversation.title)
-                        .textStyle(conversation.unread > 0 ? .titleMedium : .bodyLarge)
-                        .foregroundStyle(Theme.onSurface)
+                        .font(.body.weight(.semibold))
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Text(Formatting.relative(conversation.lastMessageAt))
-                        .textStyle(.labelSmall)
-                        .foregroundStyle(conversation.unread > 0 ? Theme.primary : Theme.onSurfaceVariant)
+                        .font(.footnote.weight(conversation.unread > 0 ? .semibold : .regular))
+                        .foregroundStyle(conversation.unread > 0 ? Theme.accent : Color.secondary)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     Text(previewText)
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
-                    Spacer(minLength: 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if conversation.unread > 0 {
                         Text(Formatting.badge(conversation.unread) ?? "")
+                            .font(.caption.weight(.bold))
                             .monospacedDigit()
-                            .textStyle(.labelSmall)
-                            .foregroundStyle(Theme.onPrimary)
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .frame(minWidth: 20, minHeight: 20)
-                            .background(Capsule().fill(Theme.primary))
+                            .background(Capsule().fill(Theme.accent))
                             .accessibilityLabel("\(conversation.unread) não lidas")
                     }
                 }
-                Text([conversation.account, conversation.modeLabel].compactMap { $0 }.joined(separator: " · "))
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .lineLimit(1)
+                let footnote = [conversation.account, conversation.modeLabel].compactMap { $0 }.joined(separator: " · ")
+                if !footnote.isEmpty {
+                    Text(footnote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 

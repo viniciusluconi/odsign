@@ -36,8 +36,9 @@ final class EnvelopeDetailModel {
     }
 }
 
-/// Envelope: situação, sua vez de assinar, documentos, destinatários (forma de envio, autenticação e cada etapa),
-/// ações de quem gerencia (reenviar, anular), arquivos da conclusão e o histórico, em cartões do M3.
+/// Envelope: situação e andamento, a vez de assinar, documentos, destinatários (forma de envio, autenticação e cada
+/// etapa), mensagem, arquivos da conclusão, as ações de quem gerencia (reenviar, histórico, anular) e a integridade, na
+/// lista agrupada do sistema.
 struct EnvelopeDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.requestReview) private var requestReview
@@ -56,7 +57,7 @@ struct EnvelopeDetailView: View {
             if let detail = model.detail {
                 content(detail)
             } else if let error = model.error {
-                EmptyStateView(icon: "CircleAlert", title: "Não foi possível abrir o envelope", message: error, actionTitle: "Tentar de novo") {
+                EmptyStateView(symbol: "exclamationmark.triangle", title: "Não foi possível abrir o envelope", message: error, actionTitle: "Tentar de novo") {
                     Task { await model.load(app) }
                 }
             } else {
@@ -64,11 +65,10 @@ struct EnvelopeDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.surface)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("Envelope")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load(app) }
-        .refreshable { await model.load(app) }
         .quickLookPreview($previewURL)
         .sheet(item: $sharedFile) { file in
             ShareSheet(items: [file.url])
@@ -90,73 +90,74 @@ struct EnvelopeDetailView: View {
         }
     }
 
-    @ViewBuilder
     private func content(_ detail: EnvelopeDetail) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header(detail)
-                if detail.permissions.sign {
-                    signBanner
-                }
-                if detail.envelopeStatus == .voided || detail.envelopeStatus == .declined {
-                    endedNotice(detail)
-                }
-                documents(detail)
-                recipients(detail)
-                if let message = detail.message, !message.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionHeader("Mensagem")
-                        Text(message)
-                            .textStyle(.bodyMedium)
-                            .foregroundStyle(Theme.onSurface)
-                            .m3Card()
-                    }
-                }
-                if detail.hasFinal {
-                    files(detail)
-                }
-                actions(detail)
-                integrity(detail)
+        List {
+            header(detail)
+                .bareRow(top: 8, bottom: 4, horizontal: 4)
+            if detail.permissions.sign {
+                signCard
+                    .bareRow(top: 4, bottom: 4)
             }
-            .padding(Theme.margin)
+            if detail.envelopeStatus == .voided || detail.envelopeStatus == .declined {
+                NoticeBanner(message: Self.endedLine(detail), tone: detail.envelopeStatus == .voided ? .neutral : .danger)
+                    .bareRow(top: 4, bottom: 4)
+            }
+            documents(detail)
+            recipients(detail)
+            if let message = detail.message, !message.isEmpty {
+                Section {
+                    Text(message)
+                        .font(.body)
+                        .textSelection(.enabled)
+                } header: {
+                    SectionHeader("Mensagem")
+                }
+            }
+            if detail.hasFinal {
+                files(detail)
+            }
+            actions(detail)
         }
+        .listStyle(.insetGrouped)
+        .refreshable { await model.load(app) }
     }
 
     private func header(_ detail: EnvelopeDetail) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             StatusPill(status: detail.envelopeStatus, label: detail.statusLabel)
             Text(detail.displaySubject)
-                .textStyle(.headlineSmall)
-                .foregroundStyle(Theme.onSurface)
+                .font(.title2.bold())
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 if let sent = Self.sentLine(detail) {
                     Text(sent)
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 if detail.envelopeStatus == .completed, let completed = detail.completedAt {
-                    Text("Concluído em \(Formatting.dateTime(completed))")
-                        .textStyle(.labelLarge)
+                    Label("Concluído em \(Formatting.dateTime(completed))", systemImage: "checkmark.seal.fill")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.seal)
                 } else if detail.envelopeStatus.isInProgress, let expiry = Formatting.expiry(detail.expiresAt) {
-                    Text(expiry)
-                        .textStyle(.labelLarge)
-                        .foregroundStyle(Formatting.isExpiringSoon(detail.expiresAt) ? Theme.warning : Theme.onSurfaceVariant)
+                    Label(expiry, systemImage: "alarm")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Formatting.isExpiringSoon(detail.expiresAt) ? Theme.warning : Color.secondary)
                 }
             }
             if detail.envelopeStatus.isInProgress {
                 let done = detail.actionableRecipients.filter { $0.recipientStatus.isDone }.count
-                VStack(alignment: .leading, spacing: 8) {
-                    LinearProgress(value: detail.progress / 100)
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressBar(value: detail.progress / 100)
                     Text("\(done) de \(detail.actionableRecipients.count) concluíram")
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
         }
-        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static func sentLine(_ detail: EnvelopeDetail) -> String? {
@@ -189,155 +190,180 @@ struct EnvelopeDetailView: View {
         return text
     }
 
-    /// Sua vez de assinar: cartão tonal (primary-container) com o botão preenchido.
-    private var signBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// A vez de assinar: o cartão na cor da marca com o botão Assinar agora.
+    private var signCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Icon("FilePen", size: 24)
-                    .foregroundStyle(Theme.onPrimaryContainer)
+                Image(systemName: "signature")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color(.secondarySystemGroupedBackground)))
                 Text("Chegou a sua vez de assinar")
-                    .textStyle(.titleMedium)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
             }
             Text("A assinatura abre na página segura do ODSign, com a forma de autenticação escolhida pelo remetente.")
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
-                Task {
-                    model.busy = "sign"
-                    defer { model.busy = nil }
-                    do {
-                        signingPage = WebPage(url: try await app.api.signingURL(id: model.id))
-                    } catch {
-                        app.show(error)
-                    }
-                }
+                Task { await openSigning() }
             } label: {
-                ButtonLabel("Assinar agora", loading: model.busy == "sign")
+                ButtonLabel("Assinar agora", symbol: "signature", loading: model.busy == "sign")
             }
-            .buttonStyle(.m3(.filled, fullWidth: true))
+            .actionButton(.primary)
             .disabled(model.busy != nil)
-            .padding(.top, 4)
+            .padding(.top, 2)
             .accessibilityIdentifier("sign-now")
         }
-        .m3Card(style: .tonal)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accentContainer))
     }
 
-    private func endedNotice(_ detail: EnvelopeDetail) -> some View {
-        NoticeBanner(message: Self.endedLine(detail), tone: detail.envelopeStatus == .voided ? .neutral : .danger)
+    private func openSigning() async {
+        model.busy = "sign"
+        defer { model.busy = nil }
+        do {
+            signingPage = WebPage(url: try await app.api.signingURL(id: model.id))
+        } catch {
+            app.show(error)
+        }
     }
 
     private func documents(_ detail: EnvelopeDetail) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(detail.documents.count == 1 ? "Documento" : "Documentos")
-            VStack(spacing: 0) {
-                ForEach(detail.documents) { document in
-                    Button {
-                        Task { await preview(document) }
-                    } label: {
-                        ListItem(document.name, supporting: [Formatting.pages(document.pages), Formatting.fileSize(document.size)].filter { !$0.isEmpty }.joined(separator: " · "), icon: "FilePdf", iconTint: Theme.primary) {
-                            if model.busy == "doc-\(document.id)" {
-                                CircularProgress(size: 24, lineWidth: 3)
-                            } else {
-                                Icon("Eye", size: 24)
-                                    .foregroundStyle(Theme.onSurfaceVariant)
+        Section {
+            ForEach(detail.documents) { document in
+                Button {
+                    Task { await preview(document) }
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile("doc.richtext.fill", tone: .danger)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(document.name)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            let info = [Formatting.pages(document.pages), Formatting.fileSize(document.size)].filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !info.isEmpty {
+                                Text(info)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                             }
                         }
+                        Spacer(minLength: 8)
+                        if model.busy == "doc-\(document.id)" {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "eye")
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    .buttonStyle(.listRow)
-                    .accessibilityLabel("Ver \(document.name)")
-                    if document.id != detail.documents.last?.id {
-                        ListDivider(inset: 56)
-                    }
+                    .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Ver \(document.name)")
             }
-            .m3Card(padding: 0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+        } header: {
+            SectionHeader(detail.documents.count == 1 ? "Documento" : "Documentos")
         }
     }
 
     private func recipients(_ detail: EnvelopeDetail) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Section {
+            ForEach(Array(detail.recipients.enumerated()), id: \.element.id) { index, recipient in
+                RecipientRow(recipient: recipient, order: detail.signingOrderEnabled ? index + 1 : nil, colorIndex: index)
+            }
+        } header: {
             SectionHeader("Destinatários")
+        } footer: {
             if detail.signingOrderEnabled {
                 Text("Na ordem da lista: cada pessoa recebe o convite depois da anterior.")
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .padding(.horizontal, 4)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(detail.recipients.enumerated()), id: \.element.id) { index, recipient in
-                    RecipientRow(recipient: recipient, order: detail.signingOrderEnabled ? index + 1 : nil, colorIndex: index)
-                    if recipient.id != detail.recipients.last?.id {
-                        ListDivider(inset: 72)
-                    }
-                }
-            }
-            .m3Card(padding: 0)
         }
     }
 
     private func files(_ detail: EnvelopeDetail) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader("Baixar e compartilhar")
-            VStack(spacing: 0) {
-                ForEach(EnvelopeFile.allCases.filter { detail.files.contains($0.rawValue) }) { file in
-                    Button {
-                        Task { await share(file) }
-                    } label: {
-                        ListItem(file.label, supporting: file.detail, icon: file.icon, iconTint: file == .signed ? Theme.seal : Theme.primary) {
-                            if model.busy == "file-\(file.rawValue)" {
-                                CircularProgress(size: 24, lineWidth: 3)
-                            } else {
-                                Icon("Share", size: 24)
-                                    .foregroundStyle(Theme.onSurfaceVariant)
-                            }
+        Section {
+            ForEach(EnvelopeFile.allCases.filter { detail.files.contains($0.rawValue) }) { file in
+                Button {
+                    Task { await share(file) }
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(file.symbol, tone: file == .signed ? .success : .accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.label)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            Text(file.detail)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 8)
+                        if model.busy == "file-\(file.rawValue)" {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                                .foregroundStyle(Theme.accent)
                         }
                     }
-                    .buttonStyle(.listRow)
-                    .disabled(model.busy != nil)
-                    if file != EnvelopeFile.allCases.last(where: { detail.files.contains($0.rawValue) }) {
-                        ListDivider(inset: 56)
-                    }
+                    .contentShape(Rectangle())
                 }
+                .disabled(model.busy != nil)
             }
-            .m3Card(padding: 0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+        } header: {
+            SectionHeader("Baixar e compartilhar")
+        } footer: {
+            integrity(detail)
         }
     }
 
-    /// Ações de quem gerencia: botões contornados (Anular no vermelho), com a confirmação na janela do M3.
+    /// Ações de quem gerencia: reenviar (com a confirmação), o histórico e anular (no vermelho, com o motivo).
     @ViewBuilder
     private func actions(_ detail: EnvelopeDetail) -> some View {
         let p = detail.permissions
         if p.resend || p.void || p.audit {
-            VStack(spacing: 0) {
+            Section {
                 if p.resend {
                     Button {
-                        app.dialog = DialogRequest(title: "Reenviar o convite?", message: "Quem ainda não assinou recebe o convite de novo, pela mesma forma de envio.", icon: "MailForward", confirmTitle: "Reenviar") {
+                        app.dialog = DialogRequest(title: "Reenviar o convite?", message: "Quem ainda não assinou recebe o convite de novo, pela mesma forma de envio.", confirmTitle: "Reenviar") {
                             Task { await model.perform("resend", app, { try await app.api.resend(id: model.id) }, success: "Convite reenviado.") }
                         }
                     } label: {
-                        ButtonLabel("Reenviar convite", icon: "MailForward", loading: model.busy == "resend")
+                        HStack {
+                            Label("Reenviar convite", systemImage: "arrow.uturn.forward")
+                            Spacer()
+                            if model.busy == "resend" {
+                                ProgressView()
+                            }
+                        }
                     }
-                    .buttonStyle(.m3(.outlined, fullWidth: true))
                     .disabled(model.busy != nil)
                 }
                 if p.audit {
                     NavigationLink(value: AuditRoute(id: detail.id)) {
-                        ButtonLabel("Ver histórico", icon: "History")
+                        Label("Ver histórico", systemImage: "clock.arrow.circlepath")
                     }
-                    .buttonStyle(.m3(.outlined, fullWidth: true))
                 }
                 if p.void {
-                    Button {
+                    Button(role: .destructive) {
                         showVoid = true
                     } label: {
-                        ButtonLabel("Anular envelope", icon: "Ban")
+                        Label("Anular envelope", systemImage: "nosign")
                     }
-                    .buttonStyle(.m3(.outlined, fullWidth: true, destructive: true))
                     .disabled(model.busy != nil)
                 }
+            } footer: {
+                if !detail.hasFinal {
+                    integrity(detail)
+                }
+            }
+        } else if !detail.hasFinal {
+            Section {
+            } footer: {
+                integrity(detail)
             }
         }
     }
@@ -347,21 +373,16 @@ struct EnvelopeDetailView: View {
         if let hash = detail.finalSha256 ?? detail.originalSha256 {
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail.finalSha256 != nil ? "SHA-256 do documento assinado" : "SHA-256 do documento original")
-                    .textStyle(.labelMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote.weight(.semibold))
                 Text(hash)
-                    .monospacedDigit()
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.caption.monospaced())
                     .textSelection(.enabled)
                 if let timestamp = detail.proofs?.timestamp, timestamp.issued {
                     Text("Carimbo do tempo emitido em \(Formatting.dateTime(timestamp.issuedAt))")
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.footnote)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.top, 4)
         }
     }
 
@@ -394,38 +415,39 @@ struct EnvelopeDetailView: View {
     }
 }
 
-/// Destinatário com a forma de envio, a autenticação e a etapa em que está (item de lista do M3 com avatar).
+/// Destinatário com a forma de envio, a autenticação e a etapa em que está (avatar com a ordem, quando há).
 struct RecipientRow: View {
     let recipient: Recipient
     var order: Int?
     var colorIndex = 0
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
                 AvatarView(name: recipient.displayName, colorIndex: colorIndex, size: 40)
                 if let order {
                     Text("\(order)")
-                        .textStyle(.labelSmall)
-                        .foregroundStyle(Theme.inverseOnSurface)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color(.systemBackground))
                         .frame(width: 18, height: 18)
-                        .background(Circle().fill(Theme.inverseSurface))
+                        .background(Circle().fill(Color.primary))
+                        .overlay(Circle().strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2))
                         .offset(x: 4, y: 4)
                         .accessibilityLabel("Ordem \(order)")
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(recipient.displayName)
-                    .textStyle(.bodyLarge)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
                 if !recipient.contact.isEmpty {
                     Text(recipient.contact)
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 HStack(spacing: 4) {
-                    Icon(recipient.deliveryChannel.icon, size: 16)
+                    SymbolImage(recipient.deliveryChannel.symbol)
                     Text(recipient.deliveryChannel.label)
                     if recipient.kind != .cc, let auth = recipient.authLabel ?? recipient.authentication?.label {
                         Text("·")
@@ -436,27 +458,26 @@ struct RecipientRow: View {
                         Text("· Recebe uma cópia")
                     }
                 }
-                .textStyle(.labelMedium)
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 if let line = timeline {
                     Text(line)
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 if let reason = recipient.declineReason, recipient.recipientStatus == .declined {
                     Text("Motivo: \(reason)")
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.error)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
                 }
                 if recipient.kind != .cc {
                     RecipientStatusBadge(status: recipient.recipientStatus)
-                        .padding(.top, 6)
+                        .padding(.top, 4)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -477,12 +498,13 @@ struct RecipientRow: View {
     }
 }
 
-/// Anular, no painel de baixo do M3: o motivo vai para a trilha e para o aviso aos destinatários.
+/// Anular, no painel do sistema (no vidro no iOS 26): o motivo vai para a trilha e para o aviso aos destinatários.
 struct VoidSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onConfirm: (String) async -> Void
     @State private var reason = ""
     @State private var sending = false
+    @FocusState private var focused: Bool
 
     init(onConfirm: @escaping (String) async -> Void) {
         self.onConfirm = onConfirm
@@ -491,35 +513,54 @@ struct VoidSheet: View {
     private var trimmed: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        BottomSheet(title: "Anular envelope") {
-            Text("Ninguém mais consegue assinar este envelope. Os destinatários são avisados por e-mail e o motivo fica na trilha.")
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Theme.onSurfaceVariant)
-                .fixedSize(horizontal: false, vertical: true)
-            OutlinedTextField("Motivo", text: Binding(get: { reason }, set: { reason = String($0.prefix(200)) }), supporting: "\(reason.count)/200", lines: 3...6, identifier: "void-reason")
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancelar") { dismiss() }
-                    .buttonStyle(.m3(.text))
-                Button {
-                    sending = true
-                    Task {
-                        await onConfirm(trimmed)
-                        sending = false
-                        dismiss()
-                    }
-                } label: {
-                    ButtonLabel("Anular", loading: sending)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Motivo", text: Binding(get: { reason }, set: { reason = String($0.prefix(200)) }), axis: .vertical)
+                        .lineLimit(3...6)
+                        .focused($focused)
+                        .accessibilityIdentifier("void-reason")
+                } header: {
+                    SectionHeader("Motivo")
+                } footer: {
+                    Text("Ninguém mais consegue assinar este envelope. Os destinatários são avisados por e-mail e o motivo fica na trilha. \(reason.count)/200")
                 }
-                .buttonStyle(.m3(.filled, destructive: true))
-                .disabled(trimmed.isEmpty || sending)
             }
+            .navigationTitle("Anular envelope")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        sending = true
+                        Task {
+                            await onConfirm(trimmed)
+                            sending = false
+                            dismiss()
+                        }
+                    } label: {
+                        if sending {
+                            ProgressView()
+                        } else {
+                            Text("Anular")
+                        }
+                    }
+                    .toolbarProminent()
+                    .tint(Theme.danger)
+                    .disabled(trimmed.isEmpty || sending)
+                    .accessibilityLabel("Anular")
+                }
+            }
+            .onAppear { focused = true }
         }
         .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(sending)
     }
 }
 
-/// Histórico (trilha de auditoria) do envelope, em itens de lista do M3.
+/// Histórico (trilha de auditoria) do envelope, na lista do sistema.
 struct AuditView: View {
     @Environment(AppModel.self) private var app
     let id: String
@@ -535,49 +576,42 @@ struct AuditView: View {
         List {
             if let error {
                 NoticeBanner(message: error)
-                    .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.surface)
+                    .bareRow(top: 6, bottom: 6)
             }
             ForEach(events) { event in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(event.actionLabel)
-                            .textStyle(.bodyLarge)
-                            .foregroundStyle(Theme.onSurface)
-                        Spacer()
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 8)
                         Text(Formatting.dateTime(event.createdAt))
+                            .font(.caption)
                             .monospacedDigit()
-                            .textStyle(.labelSmall)
-                            .foregroundStyle(Theme.onSurfaceVariant)
+                            .foregroundStyle(.secondary)
                     }
                     if let description = event.description {
                         Text(description)
-                            .textStyle(.bodyMedium)
-                            .foregroundStyle(Theme.onSurfaceVariant)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                     HStack(spacing: 8) {
                         if let actor = event.actorName {
-                            Text(actor)
+                            Label(actor, systemImage: "person")
                         }
                         if let ip = event.ip {
                             Text("IP \(ip)")
                                 .monospacedDigit()
                         }
                     }
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Theme.surface)
-                .listRowSeparatorTint(Theme.outlineVariant)
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Theme.surface)
+        .listStyle(.insetGrouped)
         .overlay {
             if loading && events.isEmpty {
                 LoadingView()
