@@ -243,13 +243,13 @@ struct NewEnvelopeView: View {
                         IconTile(Self.symbol(for: file), tone: file.fileExtension == "pdf" ? .danger : .accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.filename)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                                 .lineLimit(2)
                             let info = [Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · ")
                             if !info.isEmpty {
                                 Text(info)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -397,10 +397,10 @@ struct DraftRecipientRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(recipient.name.isEmpty ? "Sem nome" : recipient.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Text(contact)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     SymbolImage(recipient.channel.symbol)
@@ -410,7 +410,7 @@ struct DraftRecipientRow: View {
                         .lineLimit(1)
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 if let problem {
                     Text(problem)
                         .font(.footnote)
@@ -418,9 +418,10 @@ struct DraftRecipientRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Color(.tertiaryLabel))
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())

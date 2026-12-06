@@ -179,14 +179,14 @@ struct AccountView: View {
             HStack {
                 Label {
                     Text(title)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                 } icon: {
                     IconTile(symbol, tone: tone)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "arrow.up.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color(.tertiaryLabel))
             }
         }
         .accessibilityHint("Abre a página")

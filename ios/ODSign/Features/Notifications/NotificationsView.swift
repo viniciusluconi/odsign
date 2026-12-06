@@ -220,17 +220,17 @@ struct NotificationRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.title)
                         .font(.subheadline.weight(item.read ? .regular : .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(Formatting.relative(item.createdAt))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
                 if let detail = item.body {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                 }

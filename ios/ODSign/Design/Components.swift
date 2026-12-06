@@ -64,6 +64,26 @@ struct RecipientStatusBadge: View {
 
 // MARK: - Andamento
 
+/// Símbolo e texto juntos numa linha de texto, sem a coluna de ícone que o `Label` ganha nas listas (que também
+/// puxaria o começo do separador da linha para o texto dele).
+struct InlineLabel: View {
+    let text: String
+    let symbol: String
+
+    init(_ text: String, symbol: String) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol)
+                .accessibilityHidden(true)
+            Text(text)
+        }
+    }
+}
+
 /// Barra de andamento do sistema na primária (no verde quando completa).
 struct ProgressBar: View {
     let value: Double

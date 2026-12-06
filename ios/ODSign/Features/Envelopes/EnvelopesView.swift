@@ -131,7 +131,8 @@ struct EnvelopesView: View {
     }
 }
 
-/// Linha do envelope: assunto e quando, destinatários, a situação, de quem é a vez, o prazo perto do fim e o andamento.
+/// Linha do envelope: assunto e quando, destinatários, a situação e de quem é a vez, o prazo perto do fim (numa linha
+/// própria, para nada ser cortado) e o andamento.
 struct EnvelopeRowView: View {
     let row: EnvelopeRow
 
@@ -140,17 +141,17 @@ struct EnvelopeRowView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(row.subject)
                     .font(.headline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text(Formatting.relative(row.updatedAt))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
             }
             Text(row.recipients)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .lineLimit(1)
             HStack(spacing: 8) {
                 StatusPill(status: row.envelopeStatus, label: row.statusLabel)
@@ -162,18 +163,16 @@ struct EnvelopeRowView: View {
                 } else if let waiting = row.waitingFor {
                     Text("Aguardando \(waiting)")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
-                    Label(expiry, systemImage: "alarm")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.warning)
+                        .foregroundStyle(Color.secondary)
                         .lineLimit(1)
                 }
             }
             .padding(.top, 2)
+            if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
+                InlineLabel(expiry, symbol: "alarm")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.warning)
+            }
             if row.envelopeStatus.isInProgress {
                 ProgressBar(value: row.progress / 100)
                     .padding(.top, 4)
@@ -181,6 +180,7 @@ struct EnvelopeRowView: View {
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
     }
 }

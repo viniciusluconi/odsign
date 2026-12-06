@@ -144,11 +144,19 @@ struct CloseButton: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(glyph)
                 .frame(width: 30, height: 30)
         }
         .modifier(CloseButtonStyle())
         .accessibilityLabel(label)
+    }
+
+    /// No vidro, o X em preto ou branco (o estilo .secondary viraria a cor de destaque); antes, o cinza do sistema.
+    private var glyph: Color {
+        if #available(iOS 26.0, *) {
+            return Color.primary
+        }
+        return Color.secondary
     }
 }
 

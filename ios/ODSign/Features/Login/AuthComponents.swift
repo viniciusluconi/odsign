@@ -332,18 +332,18 @@ struct TryAnotherWayList: View {
                                     .frame(width: 26)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(option.title)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(Color.primary)
                                     if let detail = option.detail {
                                         Text(detail)
                                             .font(.footnote)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                     }
                                 }
                                 .multilineTextAlignment(.leading)
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.forward")
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(Color(.tertiaryLabel))
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
@@ -429,8 +429,10 @@ struct WelcomeBackground: View {
 /// que abrem por cima seguem o iPhone.
 @MainActor
 func systemColorScheme() -> ColorScheme {
+    // A tela, e não a cena: o escuro forçado das boas-vindas também muda os traços da cena.
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-    return scene?.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    let style = scene?.screen.traitCollection.userInterfaceStyle ?? UITraitCollection.current.userInterfaceStyle
+    return style == .dark ? .dark : .light
 }
 
 /// Opção de entrada: o botão de vidro na largura toda, com a marca à esquerda e o texto no meio.
@@ -458,8 +460,10 @@ struct AuthProviderButton<Mark: View>: View {
                         .accessibilityHidden(true)
                     Spacer()
                 }
+                // Color.primary (e não o estilo .primary, que no botão de vidro vira a cor de destaque): o texto e as
+                // marcas ficam em preto ou branco, como pedem as regras do Iniciar sessão com a Apple.
                 ButtonLabel(title, loading: loading, spinner: Color.primary)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .padding(.horizontal, 28)

@@ -202,13 +202,14 @@ struct RecipientEditorView: View {
                         AvatarView(name: item.name, colorIndex: item.name.count, size: 34)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.name)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                                 .lineLimit(1)
                             Text(item.subtitle)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .lineLimit(1)
                         }
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         Spacer(minLength: 0)
                         if recipient.name == item.name {
                             Image(systemName: "checkmark")
@@ -241,7 +242,7 @@ struct RecipientEditorView: View {
                                 .foregroundStyle(reason == nil ? Color.primary : Color.secondary)
                             Text(reason ?? method.detail)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

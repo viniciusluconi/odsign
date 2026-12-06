@@ -311,7 +311,7 @@ struct AuthOptionsSheet: View {
                             Image(systemName: "apple.logo")
                                 .resizable()
                                 .scaledToFit()
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                         } action: {
                             choose(.apple)
                         }
@@ -320,7 +320,7 @@ struct AuthOptionsSheet: View {
                         Image(systemName: mode == .start ? "envelope.fill" : "person.crop.circle.fill")
                             .resizable()
                             .scaledToFit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                     } action: {
                         choose(.email)
                     }

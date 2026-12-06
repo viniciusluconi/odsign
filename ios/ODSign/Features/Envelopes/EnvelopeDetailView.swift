@@ -137,11 +137,11 @@ struct EnvelopeDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if detail.envelopeStatus == .completed, let completed = detail.completedAt {
-                    Label("Concluído em \(Formatting.dateTime(completed))", systemImage: "checkmark.seal.fill")
+                    InlineLabel("Concluído em \(Formatting.dateTime(completed))", symbol: "checkmark.seal.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.seal)
                 } else if detail.envelopeStatus.isInProgress, let expiry = Formatting.expiry(detail.expiresAt) {
-                    Label(expiry, systemImage: "alarm")
+                    InlineLabel(expiry, symbol: "alarm")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Formatting.isExpiringSoon(detail.expiresAt) ? Theme.warning : Color.secondary)
                 }
@@ -243,14 +243,14 @@ struct EnvelopeDetailView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(document.name)
                                 .font(.body)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             let info = [Formatting.pages(document.pages), Formatting.fileSize(document.size)].filter { !$0.isEmpty }.joined(separator: " · ")
                             if !info.isEmpty {
                                 Text(info)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                         Spacer(minLength: 8)
@@ -258,7 +258,7 @@ struct EnvelopeDetailView: View {
                             ProgressView()
                         } else {
                             Image(systemName: "eye")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.accent)
                         }
                     }
                     .contentShape(Rectangle())
@@ -295,10 +295,10 @@ struct EnvelopeDetailView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.label)
                                 .font(.body)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                             Text(file.detail)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 8)
@@ -439,7 +439,7 @@ struct RecipientRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(recipient.displayName)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 if !recipient.contact.isEmpty {
                     Text(recipient.contact)
                         .font(.subheadline)
@@ -475,6 +475,8 @@ struct RecipientRow: View {
                         .padding(.top, 4)
                 }
             }
+            // O separador começa no nome, e não nas iniciais do avatar.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
@@ -597,7 +599,7 @@ struct AuditView: View {
                     }
                     HStack(spacing: 8) {
                         if let actor = event.actorName {
-                            Label(actor, systemImage: "person")
+                            InlineLabel(actor, symbol: "person")
                         }
                         if let ip = event.ip {
                             Text("IP \(ip)")
