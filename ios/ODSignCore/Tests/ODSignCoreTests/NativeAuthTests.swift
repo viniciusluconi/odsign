@@ -175,12 +175,23 @@ final class NativeAuthTests: XCTestCase {
         XCTAssertEqual(started.email, "bia@empresa.test")
         XCTAssertFalse(started.identity)
         let (details, transport) = try client(fixture: "signup-code")
-        let sent = try await details.signupDetails(signup: started.signup, details: SignupDetails(firstName: "Bia", lastName: "Souza", company: nil, phone: "(11) 98765-4321", password: "123456"))
+        let bia = SignupDetails(firstName: "Bia", lastName: "Souza", company: nil, password: "123456")
+        guard case .code(let sent) = try await details.signupDetails(signup: started.signup, details: bia, device: DeviceUpdate(name: "iPhone")) else {
+            return XCTFail("esperava o código")
+        }
         XCTAssertEqual(sent.ttl, 10)
-        XCTAssertNotNil(sent.masked)
+        XCTAssertEqual(sent.masked, "bia@empresa.test")
         let body = try XCTUnwrap(transport.requests.first?.httpBody)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["first_name"] as? String, "Bia")
+        XCTAssertNil(json["phone"], "o cadastro não tem celular")
+        XCTAssertEqual((json["device"] as? [String: Any])?["name"] as? String, "iPhone")
+        // Pelo Google ou pela Apple, a conta já nasce com os dados.
+        let (identity, _) = try client(fixture: "auth-signed-in")
+        guard case .signedIn(let session) = try await identity.signupDetails(signup: "x", details: SignupDetails(firstName: "Bia", lastName: "Souza", company: nil, password: nil), device: DeviceUpdate()) else {
+            return XCTFail("esperava entrar")
+        }
+        XCTAssertTrue(session.token.hasPrefix("ods_"))
         let (code, _) = try client(fixture: "password-code")
         let reset = try await code.requestPasswordCode(email: "carla@empresa.test")
         XCTAssertEqual(reset.resendIn, 60)
@@ -219,7 +230,9 @@ final class NativeAuthTests: XCTestCase {
         let result = try await api.login(email: "a@b.com", password: "123456", device: DeviceUpdate())
         XCTAssertNotNil(result.session)
         let started = try await api.startSignup(email: "a@b.com", marketing: false)
-        let sent = try await api.signupDetails(signup: started.signup, details: SignupDetails(firstName: "A", lastName: "B", company: nil, phone: "11987654321", password: "123456"))
+        guard case .code(let sent) = try await api.signupDetails(signup: started.signup, details: SignupDetails(firstName: "A", lastName: "B", company: nil, password: "123456"), device: DeviceUpdate()) else {
+            return XCTFail("esperava o código")
+        }
         XCTAssertNotNil(sent.masked)
         let verified = try await api.verifySignup(signup: started.signup, code: "123456", device: DeviceUpdate())
         XCTAssertNotNil(verified.session)

@@ -1,9 +1,9 @@
 import ODSignCore
 import SwiftUI
 
-/// Criar conta nas telas do app, nas mesmas três etapas do site: e-mail, dados com o celular e o código por SMS. Vindo
-/// do Google ou da Apple (`identity`), o e-mail já está confirmado e a senha não é pedida. A conta nasce no plano do
-/// cadastro, que o app não mostra (regras da App Store).
+/// Criar conta nas telas do app, nas mesmas três etapas do site: e-mail, dados e o código enviado ao e-mail. Vindo do
+/// Google ou da Apple (`identity`), o e-mail já está confirmado: sem senha e sem código, a conta nasce ao enviar os dados.
+/// A conta nasce no plano do cadastro, que o app não mostra (regras da App Store).
 struct SignupView: View {
     enum Step {
         case email, details, code
@@ -23,7 +23,6 @@ struct SignupView: View {
     @State private var firstName: String
     @State private var lastName: String
     @State private var company = ""
-    @State private var phone = ""
     @State private var password = ""
     @State private var code = ""
     @State private var sent: CodeSent?
@@ -101,9 +100,9 @@ struct SignupView: View {
         }
     }
 
-    /// "Etapa 2 de 3" acima do título, na primária.
+    /// "Etapa 2 de 3" acima do título, na primária (de 2, pelo Google ou pela Apple).
     private func stepHint(_ number: Int) -> some View {
-        Text("Etapa \(number) de 3")
+        Text("Etapa \(number) de \(withIdentity ? 2 : 3)")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.accent)
             .padding(.bottom, -16)
@@ -136,7 +135,7 @@ struct SignupView: View {
     private var detailsStep: some View {
         VStack(alignment: .leading, spacing: 24) {
             stepHint(2)
-            AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
+            AuthHeading(title: "Seus dados", subtitle: withIdentity ? "Conte um pouco sobre você." : "Vamos enviar um código para confirmar o seu e-mail.")
             banners
             // O e-mail da etapa 1, na pílula da conta.
             Label(email, systemImage: "envelope.fill")
@@ -149,11 +148,10 @@ struct SignupView: View {
             AuthField(label: "Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
             AuthField(label: "Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
             AuthField(label: "Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
-            AuthField(label: "Celular com DDD", text: Binding(get: { phone }, set: { phone = PhoneNumber.typing($0) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "signup-phone")
             if !withIdentity {
                 AuthField(label: "Senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "signup-password")
             }
-            AuthPrimaryButton(title: "Enviar código por SMS", enabled: detailsReady, loading: loading, identifier: "signup-send-code") {
+            AuthPrimaryButton(title: withIdentity ? "Criar conta" : "Enviar código", enabled: detailsReady, loading: loading, identifier: "signup-send-code") {
                 Task { await sendDetails() }
             }
             .padding(.top, 8)
@@ -162,16 +160,16 @@ struct SignupView: View {
     }
 
     private var detailsReady: Bool {
-        let filled = [firstName, lastName, phone].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let filled = [firstName, lastName].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return filled && (withIdentity || !password.isEmpty)
     }
 
-    /// Código por SMS no desenho das telas de verificação: o símbolo, o título, a frase com o celular mascarado,
-    /// as seis caixas, Criar conta, Reenviar código com a contagem e, em "Tentar de outra forma", voltar aos dados.
+    /// Código por e-mail no desenho das telas de verificação: o símbolo, o título, a frase com o e-mail, as seis caixas,
+    /// Criar conta, Reenviar código com a contagem e, em "Tentar de outra forma", usar outro e-mail.
     private var codeStep: some View {
         VStack(alignment: .leading, spacing: 24) {
             stepHint(3)
-            VerificationHeader(symbol: "message.fill", title: "Confirme o seu celular", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
+            VerificationHeader(symbol: "envelope.fill", title: "Confirme o seu e-mail", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
             banners
             VerificationCodeField(code: $code, error: errors["code"], identifier: "signup-code")
             VStack(alignment: .leading, spacing: 0) {
@@ -183,9 +181,9 @@ struct SignupView: View {
                 }
             }
             TryAnotherWayList(options: [
-                VerificationAlternative(id: "signup-change-phone", symbol: "pencil", title: "Alterar o celular ou os dados") {
+                VerificationAlternative(id: "signup-change-email", symbol: "pencil", title: "Usar outro e-mail") {
                     errors = FieldErrors()
-                    step = .details
+                    step = .email
                 },
             ])
         }
@@ -221,10 +219,15 @@ struct SignupView: View {
         loading = true
         defer { loading = false }
         do {
-            let details = SignupDetails(firstName: firstName, lastName: lastName, company: company.isEmpty ? nil : company, phone: phone, password: withIdentity ? nil : password)
-            sent = try await app.api.signupDetails(signup: signup, details: details)
-            code = ""
-            step = .code
+            let details = SignupDetails(firstName: firstName, lastName: lastName, company: company.isEmpty ? nil : company, password: withIdentity ? nil : password)
+            switch try await app.api.signupDetails(signup: signup, details: details, device: AppConfig.deviceUpdate) {
+            case .signedIn(let session):
+                await app.finishSignIn(session)
+            case .code(let code):
+                sent = code
+                self.code = ""
+                step = .code
+            }
         } catch {
             handle(error)
         }

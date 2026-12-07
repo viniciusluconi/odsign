@@ -48,7 +48,7 @@ A regra segue o **conteúdo**, não a categoria que a Meta escolher para o model
 A Meta aceita um aceite geral, que não precisa citar o WhatsApp, desde que diga claramente que a pessoa vai receber comunicações da empresa e o nome dela. Pela LGPD o consentimento precisa ser informado, então o texto cita o canal:
 
 - **Cadastro 1/3** (troca a caixa atual, que fala só de e-mail): ☐ *Quero receber dicas, novidades e ofertas do ODSign por e-mail e WhatsApp. Posso cancelar quando quiser.*
-- **Cadastro 2/3**, ajuda do campo Celular: *Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ODSign.*
+- **Cadastro 2/3**: sem o campo Celular desde 07/12/2026; o número só entra por Meu perfil, e sem ele nada sai pelo WhatsApp.
 - **Configurações › Meu perfil › Comunicações:** "Dicas, novidades e ofertas" por WhatsApp e por e-mail, ligados ou desligados separadamente, com a data e a origem do aceite.
 - **Usuários antigos e convidados por um administrador:** nada de marketing até aceitarem por conta própria (Meu perfil ou um aviso no app com um clique).
 - **Prova do aceite** (o ônus da prova é do ODSign, art. 8º, § 2º): por usuário, data e hora, IP, navegador, versão do texto aceito e origem (cadastro, perfil, aviso, WhatsApp). A revogação também fica registrada.
@@ -197,7 +197,7 @@ Variáveis de frase evitam texto quebrado em planos ilimitados (`{{limite}}` = "
 ### 1 · `odsign_boas_vindas` — boas-vindas (o pedido principal)
 
 - **Categoria:** Utilidade, sem promoção, para sair para todos os cadastros. Se a Meta reclassificar como Marketing, muda só o preço; a regra de aceite não muda, porque o conteúdo é da conta.
-- **Quando:** na hora, quando o cadastro público termina (conta criada e celular confirmado), em qualquer horário.
+- **Quando:** na hora, quando o cadastro público termina, em qualquer horário. Desde 07/12/2026 o cadastro não pede o celular, então as boas-vindas não saem para as contas novas.
 - **Cabeçalho:** imagem com a marca ODSign.
 
 ```text
@@ -568,7 +568,7 @@ quem respondeu **Agora não** à pergunta das ofertas ou pediu para parar (SAIR,
 respondeu recebe. Os itens abaixo são o desenho de 13/11/2026 (só com o aceite).
 
 - **Quem:** contato do chat do site com celular brasileiro, aceite das ofertas dado no chat e **sem cadastro** com o
-  mesmo celular (o cadastro exige o celular; com cadastro, a pessoa sai desta jornada e segue as de usuário).
+  mesmo celular (o cadastro não pede o celular desde 07/12/2026, então só conta quem o pôs em Meu perfil; com cadastro, a pessoa sai desta jornada e segue as de usuário).
 - **Aceite separado do atendimento:** depois da primeira resposta da conversa, uma vez por contato, o chat pergunta
   *Quer receber dicas, novidades e ofertas do ODSign pelo WhatsApp? No máximo 4 mensagens por mês, e você sai quando
   quiser respondendo SAIR.*, com os botões **Quero receber** e **Agora não**, nada marcado. Pedir o WhatsApp para a

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
 use App\Models\Signup;
-use App\Models\SmsCode;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\Auth\AppleLogin;
@@ -13,12 +12,10 @@ use App\Services\Auth\GoogleProfile;
 use App\Services\Marketing\SiteMetrics;
 use App\Services\Mobile\DeviceSessions;
 use App\Services\SignupService;
-use App\Services\Sms\SmsCodes;
-use App\Support\Phone;
+use App\Services\Verification\EmailCodes;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -26,17 +23,20 @@ use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
- * Cadastro nas telas do app do celular (docs/modulos/app-login.md): as mesmas três etapas e regras do cadastro do site
- * (App\Http\Controllers\SignupController): e-mail, dados com o celular e o código por SMS. A conta só nasce com o código
- * certo, no plano do cadastro (SignupService::complete). O app não mostra o plano, o preço nem os dias grátis (regras
- * das lojas).
+ * Cadastro nas telas do app do celular (docs/modulos/app-login.md): as mesmas etapas e regras do cadastro do site
+ * (App\Http\Controllers\SignupController): e-mail, dados e o código por e-mail, sem celular (07/12/2026). Pelo Google ou
+ * pela Apple, a conta nasce ao enviar os dados, sem código. A conta nasce no plano do cadastro (SignupService::complete).
+ * O app não mostra o plano, o preço nem os dias grátis (regras das lojas).
+ *
+ * Os apps publicados antes dessa decisão ainda mandam o celular (ignorado) e não mandam o `device` com os dados: neles,
+ * o cadastro pelo Google ou pela Apple segue pela etapa do código, agora por e-mail, porque não conhecem outra resposta.
  *
  * Sem sessão do navegador: o andamento vai num `signup` opaco (o id do cadastro e, quando veio do Google ou da Apple, quem
  * eles confirmaram), cifrado com a APP_KEY e válido enquanto o cadastro valer (Signup::TTL_HOURS).
  */
 class SignupController extends Controller
 {
-    public function __construct(protected SignupService $signups, protected SmsCodes $codes, protected DeviceSessions $sessions) {}
+    public function __construct(protected SignupService $signups, protected EmailCodes $codes, protected DeviceSessions $sessions) {}
 
     /** 1/3: e-mail (ou o e-mail confirmado pelo Google ou pela Apple) e o aceite de novidades. */
     public function start(Request $request): JsonResponse
@@ -67,7 +67,7 @@ class SignupController extends Controller
         return response()->json(['signup' => $this->token($signup, $identity ? $data['identity'] : null), 'email' => $email, 'identity' => $identity !== null]);
     }
 
-    /** 2/3: dados da pessoa; envia o código por SMS para o celular informado. */
+    /** 2/3: dados da pessoa; envia o código ao e-mail ou, pelo Google ou pela Apple, cria a conta e entra. */
     public function details(Request $request): JsonResponse
     {
         [$signup, $identity] = $this->current($request);
@@ -75,32 +75,27 @@ class SignupController extends Controller
             'first_name' => ['required', 'string', 'max:60'],
             'last_name' => ['required', 'string', 'max:80'],
             'company' => ['nullable', 'string', 'max:150'],
-            'phone' => ['required', 'string', 'max:30', Phone::rule()],
             'password' => $identity ? ['nullable', 'string', 'max:200', Password::defaults()] : ['required', 'string', 'max:200', Password::defaults()],
-        ], [], ['first_name' => 'nome', 'last_name' => 'sobrenome', 'company' => 'empresa', 'phone' => 'celular', 'password' => 'senha']);
-        // Pelo Google ou pela Apple, sem senha escolhida: a senha fica aleatória (dá para criar uma em Esqueci minha senha).
-        $password = ($data['password'] ?? null) ?: ($identity && ! $signup->password ? Str::random(40) : null);
-        $phone = (string) Phone::normalize($data['phone']);
-        if (! SignupService::brazilianMobile($phone)) {
-            throw ValidationException::withMessages(['phone' => 'Informe um celular brasileiro com DDD (11 dígitos), que recebe SMS.']);
-        }
-        if (User::where('phone', $phone)->whereNotNull('phone_verified_at')->exists()) {
-            throw ValidationException::withMessages(['phone' => 'Este celular já está confirmado em outra conta. Entre com ela ou use outro número.']);
-        }
+        ] + DeviceSessions::rules(), [], ['first_name' => 'nome', 'last_name' => 'sobrenome', 'company' => 'empresa', 'password' => 'senha']);
         if (! $this->signups->available()) {
-            return $this->fail('unavailable', 'phone', 'O cadastro está indisponível no momento. Tente mais tarde.');
+            return $this->fail('unavailable', null, 'O cadastro está indisponível no momento. Tente mais tarde.');
         }
-        $signup->fill(collect($data)->only(['first_name', 'last_name', 'company'])->map(fn ($v) => $v === null ? null : trim($v))->all() + ['phone' => $phone] + ($password !== null ? ['password' => $password] : []));
-        if ($signup->isDirty('phone')) {
-            // Outro número: o código enviado ao anterior deixa de valer.
-            SmsCode::where(['purpose' => 'signup', 'subject_type' => 'signup', 'subject_id' => $signup->id])->whereNull('consumed_at')->update(['consumed_at' => now()]);
+        $signup->fill([
+            'first_name' => trim($data['first_name']),
+            'last_name' => trim($data['last_name']),
+            'company' => isset($data['company']) ? trim($data['company']) : null,
+            // Pelo Google ou pela Apple, sem senha escolhida: fica aleatória (dá para criar uma em Esqueci minha senha).
+            'password' => ($data['password'] ?? null) ?: Str::random(40),
+        ]);
+        if ($identity && ! empty($data['device'])) {
+            return $this->finish($signup, $identity, $data['device'], null);
         }
         $signup->save();
 
-        return $this->sendCode($request, $signup, 'phone');
+        return $this->sendCode($request, $signup, null);
     }
 
-    /** Reenvia o código por SMS. */
+    /** Reenvia o código por e-mail. */
     public function resend(Request $request): JsonResponse
     {
         [$signup] = $this->current($request);
@@ -123,12 +118,26 @@ class SignupController extends Controller
             return $this->fail('expired', 'code', 'Preencha os seus dados antes de confirmar o código.');
         }
         try {
-            $row = $this->codes->verify('signup', $signup, $data['code']);
-            // O celular confirmado é o que recebeu o código.
-            $signup->forceFill(['phone' => $row->phone])->save();
-            $user = $this->signups->complete($signup);
+            $this->codes->verify('signup', $signup, $data['code']);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['code' => $e->getMessage()]);
+        }
+
+        return $this->finish($signup, $identity, $data['device'] ?? [], 'code');
+    }
+
+    /**
+     * Cria a conta com o e-mail confirmado (ligada ao Google ou à Apple, quando veio deles) e abre a sessão do aparelho.
+     *
+     * @param  array{provider: string, profile: GoogleProfile, secret: string|null, at: int}|null  $identity
+     * @param  array<string, mixed>  $device
+     */
+    protected function finish(Signup $signup, ?array $identity, array $device, ?string $errorField): JsonResponse
+    {
+        try {
+            $user = $this->signups->complete($signup);
+        } catch (RuntimeException $e) {
+            return $this->fail(null, $errorField, $e->getMessage());
         }
         if ($identity) {
             $login = $identity['provider'] === UserIdentity::APPLE ? app(AppleLogin::class) : app(GoogleLogin::class);
@@ -139,7 +148,7 @@ class SignupController extends Controller
         }
         $user->refresh()->load('account');
 
-        return response()->json(['status' => 'signed_in'] + $this->sessions->open($user, 'signup', $data['device'] ?? []));
+        return response()->json(['status' => 'signed_in'] + $this->sessions->open($user, 'signup', $device));
     }
 
     /**
@@ -174,33 +183,26 @@ class SignupController extends Controller
         return Crypt::encryptString(json_encode(['id' => $signup->id, 'identity' => $identity]));
     }
 
-    protected function sendCode(Request $request, Signup $signup, string $field): JsonResponse
+    protected function sendCode(Request $request, Signup $signup, ?string $field): JsonResponse
     {
-        $phone = (string) $signup->phone;
-        $lock = Cache::lock('signup-sms-phone:'.hash('sha256', $phone), 120);
-        if (! $lock->get()) {
-            throw ValidationException::withMessages([$field => 'Já há um envio em andamento para este celular. Aguarde um instante.']);
-        }
         try {
-            $this->signups->guardSms($phone, $request->ip());
-            $this->codes->send('signup', $signup, $phone, ['signup_id' => $signup->id], ['nome' => $signup->first_name]);
+            $this->signups->sendCode($signup, $request->ip());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages([$field => $e->getMessage()]);
-        } finally {
-            $lock->release();
+            return $this->fail(null, $field, $e->getMessage());
         }
-        $masked = Phone::mask($phone);
 
+        // `masked` é o destino que o app destaca na frase: o e-mail inteiro, que a própria pessoa digitou.
         return response()->json([
-            'message' => "Código enviado por SMS para {$masked}.",
-            'masked' => $masked,
-            'ttl' => SmsCodes::TTL_MINUTES,
+            'message' => "Código enviado para {$signup->email}.",
+            'masked' => $signup->email,
+            'ttl' => EmailCodes::TTL_MINUTES,
             'resend_in' => $this->codes->cooldown('signup', $signup),
         ]);
     }
 
-    protected function fail(string $code, string $field, string $message): JsonResponse
+    /** Sem $field, o erro é da tela, não de um campo: os apps mostram a `message` no aviso geral (só com `errors` vazio). */
+    protected function fail(?string $code, ?string $field, string $message): JsonResponse
     {
-        return response()->json(['message' => $message, 'code' => $code, 'errors' => [$field => [$message]]], 422);
+        return response()->json(array_filter(['message' => $message, 'code' => $code]) + ['errors' => (object) ($field ? [$field => [$message]] : [])], 422);
     }
 }

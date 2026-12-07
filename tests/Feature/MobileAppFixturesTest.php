@@ -109,7 +109,7 @@ class MobileAppFixturesTest extends TestCase
         $this->save('password-code', $this->postJson('/api/app/auth/password/code', ['email' => 'carla@empresa.test'])->assertOk());
         $this->save('signup-exists', $this->postJson('/api/app/signup', ['email' => 'carla@empresa.test'])->assertStatus(422));
         $start = $this->save('signup-start', $this->postJson('/api/app/signup', ['email' => 'bia@empresa.test'])->assertOk());
-        $this->save('signup-code', $this->postJson('/api/app/signup/details', ['signup' => $start['signup'], 'first_name' => 'Bia', 'last_name' => 'Souza', 'phone' => '(11) 98765-4321', 'password' => '123456'])->assertOk());
+        $this->save('signup-code', $this->postJson('/api/app/signup/details', ['signup' => $start['signup'], 'first_name' => 'Bia', 'last_name' => 'Souza', 'password' => '123456'])->assertOk());
         $this->save('signup-expired', $this->postJson('/api/app/signup/verify', ['signup' => 'vencido', 'code' => '123456'])->assertStatus(422));
         // Verificação em duas etapas ativa: o login devolve o desafio (403, code two_factor) em vez do token.
         User::factory()->create(['name' => 'Davi Lima', 'email' => 'davi@empresa.test', 'phone' => '5511987654321', 'phone_verified_at' => now(), 'two_factor_method' => 'sms', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => []]);

@@ -174,7 +174,7 @@ public struct SignupStarted: Codable, Hashable, Sendable {
     }
 }
 
-/// Código enviado (SMS do cadastro ou e-mail da nova senha).
+/// Código enviado por e-mail (cadastro, com o endereço em `masked`, ou nova senha).
 public struct CodeSent: Codable, Hashable, Sendable {
     public let message: String
     public let masked: String?
@@ -189,19 +189,40 @@ public struct CodeSent: Codable, Hashable, Sendable {
     }
 }
 
+/// Resposta da etapa 2 do cadastro: falta o código enviado ao e-mail ou, pelo Google ou pela Apple (e-mail já
+/// confirmado), a conta foi criada e a pessoa entrou (`status: signed_in`).
+public enum SignupProgress: Decodable, Hashable, Sendable {
+    case code(CodeSent)
+    case signedIn(SessionResponse)
+
+    private enum Keys: String, CodingKey {
+        case status, token, data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decodeIfPresent(String.self, forKey: .status) {
+        case nil:
+            self = .code(try CodeSent(from: decoder))
+        case "signed_in":
+            self = .signedIn(SessionResponse(token: try c.decode(String.self, forKey: .token), data: try c.decode(Me.self, forKey: .data)))
+        case let other?:
+            throw DecodingError.dataCorruptedError(forKey: .status, in: c, debugDescription: "status desconhecido: \(other)")
+        }
+    }
+}
+
 /// Dados da etapa 2 do cadastro.
 public struct SignupDetails: Codable, Hashable, Sendable {
     public var firstName: String
     public var lastName: String
     public var company: String?
-    public var phone: String
     public var password: String?
 
-    public init(firstName: String, lastName: String, company: String?, phone: String, password: String?) {
+    public init(firstName: String, lastName: String, company: String?, password: String?) {
         self.firstName = firstName
         self.lastName = lastName
         self.company = company
-        self.phone = phone
         self.password = password
     }
 }

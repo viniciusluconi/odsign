@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CircleUser, UserPlus, PhoneIphone, Sms, WhatsApp } from '@/icons';
+import { CircleUser, Mail, UserPlus } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -10,35 +10,25 @@ import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
-import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { phoneError } from '@/lib/phone';
 import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
-import { preloadFirebaseSms, submitSmsCode } from '@/lib/firebaseSms';
 
 /**
- * Cadastro público no cartão da entrada das contas do Google (AuthLayout, Material 3, 04/12/2026), em três etapas com o
- * indicador linear: 1/3 o e-mail; 2/3 os dados; 3/3 a confirmação do celular: o toque em Confirmar na mensagem do
- * WhatsApp (a tela consulta a situação a cada 3 s e conclui sozinha) ou o código por SMS. A conta só é criada depois da
- * confirmação.
+ * Cadastro público no cartão da entrada das contas do Google (AuthLayout, Material 3, 04/12/2026), com o indicador linear:
+ * 1/3 o e-mail; 2/3 os dados; 3/3 o código enviado ao e-mail (07/12/2026, sem celular). Pelo Continuar com o Google, o
+ * e-mail já vem confirmado e são só 2 etapas, sem senha e sem código. A conta só é criada com o e-mail confirmado.
  */
-type WhatsAppStatus = 'waiting' | 'confirmed' | 'canceled' | 'expired';
 interface Plan { name: string; max_users: number | null; max_envelopes_month: number | null; trial_days?: number; free_days?: number }
 const props = defineProps<{
-    step: 'email' | 'details' | 'code' | 'whatsapp';
+    step: 'email' | 'details' | 'code';
     available: boolean;
     existing: string | null;
     email: string | null;
-    details: { first_name: string | null; last_name: string | null; company: string | null; phone: string | null } | null;
-    masked: string | null;
+    details: { first_name: string | null; last_name: string | null; company: string | null } | null;
     resendIn: number;
     ttl: number;
-    /** Confirmação pelo WhatsApp (etapa whatsapp): situação, espera para pedir de novo e se o SMS está pronto. */
-    whatsapp?: { status: WhatsAppStatus; resendIn: number; validMinutes: number; sms: boolean } | null;
-    /** Por onde a confirmação do celular vai chegar (texto da etapa 2). */
-    confirmBy?: 'whatsapp' | 'sms';
     plan: Plan | null;
     termsUrl: string | null;
     privacyUrl: string | null;
@@ -46,7 +36,7 @@ const props = defineProps<{
     chosenPlan?: { name: string; cycle: string; price: number } | null;
     /** Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, nada é enviado. */
     preview?: boolean;
-    /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado) e sem senha. */
+    /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado), sem senha e sem código. */
     google?: { email: string; name: string } | null;
     /** Botão Continuar com o Google disponível (integração ligada). */
     googleLogin?: boolean;
@@ -59,7 +49,6 @@ function blocked(): boolean {
 const previewSteps = [
     { key: 'email', label: '1/3 E-mail' },
     { key: 'details', label: '2/3 Dados' },
-    { key: 'whatsapp', label: '3/3 WhatsApp' },
     { key: 'code', label: '3/3 Código' },
     { key: 'existing', label: 'E-mail já cadastrado' },
 ];
@@ -75,7 +64,7 @@ function start() {
     if (emailError(emailForm.email) || blocked()) return;
     emailForm.post(route('signup.start'), { preserveScroll: true });
 }
-/** Voltar ao começo (outro e-mail) e alterar o celular: o carregamento aparece no próprio link. */
+/** Voltar ao começo (outro e-mail): o carregamento aparece no próprio link. */
 const restarting = ref(false);
 const restart = () => !blocked() && router.post(route('signup.restart'), {}, { onStart: () => (restarting.value = true), onFinish: () => (restarting.value = false) });
 /** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
@@ -95,7 +84,6 @@ const detailsForm = useForm({
     first_name: props.details?.first_name ?? '',
     last_name: props.details?.last_name ?? '',
     company: props.details?.company ?? '',
-    phone: props.details?.phone ?? '',
     password: '',
 });
 const tried = ref(false);
@@ -104,10 +92,9 @@ const local = computed(() =>
         ? {
               first_name: detailsForm.first_name.trim() ? null : 'Informe o nome.',
               last_name: detailsForm.last_name.trim() ? null : 'Informe o sobrenome.',
-              phone: detailsForm.phone.trim() ? phoneError(detailsForm.phone) : 'Informe o celular com DDD.',
               password: props.google ? null : passwordError(detailsForm.password),
           }
-        : { first_name: null, last_name: null, phone: null, password: null },
+        : { first_name: null, last_name: null, password: null },
 );
 function next() {
     tried.value = true;
@@ -118,56 +105,26 @@ function next() {
 // ---------------------------------------------------------------- 3/3 código
 const codeForm = useForm({ code: '' });
 const { wait } = useCountdown(() => props.resendIn);
-const verify = () => !blocked() && submitSmsCode(codeForm, 'signup', () => codeForm.post(route('signup.verify'), { preserveScroll: true }));
+const verify = () => !blocked() && codeForm.post(route('signup.verify'), { preserveScroll: true });
 const resending = ref(false);
 const resend = () => !blocked() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
-const editingPhone = ref(false);
-const editPhone = () => !blocked() && router.post(route('signup.edit'), {}, { onStart: () => (editingPhone.value = true), onFinish: () => (editingPhone.value = false) });
-const codeError = computed(() => codeForm.errors.code || ((page.props.errors ?? {}) as Record<string, string>).code);
-
-// ---------------------------------------------------------------- 3/3 WhatsApp
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
-const { wait: whatsappWait } = useCountdown(() => props.whatsapp?.resendIn ?? 0);
-const completing = ref(false);
-function complete() {
-    if (completing.value || blocked()) return;
-    router.post(route('signup.whatsapp.complete'), {}, { preserveScroll: true, onStart: () => (completing.value = true), onFinish: () => (completing.value = false) });
-}
-/** Enquanto espera o toque em Confirmar, consulta só a situação; confirmado, conclui sozinho. */
-let poll: ReturnType<typeof setInterval> | undefined;
-watch(
-    () => [props.step, props.whatsapp?.status] as const,
-    ([step, status]) => {
-        clearInterval(poll);
-        poll = undefined;
-        if (step !== 'whatsapp' || props.preview) return;
-        if (status === 'confirmed') return complete();
-        if (status === 'waiting') poll = setInterval(() => router.reload({ only: ['whatsapp'] }), 3000);
-    },
-    { immediate: true },
-);
-onBeforeUnmount(() => clearInterval(poll));
-const whatsappResending = ref(false);
-const whatsappResend = () => !blocked() && router.post(route('signup.whatsapp.resend'), {}, { preserveScroll: true, onStart: () => (whatsappResending.value = true), onFinish: () => (whatsappResending.value = false) });
-const switchingToSms = ref(false);
-const useSms = () => !blocked() && router.post(route('signup.sms'), {}, { preserveScroll: true, onStart: () => (switchingToSms.value = true), onFinish: () => (switchingToSms.value = false) });
+const codeError = computed(() => codeForm.errors.code || errors.value.code);
 
-const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu celular', whatsapp: 'Confirme pelo WhatsApp' })[props.step]);
+const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu e-mail' })[props.step]);
 /** Título, subtítulo e ícone do cartão em cada etapa. */
 const heading = computed(() => {
     if (props.step === 'email') return props.existing ? 'Bem-vindo(a) de volta!' : `Experimente o ${appName.value} gratuitamente`;
-    return { details: 'Vamos começar!', code: 'Confirme seu celular', whatsapp: 'Confirme pelo WhatsApp' }[props.step];
+    return { details: 'Vamos começar!', code: 'Confirme seu e-mail' }[props.step];
 });
 const subheading = computed(() => {
     if (props.step === 'email') return props.existing ? undefined : 'Sem exigência de cartão de crédito.';
-    return props.step === 'details' ? 'Conte um pouco sobre você.' : 'Para liberar o acesso, confirme que o celular é seu.';
+    return props.step === 'details' ? 'Conte um pouco sobre você.' : 'Para liberar o acesso, confirme que o e-mail é seu.';
 });
-const headingIcon = computed(() => (props.step === 'email' ? (props.existing ? CircleUser : UserPlus) : props.step === 'details' ? CircleUser : props.step === 'whatsapp' ? WhatsApp : PhoneIphone));
-/** Etapa do cartão (2 ou 3 de 3). */
+const headingIcon = computed(() => (props.step === 'email' ? (props.existing ? CircleUser : UserPlus) : props.step === 'details' ? CircleUser : Mail));
+/** Etapa do cartão: pelo Google são 2, sem a do código. */
 const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
-
-// O código por SMS sai pelo Firebase: o SDK e as conexões com o Google ficam prontos antes do pedido.
-onMounted(preloadFirebaseSms);
+const stepCount = computed(() => (props.google ? 2 : 3));
 </script>
 
 <template>
@@ -191,10 +148,10 @@ onMounted(preloadFirebaseSms);
         </template>
         <template #icon><component :is="headingIcon" :size="24" /></template>
 
-        <!-- Etapa 2 ou 3 de 3: o indicador linear mostra o quanto falta -->
+        <!-- Da etapa 2 em diante: o indicador linear mostra o quanto falta -->
         <div v-if="step !== 'email'" class="ods-auth-progress">
-            <span class="ods-auth-progress-bar" aria-hidden="true"><span :style="{ width: `${(stepNumber / 3) * 100}%` }" /></span>
-            <span class="tabular-nums">Etapa {{ stepNumber }} de 3</span>
+            <span class="ods-auth-progress-bar" aria-hidden="true"><span :style="{ width: `${(stepNumber / stepCount) * 100}%` }" /></span>
+            <span class="tabular-nums">Etapa {{ stepNumber }} de {{ stepCount }}</span>
         </div>
 
         <!-- 1/3: o e-mail -->
@@ -239,63 +196,27 @@ onMounted(preloadFirebaseSms);
 
         <!-- 2/3: os dados -->
         <form v-else-if="step === 'details'" class="space-y-4" novalidate @submit.prevent="next">
+            <UiAlert v-if="errors.signup" tone="danger">{{ errors.signup }}</UiAlert>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <UiInput id="first_name" v-model="detailsForm.first_name" label="Nome" autocomplete="given-name" required autofocus :error="detailsForm.errors.first_name || local.first_name" />
                 <UiInput id="last_name" v-model="detailsForm.last_name" label="Sobrenome" autocomplete="family-name" required :error="detailsForm.errors.last_name || local.last_name" />
             </div>
-            <UiPhoneInput
-                id="phone"
-                v-model="detailsForm.phone"
-                label="Celular"
-                required
-                :error="detailsForm.errors.phone || local.phone"
-                :help="confirmBy === 'whatsapp' ? `Com DDD. Enviaremos uma mensagem no WhatsApp para você confirmar o cadastro.` : `Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`"
-            />
             <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Vira o nome da conta. Em branco, usamos o seu nome." />
             <UiInput v-if="!google" id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
             <div class="ods-auth-actions">
                 <UiButton variant="ghost" :loading="restarting" @click="restart">Usar outro e-mail</UiButton>
-                <UiButton type="submit" variant="primary" :loading="detailsForm.processing">Próxima</UiButton>
+                <UiButton type="submit" variant="primary" :loading="detailsForm.processing">{{ google ? 'Criar conta' : 'Próxima' }}</UiButton>
             </div>
         </form>
 
-        <!-- 3/3: confirmação pelo WhatsApp -->
-        <div v-else-if="step === 'whatsapp' && whatsapp">
-            <p v-if="whatsapp.status === 'canceled'" class="ods-auth-text">Você tocou em <b>Cancelar</b> na mensagem enviada para <b class="tabular-nums">{{ masked }}</b>. Para continuar, peça uma nova confirmação.</p>
-            <p v-else-if="whatsapp.status === 'expired'" class="ods-auth-text">A mensagem enviada para <b class="tabular-nums">{{ masked }}</b> expirou. Peça uma nova confirmação.</p>
-            <template v-else>
-                <p class="ods-auth-text">Enviamos uma mensagem no WhatsApp para <b class="tabular-nums">{{ masked }}</b>. Abra a conversa com o {{ appName }} e toque em <b>Confirmar</b>.</p>
-                <p class="ods-auth-status" role="status" aria-live="polite">
-                    <WhatsApp :size="20" class="shrink-0 text-success-600" />
-                    {{ whatsapp.status === 'confirmed' || completing ? 'Confirmado. Liberando o acesso…' : 'Esperando a sua confirmação. Esta página continua sozinha.' }}
-                </p>
-            </template>
-            <UiAlert v-if="errors.whatsapp" tone="danger" class="mt-4">{{ errors.whatsapp }}</UiAlert>
-            <div class="ods-auth-actions">
-                <UiButton variant="ghost" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton>
-                <UiButton v-if="whatsapp.status !== 'waiting' && whatsapp.status !== 'confirmed'" variant="primary" :loading="whatsappResending" @click="whatsappResend">Enviar nova confirmação</UiButton>
-                <UiButton v-else-if="whatsapp.status === 'waiting'" variant="secondary" class="tabular-nums" :loading="whatsappResending" :disabled="whatsappWait > 0" @click="whatsappResend">
-                    {{ whatsappWait > 0 ? `Enviar de novo em ${whatsappWait} s` : 'Enviar de novo' }}
-                </UiButton>
-            </div>
-            <ul v-if="whatsapp.sms" class="ods-auth-options mt-4">
-                <li>
-                    <button type="button" class="ods-auth-option" :disabled="switchingToSms" @click="useSms">
-                        <Sms :size="24" aria-hidden="true" />
-                        <span><strong>Receber um código por SMS</strong><small>No mesmo número, {{ masked }}</small></span>
-                    </button>
-                </li>
-            </ul>
-        </div>
-
-        <!-- 3/3: o código por SMS -->
+        <!-- 3/3: o código por e-mail -->
         <form v-else @submit.prevent="verify">
-            <p class="ods-auth-text">Enviamos um código de 6 dígitos por SMS para <b class="tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
+            <p class="ods-auth-text">Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. Digite-o para liberar o acesso. Se não encontrar, confira a caixa de spam.</p>
             <div class="space-y-4">
                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
                 <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="resending" @resend="resend">
                     Confirmar e entrar
-                    <template #aside><UiButton variant="ghost" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton></template>
+                    <template #aside><UiButton variant="ghost" :loading="restarting" @click="restart">Usar outro e-mail</UiButton></template>
                 </UiCodeSubmit>
             </div>
         </form>

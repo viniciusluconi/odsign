@@ -182,7 +182,7 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
 - **Janelas**: confirmações no alerta do sistema (`DialogRequest` em `AppModel.dialog`, `.dialogAlert`); descartar o
   envio e remover o destinatário no `confirmationDialog`; anular e o destinatário em folha com o formulário do sistema;
   aviso rápido no vidro, no topo (`ToastView`, com a resposta tátil).
-- **Telas de código** (código por SMS do cadastro, código por e-mail da nova senha e a verificação em duas etapas,
+- **Telas de código** (códigos por e-mail do cadastro e da nova senha e a verificação em duas etapas,
   `TwoFactorView`, [`app-login.md`](app-login.md) › Verificação em duas etapas): o símbolo grande na primária, o
   título, o texto com o celular ou o e-mail mascarado em destaque, seis caixas (`VerificationCodeField`, preenchimento
   automático do código da SMS e colar), o botão principal no vidro, "Reenviar código" com a contagem e "Tentar de outra

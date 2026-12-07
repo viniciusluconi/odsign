@@ -435,6 +435,39 @@ class Notifier
     }
 
     /**
+     * Código do cadastro público, para confirmar o e-mail (na hora, fora da fila). Sem o nome digitado no formulário: até o
+     * código certo, quem preencheu pode não ser o dono do endereço.
+     *
+     * @param  array<string, string|null>  $values  codigo, minutos
+     *
+     * @throws \RuntimeException com a mensagem para a pessoa
+     */
+    public function signupCode(string $to, array $values): void
+    {
+        $app = config('app.name');
+        $mail = new EnvelopeNotification(
+            'Código para confirmar o seu e-mail: '.$values['codigo'],
+            'Confirme o seu e-mail',
+            [
+                'Recebemos um pedido para criar uma conta no '.$app.' com este e-mail.',
+                'Se você não pediu, ignore este e-mail: sem o código, nenhuma conta é criada.',
+            ],
+            note: 'Digite este código só na tela de cadastro do '.$app.'. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou WhatsApp.',
+            icon: 'codigo',
+            lead: 'Digite este código para criar a sua conta. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
+            code: (string) $values['codigo'],
+            noteTitle: 'Não compartilhe este código',
+        );
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enviar o código do cadastro por e-mail', ['error' => self::safeError($e)]);
+
+            throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
+        }
+    }
+
+    /**
      * E-mail de teste de Superadmin › Integrações › E-mail, no mesmo layout dos avisos. Sai na hora (não pela fila),
      * com a configuração já aplicada pelo chamador, para o resultado aparecer na tela.
      *

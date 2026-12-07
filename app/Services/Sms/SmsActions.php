@@ -6,7 +6,7 @@ use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppActions;
 
 /**
- * Ações da plataforma que podem enviar SMS (as mesmas do WhatsApp, mais o cadastro público e as cobranças), as
+ * Ações da plataforma que podem enviar SMS (as mesmas do WhatsApp, mais as cobranças), as
  * variáveis de cada uma e o texto padrão. No SMS não há modelo aprovado: o Superadmin edita o texto direto
  * (Superadmin › SMS › Mensagens) e o link vai por extenso, curto (APP_URL/s/{token}, ver ShortLink).
  *
@@ -33,10 +33,10 @@ final class SmsActions
         'plano' => ['label' => 'Plano da conta', 'example' => 'Team'],
     ];
 
-    public const GROUPS = ['account' => 'Cadastro e acesso', 'signing' => 'Destinatários do documento', 'billing' => 'Cobranças da plataforma'];
+    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'billing' => 'Cobranças da plataforma'];
 
-    /** Ações retiradas (as mesmas do WhatsApp): só dão nome às mensagens antigas do histórico. */
-    public const RETIRED = WhatsAppActions::RETIRED;
+    /** Ações retiradas (as do WhatsApp e o código do cadastro, por e-mail desde 07/12/2026): só dão nome ao histórico. */
+    public const RETIRED = WhatsAppActions::RETIRED + ['signup_verification' => 'Código do cadastro'];
 
     /** Variáveis com segredo: não ficam no histórico (código inteiro, token do link pela metade). */
     public const SECRET = ['codigo', 'link'];
@@ -48,7 +48,7 @@ final class SmsActions
     protected const BILLING_VARS = ['app', 'nome', 'empresa', 'valor', 'vencimento', 'dias', 'fatura', 'plano'];
 
     /**
-     * quota: conta na cota mensal de SMS do plano (códigos de acesso, cadastro e cobranças não contam e nunca são barrados).
+     * quota: conta na cota mensal de SMS do plano (códigos de acesso e cobranças não contam e nunca são barrados).
      * force: sai mesmo com a cota esgotada (o código do signatário de um envelope já enviado não pode travar a assinatura).
      * fallback: ação usada quando esta não está pronta (nenhuma usa hoje; o mecanismo fica para ações futuras).
      * required: variáveis que o texto precisa ter (sem o código ou o link a mensagem não serve para nada).
@@ -56,15 +56,6 @@ final class SmsActions
      * @var array<string, array{group: string, label: string, description: string, variables: list<string>, quota: bool, force?: bool, fallback?: string, required?: list<string>, default: string}>
      */
     public const ACTIONS = [
-        'signup_verification' => [
-            'group' => 'account',
-            'label' => 'Código do cadastro',
-            'description' => 'Código para confirmar o celular no cadastro público (Experimente grátis). A conta só é criada depois dele.',
-            'variables' => self::CODE_VARS,
-            'quota' => false,
-            'required' => ['codigo'],
-            'default' => '{{app}}: seu código de confirmação é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
-        ],
         'phone_verification' => [
             'group' => 'account',
             'label' => 'Confirmação do celular',

@@ -20,7 +20,7 @@ export const FIREBASE_SMS_HEADER = 'X-Sms-Firebase';
 
 export interface FirebaseSmsChallenge {
     handle: string;
-    purpose: 'signup' | 'phone' | 'signing';
+    purpose: 'phone' | 'signing';
     phone: string;
     config: { apiKey: string; authDomain: string; projectId: string; appId: string };
 }
@@ -57,7 +57,7 @@ const ORIGINS = ['https://www.google.com', 'https://www.gstatic.com', 'https://i
 let preloaded = false;
 
 /**
- * Nas telas que podem pedir um código pelo Firebase (cadastro, celular e assinatura): baixa o SDK e abre as conexões
+ * Nas telas que podem pedir um código pelo Firebase (celular e assinatura): baixa o SDK e abre as conexões
  * com o Google antes do desafio, para o pedido do SMS não esperar o download (uma vez por página).
  */
 export function preloadFirebaseSms(): void {

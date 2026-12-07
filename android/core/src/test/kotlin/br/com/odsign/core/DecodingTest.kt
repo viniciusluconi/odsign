@@ -26,6 +26,8 @@ import br.com.odsign.core.models.NotificationPage
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.RecentRecipient
+import br.com.odsign.core.models.SignupDetailsResponse
+import br.com.odsign.core.models.SignupProgress
 import br.com.odsign.core.models.SignupStarted
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,8 +61,9 @@ class DecodingTest {
         assertEquals(10, code.ttl)
         assertEquals(60, code.resendIn)
         assertNull(code.masked)
-        val sms = decodeApi<CodeSent>(fixture("signup-code"))
-        assertTrue(sms.masked!!.endsWith("4321"))
+        val sent = decodeApi<SignupDetailsResponse>(fixture("signup-code")).progress() as SignupProgress.Code
+        assertEquals("bia@empresa.test", sent.sent.masked)
+        assertTrue(decodeApi<SignupDetailsResponse>(fixture("auth-signed-in")).progress() is SignupProgress.SignedIn)
 
         val started = decodeApi<SignupStarted>(fixture("signup-start"))
         assertTrue(started.signup.isNotEmpty())

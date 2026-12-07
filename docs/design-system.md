@@ -120,7 +120,7 @@ o subtítulo 16/24 e o chip da conta com o e-mail; à direita o formulário), no
 larga (Verificar documento, Instalação). Ações no pé do formulário (`.ods-auth-actions`): a secundária de texto à
 esquerda e a principal preenchida à direita ("Esqueci minha senha" e **Entrar**; **Tentar de outra forma** e **Próxima**).
 Verificação em duas etapas, código por SMS, confirmação do celular e cadastro: ícone da forma (`sms`, `phone_iphone`,
-`password`), a frase com o número mascarado, as caixas do código, **Reenviar código** de texto com a contagem e
+`password`), a frase com o número mascarado (no cadastro, o e-mail), as caixas do código, **Reenviar código** de texto com a contagem e
 **Tentar de outra forma** como lista do M3 (`.ods-auth-options`: ícone, título, detalhe e o chevron). Cadastro em três
 etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 

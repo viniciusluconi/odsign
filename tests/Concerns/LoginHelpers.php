@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use App\Mail\EnvelopeNotification;
 use App\Models\Integration;
 use App\Models\Plan;
 use App\Models\Setting;
@@ -11,11 +12,12 @@ use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Ajudantes dos testes de login e cadastro: o SMS falso da SMS Mais (como em SmsIntegrationTest) para o cadastro e os
- * códigos, o cadastro público pronto e os pedidos do Inertia.
+ * Ajudantes dos testes de login e cadastro: o SMS falso da SMS Mais (como em SmsIntegrationTest) para os códigos, o
+ * cadastro público pronto, com o código por e-mail, e os pedidos do Inertia.
  */
 trait LoginHelpers
 {
@@ -101,9 +103,14 @@ trait LoginHelpers
         return $m[1] ?? '';
     }
 
+    /** Código do cadastro no último e-mail enviado (Mail::fake do TestCase). */
+    protected function lastSignupCode(): string
+    {
+        return (string) Mail::sent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->heading === 'Confirme o seu e-mail')->last()?->code;
+    }
+
     protected function signupReady(): Plan
     {
-        $this->smsReady();
         $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0, 'max_users' => 1, 'max_envelopes_month' => 5]);
         Setting::put('signup.enabled', '1');
         Setting::put('signup.plan_id', (string) $plan->id);

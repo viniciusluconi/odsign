@@ -25,6 +25,8 @@ import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.NotificationUpdate
 import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.RecentRecipient
+import br.com.odsign.core.models.SignupDetailsResponse
+import br.com.odsign.core.models.SignupProgress
 import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.TwoFactorChallenge
 import br.com.odsign.core.models.TwoFactorSmsSent
@@ -79,14 +81,24 @@ class ApiClient(
     suspend fun signup(email: String, marketing: Boolean, identity: String? = null): SignupStarted =
         sendJson("POST", "signup", SignupBody(email, marketing, identity), SignupBody.serializer(), SignupStarted.serializer())
 
-    /** Cadastro, etapa 2: dados e celular; o código vai por SMS. */
-    suspend fun signupDetails(signup: String, firstName: String, lastName: String, company: String?, phone: String, password: String?): CodeSent =
-        sendJson("POST", "signup/details", DetailsBody(signup, firstName, lastName, company, phone, password), DetailsBody.serializer(), CodeSent.serializer())
+    /**
+     * Cadastro, etapa 2: os dados. O código vai para o e-mail; pelo Google, a conta já nasce e a pessoa entra (o servidor
+     * só responde assim a quem manda o [device] aqui).
+     */
+    suspend fun signupDetails(signup: String, firstName: String, lastName: String, company: String?, password: String?, device: DeviceUpdate): SignupProgress {
+        val body = DetailsBody(signup, firstName, lastName, company, password, device)
+        val response = sendJson("POST", "signup/details", body, DetailsBody.serializer(), SignupDetailsResponse.serializer())
+        return try {
+            response.progress()
+        } catch (error: IllegalArgumentException) {
+            throw ApiError.Decoding(error.toString())
+        }
+    }
 
     suspend fun signupResend(signup: String): CodeSent =
         sendJson("POST", "signup/resend", SignupTokenBody(signup), SignupTokenBody.serializer(), CodeSent.serializer())
 
-    /** Cadastro, etapa 3: o código do SMS cria a conta e a pessoa entra. */
+    /** Cadastro, etapa 3: o código do e-mail cria a conta e a pessoa entra. */
     suspend fun signupVerify(signup: String, code: String, device: DeviceUpdate): AuthResult =
         auth("signup/verify", VerifyBody(signup, code, device), VerifyBody.serializer())
 
@@ -284,8 +296,8 @@ class ApiClient(
         val firstName: String,
         val lastName: String,
         val company: String?,
-        val phone: String,
         val password: String?,
+        val device: DeviceUpdate,
     )
 
     @Serializable

@@ -23,6 +23,7 @@ import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationAction
 import br.com.odsign.core.models.NotificationFilter
+import br.com.odsign.core.models.SignupProgress
 import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.test.runTest
@@ -161,14 +162,20 @@ class ApiClientTest {
         assertEquals("true", startBody["marketing"]!!.jsonPrimitive.content)
         assertEquals("opaco", startBody["identity"]!!.jsonPrimitive.content)
 
-        val details = RecordingTransport(body = """{"message":"Código enviado por SMS para (11) 9••••-1234.","masked":"(11) 9••••-1234","ttl":10,"resend_in":60}""")
-        val sms = ApiClient(base, details) { null }.signupDetails("cad-1", "Ana", "Souza", null, "+5511987651234", null)
-        assertEquals("(11) 9••••-1234", sms.masked)
+        val details = RecordingTransport(body = """{"message":"Código enviado para ana@empresa.com.","masked":"ana@empresa.com","ttl":10,"resend_in":60}""")
+        val progress = ApiClient(base, details) { null }.signupDetails("cad-1", "Ana", "Souza", null, null, device) as SignupProgress.Code
+        assertEquals("ana@empresa.com", progress.sent.masked)
         val detailsBody = JsonCoding.json.parseToJsonElement(details.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
         assertEquals("Ana", detailsBody["first_name"]!!.jsonPrimitive.content)
         assertEquals("Souza", detailsBody["last_name"]!!.jsonPrimitive.content)
         assertFalse(detailsBody.containsKey("company"))
         assertFalse(detailsBody.containsKey("password"))
+
+        assertFalse("o cadastro não tem celular", detailsBody.containsKey("phone"))
+        assertEquals("android", (detailsBody["device"] as JsonObject)["platform"]!!.jsonPrimitive.content)
+        // Pelo Google, a conta já nasce com os dados.
+        val google = ApiClient(base, RecordingTransport(body = signedIn("ods_d"))) { null }.signupDetails("cad-1", "Ana", "Souza", null, null, device)
+        assertEquals("ods_d", (google as SignupProgress.SignedIn).result.session.token)
 
         val verify = RecordingTransport(body = signedIn("ods_v"))
         assertTrue(ApiClient(base, verify) { null }.signupVerify("cad-1", "123456", device) is AuthResult.SignedIn)
@@ -236,7 +243,7 @@ class ApiClientTest {
         assertTrue(client.google("token-novo", null, device) is AuthResult.Signup)
         assertTrue(client.google("token-existente", null, device) is AuthResult.Confirm)
         val started = client.signup("ana@empresa.com.br", false)
-        client.signupDetails(started.signup, "Ana", "Souza", null, "+5511987654321", "segredo")
+        client.signupDetails(started.signup, "Ana", "Souza", null, "segredo", device)
         assertTrue(client.signupVerify(started.signup, MockStore.CODE, device) is AuthResult.SignedIn)
         try {
             client.signupResend("outro")

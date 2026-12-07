@@ -123,7 +123,7 @@ class SmsProvidersTest extends TestCase
             'smsmais.com/status*' => fn (HttpRequest $r) => str_contains($r->url(), 'ext_id=odsign-1-') ? Http::response([['entrega' => 'Delivered', 'entrega_voz' => '', 'to' => '5511987654321', 'data' => '2026-11-11 10:05:23']]) : Http::response('Messages not found', 404),
         ]);
         $client = new SmsMaisClient(self::TOKEN);
-        $this->assertSame(['request_id' => '98765', 'note' => null, 'pause' => null], $client->send('+55 (11) 98765-4321', 'Oi', 'signup_verification', 'odsign-1-abcdef12'));
+        $this->assertSame(['request_id' => '98765', 'note' => null, 'pause' => null], $client->send('+55 (11) 98765-4321', 'Oi', 'phone_verification', 'odsign-1-abcdef12'));
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://smsmais.com/send' && $r->hasHeader('Authorization', 'Bearer '.self::TOKEN) && $r->hasHeader('Idempotency-Key', 'odsign-1-abcdef12')
             && $r['messages'] === [['id' => 'odsign-1-abcdef12', 'destinations' => [['to' => '5511987654321']], 'msg' => 'Oi']]);
 

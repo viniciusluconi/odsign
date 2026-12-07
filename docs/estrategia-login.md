@@ -68,8 +68,8 @@ Onde está cada parte: CLAUDE.md, `docs/instalacao.md` (endereço do login), `do
 | Códigos de 6 dígitos guardados como HMAC: valem 10 min, aceitam 5 tentativas, podem ser reenviados a cada 60 s e no máximo 5 por hora por pessoa e finalidade. A tentativa é reservada no banco e o código é de uso único | `Verification\VerificationCodes` |
 | Finalidades do SMS: `signup`, `phone`, `password` e `signing`. Os textos são editáveis em Superadmin › SMS, e os códigos de acesso ficam fora da cota do plano | `SmsCodes::PURPOSES`, `SmsActions::ACTIONS` (`quota: false`) |
 | Canais prontos por ação (WhatsApp e SMS) | `PhoneVerification::channels` |
-| Limite de SMS por IP e por número no cadastro | `SignupService::guardSms` |
-| `email` é único e `password` é obrigatório. `phone` não tem índice único: só o cadastro recusa um celular já confirmado por outro usuário | migrações de `users`, `SignupController:122` |
+| Limite de códigos por IP e por e-mail no cadastro (por SMS e por número até 07/12/2026) | `SignupService::sendCode` |
+| `email` é único e `password` é obrigatório. `phone` não tem índice único: o cadastro não pede o celular desde 07/12/2026 | migrações de `users` |
 | `email_verified_at` é preenchido para quem é criado por administrador, Superadmin ou instalação, mas **não** no cadastro público | `SignupService::complete` |
 | Sessão no banco, com cookie só do host, `Secure`, `HttpOnly` e `SameSite=Lax`. "Encerrar sessões" apaga as sessões e troca o `remember_token`, e a conta suspensa cai na próxima requisição | `config/session.php`, `Superadmin\UserController::killSessions`, `SetTenant` |
 | Credenciais de integração cifradas, lidas na hora | `Integration` (`credentials` `encrypted:array`) |
@@ -186,7 +186,7 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
 | Sem vínculo (todas as linhas abaixo) | O usuário é achado pelo e-mail sem diferenciar maiúsculas e minúsculas (28/11/2026): o e-mail do ODSign pode ter maiúsculas, o do Google chega em minúsculas. |
 | Sem vínculo, e-mail confirmado pelo Google e usuário com esse e-mail **que nunca entrou e sem celular confirmado** (convite de administrador) | Vincula e troca a senha por uma aleatória, para que só o dono do e-mail tenha acesso. |
 | Sem vínculo, e-mail confirmado e usuário **que já entrou** ou **com celular confirmado** (desde 16/11/2026: o cadastro público em que o repasse ao app não foi seguido também nunca entrou) | Pede uma vez a senha atual ou o código por SMS no celular confirmado (só quando o código por SMS vale para entrar, `login.sms`, e só no celular que recebeu o código), e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
-| Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado), só com `login.google` ligada no padrão global (a conta nova não tem ajustes). Celular e código por SMS continuam obrigatórios. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
+| Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado), só com `login.google` ligada no padrão global (a conta nova não tem ajustes). Desde 07/12/2026, sem celular nem código: a conta nasce ao enviar os dados. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
 | E-mail não confirmado pelo Google | Recusa. |
 | Superadmin | Mesmas regras de todo usuário (desde 01/12/2026, decisão do dono; antes recusava). Na confirmação da conta já usada, só a senha (o código por SMS não vale para o Superadmin). Vale também para Iniciar sessão com a Apple. |
 | Conta suspensa ou bloqueada | Mesmas mensagens do login com senha. |

@@ -237,18 +237,18 @@ class MockStore(now: Instant = Instant.now()) {
                 val errors = buildMap {
                     if (text("first_name") == null) put("first_name", "Informe o nome.")
                     if (text("last_name") == null) put("last_name", "Informe o sobrenome.")
-                    if (text("phone") == null) put("phone", "Informe o celular com DDD.")
                 }
-                if (errors.isNotEmpty()) invalid(errors) else codeSent()
+                // Sem senha é o cadastro pelo Google: o e-mail já está confirmado e a conta nasce aqui.
+                if (errors.isNotEmpty()) invalid(errors) else if (text("password") == null) signedIn() else codeSent()
             }
             method == "POST" && route == "signup/resend" -> codeSent()
             method == "POST" && route == "signup/verify" ->
-                if (text("code") != CODE) invalid(mapOf("code" to "Código inválido. Confira o SMS e tente de novo.")) else signedIn()
+                if (text("code") != CODE) invalid(mapOf("code" to "Código inválido. Confira o e-mail e tente de novo.")) else signedIn()
             else -> fail(404, "Endpoint não encontrado.")
         }
     }
 
-    private fun codeSent() = ok(CodeSent.serializer(), CodeSent("Código enviado por SMS para (11) 9••••-4321.", "(11) 9••••-4321", 10, 60))
+    private fun codeSent() = ok(CodeSent.serializer(), CodeSent("Código enviado para ana@empresa.com.br.", "ana@empresa.com.br", 10, 60))
 
     private fun signedIn() = HttpResponse(
         200,

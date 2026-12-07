@@ -150,9 +150,12 @@ Respostas (sempre 200, com `status`):
    `200 {"signup": "<opaco>", "email": "…", "identity": true|false}`. Quando `identity` é `true`, a etapa 2 não pede
    senha. O e-mail já cadastrado responde `422` com `code: "exists"` e `errors.email` (o app oferece "Entrar"). Com o
    cadastro indisponível, `422` com `code: "unavailable"`.
-2. `POST /api/app/signup/details` com `{signup, first_name, last_name, company?, phone, password?}` →
-   `200 {"message": "Código enviado por SMS para (11) 9••••-1234.", "masked": "(11) 9••••-1234", "ttl": 10, "resend_in": 60}`.
-   Os erros de campo vêm em `errors.<campo>`.
+2. `POST /api/app/signup/details` com `{signup, first_name, last_name, company?, password?, device}` →
+   `200 {"message": "Código enviado para ana@empresa.com.", "masked": "ana@empresa.com", "ttl": 10, "resend_in": 60}`:
+   o código vai só por e-mail (07/12/2026, sem celular; `masked` é o e-mail inteiro). Com `identity` (Google ou Apple) e
+   `device`, a conta nasce aqui, sem código, e a resposta é `signed_in`. Sem `device` (apps publicados antes de
+   07/12/2026), a etapa do código continua também com `identity`, e o `phone` que eles mandam é ignorado. Os erros de
+   campo vêm em `errors.<campo>`; os gerais (limites, espera), em `message` com `errors: {}`.
 3. `POST /api/app/signup/resend` com `{signup}` → a mesma resposta da etapa 2.
 4. `POST /api/app/signup/verify` com `{signup, code, device}` → `signed_in`. Código errado: `422` com
    `errors.code`. (Os apps também tratam `code: "identity_expired"`, que volta à etapa 2 pedindo uma senha; o
@@ -165,7 +168,7 @@ Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app vol
 | Peça | O que faz |
 |---|---|
 | `Mobile\AuthController` | Opções da tela, e-mail e senha, Google, Apple e a nova senha com o código por e-mail (`EmailCodes`, finalidade `password`, e-mail `Notifier::passwordCode`). |
-| `Mobile\SignupController` | As três etapas do cadastro do site (`SignupService`, `SmsCodes`), com o andamento num `signup` cifrado em vez da sessão. |
+| `Mobile\SignupController` | As três etapas do cadastro do site (`SignupService`, `EmailCodes`), com o andamento num `signup` cifrado em vez da sessão. |
 | `Mobile\DeviceSessions` | Fim de toda entrada dos apps: token do aparelho, `user_devices` e log (também o do login antigo, `SessionController`). |
 | `Auth\IdTokens` | Confere o `id_token` do Google e o `identityToken` da Apple pelas chaves públicas (JWKS em cache por uma hora), o emissor, o destinatário e a validade. |
 | `Auth\GoogleLogin` / `Auth\AppleLogin` | As regras de vínculo do site (pelo `sub`; conta já usada confirma com a senha; o Superadmin também entra, desde 01/12/2026), com o provedor `google` ou `apple` em `user_identities`. |

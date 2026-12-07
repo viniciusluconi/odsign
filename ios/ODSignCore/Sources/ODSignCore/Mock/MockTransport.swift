@@ -63,8 +63,11 @@ public actor MockStore {
             return try ok(SignupStarted(signup: "cadastro-de-exemplo", email: Self.json("email", in: body) ?? "voce@empresa.com.br", identity: Self.json("identity", in: body) != nil))
         case ("POST", "signup", 2) where parts[1] == "verify":
             return try ok(SignedIn(status: "signed_in", token: "ods_exemplo_do_app", data: me()))
+        case ("POST", "signup", 2) where parts[1] == "details" && Self.json("password", in: body) == nil:
+            // Sem senha é o cadastro pelo Google ou pela Apple: o e-mail já está confirmado e a conta nasce aqui.
+            return try ok(SignedIn(status: "signed_in", token: "ods_exemplo_do_app", data: me()))
         case ("POST", "signup", 2):
-            return try ok(CodeSent(message: "Código enviado por SMS para (11) 9••••-4321.", masked: "(11) 9••••-4321"))
+            return try ok(CodeSent(message: "Código enviado para voce@empresa.com.br.", masked: "voce@empresa.com.br"))
         case ("DELETE", "sessions", 2):
             return (204, Data(), [:])
         case ("GET", "me", 1):

@@ -68,8 +68,8 @@ class PartnerProgramTest extends TestCase
         $app = $this->appUrl('/cadastro', ['parceiro' => 'contab-abc', 'lp' => 'odsign.com.br', 'ts' => '2026-11-18T14:00:00Z']);
         $this->get($app)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'cliente@contab.test']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Cliente', 'last_name' => 'Indicado', 'company' => 'Empresa Indicada', 'phone' => '(11) 98765-4338', 'password' => '123456']);
-        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertRedirect();
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Cliente', 'last_name' => 'Indicado', 'company' => 'Empresa Indicada', 'password' => '123456']);
+        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()])->assertRedirect();
 
         $account = User::where('email', 'cliente@contab.test')->sole()->account;
         $this->assertSame($partner->id, $account->partner_id);

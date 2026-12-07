@@ -86,8 +86,8 @@ class OAuthLoginFlowTest extends TestCase
         $this->get($entry)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Signup'));
 
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@empresa.test']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Novo', 'phone' => '(11) 98765-4321', 'password' => '123456']);
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Novo', 'password' => '123456']);
+        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()]);
 
         // O destino do cadastro (o início) perde para o consentimento; as boas-vindas seguem.
         $consent = $this->entered($response)->assertRedirect()->assertSessionHas('success')->headers->get('Location');
@@ -114,10 +114,9 @@ class OAuthLoginFlowTest extends TestCase
         $go = $this->get(route('google.redirect', ['para' => 'cadastro']))->assertRedirect()->headers->get('Location');
         parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
         $this->get(route('google.callback', ['state' => $q['state'], 'code' => '4/codigo-do-google']))->assertRedirect(route('signup'));
-        // O e-mail é o do Google (o digitado aqui é ignorado); a senha não é pedida.
+        // O e-mail é o do Google (o digitado aqui é ignorado); a senha e o código não são pedidos.
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@gmail.com']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Google', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $response = $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Google'])->assertSessionHasNoErrors();
         $this->backToConsent($this->entered($response));
         $this->assertSame('nova@gmail.com', auth()->user()->email);
     }

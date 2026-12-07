@@ -31,8 +31,8 @@ class CouponSignupTest extends TestCase
         $this->assertStringContainsString('cupom=CONTAB-ABC', $entry);
         $this->get($entry)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@contab.test']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Cliente', 'company' => 'Contabilidade ABC', 'phone' => '(11) 98765-4339', 'password' => '123456']);
-        $done = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Cliente', 'company' => 'Contabilidade ABC', 'password' => '123456']);
+        $done = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()]);
         $back = $this->entered($done)->assertRedirect()->headers->get('Location');
         $this->assertStringContainsString('/configuracoes/plano', $back);
         $this->assertStringContainsString('cupom=CONTAB-ABC', $back, 'a página do plano abre com o cupom');

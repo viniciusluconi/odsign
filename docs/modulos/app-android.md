@@ -57,11 +57,11 @@ Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose
 - **Ícones**: Material Symbols Outlined em vetores de 24 dp (`res/drawable/ic_*.xml` e `IconCatalog.kt`, gerados por
   `node scripts/icons/build.mjs`, com os nomes de antes); o `Icon` do design desenha 24 por padrão, 20 em listas, menus e
   botões. Marcas (Google, WhatsApp, Apple) seguem como estavam.
-- **Telas de código** (verificação do celular no cadastro, código da senha nova e verificação em duas etapas), no
+- **Telas de código** (código por e-mail do cadastro, código da senha nova e verificação em duas etapas), no
   desenho das telas de verificação do Google: ícone num círculo do `primaryContainer`, título 24/32, a frase com o
   número ou o e-mail, seis caixas de 48 × 56 (raio 8, dígito 24/32, foco de 2 dp no primary; colar o código inteiro
   funciona, teclado numérico e o código do SMS oferecido pelo preenchimento automático), o botão preenchido de confirmar, **Reenviar código** de texto com a contagem
-  e **Tentar de outra forma** como lista do M3 (no cadastro, Alterar celular; nas duas etapas, as outras formas do
+  e **Tentar de outra forma** como lista do M3 (no cadastro, Usar outro e-mail; nas duas etapas, as outras formas do
   desafio). Componentes em `design/Verification.kt`: `VerificationHeader`, `CodeBoxes`, `ResendCodeButton` e
   `OtherWays`. A verificação em duas etapas (desde 04/12/2026) abre depois da senha, do Google e da senha nova, com o
   SMS e o código de recuperação (o modo do app autenticador só num desafio `totp` de servidor antigo); regras e contrato em `app-login.md` › Verificação em duas etapas.

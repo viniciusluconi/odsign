@@ -101,7 +101,6 @@ import br.com.odsign.app.design.tabular
 import br.com.odsign.app.design.testTagged
 import br.com.odsign.core.auth.TwoFactorFlow
 import br.com.odsign.core.auth.TwoFactorMode
-import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.Tone
 import kotlinx.coroutines.launch
 
@@ -391,7 +390,7 @@ private fun SignupEmailPage(auth: AuthModel, open: (String) -> Unit, onSubmit: (
 @Composable
 private fun SignupDetailsPage(auth: AuthModel, onSubmit: () -> Unit) {
     AuthFrame(
-        "Seus dados", onClose = { auth.back() }, closeIsBack = true, step = 2,
+        "Seus dados", onClose = { auth.back() }, closeIsBack = true, step = 2, steps = if (auth.withoutPassword) 2 else 3,
         subtitle = AnnotatedString("Conte um pouco sobre você."), footer = { AccountEmail(auth) },
     ) {
         auth.error?.let { NoticeBanner(it) }
@@ -406,11 +405,6 @@ private fun SignupDetailsPage(auth: AuthModel, onSubmit: () -> Unit) {
             autofill = ContentType.PersonLastName, testTag = "signup-last-name",
         )
         OdsTextField(
-            auth.phone, { auth.phone = PhoneNumber.typing(it); auth.edited("phone") }, "Celular", error = auth.fieldError("phone"),
-            help = "Com DDD. Enviaremos um código por SMS para confirmar.", keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next,
-            autofill = ContentType.PhoneNumber, testTag = "signup-phone",
-        )
-        OdsTextField(
             auth.company, { auth.company = it; auth.edited("company") }, "Empresa (opcional)", error = auth.fieldError("company"),
             help = "Vira o nome da conta. Em branco, usamos o seu nome.", capitalization = KeyboardCapitalization.Words, autoCorrect = false,
             imeAction = if (auth.withoutPassword) ImeAction.Done else ImeAction.Next, onDone = onSubmit, testTag = "signup-company",
@@ -422,23 +416,22 @@ private fun SignupDetailsPage(auth: AuthModel, onSubmit: () -> Unit) {
                 autofill = ContentType.NewPassword, testTag = "signup-password",
             )
         }
-        val filled = auth.firstName.isNotBlank() && auth.lastName.isNotBlank() && auth.phone.isNotBlank() &&
+        val filled = auth.firstName.isNotBlank() && auth.lastName.isNotBlank() &&
             (auth.withoutPassword || auth.password.isNotEmpty())
-        SubmitButton("Próximo", onSubmit, auth, filled = filled, testTag = "signup-next")
+        SubmitButton(if (auth.withoutPassword) "Criar conta" else "Próximo", onSubmit, auth, filled = filled, testTag = "signup-next")
     }
 }
 
-/** Etapa 3: a verificação do celular por SMS, no desenho das telas de verificação do Google. */
+/** Etapa 3: o código enviado ao e-mail (pelo Google não há esta etapa), no desenho das telas de verificação do Google. */
 @Composable
 private fun SignupCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -> Unit) {
     AuthFrame(
-        "Confirme seu celular", onClose = { auth.back() }, closeIsBack = true, step = 3, icon = "Sms",
+        "Confirme seu e-mail", onClose = { auth.back() }, closeIsBack = true, step = 3, icon = "Mail",
         subtitle = buildAnnotatedString {
-            append("Enviamos um código de 6 dígitos por SMS para ")
-            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(auth.masked ?: "o seu celular") }
+            append("Enviamos um código de 6 dígitos para ")
+            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(auth.masked ?: auth.email) }
             append(". Digite-o para liberar o acesso.")
         },
-        footer = { AccountEmail(auth) },
     ) {
         auth.error?.let { NoticeBanner(it) }
         CodeBoxes(
@@ -450,7 +443,7 @@ private fun SignupCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -
             ResendCodeButton(auth.resendIn, auth.codeRound, busy = auth.busy == AuthBusy.RESEND, onResend = onResend, enabled = auth.busy == null)
         }
         OtherWays(
-            listOf(OtherWay("Smartphone", "Alterar celular", "Receber o código em outro número", tag = "signup-change-phone", onClick = auth::changePhone)),
+            listOf(OtherWay("Mail", "Usar outro e-mail", "Receber o código em outro endereço", tag = "signup-change-email", onClick = auth::changeEmail)),
         )
     }
 }
@@ -557,13 +550,13 @@ private fun TermsText(termsUrl: String?, privacyUrl: String?, open: (String) -> 
     )
 }
 
-/** Etapa do cadastro: o indicador linear do M3 e "Etapa 2 de 3". */
+/** Etapa do cadastro: o indicador linear do M3 e "Etapa 2 de 3" (de 2, pelo Google). */
 @Composable
-private fun StepIndicator(step: Int) {
+private fun StepIndicator(step: Int, steps: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) { }) {
-        LinearProgressIndicator(progress = { step / 3f }, modifier = Modifier.width(72.dp), strokeCap = StrokeCap.Round)
+        LinearProgressIndicator(progress = { step / steps.toFloat() }, modifier = Modifier.width(72.dp), strokeCap = StrokeCap.Round)
         Text(
-            "Etapa $step de 3", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "Etapa $step de $steps", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -619,6 +612,7 @@ private fun AuthFrame(
     closeIsBack: Boolean = false,
     subtitle: AnnotatedString? = null,
     step: Int? = null,
+    steps: Int = 3,
     icon: String? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -637,7 +631,7 @@ private fun AuthFrame(
             ) {
                 if (icon != null) {
                     VerificationHeader(icon, title, subtitle ?: AnnotatedString(""))
-                    step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it) } }
+                    step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it, steps) } }
                 } else {
                     Image(painterResource(R.drawable.brand_symbol), contentDescription = null, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(16.dp))
@@ -645,7 +639,7 @@ private fun AuthFrame(
                         title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() },
                     )
-                    step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it) } }
+                    step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it, steps) } }
                     subtitle?.let {
                         Text(
                             it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -3,14 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
-use App\Models\ActivityLog;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
-use App\Models\Setting;
-use App\Models\Signup;
 use App\Models\SmsAction;
 use App\Models\SmsCode;
 use App\Models\SmsMessage;
@@ -20,7 +17,6 @@ use App\Models\WhatsappMessage;
 use App\Services\Billing\BillingReminders;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
-use App\Services\SignupService;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
@@ -28,13 +24,12 @@ use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
  * SMS da plataforma pela SMS Mais (com SMS longo, para os textos com link): texto e partes, painel do Superadmin,
- * token do webhook, cadastro público com código por SMS, forma de envio SMS com cota por plano, código do
+ * token do webhook, forma de envio SMS com cota por plano, código do
  * signatário, confirmação do celular, recuperação de senha e lembretes de cobrança. O cliente da SMS Mais, a pausa
  * e o webhook de entrega ficam em SmsProvidersTest. Nunca chama a SMS Mais de verdade (Http::fake).
  */
@@ -131,7 +126,7 @@ class SmsIntegrationTest extends TestCase
         $sms->forget();
         $this->assertSame(['O texto precisa ter {{link}}.'], $sms->status('signing_invite')['issues']);
 
-        [$text, $stored] = $sms->compose('signup_verification', ['codigo' => '482910', 'nome' => 'Ana']);
+        [$text, $stored] = $sms->compose('phone_verification', ['codigo' => '482910', 'nome' => 'Ana']);
         $this->assertStringContainsString('482910', $text);
         $this->assertStringNotContainsString('482910', $stored);
         $this->assertStringNotContainsString('ó', $text, 'acentos removidos por padrão');
@@ -161,13 +156,13 @@ class SmsIntegrationTest extends TestCase
 
     public function test_superadmin_page_actions_texts_and_test_send(): void
     {
-        $this->smsReady(['signup_verification']);
+        $this->smsReady(['phone_verification']);
         $this->fakeSms();
         app(SmsService::class)->refreshSnapshot();
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.sms.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Sms/Index')
             ->where('providers.0.key', 'smsmais')->where('providers.0.configured', true)->where('providers.0.max_chars', null)->where('providers.0.snapshot.balance', 16.56)
-            ->has('actions', count(SmsActions::ACTIONS))->where('actions.0.key', 'signup_verification')->where('actions.0.ready', true));
+            ->has('actions', count(SmsActions::ACTIONS))->where('actions.0.key', 'phone_verification')->where('actions.0.ready', true));
 
         $this->put(route('superadmin.sms.actions.update', 'signing_invite'), ['active' => true, 'body' => '{{app}}: {{valor}} {{link}}'])->assertSessionHasErrors('body');
         $this->put(route('superadmin.sms.actions.update', 'signing_invite'), ['active' => true, 'body' => '{{app}}: assine'])->assertSessionHasErrors('body');
@@ -181,7 +176,7 @@ class SmsIntegrationTest extends TestCase
         $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success');
         $this->assertSame(count(SmsActions::ACTIONS), SmsAction::where('active', true)->count());
 
-        $this->post(route('superadmin.sms.actions.test', 'signup_verification'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success');
+        $this->post(route('superadmin.sms.actions.test', 'phone_verification'), ['phone' => '(11) 98765-4321'])->assertSessionHas('success');
         $this->assertMatchesRegularExpression('/\d{6}/', $this->lastText());
         $m = SmsMessage::latest('id')->first();
         $this->assertSame(['accepted', false, '5511987654321'], [$m->status, $m->counts_quota, $m->to]);
@@ -229,184 +224,6 @@ class SmsIntegrationTest extends TestCase
         // O endereço do webhook antigo (/webhooks/sms) não existe mais, nem com a SMS Mais configurada.
         $this->smsReady();
         $this->postJson('/webhooks/sms/'.self::HOOK, ['messageStatus' => 'Delivered'])->assertNotFound();
-    }
-
-    // ---------------------------------------------------------------- cadastro público
-
-    protected function signupReady(): Plan
-    {
-        $this->smsReady();
-        $this->fakeSms();
-        $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0, 'max_users' => 1, 'max_envelopes_month' => 5]);
-        Setting::put('signup.enabled', '1');
-        // Plano escolhido em Configurações gerais (sem escolha, valeria o gratuito mais antigo: Starter do catálogo).
-        Setting::put('signup.plan_id', (string) $plan->id);
-
-        return $plan;
-    }
-
-    public function test_signup_prune_removes_only_unfinished_registrations_older_than_seven_days(): void
-    {
-        $this->freezeTime();
-        $old = Signup::create(['email' => 'antigo@teste.test']);
-        $boundary = Signup::create(['email' => 'limite@teste.test']);
-        $completed = Signup::create(['email' => 'concluido@teste.test', 'completed_at' => now()->subDays(8)]);
-        $old->forceFill(['created_at' => now()->subDays(7)->subSecond()])->save();
-        $boundary->forceFill(['created_at' => now()->subDays(7)])->save();
-        $completed->forceFill(['created_at' => now()->subDays(8)])->save();
-
-        $this->artisan('signup:prune')->assertSuccessful();
-
-        $this->assertModelMissing($old);
-        $this->assertModelExists($boundary);
-        $this->assertModelExists($completed);
-    }
-
-    public function test_public_signup_is_unavailable_without_sms(): void
-    {
-        Setting::put('signup.enabled', '1');
-        $this->get(route('signup'))->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Signup')->where('step', 'email')->where('available', false));
-        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('signup', false));
-        $this->post(route('signup.start'), ['email' => 'alguem@teste.test'])->assertSessionHas('error');
-        $this->assertSame(0, Signup::count());
-    }
-
-    public function test_public_signup_creates_the_account_only_after_the_sms_code(): void
-    {
-        $plan = $this->signupReady();
-        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('available', true)->where('plan.name', 'Starter'));
-        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('signup', true));
-
-        $this->post(route('signup.start'), ['email' => 'Nova@Empresa.test', 'marketing' => true])->assertRedirect(route('signup'));
-        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('email', 'nova@empresa.test'));
-        $this->post(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '+1 415 555 2671', 'password' => '123456'])->assertSessionHasErrors('phone');
-        $this->post(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Empresa Nova', 'phone' => '(11) 98765-4321', 'password' => '12345'])->assertSessionHasErrors('password');
-        $this->post(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Empresa Nova', 'phone' => '(11) 98765-4321', 'password' => '123456'])->assertRedirect(route('signup'));
-        $this->assertSame(0, Account::where('name', 'Empresa Nova')->count(), 'nada é criado antes do código');
-        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'code')->where('masked', '+55 11 •••••-4321'));
-
-        $code = $this->lastCode();
-        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
-        $this->assertStringContainsString('codigo de confirmacao', $this->lastText());
-        $sms = SmsMessage::where('action', 'signup_verification')->first();
-        $this->assertSame([false, Signup::first()->id], [$sms->counts_quota, $sms->signup_id]);
-
-        $this->post(route('signup.verify'), ['code' => $code === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
-        $this->assertGuest();
-        $this->post(route('signup.verify'), ['code' => $code])->assertRedirect(route('home'));
-
-        $user = User::where('email', 'nova@empresa.test')->first();
-        $this->assertAuthenticatedAs($user);
-        $this->assertSame(['Nova Pessoa', 'admin', '5511987654321'], [$user->name, $user->role, $user->phone]);
-        $this->assertNotNull($user->phone_verified_at);
-        $this->assertTrue(Hash::check('123456', $user->password));
-        $this->assertSame(['Empresa Nova', $plan->id, true], [$user->account->name, $user->account->plan_id, $user->account->setting('signup.marketing_opt_in')]);
-        $this->assertNotNull(Signup::first()->completed_at);
-        $this->get(route('home'))->assertOk();
-    }
-
-    public function test_signup_existing_email_honeypot_used_phone_and_disabled_states(): void
-    {
-        $this->signupReady();
-        User::factory()->create(['email' => 'ja@existe.test', 'phone' => '5511911112222', 'phone_verified_at' => now()]);
-        $this->post(route('signup.start'), ['email' => 'JA@existe.test'])->assertRedirect(route('signup'))->assertSessionHas('signup_existing', 'ja@existe.test');
-        $this->post(route('signup.start'), ['email' => 'robo@teste.test', 'website' => 'spam'])->assertSessionHasErrors('website');
-
-        $this->post(route('signup.start'), ['email' => 'outra@teste.test']);
-        $this->post(route('signup.details'), ['first_name' => 'Ou', 'last_name' => 'Tra', 'phone' => '(11) 91111-2222', 'password' => '123456'])->assertSessionHasErrors('phone');
-        $this->assertSame([], $this->sends());
-
-        Setting::put('signup.enabled', '0');
-        $this->post(route('signup.start'), ['email' => 'mais@teste.test'])->assertSessionHas('error');
-        $this->assertContains('O cadastro público está desligado (Superadmin › Configurações gerais › Cadastro público).', app(SignupService::class)->issues());
-    }
-
-    public function test_signup_phone_change_invalidates_the_old_code_and_limits_codes_per_phone(): void
-    {
-        $this->signupReady();
-        $this->post(route('signup.start'), ['email' => 'troca@teste.test']);
-        $this->post(route('signup.details'), ['first_name' => 'Tro', 'last_name' => 'Ca', 'phone' => '(11) 98765-4321', 'password' => '123456']);
-        $old = $this->lastCode();
-        $this->post(route('signup.edit'));
-        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details'));
-        $this->travel(61)->seconds();
-        $this->post(route('signup.details'), ['first_name' => 'Tro', 'last_name' => 'Ca', 'phone' => '(21) 99876-5432', 'password' => '123456'])->assertSessionHasNoErrors();
-        $this->post(route('signup.verify'), ['code' => $old])->assertSessionHasErrors('code');
-        $this->post(route('signup.verify'), ['code' => $this->lastCode()])->assertRedirect(route('home'));
-        $this->assertSame('5521998765432', User::where('email', 'troca@teste.test')->value('phone'));
-
-        Auth::logout();
-        SmsMessage::query()->delete();
-        foreach (range(1, SignupService::MAX_SMS_PER_PHONE_DAY) as $i) {
-            SmsMessage::create(['action' => 'signup_verification', 'to' => '5511955554444', 'status' => 'accepted']);
-        }
-        $this->post(route('signup.restart'));
-        $this->post(route('signup.start'), ['email' => 'limite@teste.test']);
-        $this->post(route('signup.details'), ['first_name' => 'Li', 'last_name' => 'Mite', 'phone' => '(11) 95555-4444', 'password' => '123456'])->assertSessionHasErrors('phone');
-    }
-
-    public function test_signup_limits_sms_from_one_ip_across_different_phones(): void
-    {
-        $this->signupReady();
-        $details = ['first_name' => 'Ana', 'last_name' => 'Silva', 'password' => '123456'];
-        foreach (range(1, SignupService::MAX_SMS_PER_IP_HOUR) as $i) {
-            $this->post(route('signup.start'), ['email' => 'cadastro'.$i.'@teste.test'])->assertSessionHasNoErrors();
-            $this->post(route('signup.details'), $details + ['phone' => '1198765430'.$i])->assertSessionHasNoErrors();
-            $this->travel(61)->seconds();
-        }
-
-        $this->post(route('signup.details'), $details + ['phone' => '11987654309'])->assertSessionHasErrors(['phone' => 'Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.']);
-        $this->assertCount(SignupService::MAX_SMS_PER_IP_HOUR, $this->sends());
-    }
-
-    public function test_signup_completion_rechecks_the_phone_and_the_signup_switch(): void
-    {
-        $this->signupReady();
-        $this->post(route('signup.start'), ['email' => 'dupla@teste.test']);
-        $this->post(route('signup.details'), ['first_name' => 'Du', 'last_name' => 'Pla', 'phone' => '(11) 97777-6666', 'password' => '123456'])->assertSessionHasNoErrors();
-        $code = $this->lastCode();
-        // Outro cadastro com o mesmo celular (os dois recebem o código) terminou antes: este não cria a segunda conta.
-        User::factory()->create(['email' => 'primeira@teste.test', 'phone' => '5511977776666', 'phone_verified_at' => now()]);
-        $this->post(route('signup.verify'), ['code' => $code])->assertSessionHasErrors(['code' => 'Este celular já está confirmado em outra conta. Entre com ela ou use outro número.']);
-        $this->assertGuest();
-        $this->assertFalse(User::where('email', 'dupla@teste.test')->exists());
-
-        // Cadastro desligado pelo Superadmin depois do código enviado: a conta não nasce.
-        $this->post(route('signup.restart'));
-        $this->post(route('signup.start'), ['email' => 'desligado@teste.test']);
-        $this->post(route('signup.details'), ['first_name' => 'Des', 'last_name' => 'Ligado', 'phone' => '(11) 96666-5555', 'password' => '123456'])->assertSessionHasNoErrors();
-        $code = $this->lastCode();
-        $this->travel(61)->seconds();
-        Setting::put('signup.enabled', '0');
-        $sent = count($this->sends());
-        $this->post(route('signup.resend'))->assertSessionHasErrors(['code' => 'O cadastro está indisponível no momento. Tente mais tarde.']);
-        $this->assertCount($sent, $this->sends());
-        $this->post(route('signup.verify'), ['code' => $code])->assertSessionHasErrors('code');
-        $this->assertGuest();
-        $this->assertFalse(User::where('email', 'desligado@teste.test')->exists());
-        $this->assertNull(Signup::where('email', 'desligado@teste.test')->value('completed_at'));
-    }
-
-    public function test_superadmin_configures_public_signup_in_general_settings(): void
-    {
-        $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0]);
-        $sa = User::factory()->superadmin()->create();
-        $this->actingAs($sa)->get(route('superadmin.settings.general'))->assertInertia(fn ($p) => $p->where('settings.signup_enabled', false)->where('signup.url', route('signup'))->has('signup.issues'));
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_terms_url' => 'nao-e-url'])->assertSessionHasErrors('signup_terms_url');
-        // O plano das novas contas é escolhido em Planos (módulo Planos); Configurações gerais ignora o campo antigo.
-        $this->put(route('superadmin.plans.signup'), ['plan_id' => $plan->id])->assertSessionHas('success');
-        $this->assertTrue(ActivityLog::where('action', 'signup_plan_changed')->where('target_id', $plan->id)->exists());
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => null, 'signup_terms_url' => 'https://odsign.test/termos', 'signup_privacy_url' => null])->assertSessionHas('success');
-        $signup = app(SignupService::class);
-        $this->assertTrue($signup->enabled());
-        $this->assertSame($plan->id, $signup->plan()->id);
-        $this->get(route('superadmin.plans.index'))->assertInertia(fn ($p) => $p->where('signup.plan_id', $plan->id)->where('signup.default_plan', 'Starter'));
-        $this->get(route('superadmin.settings.general'))->assertInertia(fn ($p) => $p->where('signup.default_plan', 'Starter')->missing('settings.signup_plan_id'));
-        $this->put(route('superadmin.plans.signup'), ['plan_id' => Plan::factory()->create(['active' => false])->id])->assertSessionHasErrors('plan_id');
-        $this->assertSame('https://odsign.test/termos', $signup->termsUrl());
-        // Salvar sem os campos do cadastro (outra tela/versão) não desliga o cadastro.
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign'])->assertSessionHas('success');
-        $this->assertTrue($signup->enabled());
     }
 
     // ---------------------------------------------------------------- forma de envio SMS e cota

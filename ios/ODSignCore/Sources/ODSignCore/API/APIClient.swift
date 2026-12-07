@@ -118,16 +118,17 @@ public final class APIClient: Sendable {
         return try await send("POST", "signup", json: Body(email: email, marketing: marketing, identity: identity))
     }
 
-    public func signupDetails(signup: String, details: SignupDetails) async throws -> CodeSent {
+    /// Etapa 2: os dados. O servidor só cria a conta direto (Google ou Apple, sem código) para quem manda o `device` aqui.
+    public func signupDetails(signup: String, details: SignupDetails, device: DeviceUpdate) async throws -> SignupProgress {
         struct Body: Encodable {
             let signup: String
             let firstName: String
             let lastName: String
             let company: String?
-            let phone: String
             let password: String?
+            let device: DeviceUpdate
         }
-        return try await send("POST", "signup/details", json: Body(signup: signup, firstName: details.firstName, lastName: details.lastName, company: details.company, phone: details.phone, password: details.password))
+        return try await send("POST", "signup/details", json: Body(signup: signup, firstName: details.firstName, lastName: details.lastName, company: details.company, password: details.password, device: device))
     }
 
     public func resendSignupCode(signup: String) async throws -> CodeSent {

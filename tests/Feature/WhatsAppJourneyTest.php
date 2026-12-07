@@ -209,13 +209,13 @@ class WhatsAppJourneyTest extends TestCase
 
     // ---------------------------------------------------------------- aceite e boas-vindas
 
-    public function test_signup_records_the_email_consent_and_the_welcome_goes_from_the_relationship_number(): void
+    public function test_signup_records_the_email_consent_and_the_welcome_goes_only_to_who_has_a_phone(): void
     {
         $this->journeyReady();
         $this->fakeMeta();
         Setting::put('signup.enabled', '1');
         $plan = app(SignupService::class)->plan(); // o gratuito à venda do catálogo de lançamento
-        $signup = Signup::create(['email' => 'maria@exemplo.com', 'first_name' => 'Maria', 'last_name' => 'Souza', 'phone' => '5511987654321', 'password' => 'segredo1', 'marketing_opt_in' => true, 'ip' => '203.0.113.7', 'user_agent' => 'Navegador de teste']);
+        $signup = Signup::create(['email' => 'maria@exemplo.com', 'first_name' => 'Maria', 'last_name' => 'Souza', 'password' => 'segredo1', 'marketing_opt_in' => true, 'ip' => '203.0.113.7', 'user_agent' => 'Navegador de teste']);
 
         $user = app(SignupService::class)->complete($signup);
 
@@ -227,6 +227,13 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertSame(['email', true, 'signup', '203.0.113.7', MarketingConsent::emailText()], [$event->channel, $event->granted, $event->source, $event->ip, $event->text]);
         $this->assertStringNotContainsString('WhatsApp', $event->text);
 
+        // O cadastro não pede o celular (07/12/2026): sem ele, nada sai pelo WhatsApp.
+        $this->assertFalse(JourneySend::where('user_id', $user->id)->where('status', 'sent')->exists());
+        Http::assertNothingSent();
+
+        JourneySend::query()->delete();
+        $user->forceFill(['phone' => '5511987654321', 'phone_verified_at' => now()])->save();
+        app(JourneyService::class)->trigger($user, 'welcome', 'signup', null, true);
         $row = JourneySend::where('user_id', $user->id)->where('step', 'welcome')->first();
         $this->assertSame('sent', $row->status);
         $this->assertSame([route('home'), 'https://'.config('site.docs_domain').'/primeiros-passos/primeiro-envelope'], $row->links);
@@ -242,18 +249,17 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertFalse(app(MarketingConsent::class)->needsPrompt($user->fresh()), 'quem respondeu no cadastro não vê o aviso');
     }
 
-    public function test_signup_without_the_box_gets_the_welcome_but_no_consent(): void
+    public function test_signup_without_the_box_gets_no_consent(): void
     {
         $this->journeyReady();
         $this->fakeMeta();
         Setting::put('signup.enabled', '1');
-        $signup = Signup::create(['email' => 'joao@exemplo.com', 'first_name' => 'João', 'last_name' => 'Silva', 'phone' => '5511987654321', 'password' => 'segredo1', 'marketing_opt_in' => false]);
+        $signup = Signup::create(['email' => 'joao@exemplo.com', 'first_name' => 'João', 'last_name' => 'Silva', 'password' => 'segredo1', 'marketing_opt_in' => false]);
 
         $user = app(SignupService::class)->complete($signup);
 
         $this->assertNull($user->fresh()->marketing_whatsapp_at);
         $this->assertSame(0, ConsentEvent::count());
-        $this->assertSame('sent', JourneySend::where('user_id', $user->id)->where('step', 'welcome')->value('status'), 'boas-vindas é mensagem da conta');
         $this->assertFalse(app(MarketingConsent::class)->needsPrompt($user->fresh()));
         $this->assertNull($user->fresh()->marketing_whatsapp_stopped_at, 'a caixa desmarcada não é pedido para parar');
         $this->assertTrue(app(MarketingConsent::class)->active($user->fresh(), 'whatsapp'));

@@ -20,10 +20,10 @@ use Illuminate\Support\Str;
  * - sem vínculo, com o e-mail de um usuário que nunca entrou e sem celular confirmado (convite de administrador):
  *   vincula e troca a senha por uma aleatória, para só o dono do e-mail ficar com o acesso (invited);
  * - sem vínculo, com o e-mail de um usuário que já entrou ou com celular confirmado: confirma uma vez com a senha atual
- *   ou o código por SMS. Isso barra a conta criada antes com o e-mail de outra pessoa (o cadastro não confirma o e-mail,
- *   mesmo quando o repasse ao app não foi seguido) e o domínio de empresa que expirou e foi comprado por outra pessoa
+ *   ou o código por SMS. Isso barra a conta criada antes com o e-mail de outra pessoa (o cadastro só confirma o e-mail
+ *   desde 07/12/2026) e o domínio de empresa que expirou e foi comprado por outra pessoa
  *   (mesmo e-mail, outro "sub");
- * - sem usuário com o e-mail: cadastro com nome e e-mail preenchidos (celular e código por SMS continuam), só com a
+ * - sem usuário com o e-mail: cadastro com nome e e-mail preenchidos, sem senha e sem código (07/12/2026), só com a
  *   funcionalidade ligada no padrão global;
  * - e-mail não confirmado pelo Google, conta suspensa e Entrar com o Google desligado: recusa. O Superadmin segue as
  *   mesmas regras (desde 01/12/2026; antes só entrava com e-mail e senha).
@@ -144,7 +144,7 @@ class GoogleLogin
 
     /**
      * Convite de administrador que nunca entrou: liga o Google sem confirmação. Celular confirmado sem nunca ter entrado
-     * é o cadastro público em que o repasse ao app não foi seguido: quem cadastrou conhece a senha e recebe o código por
+     * é um cadastro público de antes de 07/12/2026 (sem o e-mail confirmado) em que a pessoa não chegou a entrar: quem cadastrou conhece a senha e recebe o código por
      * SMS, então o dono do e-mail confirma como numa conta já usada (senão, quem cadastrou com o e-mail de outra pessoa
      * continuaria entrando pelo código no próprio celular).
      */

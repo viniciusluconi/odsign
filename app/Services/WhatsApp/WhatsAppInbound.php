@@ -12,7 +12,6 @@ use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
-use App\Services\SignupWhatsApp;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
@@ -139,9 +138,7 @@ class WhatsAppInbound
         $number = $from !== '' ? $from : (string) SupportConversation::where('bsuid', $bsuid)->value('wa_id');
         // Resposta a um aviso de envelope: o user_id da mensagem é quem enviou o documento, não quem escreve.
         $user = ($original && ! $original->recipient_id ? $original->user : null) ?? $this->consent->usersByWhatsapp($number)->first();
-        // Confirmar/Cancelar da confirmação do cadastro: não é pedido para parar ("CANCELAR") nem conversa para a equipe.
-        $signupAnswer = SignupWhatsApp::isAnswer($type, $original);
-        $intent = in_array($type, self::SILENT, true) || $signupAnswer ? 'text' : self::intent($text);
+        $intent = in_array($type, self::SILENT, true) ? 'text' : self::intent($text);
 
         $reply = WhatsappReply::create([
             'wamid' => $wamid,
@@ -174,9 +171,7 @@ class WhatsAppInbound
             // Primeira mensagem do número: a conversa nasceu agora e guarda o pedido (o modelo de marketing do Chat confere).
             $conversation->forceFill(['marketing_stopped_at' => now()])->save();
         }
-        if ($signupAnswer) {
-            app(SignupWhatsApp::class)->answer($reply, $original, is_string($msg['button']['payload'] ?? null) ? $msg['button']['payload'] : $text);
-        } elseif (! in_array($type, self::SILENT, true)) {
+        if (! in_array($type, self::SILENT, true)) {
             AnswerWhatsAppReply::dispatch($reply->id);
         }
         if (! empty($media['id'])) {

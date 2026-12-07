@@ -78,7 +78,7 @@ data class AuthResponse(
     }
 }
 
-/** Código enviado (por e-mail na senha nova; por SMS no cadastro): validade e espera para reenviar, em minutos e segundos. */
+/** Código enviado por e-mail (senha nova e cadastro, com o endereço em [masked]): validade e espera para reenviar, em minutos e segundos. */
 @Serializable
 data class CodeSent(
     val message: String? = null,
@@ -86,6 +86,32 @@ data class CodeSent(
     val ttl: Int = 10,
     val resendIn: Int = 60,
 )
+
+/** Etapa 2 do cadastro: falta o código enviado ao e-mail ou, pelo Google (e-mail já confirmado), a conta foi criada. */
+sealed class SignupProgress {
+    data class Code(val sent: CodeSent) : SignupProgress()
+    data class SignedIn(val result: AuthResult.SignedIn) : SignupProgress()
+}
+
+/** Forma crua da etapa 2: com `status` é a entrada; sem ele, o código enviado. */
+@Serializable
+data class SignupDetailsResponse(
+    val status: String? = null,
+    val token: String? = null,
+    val data: Me? = null,
+    val message: String? = null,
+    val masked: String? = null,
+    val ttl: Int = 10,
+    val resendIn: Int = 60,
+) {
+    fun progress(): SignupProgress = when (status) {
+        null -> SignupProgress.Code(CodeSent(message, masked, ttl, resendIn))
+        "signed_in" -> SignupProgress.SignedIn(
+            AuthResult.SignedIn(SessionResponse(requireNotNull(token) { "token" }, requireNotNull(data) { "data" })),
+        )
+        else -> throw IllegalArgumentException("status desconhecido: $status")
+    }
+}
 
 /** Etapa 1 do cadastro: o `signup` (opaco) segue nas próximas etapas; com `identity`, a etapa 2 não pede senha. */
 @Serializable

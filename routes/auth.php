@@ -12,16 +12,12 @@ use Illuminate\Support\Facades\Route;
  * no App\Services\Auth\LoginHandoffs::complete.
  */
 Route::middleware('guest')->group(function () {
-    // Cadastro público (Experimente grátis): e-mail → dados → código por SMS; a conta só nasce depois do código.
+    // Cadastro público (Experimente grátis): e-mail → dados → código por e-mail (dispensado pelo Google); a conta só nasce com o e-mail confirmado.
     Route::get('/cadastro', [SignupController::class, 'show'])->name('signup');
     Route::post('/cadastro', [SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
     Route::post('/cadastro/dados', [SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/cadastro/codigo', [SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
     Route::post('/cadastro/reenviar', [SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
-    Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->middleware('throttle:10,1')->name('signup.edit');
-    Route::post('/cadastro/whatsapp/concluir', [SignupController::class, 'whatsappComplete'])->middleware('throttle:30,1')->name('signup.whatsapp.complete');
-    Route::post('/cadastro/whatsapp/reenviar', [SignupController::class, 'whatsappResend'])->middleware('throttle:10,1')->name('signup.whatsapp.resend');
-    Route::post('/cadastro/sms', [SignupController::class, 'useSms'])->middleware('throttle:10,1')->name('signup.sms');
     Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->middleware('throttle:10,1')->name('signup.restart');
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');

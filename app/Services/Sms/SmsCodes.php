@@ -4,7 +4,6 @@ namespace App\Services\Sms;
 
 use App\Models\Account;
 use App\Models\Recipient;
-use App\Models\Signup;
 use App\Models\SmsCode;
 use App\Models\SmsMessage;
 use App\Models\User;
@@ -17,7 +16,7 @@ use Inertia\Inertia;
 use RuntimeException;
 
 /**
- * Códigos de 6 dígitos enviados por SMS: cadastro público, confirmação do celular, recuperação de senha, entrar sem a
+ * Códigos de 6 dígitos enviados por SMS: confirmação do celular, recuperação de senha, entrar sem a
  * senha, verificação em duas etapas e autenticação do signatário. Mesmas regras dos códigos do WhatsApp (VerificationCodes), em tabela própria.
  *
  * Firebase como método principal (04/12/2026, FirebasePhoneAuth): nas finalidades do Firebase e com o app web, o
@@ -29,7 +28,7 @@ use RuntimeException;
 class SmsCodes extends VerificationCodes
 {
     /** Finalidade do código => ação do SMS que envia o texto. */
-    public const PURPOSES = ['signup' => 'signup_verification', 'phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code', 'two_factor' => 'two_factor_code'];
+    public const PURPOSES = ['phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code', 'two_factor' => 'two_factor_code'];
 
     /** Desafio do Firebase guardado para a reserva (cache, enquanto o código vale). */
     public const HANDLE_KEY = 'sms.firebase.';
@@ -178,7 +177,7 @@ class SmsCodes extends VerificationCodes
         $data = in_array($handle, $handles, true) ? Cache::pull(self::HANDLE_KEY.$handle) : null;
         $row = is_array($data) ? SmsCode::find($data['row'] ?? 0) : null;
         [$class, $id] = is_array($data) ? (array) ($data['subject'] ?? []) + [null, null] : [null, null];
-        $subject = in_array($class, [User::class, Signup::class, Recipient::class], true) ? $class::find($id) : null;
+        $subject = in_array($class, [User::class, Recipient::class], true) ? $class::find($id) : null;
         if (! $row || ! $subject || $row->consumed_at || $row->via !== FirebasePhoneAuth::PROVIDER) {
             throw new RuntimeException('Peça um novo código.');
         }

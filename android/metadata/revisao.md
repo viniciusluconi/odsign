@@ -9,7 +9,7 @@
 Texto para colar (até 500 caracteres):
 
 > Digite o e-mail e a senha abaixo na tela inicial e toque em "Entrar". O app não tem compra nem preço; o "Criar
-> conta" cria a conta no ODSign, com o celular confirmado por SMS, sem nenhuma cobrança no app. Envelopes de exemplo e
+> conta" cria a conta no ODSign, com o e-mail confirmado por código, sem nenhuma cobrança no app. Envelopes de exemplo e
 > um documento aguardando a sua assinatura (Início › Aguardando a sua assinatura › Assinar agora). Excluir a conta:
 > Conta › Excluir minha conta.
 

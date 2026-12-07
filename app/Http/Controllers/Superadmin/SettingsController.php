@@ -7,7 +7,6 @@ use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Services\Host\HostAgent;
 use App\Services\SignupService;
-use App\Services\SignupWhatsApp;
 use App\Services\SystemInfo;
 use App\Support\Branding;
 use App\Support\Hosting;
@@ -42,16 +41,12 @@ class SettingsController extends Controller
                 'signup_enabled' => $signup->enabled(),
                 'signup_terms_url' => Setting::get('signup.terms_url'),
                 'signup_privacy_url' => Setting::get('signup.privacy_url'),
-                'signup_whatsapp' => app(SignupWhatsApp::class)->enabled(),
             ],
             'signup' => [
                 'url' => route('signup'),
                 // O plano das novas contas é escolhido em Planos (módulo Planos); aqui só aparece.
                 'default_plan' => $signup->plan()?->name,
                 'issues' => $signup->issues(),
-                // Confirmação do celular pelo WhatsApp (modelo confirmacao_cadastro): o que falta para valer.
-                'whatsapp_issues' => app(SignupWhatsApp::class)->issues(),
-                'whatsapp_template' => SignupWhatsApp::TEMPLATE,
             ],
         ]);
     }
@@ -62,19 +57,16 @@ class SettingsController extends Controller
      */
     public function signupPreview(Request $request, SignupService $signup): Response
     {
-        $step = in_array($request->query('etapa'), ['email', 'details', 'code', 'whatsapp', 'existing'], true) ? $request->query('etapa') : 'email';
+        $step = in_array($request->query('etapa'), ['email', 'details', 'code', 'existing'], true) ? $request->query('etapa') : 'email';
 
         return Inertia::render('Auth/Signup', [
             'step' => $step === 'existing' ? 'email' : $step,
             'available' => true,
             'existing' => $step === 'existing' ? 'maria@empresa.com.br' : null,
             'email' => 'maria@empresa.com.br',
-            'details' => ['first_name' => 'Maria', 'last_name' => 'Silva', 'company' => 'Imobiliária Exemplo', 'phone' => '5511987654321'],
-            'masked' => '+55 11 •••••-4321',
+            'details' => ['first_name' => 'Maria', 'last_name' => 'Silva', 'company' => 'Imobiliária Exemplo'],
             'resendIn' => 42,
             'ttl' => 10,
-            'whatsapp' => $step === 'whatsapp' ? ['status' => 'waiting', 'resendIn' => 42, 'validMinutes' => SignupWhatsApp::VALID_MINUTES, 'sms' => true] : null,
-            'confirmBy' => app(SignupWhatsApp::class)->enabled() ? 'whatsapp' : 'sms',
             'plan' => $signup->plan()?->only(['name', 'max_users', 'max_envelopes_month']),
             'termsUrl' => $signup->termsUrl(),
             'privacyUrl' => $signup->privacyUrl(),

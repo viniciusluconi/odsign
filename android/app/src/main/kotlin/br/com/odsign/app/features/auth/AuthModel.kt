@@ -12,12 +12,12 @@ import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.auth.TwoFactorFlow
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EmailAddress
-import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.SessionResponse
+import br.com.odsign.core.models.SignupProgress
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -62,7 +62,6 @@ class AuthModel(
     var firstName by mutableStateOf("")
     var lastName by mutableStateOf("")
     var company by mutableStateOf("")
-    var phone by mutableStateOf("")
 
     var busy by mutableStateOf<AuthBusy?>(null)
         private set
@@ -70,7 +69,7 @@ class AuthModel(
     /** Aviso geral (recusa da conta, sem rede, cadastro expirado). */
     var error by mutableStateOf<String?>(null)
 
-    /** Erros por campo (`email`, `password`, `code`, `first_name`, `last_name`, `company`, `phone`). */
+    /** Erros por campo (`email`, `password`, `code`, `first_name`, `last_name`, `company`). */
     var fieldErrors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
@@ -92,7 +91,7 @@ class AuthModel(
     var withoutPassword by mutableStateOf(false)
         private set
 
-    /** Celular mascarado do SMS do cadastro, ex.: (11) 9••••-1234. */
+    /** E-mail para onde foi o código do cadastro. */
     var masked by mutableStateOf<String?>(null)
         private set
 
@@ -282,14 +281,11 @@ class AuthModel(
         }
     }
 
+    /** Etapa 2: os dados. O código vai para o e-mail; pelo Google, a conta já nasce e a pessoa entra. */
     suspend fun submitDetails() {
         val problems = buildMap {
             if (firstName.isBlank()) put("first_name", "Informe o nome.")
             if (lastName.isBlank()) put("last_name", "Informe o sobrenome.")
-            when {
-                phone.isBlank() -> put("phone", "Informe o celular com DDD.")
-                PhoneNumber.normalize(phone) == null -> put("phone", "Informe um celular válido, com DDD.")
-            }
             if (!withoutPassword) passwordProblem()?.let { put("password", it) }
         }
         if (problems.isNotEmpty()) {
@@ -298,14 +294,18 @@ class AuthModel(
         }
         perform(AuthBusy.SUBMIT) {
             signupCall { token ->
-                val sent = api.signupDetails(
+                val progress = api.signupDetails(
                     token, firstName.trim(), lastName.trim(), company.trim().ifEmpty { null },
-                    PhoneNumber.normalize(phone)?.let { "+$it" } ?: phone.trim(),
-                    if (withoutPassword) null else password,
+                    if (withoutPassword) null else password, device(),
                 )
-                codeSent(sent)
-                masked = sent.masked
-                go(AuthStep.SIGNUP_CODE)
+                when (progress) {
+                    is SignupProgress.SignedIn -> handle(progress.result)
+                    is SignupProgress.Code -> {
+                        codeSent(progress.sent)
+                        masked = progress.sent.masked
+                        go(AuthStep.SIGNUP_CODE)
+                    }
+                }
             }
         }
     }
@@ -421,8 +421,8 @@ class AuthModel(
         return true
     }
 
-    /** "Alterar celular" na etapa do código. */
-    fun changePhone() = go(AuthStep.SIGNUP_DETAILS)
+    /** "Usar outro e-mail" na etapa do código: volta à etapa 1. */
+    fun changeEmail() = go(AuthStep.SIGNUP_EMAIL)
 
     /** Para o login (com o e-mail já preenchido, no "Entrar com ele" do e-mail já cadastrado). */
     fun backToLogin(email: String? = null) {
@@ -483,7 +483,6 @@ class AuthModel(
                 firstName = ""
                 lastName = ""
                 company = ""
-                phone = ""
             }
             is AuthResult.Confirm -> {
                 confirm = GoogleConfirm(
@@ -579,6 +578,6 @@ class AuthModel(
         const val TERMS_URL = "https://odsign.com.br/termos-de-uso"
         const val PRIVACY_URL = "https://odsign.com.br/privacidade"
         private const val GENERIC = "Não foi possível falar com o ODSign. Confira a conexão e tente de novo."
-        private val FIELDS = setOf("email", "password", "code", "first_name", "last_name", "company", "phone")
+        private val FIELDS = setOf("email", "password", "code", "first_name", "last_name", "company")
     }
 }

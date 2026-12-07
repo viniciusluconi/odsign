@@ -20,7 +20,7 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
 | `App\Services\Auth\GoogleProfile` | Só os claims usados (`sub`, e-mail em minúsculas, `email_verified`, nomes, `hd`), para a sessão do fluxo. |
 | `App\Services\Auth\GoogleLogin` | `resolve`, `invited` (convite sem confirmação), `confirm`, `refusal`, `link` (índices únicos sem erro 500), `forNewAccounts` (padrão global, para a conta que vai nascer), `offered` (botão da tela de entrada), `touch`. |
 | `LoginController::show` (prop `google`) | Botão no login só com `GoogleLogin::offered()` e fora do login do app do iPhone. |
-| `SignupController` (props `google`, `googleLogin`) | Cadastro pelo Google (sessão `signup.google`, 30 min, e-mail travado, sem senha; vencida, pede senha e não vincula); o botão do cadastro só com a integração e o padrão global ligado. |
+| `SignupController` (props `google`, `googleLogin`) | Cadastro pelo Google (sessão `signup.google`, 30 min, e-mail travado, sem senha e, desde 07/12/2026, sem celular nem código; vencida, pede senha e o código por e-mail e não vincula); o botão do cadastro só com a integração e o padrão global ligado. |
 | `SettingsController::logins` / `unlinkGoogle` (`DELETE /configuracoes/perfil/google`) | Cartão Formas de entrar em Configurações › Perfil e **Desvincular** (vale na hora, log `google_unlinked`, 403 no "acessar como"). |
 | Telas | `Components/Auth/LoginAlternatives.vue`, `Components/icons/GoogleIcon.vue`, `Pages/Auth/GoogleConfirm.vue`, `Pages/Settings/Profile.vue`, `Pages/Auth/Signup.vue`. |
 

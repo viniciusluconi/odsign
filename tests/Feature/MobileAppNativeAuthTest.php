@@ -199,13 +199,41 @@ class MobileAppNativeAuthTest extends TestCase
         $start = $this->postJson(route('mobile.signup.start'), ['identity' => $response->json('identity'), 'email' => 'outro@empresa.test']);
         $start->assertOk()->assertJsonPath('email', 'nova@empresa.test')->assertJsonPath('identity', true);
         $signup = $start->json('signup');
-        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Ana', 'last_name' => 'Lima', 'phone' => '(11) 98765-4321'])
-            ->assertOk()->assertJsonPath('ttl', 10);
-        $token = $this->assertSignedIn($this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSmsCode(), 'device' => self::DEVICE]), 'nova@empresa.test');
+        // O Google já confirmou o e-mail: com os dados (e o aparelho), a conta nasce sem senha e sem código.
+        $token = $this->assertSignedIn($this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Ana', 'last_name' => 'Lima', 'device' => self::DEVICE]), 'nova@empresa.test');
+        $this->assertSame('', $this->lastSignupCode());
         $user = User::where('email', 'nova@empresa.test')->sole();
         $this->assertSame('google-sub-nova', $user->identities()->value('subject'));
-        $this->assertNotNull($user->phone_verified_at);
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertNull($user->phone);
         $this->assertNotEmpty($token);
+    }
+
+    public function test_published_apps_still_sign_up_sending_the_phone_and_without_the_device_in_the_details(): void
+    {
+        $this->googleReady();
+        $this->signupReady();
+        $identity = $this->postJson(route('mobile.auth.google'), ['id_token' => $this->googleToken('nova@empresa.test', 'google-sub-nova')])->json('identity');
+        $signup = $this->postJson(route('mobile.signup.start'), ['identity' => $identity])->json('signup');
+        // Só conhecem a resposta do código: ele vai para o e-mail, e o celular digitado é ignorado.
+        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Ana', 'last_name' => 'Lima', 'phone' => '(11) 98765-4321'])
+            ->assertOk()->assertJsonMissingPath('status')->assertJsonPath('masked', 'nova@empresa.test')->assertJsonPath('resend_in', 60);
+        $this->assertSignedIn($this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSignupCode(), 'device' => self::DEVICE]), 'nova@empresa.test');
+        $user = User::where('email', 'nova@empresa.test')->sole();
+        $this->assertSame(['google-sub-nova', null], [$user->identities()->value('subject'), $user->phone]);
+    }
+
+    public function test_signup_errors_of_the_details_step_are_general_for_the_apps(): void
+    {
+        $this->signupReady();
+        $signup = $this->postJson(route('mobile.signup.start'), ['email' => 'bia@empresa.test'])->json('signup');
+        $details = ['signup' => $signup, 'first_name' => 'Bia', 'last_name' => 'Souza', 'password' => '123456', 'device' => self::DEVICE];
+        $this->postJson(route('mobile.signup.details'), $details)->assertOk()->assertJsonPath('masked', 'bia@empresa.test');
+        // Sem campo: os apps só mostram a mensagem geral quando `errors` vem vazio (e como objeto, não lista).
+        $again = $this->postJson(route('mobile.signup.details'), $details)->assertUnprocessable();
+        $this->assertStringStartsWith('Aguarde', $again->json('message'));
+        $this->assertStringContainsString('"errors":{}', $again->getContent());
+        $this->postJson(route('mobile.signup.resend'), ['signup' => $signup])->assertUnprocessable()->assertJsonValidationErrors('code');
     }
 
     public function test_signup_in_the_app_takes_the_three_steps_of_the_site(): void
@@ -217,12 +245,12 @@ class MobileAppNativeAuthTest extends TestCase
         $start = $this->postJson(route('mobile.signup.start'), ['email' => 'Bia@Empresa.test', 'marketing' => true]);
         $start->assertOk()->assertJsonPath('email', 'bia@empresa.test')->assertJsonPath('identity', false);
         $signup = $start->json('signup');
-        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Bia', 'last_name' => 'Souza', 'phone' => '(11) 98765-4300'])
+        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Bia', 'last_name' => 'Souza'])
             ->assertUnprocessable()->assertJsonValidationErrors('password');
-        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Bia', 'last_name' => 'Souza', 'company' => 'Souza Ltda', 'phone' => '(11) 98765-4300', 'password' => '123456'])
-            ->assertOk()->assertJsonPath('masked', fn ($m) => str_contains((string) $m, '4300'));
-        $this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSmsCode() === '000000' ? '111111' : '000000'])->assertUnprocessable()->assertJsonValidationErrors('code');
-        $this->assertSignedIn($this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSmsCode(), 'device' => self::DEVICE]), 'bia@empresa.test');
+        $this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Bia', 'last_name' => 'Souza', 'company' => 'Souza Ltda', 'password' => '123456'])
+            ->assertOk()->assertJsonPath('masked', 'bia@empresa.test');
+        $this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSignupCode() === '000000' ? '111111' : '000000'])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertSignedIn($this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => $this->lastSignupCode(), 'device' => self::DEVICE]), 'bia@empresa.test');
         $this->assertTrue(Signup::where('email', 'bia@empresa.test')->whereNotNull('completed_at')->exists());
         // Concluído (ou um `signup` qualquer), o andamento não vale mais.
         $this->postJson(route('mobile.signup.verify'), ['signup' => $signup, 'code' => '123456'])->assertUnprocessable()->assertJsonPath('code', 'expired');
@@ -252,6 +280,20 @@ class MobileAppNativeAuthTest extends TestCase
         $this->assertNull($identity->fresh(), 'o vínculo sai com o usuário');
         (new RevokeAppleSignIn('r.apple-refresh'))->handle(app(AppleSignIn::class));
         Http::assertSent(fn ($r) => $r->url() === AppleSignIn::REVOKE_URL && $r['token'] === 'r.apple-refresh');
+    }
+
+    public function test_signup_with_apple_creates_the_account_without_password_or_code(): void
+    {
+        $this->appleReady();
+        $this->signupReady();
+        $identity = $this->postJson(route('mobile.auth.apple'), ['identity_token' => $this->appleToken('nova@empresa.test', 'apple-sub-nova'), 'authorization_code' => 'c.apple'])->assertOk()->json('identity');
+        $this->assertNotEmpty($identity);
+        $signup = $this->postJson(route('mobile.signup.start'), ['identity' => $identity])->assertOk()->json('signup');
+        $this->assertSignedIn($this->postJson(route('mobile.signup.details'), ['signup' => $signup, 'first_name' => 'Ana', 'last_name' => 'Lima', 'device' => self::DEVICE]), 'nova@empresa.test');
+        $this->assertSame('', $this->lastSignupCode());
+        $user = User::where('email', 'nova@empresa.test')->sole();
+        $this->assertSame('apple-sub-nova', $user->identities()->where('provider', 'apple')->value('subject'));
+        $this->assertNotNull($user->email_verified_at);
     }
 
     public function test_the_superadmin_with_an_account_signs_in_with_apple_after_the_password(): void

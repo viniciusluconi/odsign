@@ -67,12 +67,12 @@ O modal "Alterar versão" mostra a situação do código pelo `git fetch` com o 
 - Detalhes, plano, passo a passo na Meta, regras e diagnóstico da conexão real: [integracoes/whatsapp.md](integracoes/whatsapp.md).
 
 ## SMS (Firebase e SMS Mais)
-- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas. Desde 04/12/2026, o **Firebase** é o principal dos códigos digitados no site em que a pessoa já sabe o número (cadastro, confirmação do celular, duas etapas e token do signatário), pedido pelo navegador e conferido pelo token do Firebase, com a **SMS Mais** de reserva automática; a SMS Mais envia todo o resto (avisos, apps do celular, código para entrar e senha). A Comtele saiu nessa data. Tudo em **Superadmin › SMS** (provedor, liga/desliga, pausa, saldo, credenciais e webhook; o cartão do Firebase; texto de cada ação; histórico com o provedor e as tentativas).
+- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas. Desde 04/12/2026, o **Firebase** é o principal dos códigos digitados no site em que a pessoa já sabe o número (confirmação do celular e token do signatário), pedido pelo navegador e conferido pelo token do Firebase, com a **SMS Mais** de reserva automática; a SMS Mais envia todo o resto (avisos, apps do celular, código para entrar, duas etapas e senha). O código do cadastro vai só por e-mail (07/12/2026). A Comtele saiu nessa data. Tudo em **Superadmin › SMS** (provedor, liga/desliga, pausa, saldo, credenciais e webhook; o cartão do Firebase; texto de cada ação; histórico com o provedor e as tentativas).
 - Sem confirmação (tempo esgotado depois do envio), nada é reenviado na hora: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica). A reserva do Firebase só envia quando o navegador avisa que o Firebase não enviou.
 - SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
 - Firebase: SDK web `firebase` (reCAPTCHA invisível), token conferido pelas chaves `securetoken`; reserva `POST /codigo/sms/reserva`; o usuário criado no Firebase é apagado pela conta de serviço (integração `fcm`).
 - `sms:sync` de hora em hora (saldo, situações e respostas da SMS Mais).
-- Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (token de assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
+- Usos: confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (token de assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, passo a passo no Firebase e na SMS Mais e regras: [integracoes/sms.md](integracoes/sms.md).
 

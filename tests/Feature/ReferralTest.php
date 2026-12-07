@@ -187,8 +187,8 @@ class ReferralTest extends TestCase
 
         $this->get($this->appUrl('/cadastro', ['indicacao' => strtolower($code)]))->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@contabil.test']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Cliente', 'company' => 'Contábil Nova', 'phone' => '(11) 98765-4339', 'password' => '123456']);
-        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]));
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Cliente', 'company' => 'Contábil Nova', 'password' => '123456']);
+        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()]));
 
         $user = User::where('email', 'nova@contabil.test')->sole();
         $referral = Referral::sole();

@@ -264,11 +264,11 @@ class AppModelTest {
             "auth/options" to listOf(options),
             "auth/google" to listOf(200 to """{"status":"signup","identity":"opaco-123","email":"ana@gmail.com","first_name":"Ana","last_name":"Souza"}"""),
             "signup" to listOf(200 to """{"signup":"cad-1","email":"ana@gmail.com","identity":true}"""),
-            "signup/details" to listOf(200 to """{"message":"Código enviado.","masked":"(11) 9••••-4321","ttl":10,"resend_in":60}"""),
-            "signup/verify" to listOf(
+            "signup/details" to listOf(
                 422 to """{"message":"A confirmação do Google expirou.","code":"identity_expired","errors":{"password":["Crie uma senha para continuar."]}}""",
-                200 to signedIn,
+                200 to """{"message":"Código enviado para ana@gmail.com.","masked":"ana@gmail.com","ttl":10,"resend_in":60}""",
             ),
+            "signup/verify" to listOf(200 to signedIn),
         ))
         val app = model(backgroundScope, mock = false, transport = server)
         app.start()
@@ -285,14 +285,8 @@ class AppModelTest {
         assertEquals("o cadastro abre direto na etapa 2", AuthStep.SIGNUP_DETAILS, app.auth.step)
         assertTrue("a etapa 2 não pede senha", app.auth.withoutPassword)
 
-        app.auth.phone = "(11) 98765-4321"
         app.auth.submitDetails()
         assertFalse(server.body("signup/details").contains("password"))
-        assertTrue(server.body("signup/details").contains("\"phone\":\"+5511987654321\""))
-        assertEquals(AuthStep.SIGNUP_CODE, app.auth.step)
-
-        app.auth.code = "123456"
-        app.auth.verifySignup()
         assertEquals("o Google venceu: volta à etapa 2 pedindo a senha", AuthStep.SIGNUP_DETAILS, app.auth.step)
         assertFalse(app.auth.withoutPassword)
         assertEquals("Crie uma senha para continuar.", app.auth.fieldError("password"))
@@ -306,6 +300,26 @@ class AppModelTest {
     }
 
     @Test
+    fun googleSignupEndsWithTheDetailsWithoutACode() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(options),
+            "auth/google" to listOf(200 to """{"status":"signup","identity":"opaco-123","email":"ana@gmail.com","first_name":"Ana","last_name":"Souza"}"""),
+            "signup" to listOf(200 to """{"signup":"cad-1","email":"ana@gmail.com","identity":true}"""),
+            "signup/details" to listOf(200 to signedIn),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.loadOptions()
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("tok")))
+        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
+        app.auth.submitDetails()
+        val details = server.body("signup/details")
+        assertTrue("com o aparelho, o servidor cria a conta aqui", details.contains("\"device\":{"))
+        assertFalse(details.contains("phone"))
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    @Test
     fun signupInThreeSteps() = runTest(UnconfinedTestDispatcher()) {
         val server = AuthServer(mapOf(
             "auth/options" to listOf(options),
@@ -313,8 +327,8 @@ class AppModelTest {
                 422 to """{"message":"Já existe uma conta com este e-mail.","code":"exists","errors":{"email":["Já existe uma conta com este e-mail."]}}""",
                 200 to """{"signup":"cad-1","email":"ana@empresa.com","identity":false}""",
             ),
-            "signup/details" to listOf(200 to """{"message":"Código enviado por SMS para (11) 9••••-4321.","masked":"(11) 9••••-4321","ttl":10,"resend_in":45}"""),
-            "signup/resend" to listOf(200 to """{"message":"Código reenviado.","masked":"(11) 9••••-4321","ttl":10,"resend_in":60}"""),
+            "signup/details" to listOf(200 to """{"message":"Código enviado para ana@empresa.com.","masked":"ana@empresa.com","ttl":10,"resend_in":45}"""),
+            "signup/resend" to listOf(200 to """{"message":"Código enviado para ana@empresa.com.","masked":"ana@empresa.com","ttl":10,"resend_in":60}"""),
             "signup/verify" to listOf(
                 422 to """{"message":"Código inválido.","errors":{"code":["Código inválido."]}}""",
                 200 to signedIn,
@@ -345,23 +359,20 @@ class AppModelTest {
 
         app.auth.submitDetails()
         assertEquals("Informe o nome.", app.auth.fieldError("first_name"))
-        assertEquals("Informe o celular com DDD.", app.auth.fieldError("phone"))
         assertEquals("Crie uma senha.", app.auth.fieldError("password"))
         app.auth.firstName = "Ana"
         app.auth.lastName = "Souza"
-        app.auth.phone = "1198765"
         app.auth.password = "12345"
         app.auth.submitDetails()
-        assertEquals("Informe um celular válido, com DDD.", app.auth.fieldError("phone"))
         assertEquals("A senha precisa ter pelo menos 6 caracteres.", app.auth.fieldError("password"))
-        app.auth.phone = "(11) 98765-4321"
         app.auth.password = "123456"
         app.auth.submitDetails()
         val details = server.body("signup/details")
         assertTrue(details.contains("\"signup\":\"cad-1\"") && details.contains("\"first_name\":\"Ana\"") && details.contains("\"password\":\"123456\""))
         assertFalse("empresa em branco não vai", details.contains("company"))
+        assertFalse("o cadastro não tem celular", details.contains("phone"))
         assertEquals(AuthStep.SIGNUP_CODE, app.auth.step)
-        assertEquals("(11) 9••••-4321", app.auth.masked)
+        assertEquals("ana@empresa.com", app.auth.masked)
         assertEquals(45, app.auth.resendIn)
 
         app.auth.resendSignupCode()
@@ -371,9 +382,10 @@ class AppModelTest {
         app.auth.code = "999999"
         app.auth.verifySignup()
         assertEquals("Código inválido.", app.auth.fieldError("code"))
-        app.auth.changePhone()
-        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
-        assertEquals("(11) 98765-4321", app.auth.phone)
+        app.auth.changeEmail()
+        assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)
+        app.auth.submitSignupEmail()
+        assertEquals("os dados já preenchidos ficam", "Ana", app.auth.firstName)
         app.auth.submitDetails()
         app.auth.code = "123456"
         app.auth.verifySignup()
@@ -395,7 +407,6 @@ class AppModelTest {
         app.auth.submitSignupEmail()
         app.auth.firstName = "Ana"
         app.auth.lastName = "Souza"
-        app.auth.phone = "(11) 98765-4321"
         app.auth.password = "123456"
         app.auth.submitDetails()
         assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)

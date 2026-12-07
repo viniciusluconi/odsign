@@ -318,7 +318,7 @@ const FEATURE_OPTS = [
                         <UiInput id="plan-sms" v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" placeholder="Ilimitado" help="0 = não incluído (a forma de envio SMS some)." :error="form.errors.max_sms_month" />
                     </div>
                     <p class="ods-help">
-                        No WhatsApp e no SMS da plataforma contam convites, lembretes, avisos de envelope e o código de quem assina. Não contam o código do cadastro, a confirmação do celular, a recuperação de senha e os
+                        No WhatsApp e no SMS da plataforma contam convites, lembretes, avisos de envelope e o código de quem assina. Não contam a confirmação do celular, a recuperação de senha e os
                         lembretes de cobrança.
                     </p>
                 </section>

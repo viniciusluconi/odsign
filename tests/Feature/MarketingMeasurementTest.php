@@ -72,8 +72,8 @@ class MarketingMeasurementTest extends TestCase
         $this->get($app)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'anuncio@empresa.test']);
         $this->assertSame(1, (int) DB::table('site_metrics')->where('kind', 'signup')->where('click', 'google')->sum('count'), 'cadastro iniciado no funil');
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Ana', 'last_name' => 'Anúncio', 'company' => 'Escritório Contábil', 'phone' => '(11) 98765-4331', 'password' => '123456']);
-        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertRedirect();
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Ana', 'last_name' => 'Anúncio', 'company' => 'Escritório Contábil', 'password' => '123456']);
+        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()])->assertRedirect();
 
         $account = User::where('email', 'anuncio@empresa.test')->sole()->account;
         $origin = $account->settings['signup']['origin'];

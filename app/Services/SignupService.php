@@ -4,40 +4,40 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\EmailCode;
 use App\Models\Partner;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Signup;
-use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Billing\Referrals;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\PlatformAlerts;
-use App\Services\Sms\SmsService;
+use App\Services\Verification\EmailCodes;
 use App\Support\SignupOrigin;
 use App\Support\SiteLinks;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
 
 /**
- * Cadastro público ("Experimente grátis", no padrão do trial do DocuSign): e-mail → dados → código por SMS.
- * A conta (no plano do cadastro, por padrão o plano gratuito à venda) e o usuário administrador só são criados
- * depois do código certo, com o celular já confirmado: o acesso ao app só é liberado após a confirmação.
+ * Cadastro público ("Experimente grátis", no padrão do trial do DocuSign): e-mail → dados → código por e-mail, sem
+ * celular (07/12/2026). A conta (no plano do cadastro, por padrão o plano gratuito à venda) e o usuário administrador só
+ * são criados com o e-mail confirmado: pelo código certo ou, sem código, pelo Google ou pela Apple.
  *
- * Configuração em Superadmin › Configurações gerais › Cadastro público (signup.*); o código sai pela ação
- * "Código do cadastro" de Superadmin › SMS.
+ * Configuração em Superadmin › Configurações gerais › Cadastro público (signup.*); o código sai por EmailCodes.
  */
 class SignupService
 {
-    /** Proteção contra disparo de SMS em massa pelo formulário público (SMS pumping). */
-    public const MAX_SMS_PER_IP_HOUR = 6;
+    /** Proteção contra o disparo de e-mails em massa pelo formulário público. */
+    public const MAX_CODES_PER_IP_HOUR = 10;
 
-    public const MAX_SMS_PER_PHONE_DAY = 6;
+    public const MAX_CODES_PER_EMAIL_DAY = 6;
 
-    public function __construct(protected SmsService $sms) {}
+    public function __construct(protected EmailCodes $codes) {}
 
     public function enabled(): bool
     {
@@ -74,12 +74,6 @@ class SignupService
         if (! $this->plan()) {
             $issues[] = 'Nenhum plano à venda para as novas contas: escolha o plano do cadastro em Configurações gerais.';
         }
-        // Com a confirmação pelo WhatsApp pronta, o SMS não é preciso (fica como alternativa na tela, se estiver pronto).
-        if (! app(SignupWhatsApp::class)->available()) {
-            foreach ($this->sms->status('signup_verification')['issues'] as $issue) {
-                $issues[] = 'SMS › Código do cadastro: '.$issue;
-            }
-        }
 
         return $issues;
     }
@@ -89,29 +83,40 @@ class SignupService
         return $this->issues() === [];
     }
 
-    /** Só celular brasileiro (DDD + 9 dígitos começando com 9): o SMS da plataforma envia para o Brasil e isso barra números caros. */
+    /** Só celular brasileiro (DDD + 9 dígitos começando com 9): as mensagens da plataforma vão só para o Brasil. */
     public static function brazilianMobile(?string $digits): bool
     {
         return (bool) preg_match('/^55[1-9][1-9]9\d{8}$/', (string) $digits);
     }
 
-    /** Limites por IP e por número antes de cada envio de código. Lança RuntimeException com a mensagem da tela. */
-    public function guardSms(string $phone, ?string $ip): void
+    /**
+     * Envia o código ao e-mail do cadastro, com os limites por IP e por endereço (um cadastro novo com o mesmo e-mail não
+     * zera a conta). Lança RuntimeException com a mensagem da tela.
+     */
+    public function sendCode(Signup $signup, ?string $ip): void
     {
-        $key = 'signup-sms:'.($ip ?: 'sem-ip');
-        $today = SmsMessage::where('action', 'signup_verification')->where('to', $phone)->where('created_at', '>=', now()->subDay())->count();
-        if ($today >= self::MAX_SMS_PER_PHONE_DAY) {
-            throw new RuntimeException('Muitos códigos pedidos para este celular. Tente de novo amanhã ou use outro número.');
+        $lock = Cache::lock('signup-email:'.hash('sha256', $signup->email), 60);
+        if (! $lock->get()) {
+            throw new RuntimeException('Já há um envio em andamento para este e-mail. Aguarde um instante.');
         }
-        if (RateLimiter::hit($key, 3600) > self::MAX_SMS_PER_IP_HOUR) {
-            throw new RuntimeException('Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.');
+        try {
+            $today = EmailCode::where('purpose', 'signup')->where('email', $signup->email)->where('created_at', '>=', now()->subDay())->count();
+            if ($today >= self::MAX_CODES_PER_EMAIL_DAY) {
+                throw new RuntimeException('Muitos códigos pedidos para este e-mail. Tente de novo amanhã.');
+            }
+            if (RateLimiter::hit('signup-email-ip:'.($ip ?: 'sem-ip'), 3600) > self::MAX_CODES_PER_IP_HOUR) {
+                throw new RuntimeException('Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.');
+            }
+            $this->codes->send('signup', $signup, $signup->email);
+        } finally {
+            $lock->release();
         }
     }
 
     /**
-     * Cria a conta e o usuário administrador (celular confirmado) a partir do cadastro concluído.
-     * E-mail e celular são conferidos de novo aqui: dois cadastros simultâneos com o mesmo e-mail ou o mesmo
-     * celular (os dois recebem o código) não criam duas contas. Cadastro desligado no meio do caminho não cria conta.
+     * Cria a conta e o usuário administrador a partir do cadastro com o e-mail já confirmado (código por e-mail, Google
+     * ou Apple). O e-mail é conferido de novo aqui: dois cadastros simultâneos com o mesmo e-mail não criam duas contas.
+     * Cadastro desligado no meio do caminho não cria conta.
      */
     public function complete(Signup $signup): User
     {
@@ -125,9 +130,6 @@ class SignupService
             }
             if (User::query()->where('email', $signup->email)->exists()) {
                 throw new RuntimeException('Este e-mail já tem uma conta. Entre com ele ou recupere a senha.');
-            }
-            if (! $signup->phone || User::where('phone', $signup->phone)->whereNotNull('phone_verified_at')->exists()) {
-                throw new RuntimeException('Este celular já está confirmado em outra conta. Entre com ela ou use outro número.');
             }
             $name = trim($signup->first_name.' '.$signup->last_name);
             // Parceiro do link (?parceiro=CODIGO): a conta nasce ligada a ele e, sem outro cupom no link, com o cupom dele.
@@ -145,10 +147,10 @@ class SignupService
                 // origin: campanha (UTM) e endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
                 'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip] + array_filter(['origin' => $origin])],
             ]);
-            $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'phone' => $signup->phone, 'role' => 'admin', 'status' => 'active']);
+            $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).
-            $user->forceFill(['password' => $signup->getAttributes()['password'], 'phone_verified_at' => now()])->save();
-            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'phone_verified_at' => now()])->save();
+            $user->forceFill(['password' => $signup->getAttributes()['password'], 'email_verified_at' => now()])->save();
+            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now()])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
             // Aceite das dicas, novidades e ofertas por e-mail (caixa desmarcada do 1/3), com a prova; marcando ou não, já
             // respondeu (o aviso do app não aparece). O WhatsApp vale sem aceite, até a pessoa pedir para parar.
@@ -168,7 +170,7 @@ class SignupService
         if ($user->account) {
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($user->account, 'cadastro'));
         }
-        // Boas-vindas pelo WhatsApp na hora (mensagem da conta), depois de gravar a conta.
+        // Boas-vindas pelo WhatsApp (mensagem da conta), depois de gravar a conta: só sai para quem tem celular.
         JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'welcome', 'signup', null, true));
         // Sino da equipe do Superadmin (módulo Contas): nova conta pelo cadastro público.
         if ($user->account) {

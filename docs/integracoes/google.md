@@ -24,7 +24,7 @@ decisões: `docs/estrategia-login.md` (fase 2).
 | sem vínculo: o usuário é achado pelo e-mail sem diferenciar maiúsculas e minúsculas (desde 28/11/2026; o igual exato tem preferência) | segue as linhas abaixo |
 | sem vínculo, e-mail de um usuário que **nunca entrou e sem celular confirmado** (convite, `GoogleLogin::invited`) | vincula e troca a senha por uma aleatória |
 | sem vínculo, e-mail de um usuário que **já entrou** ou **com celular confirmado** (cadastro público que ainda não entrou no app) | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`, só quando ele vale para entrar: `LoginController::smsAllowed`, com `login.sms`, e só no celular que recebeu o código) |
-| sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha; celular e código por SMS mantidos); sem cadastro público ou com `login.google` desligada no padrão global (`GoogleLogin::forNewAccounts`), recusa |
+| sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha e, desde 07/12/2026, sem celular nem código); sem cadastro público ou com `login.google` desligada no padrão global (`GoogleLogin::forNewAccounts`), recusa |
 | e-mail não confirmado pelo Google, Superadmin, bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada, outro Google já vinculado | recusa, com a mensagem na tela de entrada (as mesmas do login com senha) e nenhuma sessão |
 | login aberto pelo app do iPhone (`AppLogins`) | o botão não aparece e o endereço direto `/google` volta ao login, sem ir ao Google |
 

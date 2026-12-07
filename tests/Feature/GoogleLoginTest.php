@@ -237,7 +237,7 @@ class GoogleLoginTest extends TestCase
         $this->get($this->appUrl('/configuracoes/seguranca'))->assertInertia(fn ($p) => $p->where('logins.google.email', 'equipe@odsign.test'));
     }
 
-    public function test_an_unknown_email_signs_up_with_the_google_data_and_the_sms_code(): void
+    public function test_an_unknown_email_signs_up_with_the_google_data_without_a_code(): void
     {
         $this->googleReady();
         $this->signupReady();
@@ -247,14 +247,13 @@ class GoogleLoginTest extends TestCase
         // O e-mail é o confirmado pelo Google, mesmo que chegue outro.
         $this->inertiaPost(route('signup.start'), ['email' => 'outro@empresa.test']);
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('email', 'nova@gmail.com')->where('details.first_name', 'Nova'));
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
-        $this->entered($response);
+        $this->entered($this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa'])->assertSessionHasNoErrors()->assertRedirect(route('home')));
+        $this->assertSame('', $this->lastSignupCode(), 'o Google já confirmou o e-mail: nenhum código');
 
         $user = User::where('email', 'nova@gmail.com')->sole();
         $this->assertAuthenticatedAs($user);
         $this->assertNotNull($user->email_verified_at);
-        $this->assertNotNull($user->phone_verified_at);
+        $this->assertNull($user->phone);
         $this->assertSame([$user->id, 'sub-5'], [UserIdentity::sole()->user_id, UserIdentity::sole()->subject]);
         $this->assertFalse(User::where('email', 'outro@empresa.test')->exists());
     }
@@ -455,13 +454,12 @@ class GoogleLoginTest extends TestCase
         $this->assertSame(0, $bia->identities()->count());
         $this->assertGuest();
 
-        // Cadastro pelo Google: este Google foi ligado a outro usuário antes do código. A conta nasce, sem o vínculo.
+        // Cadastro pelo Google: este Google foi ligado a outro usuário antes dos dados. A conta nasce, sem o vínculo.
         $this->viaGoogle(['sub' => 'sub-c', 'email' => 'nova@gmail.com', 'given_name' => 'Nova', 'family_name' => 'Pessoa'], 'signup');
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@gmail.com']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
         $other = User::factory()->create();
         UserIdentity::create(['user_id' => $other->id, 'provider' => 'google', 'subject' => 'sub-c', 'email' => 'nova@gmail.com', 'linked_at' => now()]);
-        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]));
+        $this->entered($this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa']));
         $nova = User::where('email', 'nova@gmail.com')->sole();
         $this->assertAuthenticatedAs($nova);
         $this->assertSame(0, $nova->identities()->count());
@@ -497,17 +495,14 @@ class GoogleLoginTest extends TestCase
         $this->signupReady();
         $this->viaGoogle(['sub' => 'sub-6', 'email' => 'lenta@gmail.com', 'given_name' => 'Lenta', 'family_name' => 'Silva'], 'signup');
         $this->inertiaPost(route('signup.start'), ['email' => 'lenta@gmail.com']);
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322'])->assertSessionHasNoErrors();
-        $code = $this->lastSmsCode();
 
-        // Passados os 30 minutos da sessão signup.google, o código não cria a conta com a senha que ninguém conhece.
+        // Passados os 30 minutos da sessão signup.google, o e-mail volta a precisar do código, e a conta, de uma senha.
         $this->travel(31)->minutes();
-        $this->inertiaPost(route('signup.verify'), ['code' => $code])->assertRedirect(route('signup'))->assertSessionHas('error', 'A confirmação do Google expirou. Crie uma senha para concluir o cadastro.');
-        $this->assertFalse(User::where('email', 'lenta@gmail.com')->exists());
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('google', null)->where('email', 'lenta@gmail.com'));
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322'])->assertSessionHasErrors('password');
-        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322', 'password' => 'senha-nova'])->assertSessionHasNoErrors();
-        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]));
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva'])->assertSessionHasErrors('password');
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'password' => 'senha-nova'])->assertSessionHasNoErrors();
+        $this->assertFalse(User::where('email', 'lenta@gmail.com')->exists());
+        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSignupCode()]));
 
         $user = User::where('email', 'lenta@gmail.com')->sole();
         $this->assertAuthenticatedAs($user);
