@@ -44,7 +44,7 @@ lançamento (seções 3 a 5, guardadas como histórico) foram trocados no Supera
 | Preço por envelope | — | R$ 0,58 | R$ 0,46 | R$ 0,37 | R$ 0,35 |
 | WhatsApp/mês | 0 (só envio por e-mail, 30/11/2026) | ilimitado | ilimitado | ilimitado | ilimitado |
 | SMS/mês | 0 | 0 | 0 | 0 | 0 |
-| Selo e destaques | — | — (o "Suporte com Agente IA" sai com o assistente, 01/12/2026) | **Recomendado** | — | "Volume sob medida acima de 1.000 envelopes" |
+| Selo e destaques | — | — (o "Suporte com Agente IA" sai com o assistente, 01/12/2026) | **Recomendado** | — | "Volume sob medida acima de 300 envelopes" (07/12/2026; antes, 1.000) |
 | O que acrescenta ao plano anterior | link pessoal, assinatura manuscrita e código por e-mail, contatos, lembretes automáticos, Word → PDF, pastas e documentos pedidos (valem em todos) | WhatsApp, modelos, código de acesso, documento pessoal e selfie | envio em massa por planilha, relatórios e ações em lote | webhooks de saída | volume |
 | Recursos fora do plano | WhatsApp e SMS, modelos, envio em massa, código de acesso, documento pessoal, selfie, relatórios, ações em lote, webhooks | envio em massa, relatórios, ações em lote, webhooks | webhooks | — (todos) | — (todos) |
 

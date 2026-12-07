@@ -80,12 +80,13 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   está **ligada**: cadastro e primeiro pagamento vão por duas importações diárias, e a campanha mede os dois pela meta
   personalizada ODSign - Cadastro e pagamento (07/12/2026). Desde 07/12/2026 a campanha tem R$ 20/dia e a do Orvya está
   pausada. Esperando o dono: confirmar a forma de pagamento e pôr fundos na conta. Falta conferir a primeira conversão importada (08/12/2026).
-- Revisão do conteúdo do site (07/12/2026, `docs/relatorios/2026-11-google-ads.md`). Esperando o dono: revisar os textos
-  legais no ar, que ainda citam o `secure.odsign.com.br` e o domínio curto (Termos de uso), a Comtele (Privacidade e
-  Tratamento de dados) e a lixeira com restauração (Tratamento de dados); e trocar, em Superadmin › Planos, o benefício do
-  Enterprise "Volume sob medida acima de 1.000 envelopes", porque o plano tem 300. Falta: na central, um artigo das duas etapas e "API e automações"
-  no lugar de "Configurações › API"; trocar as imagens do site que mostram o código por SMS, fora dos planos à venda; e
-  atualizar os limites de envelopes nos documentos (produção: Starter 5, Team 20, Business 60, Corporate 120, Enterprise 300).
+- Revisão do conteúdo do site (07/12/2026, `docs/relatorios/2026-11-google-ads.md`). Os textos
+  legais 2.13 foram publicados no mesmo dia. Esperando o dono: decidir os quatro pontos que ficaram de fora, o primeiro com
+  urgência (o chat de ajuda, que segue ligado, manda à Anthropic dados que o texto no ar diz que só vão a partir de
+  13/12/2026): `docs/legal/textos-2.13.md`. Falta: na central, um artigo
+  das duas etapas e "API e automações" no lugar de "Configurações › API"; trocar as imagens do site que mostram o código
+  por SMS, fora dos planos à venda; e atualizar os limites de envelopes nos documentos (produção: Starter 5, Team 20,
+  Business 60, Corporate 120, Enterprise 300).
 
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
 
