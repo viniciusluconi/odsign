@@ -39,11 +39,12 @@ DOCUMENTO ASSINADO COM VALIDADE
 • Carimbo do tempo e SHA-256 em cada documento concluído
 
 SEGURANÇA
-• Login pela página segura do ODSign, com o mesmo e-mail e senha da sua conta
+• Entre no próprio app com e-mail e senha ou Google
+• Verificação em duas etapas por SMS, se você ativar
 • Bloqueio com a biometria ou o bloqueio de tela
 • Nenhum rastreamento e nenhuma publicidade
 
-O app é para os usuários das contas do ODSign. Para criar uma conta e configurar a empresa, acesse odsign.com.br pelo computador.
+Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no próprio app.
 
 ## Notas da versão (500)
 

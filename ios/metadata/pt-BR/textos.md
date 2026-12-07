@@ -1,6 +1,6 @@
 # Página do app na App Store (pt-BR)
 
-Textos para colar em App Store Connect › ODSign › versão 1.0 › Português (Brasil). Limites da Apple entre parênteses.
+Textos para colar em App Store Connect › ODSign › a versão em preparo › Português (Brasil). Limites da Apple entre parênteses.
 Nada de preço, plano, "grátis" ou chamada para contratar (regra 3.1.3; ver `docs/estrategia-app-ios.md`).
 
 ## Nome (30)
@@ -42,11 +42,12 @@ DOCUMENTO ASSINADO COM VALIDADE
 • Carimbo do tempo e SHA-256 em cada documento concluído
 
 SEGURANÇA
-• Login pela página segura do ODSign, com o mesmo e-mail e senha da sua conta
+• Entre no próprio app com e-mail e senha, Apple ou Google
+• Verificação em duas etapas por SMS, se você ativar
 • Bloqueio com Face ID
 • Nenhum rastreamento e nenhuma publicidade
 
-O app é para os usuários das contas do ODSign. Para criar uma conta e configurar a empresa, acesse odsign.com.br pelo computador.
+Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no próprio app.
 
 ## Palavras-chave (100)
 
