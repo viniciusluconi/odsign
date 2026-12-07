@@ -205,7 +205,7 @@ pela versão 2 (1.1.0, login nas telas do app), que reiniciou a análise no Goog
 versão 3 (1.2.0: Material 3, Últimos envelopes e uso do mês, duas etapas por SMS, Excluir nas notificações) foi
 enviada para a análise em 04/12/2026, lançamento completo em Produção, sem publicação gerenciada (sai sozinha quando
 aprovada), e está publicada (conferido em 07/12/2026). A versão 4 (1.2.1: cadastro sem celular e duas etapas só pelo app
-autenticador), com a descrição nova da loja, foi enviada em 07/12/2026, do mesmo jeito. A
+autenticador), com a descrição nova da loja, foi enviada do mesmo jeito e publicada em 07/12/2026. A
 conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pelo dono no Play Console. O `ANDROID_CERT_SHA256` já tem o SHA-256 da
 assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um cliente Android para cada SHA-1
 (`docs/modulos/app-login.md`).

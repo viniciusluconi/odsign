@@ -1,6 +1,7 @@
 # App do iPhone no Codemagic (ios/, docs/modulos/app-ios.md): build Release assinado e enviado ao App Store Connect
-# (TestFlight), sem Mac, e os testes no simulador com as capturas da loja. Só quando disparado à mão no Codemagic (Start
-# new build › ios-app-store ou ios-testes).
+# (TestFlight), sem Mac, os testes no simulador com as capturas e a versão da loja. Só quando disparado à mão no Codemagic
+# (Start new build), nesta ordem: ios-testes, ios-app-store, ios-preparar (versão, textos, capturas e build, sem enviar) e
+# ios-revisao (envia a versão preparada para a Apple; o lançamento segue manual).
 #
 # No Codemagic (Teams › Integrations e Code signing identities), uma vez:
 # - Developer Portal: a chave da API do App Store Connect com o nome "ODSign App Store Connect";
@@ -59,7 +60,8 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: XcodeGen
+      - &xcodegen
+        name: XcodeGen
         script: |
           brew install xcodegen
           cd ios && xcodegen generate
@@ -74,7 +76,8 @@ workflows:
             exit 1
           fi
           grep -E '^Test Suite .*(passed|failed)|Executed' build/iphone-17-pro.log | tail -10
-      - name: Capturas no iPhone 17 Pro Max (6,9")
+      - &capturas_pro_max
+        name: Capturas no iPhone 17 Pro Max (6,9")
         script: |
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro Max')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
@@ -83,7 +86,8 @@ workflows:
             tail -60 build/iphone-17-pro-max.log
             exit 1
           fi
-      - name: Exportar as capturas
+      - &exportar_capturas
+        name: Exportar as capturas
         script: |
           for device in iphone-17-pro iphone-17-pro-max; do
             mkdir -p "build/raw/$device"
@@ -94,3 +98,67 @@ workflows:
     artifacts:
       - build/capturas-app-store.zip
       - build/*.log
+
+  ios-preparar:
+    name: iOS › Preparar a versão da loja
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: ODSign App Store Connect
+    environment:
+      xcode: latest
+      vars: &loja
+        APP_STORE_APPLE_ID: 6840188723
+    scripts:
+      - &credencial
+        name: Credencial, versão e build
+        script: |
+          set -euo pipefail
+          : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?sem a chave da integração}" "${APP_STORE_CONNECT_ISSUER_ID:?sem o emissor da integração}"
+          command -v php > /dev/null || brew install php
+          (umask 077; printf '%s\n' "${APP_STORE_CONNECT_PRIVATE_KEY:?sem a chave privada da integração}" > "$HOME/asc.p8")
+          VERSION="$(sed -n 's/.*MARKETING_VERSION: "\(.*\)".*/\1/p' ios/project.yml)"
+          BUILD="$(app-store-connect get-latest-build-number "$APP_STORE_APPLE_ID" --platform IOS)"
+          {
+            echo "ASC_KEY_ID=$APP_STORE_CONNECT_KEY_IDENTIFIER"
+            echo "ASC_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID"
+            echo "ASC_KEY_PATH=$HOME/asc.p8"
+            echo "APP_VERSION=$VERSION"
+            echo "APP_BUILD=$BUILD"
+          } >> "$CM_ENV"
+          echo "Versão $VERSION, build $BUILD."
+      - *xcodegen
+      - name: Capturas no iPhone 17 Pro (6,3")
+        script: |
+          mkdir -p build
+          UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
+          if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
+              -only-testing:ODSignUITests/ODSignUITests/testMainScreensWithSampleData \
+              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
+            tail -60 build/iphone-17-pro.log
+            exit 1
+          fi
+      - *capturas_pro_max
+      - *exportar_capturas
+      - name: Versão, textos, capturas e build
+        script: |
+          APP_SCREENSHOTS="$PWD/build/capturas" php ios/scripts/asc.php prepare
+          php ios/scripts/asc.php status
+    artifacts:
+      - build/capturas-app-store.zip
+      - build/*.log
+
+  ios-revisao:
+    name: iOS › Enviar para a revisão da Apple
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    integrations:
+      app_store_connect: ODSign App Store Connect
+    environment:
+      vars: *loja
+    scripts:
+      - *credencial
+      - name: Envio para a revisão
+        script: |
+          php ios/scripts/asc.php submit
+          php ios/scripts/asc.php status
