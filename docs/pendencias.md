@@ -83,8 +83,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Revisão do conteúdo do site (07/12/2026, `docs/relatorios/2026-11-google-ads.md`). Esperando o dono: revisar os textos
   legais no ar, que ainda citam o `secure.odsign.com.br` e o domínio curto (Termos de uso), a Comtele (Privacidade e
   Tratamento de dados) e a lixeira com restauração (Tratamento de dados); e trocar, em Superadmin › Planos, o benefício do
-  Enterprise "Volume sob medida acima de 1.000 envelopes", porque o plano tem 300. Falta: publicar o texto de Ações em lote
-  sem o "restaure" (`config/plans.php`, aparece em `/planos`); na central, um artigo das duas etapas e "API e automações"
+  Enterprise "Volume sob medida acima de 1.000 envelopes", porque o plano tem 300. Falta: na central, um artigo das duas etapas e "API e automações"
   no lugar de "Configurações › API"; trocar as imagens do site que mostram o código por SMS, fora dos planos à venda; e
   atualizar os limites de envelopes nos documentos (produção: Starter 5, Team 20, Business 60, Corporate 120, Enterprise 300).
 
