@@ -82,10 +82,6 @@ class SettingsController extends Controller
             // de gerados (uma vez).
             'twoFactor' => [
                 'enabled' => TwoFactor::enabled($u),
-                // Celular mascarado onde chega o código (o confirmado no perfil).
-                'phone' => $u->phone && $u->phone_verified_at ? Phone::mask($u->phone) : null,
-                // O que falta para ativar (celular confirmado, SMS pronto); null: pode ativar.
-                'unavailable' => TwoFactor::enabled($u) ? null : app(TwoFactor::class)->unavailableReason($u),
                 'required' => TwoFactor::required($u),
                 'confirmed_at' => $u->two_factor_confirmed_at?->toIso8601String(),
                 'codes_left' => app(TwoFactor::class)->recoveryCodesLeft($u),

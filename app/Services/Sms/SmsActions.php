@@ -35,8 +35,11 @@ final class SmsActions
 
     public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'billing' => 'Cobranças da plataforma'];
 
-    /** Ações retiradas (as do WhatsApp e o código do cadastro, por e-mail desde 07/12/2026): só dão nome ao histórico. */
-    public const RETIRED = WhatsAppActions::RETIRED + ['signup_verification' => 'Código do cadastro'];
+    /**
+     * Ações retiradas (as do WhatsApp, o código do cadastro, por e-mail desde 07/12/2026, e o das duas etapas, só pelo app
+     * autenticador desde 07/12/2026): só dão nome ao histórico.
+     */
+    public const RETIRED = WhatsAppActions::RETIRED + ['signup_verification' => 'Código do cadastro', 'two_factor_code' => 'Verificação em duas etapas'];
 
     /** Variáveis com segredo: não ficam no histórico (código inteiro, token do link pela metade). */
     public const SECRET = ['codigo', 'link'];
@@ -82,15 +85,6 @@ final class SmsActions
             'quota' => false,
             'required' => ['codigo'],
             'default' => '{{app}}: seu código para entrar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
-        ],
-        'two_factor_code' => [
-            'group' => 'account',
-            'label' => 'Verificação em duas etapas',
-            'description' => 'Código da verificação em duas etapas por SMS, pedido depois da senha, do Google ou da Apple de quem escolheu o SMS em Configurações › Segurança (e para ativar, desativar ou gerar códigos de recuperação).',
-            'variables' => self::CODE_VARS,
-            'quota' => false,
-            'required' => ['codigo'],
-            'default' => '{{app}}: seu código de verificação em duas etapas é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
         ],
         'signing_code' => [
             'group' => 'signing',

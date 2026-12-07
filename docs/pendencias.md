@@ -33,9 +33,12 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   integrações; conferir lá o qpdf, o Node, o `proc_open` e o `public_html` como link; decidir se a CDN da Hostinger
   fica ligada; depois do merge, deixar o checkout do servidor no `main`.
 
-### Verificação em duas etapas por SMS (04/12/2026, `docs/estrategia-login.md`, seção 11)
+### Verificação em duas etapas pelo app autenticador (07/12/2026, `docs/estrategia-login.md`, seção 11)
 
-- Apps do iPhone e do Android: a tela do código da verificação em duas etapas (por SMS) ainda não existe; a API já responde (`docs/modulos/app-login.md`).
+- Site (fora deste repositório): a página `/seguranca` diz "verificação em duas etapas por SMS"; trocar por "pelo app
+  autenticador". A Política de privacidade e os Termos publicados não citam a verificação em duas etapas.
+- Lojas: os textos de `ios/metadata` e `android/metadata` já dizem app autenticador; publicar na App Store e no Google
+  Play com a próxima versão. Os apps publicados funcionam sem versão nova.
 
 ### Interrompido no meio (retomar na VPS)
 

@@ -1,9 +1,7 @@
 {
-    "message": "Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código por SMS.",
+    "message": "Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.",
     "code": "two_factor",
     "challenge": "Njnybiksl04kpnqPTjY889lvDz6nZNNdDkm5m94hPDpjTo70",
     "expires_in": 600,
-    "method": "sms",
-    "phone": "+55 11 •••••-4321",
-    "sms_fallback": null
+    "method": "totp"
 }

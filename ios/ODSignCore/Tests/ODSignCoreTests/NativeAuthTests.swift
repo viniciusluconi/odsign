@@ -62,11 +62,6 @@ final class NativeAuthTests: XCTestCase {
         }
         XCTAssertEqual(challenge.challenge, "Njnybiksl04kpnqPTjY889lvDz6nZNNdDkm5m94hPDpjTo70")
         XCTAssertEqual(challenge.expiresIn, 600)
-        // Desde 04/12/2026 a verificação é só por SMS: o servidor manda sempre "sms" e sms_fallback null.
-        XCTAssertEqual(challenge.method, .sms)
-        XCTAssertEqual(challenge.phone, "+55 11 •••••-4321")
-        XCTAssertNil(challenge.smsFallback)
-        XCTAssertTrue(challenge.offersSMS)
         XCTAssertNil(result.session)
     }
 
@@ -91,19 +86,9 @@ final class NativeAuthTests: XCTestCase {
         }
     }
 
-    func testSmsMethodAndFallback() throws {
-        let decoder = JSONCoding.decoder()
-        let sms = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"message": "m", "code": "two_factor", "challenge": "c", "expires_in": 600, "method": "sms", "phone": "+55 11 •••••-4321"}"#.utf8))
-        XCTAssertEqual(sms.method, .sms)
-        XCTAssertEqual(sms.smsPhone, "+55 11 •••••-4321")
-        XCTAssertTrue(sms.offersSMS)
-        let fallback = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c", "expires_in": 600, "method": "totp", "phone": null, "sms_fallback": "+55 11 •••••-4321"}"#.utf8))
-        XCTAssertEqual(fallback.method, .totp)
-        XCTAssertEqual(fallback.smsPhone, "+55 11 •••••-4321")
-        // Servidor sem `method` (antes de 04/12/2026): o app autenticador, sem SMS.
-        let old = try decoder.decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c", "expires_in": 300}"#.utf8))
-        XCTAssertEqual(old.method, .totp)
-        XCTAssertFalse(old.offersSMS)
+    func testChallengeDefaults() throws {
+        let challenge = try JSONCoding.decoder().decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c"}"#.utf8))
+        XCTAssertEqual(challenge, TwoFactorChallenge(challenge: "c", expiresIn: 600))
     }
 
     func testVerifyTwoFactorSendsTheChallengeAndSignsIn() async throws {
@@ -129,24 +114,12 @@ final class NativeAuthTests: XCTestCase {
         }
     }
 
-    func testTwoFactorSmsDecodes() async throws {
-        let transport = RecordingTransport(body: #"{"status": "sent", "phone": "+55 11 •••••-4321", "resend_in": 60}"#)
-        let api = APIClient(baseURL: base, transport: transport, token: { nil })
-        let sent = try await api.sendTwoFactorSMS(challenge: "c")
-        XCTAssertEqual(sent.phone, "+55 11 •••••-4321")
-        XCTAssertEqual(sent.resendIn, 60)
-        XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/two-factor/sms")
-    }
-
     func testMockDemonstratesTheTwoFactorFlow() async throws {
         let api = APIClient(baseURL: base, transport: MockTransport(latency: 0), token: { nil })
         let result = try await api.login(email: "voce@empresa.com.br", password: "duas-etapas", device: DeviceUpdate())
         guard case .twoFactor(let challenge) = result else {
             return XCTFail("deveria pedir o código: \(result)")
         }
-        XCTAssertEqual(challenge.smsPhone, "+55 11 •••••-4321")
-        let sent = try await api.sendTwoFactorSMS(challenge: challenge.challenge)
-        XCTAssertEqual(sent.resendIn, 60)
         let signedIn = try await api.verifyTwoFactor(challenge: challenge.challenge, code: "123456", device: DeviceUpdate())
         XCTAssertNotNil(signedIn.session)
     }

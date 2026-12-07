@@ -27,7 +27,7 @@ class User extends Authenticatable
 
     protected $fillable = ['account_id', 'name', 'email', 'phone', 'password', 'role', 'is_superadmin', 'status', 'timezone', 'last_login_at', 'notification_preferences'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_recovery_codes'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 
     protected function casts(): array
     {
@@ -45,9 +45,11 @@ class User extends Authenticatable
             'ad_tracking_opt_out_at' => 'datetime',
             'notification_preferences' => 'array',
             'onboarding_dismissed_at' => 'datetime',
-            // Verificação em duas etapas por SMS (App\Services\Auth\TwoFactor): só os hashes dos códigos de recuperação.
+            // Verificação em duas etapas (App\Services\Auth\TwoFactor): segredo cifrado e só os hashes dos códigos de recuperação.
+            'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'array',
             'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_step' => 'integer',
         ];
     }
 

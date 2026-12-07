@@ -43,7 +43,7 @@ DOCUMENTO ASSINADO COM VALIDADE
 
 SEGURANÇA
 • Entre no próprio app com e-mail e senha, Apple ou Google
-• Verificação em duas etapas por SMS, se você ativar
+• Verificação em duas etapas por app autenticador, se você ativar
 • Bloqueio com Face ID
 • Nenhum rastreamento e nenhuma publicidade
 

@@ -40,23 +40,13 @@ sealed class AuthResult {
     data class TwoFactor(val challenge: TwoFactorChallenge) : AuthResult()
 }
 
-/**
- * Desafio da verificação em duas etapas (403 com `code: two_factor`). [method] é `totp` (app autenticador) ou `sms`
- * (com o celular mascarado em [phone]); no `totp`, [smsFallback] traz o celular mascarado da alternativa por SMS, ou nulo.
- */
+/** Desafio da verificação em duas etapas (403 com `code: two_factor`): o código vem do app autenticador ou é um de recuperação. */
 @Serializable
 data class TwoFactorChallenge(
     val challenge: String,
     val expiresIn: Int = 600,
-    val method: String = "totp",
-    val phone: String? = null,
-    val smsFallback: String? = null,
     val message: String? = null,
 )
-
-/** Código da verificação em duas etapas enviado por SMS (`POST /api/app/auth/two-factor/sms`). */
-@Serializable
-data class TwoFactorSmsSent(val status: String = "sent", val phone: String? = null, val resendIn: Int = 60)
 
 /** Forma crua das respostas com `status`, convertida em [AuthResult]. */
 @Serializable

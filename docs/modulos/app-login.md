@@ -75,49 +75,38 @@ O que a tela de login mostra:
 
 `{email, password, device}` → `signed_in`. Senha errada: `422` com `errors.email = ["E-mail ou senha incorretos."]`.
 
-### Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026)
+### Verificação em duas etapas (03/12/2026; só pelo app autenticador desde 07/12/2026)
 
 Quem ativou a verificação em duas etapas (`docs/estrategia-login.md`, seção 11) não recebe o token no login (senha,
 Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in, method:
-"sms", phone, sms_fallback: null}` (fixture `auth-two-factor.json`; `sms_fallback` fica sempre null desde que o app
-autenticador saiu, em 04/12/2026). O app mostra "enviamos um código por SMS para {phone}" e pede o envio com
-`POST /api/app/auth/two-factor/sms {challenge}` → `{status: "sent", phone, resend_in}` (também no Reenviar, depois de
-`resend_in` segundos; recusa: `422` com `message` e `errors.code`); o código (ou um código de recuperação, texto livre)
-volta por `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
+"totp"}` (fixture `auth-two-factor.json`). O código de 6 dígitos do app autenticador (ou um código de recuperação, texto
+livre) volta por `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
 `errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
-Os builds publicados não conhecem o `two_factor` e mostram a `message`, que pede para atualizar o app. As telas dos apps
-estão abaixo.
 
-Desde a decisão do mesmo dia (só SMS), o servidor manda sempre `method: "sms"` e `sms_fallback` null: os dois apps
-abrem direto no SMS, com o código de recuperação em "Tentar de outra forma"; o modo do app autenticador só aparece
-num desafio `totp` de um servidor antigo.
+Versões publicadas: a 1.2.0 (iPhone e Android) e a 1.3.0 (iPhone) conhecem o app autenticador e o SMS e escolhem pelo
+`method`; com `totp` e sem `sms_fallback`, abrem no app autenticador e nunca oferecem o SMS, sem precisar de versão nova.
+Por isso o `method` continua na resposta. As mais antigas mostram a `message`, que pede para atualizar. O código atual
+dos apps já não tem o SMS.
 
-**iPhone (04/12/2026):** o núcleo traz o `403` como `AuthResult.twoFactor(TwoFactorChallenge)` nas quatro entradas
-(`login`, `google`, `apple`, `resetPassword`; `APIClient.verifyTwoFactor` e `sendTwoFactorSMS`, testes em
-`NativeAuthTests` com a fixture). A tela `TwoFactorView` (`ios/ODSign/Features/Login`) abre depois da senha e da nova
-senha (por cima do login; a seta volta ao login) e depois do Google, da Apple ou da senha que liga a conta (em tela
-cheia; o X volta às boas-vindas). Três modos, no desenho das telas de código ([`app-ios.md`](app-ios.md) › Design):
-app autenticador (seis caixas), SMS (pede o envio ao entrar no modo, com o celular mascarado em destaque e o Reenviar
-depois do `resend_in`) e código de recuperação (campo de texto livre). "Tentar de outra forma" mostra só as outras
-formas do desafio: o app autenticador só no `totp`, o SMS no `sms` ou com `sms_fallback` e o código de recuperação
-sempre. Desafio vencido ou já usado (`403`) volta ao login com o texto do servidor. No modo de demonstração
-(`-ODSignMock`), a senha `duas-etapas` abre a tela, e qualquer código entra.
+**iPhone:** o núcleo traz o `403` como `AuthResult.twoFactor(TwoFactorChallenge)` nas quatro entradas (`login`, `google`,
+`apple`, `resetPassword`; `APIClient.verifyTwoFactor`, testes em `NativeAuthTests` com a fixture). A tela `TwoFactorView`
+(`ios/ODSign/Features/Login`) abre depois da senha e da nova senha (por cima do login; a seta volta ao login) e depois do
+Google, da Apple ou da senha que liga a conta (em tela cheia; o X volta às boas-vindas). Dois modos, no desenho das telas
+de código ([`app-ios.md`](app-ios.md) › Design): app autenticador (seis caixas) e código de recuperação (campo de texto
+livre), um na "Tentar de outra forma" do outro. Desafio vencido ou já usado (`403`) volta ao login com o texto do
+servidor. No modo de demonstração (`-ODSignMock`), a senha `duas-etapas` abre a tela, e qualquer código entra.
 
-**Android (04/12/2026):** o `ApiClient.error` lê o `403` com `code: two_factor` como `ApiError.TwoFactorRequired`, e as
-quatro entradas (`login`, `google`, com ou sem a senha que liga a conta, e `passwordReset`) o devolvem como
-`AuthResult.TwoFactor(TwoFactorChallenge)`; `ApiClient.twoFactor` e `twoFactorSms` fazem as duas chamadas. As regras
-da tela ficam no núcleo, em `TwoFactorFlow` (`core/.../auth/TwoFactor.kt`, testes em `TwoFactorTest` com a fixture):
-as formas aceitas (app autenticador só no `totp`, SMS no `sms` ou com `sms_fallback`, código de recuperação sempre), a
-forma inicial, as frases com o celular mascarado e a conferência do código antes do servidor (6 dígitos; o de
-recuperação em texto livre, até 20 caracteres). O `AuthModel` abre a etapa `TWO_FACTOR` depois de qualquer entrada, já
-pede o SMS quando a forma inicial é o SMS (e ao entrar nele por "Tentar de outra forma") e, com o desafio vencido ou
+**Android:** o `ApiClient.error` lê o `403` com `code: two_factor` como `ApiError.TwoFactorRequired`, e as quatro entradas
+(`login`, `google`, com ou sem a senha que liga a conta, e `passwordReset`) o devolvem como
+`AuthResult.TwoFactor(TwoFactorChallenge)`; `ApiClient.twoFactor` manda o código. As regras da tela ficam no núcleo, em
+`TwoFactorFlow` (`core/.../auth/TwoFactor.kt`, testes em `TwoFactorTest` com a fixture): as duas formas (app autenticador
+e código de recuperação), as frases e a conferência do código antes do servidor (6 dígitos; o de recuperação em texto
+livre, até 20 caracteres). O `AuthModel` abre a etapa `TWO_FACTOR` depois de qualquer entrada e, com o desafio vencido ou
 outra recusa (`403`), volta ao login com o texto do servidor; a seta também volta ao login. A tela segue o desenho de
 verificação das contas do Google ([`app-android.md`](app-android.md) › Design): ícone num círculo `primaryContainer`
-(`ShieldLock`, `Sms`, `Password`), título "Verificação em duas etapas", frase com o celular em destaque, seis caixas de
-48 × 56 (ou o campo contornado do código de recuperação), Confirmar preenchido, Reenviar código de texto com a contagem
-do `resend_in` (só no SMS) e "Tentar de outra forma" como lista do M3. No servidor falso (`MockTransport`), a senha
-`duas-etapas` pede o app autenticador com o SMS de alternativa e `duas-etapas-sms` pede o SMS; vale `123456` ou o
-código de recuperação `abcd-efgh`.
+(`ShieldLock`, `Password`), título "Verificação em duas etapas", a frase, seis caixas de 48 × 56 (ou o campo contornado do
+código de recuperação), Confirmar preenchido e "Tentar de outra forma" como lista do M3. No servidor falso
+(`MockTransport`), a senha `duas-etapas` pede o código; vale `123456` ou o código de recuperação `abcd-efgh`.
 
 ### `POST /api/app/auth/google` e `POST /api/app/auth/apple`
 

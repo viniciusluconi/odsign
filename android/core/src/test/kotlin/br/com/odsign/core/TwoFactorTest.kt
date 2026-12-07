@@ -14,7 +14,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -33,15 +32,11 @@ class TwoFactorTest {
         val error = ApiClient.error(403, fixture("auth-two-factor").toByteArray()) as ApiError.TwoFactorRequired
         assertTrue(error.challenge.challenge.isNotEmpty())
         assertEquals(600, error.challenge.expiresIn)
-        // Desde 04/12/2026 a verificação é só por SMS: o servidor manda sempre "sms" e sms_fallback null.
-        assertEquals("sms", error.challenge.method)
-        assertEquals("+55 11 •••••-4321", error.challenge.phone)
-        assertNull(error.challenge.smsFallback)
     }
 
     @Test
     fun everyLoginReturnsTheChallenge() = runTest {
-        val body = """{"message":"Atualize o app.","code":"two_factor","challenge":"abc","expires_in":600,"method":"sms","phone":"(11) 9••••-4321","sms_fallback":null}"""
+        val body = """{"message":"Atualize o app.","code":"two_factor","challenge":"abc","expires_in":600,"method":"totp"}"""
         val client = ApiClient(base, RecordingTransport(403, body)) { null }
         for (result in listOf(
             client.login("carla@odsign.com.br", "segredo", device),
@@ -51,8 +46,6 @@ class TwoFactorTest {
         )) {
             val challenge = (result as AuthResult.TwoFactor).challenge
             assertEquals("abc", challenge.challenge)
-            assertEquals("sms", challenge.method)
-            assertEquals("(11) 9••••-4321", challenge.phone)
         }
     }
 
@@ -63,14 +56,7 @@ class TwoFactorTest {
     }
 
     @Test
-    fun codeAndSmsRequests() = runTest {
-        val sent = RecordingTransport(200, """{"status":"sent","phone":"(11) 9••••-4321","resend_in":45}""")
-        val sms = ApiClient(base, sent) { null }.twoFactorSms("abc")
-        assertEquals("https://app.odsign.com.br/api/app/auth/two-factor/sms", sent.requests.first().url)
-        assertEquals("abc", JsonCoding.json.parseToJsonElement(sent.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject["challenge"]?.jsonPrimitive?.content)
-        assertEquals(45, sms.resendIn)
-        assertEquals("(11) 9••••-4321", sms.phone)
-
+    fun codeRequest() = runTest {
         val code = RecordingTransport(200, """{"status":"signed_in","token":"ods_x","data":${JsonCoding.json.encodeToString(br.com.odsign.core.models.Me.serializer(), br.com.odsign.core.mock.SampleData.me)}}""")
         val result = ApiClient(base, code) { null }.twoFactor("abc", "123456", device)
         assertTrue(result is AuthResult.SignedIn)
@@ -100,39 +86,19 @@ class TwoFactorTest {
     }
 
     @Test
-    fun authenticatorWithSmsFallback() {
-        val flow = TwoFactorFlow(TwoFactorChallenge("abc", method = "totp", smsFallback = "(11) 9••••-4321"))
-        assertEquals(TwoFactorMode.AUTHENTICATOR, flow.initialMode)
-        assertEquals(listOf(TwoFactorMode.AUTHENTICATOR, TwoFactorMode.SMS, TwoFactorMode.RECOVERY), flow.modes)
-        assertEquals(listOf(TwoFactorMode.SMS, TwoFactorMode.RECOVERY), flow.otherWays(TwoFactorMode.AUTHENTICATOR))
-        assertEquals("(11) 9••••-4321", flow.smsPhone)
-        assertTrue(flow.needsSending(TwoFactorMode.SMS))
-        assertFalse(flow.needsSending(TwoFactorMode.AUTHENTICATOR))
-        assertEquals("Para (11) 9••••-4321", flow.waySupporting(TwoFactorMode.SMS))
-        assertEquals("Enviamos um código por SMS para (11) 9••••-4321.", flow.message(TwoFactorMode.SMS, sent = true))
-    }
-
-    @Test
-    fun authenticatorWithoutSmsNeverOffersSms() {
-        val flow = TwoFactorFlow(TwoFactorChallenge("abc", method = "totp"))
-        assertEquals(listOf(TwoFactorMode.AUTHENTICATOR, TwoFactorMode.RECOVERY), flow.modes)
-        assertNull(flow.smsPhone)
-    }
-
-    @Test
-    fun smsAccountsStartBySendingAndHaveNoAuthenticator() {
-        val flow = TwoFactorFlow(TwoFactorChallenge("abc", method = "sms", phone = "(11) 9••••-4321"))
-        assertEquals(TwoFactorMode.SMS, flow.initialMode)
-        assertEquals(listOf(TwoFactorMode.SMS, TwoFactorMode.RECOVERY), flow.modes)
-        assertEquals(listOf(TwoFactorMode.RECOVERY), flow.otherWays(TwoFactorMode.SMS))
-        assertEquals("Vamos enviar um código por SMS para (11) 9••••-4321.", flow.message(TwoFactorMode.SMS, sent = false))
+    fun onlyTheAuthenticatorAndTheRecoveryCode() {
+        val flow = TwoFactorFlow(TwoFactorChallenge("abc"))
+        assertEquals(listOf(TwoFactorMode.AUTHENTICATOR, TwoFactorMode.RECOVERY), TwoFactorMode.entries)
+        assertEquals(listOf(TwoFactorMode.RECOVERY), flow.otherWays(TwoFactorMode.AUTHENTICATOR))
+        assertEquals(listOf(TwoFactorMode.AUTHENTICATOR), flow.otherWays(TwoFactorMode.RECOVERY))
+        assertEquals("Digite o código de 6 dígitos do app autenticador.", flow.message(TwoFactorMode.AUTHENTICATOR))
     }
 
     @Test
     fun codesAreCheckedBeforeTheServer() {
         val flow = TwoFactorFlow(TwoFactorChallenge("abc"))
         assertEquals("123456", flow.normalize(TwoFactorMode.AUTHENTICATOR, "12 34-567"))
-        assertEquals("Informe o código de 6 dígitos.", flow.problem(TwoFactorMode.SMS, "12345"))
+        assertEquals("Informe o código de 6 dígitos.", flow.problem(TwoFactorMode.AUTHENTICATOR, "12345"))
         assertNull(flow.problem(TwoFactorMode.AUTHENTICATOR, "123456"))
         assertEquals("abcd-efgh", flow.normalize(TwoFactorMode.RECOVERY, "abcd-efgh"))
         assertEquals("Informe um código de recuperação.", flow.problem(TwoFactorMode.RECOVERY, "  "))

@@ -82,13 +82,6 @@ class FirebaseSmsTest extends TestCase
         return $this->get($url, ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])->json('flash.firebaseSms');
     }
 
-    protected function signOut(): void
-    {
-        auth()->logout();
-        $this->flushSession();
-        $this->travel(61)->seconds();
-    }
-
     public function test_the_code_goes_by_firebase_and_the_token_confirms_the_phone(): void
     {
         $this->firebaseOn();
@@ -219,28 +212,6 @@ class FirebaseSmsTest extends TestCase
         $this->web(route('phone.send'), ['phone' => '(11) 98765-4321', 'channel' => 'sms'])->assertSessionHasNoErrors();
         $this->assertCount(1, $this->smsTexts());
         $this->web(route('phone.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
-    }
-
-    public function test_the_two_factor_code_goes_by_sms_mais_at_once_even_with_firebase_on(): void
-    {
-        $user = User::factory()->create(['phone' => self::PHONE, 'phone_verified_at' => now(), 'last_login_at' => now()->subDay()]);
-        $this->firebaseOn();
-        $this->assertFalse(in_array('two_factor', FirebasePhoneAuth::PURPOSES, true));
-        // Ligar a verificação, com o cabeçalho do app web: o código sai pela SMS Mais, sem desafio do Firebase.
-        $this->actingAs($user)->post(route('settings.two-factor.start'), [], [FirebasePhoneAuth::HEADER => '1'])->assertSessionHasNoErrors();
-        $this->assertNull(SmsCode::latest('id')->first()->via);
-        $this->post(route('settings.two-factor.confirm'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors();
-        $this->signOut();
-        $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertRedirect(route('login.two-factor'));
-        $sent = SmsMessage::count();
-
-        // A volta do Google ou da Apple abre a página por carregamento completo: o código sai na hora, pela SMS Mais.
-        $this->get(route('login.two-factor'))->assertOk()->assertInertia(fn ($page) => $page->where('smsError', null)->missing('sendOnOpen'));
-        $this->assertSame($sent + 1, SmsMessage::count());
-        $this->assertSame('smsmais', SmsMessage::latest('id')->first()->provider);
-
-        $this->post(route('login.two-factor.verify'), ['code' => $this->lastSmsCode()])->assertRedirect(route('home'));
-        $this->assertAuthenticatedAs($user);
     }
 
     public function test_superadmin_saves_and_tests_the_firebase_configuration(): void

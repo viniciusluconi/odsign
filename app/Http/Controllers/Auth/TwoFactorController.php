@@ -12,9 +12,8 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Entrar, segundo passo: o código enviado por SMS (ou um código de recuperação) de quem ativou a verificação em duas
- * etapas. A entrada já conferida (senha, Google ou Apple) espera na sessão (TwoFactor::hold). Abrir a página envia o
- * código pela SMS Mais (nunca pelo Firebase, 04/12/2026), se ainda não há um valendo; Reenviar pede outro.
+ * Entrar, segundo passo: o código do app autenticador (ou um código de recuperação) de quem ativou a verificação em duas
+ * etapas. A entrada já conferida (senha, Google ou Apple) espera na sessão (TwoFactor::hold).
  */
 class TwoFactorController extends Controller
 {
@@ -25,32 +24,12 @@ class TwoFactorController extends Controller
             return redirect()->route('login');
         }
 
-        $user = $held['user'];
-        $error = $twoFactor->sendSmsIfNone($user);
-
-        return Inertia::render('Auth/TwoFactor', [
-            'email' => $user->email,
-            'phone' => TwoFactor::smsDestination($user),
-            'cooldown' => $twoFactor->smsCooldown($user),
-            'smsError' => $error,
-        ]);
-    }
-
-    /** POST /login/verificacao/sms: outro código por SMS (depois do intervalo de reenvio). */
-    public function resend(Request $request, TwoFactor $twoFactor): RedirectResponse
-    {
-        $held = $twoFactor->held($request);
-        if (! $held) {
-            return redirect()->route('login');
-        }
-        $error = $twoFactor->sendSms($held['user']);
-
-        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um novo código por SMS.');
+        return Inertia::render('Auth/TwoFactor', ['email' => $held['user']->email]);
     }
 
     public function verify(Request $request, TwoFactor $twoFactor, LoginHandoffs $handoffs): HttpResponse
     {
-        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
         $held = $twoFactor->held($request);
         if (! $held) {
             return redirect()->route('login')->withErrors(['email' => 'O tempo para digitar o código acabou. Entre de novo.']);

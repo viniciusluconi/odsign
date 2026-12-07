@@ -17,7 +17,7 @@ use RuntimeException;
 
 /**
  * Códigos de 6 dígitos enviados por SMS: confirmação do celular, recuperação de senha, entrar sem a
- * senha, verificação em duas etapas e autenticação do signatário. Mesmas regras dos códigos do WhatsApp (VerificationCodes), em tabela própria.
+ * senha e autenticação do signatário. Mesmas regras dos códigos do WhatsApp (VerificationCodes), em tabela própria.
  *
  * Firebase como método principal (04/12/2026, FirebasePhoneAuth): nas finalidades do Firebase e com o app web, o
  * código não sai daqui. O registro nasce com `via = firebase`, o navegador recebe o desafio (flash `firebaseSms` do
@@ -28,7 +28,7 @@ use RuntimeException;
 class SmsCodes extends VerificationCodes
 {
     /** Finalidade do código => ação do SMS que envia o texto. */
-    public const PURPOSES = ['phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code', 'two_factor' => 'two_factor_code'];
+    public const PURPOSES = ['phone' => 'phone_verification', 'password' => 'password_reset', 'signing' => 'signing_code', 'login' => 'login_code'];
 
     /** Desafio do Firebase guardado para a reserva (cache, enquanto o código vale). */
     public const HANDLE_KEY = 'sms.firebase.';

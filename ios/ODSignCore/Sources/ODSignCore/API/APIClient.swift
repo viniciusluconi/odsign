@@ -68,7 +68,7 @@ public final class APIClient: Sendable {
         return try await authenticate { try await send("POST", "auth/apple", json: Body(identityToken: identityToken, authorizationCode: authorizationCode, firstName: firstName, lastName: lastName, password: password, device: device)) }
     }
 
-    /// Código da verificação em duas etapas (app autenticador, SMS ou um código de recuperação) → `signed_in`. Código
+    /// Código da verificação em duas etapas (app autenticador ou um código de recuperação) → `signed_in`. Código
     /// errado: `422` com `errors.code`; desafio vencido ou já usado: `403` (volte ao login).
     public func verifyTwoFactor(challenge: String, code: String, device: DeviceUpdate) async throws -> AuthResult {
         struct Body: Encodable {
@@ -77,12 +77,6 @@ public final class APIClient: Sendable {
             let device: DeviceUpdate
         }
         return try await send("POST", "auth/two-factor", json: Body(challenge: challenge, code: code, device: device))
-    }
-
-    /// Pede (ou reenvia, depois do `resend_in`) o código por SMS da verificação em duas etapas.
-    public func sendTwoFactorSMS(challenge: String) async throws -> TwoFactorSMSSent {
-        struct Body: Encodable { let challenge: String }
-        return try await send("POST", "auth/two-factor/sms", json: Body(challenge: challenge))
     }
 
     /// As entradas que podem pedir a verificação em duas etapas devolvem o desafio como resultado, não como erro.

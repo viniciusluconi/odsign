@@ -29,7 +29,6 @@ import br.com.odsign.core.models.SignupDetailsResponse
 import br.com.odsign.core.models.SignupProgress
 import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.TwoFactorChallenge
-import br.com.odsign.core.models.TwoFactorSmsSent
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -103,15 +102,11 @@ class ApiClient(
         auth("signup/verify", VerifyBody(signup, code, device), VerifyBody.serializer())
 
     /**
-     * Verificação em duas etapas: o código (app autenticador, SMS ou recuperação) com o `challenge` do login. Código
+     * Verificação em duas etapas: o código (app autenticador ou recuperação) com o `challenge` do login. Código
      * errado: 422 com `errors.code`; desafio vencido ou já usado: 403 com `code: refused` (volte ao login).
      */
     suspend fun twoFactor(challenge: String, code: String, device: DeviceUpdate): AuthResult =
         auth("auth/two-factor", TwoFactorBody(challenge, code, device), TwoFactorBody.serializer())
-
-    /** Envia (ou reenvia) o código da verificação em duas etapas por SMS. Recusa: 422 com `message` e `errors.code`. */
-    suspend fun twoFactorSms(challenge: String): TwoFactorSmsSent =
-        sendJson("POST", "auth/two-factor/sms", ChallengeBody(challenge), ChallengeBody.serializer(), TwoFactorSmsSent.serializer())
 
     // Sessão e conta
 
@@ -308,9 +303,6 @@ class ApiClient(
 
     @Serializable
     private data class TwoFactorBody(val challenge: String, val code: String, val device: DeviceUpdate)
-
-    @Serializable
-    private data class ChallengeBody(val challenge: String)
 
     @Serializable
     private data class ReasonBody(val reason: String?)

@@ -113,9 +113,9 @@ canvas; no computador, duas colunas (à esquerda o logotipo, o ícone num círcu
 o subtítulo 16/24 e o chip da conta com o e-mail; à direita o formulário), no celular uma coluna; `wide` para uma coluna
 larga (Verificar documento, Instalação). Ações no pé do formulário (`.ods-auth-actions`): a secundária de texto à
 esquerda e a principal preenchida à direita ("Esqueci minha senha" e **Entrar**; **Tentar de outra forma** e **Próxima**).
-Verificação em duas etapas, código por SMS, confirmação do celular e cadastro: ícone da forma (`sms`, `phone_iphone`,
-`password`), a frase com o número mascarado (no cadastro, o e-mail), as caixas do código, **Reenviar código** de texto com a contagem e
-**Tentar de outra forma** como lista do M3 (`.ods-auth-options`: ícone, título, detalhe e o chevron). Cadastro em três
+Verificação em duas etapas, código por SMS, confirmação do celular e cadastro: ícone da forma (`shield_lock`, `sms`,
+`phone_iphone`, `password`), a frase com o número mascarado (no cadastro, o e-mail; nas duas etapas, o app autenticador), as
+caixas do código, **Reenviar código** de texto com a contagem (fora das duas etapas) e **Tentar de outra forma** como lista do M3 (`.ods-auth-options`: ícone, título, detalhe e o chevron). Cadastro em três
 etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 
 ## Componentes (resources/js/Components/ui)
@@ -169,8 +169,8 @@ oficial, sem alteração, em `android/app/src/main/res/font`, com a escala do M3
 de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo flutuante), caixas do código de 48 × 56, janelas
 de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o desenho das telas de verificação do Google: ícone,
 título 24/32, a frase com o número mascarado, as caixas do código, **Reenviar código** de texto com a contagem e
-**Tentar de outra forma** (código por SMS e código de recuperação; a verificação em duas etapas é só por SMS desde
-04/12/2026) como lista do M3.
+**Tentar de outra forma** (nas duas etapas, o app autenticador e o código de recuperação, sem SMS nem Reenviar desde
+07/12/2026) como lista do M3.
 
 **iPhone** (`ios/ODSign/Design`, desde 05/12/2026): o **Liquid Glass do iOS 26** nos componentes do próprio sistema
 (barra de abas que recolhe ao rolar, barras de navegação e de ferramentas, busca, folhas, alertas e menus), listas e

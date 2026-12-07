@@ -170,7 +170,7 @@ class LoginController extends Controller
 
     /**
      * Entrar com código por SMS vale para quem tem celular confirmado e a funcionalidade ligada; nunca o Superadmin nem
-     * quem usa o SMS na verificação em duas etapas (seriam os dois passos no mesmo celular).
+     * quem usa a verificação em duas etapas (só pelo app autenticador, sem SMS).
      */
     public static function smsAllowed(User $user, SmsService $sms): bool
     {

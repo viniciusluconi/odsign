@@ -326,43 +326,36 @@ por ela no fim.
 6. **Custo do SMS do login fora da cota do plano**, pago pela plataforma como os códigos de cadastro e de senha?
    Recomendo que sim.
 
-## 11. Verificação em duas etapas (03/12/2026; só por SMS desde 04/12/2026)
+## 11. Verificação em duas etapas (03/12/2026; só pelo app autenticador desde 07/12/2026)
 
-- **O que é:** depois da senha, do Google ou da Apple, quem ativou digita o código de 6 dígitos enviado por SMS ao
-  celular confirmado ou um dos 8 códigos de recuperação (uso único). O código sai pelo `SmsCodes` (sempre pela
-  SMS Mais, no site e nos apps: entrega em segundos; o Firebase saiu das duas etapas em 04/12/2026), na ação **Verificação em duas etapas**
-  (`two_factor_code`, finalidade `two_factor`: 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora, fora da cota do
-  plano), que nasce desligada (Superadmin › SMS › Mensagens). 5 erros seguidos travam a pessoa por 5 minutos.
-- **App autenticador (saiu em 04/12/2026):** de 03 a 04/12/2026 a verificação também aceitava o app autenticador (TOTP),
-  com o SMS como alternativa. Por decisão do dono, ficou só o SMS, inclusive para o Superadmin: saíram `Totp`, o QR Code,
-  a escolha da forma e a alternativa por SMS; a migração `two_factor_sms_only` passou quem usava o app para o SMS (com o
-  celular confirmado e os mesmos códigos de recuperação; sem celular confirmado, desativa) e apagou o segredo
-  (`two_factor_secret`) e o último intervalo (`two_factor_last_step`). Em 04/12/2026 só o Superadmin usava o app, com
-  celular confirmado. O SMS é mais exposto à troca do chip que o app; a senha (ou o Google ou a Apple) continua sendo o
-  primeiro passo.
-- **Onde:** Configurações › Segurança (Ativar, Novos códigos, Desativar). Ativar envia o código ao celular confirmado e
-  pede esse código (sem celular confirmado ou com o SMS fora do ar, a tela diz o que falta: `TwoFactor::unavailableReason`);
-  desativar e gerar códigos novos pedem o código do SMS (botão Enviar código por SMS) ou um de recuperação, porque quem
-  entrou pelo Google não sabe a senha aleatória. Nada disso vale no "acessar como". Os códigos de recuperação aparecem
-  uma vez só, logo depois de gerados; o banco guarda só o HMAC deles.
+- **O que é:** depois da senha, do Google ou da Apple, quem ativou digita o código de 6 dígitos do app autenticador
+  (TOTP da RFC 6238, SHA-1, 30 s: Google Authenticator, Microsoft Authenticator, 1Password, Authy; `App\Services\Auth\Totp`)
+  ou um dos 8 códigos de recuperação (uso único). O código vale no intervalo atual e nos vizinhos (relógio do celular um
+  pouco fora) e nunca entra duas vezes (`two_factor_last_step`). 5 erros seguidos travam a pessoa por 5 minutos.
+- **Sem SMS (07/12/2026):** de 04 a 07/12/2026 a verificação foi só por SMS. Por decisão do dono, voltou a ser só pelo app
+  autenticador, para todos e para o Superadmin: saíram a ação `two_factor_code`, a finalidade `two_factor` de `SmsCodes`,
+  as rotas de envio e a coluna `two_factor_method`. Quem usava o SMS não tem o segredo do app, então a migração
+  `two_factor_authenticator_only` desativa a verificação e a pessoa ativa de novo com o QR Code (em 07/12/2026, só o
+  Superadmin, levado a Segurança antes de abrir a área dele).
+- **Onde:** Configurações › Segurança (Ativar, Novos códigos, Desativar). Ativar mostra o QR Code e a chave para digitar
+  ou copiar e pede o primeiro código; o segredo fica na sessão até esse código e depois cifrado pelo `APP_KEY` em
+  `users.two_factor_secret`. Não depende de celular confirmado. Desativar e gerar códigos novos pedem o código do app ou
+  um de recuperação, porque quem entrou pelo Google não sabe a senha aleatória. Nada disso vale no "acessar como". Os
+  códigos de recuperação aparecem uma vez só, logo depois de gerados; o banco guarda só o HMAC deles.
 - **Login no site:** `LoginHandoffs::complete` guarda a entrada conferida na sessão (`TwoFactor::hold`, 10 min) e leva
-  a `/login/verificacao`, que envia o código se ainda não há um valendo (recarregar não gasta outro SMS); há o Reenviar
-  (`POST /login/verificacao/sms`) e "Usar um código de recuperação". O código certo termina por `LoginHandoffs::finish`.
-  O cadastro nunca pede.
+  a `/login/verificacao`, com o código de recuperação em "Tentar de outra forma". O código certo termina por
+  `LoginHandoffs::finish`. O cadastro nunca pede.
 - **Apps do celular:** o login (`/api/app/auth/login`, `google`, `apple` e a nova senha) responde `403` com
-  `code: two_factor`, o `challenge` (48 caracteres, 10 min, uso único), `expires_in`, `method: sms`, o celular mascarado
-  em `phone` e `sms_fallback: null` (campo mantido para os apps); o app pede o envio (`POST /api/app/auth/two-factor/sms`)
-  e manda `POST /api/app/auth/two-factor {challenge, code, device}`. Os apps publicados mostram a mensagem do servidor,
-  que pede para atualizar o app (`docs/modulos/app-login.md`).
-- **Código por SMS no login:** quem usa a verificação não entra só com o código por SMS (`LoginController::smsAllowed`:
-  seriam os dois passos no mesmo celular).
-- **Superadmin:** obrigatória (`SUPERADMIN_TWO_FACTOR=true`, padrão), por SMS no celular confirmado: sem ela, a área do
-  Superadmin leva a Segurança para ativar (`TwoFactor::missing`), e ele não desativa (só gera códigos novos). `false` só
-  numa emergência.
+  `code: two_factor`, o `challenge` (48 caracteres, 10 min, uso único), `expires_in` e `method: totp`; o app manda
+  `POST /api/app/auth/two-factor {challenge, code, device}`. Os apps publicados (desde a 1.2.0) já pedem o código do app
+  autenticador; os mais antigos mostram a mensagem do servidor, que pede para atualizar (`docs/modulos/app-login.md`).
+- **Código por SMS no login:** quem usa a verificação não entra só com o código por SMS (`LoginController::smsAllowed`).
+- **Superadmin:** obrigatória (`SUPERADMIN_TWO_FACTOR=true`, padrão): sem ela, a área do Superadmin leva a Segurança para
+  ativar (`TwoFactor::missing`), e ele não desativa (só gera códigos novos). `false` só numa emergência.
 - **Suporte:** quem perdeu o celular e os códigos fala com a equipe; depois de conferir a identidade por fora,
-  `php artisan user:two-factor-off email@exemplo` desativa (fica no log de atividades como pelo suporte).
-- **Log de atividades:** `two_factor_enabled` (com `method: sms`), `two_factor_disabled`, `two_factor_codes` e
-  `two_factor_recovery_used`.
+  `php artisan user:two-factor-off email@exemplo` desativa (fica no log de atividades como pelo suporte). Vale também
+  para trocar de celular sem o app antigo: desativar e ativar de novo.
+- **Log de atividades:** `two_factor_enabled`, `two_factor_disabled`, `two_factor_codes` e `two_factor_recovery_used`.
 
 ## 12. Depois (fora deste plano)
 

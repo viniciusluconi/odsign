@@ -117,7 +117,7 @@ Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'f
 Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
 // SMS: situação de entrega; o token secreto da URL substitui a assinatura que o provedor não tem.
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
-// Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (cadastro, celular, duas etapas, signatário).
+// Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (celular e signatário).
 Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
 // Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
@@ -233,9 +233,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::delete('/perfil/email', [SettingsController::class, 'cancelEmailChange'])->name('profile.email.cancel');
         Route::get('/assinatura', [SettingsController::class, 'signature'])->name('signature');
         Route::get('/seguranca', [SettingsController::class, 'security'])->name('security');
-        // Verificação em duas etapas (App\Services\Auth\TwoFactor): ativar com o QR Code ou por SMS, desativar e códigos de recuperação.
-        Route::post('/seguranca/duas-etapas', [TwoFactorSettingsController::class, 'start'])->middleware('throttle:5,1')->name('two-factor.start');
-        Route::post('/seguranca/duas-etapas/sms/codigo', [TwoFactorSettingsController::class, 'sendCode'])->middleware('throttle:5,1')->name('two-factor.sms-code');
+        // Verificação em duas etapas (App\Services\Auth\TwoFactor): ativar com o QR Code, desativar e códigos de recuperação.
+        Route::post('/seguranca/duas-etapas', [TwoFactorSettingsController::class, 'start'])->middleware('throttle:10,1')->name('two-factor.start');
         Route::delete('/seguranca/duas-etapas/ativacao', [TwoFactorSettingsController::class, 'cancel'])->name('two-factor.cancel');
         Route::post('/seguranca/duas-etapas/confirmar', [TwoFactorSettingsController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
         Route::post('/seguranca/duas-etapas/codigos', [TwoFactorSettingsController::class, 'codes'])->middleware('throttle:10,1')->name('two-factor.codes');

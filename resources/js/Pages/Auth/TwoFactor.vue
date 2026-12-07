@@ -1,26 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { ChevronRight, Password, ShieldLock, Sms } from '@/icons';
+import { Head, useForm } from '@inertiajs/vue3';
+import { ChevronRight, Password, ShieldLock } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiResendButton from '@/Components/ui/UiResendButton.vue';
-import { useCountdown } from '@/composables/useCountdown';
 
 /**
- * Entrar, segundo passo, no desenho da verificação das contas do Google (Material 3, 04/12/2026): o código enviado por
- * SMS (abrir a página já envia) e, em "Tentar de outra forma", a outra forma: um código de recuperação (sem o celular).
+ * Entrar, segundo passo, no desenho da verificação das contas do Google (Material 3, 04/12/2026): o código do app
+ * autenticador e, em "Tentar de outra forma", a outra forma: um código de recuperação (sem o celular).
  */
-type Mode = 'sms' | 'recovery';
-const props = defineProps<{ email: string; phone: string | null; cooldown: number; smsError: string | null }>();
+type Mode = 'app' | 'recovery';
+defineProps<{ email: string }>();
 const form = useForm({ code: '' });
-const mode = ref<Mode>('sms');
+const mode = ref<Mode>('app');
 const choosing = ref(false);
-const { wait, restart } = useCountdown(() => props.cooldown);
 
-// O código por SMS (sempre pela SMS Mais, 04/12/2026) e o de recuperação vão como estão.
 function verify() {
     form.post(route('login.two-factor.verify'));
 }
@@ -32,29 +28,17 @@ function use(next: Mode) {
     mode.value = next;
 }
 
-const resending = ref(false);
-function resend() {
-    router.post(route('login.two-factor.sms'), {}, {
-        preserveScroll: true,
-        onStart: () => (resending.value = true),
-        onSuccess: (page) => {
-            if (!(page.props.errors as Record<string, string> | undefined)?.code) restart(60);
-        },
-        onFinish: () => (resending.value = false),
-    });
-}
-
 const options = computed(() =>
     [
-        { mode: 'sms' as Mode, icon: Sms, title: 'Receber um código por SMS', detail: `Enviado para ${props.phone ?? 'o seu celular'}` },
+        { mode: 'app' as Mode, icon: ShieldLock, title: 'Usar o app autenticador', detail: 'O código de 6 dígitos do app' },
         { mode: 'recovery' as Mode, icon: Password, title: 'Usar um código de recuperação', detail: 'Um dos códigos que você guardou ao ligar a verificação' },
     ].filter((o) => o.mode !== mode.value),
 );
-const icon = computed(() => (choosing.value ? ShieldLock : mode.value === 'sms' ? Sms : Password));
+const icon = computed(() => (!choosing.value && mode.value === 'recovery' ? Password : ShieldLock));
 const instruction = computed(() =>
     mode.value === 'recovery'
         ? 'Digite um dos códigos de recuperação que você guardou. Cada código vale uma vez.'
-        : `Enviamos um código de 6 dígitos por SMS para ${props.phone ?? 'o seu celular'}.`,
+        : 'Abra o app autenticador no celular e digite o código de 6 dígitos do ODSign.',
 );
 </script>
 
@@ -81,7 +65,7 @@ const instruction = computed(() =>
 
         <form v-else @submit.prevent="verify">
             <p class="ods-auth-text">{{ instruction }}</p>
-            <UiCodeInput v-if="mode === 'sms'" id="code" v-model="form.code" label="Código" required autofocus :error="form.errors.code || smsError" />
+            <UiCodeInput v-if="mode === 'app'" id="code" v-model="form.code" label="Código" required autofocus :error="form.errors.code" />
             <UiInput
                 v-else
                 id="recovery-code"
@@ -95,10 +79,9 @@ const instruction = computed(() =>
                 placeholder="xxxxx-xxxxx"
                 :error="form.errors.code"
             />
-            <UiResendButton v-if="mode === 'sms'" :wait="wait" :sending="resending" class="mt-2" @resend="resend" />
             <div class="ods-auth-actions">
                 <UiButton variant="ghost" @click="choosing = true">Tentar de outra forma</UiButton>
-                <UiButton variant="primary" type="submit" :loading="form.processing" :disabled="mode === 'sms' && form.code.length < 6">Próxima</UiButton>
+                <UiButton variant="primary" type="submit" :loading="form.processing" :disabled="mode === 'app' && form.code.length < 6">Próxima</UiButton>
             </div>
         </form>
 

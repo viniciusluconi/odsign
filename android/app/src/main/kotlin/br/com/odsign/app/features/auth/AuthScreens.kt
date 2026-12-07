@@ -139,8 +139,7 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
             AuthStep.TWO_FACTOR -> TwoFactorPage(
                 auth,
                 onSubmit = { scope.launch { auth.verifyTwoFactor() } },
-                onResend = { scope.launch { auth.resendTwoFactorSms() } },
-                onChoose = { mode -> scope.launch { auth.chooseTwoFactor(mode) } },
+                onChoose = auth::chooseTwoFactor,
             )
         }
     }
@@ -446,17 +445,17 @@ private fun SignupCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -
 
 /**
  * O código da verificação em duas etapas, no desenho da verificação das contas do Google: o ícone da forma (app
- * autenticador, SMS ou recuperação), o título, a frase com o celular mascarado, as seis caixas (ou o campo livre do
- * código de recuperação), Confirmar, Reenviar com a contagem no SMS e "Tentar de outra forma" com as formas aceitas.
+ * autenticador ou recuperação), o título, a frase, as seis caixas (ou o campo livre do código de recuperação), Confirmar
+ * e "Tentar de outra forma" com a outra forma.
  */
 @Composable
-private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -> Unit, onChoose: (TwoFactorMode) -> Unit) {
+private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoFactorMode) -> Unit) {
     val flow = auth.twoFactor ?: return
     val mode = auth.twoFactorMode
     val recovery = mode == TwoFactorMode.RECOVERY
     AuthFrame(
         TwoFactorFlow.TITLE, onClose = { auth.back() }, closeIsBack = true, icon = twoFactorIcon(mode),
-        subtitle = highlighted(flow.message(mode, auth.twoFactorSent), flow.smsPhone.takeIf { mode == TwoFactorMode.SMS }),
+        subtitle = AnnotatedString(flow.message(mode)),
     ) {
         auth.error?.let { NoticeBanner(it) }
         if (recovery) {
@@ -472,11 +471,6 @@ private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onResend: () ->
             "Confirmar", onSubmit, auth, filled = if (recovery) auth.code.isNotBlank() else auth.code.length == TwoFactorFlow.CODE_LENGTH,
             testTag = "two-factor-verify",
         )
-        if (mode == TwoFactorMode.SMS) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ResendCodeButton(auth.resendIn, auth.codeRound, busy = auth.busy == AuthBusy.RESEND, onResend = onResend, enabled = auth.busy == null)
-            }
-        }
         OtherWays(
             flow.otherWays(mode).map { other ->
                 OtherWay(twoFactorIcon(other), flow.wayTitle(other), flow.waySupporting(other), tag = "two-factor-way-${other.name.lowercase()}") { onChoose(other) }
@@ -488,21 +482,7 @@ private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onResend: () ->
 
 private fun twoFactorIcon(mode: TwoFactorMode): String = when (mode) {
     TwoFactorMode.AUTHENTICATOR -> "ShieldLock"
-    TwoFactorMode.SMS -> "Sms"
     TwoFactorMode.RECOVERY -> "Password"
-}
-
-/** A frase com o trecho (o celular mascarado) em 500 e na cor do texto. */
-@Composable
-private fun highlighted(text: String, part: String?): AnnotatedString = buildAnnotatedString {
-    val at = if (part.isNullOrEmpty()) -1 else text.indexOf(part)
-    if (part == null || at < 0) {
-        append(text)
-    } else {
-        append(text.substring(0, at))
-        withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(part) }
-        append(text.substring(at + part.length))
-    }
 }
 
 /** O e-mail da conta no pé das etapas 2 e 3, como no site. */

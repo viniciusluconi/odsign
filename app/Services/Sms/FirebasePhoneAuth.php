@@ -19,8 +19,7 @@ use Throwable;
  *
  * - Só nas finalidades em que a pessoa já sabe o número (é o dela ou recebeu o link pessoal): confirmação do
  *   celular e token do signatário. Código para entrar e recuperação de senha são pedidos só com o e-mail e mandariam
- *   o celular da conta ao navegador: seguem pela SMS Mais. A verificação em duas etapas também (04/12/2026): a SMS Mais
- *   entrega em segundos, sem a espera do reCAPTCHA e do envio do Firebase.
+ *   o celular da conta ao navegador: seguem pela SMS Mais.
  * - Só quando o navegador avisa que sabe usar o Firebase (cabeçalho HEADER, posto pelo app web): os apps do celular e
  *   telas antigas em cache seguem pela SMS Mais.
  * - Configuração pública do app Web do Firebase na integração `firebase_sms` (Superadmin › SMS › Conexão), lida na hora.

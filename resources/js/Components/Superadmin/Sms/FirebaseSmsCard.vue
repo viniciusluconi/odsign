@@ -48,7 +48,7 @@ function submit() {
     if (!props.firebase.active || form.active) return save();
     ask({
         title: 'Desligar o Firebase nos códigos por SMS?',
-        body: ['Os códigos do cadastro, da confirmação do celular, das duas etapas e do token do signatário passam a sair pela SMS Mais.', 'A configuração continua salva; para voltar, ligue de novo e salve.'],
+        body: ['Os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.', 'A configuração continua salva; para voltar, ligue de novo e salve.'],
         confirm: 'Desligar',
         danger: true,
         run: (done) => save(done),
@@ -64,7 +64,7 @@ function test() {
 </script>
 
 <template>
-    <UiCard title="Firebase" description="Método principal dos códigos digitados no site (cadastro, confirmação do celular, duas etapas e token do signatário). Se o Firebase não enviar, o código sai pela SMS Mais na hora.">
+    <UiCard title="Firebase" description="Método principal dos códigos digitados no site (confirmação do celular e token do signatário). Se o Firebase não enviar, o código sai pela SMS Mais na hora.">
         <div class="space-y-6">
             <div class="flex items-start gap-3">
                 <component :is="state.tone === 'success' ? CircleCheck : state.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" class="shrink-0" :class="TONE_TEXT[state.tone]" />

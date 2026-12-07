@@ -70,33 +70,21 @@ public enum AuthResult: Decodable, Hashable, Sendable {
 }
 
 /// Desafio da verificação em duas etapas (`403` com `code: two_factor` no login com senha, Google, Apple ou nova senha;
-/// docs/modulos/app-login.md › Verificação em duas etapas). O código volta por `APIClient.verifyTwoFactor`.
+/// docs/modulos/app-login.md › Verificação em duas etapas). O código do app autenticador (ou um de recuperação) volta por
+/// `APIClient.verifyTwoFactor`.
 public struct TwoFactorChallenge: Decodable, Hashable, Sendable {
-    /// Como chega o código principal: o app autenticador ou o SMS (que o app pede ao abrir a tela).
-    public enum Method: String, Hashable, Sendable {
-        case totp, sms
-    }
-
     public let message: String
     public let challenge: String
     public let expiresIn: Int
-    public let method: Method
-    /// Celular mascarado do método `sms`.
-    public let phone: String?
-    /// No `totp`, o celular mascarado da alternativa por SMS (ou nil, sem a alternativa).
-    public let smsFallback: String?
 
-    public init(message: String = "", challenge: String, expiresIn: Int = 600, method: Method = .totp, phone: String? = nil, smsFallback: String? = nil) {
+    public init(message: String = "", challenge: String, expiresIn: Int = 600) {
         self.message = message
         self.challenge = challenge
         self.expiresIn = expiresIn
-        self.method = method
-        self.phone = phone
-        self.smsFallback = smsFallback
     }
 
     private enum Keys: String, CodingKey {
-        case message, challenge, expiresIn, method, phone, smsFallback
+        case message, challenge, expiresIn
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,45 +92,6 @@ public struct TwoFactorChallenge: Decodable, Hashable, Sendable {
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         challenge = try c.decode(String.self, forKey: .challenge)
         expiresIn = try c.decodeIfPresent(Int.self, forKey: .expiresIn) ?? 600
-        // Servidor de antes de 04/12/2026 (sem `method`) ou método desconhecido: o app autenticador.
-        method = (try c.decodeIfPresent(String.self, forKey: .method)).flatMap(Method.init(rawValue:)) ?? .totp
-        phone = try c.decodeIfPresent(String.self, forKey: .phone)
-        smsFallback = try c.decodeIfPresent(String.self, forKey: .smsFallback)
-    }
-
-    /// O celular para onde vai o SMS (o do método `sms` ou o da alternativa), ou nil quando o SMS não é uma forma.
-    public var smsPhone: String? {
-        switch method {
-        case .sms: return phone ?? smsFallback ?? ""
-        case .totp: return smsFallback
-        }
-    }
-
-    /// O SMS é uma das formas: o método principal ou a alternativa do `totp`.
-    public var offersSMS: Bool { smsPhone != nil }
-}
-
-/// O SMS da verificação em duas etapas foi pedido (`POST /api/app/auth/two-factor/sms`).
-public struct TwoFactorSMSSent: Codable, Hashable, Sendable {
-    public let status: String
-    public let phone: String?
-    public let resendIn: Int
-
-    public init(status: String = "sent", phone: String? = nil, resendIn: Int = 60) {
-        self.status = status
-        self.phone = phone
-        self.resendIn = resendIn
-    }
-
-    private enum Keys: String, CodingKey {
-        case status, phone, resendIn
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "sent"
-        phone = try c.decodeIfPresent(String.self, forKey: .phone)
-        resendIn = try c.decodeIfPresent(Int.self, forKey: .resendIn) ?? 60
     }
 }
 

@@ -9,35 +9,20 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Configurações › Segurança › Verificação em duas etapas, só por SMS (04/12/2026): ativar (o primeiro código vai ao
- * celular confirmado), desativar e gerar novos códigos de recuperação. Desativar e gerar códigos pedem um código válido
- * (o do SMS, pedido por sendCode, ou um de recuperação); nada disso vale no "acessar como". O Superadmin não desativa (é
- * obrigatória para ele): pode só gerar códigos novos.
+ * Configurações › Segurança › Verificação em duas etapas: ativar (QR Code e o primeiro código), desativar e gerar novos
+ * códigos de recuperação. Desativar e gerar códigos pedem um código válido; nada disso vale no "acessar como". O
+ * Superadmin não desativa (é obrigatória para ele): pode só gerar códigos novos.
  */
 class TwoFactorSettingsController extends Controller
 {
     public function __construct(protected TwoFactor $twoFactor) {}
 
-    /** Ativar: o primeiro código vai ao celular confirmado. */
     public function start(Request $request): RedirectResponse
     {
         $this->own($request);
-        $this->twoFactor->startSetup($request, $request->user());
+        $this->twoFactor->startSetup($request);
 
-        return back()->with('success', 'Enviamos um código por SMS.');
-    }
-
-    /** Código por SMS para desativar ou gerar códigos novos. */
-    public function sendCode(Request $request): RedirectResponse
-    {
-        $this->own($request);
-        $user = $request->user();
-        if (! TwoFactor::enabled($user)) {
-            return back();
-        }
-        $error = $this->twoFactor->sendSms($user);
-
-        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um código por SMS.');
+        return back();
     }
 
     public function cancel(Request $request): RedirectResponse
@@ -51,7 +36,7 @@ class TwoFactorSettingsController extends Controller
     public function confirm(Request $request): RedirectResponse
     {
         $this->own($request);
-        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
         $codes = $this->twoFactor->confirm($request, $request->user(), (string) $request->input('code'));
 
         return back()->with('two_factor_codes', $codes)->with('success', 'Verificação em duas etapas ativada. Guarde os códigos de recuperação.');
@@ -86,10 +71,10 @@ class TwoFactorSettingsController extends Controller
         abort_if($request->session()->has('impersonator_id'), 403, 'A verificação em duas etapas é da própria pessoa: não pode ser alterada no "acessar como".');
     }
 
-    /** Um código válido (do SMS ou de recuperação) antes de desativar ou trocar os códigos. */
+    /** Um código válido (do app ou de recuperação) antes de desativar ou trocar os códigos. */
     protected function checked(Request $request): void
     {
-        $request->validate(['code' => ['required', 'string', 'max:8192']], [], ['code' => 'código']);
+        $request->validate(['code' => ['required', 'string', 'max:20']], [], ['code' => 'código']);
         if (! TwoFactor::enabled($request->user())) {
             throw ValidationException::withMessages(['code' => 'A verificação em duas etapas não está ativa.']);
         }
