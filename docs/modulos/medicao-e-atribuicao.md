@@ -8,7 +8,7 @@ real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem
 | Dado | Onde nasce | Onde fica |
 |---|---|---|
 | UTM (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`) | na URL de chegada | origem do cadastro, da conta e do pedido |
-| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (desligado até a Política de privacidade 2.12) |
+| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (ligado em 05/12/2026, com a Política de privacidade 2.12) |
 | `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
 | `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
 | `ts`: momento da chegada (UTC) | idem | idem |
@@ -90,8 +90,9 @@ chega com `utm_source=assinatura`, `utm_campaign=convite` e `utm_medium` `pagina
 
 As integrações Google Ads, Meta e Microsoft Ads saíram em 01/12/2026; em 05/12/2026 o dono pediu a volta **só do Google
 Ads**, pela importação de cliques no servidor, sem tag, pixel nem cookie no site (a Meta e a Microsoft seguem fora).
-Desligada até a Política de privacidade 2.12 (`docs/legal/privacidade-2.12.md`), porque a 2.11 no ar diz que a origem
-não vai a plataformas de anúncio.
+Ligada desde 05/12/2026, com a Política de privacidade 2.12 no ar (`docs/legal/privacidade-2.12.md`), só para os marcos
+`cadastro` e `pagamento_1`. A campanha do ODSign mede os dois pela meta personalizada **ODSign - Cadastro e pagamento**
+(07/12/2026).
 
 - `ConversionTracker::record` põe uma linha em `marketing_conversions` (destino `google`) quando a integração
   `google_ads` está ligada, o marco tem um nome configurado e a conta tem o `gclid` na origem, até 90 dias depois do
@@ -114,5 +115,5 @@ não vai a plataformas de anúncio.
 
 ## Pendente (decisão ou credencial)
 
-- Política de privacidade 2.12 (rascunho em `docs/legal/privacidade-2.12.md`, 05/12/2026) revista pelo dono e publicada
-  no site antes de ligar `marketing.click_ids` e a integração Google Ads.
+- Trocar o lance da campanha para Maximizar conversões, com 15 a 30 cadastros medidos em 30 dias
+  (`docs/relatorios/2026-11-google-ads.md`).

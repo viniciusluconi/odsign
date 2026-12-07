@@ -321,3 +321,118 @@ pura (como "projuris adv", 14.800 buscas/mês, quase todas de clientes deles ent
 volume). 14 negativas contra quem já é cliente deles (66 no total): entrar, acessar, acesso, senha, "área do cliente",
 suporte, telefone, contato, "fale conosco", "reclame aqui", cancelar, cancelamento, vagas, "trabalhe conosco". SAJ ADV
 ficou de fora (não pedido). Se chegar notificação de uma das marcas, pausar as palavras dela na hora.
+
+## 07/12/2026: revisão completa da campanha do ODSign (24579181578)
+
+Pedido do dono: analisar e corrigir tudo (recursos, palavras-chave, vínculo com o site e os apps). Dados de 19/11 a
+06/12/2026: 212 impressões, 26 cliques (CTR 12,26%), CPC médio R$ 1,99, R$ 51,77, 0 conversão no Google Ads. Parcela de
+impressões < 10%, com 22,43% perdidos por classificação (o resto, por dedução, é orçamento). [assinatura eletrônica] segue
+com Índice de qualidade 5/10 e a experiência na página de destino abaixo da média.
+
+No ODSign, até 07/12/2026, a campanha trouxe 33 visitas, 5 cadastros iniciados e 3 contas criadas; nenhuma enviou o
+primeiro envelope nem pagou. O zero do Google Ads tem duas causas: os cadastros com `gclid` são de 07/12/2026 (há uma
+conversão na fila, para a importação do dia seguinte) e a campanha media a meta "Inscrições", que só tinha ações do Orvya.
+
+Feito (pelo navegador do dono):
+
+- **Meta:** criada a meta personalizada **ODSign - Cadastro e pagamento** (as ações ODSign - Cadastro e ODSign -
+  Pagamento), única meta da campanha. As duas ações seguem secundárias na conta e as metas do Orvya não mudaram.
+- **Palavras-chave:** 9 novas em frase (38 no total): "portal de assinatura eletrônica", "assinatura digital gratuita",
+  "aplicativo para assinar documentos", "assinatura digital de contratos", "plataforma para assinar contratos", "api de
+  assinatura eletrônica", "assinatura de documentos online", "assinatura digital para empresas", "assinar documento
+  eletronicamente". "…para imobiliárias" e "…para contadores" estão "Não qualificada" (pouco volume de busca).
+- **Negativas:** 48 novas e a saída de "android", porque o app já está no Google Play (127 no total). Marcas e portais de
+  terceiros: vidaas, "vidas assinatura", birdid, "bird id", safeid, certisign, amigosign, "amigo sign", powersign, pdsign,
+  "unico sign", "único sign", prosolution, orbenk, nube, soma, jucesc, jucesp, "junta comercial", assinarj, enot, autentic,
+  cofen, coren, "d 4", "ipc brasil", "it br", https, "assina aqui", assinamos, "portal de assinaturas". Buscas de
+  informação ou de outra coisa: validar, validador, "testar assinatura", "teste assinatura", treinar, digitalizada,
+  "cartão de assinatura", "salvar assinatura", "pelo google", "oq e", "que significa", "tipos de assinatura", "tipos de
+  assinaturas", diferenças, "tem validade", "perde a sua validade", posso.
+- **Sitelinks:** 4 novos (11 no total): Para advogados (`/solucoes/escritorios-de-advocacia`), Para imobiliárias
+  (`/solucoes/imobiliarias`), Envio pelo WhatsApp (`/recursos/whatsapp-e-sms`), Para autônomos e MEI
+  (`/solucoes/autonomos-e-mei`).
+- **Frases de destaque:** 4 novas (8 no total): Armazenamento ilimitado, App para iPhone e Android, Trilha e carimbo do
+  tempo, Assine sem criar conta.
+- **Outros recursos, todos novos:** snippet "Tipos" (Contratos, Procurações, Propostas comerciais, Admissão de
+  funcionários, Contratos de locação); apps do iPhone e do Android; preços por mês de Team (R$ 19,99), Business
+  (R$ 49,99), Corporate (R$ 119) e Enterprise (R$ 190), com link para `/planos`.
+
+Dos 12 recursos novos, 8 já estavam qualificados no mesmo dia; os 2 de app, o de preços e "Para advogados" estavam em
+análise. A qualidade do anúncio aparecia como "Excelente" no detalhe e ainda "Bom" na lista.
+
+Conferido e sem mudança: os 15 títulos e as 4 descrições (todos qualificados), só a Rede de Pesquisa, local Brasil, AI Max
+e recursos automáticos desligados, aplicação automática de recomendações desligada (0 de 20) e Maximizar cliques.
+
+Recomendações do Google **não** aplicadas: Maximizar conversões (só com 15 a 30 cadastros medidos em 30 dias), Parceiros
+de pesquisa, correspondência ampla e lista de clientes (mandaria dados dos clientes ao Google).
+
+**Mudou o preço ou o desconto de um plano:** além do título 7, da descrição 4 e do sitelink de planos, troque o recurso de
+preços.
+
+Pendente:
+
+- do dono: confirmar a forma de pagamento (aviso vermelho da conta) e pôr fundos (R$ 68,90 em 07/12/2026, divididos com
+  o Orvya até a pausa dele, com a recarga automática desligada); verificação do anunciante (nome e logotipo);
+- em 08/12/2026, depois das 13h: ver se a conversão do cadastro entrou em ODSign - Cadastro;
+- ver se os 4 recursos e as 3 últimas palavras-chave saíram da análise, e se sumiu o "Qualificada (limitada)", que no dia
+  ainda apontava falta de palavras-chave relevantes;
+- com 7 dias, rever os termos de pesquisa e a página de destino;
+- não investigado: o aviso "URGENTE" da Central de dados no Gerenciador de tags (destino AW-18584643238). O site do ODSign
+  não usa tag do Google.
+
+### Orçamento e pausa do Orvya (07/12/2026, decisão do dono)
+
+- Campanha do ODSign (24579181578): de R$ 10 para **R$ 20/dia**.
+- Campanha "Orvya | Pesquisa | Software Jurídico" (24570058754): **pausada**, com o orçamento de R$ 10/dia e o resto da
+  configuração mantidos. Não há outra campanha do Orvya ativa na conta.
+- Ao salvar, o Google previa só 9 cliques e R$ 16,62 a mais (os exemplos da mesma janela são por semana), numa simulação
+  de 2 e 3/12/2026, anterior às palavras-chave novas. Ou seja, o orçamento pode não ser o maior limite, como se deduziu
+  acima: com 7 dias, comparar o gasto com os R$ 20 (o CPC máximo e a página de destino foram revistos no mesmo dia, abaixo).
+
+### Lance máximo e página de destino (07/12/2026, autorizado pelo dono)
+
+**Lance:** limite máximo de CPC de R$ 3,50 para **R$ 5,00** (Maximizar cliques, R$ 20/dia). O CPC médio era R$ 1,99, mas o
+teto ficava abaixo do menor lance de topo do Planejador para "plataforma de assinatura digital" (R$ 4,83) e "plataforma de
+assinatura eletrônica" (R$ 6,04). Com 7 dias, voltar atrás se o CPC médio subir sem mais cadastros.
+
+**Página** (`/recursos/assinatura-eletronica`): a velocidade não parecia ser o problema (primeira resposta em 0,10 a 0,17 s
+e imagem principal de 45 KB, medidas do servidor; sem medida no celular, porque o PageSpeed estava sem cota). O que faltava
+era repetir a promessa do anúncio: "grátis por 1 ano", o preço e "assinatura digital" não apareciam, e "sem cartão" só no
+fim. Publicado no site (Hostinger, `.odsign-runtime/resources`):
+
+- `site/content.php`: título "Assinatura eletrônica online para contratos e documentos", abertura mais curta (é também a
+  descrição para os buscadores), a pergunta "Assinatura eletrônica e assinatura digital são a mesma coisa?" e a marca
+  `'offer' => true`, só nesta página;
+- `views/site/feature.blade.php`: com a marca, "Grátis por 1 ano, sem cartão de crédito. 5 envelopes por mês." embaixo dos
+  botões e um bloco de preço depois do passo a passo ("a partir de R$ 19,99 por mês, com usuários ilimitados"). Prazo,
+  envelopes e preço vêm da API pública; sem os dados, os dois trechos somem.
+
+Cópias dos dois arquivos de antes ao lado deles, com o final `.bak-20261207`. Conferido no ar no computador e em 390 px; as
+outras páginas de recurso, a inicial e a de planos seguem abrindo. A conferência deixou uma visita com
+`utm_source=teste` na medição. O Índice de qualidade leva alguns dias para refletir a página nova: rever em 14/12/2026.
+
+### Revisão do conteúdo do site e destino das palavras-chave (07/12/2026, pedido do dono)
+
+**Destino por palavra-chave** (antes, todas iam para `/recursos/assinatura-eletronica`): "…para advogados" →
+`/solucoes/escritorios-de-advocacia`, "…para imobiliárias" → `/solucoes/imobiliarias`, "…para contadores" →
+`/solucoes/contabilidade` e "api de assinatura eletrônica" → `/integracoes`. As UTMs seguem pelo sufixo da campanha. As de
+imobiliárias e de contadores continuam "Não qualificada" por pouco volume de busca.
+
+**Publicado no site** (Hostinger, `.odsign-runtime`; cópias de antes com o final `.bak-20261207b` e `.bak-20261207c`):
+
+- Saíram 10 posts curtos do blog, com 2 a 4 entradas cada e nenhuma vinda do Google, todos com 301 para a página que trata
+  do assunto (`redirect:` no cabeçalho do post, `SiteContent::retiredPost`). O sitemap passou de 69 para 59 páginas.
+- Oferta "Grátis por 1 ano, sem cartão de crédito" na inicial e no topo das páginas de solução, com o prazo e os envelopes
+  da API pública. Em `/integracoes`, "Comece grátis" e "API em todos os planos, inclusive no gratuito" no topo.
+- Texto vencido corrigido: `ods.li` e o endereço antigo da verificação, o post do app (agora iPhone e Android), o login com
+  o Google e as duas etapas em `/seguranca`, várias autenticações por pessoa e Configurações › API e automações. De
+  `/planos` saiu o bloco que comparava com outras plataformas.
+- `/ajuda/api`, ligada no rodapé, respondia erro 500 e voltou a abrir (`ApiReference::literal`).
+
+Mantidos: a frase da marca e a ordem da inicial (não é destino do anúncio), as comparações com concorrentes e os posts de
+gov.br e de certificado A1 e A3.
+
+Parcial do dia 07/12/2026, às 16h: 112 impressões, CTR de 8,04% e R$ 16,09; parcela de impressões de 10,48% e 81,52%
+perdidas por classificação. O maior limite é o lance e a qualidade, não o orçamento: comparar em 14/12/2026.
+
+Achados que ficaram para o dono ou para outra rodada: `docs/pendencias.md`.

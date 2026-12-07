@@ -120,10 +120,9 @@ anúncios".
   origem HTTPS não tem filtro); regra 11030 do WAF (o robô do Google manda `Content-Type: text/csv` no GET e a 920420 do
   CRS recusava com 403). Mudar o arquivo do WAF pelo git troca o inode e o container, montado só para leitura, continua
   vendo o antigo: depois de mudá-lo, `docker restart odsign-hostinger-waf-1`.
-- Passo 6 adiado: as metas da campanha são por categoria e origem e só usam ações principais; tornar as do ODSign
-  principais na conta muda as metas das campanhas do Orvya que usam as metas padrão. Fazer junto com a troca para
-  Maximizar conversões, quando houver de 15 a 30 cadastros medidos em 30 dias, e conferir antes as metas das campanhas
-  do Orvya.
+- Passo 6 feito em 07/12/2026, sem tornar as ações principais na conta: a campanha usa a meta personalizada **ODSign -
+  Cadastro e pagamento**, com as duas ações, que seguem secundárias; as metas das campanhas do Orvya não mudaram. Falta só
+  a troca para Maximizar conversões, quando houver de 15 a 30 cadastros medidos em 30 dias.
 
 Passos originais:
 

@@ -35,7 +35,7 @@ return [
         'Organização e gestão' => [
             ['feature' => 'folders', 'label' => 'Pastas', 'help' => 'Organize os envelopes como preferir.'],
             ['feature' => 'reports', 'label' => 'Relatórios', 'help' => 'Envios, conclusões, taxa de conclusão e tempo médio até a assinatura.'],
-            ['feature' => 'bulk_actions', 'label' => 'Ações em lote', 'help' => 'Mova para pastas, exclua ou restaure vários envelopes de uma vez.'],
+            ['feature' => 'bulk_actions', 'label' => 'Ações em lote', 'help' => 'Mova para pastas ou exclua vários envelopes de uma vez.'],
         ],
         'Integrações' => [
             ['feature' => 'webhooks', 'label' => 'Webhooks de saída', 'help' => 'Receba eventos (enviado, assinado, concluído...) no seu sistema.'],

@@ -76,11 +76,17 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   01/12/2026 com a oferta de 1 ano grátis, ver o relatório). Falta: confirmar a forma de pagamento da conta (aviso do Google); verificação do anunciante (nome e
   logotipo nos anúncios); redes sociais e serviços no Perfil; no site, trocar o telefone e tirar o endereço do escritório
   do JSON-LD Organization.
-- A integração Google Ads (importação programada do `google.csv`) voltou em 05/12/2026, só o Google (a Meta e a
-  Microsoft Ads seguem fora desde 01/12/2026), **desligada**. A Política de privacidade 2.12
-  (`docs/legal/privacidade-2.12.md`) foi publicada em 05/12/2026. Esperando o dono: seguir os passos 2 a 6 do fim
-  desse documento (ações de conversão no Google Ads, identificadores de clique, integração, importação programada e
-  metas da campanha) e publicar este código.
+- A integração Google Ads voltou em 05/12/2026, só o Google (a Meta e a Microsoft Ads seguem fora desde 01/12/2026), e
+  está **ligada**: cadastro e primeiro pagamento vão por duas importações diárias, e a campanha mede os dois pela meta
+  personalizada ODSign - Cadastro e pagamento (07/12/2026). Desde 07/12/2026 a campanha tem R$ 20/dia e a do Orvya está
+  pausada. Esperando o dono: confirmar a forma de pagamento e pôr fundos na conta. Falta conferir a primeira conversão importada (08/12/2026).
+- Revisão do conteúdo do site (07/12/2026, `docs/relatorios/2026-11-google-ads.md`). Esperando o dono: revisar os textos
+  legais no ar, que ainda citam o `secure.odsign.com.br` e o domínio curto (Termos de uso), a Comtele (Privacidade e
+  Tratamento de dados) e a lixeira com restauração (Tratamento de dados); e trocar, em Superadmin › Planos, o benefício do
+  Enterprise "Volume sob medida acima de 1.000 envelopes", porque o plano tem 300. Falta: publicar o texto de Ações em lote
+  sem o "restaure" (`config/plans.php`, aparece em `/planos`); na central, um artigo das duas etapas e "API e automações"
+  no lugar de "Configurações › API"; trocar as imagens do site que mostram o código por SMS, fora dos planos à venda; e
+  atualizar os limites de envelopes nos documentos (produção: Starter 5, Team 20, Business 60, Corporate 120, Enterprise 300).
 
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
 
