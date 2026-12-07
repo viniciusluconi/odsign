@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Liquid Glass do iOS 26 nas peças que o app desenha (botões de ação, chips, aviso rápido), com o
+// Liquid Glass do iOS 26 nas peças que o app desenha (botões de ação e aviso rápido), com o
 // substituto do iOS 17 e 18: os botões do sistema (preenchido e com borda, em pílula) e o material translúcido. As barras,
 // abas, menus, alertas e painéis são os do sistema e já vêm no vidro sozinhos.
 

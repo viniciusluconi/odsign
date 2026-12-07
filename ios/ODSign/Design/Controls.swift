@@ -208,7 +208,7 @@ struct VerificationCodeField: View {
     }
 }
 
-// MARK: - Chips de filtro (vidro no iOS 26; antes, a pílula cheia na primária ou o preenchimento do sistema)
+// MARK: - Chips de filtro (a pílula cheia na primária ou na cor do cartão; sem vidro, que a linha da lista cortaria)
 
 /// Toque que encolhe de leve, nos chips e nos blocos da Visão geral.
 struct PressableStyle: ButtonStyle {
@@ -254,25 +254,12 @@ struct FilterChip: View {
             .foregroundStyle(selected ? Color.white : Color.primary)
             .padding(.horizontal, 15)
             .frame(minHeight: 36)
-            .modifier(ChipBackground(selected: selected))
+            .background(Capsule().fill(selected ? Theme.accent : Color(.secondarySystemGroupedBackground)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(count.map { $0 > 0 ? "\(title), \($0)" : title } ?? title)
-    }
-}
-
-private struct ChipBackground: ViewModifier {
-    let selected: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(GlassKit.glass(tint: selected ? Theme.accent : nil, interactive: true), in: .capsule)
-        } else {
-            content.background(Capsule().fill(selected ? Theme.accent : Color(.secondarySystemFill)))
-        }
     }
 }
 
@@ -284,6 +271,8 @@ struct ChipBar<Option: Hashable & Identifiable>: View {
     let label: (Option) -> String
     var count: (Option) -> Int? = { _ in nil }
 
+    private static var fade: CGFloat { 24 }
+
     init(options: [Option], selection: Binding<Option>, label: @escaping (Option) -> String, count: @escaping (Option) -> Int? = { _ in nil }) {
         self.options = options
         _selection = selection
@@ -293,18 +282,24 @@ struct ChipBar<Option: Hashable & Identifiable>: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(options) { option in
-                        FilterChip(title: label(option), selected: option == selection, count: count(option)) {
-                            withAnimation(.snappy) { selection = option }
-                        }
+            HStack(spacing: 8) {
+                ForEach(options) { option in
+                    FilterChip(title: label(option), selected: option == selection, count: count(option)) {
+                        withAnimation(.snappy) { selection = option }
                     }
                 }
-                .padding(.vertical, 6)
+            }
+            .padding(.vertical, 6)
+            .padding(.trailing, Self.fade)
+        }
+        // A linha da lista agrupada corta na margem: o fim da faixa some aos poucos, para mostrar que há mais filtros.
+        .mask {
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: Self.fade)
             }
         }
-        .scrollClipDisabled()
         .sensoryFeedback(.selection, trigger: selection)
     }
 }

@@ -67,7 +67,7 @@ struct MainTabView: View {
                 .badge(app.summary.unseen)
                 .tag(AppTab.notifications)
             AccountView()
-                .tabItem { OutlineLabel("Conta", symbol: "person.crop.circle") }
+                .tabItem { OutlineLabel("Conta", symbol: "person") }
                 .tag(AppTab.account)
         }
         .fixedTabBar()

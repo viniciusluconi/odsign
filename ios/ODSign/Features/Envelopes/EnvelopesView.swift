@@ -47,7 +47,7 @@ final class EnvelopeListModel {
     }
 }
 
-/// Envelopes: os chips de filtro (no vidro; os mesmos números do Início), a busca por assunto ou destinatário e as
+/// Envelopes: os chips de filtro (os mesmos números do Início), a busca por assunto ou destinatário e as
 /// páginas sob demanda, no mesmo cartão dos Últimos envelopes do Início. O + da barra abre o envio.
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app

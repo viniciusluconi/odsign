@@ -161,7 +161,7 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
   de abas fica sempre inteira, sem recolher ao rolar, 07/12/2026). O vidro fica só no que flutua sobre o conteúdo (botões e o aviso rápido), nunca em listas ou cartões.
 - **Telas**: lista e formulário do sistema (`List` agrupada, `Form`); Envelopes e Notificações no mesmo cartão
   dos Últimos envelopes do Início (`cardList()`, 07/12/2026); título grande nas abas e centralizado
-  nas telas abertas a partir delas; os filtros em chips (`ChipBar`) como primeira linha da lista; deslizar e o menu de
+  nas telas abertas a partir delas; os filtros em chips (`ChipBar`, sem vidro) como primeira linha da lista; deslizar e o menu de
   contexto nas notificações; estados vazios por `EmptyStateView`; o envio em folha, com Fechar (X) e Enviar na barra,
   aberto pelo botão da faixa do Início ou pelo + de Envelopes. Tocar na aba aberta volta ao começo dela.
 - **Janelas**: confirmações no alerta do sistema (`DialogRequest` em `AppModel.dialog`, `.dialogAlert`); descartar o

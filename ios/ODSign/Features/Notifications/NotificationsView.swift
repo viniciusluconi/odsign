@@ -245,7 +245,7 @@ struct NotificationRow: View {
             if item.envelopeId != nil {
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color(.tertiaryLabel))
                     .accessibilityHidden(true)
             }
         }
