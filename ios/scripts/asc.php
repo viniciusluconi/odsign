@@ -5,6 +5,9 @@
  *
  *   php ios/scripts/asc.php check        confere a chave da API e se o app já existe no App Store Connect
  *   php ios/scripts/asc.php status       mostra as versões da App Store e os últimos builds (só leitura)
+ *   php ios/scripts/asc.php prepare      cria ou atualiza a versão da loja (--version, --build e --screenshots=pasta), com os
+ *                                        textos de ios/metadata e o lançamento manual, sem enviar para a revisão
+ *   php ios/scripts/asc.php submit       envia a versão preparada (--version e --build) para a revisão da Apple
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
  *   php ios/scripts/asc.php profile      cria o perfil App Store do app com esse certificado (e outros, com
@@ -31,6 +34,8 @@ try {
     match ($command) {
         'check' => check($args),
         'status' => status($args),
+        'prepare' => prepare($args, "{$root}/ios/metadata"),
+        'submit' => submit($args),
         'bundle' => bundle($args),
         'certificate' => certificate($args, $dir),
         'profile' => profile($args, $dir),
@@ -201,6 +206,160 @@ function status(array $args): void
             out('  '.$submission['attributes']['state'].' '.($submission['attributes']['submittedDate'] ?? 'não enviado'));
         }
     }
+}
+
+function appId(array $args): string
+{
+    return api($args, 'GET', '/v1/apps?filter[bundleId]='.rawurlencode(bundleIdentifier($args)))['data'][0]['id'] ?? throw new RuntimeException('App não encontrado.');
+}
+
+/** @return array<string, mixed>|null */
+function findVersion(array $args, string $app, string $version): ?array
+{
+    return api($args, 'GET', "/v1/apps/{$app}/appStoreVersions?filter[platform]=IOS&filter[versionString]=".rawurlencode($version))['data'][0] ?? null;
+}
+
+/** Texto de uma seção "## Título" de um arquivo de ios/metadata. */
+function section(string $markdown, string $title): string
+{
+    preg_match('/^## '.preg_quote($title, '/').'[^\n]*\n(.*?)(?=^## |\z)/msu', $markdown, $m) || throw new RuntimeException("Seção {$title} não encontrada.");
+
+    return trim($m[1]);
+}
+
+function prepare(array $args, string $metadata): void
+{
+    $number = option($args, 'version', 'APP_VERSION');
+    $buildNumber = option($args, 'build', 'APP_BUILD');
+    $screenshots = option($args, 'screenshots', 'APP_SCREENSHOTS');
+
+    // Tudo o que é local é conferido antes de mudar qualquer coisa na Apple.
+    $texts = (string) file_get_contents("{$metadata}/pt-BR/textos.md");
+    $description = section($texts, 'Descrição');
+    preg_match('/^Versão '.preg_quote($number, '/').'\b[^\n]*:\n(.*?)(?=^Versão \d|\z)/msu', section($texts, 'Novidades desta versão'), $m) || throw new RuntimeException("Sem novidades da {$number} em textos.md.");
+    $news = trim($m[1]);
+    preg_match('/```\n(.*?)\n```/s', section((string) file_get_contents("{$metadata}/revisao.md"), 'Notas para o revisor'), $m) || throw new RuntimeException('Sem as notas para o revisor.');
+    $notes = trim($m[1]);
+    $sets = [];
+    foreach (['APP_IPHONE_67' => 'iphone-17-pro-max', 'APP_IPHONE_61' => 'iphone-17-pro'] as $type => $folder) {
+        $sets[$type] = glob("{$screenshots}/{$folder}/0[1-5]-*.png") ?: [];
+        count($sets[$type]) === 5 || throw new RuntimeException("Esperava 5 capturas em {$folder}.");
+    }
+
+    $app = appId($args);
+    $build = api($args, 'GET', "/v1/builds?filter[app]={$app}&filter[version]=".rawurlencode($buildNumber).'&filter[preReleaseVersion.version]='.rawurlencode($number))['data'][0] ?? throw new RuntimeException('Build não encontrado nesta versão.');
+    $build['attributes']['processingState'] === 'VALID' || throw new RuntimeException('O build ainda não foi processado.');
+
+    $version = findVersion($args, $app, $number) ?? api($args, 'POST', '/v1/appStoreVersions', ['data' => [
+        'type' => 'appStoreVersions',
+        'attributes' => ['platform' => 'IOS', 'versionString' => $number, 'releaseType' => 'MANUAL'],
+        'relationships' => ['app' => ['data' => ['type' => 'apps', 'id' => $app]]],
+    ]])['data'];
+    $id = $version['id'];
+    api($args, 'PATCH', "/v1/appStoreVersions/{$id}/relationships/build", ['data' => ['type' => 'builds', 'id' => $build['id']]]);
+    out("Versão {$number} com o build {$buildNumber}.");
+
+    $locale = null;
+    foreach (api($args, 'GET', "/v1/appStoreVersions/{$id}/appStoreVersionLocalizations")['data'] ?? [] as $item) {
+        $locale = $item['attributes']['locale'] === 'pt-BR' ? $item['id'] : $locale;
+    }
+    $locale ?? throw new RuntimeException('A versão não tem os textos em pt-BR.');
+    api($args, 'PATCH', "/v1/appStoreVersionLocalizations/{$locale}", ['data' => ['type' => 'appStoreVersionLocalizations', 'id' => $locale, 'attributes' => ['description' => $description, 'whatsNew' => $news]]]);
+    out('Descrição e novidades atualizadas.');
+
+    $review = api($args, 'GET', "/v1/appStoreVersions/{$id}/appStoreReviewDetail")['data'] ?? null;
+    if (! $review || empty($review['attributes']['demoAccountRequired']) || empty($review['attributes']['demoAccountName'])) {
+        throw new RuntimeException('A versão não herdou a conta de demonstração: preencha no App Store Connect.');
+    }
+    api($args, 'PATCH', "/v1/appStoreReviewDetails/{$review['id']}", ['data' => ['type' => 'appStoreReviewDetails', 'id' => $review['id'], 'attributes' => ['notes' => $notes]]]);
+    out('Conta de demonstração presente e notas do revisor atualizadas.');
+
+    $existing = [];
+    foreach (api($args, 'GET', "/v1/appStoreVersionLocalizations/{$locale}/appScreenshotSets")['data'] ?? [] as $set) {
+        $existing[$set['attributes']['screenshotDisplayType']] = $set['id'];
+    }
+    foreach ($sets as $type => $files) {
+        $set = $existing[$type] ?? api($args, 'POST', '/v1/appScreenshotSets', ['data' => [
+            'type' => 'appScreenshotSets',
+            'attributes' => ['screenshotDisplayType' => $type],
+            'relationships' => ['appStoreVersionLocalization' => ['data' => ['type' => 'appStoreVersionLocalizations', 'id' => $locale]]],
+        ]])['data']['id'];
+        replaceScreenshots($args, $set, $files);
+        out("Capturas {$type}: ".count($files).' novas no lugar das antigas.');
+    }
+    out('Outros tamanhos de captura na versão: '.(implode(', ', array_diff(array_keys($existing), array_keys($sets))) ?: 'nenhum').'.');
+}
+
+/** As antigas só saem depois que a Apple processa todas as novas. */
+function replaceScreenshots(array $args, string $set, array $files): void
+{
+    $old = array_column(api($args, 'GET', "/v1/appScreenshotSets/{$set}/appScreenshots?limit=50")['data'] ?? [], 'id');
+    $new = [];
+    foreach ($files as $file) {
+        $bytes = (string) file_get_contents($file);
+        $shot = api($args, 'POST', '/v1/appScreenshots', ['data' => [
+            'type' => 'appScreenshots',
+            'attributes' => ['fileName' => basename($file), 'fileSize' => strlen($bytes)],
+            'relationships' => ['appScreenshotSet' => ['data' => ['type' => 'appScreenshotSets', 'id' => $set]]],
+        ]])['data'];
+        foreach ($shot['attributes']['uploadOperations'] as $operation) {
+            $curl = curl_init($operation['url']);
+            curl_setopt_array($curl, [
+                CURLOPT_CUSTOMREQUEST => $operation['method'],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 120,
+                CURLOPT_HTTPHEADER => array_map(fn ($h) => "{$h['name']}: {$h['value']}", $operation['requestHeaders']),
+                CURLOPT_POSTFIELDS => substr($bytes, $operation['offset'], $operation['length']),
+            ]);
+            curl_exec($curl);
+            $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            $status >= 200 && $status < 300 || throw new RuntimeException('Falha ao enviar '.basename($file)." ({$status}).");
+        }
+        api($args, 'PATCH', "/v1/appScreenshots/{$shot['id']}", ['data' => ['type' => 'appScreenshots', 'id' => $shot['id'], 'attributes' => ['uploaded' => true, 'sourceFileChecksum' => md5($bytes)]]]);
+        $new[] = $shot['id'];
+    }
+    foreach ($new as $id) {
+        for ($try = 0; ; $try++) {
+            $state = api($args, 'GET', "/v1/appScreenshots/{$id}")['data']['attributes']['assetDeliveryState']['state'] ?? '';
+            if ($state === 'COMPLETE') {
+                break;
+            }
+            if ($state === 'FAILED' || $try >= 60) {
+                throw new RuntimeException("Captura não processada pela Apple ({$state}).");
+            }
+            sleep(5);
+        }
+    }
+    foreach ($old as $id) {
+        api($args, 'DELETE', "/v1/appScreenshots/{$id}");
+    }
+}
+
+function submit(array $args): void
+{
+    $number = option($args, 'version', 'APP_VERSION');
+    $app = appId($args);
+    $version = findVersion($args, $app, $number) ?? throw new RuntimeException("A versão {$number} não existe: rode o prepare.");
+    $build = api($args, 'GET', "/v1/appStoreVersions/{$version['id']}/build")['data']['attributes']['version'] ?? '';
+    $build === option($args, 'build', 'APP_BUILD') || throw new RuntimeException("A versão está com o build {$build}.");
+    $version['attributes']['releaseType'] === 'MANUAL' || throw new RuntimeException('O lançamento da versão não está manual.');
+
+    $submission = api($args, 'GET', "/v1/reviewSubmissions?filter[app]={$app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW")['data'][0] ?? api($args, 'POST', '/v1/reviewSubmissions', ['data' => [
+        'type' => 'reviewSubmissions',
+        'attributes' => ['platform' => 'IOS'],
+        'relationships' => ['app' => ['data' => ['type' => 'apps', 'id' => $app]]],
+    ]])['data'];
+    if (! (api($args, 'GET', "/v1/reviewSubmissions/{$submission['id']}/items")['data'] ?? [])) {
+        api($args, 'POST', '/v1/reviewSubmissionItems', ['data' => [
+            'type' => 'reviewSubmissionItems',
+            'relationships' => [
+                'reviewSubmission' => ['data' => ['type' => 'reviewSubmissions', 'id' => $submission['id']]],
+                'appStoreVersion' => ['data' => ['type' => 'appStoreVersions', 'id' => $version['id']]],
+            ],
+        ]]);
+    }
+    $sent = api($args, 'PATCH', "/v1/reviewSubmissions/{$submission['id']}", ['data' => ['type' => 'reviewSubmissions', 'id' => $submission['id'], 'attributes' => ['submitted' => true]]])['data'];
+    out("Versão {$number} (build {$build}) enviada para a revisão: {$sent['attributes']['state']}.");
 }
 
 function bundle(array $args): void

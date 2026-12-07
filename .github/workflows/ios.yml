@@ -4,7 +4,8 @@
 # - App no simulador (macOS): testes de unidade e de interface e as capturas da App Store. Só quando disparado à mão
 #   (Actions › iOS › Run workflow) ou por uma tag ios-v*: o minuto de macOS custa cerca de 10 vezes o de Linux.
 # - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual ou na tag.
-# - Situação: versões, builds e envios no App Store Connect (só leitura, no Linux), com "situacao" no disparo manual.
+# - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
+#   sem enviar) e "revisao" (envia a versão preparada para a Apple; o lançamento segue manual).
 #
 # Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_BASE64, IOS_DIST_KEY_BASE64, IOS_PROFILE_BASE64,
 # ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_BASE64. Variável: IOS_TEAM_ID.
@@ -22,8 +23,17 @@ on:
       lane:
         description: O que rodar
         type: choice
-        options: [testes, testflight, situacao]
+        options: [testes, testflight, situacao, preparar, revisao]
         default: testes
+      version:
+        description: Versão da loja (preparar e revisao)
+        type: string
+      build:
+        description: Número do build (preparar e revisao)
+        type: string
+      capturas:
+        description: Id da execução com as capturas (preparar)
+        type: string
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -38,7 +48,7 @@ env:
 jobs:
   core:
     name: Núcleo (Linux)
-    if: inputs.lane != 'situacao'
+    if: "!contains(fromJSON('[\"situacao\", \"preparar\", \"revisao\"]'), inputs.lane)"
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 20
@@ -184,16 +194,28 @@ jobs:
         if: always()
         run: security delete-keychain "$KEYCHAIN_PATH" || true
 
-  situacao:
-    name: Situação na App Store
-    if: github.event_name == 'workflow_dispatch' && inputs.lane == 'situacao'
+  loja:
+    name: App Store
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["situacao", "preparar", "revisao"]'), inputs.lane)
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     environment: app-store
     steps:
       - uses: actions/checkout@v5
-      - name: Consultar o App Store Connect
+      - name: Capturas
+        if: inputs.lane == 'preparar'
         env:
+          GH_TOKEN: ${{ github.token }}
+          CAPTURAS: ${{ inputs.capturas }}
+        run: gh run download "$CAPTURAS" --name capturas-app-store --dir "$RUNNER_TEMP/capturas"
+      - name: App Store Connect
+        env:
+          LANE: ${{ inputs.lane }}
+          APP_VERSION: ${{ inputs.version }}
+          APP_BUILD: ${{ inputs.build }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
@@ -201,4 +223,9 @@ jobs:
           export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
           trap 'rm -f "$ASC_KEY_PATH"' EXIT
           (umask 077; echo "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$ASC_KEY_PATH")
+          export APP_SCREENSHOTS="$RUNNER_TEMP/capturas"
+          case "$LANE" in
+            preparar) php ios/scripts/asc.php prepare ;;
+            revisao) php ios/scripts/asc.php submit ;;
+          esac
           php ios/scripts/asc.php status

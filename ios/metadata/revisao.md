@@ -34,15 +34,16 @@ companion for the users of those business accounts (guideline 3.1.3(c)): there i
 information and no purchase flow in the app. "Criar conta" creates a free business account (e-mail,
 name, mobile number confirmed by SMS and password) without any plan or price shown.
 
-Sign-in: type the demo e-mail and password above on the first screen and tap "Entrar". "Iniciar
-sessão com a Apple" (Sign in with Apple) is offered next to "Continuar com o Google" (guideline 4.8).
+Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
+e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered
+next to "Continuar com o Google" (guideline 4.8).
 "Esqueci minha senha" sends a 6-digit code by e-mail to create a new password in the app.
 
 Main features to review:
 1. Início (Home): documents waiting for your signature and counters.
 2. Envelopes: list, filters and search; open one to see recipients, documents (preview), history,
    resend and void.
-3. Enviar (center tab): pick a PDF from Files, scan a paper document with the camera or choose
+3. "Enviar documento" (button in Início and in Envelopes): pick a PDF from Files, scan a paper document with the camera or choose
    photos; add a recipient (name + e-mail) and tap "Enviar". The recipient receives an e-mail invite.
 4. In the envelope "Aditivo contratual nº 2", tap "Assinar agora" to sign your own part in our
    secure signing page (SFSafariViewController).
