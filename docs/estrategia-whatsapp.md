@@ -465,7 +465,7 @@ Firma anual: R$ 299,00 (R$ 24,92/mês), com 40 envelopes por mês e 3 usuários.
 
 ## 6. Respostas e atendimento
 
-Responder a qualquer modelo abre uma janela de atendimento de 24 h: nela vão mensagens livres (as mil primeiras do mês por número são grátis desde 01/10/2026), e o marketing enviado ali não conta no limite por pessoa da Meta. As respostas automáticas:
+Responder a qualquer modelo abre uma janela de atendimento de 24 h: nela vão mensagens livres (as mil primeiras do mês por número são grátis desde 01/10/2026), e o marketing enviado ali não conta no limite por pessoa da Meta. Desde 07/12/2026, a resposta automática sai só no SAIR e nos botões das mensagens das jornadas; fora delas, a mesma mensagem só avisa a equipe:
 
 | A pessoa responde | O que acontece |
 |---|---|
@@ -473,9 +473,9 @@ Responder a qualquer modelo abre uma janela de atendimento de 24 h: nela vão me
 | "Quero ajuda", "Falar com alguém", "Tive dificuldade" ou "De 0 a 6" | resposta automática ("nossa equipe responde em …"), e-mail ao suporte com a conta e o histórico, marketing suspenso por 7 dias |
 | "Gostei muito" ou "9 ou 10" | agradecimento e pedido de avaliação pública (perfil a definir: Google ou outro) ou indicação |
 | "Foi ok" ou "7 ou 8" | "O que faltou para ser ótimo? Responda com uma frase." |
-| texto livre | confirmação de recebimento e e-mail ao suporte; fora do horário, informa quando a resposta vem |
+| texto livre | só o aviso à equipe (sino e e-mail), sem confirmação automática (07/12/2026) |
 
-Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (hoje Superadmin › Atendimento), onde a equipe responde dentro da janela de 24 h. Desde 01/12/2026 não há mais assistente de IA: pedido de ajuda, reclamação e texto livre recebem a resposta automática, avisam a equipe no sino e por e-mail e põem a conversa em Aguardando equipe até alguém assumir (`docs/modulos/superadmin-support.md`). Até lá, com o assistente de IA ligado, ele respondia aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e, desde 12/11/2026, resolvia o atendimento sem transferir a conversa. A quem pedia para falar com alguém, a IA mostrava o formulário Fale conosco (odsign.com.br/contato) e o prazo da equipe (resposta por e-mail, no horário de Jornadas › Ajustes), o caminho claro para uma pessoa que a política do WhatsApp Business de 23/09/2026 exige. Quando a pessoa tocava em "Falar com alguém" ou "Quero ajuda" (ou digitava exatamente esse texto, sem diferença de maiúsculas e acentos), a equipe também recebia o aviso no sino e por e-mail e podia assumir a conversa pelo Chat; o pedido em outras palavras ("quero falar com um atendente") recebia o mesmo caminho, sem aviso à equipe (hoje, como texto livre, ele também avisa a equipe) (`docs/integracoes/whatsapp.md`, "Chat", e `docs/estrategia-suporte-ia.md`, seção 7, este como histórico).
+Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (hoje Superadmin › Atendimento), onde a equipe responde dentro da janela de 24 h. Desde 01/12/2026 não há mais assistente de IA: pedido de ajuda, reclamação e texto livre avisam a equipe no sino e por e-mail e põem a conversa em Aguardando equipe até alguém assumir (`docs/modulos/superadmin-support.md`). Até lá, com o assistente de IA ligado, ele respondia aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e, desde 12/11/2026, resolvia o atendimento sem transferir a conversa. A quem pedia para falar com alguém, a IA mostrava o formulário Fale conosco (odsign.com.br/contato) e o prazo da equipe (resposta por e-mail, no horário de Jornadas › Ajustes), o caminho claro para uma pessoa que a política do WhatsApp Business de 23/09/2026 exige. Quando a pessoa tocava em "Falar com alguém" ou "Quero ajuda" (ou digitava exatamente esse texto, sem diferença de maiúsculas e acentos), a equipe também recebia o aviso no sino e por e-mail e podia assumir a conversa pelo Chat; o pedido em outras palavras ("quero falar com um atendente") recebia o mesmo caminho, sem aviso à equipe (hoje, como texto livre, ele também avisa a equipe) (`docs/integracoes/whatsapp.md`, "Chat", e `docs/estrategia-suporte-ia.md`, seção 7, este como histórico).
 
 ## 7. Custos e orçamento
 
@@ -516,7 +516,7 @@ Exemplo com 100 cadastros/mês, metade aceitando marketing, e 500 pessoas com ac
 | A Meta reclassifica modelos de utilidade (aviso de 1 dia, 60 dias para recorrer); insistir em marketing disfarçado de utilidade leva a limite e restrição da utilidade no portfólio inteiro | categoria honesta: utilidade só para mensagens da conta, sem promoção |
 | Limite de marketing por pessoa (131049) para quem não interage | relevância, frequência baixa, nada de nova tentativa antes de 24 h |
 | Reclamação por LGPD ou Procon | consentimento com prova, saída imediata, oferta verdadeira, política atualizada e revisada |
-| Ninguém responde e a pessoa se frustra | horário publicado, resposta automática, aviso por e-mail ao suporte, prazo de 4 h úteis |
+| Ninguém responde e a pessoa se frustra | horário publicado, aviso no sino e por e-mail ao suporte, prazo de 4 h úteis |
 | Fim do marketing pela Cloud API (13/10/2027) | envio de marketing já pela Marketing Messages API |
 | Número americano (+1) gera desconfiança | número brasileiro com o nome "ODSign" e perfil completo |
 | Custo cresce com a base | orçamento mensal com pausa, teto por pessoa, grupo de controle para cortar o que não converte |
@@ -599,7 +599,7 @@ Criados pelo botão da aba Jornadas (como os demais), todos de marketing, com a 
 
 - `odsign_lead_retorno`: *Oi, {{nome}}! Aqui é do \*ODSign\*. Você conversou com a gente no chat do site: conseguiu
   resolver o que precisava? Se quiser testar, criar a conta é grátis e leva um minuto.* Botões: **Criar conta grátis**
-  (cadastro), **Tenho uma dúvida** (até 01/12/2026 a IA do WhatsApp atendia; hoje, a resposta automática e a equipe) e **Parar promoções**.
+  (cadastro), **Tenho uma dúvida** (até 01/12/2026 a IA do WhatsApp atendia; hoje, só a equipe) e **Parar promoções**.
 - `odsign_lead_como_funciona`: *Oi, {{nome}}! Com o \*ODSign\*, você manda contratos e documentos para assinar por
   e-mail, WhatsApp ou SMS, e quem assina não precisa de conta nem de aplicativo. Cada assinatura fica registrada na
   trilha do documento, com data, hora e IP.* Botões: **Ver como funciona** (artigo O que é o ODSign), **Criar conta

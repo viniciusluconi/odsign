@@ -40,7 +40,7 @@ use RuntimeException;
  * - Assumir: a equipe atende e nada automático sai; devolver: as respostas automáticas voltam a atender. A equipe
  *   que ficou HUMAN_IDLE_HOURS sem responder devolve sozinha quando a pessoa escreve de novo.
  * - Aguardando a equipe (mode "human" sem ninguém em assigned_to): a pessoa pediu ajuda, reclamou ou escreveu texto
- *   livre e ninguém assumiu; as respostas automáticas continuam até alguém assumir.
+ *   livre e ninguém assumiu; até alguém assumir, só saem as respostas dos botões das jornadas e a do SAIR.
  * - Mensagem livre (texto, emoji e arquivo) só dentro da janela de 24 h da Meta, pelo número que recebeu a última
  *   mensagem; fora dela, ou para começar uma conversa com um número ou contato, a equipe envia um modelo aprovado.
  * - Contatos: o nome completo do cadastro com o mesmo número (usuário, cadastro público, signatário) ou o salvo pela

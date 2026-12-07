@@ -14,7 +14,6 @@ use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Services\SignupWhatsApp;
 use App\Support\Phone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -25,10 +24,11 @@ use Illuminate\Support\Str;
  *
  * - SAIR (também PARAR, CANCELAR, STOP) ou "Parar promoções": tira a pessoa e o número do marketing na hora (também a
  *   conversa de quem não tem cadastro) e confirma.
- * - "Quero ajuda", "Falar com alguém", "Tive dificuldade" e nota de 0 a 6: resposta automática, e-mail ao suporte
- *   (Superadmins) e marketing suspenso por 7 dias.
- * - "Gostei muito" e nota 9 ou 10: agradecimento (e o link de avaliação, se configurado); "Foi ok" e 7 ou 8: pergunta
- *   o que faltou. Texto livre: confirmação (uma vez a cada 12 h) e e-mail ao suporte.
+ * - "Quero ajuda", "Falar com alguém", "Tive dificuldade" e nota de 0 a 6: e-mail ao suporte (Superadmins) e marketing
+ *   suspenso por 7 dias. Texto livre: só o e-mail ao suporte.
+ * - Resposta automática só a quem responde a uma mensagem das jornadas pelos botões dela (07/12/2026): ajuda e
+ *   reclamação, a confirmação; "Gostei muito" e nota 9 ou 10, o agradecimento (e o link de avaliação, se configurado);
+ *   "Foi ok" e 7 ou 8, a pergunta do que faltou. Texto livre e o que chega fora das jornadas ficam para a equipe.
  *
  * As respostas saem em segundo plano (AnswerWhatsAppReply), pelo número que recebeu, no máximo 3 por hora por conversa
  * (proteção contra conversa em loop com robôs). Cada mensagem entra na conversa da pessoa (WhatsAppChat), que a
@@ -226,7 +226,7 @@ class WhatsAppInbound
         };
     }
 
-    /** Resposta automática e aviso ao suporte (chamado pela fila). */
+    /** Aviso ao suporte e, nas jornadas e no SAIR, a resposta automática (chamado pela fila). */
     public function answer(WhatsappReply $reply): void
     {
         if ($reply->answered) {
@@ -241,8 +241,8 @@ class WhatsAppInbound
     }
 
     /**
-     * A fila desistiu da resposta (AnswerWhatsAppReply: erro ou tempo esgotado): se a mensagem ainda está sem resposta,
-     * sai a confirmação automática e a equipe recebe o aviso, uma vez. Já respondida ou com a equipe atendendo, nada sai.
+     * A fila desistiu (AnswerWhatsAppReply: erro ou tempo esgotado): se a mensagem ainda não foi tratada, a equipe recebe
+     * o aviso, uma vez, e sai a resposta da jornada ou do SAIR. Já tratada ou com a equipe atendendo, nada sai.
      */
     public function giveUp(WhatsappReply $reply): void
     {
@@ -267,22 +267,21 @@ class WhatsAppInbound
     }
 
     /**
-     * Resposta automática pelo número que recebeu a mensagem e aviso ao suporte. $failed: a fila desistiu da resposta
-     * (a confirmação sai sempre e a equipe recebe o aviso).
+     * Aviso ao suporte e resposta automática pelo número que recebeu a mensagem, só no SAIR e nos botões das jornadas.
+     * $failed: a fila desistiu (a equipe recebe o aviso em qualquer caso).
      */
     protected function automatic(WhatsappReply $reply, bool $failed = false): void
     {
         $conversation = $reply->conversation;
         $settings = JourneyService::settings();
-        $hours = $settings['support_hours'];
-        $text = match ($reply->intent) {
+        $text = match ($reply->journey_send_id || $reply->intent === 'optout' ? $reply->intent : null) {
             // Quem tem cadastro volta em Meu perfil.
             'optout' => 'Pronto, você não vai mais receber dicas e ofertas do *ODSign* por aqui.'.($reply->user || $this->consent->usersByWhatsapp((string) $reply->from)->isNotEmpty() ? ' Para voltar, acesse Meu perfil › Comunicações.' : ''),
-            'help' => "Recebemos o seu pedido de ajuda. Nossa equipe vai entrar em contato com você em {$hours}.",
+            'help' => "Recebemos o seu pedido de ajuda. Nossa equipe vai entrar em contato com você em {$settings['support_hours']}.",
             'negative' => 'Sentimos muito. Conte o que aconteceu respondendo esta mensagem: nossa equipe vai entrar em contato com você.',
             'positive' => 'Que bom! Obrigado por usar o *ODSign*.'.($settings['review_url'] !== '' ? ' Se puder, deixe a sua avaliação: '.$settings['review_url'] : ''),
             'neutral' => 'Obrigado! O que faltou para ser ótimo? Responda com uma frase.',
-            default => ! $failed && $this->acknowledgedRecently($reply) ? null : "Recebemos a sua mensagem. Nossa equipe vai entrar em contato com você em {$hours}.",
+            default => null,
         };
         if (in_array($reply->intent, ['help', 'negative', 'text'], true) || $failed) {
             $this->notifySupport($reply);
@@ -298,17 +297,6 @@ class WhatsAppInbound
             app(WhatsAppService::class)->sendText($to, $text, $reply->phone_number_id, ['user_id' => $user?->id, 'account_id' => $user?->account_id]);
         }
         $reply->update(['answered' => true]);
-    }
-
-    protected function acknowledgedRecently(WhatsappReply $reply): bool
-    {
-        return $this->samePerson($reply)->where('intent', 'text')->where('answered', true)->whereKeyNot($reply->id)->where('updated_at', '>=', now()->subHours(12))->exists();
-    }
-
-    /** Mensagens recebidas da mesma pessoa: as da conversa (com número ou só o BSUID) ou, sem ela, as do mesmo número. */
-    protected function samePerson(WhatsappReply $reply): Builder
-    {
-        return $reply->conversation_id ? WhatsappReply::where('conversation_id', $reply->conversation_id) : WhatsappReply::where('from', (string) $reply->from);
     }
 
     /** E-mail aos Superadmins ativos com quem escreveu, a conta e a mensagem, com o botão para responder pelo Chat. */

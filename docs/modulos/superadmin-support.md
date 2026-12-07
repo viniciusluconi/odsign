@@ -31,10 +31,10 @@ antiga do assistente fica como histórico em [../estrategia-suporte-ia.md](../es
   já cortado pelos módulos).
 - Conversa sem mensagens (`last_message_at` vazio) é só um contato da agenda: não entra na lista nem nos contadores das
   filas, no número do menu ou no painel Hoje.
-- Quem atende: `mode` ai|human (`ai` quer dizer **Automático**: as respostas automáticas de sempre), `assigned_to` vazio
+- Quem atende: `mode` ai|human (`ai` quer dizer **Automático**: só as respostas dos botões das jornadas e a do SAIR), `assigned_to` vazio
   com `mode` human = **Aguardando equipe**. Pedido de ajuda, reclamação ou texto livre (`WhatsAppChat::WAITING_INTENTS`)
-  põem a conversa em Aguardando equipe e avisam a equipe no sino e por e-mail (só quem tem o módulo); as respostas
-  automáticas continuam até alguém assumir. O cabeçalho oferece **Assumir conversa** quando ninguém assumiu e
+  põem a conversa em Aguardando equipe e avisam a equipe no sino e por e-mail (só quem tem o módulo), sem
+  confirmação automática à pessoa (07/12/2026): fora dos botões das jornadas e do SAIR, só a equipe responde. O cabeçalho oferece **Assumir conversa** quando ninguém assumiu e
   **Devolver para o automático** fora do automático; responder também assume. A equipe que ficou 24 h sem responder
   (`WhatsAppChat::HUMAN_IDLE_HOURS`) devolve sozinha quando a pessoa escreve de novo (e a conversa volta a aguardar).
 - Triagem em pílulas **Todas · Aguardando equipe · Comigo · Não lidas**, sem filtro nem selo de canal.

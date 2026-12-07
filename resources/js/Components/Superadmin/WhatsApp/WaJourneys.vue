@@ -146,7 +146,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     <UiInput v-model.number="form.cost_marketing" type="number" min="0" step="0.0001" label="Custo por mensagem de marketing (R$)" :error="form.errors.cost_marketing" help="Tabela da Meta para o Brasil (confira no WhatsApp Manager)." />
                     <UiInput v-model.number="form.cost_utility" type="number" min="0" step="0.0001" label="Custo por mensagem da conta (R$)" :error="form.errors.cost_utility" />
                     <UiInput v-model.number="form.control_pct" type="number" min="0" max="50" step="1" label="Grupo de controle (%)" :error="form.errors.control_pct" help="Não recebem o marketing automático: medem o ganho real." />
-                    <UiInput v-model="form.support_hours" label="Horário de atendimento" maxlength="80" :error="form.errors.support_hours" help="Usado nas respostas automáticas." />
+                    <UiInput v-model="form.support_hours" label="Horário de atendimento" maxlength="80" :error="form.errors.support_hours" help="Usado na resposta a quem pede ajuda pelo botão de uma jornada." />
                     <UiInput v-model="form.review_url" type="url" label="Link de avaliação (opcional)" placeholder="Endereço com https" :error="form.errors.review_url" help="Enviado a quem responde &quot;Gostei muito&quot; ou dá 9 ou 10." />
                 </div>
             </form>

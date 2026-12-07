@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\EnvelopeNotification;
 use App\Models\Account;
 use App\Models\Integration;
+use App\Models\JourneySend;
 use App\Models\Plan;
 use App\Models\SupportConversation;
 use App\Models\User;
@@ -135,9 +136,16 @@ class WhatsAppBsuidTest extends TestCase
         return User::factory()->create(['account_id' => $account->id, 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com', 'phone' => '5511987654321', 'phone_verified_at' => now()]);
     }
 
+    /** Mensagem de uma jornada (Quer ajuda?) já entregue, para a pessoa responder pelos botões. */
+    protected function journeyMessage(User $user, string $wamid): void
+    {
+        $m = WhatsappMessage::create(['action' => 'help_offer', 'to' => $user->phone, 'user_id' => $user->id, 'account_id' => $user->account_id, 'wamid' => $wamid, 'status' => 'delivered', 'body' => 'Precisa de ajuda?']);
+        JourneySend::create(['user_id' => $user->id, 'account_id' => $user->account_id, 'step' => 'help_offer', 'reference' => 'teste', 'due_at' => now(), 'status' => 'sent', 'sent_at' => now(), 'whatsapp_message_id' => $m->id]);
+    }
+
     // ---------------------------------------------------------------- recebida sem número
 
-    public function test_message_without_a_number_opens_the_conversation_of_the_bsuid_and_the_answer_goes_to_it(): void
+    public function test_message_without_a_number_opens_the_conversation_of_the_bsuid_without_an_automatic_answer(): void
     {
         $this->whatsappReady();
         $this->fakeMeta();
@@ -150,14 +158,8 @@ class WhatsAppBsuidTest extends TestCase
         $this->assertSame([self::NO_NUMBER, self::BSUID], [$c->numberLabel(), $c->address()]);
         $this->assertTrue($c->windowOpen());
 
-        // Com a IA desligada, a confirmação automática vai para o BSUID em "recipient", sem "to" (e sem "+").
-        [$auto] = $this->sent('text');
-        $this->assertSame(['individual', self::BSUID], [$auto['recipient_type'], $auto['recipient']]);
-        $this->assertArrayNotHasKey('to', $auto);
-        $this->assertStringContainsString('Recebemos a sua mensagem', $auto['text']['body']);
-        $out = WhatsappMessage::sole();
-        $this->assertSame(['relationship_reply', self::BSUID, $c->id, 'accepted', self::BSUID], [$out->action, $out->to, $out->conversation_id, $out->status, $out->wa_id]);
-        $this->assertSame('out', $c->fresh()->last_direction);
+        // Texto livre fica para a equipe, sem resposta automática.
+        $this->assertSame([[], 0, 'in'], [$this->sent('text'), WhatsappMessage::count(), $c->fresh()->last_direction]);
 
         // Sem o nome do perfil, o título é o aviso e o modelo não chama a pessoa de "Sem".
         $this->message('wamid.U2', $this->text('Oi'), null, 'BR.20394857602938475612', null);
@@ -195,8 +197,9 @@ class WhatsAppBsuidTest extends TestCase
         $u2 = WhatsappReply::where('wamid', 'wamid.U2')->sole();
         $this->assertSame(['551187654321', self::BSUID, $c->id], [$u2->from, $u2->bsuid, $u2->conversation_id]);
 
-        // De novo só com o BSUID: a mesma conversa, com o cadastro do celular, e a resposta volta a ir para o número.
-        $this->message('wamid.U3', ['type' => 'button', 'button' => ['payload' => 'Quero ajuda', 'text' => 'Quero ajuda']]);
+        // De novo só com o BSUID, no botão de uma jornada: a mesma conversa, com o cadastro do celular, e a resposta vai para o número.
+        $this->journeyMessage($user, 'wamid.J1');
+        $this->message('wamid.U3', ['type' => 'button', 'button' => ['payload' => 'Quero ajuda', 'text' => 'Quero ajuda'], 'context' => ['id' => 'wamid.J1']]);
         $u3 = WhatsappReply::where('wamid', 'wamid.U3')->sole();
         $this->assertSame([null, $c->id, $user->id, 'help'], [$u3->from, $u3->conversation_id, $u3->user_id, $u3->intent]);
         $last = collect($this->sent('text'))->last();
@@ -237,8 +240,12 @@ class WhatsAppBsuidTest extends TestCase
         $this->assertSame('optout', WhatsappReply::sole()->intent);
         $this->assertNull($user->fresh()->marketing_whatsapp_at, 'sem número, sai quem recebeu a mensagem respondida');
         $this->assertTrue(app(MarketingConsent::class)->stopped(null, self::BSUID), 'a conversa do BSUID também guarda o pedido');
+        // A confirmação vai para o BSUID em "recipient", sem "to" (e sem "+").
         $confirm = collect($this->sent('text'))->last();
-        $this->assertSame(self::BSUID, $confirm['recipient']);
+        $this->assertSame(['individual', self::BSUID], [$confirm['recipient_type'], $confirm['recipient']]);
+        $this->assertArrayNotHasKey('to', $confirm);
+        $out = WhatsappMessage::where('action', 'relationship_reply')->sole();
+        $this->assertSame([self::BSUID, 'accepted', self::BSUID], [$out->to, $out->status, $out->wa_id]);
         $this->assertStringContainsString('não vai mais receber dicas e ofertas', $confirm['text']['body']);
     }
 
@@ -332,13 +339,11 @@ class WhatsAppBsuidTest extends TestCase
         $this->message('wamid.U1', $this->text('Não consigo abrir o convite'));
         $this->assertSame(1, SupportConversation::count());
         $this->assertSame($c->id, WhatsappReply::sole()->conversation_id);
-        [$auto] = $this->sent('text');
-        $this->assertSame('+551187654321', $auto['to']);
-        $this->assertArrayNotHasKey('recipient', $auto);
+        $this->assertSame('5511987654321', $c->fresh()->address());
 
         // Enviada ao BSUID (exemplo oficial de "delivered", sem o número): casa pelo wamid; o número entra na conversa
         // quando a Meta pode mostrar (recipient_id).
-        $this->message('wamid.V1', $this->text('Oi'), null, 'BR.20394857602938475612');
+        $this->message('wamid.V1', $this->text('Sair'), null, 'BR.20394857602938475612');
         $other = SupportConversation::where('bsuid', 'BR.20394857602938475612')->sole();
         $out = WhatsappMessage::where('conversation_id', $other->id)->sole();
         $this->webhook([
@@ -364,8 +369,8 @@ class WhatsAppBsuidTest extends TestCase
     {
         $this->whatsappReady();
         $this->fakeMeta();
-        $this->message('wamid.U1', $this->text('Oi'));
-        $this->message('wamid.U1', $this->text('Oi')); // a Meta reenvia o que não recebeu 200
+        $this->message('wamid.U1', $this->text('Sair'));
+        $this->message('wamid.U1', $this->text('Sair')); // a Meta reenvia o que não recebeu 200
 
         $this->assertSame([1, 1, 1], [WhatsappReply::count(), SupportConversation::count(), SupportConversation::sole()->unread]);
         $this->assertCount(1, $this->sent('text'), 'uma confirmação só');
@@ -382,7 +387,7 @@ class WhatsAppBsuidTest extends TestCase
         $this->assertTrue(MetaClient::isBsuid($parent));
         $this->assertFalse(MetaClient::isBsuid($parent.'9'), '135 é o maior do padrão');
         $this->assertGreaterThanOrEqual(strlen($parent), WhatsAppChat::BSUID_MAX);
-        $this->message('wamid.L1', $this->text('Oi'), null, $parent);
+        $this->message('wamid.L1', $this->text('Sair'), null, $parent);
         $long = WhatsappReply::where('wamid', 'wamid.L1')->sole();
         $this->assertSame([null, $parent], [$long->from, $long->bsuid]);
         $this->assertSame($parent, SupportConversation::findOrFail($long->conversation_id)->bsuid);
@@ -400,7 +405,7 @@ class WhatsAppBsuidTest extends TestCase
 
     // ---------------------------------------------------------------- pedido para falar com alguém
 
-    public function test_asking_for_a_person_alerts_the_team_and_the_confirmation_goes_to_the_bsuid(): void
+    public function test_asking_for_a_person_alerts_the_team_and_only_a_journey_button_gets_the_confirmation(): void
     {
         $this->whatsappReady();
         $this->fakeMeta();
@@ -415,7 +420,12 @@ class WhatsAppBsuidTest extends TestCase
             && str_contains((string) $m->lead, 'Mensagem recebida no WhatsApp') && $m->actionText === 'Responder no Chat'
             && collect($m->details)->firstWhere('label', 'Celular')['value'] === self::NO_NUMBER);
         $this->assertTrue(UserNotification::where('user_id', $sa->id)->where('type', 'platform.whatsapp_support')->exists(), 'aviso no sino da equipe');
-        $auto = collect($this->sent('text'))->last();
+        $this->assertSame([], $this->sent('text'), 'fora das jornadas, só a equipe responde');
+
+        // O mesmo botão numa mensagem das jornadas recebe a confirmação, no BSUID.
+        $this->journeyMessage($this->customer(), 'wamid.J1');
+        $this->message('wamid.H2', ['type' => 'button', 'button' => ['payload' => 'Quero ajuda', 'text' => 'Quero ajuda'], 'context' => ['id' => 'wamid.J1']]);
+        [$auto] = $this->sent('text');
         $this->assertSame(self::BSUID, $auto['recipient']);
         $this->assertStringContainsString('Recebemos o seu pedido de ajuda', $auto['text']['body']);
     }

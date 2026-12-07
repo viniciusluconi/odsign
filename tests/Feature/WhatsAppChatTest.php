@@ -125,8 +125,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertSame($user->id, $c->user_id);
         $this->assertSame(1, $c->unread);
         $this->assertTrue($c->windowOpen());
-        $this->assertSame('out', $c->last_direction, 'com a IA desligada, sai a confirmação automática de sempre');
-        $this->assertSame('Resposta automática', collect(app(WhatsAppChat::class)->items($c)['items'])->last()['label']);
+        $this->assertSame('in', $c->last_direction, 'a mensagem recebida fica para a equipe, sem resposta automática');
 
         $bodies = WhatsappMessage::where('conversation_id', $c->id)->pluck('body')->implode(' | ');
         $this->assertStringContainsString('••••••', $bodies);
@@ -135,7 +134,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertStringNotContainsString('TokenSecreto9', $bodies, 'nem o link pessoal');
 
         $items = app(WhatsAppChat::class)->items($c)['items'];
-        $this->assertSame(['out', 'out', 'in'], array_slice(array_column($items, 'kind'), 0, 3));
+        $this->assertSame(['out', 'out', 'in'], array_column($items, 'kind'));
         $image = collect($items)->firstWhere('kind', 'in');
         $this->assertSame('Imagem', $image['type_label']);
         $this->assertSame('Print do erro', $image['text']);
@@ -206,7 +205,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertSame('human', $c->mode, 'volta para a fila aguardando a equipe');
         $this->assertNull($c->assigned_to);
         $this->assertTrue(ActivityLog::where('action', 'whatsapp_handback')->whereNull('user_id')->exists());
-        $this->assertStringContainsString('Recebemos a sua mensagem', $this->sentTexts()[0] ?? '');
+        $this->assertSame([], $this->sentTexts(), 'sem confirmação automática');
     }
 
     public function test_waiting_queue_has_who_asked_for_help_or_wrote_until_someone_takes_over(): void
@@ -220,7 +219,9 @@ class WhatsAppChatTest extends TestCase
 
         $this->text('wamid.IN1', 'Bom dia');
         $this->assertSame(1, WhatsAppChat::waitingCount());
-        $this->assertStringContainsString('Recebemos a sua mensagem', collect($this->sentTexts())->last() ?? '', 'a confirmação automática sai enquanto aguarda');
+        $this->text('wamid.IN2', 'Quero ajuda');
+        $this->assertSame([], $this->sentTexts(), 'fora das jornadas, nada automático sai');
+        $this->assertSame(0, WhatsappReply::where('answered', false)->count());
         $this->actingAs($sa)->getJson(route('superadmin.whatsapp.chat.index', ['fila' => 'aguardando']))->assertOk()->assertJsonPath('conversations.0.id', $c->id)->assertJsonPath('counts.waiting', 1);
 
         $this->postJson(route('superadmin.whatsapp.chat.send', $c), ['text' => 'Bom dia! Como posso ajudar?'])->assertOk();
