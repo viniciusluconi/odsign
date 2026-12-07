@@ -4,6 +4,7 @@
  * Assinatura do app do iPhone sem Mac, pela API do App Store Connect (só PHP com openssl e curl):
  *
  *   php ios/scripts/asc.php check        confere a chave da API e se o app já existe no App Store Connect
+ *   php ios/scripts/asc.php status       mostra as versões da App Store e os últimos builds (só leitura)
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
  *   php ios/scripts/asc.php profile      cria o perfil App Store do app com esse certificado (e outros, com
@@ -29,6 +30,7 @@ $command = $args['_'][0] ?? 'help';
 try {
     match ($command) {
         'check' => check($args),
+        'status' => status($args),
         'bundle' => bundle($args),
         'certificate' => certificate($args, $dir),
         'profile' => profile($args, $dir),
@@ -173,6 +175,31 @@ function check(array $args): void
         out("App no App Store Connect: {$apps[0]['attributes']['name']} (Apple ID {$apps[0]['id']}).");
     } else {
         out("O app ainda não existe no App Store Connect. Crie em appstoreconnect.apple.com › Apps › + › Novo app, com o Bundle ID {$identifier} (a API não cria apps).");
+    }
+}
+
+/** Só leitura: a saída vai para o registro do CI, então nada além de versões, builds e situações. */
+function status(array $args): void
+{
+    $app = api($args, 'GET', '/v1/apps?filter[bundleId]='.rawurlencode(bundleIdentifier($args)))['data'][0]['id'] ?? throw new RuntimeException('App não encontrado.');
+    out('Versões da App Store:');
+    foreach (api($args, 'GET', "/v1/apps/{$app}/appStoreVersions?filter[platform]=IOS&limit=10&include=build")['data'] ?? [] as $version) {
+        $a = $version['attributes'];
+        out("  {$a['versionString']}: ".($a['appVersionState'] ?? $a['appStoreState'] ?? '?').", lançamento {$a['releaseType']}");
+    }
+    out('Últimos builds:');
+    $builds = api($args, 'GET', "/v1/builds?filter[app]={$app}&sort=-uploadedDate&limit=5&include=preReleaseVersion,buildBetaDetail");
+    $included = array_column($builds['included'] ?? [], null, 'id');
+    foreach ($builds['data'] ?? [] as $build) {
+        $version = $included[$build['relationships']['preReleaseVersion']['data']['id'] ?? '']['attributes']['version'] ?? '?';
+        $beta = $included[$build['relationships']['buildBetaDetail']['data']['id'] ?? '']['attributes']['internalBuildState'] ?? '?';
+        out("  {$version} ({$build['attributes']['version']}): {$build['attributes']['processingState']}, TestFlight {$beta}");
+    }
+    out('Envios para a revisão em aberto:');
+    foreach (api($args, 'GET', "/v1/reviewSubmissions?filter[app]={$app}&filter[platform]=IOS&limit=10")['data'] ?? [] as $submission) {
+        if (($submission['attributes']['state'] ?? '') !== 'COMPLETE') {
+            out('  '.$submission['attributes']['state'].' '.($submission['attributes']['submittedDate'] ?? 'não enviado'));
+        }
     }
 }
 
