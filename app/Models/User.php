@@ -41,11 +41,6 @@ class User extends Authenticatable
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',
-            'marketing_whatsapp_at' => 'datetime',
-            'marketing_email_at' => 'datetime',
-            'marketing_prompted_at' => 'datetime',
-            'marketing_paused_until' => 'datetime',
-            'marketing_whatsapp_stopped_at' => 'datetime',
             // Oposição ao envio das conversões ao Google Ads (ConversionTracker).
             'ad_tracking_opt_out_at' => 'datetime',
             'notification_preferences' => 'array',

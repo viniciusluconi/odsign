@@ -132,8 +132,7 @@ confere o remetente ou o administrador (o envelope de outra conta não resolve: 
   `problemas-com-arquivos`, `funcionalidades-do-plano`); `docs/pendencias.md`; comentário no `accept` de `Prepare.vue`.
 - Testes novos: `tests/Feature/DocxConversionTest.php` (9 testes).
 
-**Fora do código (para a equipe)**: a referência do produto do assistente (`resources/assistant/referencia`) é gerada do
-código; rodar `php artisan assistant:reference` para ela pegar as mensagens novas. Falta o teste com um .docx real
+**Fora do código (para a equipe)**: falta o teste com um .docx real
 contra o Gotenberg do Docker (`docs/pendencias.md`).
 
 **Verificações executadas**: `php artisan test` (672 passando, 1 ignorado), `vendor/bin/pint --test`,

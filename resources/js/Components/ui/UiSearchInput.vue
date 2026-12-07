@@ -5,11 +5,10 @@ import { Search } from '@/icons';
 /**
  * Campo de pesquisa padrão (listas e cabeçalho), a busca do Firebase: pílula de 40 px com o fundo
  * surface-container-high, a lupa à esquerda e sem contorno até o foco (2 px no primary). Atributos extras vão para o
- * <input>; a largura vem de `class`. `caption`: rótulo de 13 px acima (nos filtros). `pill` continua aceito (a busca já
- * é em pílula; era a busca de conversas do Chat do Superadmin).
+ * <input>; a largura vem de `class`. `caption`: rótulo de 13 px acima (nos filtros).
  */
 defineOptions({ inheritAttrs: false });
-defineProps<{ placeholder?: string; label?: string; caption?: string; pill?: boolean }>();
+defineProps<{ placeholder?: string; label?: string; caption?: string }>();
 const model = defineModel<string | null>();
 const input = ref<HTMLInputElement>();
 defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(), el: input });

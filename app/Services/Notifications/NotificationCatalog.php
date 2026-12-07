@@ -31,7 +31,7 @@ class NotificationCatalog
         'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda.'],
         'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
         'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
-        'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos, atendimento e saúde das integrações.'],
+        'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos e saúde das integrações.'],
     ];
 
     /**
@@ -106,12 +106,6 @@ class NotificationCatalog
             'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
-        'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessageCircle', 'tone' => 'accent',
-            'label' => 'Mensagem no WhatsApp para a equipe', 'description' => 'Pedidos de ajuda e mensagens que o atendimento automático passou para a equipe.'],
-        'platform.help_chat' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessagesSquare', 'tone' => 'accent',
-            'label' => 'Conversa do chat de ajuda para a equipe', 'description' => 'Quando o assistente de IA do chat do app passa uma conversa para a equipe ou a pessoa escreve numa conversa que a equipe assumiu.'],
-        'platform.help_problem' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Defeito registrado pelo assistente de IA', 'description' => 'Um defeito do ODSign que o assistente do chat de ajuda confirmou com um cliente e não conseguiu resolver.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -445,29 +439,11 @@ class NotificationCatalog
                 'body' => 'A conta volta sozinha quando as cobranças vencidas forem pagas.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
-            'platform.whatsapp_support' => [
-                'actor' => $who ?: null,
-                'title' => ($who ?: 'Alguém').' '.((int) ($v['count'] ?? 1) > 1 ? 'mandou '.(int) $v['count'].' mensagens' : 'escreveu').' no WhatsApp',
-                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
-                'url' => $subjectId ? self::path('superadmin.support.index', ['conversa' => $subjectId]) : self::path('superadmin.support.index'),
-            ],
             'platform.account_deletion' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
                 'body' => self::join([$v['email'] ?? null, $v['account'] ?? null, ! empty($v['reason']) ? '“'.self::clip((string) $v['reason'], 140).'”' : null], ' · '),
                 'url' => ! empty($v['account_id']) ? self::path('superadmin.accounts.show', $v['account_id']) : null,
-            ],
-            'platform.help_chat' => [
-                'actor' => $v['actor'] ?? null,
-                'title' => ($v['actor'] ?? 'Um cliente').' precisa da equipe no chat de ajuda',
-                'body' => self::join([$v['account'] ?? null, ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : null], ' · '),
-                'url' => $subjectId ? self::path('superadmin.support.index', ['canal' => 'app', 'conversa' => $subjectId]) : self::path('superadmin.support.index', ['canal' => 'app']),
-            ],
-            'platform.help_problem' => [
-                'actor' => $v['actor'] ?? null,
-                'title' => 'Defeito ('.($v['severity'] ?? 'média').'): '.self::clip((string) ($v['title'] ?? ''), 100),
-                'body' => self::join([$v['actor'] ?? null, $v['account'] ?? null, ! empty($v['text']) ? self::clip((string) $v['text'], 160) : null], ' · '),
-                'url' => $subjectId ? self::path('superadmin.support.index', ['canal' => 'app', 'conversa' => $subjectId]) : null,
             ],
             'platform.contact' => [
                 'actor' => $v['actor'] ?? null,
@@ -489,14 +465,10 @@ class NotificationCatalog
                 'title' => 'A qualidade do WhatsApp '.($v['number'] ?? '').' caiu para '.self::quality($v['to'] ?? null),
                 'body' => self::join([
                     'Estava '.self::quality($v['from'] ?? null).' na Meta.',
-                    match (true) {
-                        ! empty($v['sender']) => 'É o número que envia códigos, convites e avisos de todas as contas.',
-                        ! empty($v['relationship']) => 'É o número das jornadas e das respostas aos clientes.',
-                        default => null,
-                    },
+                    ! empty($v['sender']) ? 'É o número que envia códigos, convites e avisos de todas as contas.' : null,
                     ($v['to'] ?? null) === 'RED'
-                        ? 'Com a qualidade baixa, a Meta pode limitar os envios deste número e as jornadas de marketing por ele ficam paradas: reveja os modelos e as mensagens que as pessoas bloqueiam ou denunciam.'
-                        : 'Mensagens bloqueadas ou denunciadas derrubam a qualidade: reveja os modelos e as jornadas antes que ela caia para baixa.',
+                        ? 'Com a qualidade baixa, a Meta pode limitar os envios deste número: reveja os modelos e as mensagens que as pessoas bloqueiam ou denunciam.'
+                        : 'Mensagens bloqueadas ou denunciadas derrubam a qualidade: reveja os modelos antes que ela caia para baixa.',
                 ]),
                 'url' => self::path('superadmin.whatsapp.index'),
                 'tone' => ($v['to'] ?? null) === 'RED' ? 'danger' : 'warning',

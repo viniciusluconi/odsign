@@ -81,8 +81,7 @@ Route::prefix('app')->name('mobile.')->group(function () {
         Route::get('/notifications/summary', [Mobile\NotificationController::class, 'summary'])->name('notifications.summary');
         Route::post('/notifications/seen', [Mobile\NotificationController::class, 'seen'])->name('notifications.seen');
         Route::post('/notifications/update', [Mobile\NotificationController::class, 'update'])->name('notifications.update');
-        // Painel Super Administrador do app do iPhone (02/12/2026): só o Superadmin completo; o Atendimento usa os mesmos
-        // endpoints JSON do chat do site (WhatsAppChatController).
+        // Painel Super Administrador do app do iPhone (02/12/2026): só o Superadmin completo.
         Route::middleware('app.superadmin')->prefix('superadmin')->name('superadmin.')->group(function () {
             Route::get('/summary', [Mobile\SuperadminController::class, 'summary'])->name('summary');
             Route::get('/health', [Mobile\SuperadminController::class, 'health'])->name('health');
@@ -94,15 +93,6 @@ Route::prefix('app')->name('mobile.')->group(function () {
             Route::post('/users/{user}/status', [Mobile\SuperadminController::class, 'userStatus'])->whereNumber('user')->name('users.status');
             Route::post('/users/{user}/password-link', [Mobile\SuperadminController::class, 'passwordLink'])->whereNumber('user')->middleware('throttle:10,1')->name('users.password-link');
             Route::post('/users/{user}/sessions/end', [Mobile\SuperadminController::class, 'endUserSessions'])->whereNumber('user')->name('users.sessions.end');
-            Route::get('/support/conversations', [Superadmin\WhatsAppChatController::class, 'index'])->name('support.index');
-            Route::get('/support/conversations/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('support.show');
-            Route::post('/support/conversations/{conversation}/messages', [Superadmin\WhatsAppChatController::class, 'send'])->name('support.send');
-            // Áudio e arquivos do Atendimento no app (02/12/2026): envio com legenda e o arquivo de uma mensagem (in-{id} ou
-            // out-{id}) para tocar ou abrir, com o token do aparelho.
-            Route::post('/support/conversations/{conversation}/media', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:20,1')->name('support.media');
-            Route::get('/support/conversations/{conversation}/files/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('support.file');
-            Route::post('/support/conversations/{conversation}/take', [Superadmin\WhatsAppChatController::class, 'take'])->name('support.take');
-            Route::post('/support/conversations/{conversation}/release', [Superadmin\WhatsAppChatController::class, 'release'])->name('support.release');
         });
     });
 });

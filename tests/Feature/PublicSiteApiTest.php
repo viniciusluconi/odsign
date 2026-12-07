@@ -36,7 +36,7 @@ class PublicSiteApiTest extends TestCase
         return ['X-Site-Key' => self::KEY, 'X-Visitor-Ip' => '203.0.113.7', 'X-Visitor-Agent' => self::BROWSER] + $extra;
     }
 
-    public function test_site_data_brings_brand_plans_legal_api_and_chat_without_a_key(): void
+    public function test_site_data_brings_brand_plans_legal_and_api_without_a_key(): void
     {
         $res = $this->getJson('/api/public/site')->assertOk()->assertHeader('Cache-Control', 'max-age=60, public');
         $res->assertJsonStructure([
@@ -47,9 +47,7 @@ class PublicSiteApiTest extends TestCase
             'plans' => ['offers', 'max_savings', 'unlimited', 'comparison', 'included'],
             'webhook_events',
             'api' => ['version', 'base_url', 'app_url', 'sample_id', 'events', 'examples', 'response_refs'],
-            'chat' => ['enabled'],
         ]);
-        $this->assertFalse($res->json('chat.enabled'));
         $this->assertArrayNotHasKey('privacy_url', $res->json('legal'));
         $this->assertSame(array_keys($res->json('api.events')), array_keys($res->json('api.examples')));
 
@@ -79,11 +77,6 @@ class PublicSiteApiTest extends TestCase
         ], $this->site())->assertStatus(202)->assertJson(['ok' => true]);
 
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('equipe@odsign.test') && $m->replyToEmail === 'ana@example.com');
-    }
-
-    public function test_the_site_chat_no_longer_exists(): void
-    {
-        $this->postJson('/api/public/site/chat/start', ['nome' => 'Ana Lima', 'mensagem' => 'Quanto custa?'], $this->site())->assertNotFound();
     }
 
     public function test_metrics_ignore_an_invalid_url_without_recording_a_visit(): void

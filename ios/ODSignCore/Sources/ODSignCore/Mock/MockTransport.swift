@@ -14,7 +14,6 @@ public actor MockStore {
     let superadmin: Bool
     var saAccounts: [SuperadminAccount]
     var saUsers: [SuperadminUser]
-    var supportThreads: [SupportThread]
 
     public init(now: Date = Date(), superadmin: Bool = false) {
         rows = SampleData.rows(now: now)
@@ -22,7 +21,6 @@ public actor MockStore {
         self.superadmin = superadmin
         saAccounts = SampleData.superadminAccounts(now: now)
         saUsers = SampleData.superadminUsers(now: now)
-        supportThreads = SampleData.supportThreads(now: now)
         for row in rows {
             details[row.id] = SampleData.detail(id: row.id, now: now)
         }

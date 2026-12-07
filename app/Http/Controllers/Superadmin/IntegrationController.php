@@ -13,8 +13,9 @@ use App\Services\Auth\AppleSignIn;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
-use App\Services\HelpChat\HelpAgent;
 use App\Services\IntegrationConfigurator;
+use App\Services\Mail\HostingerMailClient;
+use App\Services\Mail\MailApiException;
 use App\Services\Marketing\ConversionDestinations;
 use App\Services\Marketing\ConversionFeeds;
 use App\Services\Notifier;
@@ -48,12 +49,10 @@ class IntegrationController extends Controller
     public const FIELDS = [
         'asaas' => ['api_key', 'environment', 'webhook_token', 'overdue_days'],
         's3' => ['key', 'secret', 'region', 'bucket', 'endpoint'],
-        'mail' => ['driver', 'host', 'port', 'username', 'password', 'encryption', 'key', 'secret', 'region', 'from_address', 'from_name'],
+        // E-mail: pela Mail API da Hostinger (o token da caixa, hPanel › E-mails › Agentic mail › API), SMTP ou SES.
+        'mail' => ['driver', 'api_token', 'host', 'port', 'username', 'password', 'encryption', 'key', 'secret', 'region', 'from_address', 'from_name'],
         'webhooks' => ['timeout'],
         'github' => ['token'],
-        // Chat de ajuda do app (assistente de IA nos Managed Agents da Anthropic, docs/modulos/chat-de-ajuda.md): a API
-        // key e os ids do agente e do ambiente criados na plataforma (o prompt e o modelo ficam lá). O Testar só confere.
-        'anthropic' => ['api_key', 'agent_id', 'environment_id'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
         // SMS da plataforma (exclusivo do Superadmin): SMS Mais; liga/desliga em Superadmin › SMS.
@@ -75,13 +74,13 @@ class IntegrationController extends Controller
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
-    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
+    public const SECRETS = ['api_key', 'api_token', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
 
     /**
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
      * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
      */
-    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id'];
+    public const COMPACT = ['api_key', 'api_token', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id'];
 
     /**
      * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
@@ -115,6 +114,8 @@ class IntegrationController extends Controller
 
         return Inertia::render('Superadmin/Integrations', [
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
+            // Caixa da Mail API da Hostinger que envia os e-mails (vem do token).
+            'mailAddress' => Integration::where('type', 'mail')->first()?->credential('address'),
             'webhookUrl' => route('webhooks.asaas'),
             'webhookTestUrl' => route('webhooks.test-receiver'),
             // Arquivo de importação do Google Ads: endereço e usuário (a senha fica na integração).
@@ -151,7 +152,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false, 'google_ads' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -204,6 +205,7 @@ class IntegrationController extends Controller
             // Remetente inválido ou porta fora da faixa derrubariam todos os envios (convites, lembretes, senha).
             'mail' => [
                 'credentials.driver' => ['nullable', 'in:smtp,ses,hostinger'],
+                'credentials.api_token' => ['nullable', 'string', 'max:400'],
                 'credentials.port' => ['nullable', 'integer', 'min:1', 'max:65535'],
                 'credentials.encryption' => ['nullable', 'in:tls,ssl,none'],
                 'credentials.from_address' => ['nullable', 'email'],
@@ -240,11 +242,6 @@ class IntegrationController extends Controller
                 'credentials.client_secret' => ['nullable', 'string', 'max:255'],
                 'credentials.ios_client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
             ],
-            'anthropic' => [
-                'credentials.api_key' => ['nullable', 'string', 'max:255'],
-                'credentials.agent_id' => ['nullable', 'string', 'max:80', 'regex:/^(agent_[A-Za-z0-9]+)?$/'],
-                'credentials.environment_id' => ['nullable', 'string', 'max:80', 'regex:/^(env_[A-Za-z0-9]+)?$/'],
-            ],
             'apple' => [
                 'credentials.team_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
                 'credentials.key_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
@@ -257,7 +254,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.agent_id.regex' => 'Cole o ID como o Console mostra (agent_...).', 'credentials.environment_id.regex' => 'Cole o ID como o Console mostra (env_...).', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.agent_id' => 'ID do agente', 'credentials.environment_id' => 'ID do ambiente']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -269,6 +266,19 @@ class IntegrationController extends Controller
                 continue; // valor mascarado: manter o atual
             }
             $current[$f] = in_array($f, self::COMPACT, true) && is_string($v) ? preg_replace('/\s+/u', '', $v) : $v;
+        }
+        // Mail API da Hostinger: o token novo é conferido na hora e diz qual caixa envia (o remetente é sempre ela).
+        if ($type === 'mail' && ($current['driver'] ?? null) === 'hostinger' && ! empty($current['api_token']) && ($current['api_token'] !== ($i->credentials['api_token'] ?? null) || empty($current['mailbox_id']))) {
+            try {
+                $mailbox = (new HostingerMailClient($current['api_token']))->me()['mailboxes'][0] ?? null;
+            } catch (MailApiException $e) {
+                return back()->withErrors(['credentials.api_token' => $e->getMessage()]);
+            }
+            if (! $mailbox) {
+                return back()->withErrors(['credentials.api_token' => 'O token não dá acesso a nenhuma caixa. Gere outro escolhendo a caixa que vai enviar.']);
+            }
+            $current['mailbox_id'] = $mailbox['resourceId'];
+            $current['address'] = $mailbox['address'];
         }
         if ($type === 'webhooks' && empty($current['timeout'])) {
             $current['timeout'] = 10;
@@ -424,7 +434,11 @@ class IntegrationController extends Controller
                 case 'mail':
                     // Testa as credenciais salvas no painel (mesmo com a integração desligada), não o .env; o remetente
                     // de Configurações gerais continua valendo. O mailer já resolvido é descartado para usar a nova configuração.
-                    if (($c['driver'] ?? 'smtp') !== 'ses' && ! trim((string) ($c['host'] ?? ''))) {
+                    if (($c['driver'] ?? null) === 'hostinger') {
+                        if (empty($c['api_token']) || empty($c['mailbox_id'])) {
+                            throw new \RuntimeException('Informe e salve o token da Mail API da Hostinger antes de testar.');
+                        }
+                    } elseif (($c['driver'] ?? 'smtp') !== 'ses' && ! trim((string) ($c['host'] ?? ''))) {
                         throw new \RuntimeException('Informe o servidor SMTP antes de testar.');
                     }
                     config(IntegrationConfigurator::mailConfig($c));
@@ -477,14 +491,6 @@ class IntegrationController extends Controller
                         $i->credentials = $c;
                         $i->active = true;
                     }
-                    break;
-                case 'anthropic':
-                    // Confere a chave, o agente e o ambiente na plataforma e as ferramentas declaradas no agente.
-                    abort_unless($i->exists, 422, 'Informe e salve a API key e os IDs antes de testar.');
-                    $r = app(HelpAgent::class)->check();
-                    abort_if($r['missing'] !== [], 422, 'O agente na plataforma não declara as ferramentas: '.implode(', ', $r['missing']).'.');
-                    $ok = true;
-                    $msg = "Conectado: {$r['agent']} (versão {$r['version']}, {$r['model']}), ambiente {$r['environment']}.".($r['extra'] ? ' Ferramentas que o app não executa: '.implode(', ', $r['extra']).'.' : '');
                     break;
                 case 'github':
                     // Testa o token salvo (mesmo com a integração desligada), no repositório do aplicativo.

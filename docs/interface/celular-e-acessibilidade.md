@@ -23,17 +23,16 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 |---|---|---|
 | Foco | `resources/css/app.css` | halo único de 2 px accent-100, sem `focus:`/`outline-none` nos componentes; os alvos que não são controles (`<main tabindex="-1">`, janela e gaveta que recebem o foco ao abrir) ficam sem o halo |
 | Pular para o conteúdo | `Components/ui/UiSkipLink.vue` (novo) + `.ods-skip` (`app.css`) | primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco; leva ao `<main id="conteudo" tabindex="-1">` |
-| Menu do celular | `composables/useMobileNav.ts` + os dois layouts (`Layouts/WorkspaceLayout.vue`) | ao abrir, o foco entra no primeiro item; o conteúdo, o rodapé, o aviso de comunicações e a camada `overlays` (o botão da Ajuda, que fica atrás do menu) ficam `inert` (o cabeçalho, com o fechar, segue no Tab); Esc fecha e devolve o foco ao botão; fechou por outro painel ou navegação com o foco dentro, o foco volta ao botão |
+| Menu do celular | `composables/useMobileNav.ts` + os dois layouts (`Layouts/WorkspaceLayout.vue`) | ao abrir, o foco entra no primeiro item; o conteúdo, o rodapé e a camada `overlays` ficam `inert` (o cabeçalho, com o fechar, segue no Tab); Esc fecha e devolve o foco ao botão; fechou por outro painel ou navegação com o foco dentro, o foco volta ao botão |
 | Foco do botão que fica indisponível | `Components/ui/UiButton.vue` + `focusNear` e `tabbables` (`composables/useDialogFocus.ts`) | com `loading`, o foco volta ao botão quando a resposta chega (se nada mais o pegou); desabilitado por um instante, o foco vai ao controle seguinte e volta quando o botão se libera; desabilitado de vez, fica no seguinte (dentro da janela). O mesmo à mão na paginação (`UiPagination`) e no tamanho do texto (`WorkspaceAppearance`) |
 | Nome dos grupos | `Components/ui/UiTabs.vue` (`label` obrigatório), `UiRadio` com `aria-labelledby` | toda lista de abas e todo grupo de opções com nome para o leitor de tela |
 | Controle fora do kit dentro do `UiField` | `Components/Superadmin/LogoUpload.vue` (`id`), `Superadmin/Proofs/SealCertificatePanel.vue` | o `for` do `UiField` aponta o controle, que leva a ajuda e o erro em aria-describedby (`fieldDescription` ou `<id>-help`/`<id>-error`) |
-| Menu recolhido | `useSidebar.ts` + layouts | nome de cada ícone para o leitor de tela (no Superadmin, `sr-only` no lugar do `aria-label`, para o número de conversas aguardando do Atendimento continuar no nome); "Voltar ao app" é link |
-| Área de toque | `.ods-hit` (`app.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiFilterMenu pill`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` (sm e md), `UiSortHeader`, `UiBackLink`, `UiBulkBar` (Limpar seleção), `UiCopyField` (abrir), toast, sino, remover dos recentes da busca e o ⓘ |
+| Menu recolhido | `useSidebar.ts` + layouts | nome de cada ícone para o leitor de tela; "Voltar ao app" é link |
+| Área de toque | `.ods-hit` (`app.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` (sm e md), `UiSortHeader`, `UiBackLink`, `UiBulkBar` (Limpar seleção), `UiCopyField` (abrir), toast, sino, remover dos recentes da busca e o ⓘ |
 | Toque com vizinhos colados | `Components/Notifications/NotificationItem.vue`, `resources/css/workspace.css` (`pointer: coarse`) | lida e excluir do aviso (o arquivar virou Excluir em 02/12/2026) e mês/ano do calendário (`UiDateInput`) com 40 px só na tela de toque; com o mouse, o desenho de antes |
 | Nome e descrição dos controles com rótulo | `Components/ui/UiSwitch.vue`, `UiCheckbox.vue`, `UiRadio.vue` | o nome é só o rótulo (`aria-labelledby`) e a `description` vai por `aria-describedby` (antes era lida duas vezes) |
 | Código do país do celular | `Components/ui/UiPhoneInput.vue` | "Brasil (+55). Para outro país, comece com +" também em `sr-only`, na descrição do campo (o "+55" é visual e a dica só abre com o mouse) |
-| Escolher na lista com o mouse | `GlobalSearch`, `SuperadminSearch`, `Superadmin/RemotePicker`, `WaChatComposer` (como no `UiAutocomplete`) | `@mousedown.prevent` (o campo não perde o foco) e a escolha no `@click`, que também chega pelo leitor de tela; opções com 40 px no `RemotePicker` |
-| Janela da Ajuda no celular | `Components/Support/ChatWindow.vue` + `trapTabWithin` (`composables/useDialogFocus.ts`) | na tela cheia do celular, `aria-modal`, o foco entra no painel ao abrir (sem abrir o teclado), o Tab gira dentro e, ao fechar, volta ao botão flutuante (`HelpPanel`, depois da renderização) |
+| Escolher na lista com o mouse | `GlobalSearch`, `SuperadminSearch`, `Superadmin/RemotePicker` (como no `UiAutocomplete`) | `@mousedown.prevent` (o campo não perde o foco) e a escolha no `@click`, que também chega pelo leitor de tela; opções com 40 px no `RemotePicker` |
 | Região principal | `Layouts/FocusLayout.vue`, `Pages/Auth/Signup.vue` | Preparar com `<main id="conteudo" tabindex="-1">`, como o app, o Superadmin, a assinatura e o acesso; as etapas 2 e 3 do cadastro também num `<main>` (só a primeira tinha) |
 | ⓘ ao lado do rótulo | `Components/ui/UiInfoTip.vue` (novo) | o ícone de 16 com a explicação no `UiTooltip`, área de toque de 40 e o nome em `label` (Preparar: Papel, Forma de autenticação, Código de acesso) |
 | Dica | `lib/tooltip.ts` (`v-tooltip`) e `Components/ui/UiTooltip.vue` | Esc fecha com o foco em qualquer lugar (WCAG 1.4.13); a dica que só repete o nome do controle não vira descrição; aberta pelo foco, a `v-tooltip` descreve o controle focado, também quando a diretiva está num invólucro (campos sobre o PDF da assinatura); no `UiTooltip`, o texto também em `sr-only` ligado ao controle por aria-describedby (o motivo do botão desabilitado é lido); o cursor "não permitido" do invólucro vem do `app.css` (`data-disabled-hint`) |
@@ -67,7 +66,7 @@ assinatura (`Pages/Signing/Show.vue`), ao cadastro e às buscas remotas.
    - o `UiSpinner` é sempre uma região viva com "Carregando...": ao lado de um texto que já dizia o que carregava, o
      leitor lia duas vezes ("Carregando... Pesquisando…", "Aguardando Aguardando pagamento") e, em quatro lugares, havia
      uma região viva dentro de outra ("Finalizando a sua assinatura…", "Buscando usuários…", o carregar da revisão de IA, o
-     Pix aguardando). Uma tela já escondia o spinner à mão (`aria-hidden` no "digitando" da Ajuda);
+     Pix aguardando);
    - "Pesquisando…", "Buscando…" e "Nenhum resultado" das buscas (global, do Superadmin e o `RemotePicker`) apareciam sem
      ser anunciados;
    - na assinatura, os campos de assinatura e de rubrica seguiam com o nome "Assinar aqui"/"Rubricar aqui" depois de
@@ -80,19 +79,18 @@ assinatura (`Pages/Signing/Show.vue`), ao cadastro e às buscas remotas.
    lista).
 3. Celular e contraste:
    - os avisos rápidos ficavam fixos a 16 px da base e cobriam, por 6 a 8 s, a barra do **Assinar**, a barra do fluxo de
-     Preparar no celular e a faixa das ações em lote (o erro e o "Desfazer" caíam por cima da ação principal; o botão da
-     Ajuda já subia acima da faixa de seleção);
+     Preparar no celular e a faixa das ações em lote (o erro e o "Desfazer" caíam por cima da ação principal);
    - os campos de texto opcionais ou preenchidos sobre o PDF da assinatura com o contorno em `ink-300` (cerca de 1,8:1,
      abaixo dos 3:1 de um controle).
 
 **Correções**
 
 - `Components/ui/UiSpinner.vue`: `decorative` (só o anel, `aria-hidden`, sem região viva própria). Usado com a região
-  viva no texto (`role="status"` em quem usa) em `GlobalSearch`, `Superadmin/SuperadminSearch`, `Superadmin/RemotePicker`
-  (as duas formas, com a dica também anunciada), `Superadmin/CouponUsesDrawer`, `Superadmin/FeatureOverridesDrawer`,
-  `Superadmin/Reviews/ReviewDrawer`, `Superadmin/Reviews/ReviewQueue`, `Pages/Settings/Checkout.vue` (Pix),
-  `Pages/Superadmin/Integrations.vue` (teste da FreeTSA), `Pages/Superadmin/Team/Index.vue`, `Pages/Signing/Show.vue`
-  (Finalizando) e `Support/ChatThread.vue` (no lugar do `aria-hidden` à mão). Spinner sozinho, dentro de botão com nome
+  viva no texto (`role="status"` em quem usa) em `GlobalSearch`, `Superadmin/SuperadminSearch`,
+  `Superadmin/RemotePicker` (as duas formas, com a dica também anunciada), `Superadmin/CouponUsesDrawer`,
+  `Superadmin/FeatureOverridesDrawer`, `Superadmin/Reviews/ReviewDrawer`, `Superadmin/Reviews/ReviewQueue`,
+  `Pages/Settings/Checkout.vue` (Pix), `Pages/Superadmin/Integrations.vue` (teste da FreeTSA),
+  `Pages/Superadmin/Team/Index.vue` e `Pages/Signing/Show.vue` (Finalizando). Spinner sozinho, dentro de botão com nome
   próprio (fila de revisões, foto do perfil) ou no `loading` do `UiButton` segue como estava.
 - `resources/css/app.css`: `.ods-toaster`, a distância da base pela maior barra fixa (`--ods-selection-height` do
   `UiBulkBar` ou `--ods-bottom-bar`); `UiToaster` com ela; `Pages/Signing/Show.vue` define `--ods-bottom-bar` com a
@@ -113,7 +111,7 @@ celular, do sino, das janelas e gavetas (Esc, foco preso e devolvido, folha no c
 só de ícone; `alt` em todas as imagens; nenhum `title` como dica, `focus:`, `outline-none` nem `cursor-pointer`; nenhum
 texto em `ink-300` ou `ink-400`; rolagem lateral só em `relative overflow-x-auto`; grades de 2 colunas na base só em
 indicadores e pares curtos; larguras mínimas de 12rem ao lado dos botões; linhas clicáveis com um botão na linha;
-movimento reduzido global (também o pulso do botão da Ajuda).
+movimento reduzido global.
 
 **Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js` e `vite build` passaram durante e no fim do
 trabalho. A conclusão roda todas outra vez (`php artisan test`, `vendor/bin/pint --test`). Nenhum arquivo PHP, rota,
@@ -149,15 +147,11 @@ assinatura e acesso).
      (sino e Notificações), em subir e descer documento de Preparar no topo ou no fim e no Reenviar do código;
    - o mesmo nos botões escritos à mão que se desabilitam pelo uso: Anterior e Próxima da paginação (`UiPagination`) na
      primeira e na última página, e Aumentar e Diminuir texto (`WorkspaceAppearance`) no limite;
-   - com o menu do celular aberto, o botão da Ajuda (camada `overlays`) seguia no Tab, escondido atrás do menu (o foco
-     chegava a um controle que não se via);
    - a ordem dos provedores de SMS (subir e descer) em botões escritos à mão, fora do `UiButton` do kit (regra "Botão só de
      ícone"), com a mesma perda de foco.
 2. Leitor de tela:
    - nos campos sobre o PDF da assinatura, a dica ("Obrigatório", "Opcional" ou a instrução de quem enviou) estava na
      `v-tooltip` do invólucro: o aria-describedby ia para um `<div>` sem foco e nunca era lido;
-   - Superadmin › Integrações › Anthropic: o grupo "Conexão usada" (`UiRadio`) sem nome, com um `<label>` do `UiField`
-     sem campo a que se ligar;
    - Superadmin › Configurações gerais: Logotipo e Favicon (app e Superadmin) com o `<label>` solto e a ajuda e o erro
      fora do botão de envio; o arquivo do certificado do selo (Integrações) com a ajuda e o erro fora do campo;
    - abas (`UiTabs`) sem nome no detalhe da conta e do usuário (Superadmin), em Equipe › Adicionar e em Adotar sua
@@ -171,12 +165,9 @@ assinatura e acesso).
   (uma janela que abriu, um campo); desabilitado por um instante, o foco vai ao seguinte e volta quando o botão se libera;
   desabilitado de vez, fica no seguinte. Vale para todas as telas, sem mudar nenhum uso.
 - `UiPagination` e `WorkspaceAppearance`: o foco passa ao outro botão do par quando o usado se desabilita.
-- `Layouts/WorkspaceLayout.vue`: a camada `overlays` `inert` com o menu do celular aberto (janelas e o painel da Ajuda
-  vão para o `<body>`; a Ajuda fecha quando o menu abre).
 - `lib/tooltip.ts`: aberta pelo foco, a dica descreve o controle focado (o `focusin` traz o alvo); pelo mouse, o próprio
   elemento, como antes; ao fechar, tira só a própria referência do elemento certo.
 - `Superadmin/Sms/SmsOverview.vue`: subir e descer pelo `UiButton variant="ghost" icon size="sm"` (ícone de 20).
-- `Pages/Superadmin/Integrations.vue`: "Conexão usada" como título do grupo, ligado por `aria-labelledby`.
 - `Superadmin/LogoUpload.vue` com `id` (o `for` do `UiField`; ajuda ou erro em aria-describedby) e
   `Pages/Superadmin/Settings/General.vue` com os quatro `for`/`id`; `Superadmin/Proofs/SealCertificatePanel.vue` com
   `fieldDescription` e `aria-invalid` no arquivo do certificado.
@@ -225,13 +216,7 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
 
 **Achados**
 
-1. Teclado e foco:
-   - a janela da Ajuda (`ChatWindow`) cobre a tela inteira no celular, mas era uma janela não modal: o Tab e o leitor de
-     tela seguiam para a página escondida atrás, e o foco não entrava nela ao abrir (no celular o campo não recebe o
-     foco, para o teclado não subir sozinho);
-   - ao fechar a Ajuda no celular, o foco não voltava ao botão flutuante: ele ainda estava escondido (`max-sm:hidden`)
-     no instante do `focus()`.
-2. Leitor de tela:
+1. Leitor de tela:
    - `UiSwitch`, `UiCheckbox` e `UiRadio` com `description`: a descrição ficava dentro do `<label>` e entrava no nome do
      controle, além do aria-describedby (lida duas vezes);
    - `UiPhoneInput`: o "+55" é `aria-hidden` e a dica "Para outro país, comece com +" só abria com o mouse (nem o
@@ -239,12 +224,11 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
    - `UiStatus`: com mais de uma pessoa na vez, os nomes completos só apareciam na dica do mouse;
    - Preparar (`FocusLayout`) sem a região principal (`<main>`);
    - `UiCard` só com ações e sem título deixava um `<h3>` vazio;
-   - busca global, busca do Superadmin, `RemotePicker` e respostas rápidas do Chat escolhiam a opção no `mousedown`: o
-     acionamento pelo leitor de tela (que dispara `click`) não escolhia nada (o mesmo corrigido no `UiAutocomplete` na
-     revisão anterior);
+   - busca global, busca do Superadmin e `RemotePicker` escolhiam a opção no `mousedown`: o acionamento pelo leitor de
+     tela (que dispara `click`) não escolhia nada (o mesmo corrigido no `UiAutocomplete` na revisão anterior);
    - registro da revisão de IA (`ReviewDrawer`): a hora em branco a 30% sobre o nanquim (abaixo de 3:1), o "⎿" lido
      pelo leitor de tela e a área com rolagem própria fora do Tab.
-3. Celular e toque:
+2. Celular e toque:
    - "Limpar seleção" do `UiBulkBar` com 32 px de altura no celular (`workspace.css`) e sem a `.ods-hit`, embora o
      registro anterior a desse como aplicada;
    - lida e arquivar do aviso (`NotificationItem`) com 32 px na tela de toque;
@@ -254,16 +238,13 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
 
 **Correções**
 
-- `composables/useDialogFocus.ts`: `trapTabWithin(el, e)` exportado (o mesmo cálculo do `UiModal` e do `UiDrawer`);
-  `ChatWindow` com `aria-modal`, `tabindex="-1"`, foco no painel ao abrir e o Tab preso, só no celular (no computador a
-  Ajuda continua ao lado da página); `HelpPanel` devolve o foco depois da renderização.
 - `UiSwitch`, `UiCheckbox` (com `description`) e `UiRadio` (opção com `description`): nome por `aria-labelledby` só no
   rótulo.
 - `UiPhoneInput`: o texto da dica também em `sr-only`, ligado ao campo por aria-describedby (some com o "+" digitado).
 - `UiStatus`: o texto visível `aria-hidden` e "Falta Ana, Bruno e Carla" em `sr-only`.
 - `FocusLayout`: `<main id="conteudo" tabindex="-1">`. `UiCard`: o `<h3>` só com `title`.
-- `GlobalSearch`, `SuperadminSearch`, `RemotePicker` e `WaChatComposer`: `@mousedown.prevent` + `@click`; `RemotePicker`
-  com opções de 40 px; o remover dos recentes com `.ods-hit`.
+- `GlobalSearch`, `SuperadminSearch` e `RemotePicker`: `@mousedown.prevent` + `@click`; `RemotePicker` com opções de 40
+  px; o remover dos recentes com `.ods-hit`.
 - `ReviewDrawer`: hora em branco a 60%, "⎿" `aria-hidden`, o registro com nome, `tabindex="0"` e `relative`.
 - `UiBulkBar` e `UiSegmented` md com `.ods-hit`; `NotificationItem` com 40 px na tela de toque
   (`[@media(hover:none)]:h-10 w-10`, sem mudar o desenho com o mouse); `workspace.css`: as setas do calendário com
@@ -330,8 +311,7 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
    - a `v-tooltip` repetia como descrição o nome do controle ("Recolher o menu, Recolher o menu");
    - toasts com uma região viva dentro de outra (o contêiner com `aria-live` e cada aviso com `role="status"`); o erro só
      pela cor da borda e do ícone;
-   - o contador do menu lateral lido só como número ("Envelopes 3"); no Superadmin recolhido, o `aria-label` de cada item
-     escondia o "N conversas aguardando a equipe" do Atendimento;
+   - o contador do menu lateral lido só como número ("Envelopes 3");
    - "Voltar ao app" do Superadmin era um botão com `router.visit` (navegação deve ser link);
    - o filtro em chip (`UiFilterMenu`) dizia só a escolha ("Últimos 6 meses"), sem dizer o que filtra;
    - o `UiSpinner` com `aria-label` numa região vazia (o carregamento não era anunciado);
@@ -347,7 +327,7 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
    - a paginação com a borda em ink-300 (1,7:1, abaixo dos 3:1 de um controle; os botões secundários usam ink-500);
    - "Versão" do menu do Superadmin em branco a 40% sobre o nanquim, em 11 px (abaixo de 4,5:1);
    - sem regra global de `prefers-reduced-motion`: janelas, gavetas, toasts, expansões e interruptores animavam sempre
-     (só o menu do celular, o sino e a Ajuda tinham `motion-reduce:`).
+     (só o menu do celular e o sino tinham `motion-reduce:`).
 5. Padrão repetido: o ⓘ ao lado do rótulo (`UiTooltip` + botão com `Info` de 16) escrito à mão 3 vezes em Preparar; o
    cursor "não permitido" do `UiTooltip` declarado no componente (`has-[:disabled]:cursor-not-allowed`).
 
@@ -357,8 +337,8 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
   global de `prefers-reduced-motion` e o cursor do `data-disabled-hint`.
 - Novos no kit: `UiSkipLink.vue` e `UiInfoTip.vue` (as 3 cópias de Preparar trocadas).
 - `useMobileNav` com o menu (`menu`): foco no primeiro item ao abrir e de volta ao botão; `AppLayout` e
-  `SuperadminLayout` com o "Pular para o conteúdo", `<main id="conteudo" tabindex="-1">`, `inert` no conteúdo, no rodapé
-  e no aviso de comunicações com o menu aberto, `aria-controls` e o nome do botão da busca do celular, o contador com
+  `SuperadminLayout` com o "Pular para o conteúdo", `<main id="conteudo" tabindex="-1">`, `inert` no conteúdo e no
+  rodapé com o menu aberto, `aria-controls` e o nome do botão da busca do celular, o contador com
   "aguardando você" em `sr-only`; no Superadmin, os nomes do menu recolhido em `sr-only`, "Voltar ao app" como `Link` e
   a versão em branco a 60%.
 - `lib/tooltip.ts`: Esc em qualquer lugar e sem descrição repetida; `UiTooltip`: texto em `sr-only` ligado ao controle
@@ -375,7 +355,7 @@ prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leit
 Conferido e já de acordo (sem mudança): `UiModal`/`UiDrawer` (Esc, foco preso e devolvido, folha no celular),
 `UiDropdown` (setas, Home, End, Esc e Tab), `UiTabs` e `UiSegmented` (setas e só a ativa no Tab), campos com rótulo e
 erro ligados (`UiField`/`fieldDescription`), `aria-current` nos menus, abas e pílulas, `aria-expanded`/`aria-controls`
-nos grupos do menu, no "Mais opções" de Preparar, no sino e na Ajuda; títulos das páginas pelo `<Head>`; grades com
+nos grupos do menu, no "Mais opções" de Preparar e no sino; títulos das páginas pelo `<Head>`; grades com
 `grid-cols-1` na base; rolagem lateral das tabelas em `relative overflow-x-auto`; nenhum `title` como dica, `focus:`,
 `outline-none` nem `cursor-pointer` nos componentes; nenhum texto em `ink-300` (só o estado desabilitado da paginação).
 

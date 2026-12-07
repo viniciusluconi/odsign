@@ -20,7 +20,7 @@ ou SMS), no navegador, sem instalar nada: é assim em todo o mercado brasileiro.
 | Detalhes: situação, documentos (prévia), destinatários com forma de envio, autenticação e cada etapa | Campos no documento (o envio do app é sem campos, como a tela Preparar) |
 | **Assinar agora** a própria parte (página segura do ODSign dentro do app) | Fotos do documento pessoal e selfies dos signatários (sensíveis; cada visualização vai para a trilha) |
 | Reenviar, anular (com motivo), histórico | Usuários, API, webhooks, integrações, Superadmin |
-| Enviar documento: Arquivos, câmera (digitalização em PDF), Fotos e o **Abrir com/Compartilhar** de outros apps (WhatsApp, Mail, Arquivos) | Painel Ajuda (chat) |
+| Enviar documento: Arquivos, câmera (digitalização em PDF), Fotos e o **Abrir com/Compartilhar** de outros apps (WhatsApp, Mail, Arquivos) | |
 | Destinatários da agenda (sem pedir acesso aos contatos) e dos recentes, forma de envio, autenticação e CPF/CNPJ | |
 | Baixar e compartilhar o documento assinado, o original e o pacote com as provas | |
 | Notificações (os avisos de envelopes do sino) e **push** | |

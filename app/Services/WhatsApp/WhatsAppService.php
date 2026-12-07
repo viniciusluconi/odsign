@@ -13,13 +13,10 @@ use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditLogger;
-use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
-use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -365,7 +362,6 @@ class WhatsAppService
         $message = WhatsappMessage::create($this->base($action, $to, $context) + [
             'template_name' => $template->name,
             'language' => $template->language,
-            'body' => TemplateSchema::render($template, $a->mapping ?? [], $values), // texto para o Chat (código e links mascarados)
             'status' => 'queued',
             'counts_quota' => $countsQuota,
         ]);
@@ -373,193 +369,29 @@ class WhatsAppService
         return [$message, $components];
     }
 
-    /** @return array<string, mixed> $to: número ou, de quem usa nome de usuário no WhatsApp, o BSUID (fica como veio) */
+    /** @return array<string, mixed> */
     protected function base(string $action, string $to, array $context): array
     {
         return [
             'action' => $action,
-            'to' => MetaClient::isBsuid($to) ? $to : (Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to)),
+            'to' => Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,
             'envelope_id' => $context['envelope_id'] ?? null,
-            'phone_number_id' => $context['phone_number_id'] ?? null,
         ];
     }
 
-    // ---------------------------------------------------------------- relacionamento (jornadas)
-
     /**
-     * Número de relacionamento (Superadmin › WhatsApp › Visão geral › "Usar para relacionamento"): boas-vindas,
-     * jornadas e respostas dos clientes saem por ele, separados dos convites e códigos. Só vale se ainda estiver
-     * entre os números da conta.
-     */
-    public function relationshipNumberId(): ?string
-    {
-        $id = (string) Setting::get('whatsapp.relationship_number_id', '');
-        if ($id === '') {
-            return null;
-        }
-        $numbers = $this->snapshot()['numbers'] ?? [];
-
-        return ! $numbers || collect($numbers)->contains(fn ($n) => (string) ($n['id'] ?? '') === $id) ? $id : null;
-    }
-
-    public function setRelationshipNumber(?string $id): void
-    {
-        Setting::put('whatsapp.relationship_number_id', (string) $id);
-    }
-
-    /** @return array<string, mixed>|null o número de relacionamento como está no retrato da conta */
-    public function relationshipNumber(): ?array
-    {
-        $id = $this->relationshipNumberId();
-
-        return $id ? collect($this->snapshot()['numbers'] ?? [])->first(fn ($n) => (string) ($n['id'] ?? '') === $id) : null;
-    }
-
-    /**
-     * Limite do portfólio (pessoas por 24 h fora da janela de atendimento), lido do retrato: o maior entre a conta e
-     * os números. Null: desconhecido. PHP_INT_MAX: ilimitado.
-     */
-    public function portfolioLimit(): ?int
-    {
-        $s = $this->snapshot();
-        $tiers = [$s['waba']['whatsapp_business_manager_messaging_limit'] ?? null];
-        foreach ($s['numbers'] ?? [] as $n) {
-            $tiers[] = $n['whatsapp_business_manager_messaging_limit'] ?? $n['messaging_limit_tier'] ?? null;
-        }
-        $max = null;
-        foreach ($tiers as $tier) {
-            $v = self::tierValue(is_string($tier) ? $tier : null);
-            if ($v !== null) {
-                $max = max($max ?? 0, $v);
-            }
-        }
-
-        return $max;
-    }
-
-    public static function tierValue(?string $tier): ?int
-    {
-        return match (strtoupper((string) $tier)) {
-            'TIER_50' => 50,
-            'TIER_250' => 250,
-            'TIER_1K' => 1000,
-            'TIER_2K' => 2000,
-            'TIER_10K' => 10000,
-            'TIER_100K' => 100000,
-            'TIER_UNLIMITED' => PHP_INT_MAX,
-            default => null,
-        };
-    }
-
-    /**
-     * Resposta em texto livre (dentro da janela de atendimento), pelo número que recebeu a mensagem. Fica no histórico
-     * como "Resposta automática" ou, no Chat, como resposta da equipe (chat_reply, com quem escreveu em sender_id). As
-     * antigas do assistente de IA ficaram como chat_ai. Nunca lança: devolve null quando não saiu (o erro da Meta fica no registro).
-     *
-     * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null}  $context
-     */
-    public function sendText(string $to, string $body, ?string $phoneNumberId = null, array $context = [], string $action = 'relationship_reply'): ?WhatsappMessage
-    {
-        if (! $this->configured()) {
-            return null;
-        }
-        $message = WhatsappMessage::create($this->base($action, $to, $context + ['phone_number_id' => $phoneNumberId]) + ['status' => 'queued', 'counts_quota' => false, 'body' => mb_substr($body, 0, 4096), 'sender_id' => $context['sender_id'] ?? null]);
-        try {
-            $res = $this->client()->sendText($message->to, $body, $phoneNumberId, str_contains($body, 'https://'));
-            $message->update(['status' => 'accepted', 'wamid' => $res['messages'][0]['id'] ?? null, 'wa_id' => $res['contacts'][0]['wa_id'] ?? $res['contacts'][0]['user_id'] ?? null]);
-
-            return $message;
-        } catch (MetaApiException $e) {
-            $message->update(['status' => 'failed', 'failed_at' => now(), 'error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
-            Log::warning('Falha na resposta automática do WhatsApp', ['message_id' => $message->id, 'error' => $e->getMessage()]);
-
-            return null;
-        }
-    }
-
-    /**
-     * Arquivo da equipe no Chat (imagem, vídeo, áudio ou documento, só dentro da janela de atendimento): guarda a cópia
-     * cifrada para a conversa, envia o arquivo para a Meta e a mensagem com o id dele. Nunca lança: o registro volta
-     * "failed", com o erro da Meta, quando não saiu.
-     *
-     * @param  array{type: string, mime: string, name: string, size: int}  $media
-     * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null}  $context
-     */
-    public function sendMedia(string $to, array $media, string $contents, ?string $caption = null, ?string $phoneNumberId = null, array $context = [], string $action = 'chat_reply'): WhatsappMessage
-    {
-        $message = WhatsappMessage::create($this->base($action, $to, $context + ['phone_number_id' => $phoneNumberId]) + ['status' => 'queued', 'counts_quota' => false, 'body' => $caption, 'media' => $media, 'sender_id' => $context['sender_id'] ?? null]);
-        try {
-            $path = 'whatsapp/chat/'.($message->conversation_id ?: 'sem-conversa').'/out-'.$message->id;
-            app(DocumentStorage::class)->put($path, Crypt::encryptString($contents));
-            $media['path'] = $path;
-        } catch (\Throwable $e) {
-            Log::warning('Falha ao guardar a cópia do arquivo do Chat', ['message_id' => $message->id, 'error' => $e->getMessage()]);
-        }
-        try {
-            $client = $this->client();
-            $media['id'] = $client->uploadMedia($contents, $media['mime'], $media['name'], $phoneNumberId);
-            $res = $client->sendMedia($message->to, $media['type'], $media['id'], $caption, $media['name'], $phoneNumberId);
-            $message->update(['status' => 'accepted', 'media' => $media, 'phone_number_id' => $phoneNumberId ?: $client->phoneNumberId(), 'wamid' => $res['messages'][0]['id'] ?? null, 'wa_id' => $res['contacts'][0]['wa_id'] ?? $res['contacts'][0]['user_id'] ?? null]);
-        } catch (MetaApiException $e) {
-            $message->update(['status' => 'failed', 'failed_at' => now(), 'media' => $media, 'error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
-            Log::warning('Falha no envio de arquivo pelo WhatsApp', ['message_id' => $message->id, 'error' => $e->getMessage()]);
-        }
-
-        return $message;
-    }
-
-    /**
-     * Modelo aprovado escolhido no Chat (fora das ações): os valores vêm digitados pela equipe, um por parâmetro do
-     * modelo (body.1, header.1, button.0; a imagem do cabeçalho é a do modelo). Envia na hora e devolve o registro e o
-     * erro da Meta (null quando aceito). Não conta na cota de nenhuma conta.
-     *
-     * @param  array<string, string>  $values
-     * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null, phone_number_id?: string|null}  $context
-     * @return array{0: WhatsappMessage, 1: MetaApiException|null}
-     */
-    public function sendTemplateNow(WhatsappTemplate $t, string $to, array $values, array $context = [], string $action = 'chat_template'): array
-    {
-        $mapping = collect(TemplateSchema::parameters($t))->mapWithKeys(fn ($p) => [$p['key'] => $p['key']])->all();
-        $message = WhatsappMessage::create($this->base($action, $to, $context) + [
-            'template_name' => $t->name,
-            'language' => $t->language,
-            'body' => TemplateSchema::render($t, $mapping, $values),
-            'status' => 'queued',
-            'counts_quota' => false,
-            'sender_id' => $context['sender_id'] ?? null,
-        ]);
-
-        return [$message, $this->deliver($message, TemplateSchema::components($t, $mapping, $values))];
-    }
-
-    /**
-     * Cria o modelo a partir do formulário (editor ou recomendado): com imagem no cabeçalho, envia antes a amostra
-     * para a Meta (header_handle).
+     * Cria o modelo a partir do formulário (editor ou recomendado).
      *
      * @param  array<string, mixed>  $data  validado por TemplateBuilder::rules()
      */
     public function createFromForm(array $data, ?User $by = null): WhatsappTemplate
     {
-        if (($image = trim((string) ($data['header_image'] ?? ''))) !== '' && empty($data['header_handle'])) {
-            $data['header_handle'] = $this->headerHandle($image);
-        }
         $built = TemplateBuilder::build($data);
 
         return $this->createTemplate($built['payload'], $by, $built['variables']);
-    }
-
-    /** Envia a imagem de cabeçalho (public/whatsapp/{nome}.png) como amostra e devolve o header_handle. */
-    public function headerHandle(string $image): string
-    {
-        $path = WhatsAppActions::headerImagePath($image);
-        if (! is_file($path)) {
-            throw new MetaApiException('Imagem do cabeçalho não encontrada: public/whatsapp/'.basename($image).'.png.');
-        }
-
-        return $this->client()->uploadSample((string) file_get_contents($path), basename($path), 'image/png');
     }
 
     /**
@@ -571,21 +403,12 @@ class WhatsAppService
     public function deliver(WhatsappMessage $message, array $components, bool $retry = false): ?MetaApiException
     {
         try {
-            // Marketing vai pela Marketing Messages API; o número é o gravado na mensagem (relacionamento) ou o da integração.
-            $category = WhatsappTemplate::where('name', (string) $message->template_name)->where('language', (string) $message->language)->value('category');
-            if ($category === 'AUTHENTICATION' && MetaClient::isBsuid($message->to)) {
-                // A Meta recusa (131062): códigos só vão para número de celular.
-                throw new MetaApiException('Modelo de autenticação só vai para número de celular: esta pessoa usa nome de usuário no WhatsApp e não informou o número.', 131062);
-            }
-            $client = $this->client();
-            $res = $client->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, 'odsign:'.$message->id, $message->phone_number_id, $category === 'MARKETING');
+            $res = $this->client()->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, 'odsign:'.$message->id);
             $held = in_array($res['messages'][0]['message_status'] ?? null, ['held_for_quality_assessment', 'paused'], true);
             $message->update([
-                'phone_number_id' => $message->phone_number_id ?: $client->phoneNumberId(),
                 'status' => 'accepted',
                 'wamid' => $res['messages'][0]['id'] ?? null,
-                // Quem adotou nome de usuário pode vir só com o BSUID (user_id) em vez do wa_id.
-                'wa_id' => $res['contacts'][0]['wa_id'] ?? $res['contacts'][0]['user_id'] ?? null,
+                'wa_id' => $res['contacts'][0]['wa_id'] ?? null,
                 'error_code' => null,
                 // Ritmo de envio do portfólio em avaliação: a Meta segura a mensagem e pode descartá-la (135000).
                 'error' => $held ? 'Retida pela Meta para avaliação de qualidade: pode atrasar ou não ser entregue.' : null,
@@ -661,7 +484,7 @@ class WhatsAppService
             }
             $before = $seen[$id] ?? null;
             if (isset(self::QUALITY_RANK[$before]) && self::QUALITY_RANK[$now] < self::QUALITY_RANK[$before]) {
-                app(PlatformAlerts::class)->whatsappQuality($id, (string) (($n['display_phone_number'] ?? '') ?: $id), $before, $now, $id === $sender, $id === $this->relationshipNumberId());
+                app(PlatformAlerts::class)->whatsappQuality($id, (string) (($n['display_phone_number'] ?? '') ?: $id), $before, $now, $id === $sender);
             }
             $seen[$id] = $now;
             $changed = true;
@@ -791,8 +614,7 @@ class WhatsAppService
             foreach ($entry['changes'] ?? [] as $change) {
                 $value = is_array($change['value'] ?? null) ? $change['value'] : [];
                 match ($change['field'] ?? null) {
-                    'messages' => $this->messagesChange($value),
-                    'user_preferences' => $this->inbound()->preferences($value),
+                    'messages' => $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []),
                     'message_template_status_update' => $this->templateStatus($value),
                     'message_template_quality_update' => $this->templateChange($value, ['quality' => strtoupper((string) ($value['new_quality_score'] ?? 'UNKNOWN'))]),
                     'template_category_update' => $this->categoryChange($value),
@@ -803,21 +625,11 @@ class WhatsAppService
         }
     }
 
-    /** Campo "messages": situação das mensagens enviadas e mensagens recebidas (botões, texto, SAIR). */
-    protected function messagesChange(array $value): void
-    {
-        $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []);
-        if (is_array($value['messages'] ?? null) && $value['messages']) {
-            $this->inbound()->receive($value);
-        }
-    }
-
-    protected function inbound(): WhatsAppInbound
-    {
-        return app(WhatsAppInbound::class);
-    }
-
-    /** @param  list<array<string, mixed>>  $statuses */
+    /**
+     * Situação das mensagens enviadas (enviada, entregue, lida ou com falha).
+     *
+     * @param  list<array<string, mixed>>  $statuses
+     */
     protected function statuses(array $statuses): void
     {
         foreach ($statuses as $s) {
@@ -828,12 +640,6 @@ class WhatsAppService
             $status = is_string($s['status'] ?? null) ? $s['status'] : '';
             $at = isset($s['timestamp']) && is_scalar($s['timestamp']) ? Carbon::createFromTimestamp((int) $s['timestamp']) : now();
             $data = [];
-            // Quem recebeu, pelo BSUID (recipient_user_id, desde abril de 2026; o número, recipient_id, só quando a Meta
-            // pode mostrar): o BSUID fica na mensagem (wa_id) e na conversa.
-            $bsuid = is_string($s['recipient_user_id'] ?? null) && MetaClient::isBsuid($s['recipient_user_id']) ? $s['recipient_user_id'] : null;
-            if ($bsuid && $message->wa_id !== $bsuid) {
-                $data['wa_id'] = $bsuid;
-            }
             // pricing chega no sent ou no delivered/read; "billable" está obsoleto: cobrança = type "regular".
             if (isset($s['pricing']['category']) && is_string($s['pricing']['category'])) {
                 $data['pricing_category'] = $s['pricing']['category'];
@@ -867,18 +673,6 @@ class WhatsAppService
             }
             if ($data) {
                 $message->update($data);
-            }
-            if ($bsuid) {
-                app(WhatsAppChat::class)->learn($message, is_string($s['recipient_id'] ?? null) ? (string) preg_replace('/\D+/', '', $s['recipient_id']) : null, $bsuid);
-            }
-            if (($data['status'] ?? null) === 'failed') {
-                // 131050 (a pessoa parou as ofertas no WhatsApp) tira o número do marketing; etapa de jornada com 131049
-                // tenta de novo em 24 h.
-                try {
-                    app(JourneyService::class)->deliveryFailed($message);
-                } catch (\Throwable $e) {
-                    Log::warning('Falha ao tratar a entrega da jornada', ['message_id' => $message->id, 'error' => $e->getMessage()]);
-                }
             }
         }
     }

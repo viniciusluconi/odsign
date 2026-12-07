@@ -144,13 +144,12 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                 </header>
                 <!-- A área que rola; scroll-region: o Inertia guarda e restaura a posição dela ao navegar. -->
                 <div class="ods-workspace-body" scroll-region>
-                    <slot name="banner" />
                     <main id="conteudo" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
                     <slot name="footer" />
                 </div>
             </div>
         </div>
-        <!-- Com o menu do celular aberto, o botão da Ajuda fica atrás dele: fora do Tab e do leitor de tela. -->
+        <!-- Com o menu do celular aberto, o que flutua fica atrás dele: fora do Tab e do leitor de tela. -->
         <div :inert="mobileOpen"><slot name="overlays" /></div>
         <UiToaster />
     </div>

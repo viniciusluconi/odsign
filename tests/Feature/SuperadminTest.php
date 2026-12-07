@@ -150,7 +150,7 @@ class SuperadminTest extends TestCase
     {
         // O sistema fica no Dashboard (antes, a aba Configurações › Sistema).
         $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.system.dashboard'));
-        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 14)->missing('system.ai')->has('system.releases')->has('system.actions'));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 13)->missing('system.ai')->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }
@@ -407,7 +407,7 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.team.candidates', ['q' => substr($u->email, 0, 5)]))->assertJsonFragment(['id' => $u->id]);
         $this->post(route('superadmin.team.store'), ['user_id' => $u->id, 'modules' => ['superadmin.accounts', 'superadmin.users']])->assertSessionHas('success');
         $this->assertTrue($u->fresh()->is_superadmin);
-        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 8));
+        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 7));
 
         // Permissões limitadas por módulo
         $this->actingAs($u->fresh());

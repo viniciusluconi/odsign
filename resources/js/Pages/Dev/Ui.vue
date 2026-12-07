@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { Bot, Building2, ChevronDown, CircleCheck, Copy, FileText, MessageSquareText, Plug, Plus, Server, Star, TriangleAlert, Users } from '@/icons';
+import { Building2, ChevronDown, CircleCheck, Copy, FileText, MessageSquareText, Package, Plug, Plus, Server, Star, TriangleAlert, Users } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -183,9 +183,9 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiBadge>Neutro</UiBadge><UiBadge tone="success">Sucesso</UiBadge><UiBadge tone="danger">Perigo</UiBadge><UiBadge tone="warning">Aviso</UiBadge><UiBadge tone="info">Info</UiBadge><UiBadge tone="accent">Destaque</UiBadge><UiBadge tone="selo">Concluído</UiBadge><UiBadge tone="rascunho">Rascunho</UiBadge>
                     <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="expired" label="Expirado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="created" label="Rascunho" /><UiStatus status="correct" label="A corrigir" /><UiStatus status="sent" label="Em curso" /><UiStatus status="sent" label="Em curso" :progress="50" :signed-count="1" :total-count="3" :waiting-names="['Maria', 'João']" />
                     <UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
-                    <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" /><UiIconAvatar :icon="MessageSquareText" tone="selo" /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Bot" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
+                    <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Package" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
                     <UiSpinner size="sm" /><UiSpinner /><UiSpinner size="lg" />
-                    <UiCount :value="3" label="aguardando você" /><UiCount :value="1204" tone="neutral" /><UiCount :value="2" tone="selo" label="mensagens não lidas" /><UiCount :value="140" :max="99" />
+                    <UiCount :value="3" label="aguardando você" /><UiCount :value="1204" tone="neutral" /><UiCount :value="140" :max="99" />
                 </div>
                 <!-- UiProgress: consumo com o usageTone (70% aviso, 90% perigo), sem medida (null) e o progresso de uma tarefa. -->
                 <div class="mt-5 grid grid-cols-1 gap-4 text-xs text-on-surface-variant sm:grid-cols-2 lg:grid-cols-4">
@@ -245,7 +245,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                 <h2 class="ods-section-label">Listagem (UiFilterBar + UiDataTable, ordenação, linha escolhida e o ⋮ da linha)</h2>
                 <UiFilterBar clearable>
                     <UiSearchInput v-model="search" class="w-full sm:w-72" placeholder="Pesquisar pessoas" />
-                    <UiFilterMenu v-model="period" pill label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
+                    <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
                 </UiFilterBar>
                 <UiDataTable :meta="{ current_page: 1, last_page: 3, total: 60, per_page: 25 }" :per-page-options="[10, 25, 50]">
                     <table class="ods-table">

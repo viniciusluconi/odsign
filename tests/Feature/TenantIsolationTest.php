@@ -7,7 +7,6 @@ use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\Folder;
-use App\Models\HelpConversation;
 use App\Models\IdentityDocument;
 use App\Models\OauthClient;
 use App\Models\OauthConnection;
@@ -130,7 +129,6 @@ class TenantIsolationTest extends TestCase
             'recipient' => $recipient->id,
             'identityDocument' => $identity->id,
             'attachment' => $attachment->id,
-            'conversation' => HelpConversation::create(['user_id' => $admin->id, 'account_id' => $admin->account_id])->id,
             'kind' => 'original',
             'batch' => $batch->id,
             'contact' => Contact::create(['account_id' => $admin->account_id, 'user_id' => $admin->id, 'name' => 'Contato '.$admin->id])->id,

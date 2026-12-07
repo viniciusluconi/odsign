@@ -4,11 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Account;
 use App\Models\Coupon;
-use App\Models\JourneySend;
 use App\Models\Partner;
 use App\Models\Payment;
 use App\Models\User;
-use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\OriginReport;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -17,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * Programa de parceiros (o link ?parceiro=, a conta ligada ao parceiro com o cupom dele, a comissão do mês e a página
- * pública em rascunho), o "Conte sobre você" do Início e a etapa de boas-vindas de parceiro nas jornadas.
+ * pública em rascunho) e o "Conte sobre você" do Início.
  */
 class PartnerProgramTest extends TestCase
 {
@@ -95,19 +93,5 @@ class PartnerProgramTest extends TestCase
 
         $sender = User::factory()->create(['role' => 'sender', 'account_id' => $admin->account_id]);
         $this->actingAs($sender)->post(route('home.about'), ['segment' => 'rh', 'heard' => 'google'])->assertForbidden();
-    }
-
-    public function test_partner_accounts_get_the_partner_welcome_step(): void
-    {
-        $partner = Partner::create(['name' => 'Contabilidade Exemplo', 'code' => 'CONTAB-ABC', 'commission_pct' => 20, 'status' => 'active']);
-        $indicated = Account::factory()->create(['partner_id' => $partner->id, 'created_at' => now()->subDays(2)]);
-        User::factory()->create(['account_id' => $indicated->id, 'role' => 'admin', 'phone' => '5511987650000', 'phone_verified_at' => now()]);
-        $plain = Account::factory()->create(['created_at' => now()->subDays(2)]);
-        User::factory()->create(['account_id' => $plain->id, 'role' => 'admin', 'phone' => '5511987650001', 'phone_verified_at' => now()]);
-
-        JourneyService::save(['enabled' => true]); // as jornadas seguem desligadas na produção; aqui, para ver a etapa
-        app(JourneyService::class)->discover();
-        $this->assertSame([$indicated->id], JourneySend::where('step', 'partner_welcome')->pluck('account_id')->all());
-        $this->assertSame('Contabilidade Exemplo', app(JourneyService::class)->values(JourneySend::where('step', 'partner_welcome')->sole(), User::where('account_id', $indicated->id)->sole(), $indicated)['parceiro']);
     }
 }

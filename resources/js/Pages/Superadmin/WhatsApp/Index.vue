@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, Route as RouteIcon, TriangleAlert } from '@/icons';
+import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -16,20 +16,18 @@ import { useConfirm } from '@/composables/useConfirm';
 import WaActionDrawer from '@/Components/Superadmin/WhatsApp/WaActionDrawer.vue';
 import WaActions from '@/Components/Superadmin/WhatsApp/WaActions.vue';
 import WaConnectionTab from '@/Components/Superadmin/WhatsApp/WaConnection.vue';
-import WaJourneys from '@/Components/Superadmin/WhatsApp/WaJourneys.vue';
 import WaOverview from '@/Components/Superadmin/WhatsApp/WaOverview.vue';
 import WaTemplateDrawer from '@/Components/Superadmin/WhatsApp/WaTemplateDrawer.vue';
 import WaTemplates from '@/Components/Superadmin/WhatsApp/WaTemplates.vue';
-import type { WaAction, WaConnection, WaJourneys as WaJourneysData, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
+import type { WaAction, WaConnection, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
 import { relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 /**
  * Superadmin › WhatsApp: WhatsApp da plataforma (Cloud API da Meta), exclusivo do Superadmin. Contas e usuários
  * não conectam o próprio WhatsApp: todos os envios saem do número escolhido aqui. Tudo do canal num lugar só, com as
- * mesmas abas do SMS: Visão geral · Mensagens (o modelo de cada ação; ?tab=actions) · Modelos · Jornadas · Envios com
- * falha (?tab=falhas) · Conexão (credenciais, teste e webhook; ?tab=conexao, e o antigo Integrações › WhatsApp leva para
- * cá). As conversas ficam em Superadmin › Atendimento (a antiga aba Chat, cujo link redireciona para lá).
+ * mesmas abas do SMS: Visão geral · Mensagens (o modelo de cada ação; ?tab=actions) · Modelos · Envios com falha
+ * (?tab=falhas) · Conexão (credenciais, teste e webhook; ?tab=conexao, e o antigo Integrações › WhatsApp leva para cá).
  */
 const props = defineProps<{
     tab: string;
@@ -41,16 +39,12 @@ const props = defineProps<{
     languages: { value: string; label: string }[];
     recommended: { name: string; label: string; category: string; exists: boolean }[];
     linkBase: string;
-    trackBase: string;
-    brandImage: string;
-    relationshipNumberId: string | null;
-    journeys: WaJourneysData;
     failures: Paginated<FailedSend>;
     failureFilters: FailureFilters;
     appName: string;
 }>();
 
-const tab = useTabUrl(props.tab, ['overview', 'actions', 'templates', 'journeys', 'falhas', 'conexao']);
+const tab = useTabUrl(props.tab, ['overview', 'actions', 'templates', 'falhas', 'conexao']);
 const SETUP_STEPS = [
     'No Meta for Developers, crie um app do tipo Empresa e adicione o produto WhatsApp.',
     'No Gerenciador de Negócios, crie um usuário do sistema, dê acesso ao app e à conta WhatsApp Business e gere um token permanente com whatsapp_business_management e whatsapp_business_messaging.',
@@ -63,7 +57,6 @@ const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral', icon: LayoutGrid },
     { key: 'actions', label: 'Mensagens', icon: ListChecks, count: readyActions.value },
     { key: 'templates', label: 'Modelos', icon: FileText, count: props.kpis.templates },
-    { key: 'journeys', label: 'Jornadas', icon: RouteIcon, tone: props.journeys.settings.enabled ? ('success' as const) : ('neutral' as const) },
     { key: 'falhas', label: 'Envios com falha', icon: TriangleAlert, count: props.kpis.failed || undefined },
     { key: 'conexao', label: 'Conexão', icon: Plug, tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
 ]);
@@ -143,7 +136,6 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             :templates="templates"
             :actions="actions"
             :recommended="recommended"
-            :relationship-number-id="relationshipNumberId"
             @tab="(t) => (tab = t)"
             @recommended="confirmRecommended"
         />
@@ -159,7 +151,6 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @recommended="confirmRecommended"
         />
         <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" @configure="(a) => (configuring = a)" />
-        <WaJourneys v-else-if="tab === 'journeys'" :journeys="journeys" :configured="connection.configured" @tab="(t) => (tab = t)" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.whatsapp.index" provider="Meta" />
         <WaConnectionTab v-else :connection="connection" />
 
@@ -170,8 +161,6 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             :variables="variables"
             :languages="languages"
             :link-base="linkBase"
-            :track-base="trackBase"
-            :brand-image="brandImage"
             :app-name="appName"
         />
         <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" @create="((configuring = null), openTemplate('create'))" />
@@ -181,7 +170,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             <ul class="mt-3 divide-y divide-outline-variant rounded-lg border border-outline-variant text-sm">
                 <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
                     <span class="min-w-0"><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs break-all text-on-surface-variant">{{ r.name }}</span></span>
-                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
+                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }}</span>
                 </li>
             </ul>
             <UiAlert tone="warning" class="mt-3">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>

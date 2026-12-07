@@ -21,8 +21,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Painel Super Administrador do app do iPhone (02/12/2026, docs/modulos/app-ios.md): resumo, contas, usuários,
- * atendimento e saúde do servidor, só para o Superadmin completo (middleware app.superadmin). Sem valores em dinheiro,
+ * Painel Super Administrador do app do iPhone (02/12/2026, docs/modulos/app-ios.md): resumo, contas, usuários
+ * e saúde do servidor, só para o Superadmin completo (middleware app.superadmin). Sem valores em dinheiro,
  * sem plano à venda e sem exclusão: o que mexe em preço, cobrança, integrações e equipe fica no Superadmin do site.
  */
 class SuperadminController extends Controller

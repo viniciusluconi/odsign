@@ -11,13 +11,10 @@ import {
     LayoutTemplate,
     Lock,
     Mail,
-    MessageCircle,
     Settings,
     UserRound,
 } from '@/icons';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
-import HelpMessenger from '@/Components/HelpChat/HelpMessenger.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
@@ -152,12 +149,6 @@ watch(() => page.url, () => {
     if (group) expanded.value = group.key;
 });
 
-// Aviso de aceite (uma vez): "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo.
-const prompting = ref(false);
-function answerPrompt(accept: boolean) {
-    router.post(route('settings.communications.prompt'), { accept }, { preserveScroll: true, onStart: () => (prompting.value = true), onFinish: () => (prompting.value = false) });
-}
-
 const folderModal = ref(false);
 </script>
 
@@ -234,16 +225,6 @@ const folderModal = ref(false);
                 >
             </div>
         </template>
-        <template #banner>
-            <!-- Aviso (callout do Firebase) com as duas respostas embaixo do texto, no respiro da página. -->
-            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle" class="ods-page-banner">
-                <p>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</p>
-                <div class="mt-3 flex flex-wrap gap-2">
-                    <UiButton size="sm" variant="tonal" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
-                    <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
-                </div>
-            </UiAlert>
-        </template>
         <slot />
         <template #footer>
             <footer class="ods-workspace-footer">
@@ -253,7 +234,6 @@ const folderModal = ref(false);
         </template>
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
-            <HelpMessenger v-if="page.props.help_chat" />
         </template>
     </WorkspaceLayout>
 </template>

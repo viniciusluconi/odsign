@@ -7,8 +7,6 @@ export interface AuthUser {
     role: 'admin' | 'sender' | 'viewer';
     is_superadmin: boolean;
     account: { id: number; name: string } | null;
-    /** Aviso "Receba dicas e novidades" (quem nunca respondeu ao aceite de marketing). */
-    marketing_prompt?: boolean;
 }
 
 export interface SharedProps {
@@ -24,10 +22,6 @@ export interface SharedProps {
     notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
-    /** Superadmin › Atendimento: conversas aguardando a equipe (null sem o módulo superadmin.support). */
-    support_waiting?: number | null;
-    /** Chat de ajuda do app web (botão no canto): null fora do app ou sem o chat para a pessoa. */
-    help_chat?: { unread: number } | null;
     flash: {
         success: string | null;
         error: string | null;

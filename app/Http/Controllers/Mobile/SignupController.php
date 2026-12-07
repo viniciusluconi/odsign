@@ -38,12 +38,11 @@ class SignupController extends Controller
 {
     public function __construct(protected SignupService $signups, protected EmailCodes $codes, protected DeviceSessions $sessions) {}
 
-    /** 1/3: e-mail (ou o e-mail confirmado pelo Google ou pela Apple) e o aceite de novidades. */
+    /** 1/3: e-mail (ou o e-mail confirmado pelo Google ou pela Apple). */
     public function start(Request $request): JsonResponse
     {
         $data = $request->validate([
             'email' => ['nullable', 'required_without:identity', 'email', 'max:190'],
-            'marketing' => ['nullable', 'boolean'],
             'identity' => ['nullable', 'string', 'max:8192'],
         ], [], ['email' => 'e-mail']);
         if (! $this->signups->available()) {
@@ -60,7 +59,7 @@ class SignupController extends Controller
         if (User::query()->where('email', $email)->exists() || User::query()->whereRaw('lower(email) = ?', [$email])->exists()) {
             return $this->fail('exists', 'email', 'Este e-mail já tem conta no ODSign. Entre com ele.');
         }
-        $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255), 'marketing_opt_in' => (bool) ($data['marketing'] ?? false)]);
+        $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255)]);
         // Cadastro iniciado, para o funil do relatório Origem (somado por dia, sem a pessoa).
         app(SiteMetrics::class)->signupStarted(null);
 

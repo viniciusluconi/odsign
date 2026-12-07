@@ -65,8 +65,7 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
    não recebia nenhum, e depois de enviar as correções também não, embora Preparar mostrasse "Lembretes a cada N dias".
 2. (baixa) Em Preparar, os erros do servidor nos prazos de lembretes e expiração não apareciam: os campos da janela
    **Lembretes e expiração** não tinham `:error` e a janela não abria (só o toast, sem o campo destacado).
-3. (baixa) O texto da opção em Preparar ("…até assinar ou recusar") prometia lembretes sem fim e não citava o teto;
-   a referência do produto do assistente de IA (`resources/assistant/referencia/envelope-preparar.md`) repetia o texto.
+3. (baixa) O texto da opção em Preparar ("…até assinar ou recusar") prometia lembretes sem fim e não citava o teto.
 4. (baixa) Sem testes para a funcionalidade desligada no comando, para o teto, para a validação dos dias e para os
    padrões da conta.
 
@@ -75,7 +74,7 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
 - `EnvelopeService::activateRoutingOrder`: na vez de outra ordem ou no envio das correções, `reminders_sent` volta a 0.
 - `EnvelopeController::prepare`: prop `reminderMax`. `Prepare.vue`: texto "Quem está na vez e ainda não assinou recebe
   até N lembretes pela forma de envio.", `:error` nos quatro prazos da janela, que abre sozinha em `focusFirstError`.
-- Referência do assistente (`envelope-preparar.md`), `docs/integracoes/mail.md` e `docs/integracoes/whatsapp.md`
+- `docs/integracoes/mail.md` e `docs/integracoes/whatsapp.md`
   com a regra do teto por vez.
 - Testes novos: `tests/Feature/RemindersTest.php` (8 testes).
 

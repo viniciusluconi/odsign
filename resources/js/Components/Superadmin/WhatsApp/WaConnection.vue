@@ -44,7 +44,7 @@ function submit() {
         body: [
             props.connection.env_available
                 ? 'As credenciais desta tela deixam de valer e o envio volta para o WhatsApp do .env deste servidor (outra conta ou outro número, se ele for diferente).'
-                : 'Sem WhatsApp no .env deste servidor, nada mais sai pelo WhatsApp: códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas e as respostas do Atendimento, até você ligar de novo.',
+                : 'Sem WhatsApp no .env deste servidor, nada mais sai pelo WhatsApp: códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas, até você ligar de novo.',
             'As credenciais continuam salvas; para voltar, ligue de novo e salve.',
         ],
         confirm: 'Desligar',

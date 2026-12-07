@@ -9,7 +9,6 @@ use App\Models\FeatureOverride;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Services\FeatureManager;
 use App\Support\Dates;
@@ -48,7 +47,6 @@ class SuperadminTodayTest extends TestCase
         Subscription::create(['account_id' => Account::factory()->create()->id, 'plan_id' => $monthly->id, 'status' => 'courtesy', 'courtesy' => true, 'value' => 100]);
         Subscription::create(['account_id' => Account::factory()->create()->id, 'plan_id' => $monthly->id, 'status' => 'trial', 'value' => 100, 'trial_ends_at' => Carbon::parse(Dates::today())->addDay()->toDateString()]);
         Payment::create(['account_id' => $b->id, 'value' => 1200, 'due_date' => now()->subDays(5)->toDateString(), 'status' => 'overdue']);
-        SupportConversation::create(['wa_id' => '5511900000001', 'mode' => 'human', 'last_message_at' => now()]);
 
         $all = User::factory()->superadmin()->create();
         $kpis = collect($this->actingAs($all)->get(route('superadmin.dashboard'))->viewData('page')['props']['kpis'])->keyBy('key');
@@ -61,16 +59,14 @@ class SuperadminTodayTest extends TestCase
         $this->assertSame(route('superadmin.billing.index', ['status' => 'overdue']), $items['payments_overdue']['href']);
         $this->assertSame(1, $items['accounts_overdue']['count']);
         $this->assertSame(1, $items['ending']['count']); // o teste acaba amanhã
-        $this->assertSame(route('superadmin.support.index', ['fila' => 'aguardando']), $items['support_waiting']['href']);
         // A contagem é a da lista para onde o item leva.
         $this->assertSame(1, $this->get($items['ending']['href'])->viewData('page')['props']['accounts']['meta']['total']);
         $this->assertArrayNotHasKey('jobs_failed', $items, 'sem jobs com falha, o item some');
 
-        // Suporte (Contas e Usuários): sem cobranças, MRR nem conversas (o Atendimento é de Integrações).
+        // Suporte (Contas e Usuários): sem cobranças nem MRR.
         $support = $this->member(['superadmin.accounts', 'superadmin.users']);
         $items = $this->attention($support);
         $this->assertArrayNotHasKey('payments_overdue', $items);
-        $this->assertArrayNotHasKey('support_waiting', $items);
         $this->assertArrayHasKey('accounts_overdue', $items);
         $kpis = collect($this->get(route('superadmin.dashboard'))->viewData('page')['props']['kpis'])->pluck('key')->all();
         $this->assertNotContains('mrr', $kpis);

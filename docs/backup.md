@@ -87,7 +87,7 @@ e o envelope sai com todos os arquivos do armazenamento (`App\Services\Erasure`)
 retenção acima: o registro pelo banco (de preferência o wal-g, a um momento logo antes da exclusão, num volume ou banco
 temporário) e os arquivos pelo armazenamento (versões do bucket, `odsign-s3-bkp` ou o `storage/app` do arquivo diário).
 Restaure à parte e copie só o que foi pedido; nunca volte a produção inteira por causa de uma exclusão. O pedido do
-cliente e o que foi recuperado ficam registrados no atendimento.
+cliente e o que foi recuperado ficam registrados no pedido.
 
 ## Teste feito em 10/11/2026
 Dump enviado pelo script, conferido que o perfil `odsign-backup` não consegue ler, restaurado num banco temporário com as mesmas tabelas e contagens do banco de produção. Replicação: arquivo gravado pelo app apareceu no backup (`REPLICA`) e, ao ser apagado, virou marcador de exclusão no backup com a versão preservada.

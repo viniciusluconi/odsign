@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Pedidos do site (odsign.com.br e a central de ajuda, que ficam fora deste app) à API pública que muda alguma coisa:
- * contato, chat do atendimento e medição. Só com a chave compartilhada (cabeçalho X-Site-Key, SITE_API_KEY). Sem a chave
+ * contato e medição. Só com a chave compartilhada (cabeçalho X-Site-Key, SITE_API_KEY). Sem a chave
  * configurada aqui, 503; chave errada ou ausente, 401. Respostas sempre em JSON e fora de cache.
  */
 class SiteApiKey

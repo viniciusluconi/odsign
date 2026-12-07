@@ -14,7 +14,6 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\Erasure;
@@ -25,7 +24,6 @@ use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
-use App\Support\SuperadminModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -157,8 +155,8 @@ class AccountController extends Controller
             // Por que cada funcionalidade vale o que vale para a conta (ajuste da conta, plano ou padrão global).
             'features' => $this->featureRows($account, $features),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
-            // Linha do tempo única: o log, as cobranças e as conversas de atendimento da conta.
-            'timeline' => $this->timeline($account, $activity, SuperadminModules::canSupport($me)),
+            // Linha do tempo única: o log e as cobranças da conta.
+            'timeline' => $this->timeline($account, $activity),
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
             // Gaveta de assinatura (Trocar plano, Dar cortesia), só com o módulo Cobranças.
             'subscriptionPlans' => $billing ? Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']) : [],
@@ -168,12 +166,12 @@ class AccountController extends Controller
     }
 
     /**
-     * Linha do tempo da conta: o log (o que foi feito nela e por ela), as cobranças (criada, paga, vencida, cancelada) e as
-     * conversas de atendimento, do mais novo para o mais antigo.
+     * Linha do tempo da conta: o log (o que foi feito nela e por ela) e as cobranças (criada, paga, vencida, cancelada), do mais
+     * novo para o mais antigo.
      *
      * @return list<array<string, mixed>>
      */
-    protected function timeline(Account $account, Collection $activity, bool $support): array
+    protected function timeline(Account $account, Collection $activity): array
     {
         $items = $activity->map(fn (ActivityLog $l) => ['kind' => 'log', 'id' => 'log-'.$l->id, 'at' => $l->created_at?->toIso8601String()] + $this->activityRow($l))->all();
         foreach ($account->payments as $p) {
@@ -187,16 +185,6 @@ class AccountController extends Controller
                 },
             ];
         }
-        SupportConversation::where('account_id', $account->id)->whereNotNull('last_message_at')->latest('last_message_at')->limit(10)->get()
-            ->each(function (SupportConversation $c) use (&$items, $support) {
-                $items[] = [
-                    'kind' => 'conversation', 'id' => 'conv-'.$c->id, 'at' => $c->last_message_at?->toIso8601String(),
-                    'title' => 'Atendimento pelo WhatsApp: '.$c->title(),
-                    'detail' => $c->mode === 'human' ? ($c->assigned_to ? 'com a equipe' : 'aguardando a equipe') : 'respostas automáticas',
-                    'tone' => $c->mode === 'human' && ! $c->assigned_to ? 'warning' : 'neutral',
-                    'url' => $support ? route('superadmin.support.index', ['conversa' => $c->id]) : null,
-                ];
-            });
         usort($items, fn ($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
 
         return array_slice($items, 0, 40);

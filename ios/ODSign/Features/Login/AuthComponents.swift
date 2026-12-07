@@ -173,37 +173,6 @@ struct AuthTextLink: View {
     }
 }
 
-/// A opção das novidades nas telas de começo, com o texto que o servidor guarda como prova do consentimento
-/// (`MarketingConsent::emailText`, o mesmo do cadastro do site e do Android), no círculo de marcar do Lembretes.
-struct MarketingCheckbox: View {
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isOn ? Theme.accent : Color.secondary)
-                    .contentTransition(.symbolEffect(.replace))
-                Text("Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser.")
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: isOn)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isOn ? "Marcado" : "Desmarcado")
-        .accessibilityIdentifier("marketing")
-    }
-}
-
 /// "Ao continuar, você concorda com os Termos de uso e reconhece que leu a Política de privacidade." Os dois nomes
 /// abrem a página dentro do app.
 struct TermsText: View {

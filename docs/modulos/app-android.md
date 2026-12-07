@@ -126,9 +126,8 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 - Telas nativas (`features/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
   app lê `GET /api/app/auth/options?platform=android` (se falhar, mostra só o e-mail e a senha, sem o Google nem o
   Criar conta); Entrar (`auth/login`); Esqueci minha senha (código de 6 dígitos por e-mail e a senha nova, com a
-  contagem do Reenviar código pelo `resend_in`); Criar conta em três etapas (e-mail e o aceite das novidades, igual ao
-  `MarketingConsent::emailText`; nome, sobrenome, celular, empresa opcional e senha; código por SMS, com Reenviar código
-  e Alterar celular), com a linha dos Termos de uso e da Política de privacidade (`terms_url` e `privacy_url`, na guia
+  contagem do Reenviar código pelo `resend_in`); Criar conta em três etapas (e-mail; nome, sobrenome, empresa
+  opcional e senha; código por e-mail, com Reenviar código), com a linha dos Termos de uso e da Política de privacidade (`terms_url` e `privacy_url`, na guia
   do navegador). Toda entrada bem-sucedida guarda o token no Keystore e segue como antes (Início, pedido das
   notificações e o link pendente). Cadastro vencido volta ao início (`code: expired`); o Google vencido volta à etapa 2
   pedindo uma senha (`identity_expired`). Nenhum plano, preço ou teste grátis aparece no app.
@@ -136,7 +135,7 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
   sem sessão é a de boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo
   negativo (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e os botões **Primeiros passos**
   (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre a folha inferior do M3 (Continuar com
-  Google; Continuar com um e-mail ou Usar e-mail e senha; o aceite das novidades, o mesmo da tela do e-mail; os Termos
+  Google; Continuar com um e-mail ou Usar e-mail e senha; os Termos
   de uso e a Política de privacidade; Cancelar). As telas de entrada (e-mail do cadastro, Entrar, etapas 2 e 3 e senha
   nova) seguem a entrada das contas do Google: botão de ícone no alto (X volta às boas-vindas, a seta à etapa
   anterior), o símbolo, o título 24/32 centrado, campos contornados do M3 e o botão preenchido, desligado até os campos

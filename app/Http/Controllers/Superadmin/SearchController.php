@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Payment;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Support\Dates;
 use App\Support\Phone;
@@ -18,8 +17,8 @@ use Illuminate\Http\Request;
 
 /**
  * Busca global do cabeçalho do Superadmin (Ctrl/⌘+K) e os seletores com busca no servidor (conta, pessoa). Cada grupo só
- * para quem tem o módulo dele: Clientes e Envelopes (Contas), Usuários (Usuários), Cobranças (Cobranças) e Conversas
- * (Atendimento). CPF, CNPJ e celular comparados só pelos caracteres que contam (accounts.document_digits, users.phone).
+ * para quem tem o módulo dele: Clientes e Envelopes (Contas), Usuários (Usuários) e Cobranças
+ * (Cobranças). CPF, CNPJ e celular comparados só pelos caracteres que contam (accounts.document_digits, users.phone).
  */
 class SearchController extends Controller
 {
@@ -29,7 +28,7 @@ class SearchController extends Controller
     {
         $s = self::term($request);
         $me = $request->user();
-        $out = ['accounts' => [], 'users' => [], 'payments' => [], 'envelopes' => [], 'conversations' => []];
+        $out = ['accounts' => [], 'users' => [], 'payments' => [], 'envelopes' => []];
         if (mb_strlen($s) < 2) {
             return response()->json($out);
         }
@@ -55,9 +54,6 @@ class SearchController extends Controller
                 'subtitle' => implode(' · ', array_filter([$p->asaas_payment_id, 'vence '.Dates::date($p->due_date?->toDateString()), Payment::STATUS_LABELS[$p->status] ?? $p->status])),
                 'url' => route('superadmin.billing.index', ['q' => $p->asaas_payment_id]),
             ]);
-        }
-        if (SuperadminModules::canSupport($me)) {
-            $out['conversations'] = self::conversations($s);
         }
 
         return response()->json($out);
@@ -146,24 +142,6 @@ class SearchController extends Controller
                 'id' => $e->id, 'title' => 'Envelope '.substr($e->id, 0, 8).($e->is_template ? ' (modelo)' : ''),
                 'subtitle' => implode(' · ', array_filter([$e->account?->name, $e->statusLabel(), $e->sent_at ? 'enviado em '.Dates::date($e->sent_at->toDateString()) : null])),
                 'url' => route('superadmin.accounts.show', $e->account_id),
-            ])->all();
-    }
-
-    /** Conversas do Atendimento por nome (do perfil, do contato ou da pessoa) ou número. @return list<array<string, mixed>> */
-    protected static function conversations(string $s): array
-    {
-        $like = '%'.self::escape($s).'%';
-        $digits = (string) preg_replace('/\D+/', '', $s);
-
-        return SupportConversation::with(['user:id,name,email'])->whereNotNull('last_message_at')
-            ->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('contact_name', $like)
-                ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', '%'.$digits.'%')->orWhereLike('wa_id', '%'.$digits.'%'))
-                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like)))
-            ->orderByDesc('last_message_at')->limit(self::LIMIT)->get()
-            ->map(fn (SupportConversation $c) => [
-                'id' => $c->id, 'title' => $c->title(),
-                'subtitle' => $c->numberLabel().' · WhatsApp',
-                'url' => route('superadmin.support.index', ['conversa' => $c->id]),
             ])->all();
     }
 }

@@ -3,7 +3,7 @@
 Módulo do app sem chave de funcionalidade (vale para todas as contas), criado em 12/11/2026. Um **sino no cabeçalho**
 do app e do Superadmin reúne os avisos que a pessoa precisa saber ou fazer e que não viu acontecer na própria tela:
 o andamento dos envelopes que ela enviou, os documentos da conta que aguardam a assinatura dela, os limites do plano e
-as cobranças (administradores) e, para a equipe do Superadmin, novas contas, pagamentos, atendimento e a saúde das
+as cobranças (administradores) e, para a equipe do Superadmin, novas contas, pagamentos e a saúde das
 integrações.
 
 Referências usadas no desenho (pesquisa de 12/11/2026): Jira/Atlassian (contador de novas que zera ao abrir o painel,
@@ -55,7 +55,6 @@ veio antes diz "Agora é a sua vez.".
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |
-| `platform.whatsapp_support` | Plataforma / Superadmin com Atendimento | Mensagem que o atendimento passou para a equipe (`WhatsAppInbound::notifySupport`) | Agrupa por conversa; o e-mail continua, só para quem tem o módulo |
 | `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |
 | `platform.sms_paused` | Plataforma / Superadmin com Integrações | `SmsProviders::pause` | No máximo um por hora e provedor |
 | `platform.whatsapp_template` | Plataforma / Superadmin com Integrações | Modelo REJECTED, PAUSED ou DISABLED (webhook ou sincronização) | Evento `updated` de `WhatsappTemplate` |
@@ -67,13 +66,13 @@ Ficaram de fora de propósito: lembretes automáticos enviados (ruído), cada co
 destinatário externo já recebe por e-mail (ele não usa o app), novidades de versão para clientes e qualquer aviso novo
 pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
 
-Saíram em 01/12/2026, com os módulos que os geravam: `platform.review_finished` (Revisões de IA), `platform.support_app` (pedido de equipe no chat do app) e `support.reply` (resposta da equipe no painel Ajuda); a migração `2026_12_01_120000_remove_ai_modules` apaga os que estavam no sino.
+Saiu em 01/12/2026, com as Revisões de IA, o `platform.review_finished`; a migração `2026_12_01_120000_remove_ai_modules` apaga os que estavam no sino.
 
 ## Modelo de dados
 
 | Onde | O quê |
 |---|---|
-| `user_notifications` | `user_id` (cascata), `type`, `category`, `subject_type`/`subject_id` (envelope, account, payment, conversation...), `group_key`, `data` (JSON com os valores do texto: assunto, quem agiu, `actors`, `count`, quem falta, motivo...), `seen_at`, `read_at`, `created_at` = momento do último evento (a coluna `archived_at` saiu em 02/12/2026). Índices por usuário + data, usuário + vista, usuário + `group_key` e assunto. Migração `2026_11_12_140000_create_user_notifications_table`. |
+| `user_notifications` | `user_id` (cascata), `type`, `category`, `subject_type`/`subject_id` (envelope, account, payment...), `group_key`, `data` (JSON com os valores do texto: assunto, quem agiu, `actors`, `count`, quem falta, motivo...), `seen_at`, `read_at`, `created_at` = momento do último evento (a coluna `archived_at` saiu em 02/12/2026). Índices por usuário + data, usuário + vista, usuário + `group_key` e assunto. Migração `2026_11_12_140000_create_user_notifications_table`. |
 | `users.notification_preferences` | JSON `{"app": {"envelope:signed": false}, "email": {"envelope:completed": false}}`: só o que a pessoa desligou (o padrão é ligado; o ponto do tipo vira dois-pontos). |
 
 ## Pontos de entrada

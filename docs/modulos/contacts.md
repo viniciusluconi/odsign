@@ -24,7 +24,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (com a confirmação, também no lote). |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
-| Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). A referência do assistente (`resources/assistant/referencia/contatos.md`, `ProductReference`) saiu com o assistente em 01/12/2026. |
+| Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). |
 
 ## Regras importantes
 
@@ -103,9 +103,7 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 e cita
   contato escolhido com o próprio e-mail fica ligado; com outro e-mail, a ligação cai e o contato não muda.
 - Este documento: glossário, abas, atalhos da linha, envio em massa e regras da ligação no servidor.
 
-**Pendências fora do código**: a referência do assistente (`resources/assistant/referencia/contatos.md`) é refeita pelo
-agendador diário (`php artisan assistant:reference`); nada nela fica errado com esta revisão. Na lista, uma página além
-da última (por exemplo depois de excluir tudo da última página) mostra o vazio "Nenhum contato" com a paginação, como
+**Fica como está**: na lista, uma página além da última (por exemplo depois de excluir tudo da última página) mostra o vazio "Nenhum contato" com a paginação, como
 em Envelopes, Modelos e Envios em massa; fica como está, por ser o padrão das listas.
 
 **Verificações executadas**: `php artisan test` (853 passando, 1 ignorado), `vendor/bin/pint --test`,
@@ -142,10 +140,6 @@ em Envelopes, Modelos e Envios em massa; fica como está, por ser o padrão das 
 - `docs/pendencias.md`: linha da revisão.
 - Testes novos em `tests/Feature/ContactListTest.php`: `test_a_user_without_an_account_has_no_contact_book`,
   `test_searching_for_zero_filters_and_restoring_twice_logs_once` e o restaurar de contato eliminado de outra conta.
-
-**Pendência fora do código**: a referência do assistente (`resources/assistant/referencia/contatos.md`) é gerada do
-código; o agendador diário (`php artisan assistant:reference`) a refaz com as mudanças do `ContactController` e do
-`ContactBook` (nada nela fica errado com esta revisão).
 
 **Verificações executadas**: `php artisan test` (663 passando, 1 ignorado), `vendor/bin/pint --test`,
 `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`, `node scripts/sanitize-evidence.mjs --check`.

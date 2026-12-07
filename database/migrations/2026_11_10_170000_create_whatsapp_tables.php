@@ -66,7 +66,7 @@ return new class extends Migration
             $table->string('template_name')->nullable();
             $table->string('language', 15)->nullable();
             $table->string('to', 20);
-            $table->string('wa_id', 191)->nullable(); // wa_id ou, para quem usa nome de usuário, o BSUID (user_id)
+            $table->string('wa_id', 191)->nullable(); // identificador do destinatário devolvido pela Meta
             $table->string('wamid')->nullable()->unique();
             $table->string('status', 20)->default('queued'); // queued|accepted|sent|delivered|read|failed|skipped
             $table->boolean('counts_quota')->default(false);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { AlarmClock, Ban, BarChart3, ChevronRight, CircleCheck, Clock, FileKey, Headset, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert } from '@/icons';
+import { AlarmClock, Ban, BarChart3, ChevronRight, CircleCheck, Clock, FileKey, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -17,7 +17,7 @@ interface Attention { key: string; label: string; count: number; detail: string 
  * filtrada. Uso da VPS, saúde e versões ficam no Dashboard.
  */
 defineProps<{ kpis: Kpi[]; attention: Attention[] }>();
-const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, FileKey, Headset, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert };
+const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, FileKey, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert };
 </script>
 
 <template>

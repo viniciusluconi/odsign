@@ -55,7 +55,7 @@ class ChannelPagesTest extends TestCase
             ->where('failureFilters', ['failure' => 'failed', 'period' => '30d'])->has('failures.data', 1)
             ->where('failures.data.0.id', $failed->id)->where('failures.data.0.to', '+55 11 •••••-4321')->where('failures.data.0.code', '131026')
             ->where('failures.data.0.error', 'O número não pode receber mensagens.')->where('failures.data.0.account.name', 'Souza Advocacia')
-            ->where('failures.data.0.template', 'odsign_convite')->where('failures.data.0.conversation_id', $failed->fresh()->conversation_id)
+            ->where('failures.data.0.template', 'odsign_convite')
             ->where('failures.meta.total', 1));
         $this->get(route('superadmin.whatsapp.index', ['tab' => 'falhas', 'period' => 'all']))->assertInertia(fn ($p) => $p->has('failures.data', 2));
         $this->get(route('superadmin.whatsapp.index', ['tab' => 'falhas', 'period' => 'month']))->assertInertia(fn ($p) => $p->has('failures.data', 1)->where('failureFilters.period', 'month'));

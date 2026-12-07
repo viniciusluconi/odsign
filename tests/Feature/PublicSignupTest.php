@@ -39,7 +39,7 @@ class PublicSignupTest extends TestCase
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->component('Auth/Signup')->where('available', true)->where('plan.name', 'Starter'));
         $this->get(route('login'))->assertInertia(fn ($p) => $p->where('signup', true));
 
-        $this->post(route('signup.start'), ['email' => 'Nova@Empresa.test', 'marketing' => true])->assertRedirect(route('signup'));
+        $this->post(route('signup.start'), ['email' => 'Nova@Empresa.test'])->assertRedirect(route('signup'));
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('email', 'nova@empresa.test')->missing('details.phone'));
         $this->post(route('signup.details'), ['password' => '12345'] + self::DETAILS)->assertSessionHasErrors('password');
         // Um celular mandado por uma tela antiga em cache é ignorado.
@@ -59,7 +59,7 @@ class PublicSignupTest extends TestCase
         $this->assertSame(['Nova Pessoa', 'admin', null, null], [$user->name, $user->role, $user->phone, $user->phone_verified_at]);
         $this->assertNotNull($user->email_verified_at);
         $this->assertTrue(Hash::check('123456', $user->password));
-        $this->assertSame(['Empresa Nova', $plan->id, true], [$user->account->name, $user->account->plan_id, $user->account->setting('signup.marketing_opt_in')]);
+        $this->assertSame(['Empresa Nova', $plan->id], [$user->account->name, $user->account->plan_id]);
         $this->assertNotNull(Signup::sole()->completed_at);
         $this->assertNull(Signup::sole()->phone);
         $this->get(route('home'))->assertOk();

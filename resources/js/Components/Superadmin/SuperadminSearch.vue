@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Building2, Headset, Mail, Receipt, UserRound } from '@/icons';
+import { Building2, Mail, Receipt, UserRound } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
@@ -14,7 +14,7 @@ interface Hit {
     subtitle?: string | null;
     url: string;
 }
-type Kind = 'accounts' | 'users' | 'payments' | 'envelopes' | 'conversations';
+type Kind = 'accounts' | 'users' | 'payments' | 'envelopes';
 type Results = Record<Kind, Hit[]>;
 
 /**
@@ -28,7 +28,6 @@ const GROUPS: { key: Kind; label: string; icon: Component }[] = [
     { key: 'users', label: 'Usuários', icon: UserRound },
     { key: 'payments', label: 'Cobranças', icon: Receipt },
     { key: 'envelopes', label: 'Envelopes', icon: Mail },
-    { key: 'conversations', label: 'Conversas', icon: Headset },
 ];
 const q = ref('');
 const { results, loading, failed, retry } = useRemoteSearch(q, (term) => http<Results>(route('superadmin.search', { q: term })));
@@ -109,7 +108,7 @@ defineExpose({ focus: () => field.value?.focus() });
             v-model="q"
             class="w-full"
             :placeholder="`Buscar no Superadmin (${shortcut})`"
-            label="Buscar clientes, usuários, cobranças, envelopes e conversas"
+            label="Buscar clientes, usuários, cobranças e envelopes"
             role="combobox"
             autocomplete="off"
             aria-controls="busca-superadmin"

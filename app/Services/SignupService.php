@@ -11,8 +11,6 @@ use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\User;
 use App\Services\Billing\Referrals;
-use App\Services\Consent\MarketingConsent;
-use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Verification\EmailCodes;
@@ -145,20 +143,13 @@ class SignupService
                 'partner_id' => $partner?->id,
                 'status' => 'active',
                 // origin: campanha (UTM) e endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
-                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip] + array_filter(['origin' => $origin])],
+                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'ip' => $signup->ip] + array_filter(['origin' => $origin])],
             ]);
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).
             $user->forceFill(['password' => $signup->getAttributes()['password'], 'email_verified_at' => now()])->save();
             $signup->forceFill(['user_id' => $user->id, 'completed_at' => now()])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
-            // Aceite das dicas, novidades e ofertas por e-mail (caixa desmarcada do 1/3), com a prova; marcando ou não, já
-            // respondeu (o aviso do app não aparece). O WhatsApp vale sem aceite, até a pessoa pedir para parar.
-            $consent = app(MarketingConsent::class);
-            if ($signup->marketing_opt_in) {
-                $consent->grant($user, ['email'], 'signup', MarketingConsent::emailText(), $signup->ip, $signup->user_agent);
-            }
-            $consent->prompted($user);
 
             return $user;
         });
@@ -170,8 +161,6 @@ class SignupService
         if ($user->account) {
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($user->account, 'cadastro'));
         }
-        // Boas-vindas pelo WhatsApp (mensagem da conta), depois de gravar a conta: só sai para quem tem celular.
-        JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'welcome', 'signup', null, true));
         // Sino da equipe do Superadmin (módulo Contas): nova conta pelo cadastro público.
         if ($user->account) {
             app(PlatformAlerts::class)->signup($user->account, $user, $plan);

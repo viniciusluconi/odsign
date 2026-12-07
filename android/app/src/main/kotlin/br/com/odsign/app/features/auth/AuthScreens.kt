@@ -80,9 +80,7 @@ import androidx.core.view.WindowCompat
 import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.R
 import br.com.odsign.app.design.ButtonKind
-import br.com.odsign.app.design.CheckboxRow
 import br.com.odsign.app.design.CodeBoxes
-import br.com.odsign.app.design.Icon
 import br.com.odsign.app.design.ListDivider
 import br.com.odsign.app.design.NoticeBanner
 import br.com.odsign.app.design.OdsButton
@@ -246,7 +244,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Folha inferior do M3 das boas-vindas: Google, e-mail, o aceite das novidades e os termos, com o Cancelar. */
+/** Folha inferior do M3 das boas-vindas: Google, e-mail e os termos, com o Cancelar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit, onGoogle: () -> Unit) {
@@ -284,9 +282,6 @@ private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit,
                 Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED, enabled = auth.busy == null,
                 icon = if (signup) "Mail" else "CircleUser", testTag = "sheet-email",
             )
-            if (auth.signupAvailable) {
-                CheckboxRow(MARKETING_TEXT, auth.marketing, { auth.marketing = it }, Modifier.testTagged("sheet-marketing"))
-            }
             TermsText(auth.termsLink, auth.privacyLink, open)
             OdsButton("Cancelar", { close(auth::dismissSheet) }, kind = ButtonKind.TEXT, testTag = "sheet-cancel")
         }
@@ -381,7 +376,6 @@ private fun SignupEmailPage(auth: AuthModel, open: (String) -> Unit, onSubmit: (
         } else {
             EmailField(auth, imeAction = ImeAction.Done, onDone = onSubmit, testTag = "signup-email")
         }
-        CheckboxRow(MARKETING_TEXT, auth.marketing, { auth.marketing = it }, Modifier.testTagged("signup-marketing"))
         SubmitButton("Continuar", onSubmit, auth, filled = auth.email.isNotBlank(), testTag = "signup-continue")
         TermsText(auth.termsUrl, auth.privacyUrl, open)
     }
@@ -681,6 +675,3 @@ private fun EmailField(auth: AuthModel, imeAction: ImeAction = ImeAction.Next, o
         imeAction = imeAction, onDone = onDone, autofill = ContentType.EmailAddress, testTag = testTag,
     )
 }
-
-/** O mesmo texto gravado como prova do aceite no servidor (MarketingConsent::emailText). */
-const val MARKETING_TEXT = "Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser."

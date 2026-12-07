@@ -47,7 +47,6 @@ return new class extends Migration
             $table->string('company')->nullable();
             $table->string('phone', 20)->nullable();
             $table->string('password')->nullable(); // hash
-            $table->boolean('marketing_opt_in')->default(false);
             $table->string('ip', 45)->nullable();
             $table->string('user_agent', 255)->nullable();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();

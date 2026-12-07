@@ -38,7 +38,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Pílula de situação | `ui/UiBadge.vue`, `ui/UiStatus.vue` (envelope) | 12/700 (a classe estava em 600 até 20/11/2026); selo, rascunho, accent e as cores de feedback |
 | Círculo de ícone | `ui/UiIconAvatar.vue` (com `tone`, novo) | entidade com `:color-index` (md nas listas); destaque/situação com `tone`; md 40/20, lg 56/28 |
 | Barra de progresso | `ui/UiProgress.vue` (25/11/2026) | trilho ink-100 e preenchimento no `tone`; `size` sm 4 · md 6 · lg 8 px; `value: null` = sem medida (ilimitado, não incluído); consumo valor/limite com o `usageTone` (`lib/tones.ts`, 70% aviso, 90% perigo); com `label`, progressbar com o valor, sem ele decorativa; nunca a barra escrita à mão |
-| Contador | `ui/UiCount.vue` (25/11/2026) | pílula de 20 px, 12/600 tabular, milhar com ponto; `tone` accent (menu do app e do Superadmin, iguais), neutral (abas de página), selo (não lidas do Chat); `max` → "99+"; `label` em `sr-only`; a bolha sobre ícone (sino, Ajuda) segue com o `badgeLabel` |
+| Contador | `ui/UiCount.vue` (25/11/2026) | pílula de 20 px, 12/600 tabular, milhar com ponto; `tone` accent (menu do app) e neutral (abas de página); `max` → "99+"; `label` em `sr-only`; a bolha sobre ícone (sino) segue com o `badgeLabel` |
 | Pessoa | `ui/UiAvatar.vue` | foto ou iniciais, `:color-index` = id, md nas listas |
 | Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`; também o preenchimento do `UiProgress`), `TONE_SOFT` (círculo), `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) e `usageTone` (consumo valor/limite, 25/11/2026) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
@@ -100,11 +100,11 @@ O `font-mono` aparece só em código: chaves, arquivos, modelos, o registro da r
    - O código da cobrança e o vencimento estavam sem `tabular-nums`.
    - O valor de 20 px estava sem `font-display`, que é a fonte dos números grandes.
 5. **Branco escrito à mão no lugar da superfície.** O anel das bolinhas das linhas do tempo, o ponto do minigráfico do
-   `ResourceCard`, a divisória do X do `UiChip`, o anel das bolhas do sino e da Ajuda e a borda do ponto verde do
-   `ChatIdentity` usavam `ring-white`/`border-white`. No tema escuro, isso desenhava um anel branco sobre o painel escuro.
+   `ResourceCard`, a divisória do X do `UiChip` e o anel da bolha do sino usavam `ring-white`/`border-white`. No tema
+   escuro, isso desenhava um anel branco sobre o painel escuro.
 6. **Comentários desatualizados ou curtos.** O do `UiInput` dava 40/32 px, mas os campos têm 48/36 px no app e 42/34 px
-   nas páginas públicas. O do `UiFilterMenu` não dizia como usar o `v-model`, o `multiple`, o `count`, o `short` nem o
-   `pill`. O do `UiDateInput` não dizia o `label` obrigatório, a ajuda, o erro nem o que o `disabled` faz.
+   nas páginas públicas. O do `UiFilterMenu` não dizia como usar o `v-model`, o `multiple`, o `count` nem o
+   `short`. O do `UiDateInput` não dizia o `label` obrigatório, a ajuda, o erro nem o que o `disabled` faz.
 
 **Correções**
 
@@ -141,22 +141,19 @@ O `font-mono` aparece só em código: chaves, arquivos, modelos, o registro da r
 
 - **Limite de cor do `ResourceCard`.** CPU, memória e disco do Dashboard ficam em aviso a partir de 75% e em perigo a
   partir de 90%. O consumo valor/limite (`usageTone`) usa 70% e 90%. Unificar muda quando o cartão fica amarelo.
-- **Bolha sobre ícone.** O sino tem 18 px em ultramar e a Ajuda tem 20 px em nanquim, os dois em `text-[11px]`. Unir as
-  duas segue pendente da escolha do tamanho.
+- **Bolha sobre ícone.** A do sino tem 18 px em ultramar, em `text-[11px]`. Levá-la ao `UiCount` segue pendente da
+  escolha do tamanho.
 - **Linhas rótulo/valor ainda à mão.** Seguem assim a grade `auto 1fr` do registro da revisão (`ReviewDrawer.vue`), a
   grade com a coluna do rótulo da verificação de documento (`Pages/Verify.vue`), as frases do carimbo e do selo em
   `Proofs/ProofStatus.vue` e os números da conta (`Accounts/Show.vue`). As linhas com divisória deixaram de ser
   pendência.
-- **Fechar das janelas.** O X do `UiModal`, do `UiDrawer`, do sino, da Ajuda e do toast usa a mesma marcação à mão, com
+- **Fechar das janelas.** O X do `UiModal`, do `UiDrawer`, do sino e do toast usa a mesma marcação à mão, com
   três tamanhos (24/40, 20/32 e 18/26). Um botão de fechar do kit pede escolher se o do painel lateral segue menor.
 - Seguem as pendências anteriores:
   - os valores de 26 px no Plano e cobrança;
   - a ação principal "Ações ▾" do cabeçalho da conta e o cabeçalho de detalhe do app;
   - o contraste do ink-500 em texto de 12 px;
-  - os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`);
-  - as sombras do Chat em `rgba`;
-  - os vazios de uma linha nos cartões do Superadmin;
-  - a medição da referência do assistente com `count_tokens`.
+  - os vazios de uma linha nos cartões do Superadmin.
 
 ### Revisão de 25/11/2026 08:22
 
@@ -172,17 +169,11 @@ e comentário no topo.
 
 **Achados**
 
-1. **Barra de progresso e de consumo copiada em 5 lugares**, cada uma com a sua altura, o seu trilho e o seu limite de
-   cor: situação do envelope (`ui/UiStatus.vue`, 4 px), envio em massa em andamento (`Pages/Batches/Show.vue`, 8 px com
-   trilho ink-050, a única com `progressbar`), cartões de uso da conta (`Superadmin/UsageMeter.vue`), resumo da conta no
-   Atendimento (`Superadmin/WhatsApp/WaAccountSummary.vue`) e orçamento das jornadas (`Superadmin/WhatsApp/WaJourneys.vue`).
-   O limite 70% aviso / 90% perigo estava repetido em `UsageMeter` e `WaAccountSummary`.
-2. **Contador em pílula copiado e diferente entre o app e o Superadmin**: o "Aguardando você" do menu do app
-   (`Layouts/AppLayout.vue`, duas cópias, 16 px de altura, sem `tabular-nums`) em névoa e ultramar; as conversas
-   aguardando a equipe do menu do Superadmin (`Superadmin/supportNav.ts`) em Luz com texto Nanquim e, no menu
-   recolhido, um ponto Luz com anel Nanquim, sobra da época do menu escuro (o menu do Superadmin é o mesmo menu claro do
-   app, regra de 22/11/2026); a contagem das abas de página (`ui/UiPageTabs.vue`) e as não lidas do Chat
-   (`Superadmin/WhatsApp/WaChat.vue`), esta só com o número para o leitor de tela.
+1. **Barra de progresso e de consumo copiada em 3 lugares**, cada uma com a sua altura e o seu trilho: situação do
+   envelope (`ui/UiStatus.vue`, 4 px), envio em massa em andamento (`Pages/Batches/Show.vue`, 8 px com trilho ink-050, a
+   única com `progressbar`) e cartões de uso da conta (`Superadmin/UsageMeter.vue`).
+2. **Contador em pílula copiado**: o "Aguardando você" do menu do app (`Layouts/AppLayout.vue`, duas cópias, 16 px de
+   altura, sem `tabular-nums`) em névoa e ultramar e a contagem das abas de página (`ui/UiPageTabs.vue`).
 3. **Código morto no menu do app**: o contador dos subitens (`NavChild.count`) não recebia valor em lugar nenhum.
 4. **Mapa repetido na mesma tela**: o tom da linha sem envelope do envio em massa escrito duas vezes (celular e
    computador) em `Pages/Batches/Show.vue`.
@@ -190,20 +181,19 @@ e comentário no topo.
 
 **Correções**
 
-- Novo `resources/js/Components/ui/UiProgress.vue`, com `usageTone` em `resources/js/lib/tones.ts`; as 5 barras
+- Novo `resources/js/Components/ui/UiProgress.vue`, com `usageTone` em `resources/js/lib/tones.ts`; as 3 barras
   trocadas. As alturas de cada tela ficaram (sm, md e lg); o envio em massa passou ao trilho ink-100 dos demais e
   continua `progressbar` ("Enviando", com o valor); as outras são decorativas, porque o número está escrito ao lado;
   "Ilimitado" e "Não incluído" do `UsageMeter` usam `value: null` (trilho claro, sem preenchimento, como antes).
-- Novo `resources/js/Components/ui/UiCount.vue`; trocados os contadores do menu do app, do menu do Superadmin (agora
-  iguais aos do app: névoa e ultramar, ponto ultramar no menu recolhido, "99+" acima de 99), das abas de página
-  (`neutral`, na cor da aba) e das não lidas do Chat (`selo`, com "mensagens não lidas" em `sr-only`). Os contadores
-  passam a 20 px de altura e com o milhar com ponto.
+- Novo `resources/js/Components/ui/UiCount.vue`; trocados os contadores do menu do app (névoa e ultramar,
+  "99+" acima de 99) e das abas de página (`neutral`, na cor da aba). Os contadores passam a 20 px de altura e com o
+  milhar com ponto.
 - Removido o contador morto dos subitens do menu do app; `rowTone` único em `Pages/Batches/Show.vue`; comentário do
   `UiStepper` corrigido.
-- Vitrine (`resources/js/Pages/Dev/Ui.vue`): o `UiCount` nos três tons e com `max`, e o `UiProgress` com o
+- Vitrine (`resources/js/Pages/Dev/Ui.vue`): o `UiCount` nos dois tons e com `max`, e o `UiProgress` com o
   `usageTone`, sem medida e como progressbar.
 - Documentos: `docs/design-system.md` (linhas Barra de progresso e Contador; a regra de ícone em fundo escuro não cita
-  mais o menu do Superadmin) e `docs/superadmin.md` (o contador do Atendimento no menu).
+  mais o menu do Superadmin).
 
 **Verificações executadas**: `vue_tsc`, `eslint` e `build` passando depois da última mudança no frontend; `php_tests`
 com 853 testes passando, 1 ignorado e 14.218 asserções; `pint` com 549 arquivos passando. Nenhum arquivo PHP, rota, prop
@@ -211,25 +201,19 @@ do Inertia ou regra de negócio mudou.
 
 **Para decidir**
 
-- **Bolha sobre ícone**: o sino (`Notifications/NotificationBell.vue`, 18 px em ultramar) e o botão da Ajuda
-  (`Support/HelpFab.vue`, 20 px em Nanquim, porque o botão é ultramar) repetem a bolha com o `badgeLabel` e o texto de
-  11 px (`text-[11px]`, fora da escala de 12 px). Uni-las numa forma `overlay` do `UiCount` pede escolher um tamanho e o
-  texto de 12 px num círculo de 18 a 20 px.
+- **Bolha sobre ícone**: o sino (`Notifications/NotificationBell.vue`, 18 px em ultramar) monta a bolha com o
+  `badgeLabel` e o texto de 11 px (`text-[11px]`, fora da escala de 12 px). Levá-la a uma forma `overlay` do `UiCount`
+  pede escolher o tamanho do círculo para o texto de 12 px.
 - **Linhas rótulo/valor ainda à mão**: a grade `auto 1fr` do registro da revisão (`Superadmin/Reviews/ReviewDrawer.vue`),
   as linhas com divisória da verificação de documento (`Pages/Verify.vue`) e os números da conta
   (`Pages/Superadmin/Accounts/Show.vue`, valor em `font-display`) são variações que o `UiDetail` não tem; seguem junto da
   terceira forma (linhas com divisória do Sistema e da VPS) já registrada em 20/11/2026.
 - **Valores de 26 px no Plano e cobrança** (`xl:text-[26px]` nos preços de `Pages/Settings/Plan.vue`): entre o 24 e o 30
   da escala de números grandes; trocar muda o desenho dos cartões de plano e fica para a revisão "App dos clientes".
-- Seguem as da revisão anterior: a ação principal "Ações ▾" do cabeçalho da conta, o contraste do ink-500 em texto de
-  12 px, os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`), as sombras do Chat em `rgba` e a medição da
-  referência do assistente com `count_tokens`.
+- Seguem as da revisão anterior: a ação principal "Ações ▾" do cabeçalho da conta e o contraste do ink-500 em texto
+  de 12 px.
 
 ### Revisão de 22/11/2026 22:24
-
-**Achado e correção.** A agenda em `resources/js/Components/Superadmin/WhatsApp/WaChatContacts.vue` repetia o círculo de ícone nas ações Novo contato e Conversar com um número fora da agenda. As duas ações passaram a usar `resources/js/Components/ui/UiIconAvatar.vue` com `tone="selo"`. O círculo mantém 40 px, o ícone branco mantém 20 px e o texto ao lado dá nome ao botão. A variante está na vitrine `resources/js/Pages/Dev/Ui.vue` e em `docs/design-system.md`.
-
-**Verificações.** A busca em `resources/js` identificou os consumidores de `UiIconAvatar`. `vue_tsc`, `eslint` e `build` passaram após a alteração. A conferência de dimensões foi feita pelo código, sem medição em navegador a 390 px ou 1534 × 694.
 
 **Seleção por teclado e leitor de tela.** Em `resources/js/Components/ui/UiSelect.vue`, a lista agora recebe o rótulo externo usado pela paginação. Ao abrir, o destaque começa em uma opção habilitada. Se a lista mudar, Enter ignora uma opção removida, e o campo só anuncia uma opção ativa existente e habilitada. Desabilitar o campo fecha a lista e impede a escolha pelo mouse. A busca pelos usos do componente confirmou que sua API pública foi preservada. A análise de tipos, o lint e o build passaram.
 
@@ -237,11 +221,11 @@ do Inertia ou regra de negócio mudou.
 
 **Menus.** Em `resources/js/Components/ui/UiDropdown.vue`, o botão de abertura agora informa `aria-controls` apenas enquanto o menu está presente. O ajuste alcança os filtros, as ações de linha e o perfil.
 
-**Verificações adicionais.** A suíte PHP passou com 840 testes aprovados, um ignorado e 14.035 asserções. O Pint passou nos 547 arquivos.
+**Verificações.** A suíte PHP passou com 840 testes aprovados, um ignorado e 14.035 asserções. O Pint passou nos 547 arquivos. A conferência de dimensões foi feita pelo código, sem medição em navegador a 390 px ou 1534 × 694.
 
 **Status de integridade dos itens corrigidos.** Íntegro por inspeção de código. Após a última alteração no menu, `vue_tsc`, `eslint` e `build` passaram novamente. Os resultados de `php_tests` e `pint` estão registrados acima. A avaliação de responsividade se limita às regras de layout no código.
 
-**Para decidir.** A adoção do tom Selo preserva o desenho existente da agenda. As decisões de produto pendentes estão registradas nas revisões anteriores.
+**Para decidir.** As decisões de produto pendentes estão registradas nas revisões anteriores.
 
 ### Revisão de 20/11/2026 20:17
 
@@ -274,9 +258,6 @@ do Inertia ou regra de negócio mudou.
    "Atualizado" do modelo do WhatsApp com a barra " | ", que é só de tabela.
 5. Vitrine sem a grade de detalhes, o tom neutro do indicador, o `ResourceCard`, as abas de página, a tabela com
    ordenação e o cabeçalho de página com a ação principal.
-6. Fora da interface, mas travando a suíte: 4 testes de `SupportAssistantTest` falhavam por um motivo que nada desta
-   revisão toca (a falha depende só dos arquivos gerados e do limite, sem alteração aqui): a referência do produto regenerada (`resources/assistant/referencia`, 228.891 caracteres) passou do
-   `REFERENCE_INLINE_CHARS` de 200 mil; com isso o assistente do WhatsApp em produção caía sozinho para "só o mapa".
 
 **Correções**
 
@@ -298,35 +279,25 @@ do Inertia ou regra de negócio mudou.
 - Vitrine (`Pages/Dev/Ui.vue`): `UiPageHeader` com a ação principal, grade de detalhes `stacked`, `StatCard` sem tom e
   `neutral`, `ResourceCard` com o minigráfico e um cartão "Listagem" com `UiPageTabs`, `UiDataTable`, `UiSortHeader`,
   avatar, pílula repetida sob o nome no celular e o `UiRowMenu` da linha.
-- `REFERENCE_INLINE_CHARS` (`app/Services/WhatsApp/SupportAssistant.php`) subiu para 300 mil caracteres, pela regra do
-  próprio comentário: na proporção medida em 13/11/2026 (~2,3 caracteres por token), a referência atual dá ~99,5 mil
-  tokens (~112 mil no prompt inteiro) e o novo limite, ~143 mil, abaixo dos 200 mil tokens indicados pela Anthropic.
-- Documentos atualizados: `docs/design-system.md` (lista de detalhes, indicador e `billingTone`),
-  `docs/interface/painel-superadmin.md` (onde fica o `billingTone`), `docs/integracoes/whatsapp.md` e
-  `docs/estrategia-suporte-ia.md` (o novo limite).
+- Documentos atualizados: `docs/design-system.md` (lista de detalhes, indicador e `billingTone`) e
+  `docs/interface/painel-superadmin.md` (onde fica o `billingTone`).
 
 **Verificações executadas**: `vue_tsc`, `eslint` e `build` passando depois da última mudança no frontend; `pint` com
-546 arquivos passando; `php_tests` com 825 testes passando, 1 ignorado e 13.852 asserções (antes da correção do limite,
-4 falhas em `SupportAssistantTest`, todas do item 6).
+546 arquivos passando; `php_tests` com 825 testes passando, 1 ignorado e 13.852 asserções.
 
 **Para decidir**
 
-- **Medir a referência com `count_tokens`**: o limite de 300 mil é estimativa pela proporção de 13/11/2026; medir o
-  prompt com a referência atual confirma o número e o custo de gravar o cache (perto de US$ 0,36 com 70 mil tokens).
 - **Vazio de uma linha nos cartões do Superadmin**: "Nenhum job com falha", "Nenhuma prova pendente", "Nenhum erro
-  registrado no log", "Nenhuma troca de versão", "Nenhuma rota carregada", "Nenhuma etapa ainda", "Nenhuma alteração
-  feita pelo painel" e o cadastro parado da Origem usam só a frase, cada um com um recuo (`px-4 py-5`, `p-5`, `py-8
-  text-center`...). Virar `UiEmptyState compact` (com o ícone) ou uma variação só de texto no kit depende de decidir a
-  densidade do painel.
+  registrado no log", "Nenhuma troca de versão", "Nenhuma rota carregada", "Nenhuma alteração feita pelo painel" e o
+  cadastro parado da Origem usam só a frase, cada um com um recuo (`px-4 py-5`, `p-5`, `py-8 text-center`...). Virar
+  `UiEmptyState compact` (com o ícone) ou uma variação só de texto no kit depende de decidir a densidade do painel.
 - **Linhas rótulo/valor com divisória** (`dl` com `divide-y` e `px-5 py-2.5`, valor cortado com dica) no Sistema do
   Dashboard e na VPS: um terceiro formato do `UiDetail`, com ações na linha (copiar, editar), a decidir junto com a
   revisão "Painel Superadmin".
-- **Sombras do Chat** (`WaChatThread.vue`, `shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]`) e o véu da câmera do documento
-  pessoal (`IdDocumentCapture.vue`, `rgba(14, 19, 47, 0.66)`): o nanquim em `rgba` escrito à mão. O do Chat fica para a
-  revisão "Atendimento"; o da câmera não muda sem nova decisão (regra do documento pessoal).
+- **Véu da câmera do documento pessoal** (`IdDocumentCapture.vue`, `rgba(14, 19, 47, 0.66)`): o nanquim em `rgba`
+  escrito à mão; não muda sem nova decisão (regra do documento pessoal).
 - Seguem as da revisão anterior: a ação principal "Ações ▾" do cabeçalho da conta (o `DetailHeader` já existe no
-  Superadmin; no app, envelope e envio em massa montam o cabeçalho à mão), o contraste do ink-500 em texto de 12 px e
-  os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`).
+  Superadmin; no app, envelope e envio em massa montam o cabeçalho à mão) e o contraste do ink-500 em texto de 12 px.
 
 ### Revisão de 19/11/2026 19:47
 
@@ -347,8 +318,8 @@ do Inertia ou regra de negócio mudou.
 **Achados**
 
 1. Padrões copiados no lugar do kit:
-   - o círculo de ícone escrito à mão (`flex h-10 w-10 … rounded-full bg-accent-100`) em 13 lugares: ações do SMS e do
-     WhatsApp, Atendimento, Integrações (lista e cabeçalho), "Conecte" do SMS e do WhatsApp, barra da assinatura, Hoje
+   - o círculo de ícone escrito à mão (`flex h-10 w-10 … rounded-full bg-accent-100`) em 12 lugares: ações do SMS e do
+     WhatsApp, Integrações (lista e cabeçalho), "Conecte" do SMS e do WhatsApp, barra da assinatura, Hoje
      (dois), linha do tempo da conta, notificações e Funcionalidades;
    - o botão ⋮ (`MoreVertical` em `rounded-sm p-2` dentro do `UiDropdown`) em 18 lugares, um deles com `MoreHorizontal`
      (Superadmin › usuário) e vários sem nome no menu;
@@ -391,9 +362,9 @@ do Inertia ou regra de negócio mudou.
 - Novos no kit: `UiRowMenu` (⋮), `UiDetail` (rótulo/valor), `tone` no `UiIconAvatar`, `compact` no
   `UiEmptyState`, `checked` no item do `UiDropdown`, `label` no `UiTabs`, `removeLabel` no `UiChip`, `toneLabel` no
   `PageTab`, `resources/js/lib/tones.ts` e `resources/js/composables/useDialogFocus.ts`.
-- Todas as cópias trocadas: 13 círculos → `UiIconAvatar` (os de 48 px viraram lg 56/28, o tamanho de cabeçalho do design
+- Todas as cópias trocadas: 12 círculos → `UiIconAvatar` (os de 48 px viraram lg 56/28, o tamanho de cabeçalho do design
   system); 18 ⋮ → `UiRowMenu` (o de Superadmin › usuário com `MoreVertical`, como os demais); as linhas rótulo/valor de
-  Atendimento/WhatsApp, SMS, lembretes de cobrança, conta, usuário, log, cobranças e `ConfirmDialog` → `UiDetail`; os
+  WhatsApp, SMS, lembretes de cobrança, conta, usuário, log, cobranças e `ConfirmDialog` → `UiDetail`; os
   mapas de cor → `lib/tones.ts`; Conexão do WhatsApp e provedores de SMS no `UiCopyField compact`, e o
   `WhatsApp/CopyField.vue` reduzido a um apelido obsoleto sem markup próprio nem uso (o escopo desta revisão no
   catálogo ainda lista o caminho); o vazio do sino no `UiEmptyState compact`.
@@ -429,9 +400,6 @@ Inertia ou regra de negócio mudou.
 - **Contraste do ink-500 em texto**: o token (70% do grafite, ~3,3:1) aparece em metadados de 12 px por todo o app,
   abaixo dos 4,5:1 do texto pequeno. Trocar por ink-700 nos textos ou escurecer o token (que também é a borda dos
   campos) é decisão de identidade.
-- **Raios fora do design system**: o tema zera cores e sombras, mas os raios `xl/2xl/3xl` do Tailwind seguem valendo
-  (Chat do Atendimento, que imita o WhatsApp, e o `UiTextarea pill`). Zerar `--radius-*` no `theme.css` pede decidir o
-  raio desses lugares.
 - **Linhas de recibo do app** (Plano e cobrança e Pagamento, com desconto e `flex-wrap`) seguem escritas à mão; ficam
   para a revisão "App dos clientes", junto do espaçamento do Superadmin (`sm:px-6 lg:p-8`, fora do padrão de página
   `sm:px-8 lg:px-12`), para a revisão "Painel Superadmin".

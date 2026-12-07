@@ -11,17 +11,15 @@ use App\Models\SealCertificate;
 use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
 use App\Services\Sms\SmsProviders;
-use App\Support\Phone;
 use App\Support\SignupOrigin;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Avisos da plataforma no sino da equipe do Superadmin (cada tipo só para quem tem o módulo do painel): novas contas,
- * planos contratados, suspensões, atendimento pelo WhatsApp, Fale conosco, saúde das integrações (SMS, modelos do
+ * planos contratados, suspensões, Fale conosco, saúde das integrações (SMS, modelos do
  * WhatsApp, certificado do selo) e o fim das trocas de versão pedidas pela própria pessoa.
  */
 class PlatformAlerts
@@ -99,21 +97,6 @@ class PlatformAlerts
             'account', $account->id, 'suspended:'.$account->id.':'.($account->suspended_at?->getTimestamp() ?? now()->getTimestamp()), once: true));
     }
 
-    /** Mensagem que o atendimento passou para a equipe: junta as da mesma conversa enquanto ninguém abre o aviso. */
-    public function whatsappSupport(WhatsappReply $reply): void
-    {
-        NotificationCenter::safely(function () use ($reply) {
-            $conversation = $reply->conversation;
-            // Sem nome nem número (só o BSUID de quem usa nome de usuário), vale o rótulo da conversa.
-            $who = $conversation?->name ?: $reply->user?->name ?: ($conversation ? $conversation->numberLabel() : Phone::format(Phone::fromWaId($reply->from)));
-            $this->center->send($this->team(), 'platform.whatsapp_support', [
-                'actor' => $who,
-                'text' => $reply->text,
-                'label' => WhatsappReply::INTENT_LABELS[$reply->intent] ?? 'Mensagem',
-            ], 'conversation', $conversation?->id, 'whatsapp:'.($conversation?->id ?? $reply->from));
-        });
-    }
-
     /** @param  array{name: string, email: string, message: string}  $data */
     public function contact(array $data, string $subject): void
     {
@@ -154,12 +137,12 @@ class PlatformAlerts
 
     /**
      * A classificação de qualidade de um número da plataforma caiu na Meta (WhatsAppService::watchQuality): um aviso por
-     * número, classificação e dia. `sender`: é o número que envia códigos, convites e avisos; `relationship`: o das jornadas.
+     * número, classificação e dia. `sender`: é o número que envia códigos, convites e avisos.
      */
-    public function whatsappQuality(string $id, string $number, string $from, string $to, bool $sender, bool $relationship): void
+    public function whatsappQuality(string $id, string $number, string $from, string $to, bool $sender): void
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_quality', [
-            'number' => $number, 'from' => $from, 'to' => $to, 'sender' => $sender, 'relationship' => $relationship,
+            'number' => $number, 'from' => $from, 'to' => $to, 'sender' => $sender,
         ], 'whatsapp_number', $id, "whatsapp-quality:{$id}:{$to}:".now()->toDateString(), once: true));
     }
 
@@ -242,17 +225,5 @@ class PlatformAlerts
     protected function team(): Collection
     {
         return User::where('is_superadmin', true)->where('status', 'active')->get();
-    }
-
-    /**
-     * E-mails da equipe que atende (Superadmins ativos com o módulo Atendimento): os avisos de conversa por e-mail vão só
-     * para quem pode abrir o Chat, como os do sino.
-     *
-     * @return Collection<int, string>
-     */
-    public static function supportEmails(): Collection
-    {
-        return User::where('is_superadmin', true)->where('status', 'active')->get()
-            ->filter(fn (User $u) => feature('superadmin.support', $u))->pluck('email')->filter()->unique()->values();
     }
 }

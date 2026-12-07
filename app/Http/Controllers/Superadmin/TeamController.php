@@ -25,7 +25,6 @@ class TeamController extends Controller
     public const MODULES = [
         'superadmin.accounts' => ['Contas', 'Criar, editar, suspender e excluir contas de clientes.'],
         'superadmin.users' => ['Usuários', 'Gerenciar usuários dos clientes, senhas e sessões.'],
-        'superadmin.support' => ['Atendimento', 'Conversas do WhatsApp com a equipe.'],
         'superadmin.plans' => ['Planos', 'Preços, limites e funcionalidades dos planos.'],
         'superadmin.billing' => ['Cobranças', 'Assinaturas, cobranças avulsas e Asaas.'],
         'superadmin.integrations' => ['Integrações', 'Credenciais de Asaas, S3, e-mail e webhooks; WhatsApp e SMS da plataforma.'],

@@ -301,7 +301,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </UiDataTable>
         </template>
 
-        <UiCard v-else title="Atividade da conta" description="O log, as cobranças e as conversas de atendimento, do mais novo para o mais antigo.">
+        <UiCard v-else title="Atividade da conta" description="O log e as cobranças, do mais novo para o mais antigo.">
             <template #actions><UiButton variant="ghost" size="sm" :href="logUrl">Ver tudo no Log</UiButton></template>
             <AccountTimeline :items="timeline" />
         </UiCard>

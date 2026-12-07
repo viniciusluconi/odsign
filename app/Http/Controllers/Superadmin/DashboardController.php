@@ -48,11 +48,6 @@ class DashboardController extends Controller
             'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended',
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed', 'referral_*', 'marketing_spend_updated', 'marketing_click_ids', 'ad_tracking_changed', 'site_page_published',
         ],
-        'support' => [
-            'whatsapp_takeover', 'whatsapp_handback', 'whatsapp_handoff', 'whatsapp_verified', 'whatsapp_identity_code', 'whatsapp_password_link', 'whatsapp_nudge', 'whatsapp_rating',
-            'whatsapp_closed', 'whatsapp_reopened', 'whatsapp_contact', 'support_team_requested', 'support_offers_accepted', 'support_offers_declined', 'help_chat.*',
-            'mail.*',
-        ],
         'system' => [
             'system_*', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
             'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued',

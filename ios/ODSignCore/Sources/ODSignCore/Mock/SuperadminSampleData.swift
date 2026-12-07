@@ -9,7 +9,6 @@ extension SampleData {
             SuperadminKPI(key: "active", label: "Contas ativas", value: 87, detail: "enviaram envelopes em 30 dias"),
         ],
         attention: [
-            SuperadminAttention(key: "support_waiting", label: "Conversas aguardando a equipe", count: 2, detail: nil, tone: "warning"),
             SuperadminAttention(key: "failed_jobs", label: "Tarefas com falha", count: 1, detail: "na fila do servidor", tone: "danger"),
         ],
         totals: SuperadminTotals(accounts: 132, accountsSuspended: 3, users: 418, envelopesToday: 57, envelopesMonth: 1_284, signupsToday: 2)
@@ -53,44 +52,6 @@ extension SampleData {
             account(4, "Grupo Vértice", "financeiro@grupovertice.com.br", status: "active", months: 18, total: 77, created: -95),
             account(5, "Imobiliária Átrio", "contato@imobiliariaatrio.com.br", status: "active", months: 4, total: 12, created: -60),
             account(6, "Café Brasília", "marcos@cafebrasilia.com.br", status: "suspended", months: 0, total: 3, created: -120),
-        ]
-    }
-
-    static func supportThreads(now: Date = Date()) -> [SupportThread] {
-        let me = SupportPerson(id: SampleData.me.user.id, name: SampleData.me.user.name)
-        let first = SupportConversation(
-            id: 1, title: "Helena Rocha", phone: "+55 11 91234-5678", preview: "Como faço para reenviar o convite?", direction: "in",
-            lastMessageAt: date(0, hours: -0.2, from: now), unread: 1, mode: "human", assignee: nil, windowOpen: true,
-            account: "Imobiliária Átrio", user: SupportPerson(id: 24, name: "Helena Rocha", email: "helena.rocha@imobiliariaatrio.com.br"),
-            windowEndsAt: date(0, hours: 23.8, from: now)
-        )
-        let second = SupportConversation(
-            id: 2, title: "Bruno Lima", phone: "+55 21 99876-5432", preview: "Perfeito, obrigado!", direction: "in",
-            lastMessageAt: date(0, hours: -3, from: now), unread: 0, mode: "human", assignee: me, windowOpen: true,
-            account: "Grupo Vértice", user: SupportPerson(id: 23, name: "Bruno Lima", email: "bruno@grupovertice.com.br"),
-            windowEndsAt: date(0, hours: 21, from: now)
-        )
-        let third = SupportConversation(
-            id: 3, title: "+55 31 98888-7777", phone: "+55 31 98888-7777", preview: "Qual é o horário de atendimento?", direction: "out",
-            lastMessageAt: date(-1, from: now), unread: 0, mode: "ai", assignee: nil, windowOpen: false, account: nil
-        )
-        return [
-            SupportThread(conversation: first, counts: .zero, items: [
-                SupportItem(key: "in-11", kind: "in", at: date(0, hours: -0.4, from: now), text: "Olá! Um destinatário não recebeu o e-mail do envelope."),
-                SupportItem(key: "out-12", kind: "out", at: date(0, hours: -0.39, from: now), text: "Oi, Helena! Já vamos chamar alguém da equipe para ajudar.", source: "auto", label: "Resposta automática", status: "read", statusLabel: "Lida"),
-                SupportItem(key: "ev-13", kind: "event", at: date(0, hours: -0.38, from: now), text: "A pessoa pediu para falar com a equipe (equipe avisada)"),
-                SupportItem(key: "in-14", kind: "in", at: date(0, hours: -0.2, from: now), text: "Como faço para reenviar o convite?"),
-            ], hasMore: false),
-            SupportThread(conversation: second, counts: .zero, items: [
-                SupportItem(key: "in-21", kind: "in", at: date(0, hours: -3.4, from: now), text: "Consigo mudar a ordem de assinatura depois de enviar?"),
-                SupportItem(key: "ev-22", kind: "event", at: date(0, hours: -3.3, from: now), text: "\(me.name) assumiu a conversa"),
-                SupportItem(key: "out-23", kind: "out", at: date(0, hours: -3.2, from: now), text: "Consegue sim: abra o envelope e toque em Corrigir. Quem já assinou continua com a assinatura.", source: "team", label: me.name, status: "read", statusLabel: "Lida"),
-                SupportItem(key: "in-24", kind: "in", at: date(0, hours: -3, from: now), text: "Perfeito, obrigado!"),
-            ], hasMore: false),
-            SupportThread(conversation: third, counts: .zero, items: [
-                SupportItem(key: "in-31", kind: "in", at: date(-1, hours: -0.1, from: now), text: "Qual é o horário de atendimento?"),
-                SupportItem(key: "out-32", kind: "out", at: date(-1, from: now), text: "A equipe do ODSign atende de segunda a sexta, das 9h às 18h.", source: "auto", label: "Resposta automática", status: "delivered", statusLabel: "Entregue"),
-            ], hasMore: false),
         ]
     }
 }

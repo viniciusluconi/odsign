@@ -35,10 +35,6 @@ Código: {!! $code !!}
 {!! $noteTitle !!}: {!! $note !!}
 
 @endif
-@if (! empty($inviteUrl))
-Também precisa colher assinaturas? Experimente o {!! $appName !!} grátis: {!! $inviteUrl !!}
-
-@endif
 --
 Copyright © {!! $year !!} {!! $company !!}
 @if ($fromName && $fromLabel === \App\Mail\EnvelopeNotification::FROM_SENDER)

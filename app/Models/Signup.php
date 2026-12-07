@@ -17,11 +17,11 @@ class Signup extends Model
     public const TTL_HOURS = 24;
 
     // origin: de onde veio o cadastro (campanha UTM e endereço de chegada), App\Support\SignupOrigin.
-    protected $fillable = ['email', 'first_name', 'last_name', 'company', 'phone', 'password', 'marketing_opt_in', 'ip', 'user_agent', 'origin', 'user_id', 'phone_verified_at', 'completed_at'];
+    protected $fillable = ['email', 'first_name', 'last_name', 'company', 'phone', 'password', 'ip', 'user_agent', 'origin', 'user_id', 'phone_verified_at', 'completed_at'];
 
     protected $hidden = ['password'];
 
-    protected $casts = ['marketing_opt_in' => 'boolean', 'origin' => 'array', 'phone_verified_at' => 'datetime', 'completed_at' => 'datetime', 'password' => 'hashed'];
+    protected $casts = ['origin' => 'array', 'phone_verified_at' => 'datetime', 'completed_at' => 'datetime', 'password' => 'hashed'];
 
     /** E-mail sempre sem espaços e em minúsculas, como o do usuário que o cadastro cria. */
     protected function email(): Attribute

@@ -118,21 +118,6 @@ enum Theme {
         }
     }
 
-    // MARK: Conversa do Atendimento, nas cores do WhatsApp do iPhone (claro e escuro; só nessa tela)
-
-    static let chatWallpaper = dynamic(light: 0xEFEAE2, dark: 0x0B141A)
-    static let chatDoodle = dynamic(light: 0xD9D0C1, dark: 0x1F2C33)
-    static let chatOutgoing = dynamic(light: 0xD9FDD3, dark: 0x005C4B)
-    static let chatIncoming = dynamic(light: 0xFFFFFF, dark: 0x202C33)
-    static let chatText = dynamic(light: 0x111B21, dark: 0xE9EDEF)
-    static let chatMeta = dynamic(light: 0x667781, dark: 0x8696A0)
-    static let chatRead = Color(hex: 0x53BDEB)
-    static let chatGreen = Color(hex: 0x00A884)
-    static let chatSystem = dynamic(light: 0xFFF5C4, dark: 0x182229)
-    static let chatSystemText = dynamic(light: 0x54656F, dark: 0x8696A0)
-    static let chatPill = dynamic(light: 0xFFFFFF, dark: 0x182229)
-    static let chatError = Color(hex: 0xEA0038)
-
     // MARK: Misturas
 
     /// Mistura de duas cores da paleta em sRGB: `amount` da primeira sobre a segunda.

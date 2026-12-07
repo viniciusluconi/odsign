@@ -274,14 +274,12 @@ class AppModelTest {
         app.start()
         app.auth.loadOptions()
         app.auth.openSheet(AuthSheet.START)
-        app.auth.marketing = true
         app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("tok")))
         assertNull("a folha fecha", app.auth.sheet)
         assertEquals("ana@gmail.com", app.auth.email)
         assertEquals("opaco-123", app.auth.identity)
         assertEquals("Ana", app.auth.firstName)
         assertTrue(server.body("signup").contains("\"identity\":\"opaco-123\""))
-        assertTrue("o aceite marcado na folha vai junto", server.body("signup").contains("\"marketing\":true"))
         assertEquals("o cadastro abre direto na etapa 2", AuthStep.SIGNUP_DETAILS, app.auth.step)
         assertTrue("a etapa 2 não pede senha", app.auth.withoutPassword)
 
@@ -350,9 +348,7 @@ class AppModelTest {
 
         app.auth.startSignup()
         app.auth.email = "ana@empresa.com"
-        app.auth.marketing = true
         app.auth.submitSignupEmail()
-        assertTrue(server.body("signup").contains("\"marketing\":true"))
         assertFalse(server.body("signup").contains("identity"))
         assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
         assertFalse(app.auth.withoutPassword)
@@ -607,10 +603,8 @@ class AppModelTest {
         val app = model(backgroundScope)
         app.start()
         app.auth.openSheet(AuthSheet.START)
-        app.auth.marketing = true
         app.auth.startSignup()
         assertNull("trocar de tela fecha a folha", app.auth.sheet)
-        assertTrue("o aceite da folha segue na tela do e-mail", app.auth.marketing)
         assertTrue(app.auth.back())
         assertEquals(AuthStep.WELCOME, app.auth.step)
         assertFalse("nas boas-vindas, o voltar fecha o app", app.auth.back())
@@ -626,7 +620,6 @@ class AppModelTest {
         app.signOut()
         assertEquals(SessionState.SignedOut, app.state)
         assertEquals(AuthStep.WELCOME, app.auth.step)
-        assertFalse(app.auth.marketing)
         assertEquals("", app.auth.password)
         assertEquals("o e-mail fica para a próxima entrada", "carla@odsign.com.br", app.auth.email)
     }

@@ -10,7 +10,6 @@ use App\Models\FeatureOverride;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Services\Billing\BillingService;
 use App\Services\FeatureManager;
@@ -42,7 +41,6 @@ class SuperadminAccountActionsTest extends TestCase
         $admin = User::factory()->create(['account_id' => $acc->id, 'role' => 'admin', 'last_login_at' => now()->subHour()]);
         Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'overdue', 'value' => 1200, 'discount' => 120, 'next_due_date' => $this->day(-20)]);
         Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue']);
-        SupportConversation::create(['wa_id' => '5511911119999', 'user_id' => $admin->id, 'account_id' => $acc->id, 'mode' => 'human', 'last_message_at' => now()]);
         app(BillingService::class)->suspendOverdue(10);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertInertia(fn ($p) => $p
@@ -53,7 +51,7 @@ class SuperadminAccountActionsTest extends TestCase
             ->where('payments.0.suspended_by_billing', true)
             ->where('can.billing', true)
             ->has('subscriptionPlans')
-            ->where('timeline', fn ($items) => collect($items)->pluck('kind')->unique()->sort()->values()->all() === ['conversation', 'log', 'payment']));
+            ->where('timeline', fn ($items) => collect($items)->pluck('kind')->unique()->sort()->values()->all() === ['log', 'payment']));
 
         // Na lista de Clientes, o mesmo motivo ao lado da situação e o filtro de inadimplentes.
         $this->get(route('superadmin.accounts.index', ['view' => 'overdue']))->assertInertia(fn ($p) => $p

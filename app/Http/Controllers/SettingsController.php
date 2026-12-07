@@ -15,7 +15,6 @@ use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\TwoFactor;
-use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Erasure;
 use App\Services\Marketing\ConversionDestinations;
@@ -40,7 +39,7 @@ use Inertia\Response;
 class SettingsController extends Controller
 {
     // ---------------------------------------------------------------- perfil
-    /** Perfil: dados pessoais (com a foto), celular e comunicações. Assinatura e Segurança têm páginas próprias. */
+    /** Perfil: dados pessoais (com a foto), celular e medição de anúncios. Assinatura e Segurança têm páginas próprias. */
     public function profile(Request $request): Response
     {
         $u = $request->user();
@@ -52,9 +51,9 @@ class SettingsController extends Controller
             // Celular: trocar pede código no novo número (WhatsApp ou SMS); sem canal configurado, edita direto (sem confirmação).
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
-            'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id'),
-                // Medição de anúncios: a oposição ao envio das conversões ao Google Ads, só quando ele está ligado (ou já se opôs).
-                'ads' => ConversionDestinations::anyEnabled() || $u->ad_tracking_opt_out_at ? ! $u->ad_tracking_opt_out_at : null],
+            // Medição de anúncios: a oposição ao envio das conversões ao Google Ads, só quando ele está ligado (ou já se opôs).
+            'ads' => ConversionDestinations::anyEnabled() || $u->ad_tracking_opt_out_at ? ! $u->ad_tracking_opt_out_at : null,
+            'impersonating' => $request->session()->has('impersonator_id'),
         ]);
     }
 
@@ -121,40 +120,18 @@ class SettingsController extends Controller
         return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha (sem senha, crie uma em Alterar senha, pelo link por e-mail).');
     }
 
-    /** Meu perfil › Comunicações: dicas, novidades e ofertas por WhatsApp e por e-mail (cada mudança fica registrada). */
-    public function updateCommunications(Request $request, MarketingConsent $consent)
+    /** Meu perfil › Medição de anúncios: a oposição ao envio das conversões ao Google Ads (vale para toda a conta da pessoa). */
+    public function updateAdTracking(Request $request)
     {
-        abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser alterado no "acessar como".');
-        $data = $request->validate(['whatsapp' => ['required', 'boolean'], 'email' => ['required', 'boolean'], 'ads' => ['nullable', 'boolean']]);
+        abort_if($request->session()->has('impersonator_id'), 403, 'A escolha é da própria pessoa: não pode ser alterada no "acessar como".');
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
         $u = $request->user();
-        foreach (['whatsapp', 'email'] as $channel) {
-            $consent->set($u, $channel, (bool) $data[$channel], 'profile', MarketingConsent::text(), $request->ip(), $request->userAgent());
-        }
-        // Oposição ao envio das conversões ao Google Ads: o envio respeita a de qualquer pessoa da conta.
-        if (isset($data['ads']) && (bool) $data['ads'] === (bool) $u->ad_tracking_opt_out_at) {
-            $u->forceFill(['ad_tracking_opt_out_at' => $data['ads'] ? null : now()])->save();
-            ActivityLog::record('ad_tracking_changed', $u, ['enabled' => (bool) $data['ads']], $u->activityLabel().($data['ads'] ? ' (medição ligada)' : ' (oposição registrada)'));
+        if ($enabled === (bool) $u->ad_tracking_opt_out_at) {
+            $u->forceFill(['ad_tracking_opt_out_at' => $enabled ? null : now()])->save();
+            ActivityLog::record('ad_tracking_changed', $u, ['enabled' => $enabled], $u->activityLabel().($enabled ? ' (medição ligada)' : ' (oposição registrada)'));
         }
 
-        return back()->with('success', 'Preferências de comunicação salvas.');
-    }
-
-    /**
-     * Aviso no app: "Quero receber" liga WhatsApp e e-mail; "Agora não" é pedir para não receber pelo WhatsApp (o e-mail
-     * já depende do aceite) e não pergunta de novo (o perfil continua disponível).
-     */
-    public function answerCommunicationsPrompt(Request $request, MarketingConsent $consent)
-    {
-        abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser dado no "acessar como".');
-        $data = $request->validate(['accept' => ['required', 'boolean']]);
-        $u = $request->user();
-        if ($data['accept']) {
-            $consent->grant($u, ['whatsapp', 'email'], 'banner', MarketingConsent::text(), $request->ip(), $request->userAgent());
-        } else {
-            $consent->decline($u, $request->ip(), $request->userAgent());
-        }
-
-        return back()->with('success', $data['accept'] ? 'Pronto! Você vai receber dicas e novidades do '.config('app.name').'.' : 'Tudo bem. Você pode mudar isso em Meu perfil › Comunicações.');
+        return back()->with('success', 'Preferência salva.');
     }
 
     protected function dataUri(?string $path): ?string

@@ -279,14 +279,14 @@ com 0,10 a 0,39 de bordas fortes). Uma delas ficou exatamente no mínimo de ent�
 `IdDocumentService::capture`/`store`), conclusão (`SigningService::authenticate`/`authState`), trilha e anexos
 (`certificate.blade.php`, `Trail::photo`, `Recipient::authEvidence`), visualização pelo remetente
 (`EnvelopeController::show`/`identityDocument`), telas (`Signing/Show.vue`, `IdDocumentCapture.vue`,
-`CaptureHandoff.vue`, `Envelopes/Show.vue`, `Prepare.vue`), a referência do assistente e `docs/pendencias.md`. Tela,
+`CaptureHandoff.vue`, `Envelopes/Show.vue`, `Prepare.vue`) e `docs/pendencias.md`. Tela,
 moldura e mensagens da câmera ficaram como estão (decisão de 16/11/2026).
 
 **Achados e correções.**
 
 | # | Severidade | Achado | Correção |
 |---|---|---|---|
-| 1 | baixa | Com `auth_document` desligada, Preparar e a conferência do envio diziam "não está incluída no seu plano.". Só que ela é funcionalidade de base (`FeatureManager::BASE`): o plano nunca a desliga, só o Superadmin (padrão global, conta ou usuário). A mensagem levava o cliente a trocar de plano sem que isso resolvesse. O mesmo texto, na mesma função, valia para a selfie (`auth_selfie`, também de base). | Motivo "não está liberada para a sua conta." nas duas formas, como no "Entrar com o Google" (`GoogleLogin`). Também atualizei a referência do assistente (`resources/assistant/referencia/envelope-preparar.md`), `docs/modulos/auth-selfie.md` e o teste da selfie. Teste novo: `test_document_is_unavailable_when_switched_off_for_the_account_without_blaming_the_plan`. |
+| 1 | baixa | Com `auth_document` desligada, Preparar e a conferência do envio diziam "não está incluída no seu plano.". Só que ela é funcionalidade de base (`FeatureManager::BASE`): o plano nunca a desliga, só o Superadmin (padrão global, conta ou usuário). A mensagem levava o cliente a trocar de plano sem que isso resolvesse. O mesmo texto, na mesma função, valia para a selfie (`auth_selfie`, também de base). | Motivo "não está liberada para a sua conta." nas duas formas, como no "Entrar com o Google" (`GoogleLogin`). Também atualizei `docs/modulos/auth-selfie.md` e o teste da selfie. Teste novo: `test_document_is_unavailable_when_switched_off_for_the_account_without_blaming_the_plan`. |
 | 2 | baixa | Documentação desatualizada: este arquivo dizia que a funcionalidade "liga/desliga por plano". `docs/pendencias.md` ainda listava como pendente a rubrica confirmada sem aparecer, que o `finish()` de `Signing/Show.vue` já resolve (abre `IdDocumentCapture` em "Documento reconhecido" quando `initialsPending`). E dizia que a captura do documento roda o OCR, que hoje só a selfie roda. | Textos corrigidos aqui e em `docs/pendencias.md`. O item da rubrica saiu da lista e o comportamento ficou descrito no frontend acima. |
 | 3 | baixa | Pontos críticos sem teste: captura e QR Code depois da assinatura e para quem assina de outra forma, foto pedida pela URL de outro envelope do mesmo remetente e limite de tentativas do documento (só a selfie tinha esse teste). O código já estava correto. | Testes novos: `test_identity_capture_and_qr_code_only_while_the_document_signer_can_still_sign`, `test_identity_photo_is_served_only_through_its_own_envelope` e `test_document_attempts_are_limited_per_signer`. |
 
@@ -315,7 +315,7 @@ Preparar (`EnvelopeService::authOptions`/`sendErrors`, `FeatureManager`), corre�
 `ImageAnalyzer`, `TesseractOcr`, `IdDocumentClassifier`), conclusão (`SigningService::authenticate`/`authState`, trilha
 com Anexos, `Trail::photo`, `Recipient::authEvidence`), visualização pelo remetente (`EnvelopeController::show`/
 `identityDocument`), telas (`Signing/Show.vue`, `IdDocumentCapture.vue`, `idCapture.ts`, `Envelopes/Show.vue`,
-`Prepare.vue`), central de ajuda e referência do assistente.
+`Prepare.vue`) e central de ajuda.
 
 **Achados e correções.**
 
@@ -328,7 +328,7 @@ com Anexos, `Trail::photo`, `Recipient::authEvidence`), visualização pelo reme
 | 5 | baixa | Por requisição direta, a captura guardava fotos sem o aceite do termo, que é onde o signatário é avisado de que elas vão para a trilha. | 422 em `consent` sem `consent_at` (a tela já pede o termo antes de tudo). Mesmo teste do item 4. |
 | 6 | baixa | Com a aba escondida durante "Verificando o documento…" ou "Frente reconhecida", a câmera desligava e não reabria: tela preta e **Tirar a foto** sem efeito até fechar a janela. Duas aberturas seguidas deixavam uma câmera ligada. | `retry()` reabre a câmera; `start()` faz uma abertura por vez. |
 | 7 | baixa | "Continuar no celular": com a assinatura concluída no celular, o computador mostrava "Documento concluído" sem downloads nem documento (recarregava só `auth` e `state`); com só a frente tirada no celular, a câmera do computador pedia a frente de novo. | Recarga também de `envelope` (no QR Code e ao fechar a janela) e o lado passa para o verso. |
-| 8 | baixa | Textos desatualizados: a dica da janela dizia "a foto sai sozinha" (não há captura automática; a referência do assistente registrava a dúvida como pergunta frequente), o cabeçalho de `idCapture.ts` também; o artigo da ajuda listava "Perfeito! Não mexa…" (que não existe mais) e omitia as mensagens atuais; o artigo da correção não citava a retirada da pessoa; esta documentação dava `SHARPNESS_MIN` = 60 (é 40). Ícone de fechar da janela com 20 px (botão de 40 px usa 24). | Textos e documentação corrigidos (`IdDocumentCapture.vue`, `idCapture.ts`, `assinar-com-documento-pessoal.md`, `reenviar-corrigir-anular.md`, `resources/assistant/referencia/assinar-documento.md`, este arquivo). |
+| 8 | baixa | Textos desatualizados: a dica da janela dizia "a foto sai sozinha" (não há captura automática), o cabeçalho de `idCapture.ts` também; o artigo da ajuda listava "Perfeito! Não mexa…" (que não existe mais) e omitia as mensagens atuais; o artigo da correção não citava a retirada da pessoa; esta documentação dava `SHARPNESS_MIN` = 60 (é 40). Ícone de fechar da janela com 20 px (botão de 40 px usa 24). | Textos e documentação corrigidos (`IdDocumentCapture.vue`, `idCapture.ts`, `assinar-com-documento-pessoal.md`, `reenviar-corrigir-anular.md`, este arquivo). |
 
 **Conferido sem problema.** Isolamento entre contas (envelope resolvido pelo escopo do tenant antes do binding, foto só
 do mesmo envelope, rotas públicas só pelo token, com o tenant limpo); autorização (fotos só para remetente e

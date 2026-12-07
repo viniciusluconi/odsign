@@ -22,7 +22,7 @@ revisão dele.
   página de entrada, referência e momento), somas do site sem dado pessoal, marcos do funil e o relatório **Origem dos
   clientes**. Envio de conversões ao Google, à Meta e à Microsoft pronto e **desligado**, com a Política 2.11 em rascunho.
 - **Funcionalidades:** cupom que não se perde no cadastro novo, "Conte sobre você", programa de parceiros com comissão
-  e página em rascunho, links para quem assina conhecer o ODSign (sem oferta) e jornadas preparadas (desligadas).
+  e página em rascunho e links para quem assina conhecer o ODSign (sem oferta).
 - **SEO:** app e secure. fora dos buscadores, robots do secure., barra final, sitemap com `lastmod`, dados estruturados
   completos, imagem de compartilhamento por página e as páginas novas em rascunho: contabilidade, cinco soluções
   reescritas, cinco modelos com `.docx`, três guias e cinco comparativos datados.
@@ -84,7 +84,7 @@ e `ts`) está em `MarketingMeasurementTest`.
 ### Política 2.11 em rascunho e envio de conversões (seção 4, itens 2 a 4)
 
 Commit `07a501a`. Saída por marco e destino (`marketing_conversions`), com a oposição pessoal em Meu perfil ›
-Comunicações; Google Ads por arquivo de importação programada (HTTPS com usuário e senha), Meta pela Conversions API na
+Medição de anúncios; Google Ads por arquivo de importação programada (HTTPS com usuário e senha), Meta pela Conversions API na
 fila (dados em SHA-256), Microsoft Ads por arquivo. **Tudo desligado** até cada destino ser ligado em Superadmin ›
 Integrações e a Política 2.11 (`docs/legal/privacidade-2.11.md`, rascunho para o dono e o jurídico) ser publicada.
 
@@ -93,11 +93,10 @@ Integrações e a Política 2.11 (`docs/legal/privacidade-2.11.md`, rascunho par
 | Item | O que mudou | Commit |
 |---|---|---|
 | 6.1 | O cupom do `/contratar/{plano}?cupom=` segue na origem até a conta nova e a página de pagamento o oferece até ser usado (`CouponSignupTest`, de ponta a ponta) | `269f3eb` |
-| 6.2 | "Conte sobre você" opcional no Primeiros passos (ramo e como conheceu), usado no relatório Origem e nas jornadas | `8f44ae2` |
+| 6.2 | "Conte sobre você" opcional no Primeiros passos (ramo e como conheceu), usado no relatório Origem | `8f44ae2` |
 | 6.3 | Parceiros em Superadmin › Planos › Parceiros, link `?parceiro=`, conta ligada com o cupom, comissão do mês com CSV (pagamento manual) e `/parceiros` em rascunho | `8f44ae2` |
 | 6.4 | Logotipo e nome no rodapé dos e-mails, "Tecnologia ODSign" na assinatura e "Verificado pelo ODSign" na verificação, com UTM; nada de oferta a quem só assina | `390c8d0` |
-| 6.5 | Jornadas com o segmento por ramo e a etapa de boas-vindas de parceiro, **desligadas** | `8f44ae2` |
-| 6.6 | Indique e ganhe (02/12/2026): código e link `?indicacao=` por conta, tela em Configurações, 1 mês grátis para os dois no primeiro pagamento do indicado (pelo Asaas, na fila) e antifraude mínima; funcionalidade `referral` **desligada** até o dono ligar (`docs/modulos/contratacao-online.md`) | branch `claude/indicacao-80b40b` |
+| 6.5 | Indique e ganhe (02/12/2026): código e link `?indicacao=` por conta, tela em Configurações, 1 mês grátis para os dois no primeiro pagamento do indicado (pelo Asaas, na fila) e antifraude mínima; funcionalidade `referral` **desligada** até o dono ligar (`docs/modulos/contratacao-online.md`) | branch `claude/indicacao-80b40b` |
 
 ### SEO e páginas novas (seção 5)
 
@@ -150,7 +149,7 @@ ao mudar aquelas classes).
    (só mensais, 16% de desconto, SMS zerado) é o catálogo da divulgação.
 2. **Comissão de parceiros:** o percentual padrão (a estratégia sugere 20% recorrente) e a forma de pagamento (manual).
 3. **Recompensa da indicação:** decidida em 02/12/2026 (1 mês grátis para os dois, no primeiro pagamento do indicado) e
-   implementada (6.6); falta só ligar a funcionalidade `referral` em Superadmin › Recursos.
+   implementada (6.5); falta só ligar a funcionalidade `referral` em Superadmin › Recursos.
 4. **Endereço no e-mail:** se a razão social e o endereço (`LEGAL_ADDRESS`) vão no rodapé dos e-mails transacionais.
 5. **CNPJ próprio:** hoje a razão social vem do certificado do selo; definir `LEGAL_COMPANY` e `LEGAL_CNPJ` próprios.
 6. **Arquivo das evidências:** guardar ou descartar `/root/odsign-arquivo/2026-11-18-engenharia-reversa-e-capturas.tar.gz`.
@@ -165,8 +164,8 @@ ao mudar aquelas classes).
 - Contas de anúncio (Google Ads, Meta, Microsoft Ads) e o **conjunto de dados da Meta** (pixel/dataset para a
   Conversions API); cadastrar as credenciais em Superadmin › Integrações quando a Política 2.11 estiver no ar.
 - **Projeto do Google Cloud** em produção (público "Em produção" e verificação da marca do login com o Google).
-- **WABA**: verificação da empresa na Meta e os modelos do WhatsApp; depois, ligar as jornadas.
-- Chaves da **SMS Mais** (produção) e da **Anthropic** (API key do atendimento).
+- **WABA**: verificação da empresa na Meta e os modelos do WhatsApp.
+- Chave da **SMS Mais** (produção).
 - **Organização no GitHub** para o repositório e o CI (o fluxo Web roda a cada push).
 - Verificação por **DNS** no Search Console e no Bing Webmaster Tools (`odsign.com.br` e `docs.odsign.com.br`).
 - **Nome da conta da operação** no app (Superadmin › Clientes): conferir e ajustar.

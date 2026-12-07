@@ -7,7 +7,6 @@ use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
 use App\Models\Payment;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Services\FeatureManager;
 use Illuminate\Support\Facades\DB;
@@ -75,32 +74,26 @@ class SuperadminSearchTest extends TestCase
         $acc = Account::factory()->create(['name' => 'Cartório Central', 'document' => '11.222.333/0001-81']);
         $client = User::factory()->create(['account_id' => $acc->id, 'name' => 'Cláudia Central']);
         Payment::create(['account_id' => $acc->id, 'value' => 99, 'due_date' => now()->toDateString(), 'status' => 'pending', 'asaas_payment_id' => 'pay_central123']);
-        $conv = SupportConversation::create(['wa_id' => '5511912345678', 'phone' => '5511912345678', 'name' => 'Central Contato', 'mode' => 'ai', 'last_message_at' => now()]);
 
-        // Conversas: módulo próprio do Atendimento (superadmin.support).
-        $this->actingAs($this->member(['superadmin.accounts', 'superadmin.users', 'superadmin.billing', 'superadmin.support']));
+        $this->actingAs($this->member(['superadmin.accounts', 'superadmin.users', 'superadmin.billing']));
         $all = $this->getJson(route('superadmin.search', ['q' => 'central']))->assertOk();
         $all->assertJsonPath('accounts.0.id', $acc->id)->assertJsonPath('accounts.0.url', route('superadmin.accounts.show', $acc->id))
             ->assertJsonPath('users.0.id', $client->id)
-            ->assertJsonPath('payments.0.url', route('superadmin.billing.index', ['q' => 'pay_central123']))
-            ->assertJsonPath('conversations.0.id', $conv->id)
-            ->assertJsonPath('conversations.0.url', route('superadmin.support.index', ['conversa' => $conv->id]));
+            ->assertJsonPath('payments.0.url', route('superadmin.billing.index', ['q' => 'pay_central123']));
         $this->getJson(route('superadmin.search', ['q' => '11222333000181']))->assertJsonPath('accounts.0.id', $acc->id);
-        $this->getJson(route('superadmin.search', ['q' => '(11) 91234-5678']))->assertJsonPath('conversations.0.id', $conv->id);
 
-        // Só Cobranças: nada de clientes, pessoas ou conversas.
+        // Só Cobranças: nada de clientes nem pessoas.
         $this->actingAs($this->member(['superadmin.billing']));
         $res = $this->getJson(route('superadmin.search', ['q' => 'central']))->assertOk();
         $this->assertSame([], $res->json('accounts'));
         $this->assertSame([], $res->json('users'));
-        $this->assertSame([], $res->json('conversations'));
         $this->assertCount(1, $res->json('payments'));
         // O seletor de conta vale para Cobranças; para quem só tem Integrações, não.
         $this->getJson(route('superadmin.search.accounts', ['q' => 'cart']))->assertOk()->assertJsonPath('0.id', $acc->id);
         $this->actingAs($this->member(['superadmin.integrations']));
         $this->getJson(route('superadmin.search.accounts', ['q' => 'cart']))->assertForbidden();
 
-        $this->getJson(route('superadmin.search', ['q' => 'c']))->assertExactJson(['accounts' => [], 'users' => [], 'payments' => [], 'envelopes' => [], 'conversations' => []]);
+        $this->getJson(route('superadmin.search', ['q' => 'c']))->assertExactJson(['accounts' => [], 'users' => [], 'payments' => [], 'envelopes' => []]);
     }
 
     public function test_envelope_by_id_leads_to_the_account(): void

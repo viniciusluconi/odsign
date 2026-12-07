@@ -6,7 +6,6 @@ import AuthLayout from '@/Layouts/AuthLayout.vue';
 import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
@@ -56,7 +55,7 @@ const page = usePage();
 const appName = computed(() => page.props.app?.name ?? 'ODSign');
 
 // ---------------------------------------------------------------- 1/3 e-mail
-const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', marketing: false, website: '' });
+const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', website: '' });
 const emailTouched = ref(false);
 const emailLocal = computed(() => (emailTouched.value ? emailError(emailForm.email) : null));
 function start() {
@@ -175,8 +174,6 @@ const stepCount = computed(() => (props.google ? 2 : 3));
                     <UiInput v-else id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
                     <!-- Armadilha para robôs: pessoas não veem nem preenchem este campo. -->
                     <input v-model="emailForm.website" type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
-                    <!-- Mesmo texto gravado como prova do aceite (MarketingConsent::emailText); o "e-mail" sem quebra no hífen -->
-                    <UiCheckbox v-model="emailForm.marketing">Quero receber dicas, novidades e ofertas do {{ appName }} por <span class="whitespace-nowrap">e-mail</span>. Posso cancelar quando quiser.</UiCheckbox>
                     <p class="ods-auth-legal">
                         Ao selecionar Começar agora, você concorda com os
                         <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener">Termos de Uso<span class="sr-only"> (abre em outra aba)</span></a><template v-else>Termos de Uso</template>

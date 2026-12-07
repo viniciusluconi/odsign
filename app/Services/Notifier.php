@@ -12,7 +12,6 @@ use App\Services\Storage\StorageError;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
-use App\Support\SignerInvite;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -218,7 +217,6 @@ class Notifier
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
             unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
-            inviteUrl: $r && $r->type === 'signer' && $r->email ? SignerInvite::url(SignerInvite::EMAIL, $r->email) : null,
         ));
         if ($r) {
             $this->mobileCompleted($e, $r, $token);
@@ -356,47 +354,6 @@ class Notifier
             Mail::to($to)->send($mail);
         } catch (\Throwable $e) {
             Log::warning('Falha ao enviar o código por e-mail', ['to' => $to, 'error' => self::safeError($e)]);
-
-            throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
-        }
-    }
-
-    /**
-     * Código para confirmar a identidade no atendimento pelo WhatsApp ou pelo chat do site (pedido no chat; a pessoa
-     * digita o código lá). Sai na hora, como o código de assinatura: a falha volta para o chat.
-     *
-     * @param  array<string, string|null>  $values  codigo, nome, minutos, telefone (celular mascarado da conversa do
-     *                                              WhatsApp) e canal ("site" no chat do site)
-     */
-    public function supportCode(string $to, array $values): void
-    {
-        $app = config('app.name');
-        $phone = $values['telefone'] ?? null;
-        // Chat do site e da central de ajuda (canal "site"): a pessoa digita o código na conversa do site.
-        $site = ($values['canal'] ?? null) === 'site';
-        $mail = new EnvelopeNotification(
-            'Código para confirmar sua identidade: '.$values['codigo'],
-            $site ? 'Confirme que é você no chat do site' : 'Confirme que é você no WhatsApp',
-            array_filter([
-                ($values['nome'] ?? null) ? "Olá, {$values['nome']}." : null,
-                $site
-                    ? 'Recebemos no chat do site do '.$app.' um pedido de atendimento para a sua conta.'
-                    : 'Recebemos no WhatsApp do '.$app.($phone ? " (conversa com o número {$phone})" : '').' um pedido de atendimento para a sua conta.',
-                $site ? 'Para continuar, digite o código acima nessa mesma conversa do chat do site.' : 'Para continuar, digite o código acima nessa mesma conversa do WhatsApp.',
-                'Se você não pediu atendimento, ignore este e-mail: sem o código, ninguém acessa os dados da sua conta.',
-            ]),
-            note: $site
-                ? 'Digite este código somente na conversa do chat do site em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro canal.'
-                : 'Digite este código somente na conversa do WhatsApp em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro número.',
-            icon: 'codigo',
-            lead: 'Use este código para confirmar sua identidade no atendimento. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
-            code: (string) $values['codigo'],
-            noteTitle: 'Não compartilhe este código',
-        );
-        try {
-            Mail::to($to)->send($mail);
-        } catch (\Throwable $e) {
-            Log::warning('Falha ao enviar o código de atendimento por e-mail', ['error' => self::safeError($e)]);
 
             throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
         }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, Bot, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { BarChart3, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -28,7 +28,7 @@ import IntegrationHealth, { integrationSituation, type IntegrationState } from '
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; mailAddress: string | null; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -37,7 +37,6 @@ const GROUPS = [
     { key: 'proofs', label: 'Provas do envelope' },
     { key: 'dev', label: 'API e código' },
     { key: 'ads', label: 'Anúncios e conversões' },
-    { key: 'support', label: 'Atendimento' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
@@ -58,7 +57,6 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
-    { type: 'anthropic', group: 'support', name: 'Anthropic', title: 'Anthropic (chat de ajuda com IA)', description: 'Assistente de IA do chat de ajuda do app web: o agente criado nos Managed Agents da Anthropic, que tira dúvidas, diagnostica e resolve problemas da conta.', icon: Bot },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
@@ -135,7 +133,7 @@ function toggle(t: string) {
 /** O que deixa de funcionar ao desligar cada integração sem a configuração do .env deste servidor. */
 const OFF_IMPACT: Record<string, string> = {
     mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
-    whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas e as respostas do Atendimento.',
+    whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
     smsmais: 'nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos do cadastro, da confirmação do celular, das duas etapas e do token do signatário passam a sair pela SMS Mais.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
@@ -147,7 +145,6 @@ const OFF_IMPACT: Record<string, string> = {
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    anthropic: 'o botão do chat de ajuda some do app para os clientes; as conversas ficam em Atendimento › Chat do app.',
 };
 function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
@@ -272,7 +269,10 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'mail'">
                             <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
-                            <p v-if="forms.mail.credentials.driver === 'hostinger'" class="text-sm text-on-surface-variant">Os e-mails saem pela Mail API da caixa conectada em <Link :href="route('superadmin.email.index', { tab: 'configuracao' })" class="font-medium underline">Superadmin › E-mail › Configuração</Link>, que também lê as devoluções. O SMTP abaixo, quando preenchido, fica de reserva.</p>
+                            <template v-if="forms.mail.credentials.driver === 'hostinger'">
+                                <UiInput v-model="forms.mail.credentials.api_token" label="Token da Mail API" autocomplete="off" :error="credError('api_token')" help="No hPanel, em E-mails › Agentic mail › API, gere o token da caixa que envia." />
+                                <p class="text-sm text-on-surface-variant"><template v-if="mailAddress">Os e-mails saem por <b class="break-all">{{ mailAddress }}</b>. </template>O SMTP abaixo, quando preenchido, fica de reserva.</p>
+                            </template>
                             <template v-if="['smtp', 'hostinger'].includes(forms.mail.credentials.driver ?? 'smtp')">
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <div class="sm:col-span-2"><UiInput v-model="forms.mail.credentials.host" label="Servidor" /></div>
@@ -287,18 +287,6 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
                             <div class="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
-                        </template>
-                        <template v-else-if="current.type === 'anthropic'">
-                            <UiInput v-model="forms.anthropic.credentials.api_key" label="API key" placeholder="sk-ant-api03-..." autocomplete="off" :error="credError('api_key')" help="Chave do Console da Anthropic (platform.claude.com › Chaves de API). Fica cifrada no banco e nunca aparece de novo." />
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <UiInput v-model="forms.anthropic.credentials.agent_id" label="ID do agente" placeholder="agent_..." autocomplete="off" :error="credError('agent_id')" />
-                                <UiInput v-model="forms.anthropic.credentials.environment_id" label="ID do ambiente" placeholder="env_..." autocomplete="off" :error="credError('environment_id')" />
-                            </div>
-                            <p class="text-xs text-on-surface-variant">
-                                O agente e o ambiente são criados e editados na plataforma da Anthropic (<a href="https://platform.claude.com/workspaces/default/agents" target="_blank" rel="noopener" class="text-accent-600 underline">Console › Managed Agents</a>): prompt, modelo e as ferramentas
-                                declaradas ficam lá, com as versões. Aqui ficam só a chave e os IDs. O <b>Testar</b> confere a chave, o agente, o ambiente e se o agente declara as ferramentas que o ODSign executa. Enquanto desligada,
-                                só o Superadmin vê o botão no app (para testar); ative para ligar o chat para os clientes. Cada conversa tem um teto de gasto de US$ 3.
-                            </p>
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />

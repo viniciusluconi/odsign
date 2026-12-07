@@ -4,14 +4,14 @@ O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api
 
 | Entrada | Contrato |
 |---|---|
-| `GET /api/public/site` | Marca, links, dados legais públicos, planos, eventos de webhook, referência da API e `chat: {enabled: false}` (o chat do site saiu em 01/12/2026; o campo fica para o site esconder o botão). Cache público de 60 segundos. |
+| `GET /api/public/site` | Marca, links, dados legais públicos, planos, eventos de webhook e referência da API. Cache público de 60 segundos. |
 | `GET /api/openapi.json` e `GET /api/openapi.yaml` | Contrato de `OpenApiSpec`, com leitura entre origens e cache público de 300 segundos. |
 | `POST /api/public/site/contact` | Envia o contato aos superadmins ativos. Limite de cinco pedidos em dez minutos por IP de visitante. |
 | `POST /api/public/site/metrics` | Soma visitas e cliques nos domínios configurados do site e da central. |
 
 `SiteApiKey` compara `X-Site-Key` com `SITE_API_KEY` usando `hash_equals`. Chave ausente ou incorreta recebe 401. Integração sem chave configurada recebe 503. As respostas protegidas usam `no-store`. O site repassa o visitante em `X-Visitor-Ip` e `X-Visitor-Agent` para os limites e o registro do aceite.
 
-`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` só monta o endereço da central (`HelpCenter::url`, nos links das jornadas e do OAuth): a leitura do `artigos.json`, que servia ao assistente e ao painel Ajuda, saiu em 01/12/2026.
+`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` só monta o endereço da central (`HelpCenter::url`, nos links do app e do OAuth).
 
 ## Integridade
 

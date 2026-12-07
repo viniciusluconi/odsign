@@ -342,9 +342,8 @@ virtual, câmera física e o iPhone com a barra de gestos ainda pedem conferênc
   Verificar; o halo do foco no rótulo do envio de arquivo pelo `app.css` (uma regra só, sem `focus:` nos componentes);
   `role="alert"` no erro do celular; `aria-hidden` na linha tracejada e no separador.
 - Documentação: `docs/design-system.md` e `docs/interface/componentes-e-design-system.md` com o
-  código de 6 dígitos e o `icon` do `UiAlert`; a referência do assistente
-  (`resources/assistant/referencia/assinar-documento.md`) com o novo título do cabeçalho, a frase do termo e a dica do
-  Recusar; a vitrine (`Pages/Dev/Ui.vue`) com o `UiAlert` com ícone, o `UiCodeInput` e o `UiResendButton`.
+  código de 6 dígitos e o `icon` do `UiAlert`; a vitrine (`Pages/Dev/Ui.vue`) com o `UiAlert` com ícone, o
+  `UiCodeInput` e o `UiResendButton`.
 
 **Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js`, `vite build` e `php artisan test` (783
 passando, 1 ignorado), todos passando; `vendor/bin/pint --test` e `sanitize-evidence --check` na conclusão. Nenhum

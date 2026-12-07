@@ -15,11 +15,9 @@ use App\Http\Controllers\DevUiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EnvelopeController;
 use App\Http\Controllers\FolderController;
-use App\Http\Controllers\HelpChatController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
-use App\Http\Controllers\JourneyLinkController;
 use App\Http\Controllers\MailPublicController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
@@ -91,8 +89,6 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
 // Link curto do link pessoal no APP_URL (botões dos modelos de WhatsApp aprovados, SMS e QR): leva à mesma tela de
 // assinatura. Tokens de 11 caracteres (os antigos, de 40, valem até expirar).
 Route::get('/s/{token}', fn (string $token) => redirect()->route('signing.show', $token))->where('token', '[A-Za-z0-9]{11,80}')->middleware('throttle:signing')->name('signing.short');
-// Botões das mensagens de relacionamento pelo WhatsApp: registra o clique e leva ao destino da etapa.
-Route::get('/w/{code}', JourneyLinkController::class)->where('code', '[A-Za-z0-9]{2,40}')->middleware('throttle:60,1')->name('journeys.link');
 // robots.txt do app: telas logadas e links de assinatura fora dos buscadores.
 Route::get('/robots.txt', [RobotsController::class, 'app'])->name('robots');
 // Contratação vinda do site (botões de odsign.com.br/planos): cadastro ou Plano e cobrança.
@@ -116,8 +112,7 @@ Route::get('/conversoes/{destination}-{event}.csv', [ConversionFeedController::c
 // WhatsApp (Meta): GET verifica o endereço; POST traz status das mensagens e mudanças em modelos/números.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
-// Mail API da Hostinger: aviso de mensagem recebida (devoluções e atendimento) e descadastro em um clique dos avisos.
-Route::post('/webhooks/hostinger-mail', [MailPublicController::class, 'webhook'])->middleware('throttle:120,1')->name('webhooks.hostinger-mail');
+// Descadastro em um clique dos avisos por e-mail.
 Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'form'])->where('type', 'envelope\\.[a-z_]+')->name('email.unsubscribe');
 Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
 // SMS: situação de entrega; o token secreto da URL substitui a assinatura que o provedor não tem.
@@ -152,18 +147,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('/notificacoes/resumo', [NotificationController::class, 'summary'])->name('notifications.summary');
         Route::post('/notificacoes/vistas', [NotificationController::class, 'seen'])->name('notifications.seen');
         Route::post('/notificacoes/marcar', [NotificationController::class, 'update'])->name('notifications.update');
-    });
-
-    // Chat de ajuda do app web (botão no canto): assistente de IA, equipe e central de ajuda na janela.
-    Route::prefix('ajuda/chat')->name('help-chat.')->middleware('throttle:120,1')->group(function () {
-        Route::get('/', [HelpChatController::class, 'home'])->name('home');
-        Route::get('/artigos', [HelpChatController::class, 'articles'])->name('articles');
-        Route::get('/artigos/{slug}', [HelpChatController::class, 'article'])->where('slug', '[a-z0-9-]+')->name('article');
-        Route::post('/conversas', [HelpChatController::class, 'start'])->middleware('throttle:20,1')->name('start');
-        Route::get('/conversas/{conversation}', [HelpChatController::class, 'show'])->name('show');
-        Route::post('/conversas/{conversation}/mensagens', [HelpChatController::class, 'send'])->middleware('throttle:30,1')->name('send');
-        Route::post('/conversas/{conversation}/nota', [HelpChatController::class, 'rate'])->name('rate');
-        Route::post('/conversas/{conversation}/encerrar', [HelpChatController::class, 'close'])->name('close');
     });
 
     // Envelopes
@@ -261,8 +244,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         // "Não sabe a senha atual?": o link para criar uma nova, no e-mail da pessoa (App\Services\Auth\PasswordLinks).
         Route::post('/senha/link', [SettingsController::class, 'sendOwnPasswordLink'])->middleware('throttle:5,1')->name('password.link');
         Route::put('/celular', [SettingsController::class, 'updatePhone'])->name('phone.update');
-        Route::put('/comunicacoes', [SettingsController::class, 'updateCommunications'])->name('communications.update');
-        Route::post('/comunicacoes/aviso', [SettingsController::class, 'answerCommunicationsPrompt'])->name('communications.prompt');
+        Route::put('/medicao-de-anuncios', [SettingsController::class, 'updateAdTracking'])->name('ad-tracking.update');
         Route::get('/notificacoes', [NotificationController::class, 'preferences'])->name('notifications');
         Route::put('/notificacoes', [NotificationController::class, 'updatePreferences'])->name('notifications.update');
         Route::post('/assinatura', [SettingsController::class, 'saveSignature'])->name('signature.save');
@@ -379,54 +361,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');
-        // Atendimento (módulo próprio, superadmin:support, sem as credenciais das Integrações): conversas do WhatsApp
-        // (convites, códigos, jornadas e respostas), resposta da equipe e assumir/devolver. Antes era a aba
-        // Chat de WhatsApp (que redireciona para cá); as chamadas da tela seguem em /whatsapp/chat.
-        Route::middleware('superadmin:support')->group(function () {
-            Route::get('/atendimento', [Superadmin\WhatsAppChatController::class, 'page'])->name('support.index');
-            Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
-            Route::get('/whatsapp/chat/contatos', [Superadmin\WhatsAppChatController::class, 'contacts'])->name('whatsapp.chat.contacts');
-            Route::post('/whatsapp/chat/iniciar', [Superadmin\WhatsAppChatController::class, 'start'])->middleware('throttle:60,1')->name('whatsapp.chat.start');
-            Route::put('/whatsapp/chat/respostas-rapidas', [Superadmin\WhatsAppChatController::class, 'quickReplies'])->name('whatsapp.chat.quick-replies');
-            Route::get('/whatsapp/chat/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('whatsapp.chat.show');
-            Route::post('/whatsapp/chat/{conversation}/mensagens', [Superadmin\WhatsAppChatController::class, 'send'])->middleware('throttle:60,1')->name('whatsapp.chat.send');
-            // Arquivos (envio pela equipe e a cópia cifrada de cada um), modelos aprovados, contato e "digitando…".
-            Route::post('/whatsapp/chat/{conversation}/arquivos', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:30,1')->name('whatsapp.chat.media');
-            Route::get('/whatsapp/chat/{conversation}/arquivos/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('whatsapp.chat.file');
-            Route::get('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'templates'])->name('whatsapp.chat.templates');
-            Route::post('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'template'])->middleware('throttle:30,1')->name('whatsapp.chat.template');
-            Route::put('/whatsapp/chat/{conversation}/contato', [Superadmin\WhatsAppChatController::class, 'contact'])->name('whatsapp.chat.contact');
-            Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
-            Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
-            Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
-
-            // Chat de ajuda do app (assistente de IA): conversas, resposta da equipe, assumir, devolver e encerrar.
-            Route::get('/atendimento/app', [Superadmin\HelpInboxController::class, 'index'])->name('help-inbox.index');
-            Route::get('/atendimento/app/{conversation}', [Superadmin\HelpInboxController::class, 'show'])->name('help-inbox.show');
-            Route::post('/atendimento/app/{conversation}/mensagens', [Superadmin\HelpInboxController::class, 'send'])->middleware('throttle:60,1')->name('help-inbox.send');
-            Route::post('/atendimento/app/{conversation}/assumir', [Superadmin\HelpInboxController::class, 'take'])->name('help-inbox.take');
-            Route::post('/atendimento/app/{conversation}/devolver', [Superadmin\HelpInboxController::class, 'release'])->name('help-inbox.release');
-            Route::post('/atendimento/app/{conversation}/encerrar', [Superadmin\HelpInboxController::class, 'close'])->name('help-inbox.close');
-
-            // E-mail: a caixa da plataforma pela Mail API da Hostinger (Superadmin › E-mail).
-            Route::get('/email', [Superadmin\EmailController::class, 'page'])->name('email.index');
-            Route::get('/email/situacao', [Superadmin\EmailController::class, 'overview'])->name('email.overview');
-            Route::get('/email/caixa', [Superadmin\EmailController::class, 'mailbox'])->name('email.mailbox');
-            Route::post('/email/caixa/acoes', [Superadmin\EmailController::class, 'action'])->middleware('throttle:60,1')->name('email.action');
-            Route::post('/email/caixa/ler', [Superadmin\EmailController::class, 'sync'])->middleware('throttle:10,1')->name('email.sync');
-            Route::get('/email/caixa/{uid}', [Superadmin\EmailController::class, 'message'])->whereNumber('uid')->name('email.message');
-            Route::get('/email/caixa/{uid}/anexos/{attachment}', [Superadmin\EmailController::class, 'attachment'])->whereNumber('uid')->name('email.attachment');
-            Route::post('/email/enviar', [Superadmin\EmailController::class, 'send'])->middleware('throttle:30,1')->name('email.send');
-            Route::get('/email/biblioteca', [Superadmin\EmailController::class, 'library'])->name('email.library');
-            Route::put('/email/biblioteca', [Superadmin\EmailController::class, 'saveLibrary'])->name('email.library.save');
-            Route::get('/email/bloqueados', [Superadmin\EmailController::class, 'suppressions'])->name('email.suppressions');
-            Route::post('/email/bloqueados', [Superadmin\EmailController::class, 'block'])->name('email.block');
-            Route::delete('/email/bloqueados/{suppression}', [Superadmin\EmailController::class, 'release'])->name('email.release');
-        });
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
-            Route::post('/email/conexao', [Superadmin\EmailController::class, 'connect'])->middleware('throttle:10,1')->name('email.connect');
-            Route::post('/email/webhook', [Superadmin\EmailController::class, 'webhook'])->middleware('throttle:10,1')->name('email.webhook');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
             Route::post('/integracoes/oauth/{oauthClient}/ativo', [Superadmin\OAuthClientController::class, 'toggle'])->name('integrations.oauth.toggle');
             Route::post('/integracoes/{type}/testar', [Superadmin\IntegrationController::class, 'test'])->middleware('throttle:30,1')->name('integrations.test');
@@ -439,10 +375,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/sincronizar', [Superadmin\WhatsAppController::class, 'sync'])->middleware('throttle:20,1')->name('whatsapp.sync');
             Route::post('/whatsapp/webhook', [Superadmin\WhatsAppController::class, 'subscribe'])->middleware('throttle:10,1')->name('whatsapp.subscribe');
             Route::post('/whatsapp/numeros/{id}/usar', [Superadmin\WhatsAppController::class, 'useNumber'])->name('whatsapp.numbers.use');
-            Route::post('/whatsapp/numeros/{id}/relacionamento', [Superadmin\WhatsAppController::class, 'useRelationshipNumber'])->name('whatsapp.numbers.relationship');
-            Route::delete('/whatsapp/numeros/relacionamento', [Superadmin\WhatsAppController::class, 'clearRelationshipNumber'])->name('whatsapp.numbers.relationship.clear');
-            Route::put('/whatsapp/jornadas', [Superadmin\WhatsAppController::class, 'updateJourneys'])->name('whatsapp.journeys.update');
-            Route::post('/whatsapp/jornadas/modelos', [Superadmin\WhatsAppController::class, 'journeyTemplates'])->middleware('throttle:5,1')->name('whatsapp.journeys.templates');
             Route::post('/whatsapp/numeros/{id}/registrar', [Superadmin\WhatsAppController::class, 'register'])->middleware('throttle:5,1')->name('whatsapp.numbers.register');
             Route::post('/whatsapp/modelos', [Superadmin\WhatsAppController::class, 'storeTemplate'])->middleware('throttle:30,1')->name('whatsapp.templates.store');
             Route::post('/whatsapp/modelos/recomendados', [Superadmin\WhatsAppController::class, 'recommended'])->middleware('throttle:5,1')->name('whatsapp.templates.recommended');

@@ -7,8 +7,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Cupons de desconto da contratação online (Superadmin › Planos › Cupons; regras em App\Services\Billing\Coupons):
  * - coupons: código (único, também na lixeira), desconto em % (1 a 95, não muda depois de criar), descrição interna,
- *   vigência (início e fim, com hora), limite de usos (nulo = sem limite), planos e ciclos (nulo = todos), liberado para
- *   o assistente de IA e ativo;
+ *   vigência (início e fim, com hora), limite de usos (nulo = sem limite), planos e ciclos (nulo = todos) e ativo;
  * - coupon_redemptions: o uso confirmado (pagamento da contratação), um por conta e cupom;
  * - subscriptions.coupon_id / coupon_discount: o cupom da assinatura e a parte dele no desconto (discount continua sendo o
  *   desconto total por ciclo, do plano mais o do cupom).
@@ -28,7 +27,6 @@ return new class extends Migration
             $table->unsignedInteger('max_redemptions')->nullable();
             $table->json('plan_ids')->nullable();
             $table->json('cycles')->nullable();
-            $table->boolean('assistant')->default(false);
             $table->boolean('active')->default(true);
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();

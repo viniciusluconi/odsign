@@ -34,15 +34,12 @@ interface Candidate { id: number; name: string; email: string; avatar_url: strin
 const { has } = useFeature();
 const props = defineProps<{ members: Member[]; modules: Module[]; stats: { members: number; active_7d: number; impersonations_30d: number }; selected: number | null }>();
 
-/**
- * Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". Suporte atende pelo
- * Atendimento sem ver as credenciais das Integrações; Operações continua com o Atendimento que já tinha pelo WhatsApp.
- */
+/** Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". */
 const PRESETS: AccessPreset[] = [
     { key: 'full', label: 'Acesso total', modules: props.modules.map((m) => m.key) },
-    { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users', 'superadmin.support'] },
+    { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users'] },
     { key: 'finance', label: 'Financeiro', modules: ['superadmin.accounts', 'superadmin.plans', 'superadmin.billing'] },
-    { key: 'ops', label: 'Operações', modules: ['superadmin.support', 'superadmin.integrations', 'superadmin.system'] },
+    { key: 'ops', label: 'Operações', modules: ['superadmin.integrations', 'superadmin.system'] },
 ];
 const presetOf = (mods: string[]) => PRESETS.find((p) => p.modules.length === mods.length && p.modules.every((m) => mods.includes(m)))?.label ?? 'Personalizado';
 const enabledOf = (m: Member) => props.modules.filter((x) => m.modules[x.key]).map((x) => x.key);

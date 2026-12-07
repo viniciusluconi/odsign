@@ -16,13 +16,11 @@ use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
-use App\Jobs\SyncMailInbox;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
-use App\Services\Mail\MailApi;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\ErrorPage;
 use App\Support\Hosting;
@@ -107,10 +105,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
-        // Mail API da Hostinger: devoluções e mensagens novas da caixa (o webhook adianta; isto cobre o que ele perder).
-        $schedule->call(fn () => MailApi::connected() && SyncMailInbox::dispatch())->everyTenMinutes()->name('mail-inbox-sync');
-        // Jornadas de relacionamento (boas-vindas, ativação, limite do plano, pedido): descobre e envia as etapas vencidas.
-        $schedule->command('whatsapp:journeys')->everyFiveMinutes()->withoutOverlapping();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');

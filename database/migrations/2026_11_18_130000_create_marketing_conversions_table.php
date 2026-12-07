@@ -26,7 +26,7 @@ return new class extends Migration
             $table->unique(['marketing_event_id', 'destination']);
             $table->index(['destination', 'status']);
         });
-        Schema::table('users', fn (Blueprint $table) => $table->timestamp('ad_tracking_opt_out_at')->nullable()->after('marketing_whatsapp_stopped_at'));
+        Schema::table('users', fn (Blueprint $table) => $table->timestamp('ad_tracking_opt_out_at')->nullable()->after('phone_verified_at'));
     }
 
     public function down(): void

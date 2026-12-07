@@ -20,7 +20,7 @@ import { NUMBER_STATUS, QUALITY, tierLabel, type WaAction, type WaConnection, ty
  * Visão geral: primeiros passos, números conectados e conta WhatsApp Business. As credenciais, o teste e o webhook
  * ficam na aba Conexão. Trocar o número que envia pede confirmação, com o que muda.
  */
-const props = defineProps<{ connection: WaConnection; templates: WaTemplate[]; actions: WaAction[]; recommended: { name: string; exists: boolean }[]; relationshipNumberId?: string | null }>();
+const props = defineProps<{ connection: WaConnection; templates: WaTemplate[]; actions: WaAction[]; recommended: { name: string; exists: boolean }[] }>();
 const emit = defineEmits<{ tab: [key: string]; recommended: [] }>();
 
 const snap = computed(() => props.connection.snapshot);
@@ -62,13 +62,12 @@ function useNumber(n: WaNumber) {
         title: `Enviar pelo número ${label(n)}?`,
         body: [
             `Códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas passam a sair de ${label(n)}${sender.value ? `, no lugar de ${label(sender.value)}` : ''}. Quem já recebia do número atual vê as novas mensagens numa conversa separada no WhatsApp.`,
-            `As conversas do Atendimento continuam respondendo pelo número que recebeu a última mensagem de cada pessoa${props.relationshipNumberId ? ' e o relacionamento segue pelo número dele' : ''}. Os modelos aprovados valem para os números da mesma conta WhatsApp Business. Para voltar, clique em Usar este no número de antes.`,
+            'Os modelos aprovados valem para os números da mesma conta WhatsApp Business. Para voltar, clique em Usar este no número de antes.',
         ],
         confirm: 'Enviar por este número',
         run: (done) => router.post(route('superadmin.whatsapp.numbers.use', n.id), {}, { preserveScroll: true, onFinish: done }),
     });
 }
-const useRelationship = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.relationship', n.id), {}, { preserveScroll: true });
 
 const registering = ref<WaNumber | null>(null);
 const registerOpen = computed({ get: () => !!registering.value, set: (v) => !v && (registering.value = null) });
@@ -162,8 +161,6 @@ const alertEvent = computed(() => {
                                         <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
                                         <UiButton v-else-if="needsRegister(n)" size="sm" @click="registering = n">Registrar</UiButton>
                                         <UiButton v-else size="sm" variant="ghost" @click="useNumber(n)">Usar este</UiButton>
-                                        <UiBadge v-if="n.id === relationshipNumberId" tone="success" v-tooltip="'Boas-vindas, jornadas e respostas dos clientes saem por este número.'">Relacionamento</UiBadge>
-                                        <UiButton v-else-if="!needsRegister(n)" size="sm" variant="ghost" @click="useRelationship(n)">Usar para relacionamento</UiButton>
                                     </span>
                                 </td>
                             </tr>

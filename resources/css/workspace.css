@@ -171,7 +171,6 @@
     .ods-page { min-width: 0; padding-block: .5rem 2rem; }
     .ods-page-head { margin-bottom: 1.5rem; }
     .ods-page-description { max-width: 48rem; margin-top: .5rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
-    .ods-page-banner { margin-top: .5rem; }
     .ods-workspace-footer {
         display: flex;
         min-height: 3rem;
@@ -393,26 +392,6 @@
     .ods-preview-step { padding: .125rem .5rem; border-radius: var(--shape-sm); font: var(--type-label-medium); }
     .ods-preview-step:hover { background: color-mix(in oklab, var(--inverse-on-surface) var(--state-hover), transparent); }
     .ods-preview-step[aria-current='page'] { background: color-mix(in oklab, var(--inverse-on-surface) 20%, transparent); }
-
-    /* ------------------------------------------------------------------ tela cheia (chats do Atendimento)
-       Cobre a área do conteúdo abaixo da barra superior, entre o menu lateral (aberto ou recolhido) e a borda direita,
-       como um cartão com os cantos de cima arredondados; abaixo de 1024 px, abaixo da barra de 56 px, na largura toda. */
-    .ods-fullpane {
-        position: fixed;
-        inset: 3.5rem 0 0 0;
-        z-index: calc(var(--z-header) - 1);
-        overflow: hidden;
-        background: var(--surface);
-    }
-    @media (min-width: 1024px) {
-        .ods-fullpane {
-            inset: var(--topbar-h) var(--page-gutter) 0 var(--nav-w);
-            border: 1px solid var(--outline-variant);
-            border-bottom: 0;
-            border-radius: var(--shape-lg) var(--shape-lg) 0 0;
-        }
-        .ods-workspace--mini .ods-fullpane { left: var(--nav-w-mini); }
-    }
 
     /* ------------------------------------------------------------------ responsivo */
     @media (min-width: 640px) {

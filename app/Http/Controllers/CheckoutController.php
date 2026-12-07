@@ -20,7 +20,6 @@ use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
-use App\Services\Journeys\JourneyService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -400,13 +399,10 @@ class CheckoutController extends Controller
             return response()->json(['order' => $pending ? $this->orderState($pending) : null]);
         } catch (RuntimeException $e) {
             // Recusa do cartão = o Asaas recusou os dados (400/422). Chave inválida (401/403), registro de outro ambiente (404),
-            // limite de requisições ou falta de rede não são culpa do cartão: não contam para a pausa nem disparam o aviso
-            // de cartão recusado.
+            // limite de requisições ou falta de rede não são culpa do cartão: não contam para a pausa.
             $refused = $card && $e instanceof AsaasRequestException && in_array($e->status, [400, 422], true);
             if ($refused) {
                 RateLimiter::hit($refusals, 3600);
-                // Cartão recusado: 15 min depois, pelo WhatsApp, as outras formas de pagamento (uma vez por plano e dia).
-                JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'card_declined', 'plan:'.$plan->id.':'.now(Dates::tz())->format('Ymd'), now()->addMinutes(15)));
             }
 
             return response()->json(['message' => self::userMessage($e, $refused)], 422);

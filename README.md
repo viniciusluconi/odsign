@@ -4,8 +4,8 @@ Assinatura eletrônica: envelopes com vários documentos e destinatários, assin
 de cada signatário (link, manuscrita, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento),
 trilha de assinaturas no PDF final, carimbo do tempo e selo eletrônico ICP-Brasil da operadora e verificação pública.
 Contas com usuários, modelos, contatos, envio em massa e relatórios; API REST v1 com webhooks e aplicativos conectados
-(OAuth 2.0); Superadmin multi-conta com planos, cobrança (Asaas), WhatsApp e SMS da plataforma e atendimento pelo
-WhatsApp; site, central de ajuda e app do iPhone. Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4,
+(OAuth 2.0); Superadmin multi-conta com planos, cobrança (Asaas) e WhatsApp e SMS da
+plataforma; site, central de ajuda e app do iPhone. Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4,
 PHP 8.5 e PostgreSQL 19.
 
 Funcionamento e fluxos especificados a partir de engenharia reversa observacional do DocuSign (conta própria) — **código 100% próprio**, sem marca, textos ou chamadas à API da referência.
@@ -35,7 +35,7 @@ backup) ficam em `scripts/` e são instalados pelo systemd (`docs/instalacao.md`
 
 ```text
 app/Services        EnvelopeService, SigningService, CompletionService, Pdf/, Proofs/, Billing/ (Asaas), Auth/, OAuth/,
-                    WhatsApp/ (inclui o atendimento), Sms/, Journeys/, Notifications/, Site/, Docs/
+                    WhatsApp/, Sms/, Mail/, Notifications/, Site/, Docs/
 app/Http/Controllers  app, assinatura pública, Superadmin/, Api/ (v1), Mobile/ (app do iPhone), Site/, Docs/
 resources/js        Pages/ (Inertia), Components/ui (design system), Layouts/, lib/, site/ (scripts do site)
 resources/views     site/, docs/, mail/, pdf/ (Blade)

@@ -82,19 +82,12 @@ palavra "plano"), recusas do login, links públicos e o apple-app-site-associati
 Em Configurações, a linha **Super Administrador** aparece só com `me.user.superadmin` (o `SuperadminModules::full`: todos
 os módulos do Superadmin ligados para a pessoa) e abre o painel nativo: Resumo (indicadores do painel Hoje sem os de
 dinheiro, o que precisa de atenção, totais e o uso do servidor), Contas (busca, Ativas/Suspensas, detalhe com os usuários,
-Suspender/Reativar), Usuários (só clientes; busca, Ativos/Bloqueados, Bloquear/Desbloquear, link de nova senha, Encerrar
-sessões) e Atendimento (filas, conversa, responder, Assumir/Devolver). Rotas `mobile.superadmin.*` em
+Suspender/Reativar) e Usuários (só clientes; busca, Ativos/Bloqueados, Bloquear/Desbloquear, link de nova senha, Encerrar
+sessões). Rotas `mobile.superadmin.*` em
 `/api/app/superadmin/*` com o middleware `app.superadmin` (`EnsureAppSuperadmin`: 403 para quem não é completo e sem o
-escopo por conta); o Atendimento usa os endpoints JSON do chat do site (`WhatsAppChatController`). Bloquear ou Encerrar
+escopo por conta). Bloquear ou Encerrar
 sessões também apaga os tokens dos aparelhos da pessoa. Sem valores em dinheiro, planos, cobranças, integrações, equipe nem
 exclusão (ficam no Superadmin do site; cada detalhe tem "Abrir no site" pelo `web_url`). O Android não tem o painel.
-
-Atendimento no iPhone como o WhatsApp (02/12/2026): sem a barra de abas na conversa, balões e checks nas cores do
-WhatsApp, emojis e mensagem de voz (`.m4a`, `audio/mp4`) por `POST …/support/conversations/{id}/media`; os arquivos das
-mensagens (áudio, imagem, documento) saem por `GET …/support/conversations/{id}/files/{in|out-id}` com o token do aparelho.
-Mensagem nova no Atendimento (`platform.whatsapp_support`, `MobileApp::SUPERADMIN_PUSH_TYPES`) chega como push só no
-iPhone do Superadmin completo, com `conversation_id` (abre a conversa ao tocar; `thread-id` `support-{id}`), pelas mesmas
-regras de texto do push (sem o conteúdo enquanto a Apple não for suboperadora); não entra na central de notificações do app.
 
 A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; WhatsApp e SMS pedem celular; o código
 por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
@@ -172,13 +165,11 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
   `actionButton(.primary)` (`.glassProminent`; antes, a cápsula cheia), `.secondary` e `.neutral` (`.glass`; antes, a
   cápsula com borda) e `.destructive`; `toolbarProminent()` (Enviar, Salvar e Anular no vidro colorido da barra);
   `CloseButton` (o X redondo dos painéis); `GlassGroup` (vidros vizinhos que se fundem); `minimizingTabBar()` (a barra
-  de abas recolhe ao rolar). O vidro fica só no que flutua sobre o conteúdo (botões, o aviso rápido, o campo do
-  Atendimento), nunca em listas ou cartões.
+  de abas recolhe ao rolar). O vidro fica só no que flutua sobre o conteúdo (botões e o aviso rápido), nunca em listas ou cartões.
 - **Telas**: lista e formulário do sistema (`List` agrupada ou simples, `Form`); título grande nas abas e centralizado
   nas telas abertas a partir delas; os filtros em chips (`ChipBar`) como primeira linha da lista; deslizar e o menu de
   contexto nas notificações; estados vazios por `EmptyStateView`; o envio em folha, com Fechar (X) e Enviar na barra,
-  aberto pelo botão da faixa do Início ou pelo + de Envelopes. Tocar na aba aberta volta ao começo dela; a conversa do
-  Atendimento esconde a barra de abas.
+  aberto pelo botão da faixa do Início ou pelo + de Envelopes. Tocar na aba aberta volta ao começo dela.
 - **Janelas**: confirmações no alerta do sistema (`DialogRequest` em `AppModel.dialog`, `.dialogAlert`); descartar o
   envio e remover o destinatário no `confirmationDialog`; anular e o destinatário em folha com o formulário do sistema;
   aviso rápido no vidro, no topo (`ToastView`, com a resposta tátil).
@@ -187,8 +178,6 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
   título, o texto com o celular ou o e-mail mascarado em destaque, seis caixas (`VerificationCodeField`, preenchimento
   automático do código da SMS e colar), o botão principal no vidro, "Reenviar código" com a contagem e "Tentar de outra
   forma" no cartão agrupado do sistema.
-- **Atendimento**: a conversa mantém as cores do WhatsApp (decisão de 02/12/2026), nos tons claro e escuro dele, com o
-  campo da mensagem e o botão de enviar no vidro.
 - **Toque e acessibilidade**: resposta tátil ao enviar, nos filtros, nas escolhas e no erro do destinatário; botões só
   de ícone com o nome em português para o VoiceOver; tudo segue o tamanho de texto do iPhone.
 

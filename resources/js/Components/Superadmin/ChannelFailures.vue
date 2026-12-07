@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { CircleCheck, MessagesSquare } from '@/icons';
+import { CircleCheck } from '@/icons';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
-import UiButton from '@/Components/ui/UiButton.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
@@ -25,8 +24,6 @@ export interface FailedSend {
     /** WhatsApp: código de erro da Meta; SMS: a situação devolvida pelo provedor. */
     code: string | null;
     error: string | null;
-    /** WhatsApp: a conversa do Atendimento. */
-    conversation_id?: number | null;
     /** SMS: o provedor que recusou. */
     provider?: string | null;
 }
@@ -89,7 +86,6 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                             <!-- O que as colunas escondidas mostrariam: a data (celular), o destino e a conta (até o xl) e o erro (celular). -->
                             <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(r.at) }} · </span><span class="tabular-nums">{{ r.to || '—' }}</span><template v-if="r.account"> · {{ r.account.name }}</template></span>
                             <span v-if="r.error || r.code" class="mt-1 block text-xs break-words text-danger-600 md:hidden"><template v-if="codeLabel(r)">{{ codeLabel(r) }}: </template>{{ r.error }}</span>
-                            <UiButton v-if="r.conversation_id && has('superadmin.support')" variant="link" class="mt-1" :href="route('superadmin.support.index', { conversa: r.conversation_id })"><MessagesSquare :size="18" />Ver a conversa</UiButton>
                         </td>
                         <td class="hidden align-top whitespace-nowrap tabular-nums xl:table-cell">{{ r.to || '—' }}</td>
                         <td class="hidden align-top xl:table-cell">

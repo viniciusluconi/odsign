@@ -6,13 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
 use App\Models\Integration;
 use App\Models\Setting;
-use App\Models\SupportContact;
-use App\Models\User;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
-use App\Services\Journeys\JourneyService;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\TemplateBuilder;
@@ -20,7 +17,6 @@ use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -31,9 +27,9 @@ use RuntimeException;
 
 /**
  * Superadmin › WhatsApp, com tudo do canal num lugar só (as mesmas abas do SMS): Visão geral (números conectados e conta),
- * Mensagens (o modelo de cada ação da plataforma), Modelos (criar, ver, editar, excluir, sincronizar), Jornadas, Envios
- * com falha e Conexão (credenciais, teste e webhook; salvas e testadas pelas rotas de Integrações, com a mesma validação
- * e cifra). As conversas (tudo o que foi enviado e recebido) ficam em Superadmin › Atendimento (WhatsAppChatController).
+ * Mensagens (o modelo de cada ação da plataforma), Modelos (criar, ver, editar, excluir, sincronizar), Envios com
+ * falha e Conexão (credenciais, teste e webhook; salvas e testadas pelas rotas de Integrações, com a mesma validação e
+ * cifra).
  */
 class WhatsAppController extends Controller
 {
@@ -41,13 +37,8 @@ class WhatsAppController extends Controller
 
     public function __construct(protected WhatsAppService $whatsapp) {}
 
-    public function index(Request $request): Response|RedirectResponse
+    public function index(Request $request): Response
     {
-        // A aba Chat (e, antes dela, Mensagens) virou o item Atendimento do menu: links antigos (avisos, e-mails, favoritos)
-        // abrem lá, com a conversa pedida.
-        if (in_array($request->input('tab'), ['chat', 'messages'], true)) {
-            return redirect()->route('superadmin.support.index', array_filter(['conversa' => $request->integer('conversa') ?: null]));
-        }
         $integration = Integration::where('type', 'whatsapp')->first();
         $templates = WhatsappTemplate::with('actions')->orderBy('name')->orderBy('language')->get();
         $month = now()->startOfMonth();
@@ -95,10 +86,6 @@ class WhatsAppController extends Controller
             'languages' => collect(TemplateBuilder::LANGUAGES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'recommended' => collect(WhatsAppActions::recommended())->map(fn ($r, $name) => ['name' => $name, 'label' => $r['label'], 'category' => $r['category'], 'exists' => $templates->contains(fn ($t) => $t->name === $name && $t->status !== 'DELETED')])->values(),
             'linkBase' => WhatsAppActions::linkBase(),
-            'trackBase' => WhatsAppActions::trackBase(),
-            'brandImage' => WhatsAppActions::headerImageUrl(TemplateBuilder::BRAND_IMAGE),
-            'relationshipNumberId' => $this->whatsapp->relationshipNumberId(),
-            'journeys' => fn () => $this->journeys(),
             'failures' => fn () => $this->failures($request),
             'failureFilters' => $this->failureFilters($request),
             'appName' => config('app.name'),
@@ -107,7 +94,7 @@ class WhatsAppController extends Controller
 
     /**
      * Aba Envios com falha: as mensagens que a Meta recusou (com o código e o texto do erro) ou que nem saíram, no
-     * período, com a ação, o destino mascarado, a conta e a conversa do Atendimento.
+     * período, com a ação, o destino mascarado e a conta.
      *
      * @return array{meta: array<string, int>, data: list<array<string, mixed>>}
      */
@@ -124,106 +111,11 @@ class WhatsAppController extends Controller
             'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
             'action_label' => WhatsAppActions::label($m->action),
             'template' => $m->template_name,
-            // Quem usa nome de usuário no WhatsApp pode não ter número: o destino é o BSUID, que não vai para a tela.
-            'to' => MetaClient::isBsuid($m->to) ? 'Nome de usuário do WhatsApp' : Phone::mask($m->to),
+            'to' => Phone::mask($m->to),
             'account' => $m->account ? ['id' => $m->account->id, 'name' => $m->account->name] : null,
             'code' => $m->error_code,
             'error' => $m->error,
-            'conversation_id' => $m->conversation_id,
         ])->values()->all()];
-    }
-
-    /** Aba Jornadas: ajustes, número de relacionamento, condições do marketing e resultados por etapa. */
-    protected function journeys(): array
-    {
-        $journeys = app(JourneyService::class);
-        $limit = $this->whatsapp->portfolioLimit();
-
-        $templates = WhatsappTemplate::whereIn('name', array_keys(WhatsAppActions::relationshipTemplates()))->where('language', 'pt_BR')->where('status', '!=', 'DELETED')->get()->keyBy('name');
-
-        return [
-            'settings' => JourneyService::settings(),
-            'templates' => collect(WhatsAppActions::relationshipTemplates())->map(fn ($r, $name) => [
-                'name' => $name,
-                'label' => $r['label'],
-                'category' => $r['category'],
-                'status' => $templates[$name]->status ?? null,
-                'status_label' => isset($templates[$name]) ? (WhatsappTemplate::STATUS_LABELS[$templates[$name]->status] ?? $templates[$name]->status) : null,
-                'category_now' => $templates[$name]->category ?? null,
-            ])->values(),
-            'number' => $this->whatsapp->relationshipNumber(),
-            'portfolio_limit' => $limit === PHP_INT_MAX ? 'unlimited' : $limit,
-            'budget_used' => $journeys->budgetUsed(),
-            // O marketing vai para todos, menos quem pediu para parar (MarketingConsent).
-            'stopped' => User::whereNotNull('marketing_whatsapp_stopped_at')->where('is_superadmin', false)->where('status', 'active')->count(),
-            'users' => User::where('is_superadmin', false)->where('status', 'active')->count(),
-            // Quem conversou pelo chat do site (as etapas lead_* só vão para quem não tem cadastro).
-            'leads' => SupportContact::whereNotNull('phone')->count(),
-            'lead_stopped' => SupportContact::whereNotNull('phone')->whereNotNull('marketing_whatsapp_stopped_at')->count(),
-            'steps' => $journeys->stats(),
-            'recent' => $journeys->recent(),
-        ];
-    }
-
-    public function updateJourneys(Request $request)
-    {
-        $data = $request->validate([
-            'enabled' => ['required', 'boolean'],
-            'budget' => ['required', 'numeric', 'min:0', 'max:1000000'],
-            'cost_marketing' => ['required', 'numeric', 'min:0', 'max:100'],
-            'cost_utility' => ['required', 'numeric', 'min:0', 'max:100'],
-            'control_pct' => ['required', 'integer', 'min:0', 'max:50'],
-            'review_url' => ['nullable', 'url:https', 'max:500'],
-            'support_hours' => ['required', 'string', 'max:80'],
-        ], [], ['budget' => 'orçamento', 'cost_marketing' => 'custo do marketing', 'cost_utility' => 'custo da utilidade', 'control_pct' => 'grupo de controle', 'review_url' => 'link de avaliação', 'support_hours' => 'horário de atendimento']);
-        JourneyService::save($data + ['review_url' => '']);
-
-        return back()->with('success', $data['enabled'] ? 'Jornadas salvas e ligadas.' : 'Jornadas salvas (desligadas: nada é enviado).');
-    }
-
-    /**
-     * Cria na Meta os modelos das jornadas que faltam (textos aprovados em docs/estrategia-whatsapp.md) e liga cada
-     * ação ao seu. Nada é enviado antes de a Meta aprovar e de as jornadas estarem ligadas.
-     */
-    public function journeyTemplates(Request $request)
-    {
-        $created = [];
-        $errors = [];
-        foreach (WhatsAppActions::relationshipTemplates() as $name => $r) {
-            if (WhatsappTemplate::where('name', $name)->where('language', 'pt_BR')->where('status', '!=', 'DELETED')->exists()) {
-                continue;
-            }
-            try {
-                $this->whatsapp->createFromForm(['name' => $name, 'language' => 'pt_BR'] + $r, $request->user());
-                $created[] = $name;
-            } catch (MetaApiException $e) {
-                $errors[] = "{$name}: ".$e->getMessage();
-                Log::warning('Meta recusou o modelo da jornada', ['template' => $name, 'error' => $e->getMessage()]);
-            }
-        }
-        $linked = count($this->whatsapp->autoLink()['linked']);
-        $msg = ($created ? count($created).' modelo(s) enviado(s) para análise da Meta' : 'Nenhum modelo novo').($linked ? " · {$linked} ação(ões) configurada(s)" : '').'.';
-
-        return back()->with($errors ? 'error' : 'success', $errors ? $msg.' Falhas: '.Str::limit(implode(' | ', $errors), 600) : $msg);
-    }
-
-    /** Número de relacionamento: boas-vindas, jornadas e respostas dos clientes saem por ele, separados dos convites. */
-    public function useRelationshipNumber(string $id)
-    {
-        $numbers = collect($this->whatsapp->snapshot()['numbers'] ?? []);
-        abort_unless($numbers->contains(fn ($n) => (string) ($n['id'] ?? '') === $id), 404, 'Número não encontrado na conta. Clique em Atualizar.');
-        $this->whatsapp->setRelationshipNumber($id);
-
-        return back()->with('success', (string) $id === (string) ($this->whatsapp->credentials()['phone_number_id'] ?? '')
-            ? 'Número escolhido para o relacionamento. Ele é o mesmo dos convites e códigos: quem bloquear o marketing deixa de receber os dois.'
-            : 'Número escolhido para o relacionamento com os clientes.');
-    }
-
-    public function clearRelationshipNumber()
-    {
-        $this->whatsapp->setRelationshipNumber(null);
-
-        return back()->with('success', 'Número de relacionamento removido: o marketing para; as mensagens da conta saem pelo número dos convites.');
     }
 
     /** @return array<string, mixed> */
@@ -278,7 +170,7 @@ class WhatsAppController extends Controller
             'suggested' => $this->whatsapp->suggest($key)?->id,
             'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
-            // Meta); avisos aceitam utilidade/marketing (modelo de autenticação só envia código).
+            // Meta); avisos não aceitam modelo de autenticação (que só envia código).
             'compatible' => $templates->filter(fn (WhatsappTemplate $t) => $t->status !== 'DELETED' && ($def['category'] === 'AUTHENTICATION' || $t->category !== 'AUTHENTICATION'))
                 ->map(fn (WhatsappTemplate $t) => ['id' => $t->id, 'auto' => (object) TemplateSchema::autoMapping($t, $def['variables'])])->values(),
         ];
@@ -375,10 +267,6 @@ class WhatsAppController extends Controller
         abort_unless(in_array($template->status, ['APPROVED', 'REJECTED', 'PAUSED'], true), 422, 'Só modelos aprovados, recusados ou pausados podem ser editados.');
         $data = $this->validTemplate($request, $template);
         try {
-            // Imagem no cabeçalho: a edição também precisa de uma amostra nova (header_handle).
-            if (! empty($data['header_image'])) {
-                $data['header_handle'] = $this->whatsapp->headerHandle($data['header_image']);
-            }
             $built = TemplateBuilder::build($data);
             $payload = ['components' => $built['payload']['components']] + array_intersect_key($built['payload'], ['message_send_ttl_seconds' => true]);
             $this->whatsapp->editTemplate($template, $payload, $built['variables']);
@@ -395,7 +283,7 @@ class WhatsAppController extends Controller
         $data = $request->validate(TemplateBuilder::rules((bool) $editing), TemplateBuilder::messages(), TemplateBuilder::attributes());
         if ($editing) {
             // Nome, idioma e categoria não mudam na edição.
-            $data = ['name' => $editing->name, 'language' => $editing->language, 'category' => in_array($editing->category, ['AUTHENTICATION', 'MARKETING'], true) ? $editing->category : 'UTILITY'] + $data;
+            $data = ['name' => $editing->name, 'language' => $editing->language, 'category' => $editing->category === 'AUTHENTICATION' ? 'AUTHENTICATION' : 'UTILITY'] + $data;
         }
         if ($errors = TemplateBuilder::problems($data)) {
             throw ValidationException::withMessages($errors);
@@ -507,18 +395,16 @@ class WhatsAppController extends Controller
         $values = collect(WhatsAppActions::VARIABLES)->map(fn ($v) => $v['example'])->all();
         $values['nome'] = $request->user()->name;
         $values['codigo'] = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        // Relacionamento: o teste sai pelo número de relacionamento (quando escolhido), como as jornadas.
-        $phoneId = $def['group'] === 'relationship' ? $this->whatsapp->relationshipNumberId() : null;
         // Detalhe da Meta só do envio deste teste (sem pegar o erro de um teste anterior quando nem chegou a enviar).
         $before = (int) WhatsappMessage::max('id');
         try {
-            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id, 'phone_number_id' => $phoneId], test: true);
+            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true);
         } catch (RuntimeException $e) {
             $detail = WhatsappMessage::where('id', '>', $before)->where('action', $action)->where('user_id', $request->user()->id)->latest('id')->value('error');
 
             return back()->withErrors(['phone' => $detail ?: $e->getMessage()]);
         }
 
-        return back()->with('success', 'Mensagem de teste enviada. Confira a entrega no Chat.');
+        return back()->with('success', 'Mensagem de teste enviada.');
     }
 }

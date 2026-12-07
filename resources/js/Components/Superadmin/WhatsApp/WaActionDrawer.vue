@@ -49,24 +49,20 @@ function pick(id: string | number | null | undefined) {
 }
 const variableLabel = (k: string) => props.variables.find((v) => v.key === k)?.label ?? k;
 const isButtonVar = (k: string) => !!props.variables.find((v) => v.key === k)?.button;
-const isMediaVar = (k: string) => !!props.variables.find((v) => v.key === k)?.media;
 /**
  * Informações que cada parâmetro aceita: modelo de autenticação só recebe o código; botão de link recebe o link
- * pessoal ou o de acompanhamento; botão "copiar código" recebe o código; imagem do cabeçalho recebe a imagem; texto
- * recebe as demais informações da ação.
+ * pessoal; botão "copiar código" recebe o código; texto recebe as demais informações da ação.
  */
 function choices(p: WaParameter) {
     const vars = props.action?.variables ?? [];
     const pick =
         template.value?.category === 'AUTHENTICATION'
             ? vars.filter((k) => k === 'codigo')
-            : p.kind === 'image'
-              ? vars.filter(isMediaVar)
-              : p.component !== 'button'
-                ? vars.filter((k) => !isButtonVar(k) && !isMediaVar(k))
-                : p.kind === 'copy_code'
-                  ? vars.filter((k) => k === 'codigo')
-                  : vars.filter(isButtonVar);
+            : p.component !== 'button'
+              ? vars.filter((k) => !isButtonVar(k))
+              : p.kind === 'copy_code'
+                ? vars.filter((k) => k === 'codigo')
+                : vars.filter(isButtonVar);
     return pick.map((k) => ({ value: k, label: variableLabel(k) }));
 }
 const suggested = computed(() => (props.action?.suggested && props.action.suggested !== templateId.value ? props.templates.find((t) => t.id === props.action!.suggested) ?? null : null));
@@ -104,16 +100,14 @@ function sendTest() {
             <div>
                 <UiSelect :model-value="templateId" label="Modelo de mensagem" placeholder="Nenhum (não envia pelo WhatsApp)" :options="options" @update:model-value="pick" />
                 <p v-if="!options.length" class="ods-help mt-1">
-                    Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : action.category === 'MARKETING' ? 'marketing' : 'utilidade' }} ainda.
+                    Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }} ainda.
                     <UiButton variant="link" @click="emit('create')">Criar modelo</UiButton>
                 </p>
                 <p v-else class="ods-help mt-1">
                     {{
                         action.category === 'AUTHENTICATION'
                             ? 'O ideal para códigos é um modelo de Autenticação; modelos de Utilidade com o código em um parâmetro também são aceitos.'
-                            : action.category === 'MARKETING'
-                              ? 'Mensagem de marketing: só sai para quem aceitou receber, pelas regras das jornadas (Superadmin › WhatsApp › Jornadas).'
-                              : 'Avisos usam modelos de Utilidade (com o botão do link, quando houver).'
+                            : 'Avisos usam modelos de Utilidade (com o botão do link, quando houver).'
                     }}
                 </p>
                 <p v-if="suggested" class="mt-2 text-sm">

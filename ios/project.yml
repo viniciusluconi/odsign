@@ -58,7 +58,6 @@ targets:
           UIImageName: Symbol
         NSCameraUsageDescription: O ODSign usa a câmera para digitalizar documentos em papel e enviá-los para assinatura.
         NSFaceIDUsageDescription: Use o Face ID para desbloquear o ODSign.
-        NSMicrophoneUsageDescription: O ODSign usa o microfone para gravar mensagens de voz no Atendimento.
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
           - CFBundleTypeName: Documento PDF

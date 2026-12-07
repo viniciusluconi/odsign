@@ -32,7 +32,7 @@ struct AccountView: View {
                             }
                             .accessibilityIdentifier("superadmin")
                         } footer: {
-                            Text("Resumo, contas, usuários e atendimento da plataforma.")
+                            Text("Resumo, contas e usuários da plataforma.")
                         }
                     }
                 }
@@ -116,13 +116,6 @@ struct AccountView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Conta")
-            .navigationDestination(for: SuperadminRoute.self) { route in
-                switch route {
-                case .panel: SuperadminView()
-                case .support: SupportListView()
-                case .conversation(let id): SupportConversationView(id: id, title: "Conversa")
-                }
-            }
             .sheet(item: $page) { page in
                 SafariView(url: page.url)
                     .ignoresSafeArea()

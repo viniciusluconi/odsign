@@ -46,7 +46,6 @@ internal val iconCatalog: Map<String, Int> = mapOf(
     "Folder" to R.drawable.ic_folder,
     "FolderOpen" to R.drawable.ic_folder_open,
     "Globe" to R.drawable.ic_globe,
-    "Headset" to R.drawable.ic_headset,
     "History" to R.drawable.ic_history,
     "Hourglass" to R.drawable.ic_hourglass,
     "House" to R.drawable.ic_house,

@@ -10,7 +10,7 @@
             {
                 "key": "trials",
                 "label": "Testes ativos",
-                "value": 0,
+                "value": 1,
                 "detail": "teste grátis de plano pago"
             },
             {
@@ -22,10 +22,10 @@
         ],
         "attention": [
             {
-                "key": "support_waiting",
-                "label": "Conversas aguardando a equipe",
+                "key": "ending",
+                "label": "Testes e dias grátis acabando",
                 "count": 1,
-                "detail": null,
+                "detail": "terminam em até 3 dias",
                 "tone": "warning"
             }
         ],

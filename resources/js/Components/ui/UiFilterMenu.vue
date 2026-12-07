@@ -16,26 +16,23 @@ export interface FilterOption {
  * atual e a seta (32 px, raio 8, contorno em outline-variant; com uma escolha feita, no contêiner do primary), que abre o
  * menu de opções (UiDropdown com a marca ✓ e aria-checked). `v-model` é o `value` da opção escolhida (`null` = todas,
  * com o `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar todos" no topo e "N selecionados" no chip.
- * Cada opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o chip (`short`). `pill`: só o
- * chip, sem rótulo em cima (visões do Chat do Superadmin). O nome do botão para o leitor de tela diz o filtro e a
+ * Cada opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o chip (`short`). O nome do botão para o leitor de tela diz o filtro e a
  * escolha ("Últimos 6 meses, Período").
  */
-const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
+const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string }>(), {
     multiple: false,
     placeholder: 'Todos',
-    pill: false,
 });
 const model = defineModel<string | number | null | (string | number)[] | undefined>();
 
 const selected = computed(() => (props.multiple ? (Array.isArray(model.value) ? model.value : []) : []));
 const current = computed(() => props.options.find((o) => o.value === model.value) ?? null);
 const text = computed(() => {
-    if (props.multiple && !props.pill) {
+    if (props.multiple) {
         if (!selected.value.length) return props.placeholder;
         if (selected.value.length === 1) return props.options.find((o) => selected.value.includes(o.value as string | number))?.label ?? props.placeholder;
         return `${selected.value.length} selecionados`;
     }
-    if (props.multiple) return `${props.label}${selected.value.length ? ` (${selected.value.length})` : ''}`;
     return current.value?.short ?? current.value?.label ?? props.placeholder;
 });
 /** Há uma escolha feita (algo além de "todos"): o chip fica no contêiner do primary. */
@@ -65,9 +62,9 @@ const items = computed<MenuItem[]>(() => {
 </script>
 
 <template>
-    <div :class="pill ? 'inline-flex' : 'ods-filter-field'">
-        <span v-if="!pill" class="ods-filter-label">{{ label }}</span>
-        <UiDropdown :items="items" :kind="multiple ? 'multiple' : 'single'" :match-width="!pill" align="left" :label="label" class="min-w-0">
+    <div class="ods-filter-field">
+        <span class="ods-filter-label">{{ label }}</span>
+        <UiDropdown :items="items" :kind="multiple ? 'multiple' : 'single'" match-width align="left" :label="label" class="min-w-0">
             <button type="button" class="ods-filter-control ods-hit" :data-active="filtered ? 'true' : undefined" :aria-label="buttonLabel">
                 <span class="truncate">{{ text }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="20" aria-hidden="true" /></span>
             </button>

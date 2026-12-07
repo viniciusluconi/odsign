@@ -28,7 +28,7 @@ final class SuperadminSummaryModel {
     }
 }
 
-/// Painel Super Administrador (só com `me.user.superadmin`): atalhos para Contas, Usuários e Atendimento e o Resumo
+/// Painel Super Administrador (só com `me.user.superadmin`): atalhos para Contas e Usuários e o Resumo
 /// (totais, indicadores, o que precisa de atenção e a saúde do servidor), na lista agrupada do sistema. Sem dinheiro,
 /// planos, cobranças, integrações, equipe nem exclusão: isso fica no Superadmin do site.
 struct SuperadminView: View {
@@ -48,12 +48,6 @@ struct SuperadminView: View {
                 } label: {
                     SectionLinkLabel(title: "Usuários", symbol: "person.2.fill", tone: .info, value: model.summary?.totals.users)
                 }
-                NavigationLink {
-                    SupportListView()
-                } label: {
-                    SectionLinkLabel(title: "Atendimento", symbol: "bubble.left.and.bubble.right.fill", tone: .success, value: nil)
-                }
-                .accessibilityIdentifier("superadmin-support")
             }
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {

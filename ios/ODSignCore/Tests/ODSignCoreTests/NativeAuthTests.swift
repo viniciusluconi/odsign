@@ -154,7 +154,7 @@ final class NativeAuthTests: XCTestCase {
     func testSignupCodesTravelWithTheError() async throws {
         let (api, _) = try client(status: 422, fixture: "signup-exists")
         do {
-            _ = try await api.startSignup(email: "carla@empresa.test", marketing: false)
+            _ = try await api.startSignup(email: "carla@empresa.test")
             XCTFail("deveria falhar")
         } catch let error as APIError {
             XCTAssertEqual(error.code, "exists")
@@ -171,7 +171,7 @@ final class NativeAuthTests: XCTestCase {
 
     func testSignupStepsDecode() async throws {
         let (start, _) = try client(fixture: "signup-start")
-        let started = try await start.startSignup(email: "bia@empresa.test", marketing: true)
+        let started = try await start.startSignup(email: "bia@empresa.test")
         XCTAssertEqual(started.email, "bia@empresa.test")
         XCTAssertFalse(started.identity)
         let (details, transport) = try client(fixture: "signup-code")
@@ -229,7 +229,7 @@ final class NativeAuthTests: XCTestCase {
         XCTAssertTrue(options.apple)
         let result = try await api.login(email: "a@b.com", password: "123456", device: DeviceUpdate())
         XCTAssertNotNil(result.session)
-        let started = try await api.startSignup(email: "a@b.com", marketing: false)
+        let started = try await api.startSignup(email: "a@b.com")
         guard case .code(let sent) = try await api.signupDetails(signup: started.signup, details: SignupDetails(firstName: "A", lastName: "B", company: nil, password: "123456"), device: DeviceUpdate()) else {
             return XCTFail("esperava o código")
         }

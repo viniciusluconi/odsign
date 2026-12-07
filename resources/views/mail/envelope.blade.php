@@ -131,13 +131,6 @@
     </td></tr>
     @endif
 
-    {{-- 4.1 · Convite a quem assinou sem conta (App\Support\SignerInvite) --}}
-    @if (! empty($inviteUrl))
-    <tr><td class="od-px" style="padding:28px 0 0;font-family:{{ $font }};">
-        <p style="margin:0;font-family:{{ $font }};font-size:13px;line-height:20px;color:#575D6F;">Também precisa colher assinaturas? <a href="{{ $inviteUrl }}" target="_blank" style="color:#2F4BE3;font-weight:600;text-decoration:underline;">Experimente o {{ $appName }} grátis</a></p>
-    </td></tr>
-    @endif
-
     {{-- 5 · Rodapé fixo --}}
     <tr><td class="od-px" style="padding:36px 0 48px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #E4E3E4;">

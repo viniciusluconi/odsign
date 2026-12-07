@@ -127,8 +127,7 @@ malformado.
   `logCorrection` registra "(opcional)" nos nomes.
 - `SignerAttachments::store`: contagem e gravação numa transação com `lockForUpdate` na linha do destinatário; se o
   registro falhar, o arquivo cifrado é apagado do disco.
-- `EnvelopeController::attachment`: `HeaderUtils::makeDisposition` com nome UTF-8 e reserva ASCII (o padrão do Chat do
-  Superadmin).
+- `EnvelopeController::attachment`: `HeaderUtils::makeDisposition` com nome UTF-8 e reserva ASCII.
 - Central de ajuda: `envelopes/documentos-pedidos` (funcionalidade fora do plano e pedido renomeado) e
   `envelopes/reenviar-corrigir-anular`; `docs/pendencias.md`.
 - Testes novos em `tests/Feature/SignatureRolesAndAttachmentsTest.php` (3).

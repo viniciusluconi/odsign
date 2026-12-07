@@ -10,7 +10,6 @@ use App\Services\Notifications\NotificationCenter;
 use App\Support\Brand;
 use App\Support\LegalInfo;
 use App\Support\MobileApp;
-use App\Support\SuperadminModules;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -29,16 +28,10 @@ class PushNotifications
     /** Agenda o push do aviso (sem aparelho com push, nada vai para a fila). */
     public static function queue(UserNotification $notification): void
     {
-        $team = self::teamPush($notification);
-        if (! $team && ! in_array($notification->type, MobileApp::NOTIFICATION_TYPES, true)) {
+        if (! in_array($notification->type, MobileApp::NOTIFICATION_TYPES, true)) {
             return;
         }
-        if ($team && ! SuperadminModules::full($notification->user)) {
-            return;
-        }
-        $devices = UserDevice::where('user_id', $notification->user_id)->where('push_enabled', true)->whereNotNull('push_token')
-            ->when($team, fn ($q) => $q->where('platform', '!=', 'android'));
-        if (! $devices->exists()) {
+        if (! UserDevice::where('user_id', $notification->user_id)->where('push_enabled', true)->whereNotNull('push_token')->exists()) {
             return;
         }
         SendPushNotification::dispatch($notification->id)->afterCommit();
@@ -56,16 +49,10 @@ class PushNotifications
         if (! $apple && ! $google) {
             return 0;
         }
-        $team = self::teamPush($notification);
-        if ($team && ! SuperadminModules::full($user)) {
-            return 0;
-        }
         $text = NotificationCatalog::present($notification);
-        $envelopeId = $team ? null : MobileApp::envelopeIdFromUrl($text['url'] ?? null);
-        // Atendimento (só o iPhone do Superadmin completo): abre a conversa ao tocar e agrupa por conversa.
-        $conversationId = $team && $notification->subject_type === 'conversation' ? (int) $notification->subject_id : null;
+        $envelopeId = MobileApp::envelopeIdFromUrl($text['url'] ?? null);
         $badge = app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES)['unread'];
-        $thread = $envelopeId ? "envelope-{$envelopeId}" : ($conversationId ? "support-{$conversationId}" : $notification->type);
+        $thread = $envelopeId ? "envelope-{$envelopeId}" : $notification->type;
         $payload = [
             'aps' => [
                 'alert' => self::alert($notification, $text),
@@ -76,12 +63,11 @@ class PushNotifications
             'notification_id' => $notification->id,
             'type' => $notification->type,
             'envelope_id' => $envelopeId,
-            'conversation_id' => $conversationId,
         ];
         $sent = 0;
         foreach (UserDevice::where('user_id', $user->id)->where('push_enabled', true)->whereNotNull('push_token')->get() as $device) {
             $android = $device->platform === 'android';
-            if ($android ? (! $google || $team) : ! $apple) {
+            if ($android ? ! $google : ! $apple) {
                 continue;
             }
             try {
@@ -108,12 +94,6 @@ class PushNotifications
         }
 
         return $sent;
-    }
-
-    /** Aviso da equipe que vai como push para o iPhone do Superadmin completo (MobileApp::SUPERADMIN_PUSH_TYPES). */
-    protected static function teamPush(UserNotification $notification): bool
-    {
-        return in_array($notification->type, MobileApp::SUPERADMIN_PUSH_TYPES, true);
     }
 
     /**

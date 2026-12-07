@@ -11,7 +11,6 @@ struct SignupView: View {
 
     @Environment(AppModel.self) private var app
     let identity: SignupIdentity?
-    @Binding var marketing: Bool
     let close: () -> Void
     /// E-mail que já tem conta (ou o atalho do pé): vai ao login com ele preenchido.
     let goToLogin: (String) -> Void
@@ -33,9 +32,8 @@ struct SignupView: View {
     @State private var resends = 0
     @State private var page: WebPage?
 
-    init(initialEmail: String, identity: SignupIdentity?, marketing: Binding<Bool>, close: @escaping () -> Void, goToLogin: @escaping (String) -> Void) {
+    init(initialEmail: String, identity: SignupIdentity?, close: @escaping () -> Void, goToLogin: @escaping (String) -> Void) {
         self.identity = identity
-        _marketing = marketing
         self.close = close
         self.goToLogin = goToLogin
         _email = State(initialValue: identity?.email ?? initialEmail.trimmingCharacters(in: .whitespaces))
@@ -124,7 +122,6 @@ struct SignupView: View {
             AuthHeading(title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar")
             banners
             AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
-            MarketingCheckbox(isOn: $marketing)
             AuthPrimaryButton(title: "Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue") {
                 Task { await start() }
             }
@@ -201,7 +198,7 @@ struct SignupView: View {
         loading = true
         defer { loading = false }
         do {
-            let started = try await app.api.startSignup(email: email.trimmingCharacters(in: .whitespaces), marketing: marketing, identity: identity?.identity)
+            let started = try await app.api.startSignup(email: email.trimmingCharacters(in: .whitespaces), identity: identity?.identity)
             signup = started.signup
             email = started.email
             withIdentity = started.identity

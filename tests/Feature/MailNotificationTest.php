@@ -17,6 +17,7 @@ use App\Support\Branding;
 use App\Support\Dates;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -650,5 +651,34 @@ class MailNotificationTest extends TestCase
         $i = Integration::where('type', 'mail')->first();
         $this->assertFalse($i->last_test_ok);
         $this->assertStringNotContainsString('senha-secreta-smtp', (string) $i->last_error);
+    }
+
+    public function test_hostinger_token_is_checked_and_defines_the_sending_mailbox(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        $mailboxes = [];
+        $status = 401;
+        Http::fake(['api.mail.hostinger.com/api/v1/me' => function () use (&$mailboxes, &$status) {
+            return Http::response(['data' => ['mailboxes' => $mailboxes]], $status);
+        }]);
+        $save = fn (string $token) => $this->actingAs($sa)->put(route('superadmin.integrations.update', 'mail'), ['active' => true, 'credentials' => ['driver' => 'hostinger', 'api_token' => $token]]);
+
+        $save('token-recusado')->assertSessionHasErrors('credentials.api_token');
+        $status = 200;
+        $save('token-sem-caixa')->assertSessionHasErrors('credentials.api_token');
+        $this->assertNull(Integration::where('type', 'mail')->first()?->credential('api_token'));
+
+        $mailboxes = [['resourceId' => 'cx_1', 'address' => 'noreply@exemplo.test']];
+        $save(' token-da-caixa-1234 ')->assertSessionHasNoErrors();
+        $i = Integration::where('type', 'mail')->sole();
+        $this->assertSame(['token-da-caixa-1234', 'cx_1', 'noreply@exemplo.test'], [$i->credential('api_token'), $i->credential('mailbox_id'), $i->credential('address')]);
+        $page = $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('mailAddress', 'noreply@exemplo.test'));
+        $this->assertStringNotContainsString('token-da-caixa-1234', $page->getContent());
+
+        // Salvar com o token mascarado mantém o atual, sem consultar de novo.
+        $calls = count(Http::recorded());
+        $save('••••1234')->assertSessionHasNoErrors();
+        $this->assertSame('token-da-caixa-1234', $i->fresh()->credential('api_token'));
+        $this->assertCount($calls, Http::recorded());
     }
 }

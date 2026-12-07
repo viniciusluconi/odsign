@@ -109,13 +109,12 @@ public final class APIClient: Sendable {
         return try await authenticate { try await send("POST", "auth/password/reset", json: Body(email: email, code: code, password: password, device: device)) }
     }
 
-    public func startSignup(email: String, marketing: Bool, identity: String? = nil) async throws -> SignupStarted {
+    public func startSignup(email: String, identity: String? = nil) async throws -> SignupStarted {
         struct Body: Encodable {
             let email: String
-            let marketing: Bool
             let identity: String?
         }
-        return try await send("POST", "signup", json: Body(email: email, marketing: marketing, identity: identity))
+        return try await send("POST", "signup", json: Body(email: email, identity: identity))
     }
 
     /// Etapa 2: os dados. O servidor só cria a conta direto (Google ou Apple, sem código) para quem manda o `device` aqui.
@@ -313,59 +312,6 @@ public final class APIClient: Sendable {
     /// Encerra as sessões do site e os acessos pelos apps.
     public func endSuperadminUserSessions(userId: Int) async throws -> SuperadminUpdate<SuperadminUser> {
         try await send("POST", "superadmin/users/\(userId)/sessions/end", as: SuperadminUpdate<SuperadminUser>.self)
-    }
-
-    // MARK: - Atendimento (WhatsApp com a equipe)
-
-    public func supportConversations(queue: SupportQueue = .all, search: String? = nil) async throws -> SupportConversationList {
-        var query: [URLQueryItem] = []
-        if queue != .all {
-            query.append(URLQueryItem(name: "fila", value: queue.rawValue))
-        }
-        if let q = Self.searchTerm(search) {
-            query.append(URLQueryItem(name: "q", value: q))
-        }
-        return try await send("GET", "superadmin/support/conversations", query: query, as: SupportConversationList.self)
-    }
-
-    /// Abre a conversa (e marca como lida).
-    public func supportConversation(id: Int) async throws -> SupportThread {
-        try await send("GET", "superadmin/support/conversations/\(id)", as: SupportThread.self)
-    }
-
-    /// Responde pela equipe (422 com a mensagem, por exemplo fora da janela de 24 h do WhatsApp).
-    public func sendSupportMessage(conversationId: Int, text: String) async throws -> SupportThread {
-        struct Body: Encodable { let text: String }
-        return try await send("POST", "superadmin/support/conversations/\(conversationId)/messages", json: Body(text: text), as: SupportThread.self)
-    }
-
-    /// Arquivo da equipe (mensagem de voz, imagem, documento) com legenda opcional; responde como o GET da conversa (422 com
-    /// a mensagem, por exemplo fora da janela de 24 h).
-    public func sendSupportMedia(conversationId: Int, file: Data, filename: String, mimeType: String, caption: String? = nil) async throws -> SupportThread {
-        var form = MultipartForm()
-        form.add("file", file: file, filename: filename, mimeType: mimeType)
-        if let caption = Self.searchTerm(caption) {
-            form.add("caption", caption)
-        }
-        return try await send("POST", "superadmin/support/conversations/\(conversationId)/media", body: form.finished(), contentType: form.contentType, as: SupportThread.self)
-    }
-
-    /// Arquivo de uma mensagem (`key` do item: in-12, out-5), com o nome que o servidor sugere.
-    public func supportFile(conversationId: Int, key: String) async throws -> (data: Data, filename: String, mimeType: String?) {
-        let (data, response) = try await raw("GET", "superadmin/support/conversations/\(conversationId)/files/\(key)")
-        let disposition = response.value(forHTTPHeaderField: "Content-Disposition") ?? ""
-        let mime = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first.map { String($0).trimmingCharacters(in: .whitespaces) }
-        return (data, Self.filename(from: disposition) ?? "arquivo", mime)
-    }
-
-    /// Assumir: a equipe atende e as respostas automáticas param.
-    public func takeSupportConversation(id: Int) async throws -> SupportThread {
-        try await send("POST", "superadmin/support/conversations/\(id)/take", as: SupportThread.self)
-    }
-
-    /// Devolver às respostas automáticas.
-    public func releaseSupportConversation(id: Int) async throws -> SupportThread {
-        try await send("POST", "superadmin/support/conversations/\(id)/release", as: SupportThread.self)
     }
 
     static func searchTerm(_ search: String?) -> String? {

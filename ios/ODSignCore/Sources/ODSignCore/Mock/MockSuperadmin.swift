@@ -70,69 +70,9 @@ extension MockStore {
             default:
                 return try ok(DataEnvelope(data: u))
             }
-        case (_, "support"):
-            let counts = supportCounts()
-            guard let id = parts.count >= 3 ? Int(parts[2]) : nil else {
-                let queue = SupportQueue(rawValue: query["fila"] ?? "") ?? .all
-                let list = supportThreads.map(\.conversation).filter { c in
-                    let byQueue: Bool
-                    switch queue {
-                    case .all: byQueue = true
-                    case .waiting: byQueue = c.isWithTeam && c.assignee == nil
-                    case .mine: byQueue = c.assignee?.id == SampleData.me.user.id
-                    case .unread: byQueue = c.unread > 0
-                    }
-                    return byQueue && (search.isEmpty || c.title.lowercased().contains(search) || (c.phone ?? "").contains(search))
-                }
-                return try ok(SupportConversationList(conversations: list, more: false, counts: counts))
-            }
-            guard let index = supportThreads.firstIndex(where: { $0.conversation.id == id }) else { return try fail(404, "Conversa não encontrada.") }
-            let thread = supportThreads[index]
-            let c = thread.conversation
-            let me = SupportPerson(id: SampleData.me.user.id, name: SampleData.me.user.name)
-            var items = thread.items
-            var conversation = Self.conversation(c, unread: 0)
-            switch (method, parts.count >= 4 ? parts[3] : "") {
-            case ("POST", "messages"):
-                guard c.windowOpen else {
-                    let text = "A janela de 24 horas do WhatsApp está fechada: a pessoa precisa mandar uma mensagem antes."
-                    return (422, try encoder.encode(ValidationBody(message: text, errors: ["text": [text]])), ["Content-Type": "application/json"])
-                }
-                let text = Self.json("text", in: body) ?? ""
-                items.append(SupportItem(key: "out-\(900 + items.count)", kind: "out", at: Date(), text: text, source: "team", label: me.name, status: "sent", statusLabel: "Enviada"))
-            case ("POST", "media"):
-                guard c.windowOpen else {
-                    let text = "A janela de 24 horas do WhatsApp está fechada: a pessoa precisa mandar uma mensagem antes."
-                    return (422, try encoder.encode(ValidationBody(message: text, errors: ["file": [text]])), ["Content-Type": "application/json"])
-                }
-                let media = SupportMedia(type: "audio", mime: "audio/mp4", name: "mensagem-de-voz.m4a", size: body?.count, voice: true, url: "https://app.odsign.com.br/arquivo")
-                items.append(SupportItem(key: "out-\(900 + items.count)", kind: "out", at: Date(), text: nil, source: "team", label: me.name, typeLabel: "Áudio", status: "sent", statusLabel: "Enviada", media: media))
-            case ("GET", "files"):
-                // A demonstração não guarda arquivos.
-                return try fail(404, "O arquivo não está disponível na demonstração.")
-            case ("POST", "take"):
-                conversation = Self.conversation(c, unread: 0, mode: "human", assignee: me)
-                items.append(SupportItem(key: "ev-\(900 + items.count)", kind: "event", at: Date(), text: "\(me.name) assumiu a conversa"))
-            case ("POST", "release"):
-                conversation = Self.conversation(c, unread: 0, mode: "ai", assignee: nil, clearAssignee: true)
-                items.append(SupportItem(key: "ev-\(900 + items.count)", kind: "event", at: Date(), text: "\(me.name) devolveu a conversa"))
-            default:
-                break
-            }
-            supportThreads[index] = SupportThread(conversation: conversation, counts: .zero, items: items, hasMore: false)
-            return try ok(SupportThread(conversation: conversation, counts: supportCounts(), items: items, hasMore: false))
         default:
             return try fail(404, "Endpoint não encontrado.")
         }
-    }
-
-    func supportCounts() -> SupportCounts {
-        let list = supportThreads.map(\.conversation)
-        return SupportCounts(
-            waiting: list.filter { $0.isWithTeam && $0.assignee == nil }.count,
-            mine: list.filter { $0.assignee?.id == SampleData.me.user.id }.count,
-            unread: list.filter { $0.unread > 0 }.count
-        )
     }
 
     /// Linha da lista: sem os campos do detalhe.
@@ -146,10 +86,6 @@ extension MockStore {
 
     static func user(_ u: SuperadminUser, status: String, devices: Int?) -> SuperadminUser {
         SuperadminUser(id: u.id, name: u.name, email: u.email, role: u.role, roleLabel: u.roleLabel, status: status, account: u.account, lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, phone: u.phone, envelopesSent: u.envelopesSent, devices: devices, webUrl: u.webUrl)
-    }
-
-    static func conversation(_ c: SupportConversation, unread: Int, mode: String? = nil, assignee: SupportPerson? = nil, clearAssignee: Bool = false) -> SupportConversation {
-        SupportConversation(id: c.id, title: c.title, phone: c.phone, preview: c.preview, direction: c.direction, lastMessageAt: c.lastMessageAt, unread: unread, mode: mode ?? c.mode, assignee: clearAssignee ? nil : (assignee ?? c.assignee), windowOpen: c.windowOpen, account: c.account, user: c.user, windowEndsAt: c.windowEndsAt)
     }
 }
 

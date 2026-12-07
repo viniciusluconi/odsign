@@ -8,7 +8,6 @@ use App\Models\Coupon;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
@@ -565,8 +564,6 @@ class BillingService
         // Sino: "plano ativado" para os administradores da conta e "plano contratado" para a equipe de cobranças.
         app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id);
         app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value, $sub->coupon()->value('code'));
-        // "Plano ativado" pelo WhatsApp para os administradores (mensagem da conta, na hora).
-        JourneyService::safely(fn (JourneyService $j) => $j->triggerAdmins($account->fresh(), 'plan_active', 'sub:'.$sub->id, null, true));
 
         return true;
     }

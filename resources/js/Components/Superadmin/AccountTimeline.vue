@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Headset, Receipt } from '@/icons';
+import { Receipt } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
@@ -9,13 +9,13 @@ import ActivitySentence from './ActivitySentence.vue';
 import { actionTone } from './activityLabels';
 import type { ActivityItem } from './types';
 
-/** Item da linha do tempo da conta: um registro do log, uma cobrança ou uma conversa de atendimento. */
+/** Item da linha do tempo da conta: um registro do log ou uma cobrança. */
 export type TimelineItem =
     | ({ kind: 'log'; id: string; at: string | null } & Omit<ActivityItem, 'id'>)
-    | { kind: 'payment' | 'conversation'; id: string; at: string | null; title: string; detail: string | null; tone: 'success' | 'danger' | 'warning' | 'neutral'; url?: string | null };
+    | { kind: 'payment'; id: string; at: string | null; title: string; detail: string | null; tone: 'success' | 'danger' | 'warning' | 'neutral'; url?: string | null };
 
 /**
- * Linha do tempo única da conta (log, cobranças e conversas), do mais novo para o mais antigo. A bolinha do registro do
+ * Linha do tempo única da conta (log e cobranças), do mais novo para o mais antigo. A bolinha do registro do
  * log tem a cor da ação (`actionTone`, a mesma do Log de atividades e da aba Atividade do usuário).
  */
 defineProps<{ items: TimelineItem[]; empty?: string }>();
@@ -34,7 +34,7 @@ defineProps<{ items: TimelineItem[]; empty?: string }>();
             </template>
             <template v-else>
                 <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-surface" :class="TONE_DOT[i.tone]" aria-hidden="true" />
-                <UiIconAvatar :icon="i.kind === 'payment' ? Receipt : Headset" tone="neutral" />
+                <UiIconAvatar :icon="Receipt" tone="neutral" />
                 <div class="min-w-0 flex-1">
                     <p class="text-sm break-words">
                         <Link v-if="i.url" :href="i.url" class="font-medium hover:underline">{{ i.title }}</Link><span v-else class="font-medium">{{ i.title }}</span>

@@ -72,19 +72,17 @@ do sino (`platform.signup`) e no detalhe da conta.
 O Início tem, no Primeiros passos do administrador, o passo opcional "Conte sobre você" (`HomeController::about`): o
 ramo (contabilidade, advocacia, imobiliária ou corretagem, RH ou outro) e como conheceu (Google, Instagram, indicação de
 colega, contador ou parceiro, evento ou outro), em `accounts.settings.about` (`App\Support\AccountProfile`). O relatório
-Origem agrupa por eles, e as jornadas do WhatsApp usam o ramo (`segments` em `JourneySteps`, variável `documentos_ramo`),
-além da etapa `partner_welcome` para as contas de parceiro (as jornadas seguem desligadas).
+Origem agrupa por eles.
 
 Quem recebe um documento conhece o produto sem receber oferta: o logotipo e o nome no rodapé dos e-mails levam ao site
 com `utm_source=email-assinatura` e `utm_campaign` convite, lembrete, concluido ou aviso (`EnvelopeNotification::siteUrl`);
 o "Tecnologia ODSign" da página de assinatura e o "Verificado pelo ODSign · conheça a plataforma" da verificação pública
-também. Nunca oferta por WhatsApp ou SMS a quem só assina, nem lista de anúncios com signatários.
+também. Nunca lista de anúncios com signatários.
 
 Convite a quem assinou sem conta (02/12/2026, `App\Support\SignerInvite`): um bloco "Também precisa colher
-assinaturas?" com **Criar conta grátis** na tela depois de assinar e uma linha no e-mail de documento concluído, só com o
-site e o cadastro público ligados e quando o e-mail não é de um usuário; o remetente e as cópias nunca recebem. O cadastro
-chega com `utm_source=assinatura`, `utm_campaign=convite` e `utm_medium` `pagina-de-assinatura` ou `email-concluido`
-(relatório Origem). Nunca pelo WhatsApp ou SMS.
+assinaturas?" com **Criar conta grátis** na tela depois de assinar, só com o site e o cadastro público ligados e
+quando o e-mail não é de um usuário. O cadastro chega com `utm_source=assinatura`, `utm_campaign=convite` e
+`utm_medium=pagina-de-assinatura` (relatório Origem). Só na tela, nunca por mensagem.
 
 ## Envio ao Google Ads (volta em 05/12/2026, só o Google)
 
@@ -107,7 +105,7 @@ Ligada desde 05/12/2026, com a Política de privacidade 2.12 no ar (`docs/legal/
   coluna do nome, então é uma conexão por ação. A Central recusa arquivo sem linha de dados (ao criar a conexão e ao importar): sem conversões, o arquivo leva
   a linha de marcação `ODSIGN_SEM_DADOS` (`ConversionFeeds::PLACEHOLDER`), que o Google recusa como gclid inválido
   (uma linha com erro no histórico da conexão nos dias sem conversão; nada é contado). A origem HTTPS não tem filtro.
-- Oposição: Meu perfil › Comunicações › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
+- Oposição: Meu perfil › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
   opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
   linha nasce `skipped` e não entra no arquivo.
 - Passo a passo para ligar (publicar a 2.12, criar as ações no Google Ads, ligar os identificadores de clique e a

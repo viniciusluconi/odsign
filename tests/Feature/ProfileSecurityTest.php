@@ -55,7 +55,7 @@ class ProfileSecurityTest extends TestCase
 
         // Perfil: dados pessoais, celular e comunicações; a assinatura e as formas de entrar ficam nas páginas próprias.
         $this->get(route('settings.profile'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Profile')
-            ->has('profile')->has('phone')->has('communications')->missing('signature')->missing('logins'));
+            ->has('profile')->has('phone')->has('ads')->missing('signature')->missing('logins'));
         $this->get(route('settings.signature'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Signature')
             ->where('name', $user->name)->where('signature', null));
         $this->get(route('settings.security'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Security')

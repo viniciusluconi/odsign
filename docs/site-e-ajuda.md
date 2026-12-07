@@ -9,7 +9,7 @@ links.
 
 | O quê | Onde |
 |---|---|
-| Dados das páginas: marca, links de contato e suporte, dados legais do prestador, plano gratuito, planos (cartões, comparativo, incluído em todos, ilimitados), eventos de webhook, dados da referência da API e `chat: {enabled: false}` (o chat do site saiu em 01/12/2026; o campo fica para o site esconder o botão) | `GET /api/public/site` (aberto, cache de 60 s), `App\Http\Controllers\Api\PublicSiteController::site` |
+| Dados das páginas: marca, links de contato e suporte, dados legais do prestador, plano gratuito, planos (cartões, comparativo, incluído em todos, ilimitados), eventos de webhook e dados da referência da API | `GET /api/public/site` (aberto, cache de 60 s), `App\Http\Controllers\Api\PublicSiteController::site` |
 | Contrato OpenAPI 3.1 (a referência interativa da central é montada dele) | `GET /api/openapi.json` e `/api/openapi.yaml` (abertos, liberados para qualquer origem), `App\Services\Docs\OpenApiSpec` |
 | Fale conosco | `POST /api/public/site/contact` (e-mail aos Superadmin ativos e aviso no sino, com a origem da visita) |
 | Medição (somas sem cookie, IP ou pessoa, `SiteMetrics`) | `POST /api/public/site/metrics` (`kind` view ou click), só para páginas dos domínios de `SITE_DOMAIN` e `DOCS_DOMAIN` |
@@ -23,11 +23,8 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## O que este app lê do site
 
-- **Artigos da central**: desde 02/12/2026 o app volta a ler o `artigos.json` da central (`HelpCenter`, 1 h de cache e
-  cópia em storage) para o chat de ajuda do app web: busca, categorias e artigo dentro da janela e as ferramentas do
-  assistente (`docs/modulos/chat-de-ajuda.md`). Sem o arquivo, o chat mostra só o link da central.
 - **Links**: termos e privacidade do cadastro (`SiteLinks`), Fale conosco da privacidade (`LegalInfo`), site nos e-mails,
-  na assinatura e na verificação, central nos links do app, das jornadas e do OAuth (`HelpCenter::url`).
+  na assinatura e na verificação, central nos links do app e do OAuth (`HelpCenter::url`).
 
 ## Botão do WhatsApp (02/12/2026)
 

@@ -18,13 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -406,22 +404,6 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
                 Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
-
-/** Caixa de seleção do M3 com o texto ao lado; a linha inteira marca e desmarca. */
-@Composable
-fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Checkbox(checked = checked, onCheckedChange = null) }
-        Text(
-            text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).padding(top = 14.dp, bottom = 8.dp, end = 4.dp),
-        )
     }
 }
 

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Mail\EnvelopeNotification;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
@@ -11,7 +10,6 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\FeatureManager;
-use App\Services\Notifier;
 use App\Services\SignupService;
 use App\Support\ShortLink;
 use Illuminate\Support\Facades\Mail;
@@ -287,29 +285,17 @@ class EnvelopeUxTest extends TestCase
         $this->get(route('home'))->assertInertia(fn ($p) => $p->where('features.reports', false)->missing('locked.reports'));
     }
 
-    public function test_signer_without_account_gets_the_invite_on_the_page_and_in_the_completed_email(): void
+    public function test_signer_without_account_gets_the_invite_on_the_page(): void
     {
         config(['site.domain' => 'odsign.test']);
         $this->partialMock(SignupService::class, fn ($m) => $m->shouldReceive('available')->andReturn(true));
         $sender = User::factory()->create();
-        User::factory()->create(['email' => 'cliente@teste.test']);
-        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Cliente', 'email' => 'Cliente@Teste.test']]);
-        [$ana, $client] = [$env->recipients->firstWhere('email', 'ana@teste.test'), $env->recipients->firstWhere('name', 'Cliente')];
-        $token = $ana->issueToken();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $token = $env->recipients->firstWhere('email', 'ana@teste.test')->issueToken();
         auth()->logout();
 
         $this->post(route('signing.consent', $token))->assertRedirect();
         $this->post(route('signing.finish', $token))->assertRedirect();
         $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('signupUrl', 'https://odsign.test/cadastro?utm_source=assinatura&utm_medium=pagina-de-assinatura&utm_campaign=convite'));
-
-        Mail::fake();
-        $notifier = app(Notifier::class);
-        $notifier->completed($env, $ana, 'https://app.test/x');
-        $notifier->completed($env, $client, 'https://app.test/y');
-        $notifier->completed($env, null, 'https://app.test/z');
-        $invite = fn (string $to) => Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo($to))->first()?->inviteUrl;
-        $this->assertSame('https://odsign.test/cadastro?utm_source=assinatura&utm_medium=email-concluido&utm_campaign=convite', $invite('ana@teste.test'));
-        $this->assertNull($invite($client->email), 'já é cliente: sem convite');
-        $this->assertNull($invite($sender->email), 'o remetente nunca recebe o convite');
     }
 }

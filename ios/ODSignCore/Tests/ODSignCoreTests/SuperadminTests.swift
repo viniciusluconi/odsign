@@ -52,7 +52,7 @@ final class SuperadminTests: XCTestCase {
         XCTAssertEqual(summary.kpis.map(\.key), ["paying", "trials", "signups"])
         XCTAssertEqual(summary.kpis.last?.value, 2)
         XCTAssertEqual(summary.attention.first?.attentionTone, .warning)
-        XCTAssertNil(summary.attention.first?.detail)
+        XCTAssertEqual(summary.attention.first?.detail, "terminam em até 3 dias")
         XCTAssertEqual(summary.totals.accounts, 2)
         XCTAssertEqual(summary.totals.signupsToday, 2)
 
@@ -98,32 +98,6 @@ final class SuperadminTests: XCTestCase {
         XCTAssertNotNil(user.webURL)
     }
 
-    func testSupportConversations() throws {
-        let list = try decode(SupportConversationList.self, "superadmin-conversations")
-        XCTAssertEqual(list.counts, SupportCounts(waiting: 1, mine: 0, unread: 1))
-        XCTAssertFalse(list.more)
-        let row = try XCTUnwrap(list.conversations.first)
-        XCTAssertEqual(row.title, "Maria Souza")
-        XCTAssertTrue(row.isWithTeam)
-        XCTAssertEqual(row.modeLabel, "Aguardando a equipe")
-        XCTAssertFalse(row.windowOpen)
-        XCTAssertEqual(SupportQueue.waiting.count(in: list.counts), 1)
-        XCTAssertNil(SupportQueue.all.count(in: list.counts))
-
-        let thread = try decode(SupportThread.self, "superadmin-conversation")
-        XCTAssertEqual(thread.conversation.user?.email, "maria@exemplo.test")
-        XCTAssertEqual(thread.items.first?.itemKind, .received)
-        XCTAssertEqual(thread.items.first?.displayText, "Olá, preciso de ajuda com um envelope.")
-        XCTAssertFalse(thread.hasMore)
-
-        let items = #"[{"key":"out-2","kind":"out","at":"2026-12-02T20:12:25+00:00","text":null,"source":"team","label":"Ana","type_label":"Imagem","status":"failed","status_label":"Falhou","error":"Fora da janela"},{"key":"ev-3","kind":"event","at":null,"text":"Ana assumiu a conversa","action":"whatsapp_takeover"}]"#
-        let decoded = try JSONCoding.decoder().decode([SupportItem].self, from: Data(items.utf8))
-        XCTAssertEqual(decoded[0].itemKind, .sent)
-        XCTAssertEqual(decoded[0].displayText, "[Imagem]")
-        XCTAssertTrue(decoded[0].failed)
-        XCTAssertEqual(decoded[1].itemKind, .event)
-    }
-
     func testRequestsGoToTheSuperadminRoutes() async throws {
         let transport = RecordingTransport(body: String(decoding: try fixture("superadmin-accounts"), as: UTF8.self))
         let client = APIClient(baseURL: base, transport: transport, token: { "ods_token" })
@@ -143,63 +117,6 @@ final class SuperadminTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.path, "/api/app/superadmin/accounts/2/status")
         XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self), #"{"status":"suspended"}"#)
-
-        let support = RecordingTransport(body: String(decoding: try fixture("superadmin-conversations"), as: UTF8.self))
-        _ = try await APIClient(baseURL: base, transport: support, token: { "ods_token" }).supportConversations(queue: .unread)
-        XCTAssertEqual(support.requests.first?.url?.query, "fila=nao-lidas")
-    }
-
-    func testSupportMediaAndDelivery() throws {
-        let items = #"[{"key":"in-12","kind":"in","at":"2026-12-02T20:12:25+00:00","text":null,"type":"audio","media":{"type":"audio","mime":"audio/ogg","name":null,"size":"5120","voice":true,"url":"https://app.odsign.com.br/superadmin/x","error":null}},{"key":"in-13","kind":"in","at":null,"text":"Foto","media":{"type":"image","url":null,"error":"A Meta só guarda os arquivos recebidos por 7 dias."}},{"key":"in-14","kind":"in","at":null,"text":null,"media":{"type":"location","url":"https://www.google.com/maps/search/?api=1&query=1,2"}},{"key":"out-5","kind":"out","at":null,"text":"Oi","status":"read","media":"estranho"}]"#
-        let decoded = try JSONCoding.decoder().decode([SupportItem].self, from: Data(items.utf8))
-        let voice = try XCTUnwrap(decoded[0].media)
-        XCTAssertEqual(voice.kind, .audio)
-        XCTAssertTrue(voice.voice)
-        XCTAssertEqual(voice.size, 5120)
-        XCTAssertTrue(voice.isAvailable)
-        XCTAssertEqual(voice.displayName, "Mensagem de voz")
-        XCTAssertNil(decoded[0].caption)
-        XCTAssertFalse(decoded[1].media?.isAvailable ?? true)
-        XCTAssertEqual(decoded[1].caption, "Foto")
-        XCTAssertNotNil(decoded[2].media?.locationURL)
-        XCTAssertNil(decoded[3].media, "media em formato inesperado fica de fora")
-        XCTAssertEqual(decoded[3].delivery, .read)
-        XCTAssertEqual(SupportItem(key: "out-1", kind: "out", at: nil, text: nil, status: "accepted").delivery, .pending)
-        XCTAssertEqual(SupportItem(key: "out-2", kind: "out", at: nil, text: nil, status: nil).delivery, .pending)
-        XCTAssertEqual(SupportItem(key: "out-3", kind: "out", at: nil, text: nil, status: "failed").delivery, .failed)
-    }
-
-    func testChatDayLabels() {
-        let now = Date(timeIntervalSince1970: 1_796_242_345) // 02/12/2026 à tarde
-        XCTAssertEqual(Formatting.chatDay(now, now: now), "Hoje")
-        XCTAssertEqual(Formatting.chatDay(now.addingTimeInterval(-86_400), now: now), "Ontem")
-        XCTAssertEqual(Formatting.chatDay(now.addingTimeInterval(-20 * 86_400), now: now), Formatting.date(now.addingTimeInterval(-20 * 86_400)))
-        XCTAssertEqual(Formatting.duration(7.9), "0:07")
-        XCTAssertEqual(Formatting.duration(92), "1:32")
-        XCTAssertEqual(Formatting.dayKey(now).count, 10)
-    }
-
-    func testVoiceUploadIsMultipart() async throws {
-        let transport = RecordingTransport(body: String(decoding: try fixture("superadmin-conversation"), as: UTF8.self))
-        let client = APIClient(baseURL: base, transport: transport, token: { "ods_token" })
-        _ = try await client.sendSupportMedia(conversationId: 1, file: Data("AAC".utf8), filename: "mensagem-de-voz.m4a", mimeType: "audio/mp4")
-        let request = try XCTUnwrap(transport.requests.first)
-        XCTAssertEqual(request.url?.path, "/api/app/superadmin/support/conversations/1/media")
-        XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") ?? false)
-        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
-        XCTAssertTrue(body.contains("name=\"file\"; filename=\"mensagem-de-voz.m4a\"\r\nContent-Type: audio/mp4"))
-        XCTAssertFalse(body.contains("name=\"caption\""))
-
-        let file = RecordingTransport(body: "OggS", headers: ["Content-Type": "audio/ogg; codecs=opus", "Content-Disposition": "inline; filename=\"audio.ogg\""])
-        let downloaded = try await APIClient(baseURL: base, transport: file, token: { "ods_token" }).supportFile(conversationId: 1, key: "in-12")
-        XCTAssertEqual(file.requests.first?.url?.path, "/api/app/superadmin/support/conversations/1/files/in-12")
-        XCTAssertEqual(downloaded.filename, "audio.ogg")
-        XCTAssertEqual(downloaded.mimeType, "audio/ogg")
-    }
-
-    func testValidationMessageFromSupport() {
-        let error = APIClient.error(status: 422, data: Data(#"{"message":"Fora da janela.","errors":{"text":["A janela de 24 horas está fechada."]}}"#.utf8))
-        XCTAssertEqual(error.message, "A janela de 24 horas está fechada.")
     }
 
     func testMockPanel() async throws {
@@ -242,20 +159,5 @@ final class SuperadminTests: XCTestCase {
         XCTAssertEqual(blocked.data.devices, 0)
         let link = try await client.sendSuperadminPasswordLink(userId: marina.id)
         XCTAssertTrue(link.contains(marina.email))
-
-        let queue = try await client.supportConversations(queue: .waiting)
-        let waiting = try XCTUnwrap(queue.conversations.first)
-        let taken = try await client.takeSupportConversation(id: waiting.id)
-        XCTAssertEqual(taken.conversation.assignee?.id, me.user.id)
-        let replied = try await client.sendSupportMessage(conversationId: waiting.id, text: "Vou verificar agora.")
-        XCTAssertEqual(replied.items.last?.displayText, "Vou verificar agora.")
-        let released = try await client.releaseSupportConversation(id: waiting.id)
-        XCTAssertFalse(released.conversation.isWithTeam)
-        do {
-            _ = try await client.sendSupportMessage(conversationId: 3, text: "Oi")
-            XCTFail("fora da janela de 24 h")
-        } catch let error as APIError {
-            XCTAssertTrue(error.message.contains("24 horas"))
-        }
     }
 }

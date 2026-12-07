@@ -78,8 +78,8 @@ class ApiClient(
         auth("auth/password/reset", ResetBody(email, code, password, device), ResetBody.serializer())
 
     /** Cadastro, etapa 1: e-mail (e o `identity` do Google, quando veio dele). E-mail já cadastrado: 422 com `code: exists`. */
-    suspend fun signup(email: String, marketing: Boolean, identity: String? = null): SignupStarted =
-        sendJson("POST", "signup", SignupBody(email, marketing, identity), SignupBody.serializer(), SignupStarted.serializer())
+    suspend fun signup(email: String, identity: String? = null): SignupStarted =
+        sendJson("POST", "signup", SignupBody(email, identity), SignupBody.serializer(), SignupStarted.serializer())
 
     /**
      * Cadastro, etapa 2: os dados. O código vai para o e-mail; pelo Google, a conta já nasce e a pessoa entra (o servidor
@@ -288,7 +288,7 @@ class ApiClient(
     private data class ResetBody(val email: String, val code: String, val password: String, val device: DeviceUpdate)
 
     @Serializable
-    private data class SignupBody(val email: String, val marketing: Boolean, val identity: String?)
+    private data class SignupBody(val email: String, val identity: String?)
 
     @Serializable
     private data class DetailsBody(

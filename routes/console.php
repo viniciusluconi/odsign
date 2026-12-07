@@ -9,7 +9,6 @@ use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
-use App\Services\Journeys\JourneyService;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
@@ -53,16 +52,6 @@ Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     $snapshot = $whatsapp->refreshSnapshot();
     $this->info('Modelos: '.$whatsapp->syncTemplates().' · números: '.count($snapshot['numbers']).($snapshot['error'] ? ' · erro: '.$snapshot['error'] : ''));
 })->purpose('Atualiza modelos, números e situação da conta WhatsApp Business da plataforma');
-
-Artisan::command('whatsapp:journeys', function (JourneyService $journeys) {
-    if (! $journeys->enabled()) {
-        $this->info('Jornadas de WhatsApp desligadas (Superadmin › WhatsApp › Jornadas).');
-
-        return;
-    }
-    $r = $journeys->run();
-    $this->info("Jornadas: {$r['found']} nova(s) etapa(s) · {$r['sent']} enviada(s) · {$r['control']} no grupo de controle · {$r['skipped']} descartada(s) · {$r['deferred']} adiada(s).");
-})->purpose('Jornadas de relacionamento pelo WhatsApp: descobre as etapas por tempo e por uso e envia as vencidas');
 
 Artisan::command('billing:trials', function (TrialService $trials) {
     $r = $trials->sweep();

@@ -23,8 +23,7 @@ o desenho segue o de cada app (Material 3 no Android; no iPhone, o Liquid Glass 
    **Primeiros passos** (branco; no iPhone, o vidro branco) e **Já tenho uma conta** (contorno; no iPhone, o vidro).
    No iPhone, a tela fica sempre no escuro e o que abre por cima dela segue a aparência do iPhone.
 2. **Painel de baixo**: "Primeiros passos" ou "Entrar", com Continuar com Google, Continuar com a Apple (só no
-   iPhone), Continuar com um e-mail (ou "Usar e-mail e senha" no Entrar), a caixa das novidades (o `marketing` do cadastro,
-   com o texto de `MarketingConsent::emailText`), os Termos de uso e a Política de privacidade e Cancelar (no iPhone,
+   iPhone), Continuar com um e-mail (ou "Usar e-mail e senha" no Entrar), os Termos de uso e a Política de privacidade e Cancelar (no iPhone,
    o X no canto do painel).
 3. **Telas de e-mail** em tela cheia, com o botão no canto (X fecha, a seta volta), o símbolo, o título, os campos e o
    botão principal apagado até dar para seguir (no Android, brancas, com o título centrado e os campos em pílula cinza;
@@ -146,7 +145,7 @@ Respostas (sempre 200, com `status`):
 
 ### Cadastro (as mesmas três etapas do site)
 
-1. `POST /api/app/signup` com `{email, marketing?: bool, identity?: string}` →
+1. `POST /api/app/signup` com `{email, identity?: string}` →
    `200 {"signup": "<opaco>", "email": "…", "identity": true|false}`. Quando `identity` é `true`, a etapa 2 não pede
    senha. O e-mail já cadastrado responde `422` com `code: "exists"` e `errors.email` (o app oferece "Entrar"). Com o
    cadastro indisponível, `422` com `code: "unavailable"`.

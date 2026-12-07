@@ -41,7 +41,6 @@ struct WelcomeView: View {
     @State private var entry: AuthEntry?
     @State private var confirm: LinkConfirmation?
     @State private var page: WebPage?
-    @State private var marketing = false
     @State private var busy: String?
     @State private var sheetError: String?
     @State private var afterSheet: (() -> Void)?
@@ -113,14 +112,14 @@ struct WelcomeView: View {
         .preferredColorScheme(.dark)
         .task { await app.loadAuthOptions() }
         .sheet(item: $sheet, onDismiss: runAfterSheet) { mode in
-            AuthOptionsSheet(mode: mode, marketing: $marketing, busy: busy, error: sheetError, open: openPage) { choice in
+            AuthOptionsSheet(mode: mode, busy: busy, error: sheetError, open: openPage) { choice in
                 choose(choice, from: mode)
             }
             .preferredColorScheme(systemColorScheme())
             .environment(app)
         }
         .fullScreenCover(item: $entry) { entry in
-            AuthFlowView(entry: entry, marketing: $marketing) {
+            AuthFlowView(entry: entry) {
                 self.entry = nil
             }
             .preferredColorScheme(systemColorScheme())
@@ -256,7 +255,7 @@ struct WelcomeView: View {
 }
 
 /// Painel de baixo com as opções (no vidro do sistema no iOS 26): Google, Apple (quando o servidor oferece) e o e-mail,
-/// a opção das novidades, os termos e o X para fechar.
+/// os termos e o X para fechar.
 struct AuthOptionsSheet: View {
     enum Choice {
         case google(clientId: String)
@@ -267,16 +266,14 @@ struct AuthOptionsSheet: View {
 
     @Environment(AppModel.self) private var app
     let mode: AuthSheetMode
-    @Binding var marketing: Bool
     let busy: String?
     let error: String?
     let open: (URL) -> Void
     let choose: (Choice) -> Void
     @State private var height: CGFloat = 520
 
-    init(mode: AuthSheetMode, marketing: Binding<Bool>, busy: String?, error: String?, open: @escaping (URL) -> Void, choose: @escaping (Choice) -> Void) {
+    init(mode: AuthSheetMode, busy: String?, error: String?, open: @escaping (URL) -> Void, choose: @escaping (Choice) -> Void) {
         self.mode = mode
-        _marketing = marketing
         self.busy = busy
         self.error = error
         self.open = open
@@ -326,9 +323,8 @@ struct AuthOptionsSheet: View {
                     }
                 }
             }
-            MarketingCheckbox(isOn: $marketing)
-                .padding(.top, 6)
             TermsText(options: options, open: open)
+                .padding(.top, 6)
         }
         .disabled(busy != nil)
         .padding(.horizontal, 24)
@@ -362,12 +358,10 @@ struct AuthFlowView: View {
     @Environment(AppModel.self) private var app
     @State private var current: AuthEntry
     @State private var path: [AuthRoute] = []
-    @Binding var marketing: Bool
     let close: () -> Void
 
-    init(entry: AuthEntry, marketing: Binding<Bool>, close: @escaping () -> Void) {
+    init(entry: AuthEntry, close: @escaping () -> Void) {
         _current = State(initialValue: entry)
-        _marketing = marketing
         self.close = close
     }
 
@@ -376,7 +370,7 @@ struct AuthFlowView: View {
             Group {
                 switch current {
                 case .signup(let email, let identity):
-                    SignupView(initialEmail: email, identity: identity, marketing: $marketing, close: close) { existing in
+                    SignupView(initialEmail: email, identity: identity, close: close) { existing in
                         current = .login(email: existing)
                     }
                     .id(current.id)

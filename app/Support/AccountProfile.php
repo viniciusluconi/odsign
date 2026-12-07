@@ -6,7 +6,7 @@ use App\Models\Account;
 
 /**
  * "Conte sobre você" (Primeiros passos do Início, opcional): o ramo da conta e como a pessoa conheceu o ODSign, em
- * accounts.settings.about. Usado nas jornadas do WhatsApp (segmento por ramo) e no relatório Origem (o que não deixa
+ * accounts.settings.about. Usado no relatório Origem (o que não deixa
  * rastro técnico, como a indicação de um colega). O cadastro não ganha campos.
  */
 final class AccountProfile
@@ -29,10 +29,5 @@ final class AccountProfile
             'heard' => isset(self::HEARD[$about['heard'] ?? '']) ? $about['heard'] : null,
             'heard_other' => is_string($about['heard_other'] ?? null) ? $about['heard_other'] : null,
         ];
-    }
-
-    public static function segment(?Account $account): ?string
-    {
-        return self::of($account)['segment'] ?? null;
     }
 }

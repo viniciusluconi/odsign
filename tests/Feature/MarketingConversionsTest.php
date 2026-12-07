@@ -126,14 +126,17 @@ class MarketingConversionsTest extends TestCase
     public function test_profile_shows_the_ad_measurement_switch_only_when_google_ads_is_on(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user)->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.ads', null));
+        $this->actingAs($user)->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('ads', null));
         $this->integration(['name_cadastro' => 'ODSign - Cadastro']);
-        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.ads', true));
+        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('ads', true));
 
-        $this->put(route('settings.communications.update'), ['whatsapp' => true, 'email' => false, 'ads' => false])->assertSessionHas('success');
+        $this->put(route('settings.ad-tracking.update'), [])->assertSessionHasErrors('enabled');
+        $this->put(route('settings.ad-tracking.update'), ['enabled' => false])->assertSessionHas('success');
         $this->assertNotNull($user->fresh()->ad_tracking_opt_out_at);
         $this->assertTrue(ActivityLog::where('action', 'ad_tracking_changed')->exists());
-        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.ads', false));
+        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('ads', false));
+        $this->put(route('settings.ad-tracking.update'), ['enabled' => true])->assertSessionHas('success');
+        $this->assertNull($user->fresh()->ad_tracking_opt_out_at);
     }
 
     public function test_superadmin_configures_google_ads_and_click_ids(): void

@@ -12,13 +12,13 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Define a conta corrente e bloqueia usuários bloqueados ou contas suspensas. Conta suspensa aguardando um plano pago (fim
  * do período grátis ou do teste sem assinatura): o administrador entra só para contratar, ou seja, Plano e cobrança com o
- * pagamento, sair, o chat de ajuda e o sino; o resto leva a Plano e cobrança.
+ * pagamento, sair e o sino; o resto leva a Plano e cobrança.
  */
 class SetTenant
 {
     /** Rotas abertas ao administrador de conta suspensa aguardando um plano pago. */
     // oauth.*: a tela de consentimento mostra ao administrador por que o aplicativo não pode ser conectado (e volta a ele).
-    public const AWAITING_PLAN_ROUTES = ['settings.plan', 'settings.plan.*', 'logout', 'support.*', 'notifications.*', 'impersonate.stop', 'oauth.*'];
+    public const AWAITING_PLAN_ROUTES = ['settings.plan', 'settings.plan.*', 'logout', 'notifications.*', 'impersonate.stop', 'oauth.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

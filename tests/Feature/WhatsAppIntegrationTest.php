@@ -750,21 +750,13 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame('delivered', $good->fresh()->status);
     }
 
-    public function test_message_history_only_marks_quota_for_messages_that_count(): void
+    public function test_failed_messages_do_not_count_in_the_quota(): void
     {
         $this->whatsappReady();
         $account = Account::factory()->create();
         WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'wamid' => 'wamid.A', 'status' => 'delivered', 'counts_quota' => true]);
         WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'failed', 'counts_quota' => true, 'error' => 'Meta (131026): número sem WhatsApp']);
         $this->assertSame(1, WhatsappMessage::countingQuota($account->id)->count());
-
-        // O histórico agora fica no Atendimento (a antiga aba Mensagens, depois Chat, abre lá), com o mesmo selo "conta na cota".
-        $sa = User::factory()->superadmin()->create();
-        $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))->assertRedirect(route('superadmin.support.index'));
-        $conversation = WhatsappMessage::first()->conversation;
-        $items = $this->getJson(route('superadmin.whatsapp.chat.show', $conversation))->assertOk()->json('items');
-        $this->assertSame([true, false], array_column($items, 'counts_quota'));
-        $this->assertSame(['delivered', 'failed'], array_column($items, 'status'));
     }
 
     public function test_choosing_a_number_with_the_integration_off_warns_that_the_env_still_sends(): void

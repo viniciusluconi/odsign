@@ -10,11 +10,10 @@ O cadastro permite criar uma conta sem convite. A pessoa informa o e-mail, preen
 - A sessão identifica o registro em `signups`. O fluxo expira após 24 horas. A senha segue `Password::defaults()` (mínimo de seis caracteres) e fica em hash. No cadastro pelo Google, a sessão do provedor vale por 30 minutos: dentro dela, a conta nasce ao enviar os dados, com o e-mail já confirmado pelo provedor e uma senha aleatória; vencida, a tela pede a senha e o código por e-mail, sem vincular o Google. Nos apps, o mesmo vale para o Google e a Apple (`app-login.md`).
 - `SignupService::sendCode` envia por `EmailCodes` (finalidade `signup`) e `Notifier::signupCode`, sem o nome digitado no e-mail, que pode ser de outra pessoa. `VerificationCodes` guarda o HMAC do código de seis dígitos, válido por dez minutos e de uso único. São cinco tentativas por código, com intervalo de 60 segundos entre envios e até cinco códigos por cadastro por hora. O cadastro limita ainda a dez códigos por IP por hora e seis por e-mail em 24 horas, mesmo com cadastros novos para o mesmo endereço.
 - Após o código correto, `SignupService::complete` confere novamente o cadastro ligado e o e-mail. A transação cria a conta e seu administrador, com `email_verified_at` e sem celular, e marca o cadastro como concluído. `LoginHandoffs::complete` encaminha a pessoa ao app.
-- `signup:prune` remove registros com `completed_at` vazio e mais de sete dias desde a criação. Registros concluídos são preservados. As colunas `phone` e `whatsapp_*` de `signups` ficaram só com os dados antigos.
+- `signup:prune` remove registros com `completed_at` vazio e mais de sete dias desde a criação. Registros concluídos são preservados. A coluna `phone` de `signups` ficou só com os dados antigos.
 
 ## O que muda sem o celular (07/12/2026)
 
-- A conta nova não recebe as boas-vindas nem as jornadas do WhatsApp até ter um celular em Meu perfil.
 - Entrar com o código por SMS, recuperar a senha pelo celular e a verificação em duas etapas também dependem de confirmar o celular em Meu perfil.
 - Um mesmo celular deixou de barrar um segundo cadastro gratuito; o e-mail continua único.
 - A verificação em duas etapas (`docs/estrategia-login.md`) segue igual em toda entrada, inclusive pelo Google e pela Apple.

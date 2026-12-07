@@ -51,8 +51,5 @@ final class AuthTests: XCTestCase {
         XCTAssertEqual(DeepLink.from(url: URL(string: "https://app.odsign.com.br/notificacoes")!), .notifications)
         XCTAssertEqual(DeepLink.from(push: ["envelope_id": id, "type": "envelope.signed"]), .envelope(id))
         XCTAssertEqual(DeepLink.from(push: ["type": "envelope.signed"]), .notifications)
-        XCTAssertEqual(DeepLink.from(push: ["type": "platform.whatsapp_support", "conversation_id": 7, "envelope_id": NSNull()]), .supportConversation(7))
-        XCTAssertEqual(DeepLink.from(push: ["type": "platform.whatsapp_support", "conversation_id": "8"]), .supportConversation(8))
-        XCTAssertEqual(DeepLink.from(push: ["type": "platform.whatsapp_support"]), .notifications)
     }
 }

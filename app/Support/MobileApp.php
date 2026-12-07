@@ -12,12 +12,6 @@ namespace App\Support;
 class MobileApp
 {
     /** Avisos da central de notificações que o app lista. */
-    /**
-     * Avisos da equipe que também chegam como push no iPhone do Superadmin completo (o painel Super Administrador é só
-     * do app do iPhone, 02/12/2026): mensagem nova no Atendimento. Não entram na central de notificações do app.
-     */
-    public const SUPERADMIN_PUSH_TYPES = ['platform.whatsapp_support'];
-
     public const NOTIFICATION_TYPES = [
         'envelope.action_required',
         'envelope.viewed',

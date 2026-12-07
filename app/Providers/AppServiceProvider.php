@@ -6,26 +6,20 @@ use App\Auth\EmailUserProvider;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
-use App\Models\Signup;
 use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
-use App\Services\HelpChat\HelpAgent;
-use App\Services\HelpChat\HelpAgentGateway;
 use App\Services\IntegrationConfigurator;
-use App\Services\Journeys\JourneyService;
 use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
-use App\Services\Mail\SuppressionGuard;
 use App\Services\OAuth\OAuthServer;
 use App\Services\Sms\SmsCodes;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -42,7 +36,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(FeatureManager::class);
         // Uma instância por requisição ou job: o desafio do Firebase criado no envio chega à resposta JSON (SmsCodes::challenge).
         $this->app->scoped(SmsCodes::class);
-        $this->app->bind(HelpAgentGateway::class, HelpAgent::class);
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
@@ -59,7 +52,6 @@ class AppServiceProvider extends ServiceProvider
             (string) ($config['from_name'] ?? config('app.name')),
             (bool) ($config['fallback'] ?? false),
         ));
-        Event::listen(MessageSending::class, SuppressionGuard::class);
         // Decisão de produto: senha com no mínimo 6 caracteres e nenhuma outra regra.
         Password::defaults(fn () => Password::min(6));
 
@@ -85,20 +77,10 @@ class AppServiceProvider extends ServiceProvider
         )));
 
         Event::listen(Login::class, function (Login $e) {
-            $first = $e->user instanceof User && $e->user->last_login_at === null;
             $e->user->forceFill(['last_login_at' => now()])->saveQuietly();
             // A forma de entrar (Google, código por SMS, cadastro) vem do LoginHandoffs; a senha fica como antes.
             $method = request()->attributes->get('login_method');
             ActivityLog::record('login', $e->user, [], is_string($method) && $method !== 'password' && isset(LoginHandoffs::METHODS[$method]) ? $e->user->activityLabel().' ('.LoginHandoffs::METHODS[$method].')' : null);
-            // Primeiro acesso de quem foi criado por um administrador: boas-vindas da equipe pelo WhatsApp. O cadastro
-            // público tem as próprias boas-vindas, e o "acessar como" do Superadmin não conta como acesso da pessoa.
-            if ($first && ! $e->user->is_superadmin && ! request()->routeIs('*impersonate*')) {
-                JourneyService::safely(function (JourneyService $j) use ($e) {
-                    if (! Signup::where('user_id', $e->user->id)->exists()) {
-                        $j->trigger($e->user, 'welcome_team', 'first_login', null, true);
-                    }
-                });
-            }
         });
         Event::listen(Logout::class, fn (Logout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -15,10 +15,9 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
-import { formatDateTime } from '@/lib/format';
 
 /**
- * Meu perfil, em três cartões: Dados pessoais (com a foto), Celular e Comunicações (salvas na hora, a cada mudança). A
+ * Meu perfil, em três cartões: Dados pessoais (com a foto), Celular e Medição de anúncios (salva na hora). A
  * assinatura e a segurança (formas de entrar e a senha) têm páginas próprias em Configurações (Signature, Security).
  * Formulário salva no rodapé do cartão; configuração em linha de resumo tem a ação à direita.
  */
@@ -28,38 +27,18 @@ const props = defineProps<{
     emailChange: { pending: string | null };
     phone: { number: string | null; formatted: string; verified: boolean; whatsapp: boolean };
     timezones: string[];
-    /** ads: a medição de anúncios (envio das conversões ao Google Ads), null quando ele não está ligado para a pessoa ver. */
-    communications: { whatsapp: boolean; email: boolean; since: Record<'whatsapp' | 'email', { at: string; source: string } | null>; impersonating: boolean; ads: boolean | null };
+    /** Medição de anúncios (envio das conversões ao Google Ads): null quando ela não está ligada para a pessoa ver. */
+    ads: boolean | null;
+    impersonating: boolean;
 }>();
 
 const page = usePage();
-const appName = computed(() => page.props.app.name);
 
-// Comunicações: dicas, novidades e ofertas por canal, salvas a cada mudança (cada mudança fica registrada: data, origem e
-// IP). Uma gravação por vez: a mudança feita durante uma gravação sai logo depois dela, com o estado final. O WhatsApp
-// fica ligado até a pessoa pedir para parar; o e-mail, só com o aceite.
-const comms = useForm({ whatsapp: props.communications.whatsapp, email: props.communications.email, ads: props.communications.ads });
-const sinceLabel = (c: 'whatsapp' | 'email') => {
-    const s = props.communications.since[c];
-    if (s) return `Autorizado em ${formatDateTime(s.at)} (${s.source}).`;
-    return c === 'whatsapp' && props.communications.whatsapp ? 'Ligado. Para parar, desligue aqui ou responda SAIR no WhatsApp.' : 'Desligado.';
-};
-let commsAgain = false;
-function saveComms() {
-    if (comms.processing) {
-        commsAgain = true;
-        return;
-    }
-    comms.put(route('settings.communications.update'), {
-        preserveScroll: true,
-        onFinish: () => {
-            if (!commsAgain) return;
-            commsAgain = false;
-            saveComms();
-        },
-    });
+const adTracking = useForm({ enabled: !!props.ads });
+function saveAdTracking(enabled: boolean) {
+    adTracking.enabled = enabled;
+    adTracking.put(route('settings.ad-tracking.update'), { preserveScroll: true, onError: () => (adTracking.enabled = !!props.ads) });
 }
-watch(() => [comms.whatsapp, comms.email, comms.ads], saveComms);
 
 const form = useForm({ name: props.profile.name, timezone: props.profile.timezone });
 function saveProfile() {
@@ -182,15 +161,15 @@ function removePhoto() {
                     <form id="profile-form" class="grid grid-cols-1 content-start gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
                         <UiInput id="profile-name" v-model="form.name" label="Nome" required autocomplete="name" :error="form.errors.name" />
                         <div>
-                            <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" disabled :help="communications.impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
-                            <UiButton v-if="!communications.impersonating" size="sm" class="mt-2" @click="openEmail()">Alterar e-mail</UiButton>
+                            <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" disabled :help="impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
+                            <UiButton v-if="!impersonating" size="sm" class="mt-2" @click="openEmail()">Alterar e-mail</UiButton>
                         </div>
                         <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" :error="form.errors.timezone" />
                         <div v-if="emailChange.pending" class="sm:col-span-2">
                             <UiAlert tone="info">
                                 <p>
                                     Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você digitar o código enviado a ele.
-                                    <template v-if="!communications.impersonating">
+                                    <template v-if="!impersonating">
                                         <UiButton variant="link" @click="openEmail('code')">Digitar código</UiButton>
                                         ·
                                         <UiButton variant="link" :loading="cancelingEmail" @click="cancelEmailChange">Cancelar troca</UiButton>
@@ -203,8 +182,8 @@ function removePhoto() {
                 <template #footer><UiButton type="submit" form="profile-form" variant="primary" :loading="form.processing">Salvar</UiButton></template>
             </UiCard>
 
-            <!-- Celular e Comunicações lado a lado (03/12/2026); um embaixo do outro em telas menores. -->
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <!-- Celular e Medição de anúncios lado a lado; um embaixo do outro em telas menores. -->
+            <div class="grid grid-cols-1 gap-6" :class="{ 'lg:grid-cols-2': ads !== null }">
             <UiCard title="Celular (WhatsApp)" class="h-full" description="Para os códigos de verificação e para recuperar a senha.">
                 <div v-if="phone.whatsapp" class="flex flex-wrap items-center gap-x-4 gap-y-3">
                     <div class="min-w-[12rem] flex-1">
@@ -217,7 +196,7 @@ function removePhoto() {
                             {{ !phone.number ? 'O número é confirmado com um código enviado a ele.' : phone.verified ? 'Trocar o número pede um código enviado ao novo número.' : 'Confirme o número com um código enviado a ele.' }}
                         </p>
                     </div>
-                    <UiButton v-if="!communications.impersonating" :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
+                    <UiButton v-if="!impersonating" :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
                 </div>
                 <form v-else id="phone-form" @submit.prevent="phoneForm.put(route('settings.phone.update'), { preserveScroll: true })">
                     <div class="max-w-sm">
@@ -225,31 +204,25 @@ function removePhoto() {
                             id="profile-phone"
                             v-model="phoneForm.phone"
                             label="Celular"
-                            :disabled="communications.impersonating"
+                            :disabled="impersonating"
                             :error="phoneForm.errors.phone"
-                            :help="communications.impersonating ? 'O celular é da própria pessoa: não dá para alterar no “acessar como”.' : 'A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos.'"
+                            :help="impersonating ? 'O celular é da própria pessoa: não dá para alterar no “acessar como”.' : 'A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos.'"
                         />
                     </div>
                 </form>
-                <template v-if="!phone.whatsapp && !communications.impersonating" #footer><UiButton type="submit" form="phone-form" variant="primary" :loading="phoneForm.processing">Salvar</UiButton></template>
+                <template v-if="!phone.whatsapp && !impersonating" #footer><UiButton type="submit" form="phone-form" variant="primary" :loading="phoneForm.processing">Salvar</UiButton></template>
             </UiCard>
 
-            <UiCard title="Comunicações" class="h-full" :description="`Dicas, novidades e ofertas do ${appName}.`">
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <UiSwitch v-model="comms.whatsapp" :disabled="communications.impersonating" label="Pelo WhatsApp" :description="sinceLabel('whatsapp')" />
-                    <UiSwitch v-model="comms.email" :disabled="communications.impersonating" label="Por e-mail" :description="sinceLabel('email')" />
-                    <!-- Oposição ao envio das conversões ao Google Ads (Política de privacidade, seção 13): vale para a conta. -->
-                    <UiSwitch
-                        v-if="communications.ads !== null"
-                        :model-value="!!comms.ads"
-                        :disabled="communications.impersonating"
-                        label="Medição de anúncios"
-                        description="Informar ao Google que o anúncio que trouxe você virou cadastro ou pagamento (só o código do clique, sem nome, e-mail ou celular)."
-                        @update:model-value="(v) => (comms.ads = !!v)"
-                    />
-                </div>
-                <p v-if="communications.impersonating" class="mt-4 text-xs text-warning-600">O aceite é da própria pessoa: não dá para alterar no "acessar como".</p>
-                <p v-else class="mt-4 text-xs text-on-surface-variant">Cada mudança é salva na hora. As mensagens da sua conta, como pagamentos e o plano, continuam chegando mesmo desligadas.</p>
+            <!-- Oposição ao envio das conversões ao Google Ads (Política de privacidade, seção 13): vale para a conta. -->
+            <UiCard v-if="ads !== null" title="Medição de anúncios" class="h-full">
+                <UiSwitch
+                    :model-value="adTracking.enabled"
+                    :disabled="impersonating || adTracking.processing"
+                    label="Informar ao Google"
+                    description="Informar ao Google que o anúncio que trouxe você virou cadastro ou pagamento (só o código do clique, sem nome, e-mail ou celular)."
+                    @update:model-value="(v) => saveAdTracking(!!v)"
+                />
+                <p v-if="impersonating" class="mt-4 text-xs text-warning-600">A escolha é da própria pessoa: não dá para alterar no "acessar como".</p>
             </UiCard>
             </div>
         </div>

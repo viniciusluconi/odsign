@@ -36,22 +36,6 @@ export const ACTION_LABELS: Record<string, string> = {
     host_dns: 'alterou o DNS da VPS para',
     signup: 'criou a conta pelo cadastro público',
     signup_plan_changed: 'mudou o plano das novas contas do cadastro para',
-    'help_chat.reply': 'respondeu no chat de ajuda do app na',
-    'help_chat.problem': 'registrou pelo assistente de IA um defeito na',
-    whatsapp_takeover: 'assumiu a',
-    whatsapp_handback: 'devolveu para a IA a',
-    whatsapp_handoff: 'passou para a equipe a',
-    whatsapp_verified: 'confirmou a identidade na',
-    whatsapp_identity_code: 'enviou o código de identidade na',
-    whatsapp_password_link: 'enviou o link de nova senha na',
-    whatsapp_nudge: 'enviou o lembrete de inatividade na',
-    whatsapp_rating: 'recebeu a nota do atendimento na',
-    whatsapp_closed: 'encerrou o atendimento na',
-    whatsapp_reopened: 'reabriu o atendimento na',
-    whatsapp_contact: 'salvou o contato na',
-    support_team_requested: 'pediu para falar com a equipe na',
-    support_offers_accepted: 'registrou o aceite de ofertas pelo WhatsApp na',
-    support_offers_declined: 'registrou que não quer ofertas pelo WhatsApp na',
     coupon_redeemed: 'registrou o uso de cupom na',
     oauth_connected: 'conectou o',
     oauth_disconnected: 'desconectou o',
@@ -94,19 +78,11 @@ export const ACTION_LABELS: Record<string, string> = {
     job_retried: 'reprocessou o job com falha',
     job_discarded: 'descartou o job com falha',
     proof_reissued: 'pediu de novo a',
-    // Superadmin › E-mail (caixa pela Mail API da Hostinger e endereços bloqueados).
-    'mail.send': 'enviou pela caixa de e-mail:',
-    'mail.library': 'atualizou na caixa de e-mail:',
-    'mail.block': 'bloqueou para e-mails:',
-    'mail.release': 'liberou para e-mails:',
-    'mail.connect': 'conectou a caixa de e-mail:',
 };
 
 /** Códigos montados com uma parte variável (ex.: 'system_'.$action): o rótulo vale para o prefixo. */
 export const ACTION_PREFIXES: Record<string, string> = {
     system_: 'executou no sistema:',
-    // Ações em lote na caixa ('mail.'.$action: inbox, spam, delete; trash nos registros antigos).
-    'mail.': 'mexeu na caixa de e-mail:',
 };
 
 /** Rótulo do código (exato, depois o prefixo); sem rótulo, o próprio código. */
@@ -130,7 +106,6 @@ export const TARGET_LABELS: Record<string, string> = {
     Integration: 'integração',
     Contact: 'contato',
     Folder: 'pasta',
-    SupportConversation: 'conversa do WhatsApp com',
     ApiToken: 'token da API',
     Webhook: 'webhook',
     OauthConnection: 'aplicativo',

@@ -69,7 +69,6 @@ const views = computed(() => [
     { key: 'deletes', label: 'Exclusões', count: props.counts.deletes },
     { key: 'access', label: 'Acessos', count: props.counts.access },
     { key: 'commercial', label: 'Comercial', count: props.counts.commercial },
-    { key: 'support', label: 'Atendimento', count: props.counts.support },
     { key: 'system', label: 'Sistema', count: props.counts.system },
     { key: 'impersonated', label: 'Via “acessar como”', count: props.counts.impersonated },
 ]);

@@ -19,7 +19,7 @@ baixar antes (`docs/modulos/envelopes-send.md`).
 | `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar todos** da página), faixa "N envelopes selecionados" com **Mover para pasta** (com `folders`), **Excluir** (com a confirmação) e **Limpar seleção**. Tudo só com `has('bulk_actions')`. Excluir fica desativado até a resposta (um clique só). |
 | `resources/js/Components/MoveDialog.vue` | Janela **Mover para pasta**: com um envelope usa `envelopes.move`; com vários, `envelopes.bulk` `action=move`. |
 | Catálogo | `FeatureManager::CATALOG`, `PlanLocks::KEYS` (cadeado), `config/plans.php`, `PlanCatalogSeeder`. |
-| Central de ajuda e assistente | artigos `organizacao/acoes-em-lote` e `pastas` da central (no site); `resources/assistant/referencia/envelopes-lista.md`. |
+| Central de ajuda | artigos `organizacao/acoes-em-lote` e `pastas` da central (no site). |
 
 ## Regras importantes
 
@@ -80,7 +80,6 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026 e cita
 - `EnvelopeController::bulk`: nada alterado e nada em curso = aviso de erro "Nenhum envelope foi alterado: só quem
   enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.", sem Desfazer; o aviso
   dos em curso no singular ("1 em curso não foi alterado (anule antes).") e no plural.
-- `resources/assistant/referencia/envelopes-lista.md`: o aviso no singular e no plural e o novo erro com o que fazer.
 - Glossário neste documento e nos comentários (Excluir/Lixeira).
 - Testes: `test_nothing_changed_is_an_error_and_not_a_zero_success` (colega, mover para pasta sem permissão, segundo
   pedido do clique duplo, plural dos em curso); ajustados o singular e o "0 restaurado(s)" do administrador em outra
@@ -117,7 +116,7 @@ alterado".
 - `EnvelopeController::bulk`: 403 sem conta; `ids.*` como UUID; pasta conferida uma vez antes do lote (inválida =
   aviso de erro e nada muda; pôr numa pasta exige `folders`); Desfazer só com os ids excluídos.
 - `Envelopes/Index.vue`: caixas de seleção e barra só com `bulk_actions`.
-- Central de ajuda (`acoes-em-lote`, `pastas`) e referência do assistente (`envelopes-lista`): caixas que não aparecem
+- Central de ajuda (`acoes-em-lote`, `pastas`): caixas que não aparecem
   sem o plano, o Desfazer e o aviso da pasta que não existe mais.
 - `docs/pendencias.md`: a pasta única por envelope quando um administrador move envelopes de colegas.
 - Testes novos: `tests/Feature/EnvelopeBulkActionsTest.php` (6 testes).

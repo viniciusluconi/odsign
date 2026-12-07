@@ -107,12 +107,11 @@ class SignupController extends Controller
         ]);
     }
 
-    /** 1/3: e-mail (e o aceite de novidades). E-mail já cadastrado mostra o "Bem-vindo(a) de volta" com o login. */
+    /** 1/3: e-mail. E-mail já cadastrado mostra o "Bem-vindo(a) de volta" com o login. */
     public function start(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'email' => ['required', 'email', 'max:190'],
-            'marketing' => ['boolean'],
             'website' => ['nullable', 'max:0'], // armadilha para robôs (campo escondido)
         ], ['website.max' => 'Não foi possível continuar.'], ['email' => 'e-mail']);
         if (! $this->signups->available()) {
@@ -133,7 +132,6 @@ class SignupController extends Controller
             // Cadastro iniciado, para o funil do relatório Origem (somado por dia e origem, sem a pessoa).
             app(SiteMetrics::class)->signupStarted($signup->origin);
         }
-        $signup->update(['marketing_opt_in' => (bool) ($data['marketing'] ?? false)]);
         $request->session()->put(self::SESSION, $signup->id);
 
         return redirect()->route('signup');

@@ -6,8 +6,8 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 ## O que a área cobre
 
 - **Moldura**: `resources/js/Layouts/AppLayout.vue` (menu lateral com Início, Envelopes com as pastas e o contador de
-  **Aguardando você**, Modelos, Contatos, Relatórios e Configurações; cabeçalho com a busca, o sino e o menu do usuário; a
-  Ajuda), `Layouts/SettingsLayout.vue` (título, ações e a linha de explicação das páginas de Configurações) e
+  **Aguardando você**, Modelos, Contatos, Relatórios e Configurações; cabeçalho com a busca, o sino e o menu do
+  usuário), `Layouts/SettingsLayout.vue` (título, ações e a linha de explicação das páginas de Configurações) e
   `Layouts/FocusLayout.vue` (Preparar).
 - **Páginas**: `Pages/Home.vue`; `Pages/Envelopes/Index.vue`, `Prepare.vue` e `Show.vue`; `Pages/Templates/Index.vue`;
   `Pages/Batches/Index.vue`, `Create.vue` e `Show.vue`; `Pages/Contacts/Index.vue`; `Pages/Reports/Index.vue`;
@@ -15,9 +15,8 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
   `Plan.vue`, `Checkout.vue` e `Api.vue`.
 - **Componentes**: `Components/Settings` (abas da API e links de ajuda), `Components/Batches` (situação do envio em
   massa), `Components/Notifications` (sino, lista e aviso), `Components/Plans` (limites, incluído em todos e comparativo),
-  `Components/Proofs/ProofStatus.vue`, `Components/Support` (Ajuda: botão, janela, conversa e central de ajuda),
-  `Components/GlobalSearch.vue`, `Components/UserMenu.vue` e as janelas `CorrectDialog.vue`, `MoveDialog.vue` e
-  `VoidDialog.vue`.
+  `Components/Proofs/ProofStatus.vue`, `Components/GlobalSearch.vue`, `Components/UserMenu.vue` e as janelas
+  `CorrectDialog.vue`, `MoveDialog.vue` e `VoidDialog.vue`.
 - **Fluxos**: enviar um documento (soltar o arquivo no Início, Preparar, Enviar para assinatura), acompanhar e lembrar
   quem falta, corrigir, usar um modelo e o envio em massa, achar um envelope pela busca e pelas abas, cadastrar
   contatos, ver relatórios, mudar as configurações da conta e o plano.
@@ -50,7 +49,6 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Link de texto | `Components/ui/UiButton.vue` com `variant="link"` | "Ver todos", "Dispensar", "Ver detalhes", "Ver todas as notificações", "Pagar", "Abrir", "Remover" (cupom), "ou contratar agora" |
 | Voltar nas Configurações | `Layouts/SettingsLayout.vue` com `back` (usa o `UiBackLink`) | Contratar plano: "← Plano e cobrança" |
 | Ações de Preparar no celular | `Layouts/FocusLayout.vue` (slot `actions`) | abaixo de 640 px, numa barra fixa embaixo, com a principal por último e na largura que sobra |
-| Avisos na página | `Components/ui/UiAlert.vue` | convite de dicas e ofertas do `AppLayout` (antes caixa à mão; a linha do plano do Início virou a faixa `.ods-plan-banner` em 02/12/2026) |
 | Ação de um clique | `resources/js/composables/useBusyAction.ts` (novo em 25/11) | Enviar para assinatura (Início, Envelopes, Primeiros passos), Assinar, Reenviar e Duplicar (linha da lista e página do envelope), Enviar de novo, Usar e Criar modelo, Enviar documento (Contatos): carregamento no botão e um clique só |
 | Botão só de ícone | `Components/ui/UiButton.vue` com `variant="ghost" icon size="sm"` | Preparar: subir, descer e excluir documento, tirar papel, remover destinatário e tirar documento pedido |
 | Botão desabilitado com o motivo | `Components/ui/UiTooltip.vue` | Filtrar e Aplicar filtros (período inválido), Salvar de "Conte sobre você", Anular (envelope e envio em massa) sem motivo, Marcar todas como lidas |
@@ -75,16 +73,16 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026: a Lix
 5. Áreas de toque sobrepostas: subir, descer e excluir documento em Preparar ficavam colados (`gap-0`), e as áreas de 40 px dos botões de 36 se cobriam.
 6. Estado e kit:
    - "Dispensar" dos Primeiros passos era um `router.post` solto, sem carregamento nem trava;
-   - os links da Ajuda ("Abrir a central de ajuda") e os de Configurações › API (`HelpLinks`) eram `<a class="text-accent-600 hover:underline">` fora de frase, sem a área de toque do link do kit.
+   - os links de Configurações › API (`HelpLinks`) eram `<a class="text-accent-600 hover:underline">` fora de frase, sem a área de toque do link do kit.
 
 **Correções**
 
 - **Novo `resources/js/Components/ui/UiCollapseHeading.vue`.** O botão fica dentro do título (`as` h2 ou h3, `aria-expanded` e `aria-controls`), com as formas `section` e `card`. Ele substitui as três seções de Preparar e os dois cartões de Plano e cobrança, com o mesmo desenho. A vitrine (`Pages/Dev/Ui.vue`) ganhou o exemplo.
-- **`Components/Plans/PlanLock.vue` com `inline`.** Mostra o cadeado, a frase do slot (com o `plan` no escopo) e, para o administrador, "Ver planos" em outra aba, para o rascunho ficar onde está (o mesmo caminho do aviso de limite do mês). As três linhas de Preparar passaram a usá-lo. **`useFeature().openLocked(chave, nome)`** reúne o clique do menu lateral e o do Usar modelo do Início. A referência do assistente (`resources/assistant/referencia/envelope-preparar.md`) acompanha.
+- **`Components/Plans/PlanLock.vue` com `inline`.** Mostra o cadeado, a frase do slot (com o `plan` no escopo) e, para o administrador, "Ver planos" em outra aba, para o rascunho ficar onde está (o mesmo caminho do aviso de limite do mês). As três linhas de Preparar passaram a usá-lo. **`useFeature().openLocked(chave, nome)`** reúne o clique do menu lateral e o do Usar modelo do Início.
 - **Rótulos e sugestões:** o resumo de "Mais opções" e os documentos pedidos usam o `UiBadge` neutro (o "(opcional)" sem negrito). As sugestões usam o `UiChip` sem o X, a 8 px uma da outra. O botão do `UiChip` passou a `inline-flex` com `gap-1`, para o ícone antes do texto, sem mudar o chip do filtro de Envelopes.
 - **Dicas pelo teclado:** "Assinado, não muda" e a situação dos Usuários ganharam o ⓘ do `UiInfoTip`, com o nome do documento ou da pessoa. A ordem de quem já assinou ganhou "Ordem de assinatura:" em `sr-only`.
 - **Toque:** `gap-2` entre subir, descer e excluir documento.
-- **Estado e kit:** "Dispensar" usa o `useBusyAction`, com o carregamento no link. "Abrir a central de ajuda" (`Components/Support/HelpArticles.vue`) e os `Components/Settings/HelpLinks.vue` passaram a `UiButton variant="link" external`, com o aviso de outra aba.
+- **Estado e kit:** "Dispensar" usa o `useBusyAction`, com o carregamento no link. Os links de `Components/Settings/HelpLinks.vue` passaram a `UiButton variant="link" external`, com o aviso de outra aba.
 - **`docs/design-system.md`:** novas linhas Título que abre e fecha, Recurso fora do plano e Rótulo estático na tabela de componentes.
 
 **Verificações executadas:** `vue_tsc`, `eslint`, `build` e `php_tests` (842 aprovados, 1 ignorado, 13.847 asserções), todos passando, e `pint` na conclusão. Nenhuma rota, prop do Inertia, permissão, controller, texto jurídico ou regra de negócio mudou. A única mudança de comportamento é o "Ver planos" ao lado dos três cadeados de Preparar, só para o administrador e em outra aba, igual ao do aviso de limite.
@@ -163,8 +161,7 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026: a Lix
      cabeçalhos de cartão e nas linhas: "Ver todos" (2) e "Dispensar" no Início, "Ver detalhes" na página do envelope,
      "Ver todas as notificações" no sino, "Pagar" (2) e "ou contratar agora" em Plano e cobrança, "Ver plano e
      cobrança" em Dados da empresa, "Remover" do cupom no pagamento e "Abrir" (2) no detalhe do envio em massa;
-   - a linha do plano do Início e o convite de dicas e ofertas do `AppLayout` como caixas à mão (raio de cartão, sem o
-     canto reto nem o papel de aviso do `UiAlert`);
+   - a linha do plano do Início como caixa à mão (raio de cartão, sem o canto reto nem o papel de aviso do `UiAlert`);
    - o "Voltar aos planos" do pagamento como botão fantasma nas ações do título, no lugar do `UiBackLink` das páginas
      de detalhe;
    - a tabela de linhas do detalhe do envio em massa fora do painel do `UiDataTable`;
@@ -188,8 +185,7 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026: a Lix
    - links que abrem em outra aba sem avisar: o PDF em Preparar (também sem `rel="noopener"`), "Abrir" dos documentos
      enviados na página do envelope, "Fale com o suporte"/"Fale com a gente" em Plano e cobrança, "Abra a cobrança",
      "Baixar boleto (PDF)" e "Abrir a cobrança" no pagamento;
-   - "Abrir" e "Pagar" repetidos nas linhas sem dizer de qual envelope ou cobrança;
-   - o fechar da Ajuda (32 px) e o enviar da conversa (32 px) sem a `.ods-hit`.
+   - "Abrir" e "Pagar" repetidos nas linhas sem dizer de qual envelope ou cobrança.
 
 **Correções**
 
@@ -197,23 +193,21 @@ As revisões abaixo são anteriores à exclusão definitiva de 02/12/2026: a Lix
   locais removidos; exemplo na vitrine (`Pages/Dev/Ui.vue`, coluna Última alteração).
 - Os 13 links de texto passaram a `UiButton variant="link"` (com o nome da linha em `sr-only` em "Abrir" e "Pagar", e
   o cupom no `aria-label` do "Remover").
-- Início: linha do plano e o convite de dicas e ofertas (`AppLayout`) com o `UiAlert` (`accent`, ou `warning` quando
-  pede ação; o convite com o ícone do WhatsApp da conversa e as respostas embaixo do texto, sem mudar o texto);
-  marcadores em `rounded-canto-sm`; "Usar modelo" fora do plano com o ícone do recurso, o cadeado no fim e o plano no
-  nome acessível; Cancelar fantasma; a dica do "Responder" no "acessar como".
+- Início: linha do plano com o `UiAlert` (`accent`, ou `warning` quando pede ação, sem mudar o texto); marcadores em
+  `rounded-canto-sm`; "Usar modelo" fora do plano com o ícone do recurso, o cadeado no fim e o plano no nome acessível;
+  Cancelar fantasma; a dica do "Responder" no "acessar como".
 - `Layouts/SettingsLayout.vue` com o `back` (o `UiBackLink`); o pagamento usa "← Plano e cobrança" e deixa o botão das
-  ações; a referência do assistente (`resources/assistant/referencia/plano-e-cobranca.md`) acompanha.
+  ações.
 - Preparar: "Lembretes e expiração" com a `ods-field` (48 px, o raio e a borda dos campos); os "Carregar" com as
   classes do botão do kit (`ods-button--primary`, sm e md; continuam `span`, porque a área toda é o rótulo do campo de
   arquivo); o PDF com `rel="noopener"` e o aviso de outra aba; "elimina" → "exclui" nos comentários.
 - `Layouts/FocusLayout.vue`: abaixo de 640 px, as ações saem do cabeçalho para uma barra fixa compacta embaixo (com a
   margem da área segura do iPhone), a principal por último e na largura que sobra; o botão mostra sempre o nome inteiro
-  (**Enviar para assinatura**, **Enviar correções**, **Salvar modelo**); a referência do assistente
-  (`envelope-preparar.md`) acompanha.
+  (**Enviar para assinatura**, **Enviar correções**, **Salvar modelo**).
 - Pagamento: o campo do Pix com a `ods-field` (a altura do Copiar); avisos de outra aba nos links e botões externos.
 - Detalhe do envio em massa: as linhas dentro do `UiDataTable`.
 - "Marcar todas como lidas" com a dica "Nenhuma notificação não lida." (`UiTooltip`) no sino e na página; Modelos e
-  Contatos com **Limpar pesquisa** no estado vazio da busca; `.ods-hit` no fechar da Ajuda e no enviar da conversa.
+  Contatos com **Limpar pesquisa** no estado vazio da busca.
 - `docs/design-system.md`: linhas Voltar (o `back` do `SettingsLayout`), Data e hora em tabela e Link de texto na
   tabela de componentes; a barra de baixo de Preparar em "Celular e layout responsivo".
 
@@ -244,7 +238,7 @@ permissão, controller ou regra de negócio mudou. A responsividade em 390 px e 
 
 **Envio em massa.** Escolher uma planilha acima de 2 MB mantinha a prévia anterior disponível para envio. A escolha de outro arquivo agora invalida a prévia, e a troca fica bloqueada durante o envio. `resources/js/Components/Batches/BatchPeople.vue` apresenta função, nome e contato na conferência e no acompanhamento, com quebra de linha no celular.
 
-**Ajuda e acessibilidade.** A busca de artigos usa `resources/js/Components/ui/UiSearchError.vue` para permitir repetir a consulta após uma falha. Ao mudar o termo, descarta a resposta anterior. Os grupos de abas da Ajuda e da API têm nomes acessíveis.
+**Acessibilidade.** O grupo de abas da API tem nome acessível.
 
 **Status das verificações: aprovado.** Após as correções, passaram `vue-tsc --noEmit`, `eslint resources/js`, `vite build` e `vendor/bin/pint --test`. A suíte `php artisan test` concluiu com 825 testes aprovados, 1 ignorado e 13.852 asserções. A avaliação de responsividade em 390 px e 1534 × 694 foi feita por inspeção do código, sem medição em navegador.
 
@@ -293,8 +287,7 @@ permissão, controller ou regra de negócio mudou. A responsividade em 390 px e 
    - o `aria-label` do `UiCheckbox` ia para o `<label>` em volta, não para a caixa ("Selecionar todos" das tabelas);
    - a caixa "Selecionar todos" de Envelopes sem o estado parcial (Contatos já tinha);
    - a função do modelo no cartão do destinatário (12 px) em `ink-500`;
-   - links da central de ajuda (painel Ajuda) abrindo em outra aba sem avisar, e as amostras de cor da legenda de
-     Relatórios lidas como conteúdo.
+   - as amostras de cor da legenda de Relatórios lidas como conteúdo.
 
 **Correções**
 
@@ -313,8 +306,7 @@ permissão, controller ou regra de negócio mudou. A responsividade em 390 px e 
   página do envelope.
 - "Código" no lugar de "token" em Preparar; `formatDateTime` nas listas de detalhes e legendas da página do envelope;
   `formatPhone` na confirmação da correção; `WhatsAppIcon` na página do envelope; "Selecionar todos" com o estado parcial
-  em Envelopes; a função do modelo em `ink-700`; "(abre em outra aba)" e `aria-hidden` na Ajuda e na legenda de
-  Relatórios.
+  em Envelopes; a função do modelo em `ink-700`; `aria-hidden` na legenda de Relatórios.
 - Vitrine (`Pages/Dev/Ui.vue`) com o `UiBackLink`, a seleção em lista, o `UiSegmented` com `hint` e as linhas de recibo;
   `docs/design-system.md` e `docs/interface/componentes-e-design-system.md` atualizados.
 
@@ -328,7 +320,7 @@ Inertia, permissão ou regra de negócio mudou.
   montam o cabeçalho cada uma do seu jeito (situação, título, metadados, ação principal e ⋮); um `UiDetailHeader`
   depende de escolher o padrão.
 - **Contraste do `ink-500` em texto**: segue em metadados pequenos (canal "WhatsApp"/"SMS" sob o celular na página do
-  envelope, categoria dos artigos da Ajuda); trocar o token ou os textos é decisão de identidade, como registrado antes.
+  envelope); trocar o token ou os textos é decisão de identidade, como registrado antes.
 - A caixa de entrada usa o `UiPageTabs` para trocar o feed (desde 28/11/2026; antes o `UiTabs` sublinhado), com o filtro e a lista no mesmo painel branco (`UiFilterBar` e `UiListPanel`); o menu do sino segue com o `UiTabs`. As listas do servidor usam `UiPageTabs` e cada visão conserva seu endereço, inclusive quando a navegação parte da visão geral.
 - **Restaurar na Lixeira de Contatos**: em Envelopes e Modelos o Restaurar é o botão da linha; em Contatos e Usuários fica
   só no ⋮ (e na seleção em lote). Trazer o botão para a linha muda a coluna de ações dessas tabelas.

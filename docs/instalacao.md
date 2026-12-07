@@ -31,8 +31,7 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: e-mails, envios, respostas automáticas do WhatsApp, webhooks, provas) e `scheduler`
-(agendador). O `queue-assistant` (fila `assistant`, das respostas pela IA) saiu em 01/12/2026.
+`queue` (filas `default` e `slow`: e-mails, envios, webhooks, provas) e `scheduler` (agendador).
 
 O worker (`queue`, com `queue:work`) carrega o código, o `.env` e as integrações ao
 iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-o
@@ -190,8 +189,6 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 7. Abra `/instalar`.
 
 Credenciais de S3, e-mail e Asaas podem ser cadastradas pelo Superadmin › Integrações (ficam cifradas no banco e têm prioridade sobre o `.env`). Webhook do Asaas: `https://seu-dominio/webhooks/asaas` com o token definido na integração.
-
-A integração Anthropic (API key e assinatura Claude pelo Claude Code CLI) e a OpenAI saíram em 01/12/2026: a imagem não traz mais o Claude Code, e `ANTHROPIC_*`, `CLAUDE_CODE_*` e `ODSIGN_CODEX_BIN` não são mais lidos (podem sair do `.env`).
 
 ## Opção C — Hostinger (hospedagem compartilhada)
 Sem Docker nem root: `HOSTING=shared` no `.env`, o cron do hPanel chamando o agendador a cada minuto (que roda as filas,

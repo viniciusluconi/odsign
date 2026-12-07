@@ -156,10 +156,9 @@ class ApiClientTest {
         assertEquals("android", (resetBody["device"] as JsonObject)["platform"]!!.jsonPrimitive.content)
 
         val start = RecordingTransport(body = """{"signup":"cad-1","email":"ana@empresa.com","identity":true}""")
-        val started = ApiClient(base, start) { null }.signup("ana@empresa.com", true, "opaco")
+        val started = ApiClient(base, start) { null }.signup("ana@empresa.com", "opaco")
         assertEquals(SignupStarted("cad-1", "ana@empresa.com", true), started)
         val startBody = JsonCoding.json.parseToJsonElement(start.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
-        assertEquals("true", startBody["marketing"]!!.jsonPrimitive.content)
         assertEquals("opaco", startBody["identity"]!!.jsonPrimitive.content)
 
         val details = RecordingTransport(body = """{"message":"Código enviado para ana@empresa.com.","masked":"ana@empresa.com","ttl":10,"resend_in":60}""")
@@ -187,7 +186,7 @@ class ApiClientTest {
         val device = DeviceUpdate(platform = "android")
         val exists = ApiClient(base, RecordingTransport(422, """{"message":"Já existe uma conta.","code":"exists","errors":{"email":["Já existe uma conta com este e-mail."]}}""")) { null }
         try {
-            exists.signup("ana@empresa.com", false)
+            exists.signup("ana@empresa.com")
             fail("esperava erro")
         } catch (error: ApiError.Validation) {
             assertEquals("exists", error.code)
@@ -242,7 +241,7 @@ class ApiClientTest {
         assertTrue(client.login("carla@odsign.com.br", "segredo", device) is AuthResult.SignedIn)
         assertTrue(client.google("token-novo", null, device) is AuthResult.Signup)
         assertTrue(client.google("token-existente", null, device) is AuthResult.Confirm)
-        val started = client.signup("ana@empresa.com.br", false)
+        val started = client.signup("ana@empresa.com.br")
         client.signupDetails(started.signup, "Ana", "Souza", null, "segredo", device)
         assertTrue(client.signupVerify(started.signup, MockStore.CODE, device) is AuthResult.SignedIn)
         try {

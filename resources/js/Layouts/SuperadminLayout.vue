@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Building2, LayoutDashboard, Mail, Megaphone, MessagesSquare, Package, Plug, Receipt, Settings } from '@/icons';
+import { ArrowLeft, Building2, LayoutDashboard, Megaphone, Package, Plug, Receipt, Settings } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
-import { withSupportWaiting } from '@/Components/Superadmin/supportNav';
 
 /** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
  * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. Com `action`, o
@@ -19,16 +18,13 @@ const { has } = useFeature();
 const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
 interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean }
 // Lista única, sem divisórias nem títulos, na ordem e com os nomes do Superadmin do Orvya (03/12/2026): Painel, Contas e
-// usuários (abas Contas | Usuários), Aquisição (a antiga Origem dos clientes de Cobranças), Atendimento (o Chat do
-// WhatsApp, com o número de conversas aguardando), E-mail, Planos (com a aba Funcionalidades), Cobranças, Integrações
-// (WhatsApp e SMS abrem por ela) e Configurações. Atividades fica no botão do cabeçalho, fora do menu.
+// usuários (abas Contas | Usuários), Aquisição (a antiga Origem dos clientes de Cobranças), Planos (com a aba
+// Funcionalidades), Cobranças, Integrações (WhatsApp e SMS abrem por ela) e Configurações. Atividades fica no botão do cabeçalho, fora do menu.
 const items = computed(() => {
     const all: NavItem[] = [
         { label: 'Painel', route: 'superadmin.system.dashboard', prefix: '/superadmin/dashboard', icon: LayoutDashboard, show: has('superadmin.system') },
         { label: 'Contas e usuários', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
         { label: 'Aquisição', route: 'superadmin.origin.index', prefix: '/superadmin/origem', icon: Megaphone, show: has('superadmin.billing') },
-        { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: withSupportWaiting(MessagesSquare), show: has('superadmin.support') },
-        { label: 'E-mail', route: 'superadmin.email.index', prefix: '/superadmin/email', icon: Mail, show: has('superadmin.support') },
         { label: 'Planos', route: 'superadmin.plans.index', prefix: ['/superadmin/planos', '/superadmin/cupons', '/superadmin/parceiros', '/superadmin/funcionalidades'], icon: Package, show: has('superadmin.plans') },
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },
         { label: 'Integrações', route: 'superadmin.integrations.index', prefix: ['/superadmin/integracoes', '/superadmin/whatsapp', '/superadmin/sms'], icon: Plug, show: has('superadmin.integrations') },

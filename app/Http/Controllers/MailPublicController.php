@@ -2,19 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SyncMailInbox;
 use App\Models\User;
-use App\Services\Mail\MailApi;
 use App\Services\Mail\Unsubscribe;
 use App\Services\Notifications\NotificationCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Log;
 
 /**
- * Rotas públicas do e-mail: descadastro em um clique (GET mostra a confirmação; POST desliga o aviso, inclusive o
- * One-Click do RFC 8058) e o webhook de mensagem recebida da Mail API da Hostinger (segredo como Bearer; o corpo não é
- * usado: o aviso só enfileira a leitura da caixa).
+ * Descadastro em um clique dos avisos por e-mail ao remetente: GET mostra a confirmação; POST desliga o aviso, inclusive o
+ * One-Click do RFC 8058.
  */
 class MailPublicController extends Controller
 {
@@ -42,23 +38,6 @@ class MailPublicController extends Controller
         Unsubscribe::apply($user, $type);
 
         return $this->page('Pronto', '<p>Você não vai mais receber por e-mail o aviso <strong>'.e(NotificationCatalog::definition($type)['label']).'</strong>. Para ligar de novo, acesse Configurações › Preferências de notificação.</p>');
-    }
-
-    public function webhook(Request $request): Response
-    {
-        $secret = MailApi::webhookSecret();
-        $given = (string) $request->bearerToken();
-        if (! $secret || $given === '' || ! hash_equals($secret, $given)) {
-            return response('', 401);
-        }
-        MailApi::updateInbox(['lastWebhookAt' => now()->toIso8601String()]);
-        try {
-            SyncMailInbox::dispatch();
-        } catch (\Throwable $e) {
-            Log::warning('E-mail: leitura da caixa não enfileirada pelo webhook', ['error' => $e->getMessage()]);
-        }
-
-        return response('', 202);
     }
 
     private function page(string $title, string $body, int $status = 200): Response

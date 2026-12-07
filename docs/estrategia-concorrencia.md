@@ -26,7 +26,6 @@ confirmado.
    com comparação facial e prova de vida, que o ODSign não tem: não venda a selfie como biometria.
 5. **App nativo do iPhone.** Nenhum dos quatro brasileiros tem app próprio confirmado para enviar e acompanhar (a
    D4Sign tem um app para ler o chip do passaporte).
-6. **Atendimento com IA** no WhatsApp, no app e no site (a D4Sign tem o Help.AI; os outros, não confirmado).
 
 **Onde está atrás dos quatro brasileiros (Clicksign, D4Sign, ZapSign e Autentique)**
 1. Papel na assinatura ("assinar como") e testemunha.
@@ -115,7 +114,7 @@ Autentique dá documentos ilimitados por R$ 99.
 | Equipe e acesso | **Administrador**, **Remetente** e **Visualizador**. Usuários ilimitados nos planos à venda. Login no app com senha, Google ou código por SMS. | 2FA, SSO, grupos/departamentos, perfis personalizados |
 | Desenvolvedores | API REST v1 com 7 rotas (listar, criar, ver, enviar, reenviar e anular envelope; eventos; downloads). Webhooks com 9 eventos e assinatura. OpenAPI 3.1 com console no navegador. | Modelos e destinatários pela API, assinatura embutida, contatos, sandbox, SDKs, idempotência, servidor MCP, Zapier/Make/n8n |
 | Celular | App do iPhone: lista, detalhes, **Assinar agora**, reenviar, anular, enviar pela câmera ou pelo "Abrir com", push. | Android |
-| Atendimento | Assistente de IA (Claude) no WhatsApp, no app e no site, com a equipe assumindo no Atendimento. Central de ajuda com ~75 artigos. | — |
+| Ajuda | Central de ajuda com ~75 artigos. | — |
 | Comercial | Starter grátis por 30 dias (10 envelopes), Team R$ 29 (50), Business R$ 69 (150), Corporate R$ 149 (400) e Enterprise R$ 349 (1.000), com 16% de desconto sobre a tabela (catálogo de 23/11/2026; antes, 5, 40, 140 e 300 envelopes, sem o Enterprise). Usuários, WhatsApp e armazenamento ilimitados. Cupons, teste grátis por plano, cancelamento pelo próprio cliente. Pix, boleto e cartão pelo Asaas. | Envelope avulso/pacote extra, créditos (SMS, biometria, ICP, IA) |
 
 **Recursos por plano hoje** (Superadmin › Planos, conferido no site): pastas, relatórios, ações em lote e conversão de
@@ -173,7 +172,7 @@ A seção 6 volta a isso.
 | **IA** | | | | | |
 | Resumo ou chat com o documento | ✗ | ✓ (Plus) | ✓ (Profissional) | ✗ | ✗ |
 | Servidor MCP | ✗ | ✓ | ✗ (em breve) | ✓ | ✓ |
-| Atendimento com IA | ✓ (WhatsApp, app, site) | ? | ✓ | ? | ? |
+| Atendimento com IA | ✗ | ? | ✓ (Help.AI) | ? | ? |
 | **Desenvolvedores e integrações** | | | | | |
 | API REST | ◐ (7 rotas) | ✓ | ✓ | ✓ (com SDKs) | ✓ (GraphQL) |
 | Ambiente de testes (sandbox) | ✗ | ✓ | ✓ | ✓ | ✓ |
@@ -288,8 +287,8 @@ prioridade.
   precisa de um jeito de cobrar por uso.
 - **Como:** tabelas `account_credits` (tipo: envelope, sms, biometria, icp, ia; quantidade; validade; origem compra,
   cortesia ou plano) e `credit_usages`. Compra avulsa por Pix ou cartão no Asaas, em Plano e cobrança.
-  `Account::limit()` soma o saldo ao limite do mês. Os avisos de 80% e 100% do limite (sino e jornada) ganham **Comprar
-  envelopes** (o assistente de IA, que também ofereceria, saiu em 01/12/2026).
+  `Account::limit()` soma o saldo ao limite do mês. Os avisos de 80% e 100% do limite, no sino, ganham **Comprar
+  envelopes**.
 
 #### 1.7 Ajustes rápidos na assinatura · P cada · todos os planos
 - **Leitura obrigatória** (Autentique; a D4Sign tem a "assinatura guiada", que obriga a revisar as cláusulas
@@ -442,7 +441,7 @@ prioridade.
 - **Como:** a partir de um modelo com o papel de quem preenche. Endereço no app (`/f/{código}`) e QR Code. A pessoa informa
   nome, e-mail ou celular (confirmado por código), CPF e as variáveis do modelo, e assina; a empresa assina em seguida
   ou por auto-assinatura autorizada antes (a Clicksign tem `auto_signature`). Limites por link (usos, validade, por
-  dia), campo isca e tempo mínimo (como no chat do site) e limitador por IP; cada uso conta no plano.
+  dia), campo isca, tempo mínimo e limitador por IP; cada uso conta no plano.
 
 #### 2.9 Cobrança no ato da assinatura (Pix, boleto, cartão) · G · Business e Corporate
 - **Quem tem:** nenhum dos quatro brasileiros (o Pix da Clicksign e da D4Sign só autentica). Lá fora: Docusign
@@ -500,12 +499,11 @@ prioridade.
   (criação de contratos com IA), Yousign (Document Trust, IA contra documento falso), Docusign (resumo e perguntas durante a assinatura, em português
   desde 04/2026, e rascunho da mensagem) e Adobe (resumo compartilhado com quem assina, 09/2026). Lá fora, a IA para
   quem assina virou padrão, sempre com o remetente no controle e o aviso de que é informativa.
-- **Como (depois de 13/12/2026, com a opção ligada pela conta):** resumo em Preparar (partes, objeto, valores, datas,
+- **Como (com a opção ligada pela conta):** resumo em Preparar (partes, objeto, valores, datas,
   multas, foro) e sugestão do título e da mensagem; **Entenda este documento** na página de assinatura (opcional por
   envelope, com o aviso); extração dos dados do contrato para a 3.2, conferidos por quem envia antes de salvar;
-  perguntas ao documento; ajuda na detecção de campos (2.10). `App\Services\Ai` e o `AssistantUsageMeter`, que falavam com a
-  Anthropic com tempo limite e medição, saíram em 01/12/2026: a IA aqui pede uma integração nova. Extrair dados e responder perguntas é onde dá
-  para passar a Clicksign.
+  perguntas ao documento; ajuda na detecção de campos (2.10). Pede uma integração de
+  IA nova, com tempo limite e medição. Extrair dados e responder perguntas é onde dá para passar a Clicksign.
 
 #### 3.4 Pix como autenticação · M · crédito
 - **Quem tem:** Clicksign; D4Sign (R$ 0,01 de uma conta no nome de quem assina, desde 05/2021).
@@ -628,7 +626,7 @@ neste documento são os preços com 50 documentos (comparativo da Signatura, 30/
   Política de privacidade e o Acordo de tratamento atualizados. Antecedentes criminais (ZapSign) pedem ainda mais
   cuidado: fora do escopo sem análise jurídica.
 - **IA sobre o conteúdo dos documentos** só com um suboperador novo publicado com o aviso de 30 dias do Acordo de
-  tratamento (a Anthropic saiu da lista em 01/12/2026, junto com o assistente), com a opção ligada pela conta, sem treinar modelo e com o aviso de que o resumo
+  tratamento, com a opção ligada pela conta, sem treinar modelo e com o aviso de que o resumo
   não substitui a leitura nem é orientação jurídica. O MCP leva dados ao assistente que o próprio cliente escolheu: o
   Acordo de tratamento precisa dizer isso.
 - **ICP-Brasil de quem assina** muda a regra atual do produto ("participantes nunca assinam com ICP-Brasil"). O A1 deve

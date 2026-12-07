@@ -276,7 +276,7 @@ private struct ChipBackground: ViewModifier {
     }
 }
 
-/// Faixa rolável de chips de filtro (listas de envelopes, contas, usuários e as filas do Atendimento).
+/// Faixa rolável de chips de filtro (listas de envelopes, contas e usuários).
 struct ChipBar<Option: Hashable & Identifiable>: View {
     let options: [Option]
     @Binding var selection: Option

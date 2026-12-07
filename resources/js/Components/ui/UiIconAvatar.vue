@@ -12,9 +12,7 @@ import { TONE_SOFT, type Tone } from '@/lib/tones';
  * Tamanhos e ícone: xs 20/16 · sm 32/18 · md 40/20 · lg 56/28 (cabeçalho de página e de detalhe).
  * Decorativo (aria-hidden): o nome vem do texto ao lado.
  */
-const props = withDefaults(defineProps<{ icon: Component; colorIndex?: number; tone?: Tone | 'selo'; size?: 'xs' | 'sm' | 'md' | 'lg' }>(), { size: 'md' });
-// Nas ações da agenda do WhatsApp, o tom selo usa o ícone branco sobre o verde sólido.
-const toneClasses = { ...TONE_SOFT, selo: 'bg-selo text-white' };
+const props = withDefaults(defineProps<{ icon: Component; colorIndex?: number; tone?: Tone; size?: 'xs' | 'sm' | 'md' | 'lg' }>(), { size: 'md' });
 const ICON = { xs: 16, sm: 18, md: 20, lg: 28 } as const;
 const bg = computed(() => (props.tone ? undefined : { background: props.colorIndex !== undefined ? tokens.color.recipient[props.colorIndex % tokens.color.recipient.length] : tokens.color.accent['100'] }));
 </script>
@@ -22,7 +20,7 @@ const bg = computed(() => (props.tone ? undefined : { background: props.colorInd
 <template>
     <span
         class="ods-avatar"
-        :class="[`ods-avatar--${size}`, tone ? toneClasses[tone] : 'text-nanquim']"
+        :class="[`ods-avatar--${size}`, tone ? TONE_SOFT[tone] : 'text-nanquim']"
         :style="bg"
         aria-hidden="true"
         ><component :is="icon" :size="ICON[size]"

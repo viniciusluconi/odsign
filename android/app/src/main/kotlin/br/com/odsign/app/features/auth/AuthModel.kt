@@ -58,7 +58,6 @@ class AuthModel(
     var email by mutableStateOf("")
     var password by mutableStateOf("")
     var code by mutableStateOf("")
-    var marketing by mutableStateOf(false)
     var firstName by mutableStateOf("")
     var lastName by mutableStateOf("")
     var company by mutableStateOf("")
@@ -270,7 +269,7 @@ class AuthModel(
     /** Etapa 1 no servidor: o e-mail (e o Google, com `identity`) abre o cadastro; e-mail com conta mostra o aviso. */
     private suspend fun startSignupCall(address: String) {
         try {
-            val started = api.signup(address, marketing, identity)
+            val started = api.signup(address, identity)
             signup = started.signup
             email = started.email
             withoutPassword = started.identity
@@ -441,7 +440,6 @@ class AuthModel(
     fun reset() {
         dismissConfirm()
         backToWelcome()
-        marketing = false
         error = null
     }
 
@@ -479,7 +477,6 @@ class AuthModel(
                 dismissConfirm()
                 onSignedIn(result.session)
                 backToWelcome()
-                marketing = false
                 firstName = ""
                 lastName = ""
                 company = ""
@@ -495,8 +492,8 @@ class AuthModel(
                 sheet = null
             }
             is AuthResult.Signup -> {
-                // Sem conta com o e-mail do Google: o cadastro começa sozinho com o `identity` (e o aceite das
-                // novidades marcado na folha) e abre na etapa 2, sem senha; se algo falhar, fica na etapa 1.
+                // Sem conta com o e-mail do Google: o cadastro começa sozinho com o `identity` e abre na
+                // etapa 2, sem senha; se algo falhar, fica na etapa 1.
                 identity = result.identity
                 email = result.email
                 firstName = result.firstName.orEmpty()

@@ -4,7 +4,7 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { TONE_TEXT } from '@/lib/tones';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, Megaphone, MessageSquareText } from '@/icons';
+import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, MessageSquareText } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -71,7 +71,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">
-                                <UiIconAvatar :icon="a.category === 'AUTHENTICATION' ? KeyRound : a.category === 'MARKETING' ? Megaphone : MessageSquareText" tone="accent" />
+                                <UiIconAvatar :icon="a.category === 'AUTHENTICATION' ? KeyRound : MessageSquareText" tone="accent" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>

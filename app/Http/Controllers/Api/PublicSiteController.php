@@ -81,8 +81,6 @@ class PublicSiteController extends Controller
                 'examples' => collect(array_keys(OpenApiSpec::EVENT_DESCRIPTIONS))->mapWithKeys(fn (string $e) => [$e => OpenApiSpec::exampleWebhook($e)])->all(),
                 'response_refs' => OpenApiSpec::RESPONSE_REFS,
             ],
-            // O chat do site saiu do app (01/12/2026): sempre desligado, para o site esconder o botão.
-            'chat' => ['enabled' => false],
         ], 200, ['Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
@@ -126,7 +124,6 @@ class PublicSiteController extends Controller
         foreach ($team as $to) {
             $notifier->plain($to, 'Fale conosco: '.$subject, 'Nova mensagem pelo site', [], null, null, null, [
                 'icon' => 'lembrete',
-                'illustration' => 'atendimento',
                 'lead' => 'Mensagem enviada pelo formulário Fale conosco de '.$host.'. Responda direto a este e-mail.',
                 'replyToEmail' => $data['email'],
                 'details' => array_values(array_filter([

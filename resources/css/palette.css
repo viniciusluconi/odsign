@@ -108,10 +108,6 @@
     --control-edge: var(--input);
     --panel-edge: color-mix(in oklab, var(--foreground) 6%, transparent);
     --focus-ring: var(--primary);
-
-    /* Chat do WhatsApp (Superadmin). */
-    --chat-wallpaper: color-mix(in srgb, var(--border) 85%, var(--branco));
-    --chat-outgoing: color-mix(in srgb, var(--selo) 12%, var(--branco));
 }
 
 /* Escuro: links e destaques em texto num tom claro do primary; situações sobre o fundo escuro. */
@@ -124,8 +120,6 @@
     --success-100: color-mix(in srgb, var(--selo) 28%, var(--surface));
     --warning-100: color-mix(in srgb, var(--warning-600) 22%, var(--surface));
     --info-100: var(--surface-tint);
-    --chat-wallpaper: var(--workspace);
-    --chat-outgoing: var(--surface-tint);
 }
 :root[data-ods-workspace='dark'] :is(.text-brand-900, .text-brand-950) { color: var(--ink-900); }
 :root[data-ods-workspace='dark'] .text-success-600 { color: var(--success-ink); }
