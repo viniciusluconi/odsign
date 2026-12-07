@@ -197,7 +197,7 @@ struct UsageMeter: View {
                     Text("Limite do mês atingido. Fale com o administrador da conta.")
                         .foregroundStyle(.white)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(Theme.warning)
                 }
                 .font(.footnote.weight(.semibold))
@@ -220,7 +220,7 @@ struct OverviewGrid: View {
             OverviewTile(title: "Para você assinar", value: overview.action, symbol: "signature", tone: .accent) { open(.action) }
             OverviewTile(title: "Aguardando outras pessoas", value: overview.waiting, symbol: "hourglass", tone: .neutral) { open(.waiting) }
             OverviewTile(title: "Expiram em 7 dias", value: overview.expiring, symbol: "alarm", tone: .warning) { open(.waiting) }
-            OverviewTile(title: "Concluídos (6 meses)", value: overview.completed, symbol: "checkmark.seal.fill", tone: .success) { open(.completed) }
+            OverviewTile(title: "Concluídos (6 meses)", value: overview.completed, symbol: "checkmark.seal", tone: .success) { open(.completed) }
         }
     }
 }

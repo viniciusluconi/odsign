@@ -135,7 +135,7 @@ struct SignupView: View {
             AuthHeading(title: "Seus dados", subtitle: withIdentity ? "Conte um pouco sobre você." : "Vamos enviar um código para confirmar o seu e-mail.")
             banners
             // O e-mail da etapa 1, na pílula da conta.
-            Label(email, systemImage: "envelope.fill")
+            Label(email, systemImage: "envelope")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -166,7 +166,7 @@ struct SignupView: View {
     private var codeStep: some View {
         VStack(alignment: .leading, spacing: 24) {
             stepHint(3)
-            VerificationHeader(symbol: "envelope.fill", title: "Confirme o seu e-mail", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
+            VerificationHeader(symbol: "envelope", title: "Confirme o seu e-mail", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
             banners
             VerificationCodeField(code: $code, error: errors["code"], identifier: "signup-code")
             VStack(alignment: .leading, spacing: 0) {

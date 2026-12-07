@@ -26,7 +26,7 @@ struct ForgotPasswordView: View {
         AuthScreen(leading: .back, action: back) {
             if let sent {
                 // Código por e-mail no desenho das telas de verificação do Google.
-                VerificationHeader(symbol: "envelope.open.fill", title: "Digite o código", message: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.", highlight: sent.masked ?? email)
+                VerificationHeader(symbol: "envelope.open", title: "Digite o código", message: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.", highlight: sent.masked ?? email)
                 if let message = errors.general {
                     NoticeBanner(message: message)
                 }

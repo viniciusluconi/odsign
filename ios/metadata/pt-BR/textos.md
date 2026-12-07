@@ -57,6 +57,8 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 Versão 1.3.1:
 
+• Envelopes e notificações mais fáceis de ler, no mesmo visual do Início
+• Barra inferior sempre visível ao rolar a tela
 • Criar conta ficou mais rápido: sem celular, só com o código enviado ao seu e-mail
 • Verificação em duas etapas pelo app autenticador
 • Melhorias e correções

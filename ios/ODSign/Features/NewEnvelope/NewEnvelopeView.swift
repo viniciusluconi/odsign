@@ -182,7 +182,7 @@ struct NewEnvelopeView: View {
                             Text(problem)
                                 .foregroundStyle(.primary)
                         } icon: {
-                            Image(systemName: "exclamationmark.circle.fill")
+                            Image(systemName: "exclamationmark.circle")
                                 .foregroundStyle(Theme.danger)
                         }
                         .font(.subheadline)
@@ -302,9 +302,9 @@ struct NewEnvelopeView: View {
     }
 
     static func symbol(for file: UploadFile) -> String {
-        if file.fileExtension == "pdf" { return "doc.richtext.fill" }
-        if ["jpg", "jpeg", "png"].contains(file.fileExtension) { return "photo.fill" }
-        return "doc.text.fill"
+        if file.fileExtension == "pdf" { return "doc.richtext" }
+        if ["jpg", "jpeg", "png"].contains(file.fileExtension) { return "photo" }
+        return "doc.text"
     }
 
     private var filesFooter: String {
@@ -446,7 +446,7 @@ struct SentView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill")
+            Image(systemName: "checkmark.seal")
                 .font(.system(size: 72, weight: .semibold))
                 .foregroundStyle(Theme.seal)
                 .symbolEffect(.bounce, value: appeared)

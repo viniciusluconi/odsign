@@ -104,7 +104,7 @@ struct RecipientEditorView: View {
                                 Text(problem)
                                     .font(.subheadline)
                             } icon: {
-                                Image(systemName: "exclamationmark.circle.fill")
+                                Image(systemName: "exclamationmark.circle")
                                     .foregroundStyle(Theme.danger)
                             }
                         }

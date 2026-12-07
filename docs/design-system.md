@@ -173,8 +173,8 @@ título 24/32, a frase com o número mascarado, as caixas do código, **Reenviar
 07/12/2026) como lista do M3.
 
 **iPhone** (`ios/ODSign/Design`, desde 05/12/2026): o **Liquid Glass do iOS 26** nos componentes do próprio sistema
-(barra de abas que recolhe ao rolar, barras de navegação e de ferramentas, busca, folhas, alertas e menus), listas e
-formulários do sistema, SF Pro (a fonte do sistema) com Dynamic Type, SF Symbols, claro e escuro pela escolha do iPhone e
+(barra de abas sempre inteira, barras de navegação e de ferramentas, busca, folhas, alertas e menus), listas e
+formulários do sistema, SF Pro (a fonte do sistema) com Dynamic Type, SF Symbols em contorno (nunca preenchidos, 07/12/2026), claro e escuro pela escolha do iPhone e
 só as cores do ODSign como cor (primária `#2f4be3`, no escuro `#5f78f0`, a mistura com o azul claro; neutros e fundos do
 sistema; `Theme.swift`). Botões de ação no vidro (`.glassProminent` na primária, `.glass` nos demais) só dentro de
 `if #available(iOS 26.0, *)`, com o estilo de antes do sistema no iOS 17 e 18 (`Design/Glass.swift`). As telas de código

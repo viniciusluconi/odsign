@@ -136,7 +136,7 @@ struct InactiveView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            EmptyStateView(symbol: "lock.fill", title: "Acesso suspenso", message: message)
+            EmptyStateView(symbol: "lock", title: "Acesso suspenso", message: message)
             GlassGroup(spacing: 12) {
                 VStack(spacing: 12) {
                     Button {

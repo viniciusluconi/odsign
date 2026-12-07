@@ -126,7 +126,7 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 |---|---|
 | `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
 | `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
-| `ODSign/Design` | Liquid Glass do iOS 26 (05/12/2026, § Design abaixo): `Theme` (a paleta do ODSign em claro e escuro, as cores de situação, raios e margens), `Glass` (o vidro com o equivalente de antes no iOS 17 e 18: `actionButton`, `toolbarProminent`, `CloseButton`, `GlassGroup`, `minimizingTabBar`), `Components` (selos de situação, progresso, avatar, ícone em bloco, cabeçalho de seção, estado vazio, aviso, aviso rápido no vidro e a confirmação no alerta do sistema), `Controls` (campo de texto, caixas do código, chips de filtro e o estado pressionado das linhas), telas do sistema (Safari, compartilhar, scanner, PDF). |
+| `ODSign/Design` | Liquid Glass do iOS 26 (05/12/2026, § Design abaixo): `Theme` (a paleta do ODSign em claro e escuro, as cores de situação, raios e margens), `Glass` (o vidro com o equivalente de antes no iOS 17 e 18: `actionButton`, `toolbarProminent`, `CloseButton`, `GlassGroup`, `fixedTabBar`), `Components` (selos de situação, progresso, avatar, ícone em bloco, cabeçalho de seção, estado vazio, aviso, aviso rápido no vidro e a confirmação no alerta do sistema), `Controls` (campo de texto, caixas do código, chips de filtro e o estado pressionado das linhas), telas do sistema (Safari, compartilhar, scanner, PDF). |
 | `ODSign/Features` | Login (`Login/`: boas-vindas com o painel de opções `WelcomeView`, entrar, criar conta, nova senha, Apple e Google, verificação em duas etapas `TwoFactorView`; `AuthComponents` com a moldura, os campos, os botões de vidro, o fundo do site e as peças das telas de código; [`app-login.md`](app-login.md) › Telas), Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações (Todas e Não lidas; deslizar para lida ou não lida e para Excluir, e Excluir lidas no menu, sempre com a janela de confirmação antes; excluir é definitivo, sem Arquivar), Conta (Face ID, notificações, ajuda, sair, excluir). |
 | `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, o símbolo claro e escuro, as cores com a variante escura e, em `Icons`, só a marca do WhatsApp, gerada por `scripts/icons/build.mjs`, com a licença do Bootstrap Icons), `PrivacyInfo.xcprivacy`. |
 | `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |
@@ -151,14 +151,16 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
 - **Fonte**: SF Pro, a do sistema, nos estilos de texto do iOS (`.largeTitle` a `.caption`), com Dynamic Type; números
   com `monospacedDigit`. A Google Sans Flex saiu do app.
 - **Ícones**: SF Symbols (`Image(systemName:)` e `Label`; `symbol` nos tipos do núcleo: situação, forma de envio,
-  autenticação e aviso). Só a marca do WhatsApp segue no catálogo (`Icons`, pelo gerador do app web, `ios` no
+  autenticação e aviso), sempre em contorno, nunca preenchidos (07/12/2026); nas abas e nas ações de deslizar, onde o
+  sistema preenche sozinho, pelo `OutlineLabel`. Só a marca do WhatsApp segue no catálogo (`Icons`, pelo gerador do app web, `ios` no
   `scripts/icons/map.json`); o Google com o logotipo dele e a Apple com o `apple.logo`.
 - **Vidro** (`Design/Glass.swift`), sempre dentro de `if #available(iOS 26.0, *)` e com o equivalente de antes:
   `actionButton(.primary)` (`.glassProminent`; antes, a cápsula cheia), `.secondary` e `.neutral` (`.glass`; antes, a
   cápsula com borda) e `.destructive`; `toolbarProminent()` (Enviar, Salvar e Anular no vidro colorido da barra);
-  `CloseButton` (o X redondo dos painéis); `GlassGroup` (vidros vizinhos que se fundem); `minimizingTabBar()` (a barra
-  de abas recolhe ao rolar). O vidro fica só no que flutua sobre o conteúdo (botões e o aviso rápido), nunca em listas ou cartões.
-- **Telas**: lista e formulário do sistema (`List` agrupada ou simples, `Form`); título grande nas abas e centralizado
+  `CloseButton` (o X redondo dos painéis); `GlassGroup` (vidros vizinhos que se fundem); `fixedTabBar()` (a barra
+  de abas fica sempre inteira, sem recolher ao rolar, 07/12/2026). O vidro fica só no que flutua sobre o conteúdo (botões e o aviso rápido), nunca em listas ou cartões.
+- **Telas**: lista e formulário do sistema (`List` agrupada, `Form`); Envelopes e Notificações no mesmo cartão
+  dos Últimos envelopes do Início (`cardList()`, 07/12/2026); título grande nas abas e centralizado
   nas telas abertas a partir delas; os filtros em chips (`ChipBar`) como primeira linha da lista; deslizar e o menu de
   contexto nas notificações; estados vazios por `EmptyStateView`; o envio em folha, com Fechar (X) e Enviar na barra,
   aberto pelo botão da faixa do Início ou pelo + de Envelopes. Tocar na aba aberta volta ao começo dela.
@@ -175,7 +177,7 @@ no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
 
 Modo de demonstração: com o argumento `-ODSignMock` o app usa o `MockTransport` (sem rede nem login), base dos testes
 de interface e das capturas; `-ODSignWelcome` abre nas boas-vindas e `-ODSignDark` força o modo escuro (capturas de
-conferência 90 a 96, fora da loja).
+conferência 90 a 98, fora da loja).
 
 Contrato entre o servidor e o app: `tests/Feature/MobileAppFixturesTest.php` confere as respostas e, com
 `MOBILE_FIXTURES_OUT=ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`, grava os JSON que os testes do núcleo decodificam.

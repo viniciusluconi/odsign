@@ -95,9 +95,6 @@ enum Theme {
         static let card: CGFloat = 26
     }
 
-    /// Margem das telas no celular.
-    static let margin: CGFloat = 20
-
     // MARK: Fundos de marca (o topo do site, `.s-hero-dark`)
 
     /// O escuro da marca com o brilho ultramar no canto de cima e o azul claro embaixo (boas-vindas).

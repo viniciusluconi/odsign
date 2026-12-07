@@ -137,7 +137,7 @@ struct EnvelopeDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if detail.envelopeStatus == .completed, let completed = detail.completedAt {
-                    InlineLabel("Concluído em \(Formatting.dateTime(completed))", symbol: "checkmark.seal.fill")
+                    InlineLabel("Concluído em \(Formatting.dateTime(completed))", symbol: "checkmark.seal")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.seal)
                 } else if detail.envelopeStatus.isInProgress, let expiry = Formatting.expiry(detail.expiresAt) {
@@ -239,7 +239,7 @@ struct EnvelopeDetailView: View {
                     Task { await preview(document) }
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile("doc.richtext.fill", tone: .danger)
+                        IconTile("doc.richtext", tone: .danger)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(document.name)
                                 .font(.body)

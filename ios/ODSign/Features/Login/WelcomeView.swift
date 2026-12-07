@@ -314,7 +314,7 @@ struct AuthOptionsSheet: View {
                         }
                     }
                     AuthProviderButton(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
-                        Image(systemName: mode == .start ? "envelope.fill" : "person.crop.circle.fill")
+                        Image(systemName: mode == .start ? "envelope" : "person.crop.circle")
                             .resizable()
                             .scaledToFit()
                             .foregroundStyle(Color.secondary)

@@ -41,7 +41,7 @@ struct AccountView: View {
                         Label {
                             Text("Notificações no iPhone")
                         } icon: {
-                            IconTile("bell.badge.fill", tone: .danger)
+                            IconTile("bell.badge", tone: .danger)
                         }
                     }
                     if pushStatus == .denied {
@@ -64,9 +64,9 @@ struct AccountView: View {
                     Text("Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.")
                 }
                 Section {
-                    linkRow("Central de ajuda", symbol: "questionmark.circle.fill", tone: .info, url: app.me?.links.help)
-                    linkRow("Termos de uso", symbol: "doc.text.fill", tone: .neutral, url: app.me?.links.terms)
-                    linkRow("Política de privacidade", symbol: "hand.raised.fill", tone: .accent, url: app.me?.links.privacy)
+                    linkRow("Central de ajuda", symbol: "questionmark.circle", tone: .info, url: app.me?.links.help)
+                    linkRow("Termos de uso", symbol: "doc.text", tone: .neutral, url: app.me?.links.terms)
+                    linkRow("Política de privacidade", symbol: "hand.raised", tone: .accent, url: app.me?.links.privacy)
                 } header: {
                     SectionHeader("Ajuda e informações")
                 }

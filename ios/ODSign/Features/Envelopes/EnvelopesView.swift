@@ -48,7 +48,7 @@ final class EnvelopeListModel {
 }
 
 /// Envelopes: os chips de filtro (no vidro; os mesmos números do Início), a busca por assunto ou destinatário e as
-/// páginas sob demanda, na lista simples do sistema. O + da barra abre o envio.
+/// páginas sob demanda, no mesmo cartão dos Últimos envelopes do Início. O + da barra abre o envio.
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
@@ -69,25 +69,29 @@ struct EnvelopesView: View {
                     NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                         Task { await model.reload(app) }
                     }
-                    .bareRow(top: 6, bottom: 6, horizontal: Theme.margin)
+                    .bareRow(top: 6, bottom: 6)
                 }
-                ForEach(model.items) { row in
-                    NavigationLink(value: EnvelopeRoute(id: row.id)) {
-                        EnvelopeRowView(row: row)
-                    }
-                    .onAppear {
-                        if row.id == model.items.last?.id {
-                            Task { await model.loadMore(app) }
+                if !model.items.isEmpty {
+                    Section {
+                        ForEach(model.items) { row in
+                            NavigationLink(value: EnvelopeRoute(id: row.id)) {
+                                EnvelopeRowView(row: row)
+                            }
+                            .onAppear {
+                                if row.id == model.items.last?.id {
+                                    Task { await model.loadMore(app) }
+                                }
+                            }
                         }
                     }
                 }
                 if model.loadingMore {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .listRowSeparator(.hidden)
+                        .bareRow()
                 }
             }
-            .listStyle(.plain)
+            .cardList()
             .overlay {
                 if model.loading && model.items.isEmpty {
                     LoadingView()

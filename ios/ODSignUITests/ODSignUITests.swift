@@ -60,6 +60,21 @@ final class ODSignUITests: XCTestCase {
         capture(app, "05-enviar")
     }
 
+    /// A barra de abas fica inteira ao rolar as listas (nas telas de conferência, fora da loja).
+    func testTabBarStaysWholeWhenScrolling() {
+        let app = launch()
+        for (title, name) in [("Envelopes", "97-envelopes-rolados"), ("Notificações", "98-notificacoes-roladas")] {
+            tab(app, title).tap()
+            XCTAssertTrue(element(app, containing: "Grupo Vértice").waitForExistence(timeout: 10))
+            app.swipeUp()
+            app.swipeUp()
+            for other in ["Início", "Envelopes", "Notificações", "Conta"] {
+                XCTAssertTrue(tab(app, other).isHittable, "aba \(other) depois de rolar \(title)")
+            }
+            capture(app, name)
+        }
+    }
+
     func testSignNowOpensTheSigningPage() {
         let app = launch()
         let task = element(app, containing: "Aditivo contratual")

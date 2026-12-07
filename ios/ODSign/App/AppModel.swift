@@ -417,7 +417,7 @@ final class AppModel {
         case "Face ID": return "faceid"
         case "Touch ID": return "touchid"
         case "Optic ID": return "opticid"
-        default: return "lock.fill"
+        default: return "lock"
         }
     }
 }

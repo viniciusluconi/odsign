@@ -48,8 +48,8 @@ struct LaunchView: View {
     }
 }
 
-/// As quatro abas na barra de abas do sistema (no vidro no iOS 26, recolhendo ao rolar). Tocar na aba que já está
-/// aberta volta ao começo dela. O envio de documento abre por cima, a partir do Início ou de Envelopes.
+/// As quatro abas na barra de abas do sistema (no vidro no iOS 26), sempre inteira e com os ícones em contorno. Tocar
+/// na aba que já está aberta volta ao começo dela. O envio de documento abre por cima, a partir do Início ou de Envelopes.
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
 
@@ -57,20 +57,20 @@ struct MainTabView: View {
         @Bindable var app = app
         TabView(selection: selection) {
             HomeView()
-                .tabItem { Label("Início", systemImage: "house") }
+                .tabItem { OutlineLabel("Início", symbol: "house") }
                 .tag(AppTab.home)
             EnvelopesView()
-                .tabItem { Label("Envelopes", systemImage: "doc.text") }
+                .tabItem { OutlineLabel("Envelopes", symbol: "doc.text") }
                 .tag(AppTab.envelopes)
             NotificationsView()
-                .tabItem { Label("Notificações", systemImage: "bell") }
+                .tabItem { OutlineLabel("Notificações", symbol: "bell") }
                 .badge(app.summary.unseen)
                 .tag(AppTab.notifications)
             AccountView()
-                .tabItem { Label("Conta", systemImage: "person.crop.circle") }
+                .tabItem { OutlineLabel("Conta", symbol: "person.crop.circle") }
                 .tag(AppTab.account)
         }
-        .minimizingTabBar()
+        .fixedTabBar()
         .sheet(item: $app.newEnvelope) { request in
             NewEnvelopeView(initialFile: request.file)
                 .environment(app)

@@ -59,8 +59,8 @@ final class NotificationsModel {
     }
 }
 
-/// Notificações: os avisos dos envelopes (os mesmos do sino do site), na lista simples como a do Mail: o ponto de não
-/// lida à esquerda, deslizar para marcar como lida ou excluir (de vez, com a confirmação antes) e o menu da barra para
+/// Notificações: os avisos dos envelopes (os mesmos do sino do site), no mesmo cartão dos Últimos envelopes do Início:
+/// o ponto de não lida no ícone, deslizar para marcar como lida ou excluir (de vez, com a confirmação antes) e o menu da barra para
 /// todas de uma vez.
 struct NotificationsView: View {
     @Environment(AppModel.self) private var app
@@ -78,57 +78,60 @@ struct NotificationsView: View {
                     NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                         Task { await model.load(app) }
                     }
-                    .bareRow(top: 6, bottom: 6, horizontal: Theme.margin)
+                    .bareRow(top: 6, bottom: 6)
                 }
-                ForEach(model.items) { item in
-                    Button {
-                        open(item)
-                    } label: {
-                        NotificationRow(item: item)
-                    }
-                    .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: Theme.margin))
-                    .swipeActions(edge: .leading) {
-                        Button {
-                            Task { await model.apply(item.read ? .unread : .read, ids: [item.id], app) }
-                        } label: {
-                            Label(item.read ? "Não lida" : "Lida", systemImage: item.read ? "envelope.badge" : "envelope.open")
-                        }
-                        .tint(Theme.accent)
-                    }
-                    .swipeActions(edge: .trailing) {
-                        // Sem o role .destructive: a linha só sai depois da confirmação.
-                        Button {
-                            confirmDelete(item)
-                        } label: {
-                            Label("Excluir", systemImage: "trash")
-                        }
-                        .tint(Theme.danger)
-                    }
-                    .contextMenu {
-                        Button {
-                            Task { await model.apply(item.read ? .unread : .read, ids: [item.id], app) }
-                        } label: {
-                            Label(item.read ? "Marcar como não lida" : "Marcar como lida", systemImage: item.read ? "envelope.badge" : "envelope.open")
-                        }
-                        Button(role: .destructive) {
-                            confirmDelete(item)
-                        } label: {
-                            Label("Excluir", systemImage: "trash")
-                        }
-                    }
-                    .onAppear {
-                        if item.id == model.items.last?.id {
-                            Task { await model.loadMore(app) }
+                if !model.items.isEmpty {
+                    Section {
+                        ForEach(model.items) { item in
+                            Button {
+                                open(item)
+                            } label: {
+                                NotificationRow(item: item)
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button {
+                                    Task { await model.apply(item.read ? .unread : .read, ids: [item.id], app) }
+                                } label: {
+                                    OutlineLabel(item.read ? "Não lida" : "Lida", symbol: item.read ? "envelope.badge" : "envelope.open")
+                                }
+                                .tint(Theme.accent)
+                            }
+                            .swipeActions(edge: .trailing) {
+                                // Sem o role .destructive: a linha só sai depois da confirmação.
+                                Button {
+                                    confirmDelete(item)
+                                } label: {
+                                    OutlineLabel("Excluir", symbol: "trash")
+                                }
+                                .tint(Theme.danger)
+                            }
+                            .contextMenu {
+                                Button {
+                                    Task { await model.apply(item.read ? .unread : .read, ids: [item.id], app) }
+                                } label: {
+                                    Label(item.read ? "Marcar como não lida" : "Marcar como lida", systemImage: item.read ? "envelope.badge" : "envelope.open")
+                                }
+                                Button(role: .destructive) {
+                                    confirmDelete(item)
+                                } label: {
+                                    Label("Excluir", systemImage: "trash")
+                                }
+                            }
+                            .onAppear {
+                                if item.id == model.items.last?.id {
+                                    Task { await model.loadMore(app) }
+                                }
+                            }
                         }
                     }
                 }
                 if model.loadingMore {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .listRowSeparator(.hidden)
+                        .bareRow()
                 }
             }
-            .listStyle(.plain)
+            .cardList()
             .animation(.default, value: model.items)
             .overlay {
                 if model.loading && model.items.isEmpty {
@@ -200,43 +203,55 @@ struct NotificationsView: View {
     }
 }
 
-/// Linha do aviso: o ponto de não lida (como no Mail), o símbolo no círculo da cor do tom, o título (em negrito se não
-/// lida), o texto e quando.
+/// Linha do aviso, com os textos da linha do envelope (`EnvelopeRowView`): o símbolo no círculo da cor do tom, com o ponto
+/// de não lida, o título (em negrito se não lida) e quando, o texto e a seta quando abre um envelope.
 struct NotificationRow: View {
     let item: AppNotification
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Circle()
-                .fill(Theme.accent)
-                .frame(width: 9, height: 9)
-                .padding(.top, 15)
-                .opacity(item.read ? 0 : 1)
-                .accessibilityLabel("Não lida")
-                .accessibilityHidden(item.read)
-            TonalIcon(symbol: item.symbol, tone: item.notificationTone, size: 38)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.title)
-                        .font(.subheadline.weight(item.read ? .regular : .semibold))
-                        .foregroundStyle(Color.primary)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(Formatting.relative(item.createdAt))
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondary)
-                }
-                if let detail = item.body {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
+        HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                TonalIcon(symbol: item.symbol, tone: item.notificationTone, size: 38)
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) {
+                        if !item.read {
+                            Circle()
+                                .fill(Theme.accent)
+                                .frame(width: 11, height: 11)
+                                .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                                .accessibilityLabel("Não lida")
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(item.title)
+                            .font(.body.weight(item.read ? .regular : .semibold))
+                            .foregroundStyle(Color.primary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(Formatting.relative(item.createdAt))
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    if let detail = item.body {
+                        Text(detail)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
             }
+            if item.envelopeId != nil {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
     }
 }

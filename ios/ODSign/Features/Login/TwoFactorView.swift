@@ -47,9 +47,9 @@ struct TwoFactorView: View {
     private var header: some View {
         switch mode {
         case .authenticator:
-            VerificationHeader(symbol: "lock.shield.fill", title: "Verificação em duas etapas", message: "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign.")
+            VerificationHeader(symbol: "lock.shield", title: "Verificação em duas etapas", message: "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign.")
         case .recovery:
-            VerificationHeader(symbol: "key.fill", title: "Use um código de recuperação", message: "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só.")
+            VerificationHeader(symbol: "key", title: "Use um código de recuperação", message: "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só.")
         }
     }
 

@@ -62,6 +62,29 @@ struct RecipientStatusBadge: View {
     }
 }
 
+// MARK: - Rótulo com o símbolo em contorno
+
+/// Rótulo das abas e das ações de deslizar, onde o sistema troca sozinho o símbolo pela versão preenchida: aqui ele fica
+/// em contorno, como no resto do app.
+struct OutlineLabel: View {
+    let title: String
+    let symbol: String
+
+    init(_ title: String, symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .environment(\.symbolVariants, .none)
+    }
+}
+
 // MARK: - Andamento
 
 /// Símbolo e texto juntos numa linha de texto, sem a coluna de ícone que o `Label` ganha nas listas (que também
@@ -272,10 +295,10 @@ struct NoticeBanner: View {
 
     static func symbol(_ tone: Tone) -> String {
         switch tone {
-        case .danger: return "exclamationmark.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
-        case .success: return "checkmark.circle.fill"
-        default: return "info.circle.fill"
+        case .danger: return "exclamationmark.circle"
+        case .warning: return "exclamationmark.triangle"
+        case .success: return "checkmark.circle"
+        default: return "info.circle"
         }
     }
 }
@@ -286,6 +309,16 @@ extension View {
         listRowInsets(EdgeInsets(top: top, leading: horizontal, bottom: bottom, trailing: horizontal))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+    }
+}
+
+extension View {
+    /// Lista de Envelopes e de Notificações no desenho dos Últimos envelopes do Início: as linhas num cartão sobre o fundo
+    /// agrupado do sistema, com os filtros logo acima.
+    func cardList() -> some View {
+        listStyle(.insetGrouped)
+            .listSectionSpacing(.compact)
+            .contentMargins(.top, 4, for: .scrollContent)
     }
 }
 
@@ -312,7 +345,7 @@ struct ToastView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: toast.symbol ?? (toast.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill"))
+            Image(systemName: toast.symbol ?? (toast.isError ? "exclamationmark.circle" : "checkmark.circle"))
                 .font(.title3)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(toast.isError ? Theme.danger : (toast.symbol == nil ? Theme.seal : Theme.accent))

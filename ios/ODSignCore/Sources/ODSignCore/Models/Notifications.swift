@@ -43,21 +43,21 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
     public var notificationTone: Tone { Tone(rawValue: tone) ?? .neutral }
 
     /// Símbolo do aviso no app (SF Symbols): o equivalente do ícone do site; um nome que o app não conhece vira o "i".
-    public var symbol: String { Self.symbols[icon] ?? "info.circle.fill" }
+    public var symbol: String { Self.symbols[icon] ?? "info.circle" }
 
     /// Os ícones dos avisos de envelope (`MobileApp::NOTIFICATION_TYPES`) e o símbolo de cada um.
     static let symbols: [String: String] = [
         "FilePen": "signature",
-        "Eye": "eye.fill",
+        "Eye": "eye",
         "PenLine": "pencil.line",
-        "FileCheck": "checkmark.seal.fill",
-        "CircleX": "xmark.circle.fill",
-        "AlarmClock": "alarm.fill",
-        "Clock": "clock.fill",
+        "FileCheck": "checkmark.seal",
+        "CircleX": "xmark.circle",
+        "AlarmClock": "alarm",
+        "Clock": "clock",
         "Ban": "nosign",
-        "TriangleAlert": "exclamationmark.triangle.fill",
-        "MessageCircle": "bubble.left.fill",
-        "Info": "info.circle.fill",
+        "TriangleAlert": "exclamationmark.triangle",
+        "MessageCircle": "bubble.left",
+        "Info": "info.circle",
     ]
 
     /// O mesmo aviso marcado como lido (para a lista mudar na hora, antes da resposta do servidor).

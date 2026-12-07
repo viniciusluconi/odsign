@@ -80,10 +80,10 @@ public enum RecipientStatus: String, CaseIterable, Sendable {
     /// Símbolo da situação (SF Symbols).
     public var symbol: String {
         switch self {
-        case .signed, .completed: return "checkmark.circle.fill"
-        case .declined: return "xmark.circle.fill"
-        case .delivered: return "eye.fill"
-        case .sent: return "paperplane.fill"
+        case .signed, .completed: return "checkmark.circle"
+        case .declined: return "xmark.circle"
+        case .delivered: return "eye"
+        case .sent: return "paperplane"
         case .created: return "clock"
         }
     }
@@ -261,9 +261,9 @@ public enum EnvelopeFile: String, CaseIterable, Identifiable, Sendable {
     /// Símbolo (SF Symbols).
     public var symbol: String {
         switch self {
-        case .signed: return "checkmark.seal.fill"
-        case .original: return "doc.text.fill"
-        case .package: return "archivebox.fill"
+        case .signed: return "checkmark.seal"
+        case .original: return "doc.text"
+        case .package: return "archivebox"
         }
     }
 }

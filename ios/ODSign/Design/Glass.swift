@@ -124,11 +124,11 @@ extension View {
         }
     }
 
-    /// A barra de abas recolhe ao rolar para baixo (iOS 26), como no Música e no News.
+    /// A barra de abas fica sempre inteira, sem recolher ao rolar (iOS 26; antes, já é assim).
     @ViewBuilder
-    func minimizingTabBar() -> some View {
+    func fixedTabBar() -> some View {
         if #available(iOS 26.0, *) {
-            tabBarMinimizeBehavior(.onScrollDown)
+            tabBarMinimizeBehavior(.never)
         } else {
             self
         }

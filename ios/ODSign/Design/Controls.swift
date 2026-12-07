@@ -63,7 +63,7 @@ struct InputField: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(revealed ? "Esconder a senha" : "Mostrar a senha")
                 } else if error != nil {
-                    Image(systemName: "exclamationmark.circle.fill")
+                    Image(systemName: "exclamationmark.circle")
                         .foregroundStyle(Theme.danger)
                         .accessibilityHidden(true)
                 }
@@ -276,7 +276,8 @@ private struct ChipBackground: ViewModifier {
     }
 }
 
-/// Faixa rolável de chips de filtro (listas de envelopes, contas e usuários).
+/// Faixa rolável de chips de filtro, como primeira linha da lista agrupada (Envelopes e Notificações); a margem é a da
+/// própria lista.
 struct ChipBar<Option: Hashable & Identifiable>: View {
     let options: [Option]
     @Binding var selection: Option
@@ -300,7 +301,6 @@ struct ChipBar<Option: Hashable & Identifiable>: View {
                         }
                     }
                 }
-                .padding(.horizontal, Theme.margin)
                 .padding(.vertical, 6)
             }
         }
