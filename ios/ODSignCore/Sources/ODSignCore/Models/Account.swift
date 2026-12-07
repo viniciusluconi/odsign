@@ -25,11 +25,7 @@ public struct MeUser: Codable, Hashable, Sendable {
     public let roleLabel: String
     public let isAdmin: Bool
     public let canSend: Bool
-    /// Superadmin com todos os módulos: abre o painel Super Administrador em Configurações (desde 02/12/2026; o servidor
-    /// antigo não manda o campo e vale false).
-    public let superadmin: Bool
-
-    public init(id: Int, name: String, email: String, role: String, roleLabel: String, isAdmin: Bool, canSend: Bool, superadmin: Bool = false) {
+    public init(id: Int, name: String, email: String, role: String, roleLabel: String, isAdmin: Bool, canSend: Bool) {
         self.id = id
         self.name = name
         self.email = email
@@ -37,23 +33,6 @@ public struct MeUser: Codable, Hashable, Sendable {
         self.roleLabel = roleLabel
         self.isAdmin = isAdmin
         self.canSend = canSend
-        self.superadmin = superadmin
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, email, role, roleLabel, isAdmin, canSend, superadmin
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(Int.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        email = try container.decode(String.self, forKey: .email)
-        role = try container.decode(String.self, forKey: .role)
-        roleLabel = try container.decode(String.self, forKey: .roleLabel)
-        isAdmin = try container.decode(Bool.self, forKey: .isAdmin)
-        canSend = try container.decode(Bool.self, forKey: .canSend)
-        superadmin = container.flexibleBool(forKey: .superadmin) ?? false
     }
 
     /// Até duas iniciais, para o avatar.

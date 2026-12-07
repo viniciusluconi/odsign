@@ -98,9 +98,7 @@ final class AppModel {
         let tokens = TokenBox()
         self.tokens = tokens
         if mock {
-            // A demonstração mostra o painel Super Administrador; as capturas da loja, não (conta comum).
-            let store = MockStore(superadmin: !AppConfig.isScreenshotRun)
-            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: store, latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
+            api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: MockStore(), latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
         } else {
             api = APIClient(baseURL: AppConfig.baseURL, userAgent: AppConfig.userAgent) { tokens.value }
         }

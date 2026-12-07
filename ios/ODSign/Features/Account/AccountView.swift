@@ -3,9 +3,8 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Conta, no desenho dos Ajustes do iPhone: quem está no app, o painel Super Administrador (só para o Superadmin
-/// completo), bloqueio com Face ID, notificações, ajuda e documentos legais, sair e excluir a conta. Sem plano, preço ou
-/// contratação (o app é igual para todos; ver docs/estrategia-app-ios.md).
+/// Conta, no desenho dos Ajustes do iPhone: quem está no app, bloqueio com Face ID, notificações, ajuda e
+/// documentos legais, sair e excluir a conta. Sem plano, preço ou contratação (o app é igual para todos; ver docs/estrategia-app-ios.md).
 struct AccountView: View {
     @Environment(AppModel.self) private var app
     @State private var page: WebPage?
@@ -18,22 +17,6 @@ struct AccountView: View {
                 if let me = app.me {
                     Section {
                         profile(me)
-                    }
-                    if me.user.superadmin {
-                        Section {
-                            NavigationLink {
-                                SuperadminView()
-                            } label: {
-                                Label {
-                                    Text("Super Administrador")
-                                } icon: {
-                                    IconTile("checkmark.shield.fill")
-                                }
-                            }
-                            .accessibilityIdentifier("superadmin")
-                        } footer: {
-                            Text("Resumo, contas e usuários da plataforma.")
-                        }
                     }
                 }
                 Section {

@@ -2,16 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\Account;
 use App\Models\ApiToken;
-use App\Models\Plan;
-use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\Auth\Totp;
 use App\Services\Notifications\NotificationCenter;
-use App\Support\Dates;
-use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LoginHelpers;
 use Tests\Concerns\TestPlans;
@@ -119,30 +114,6 @@ class MobileAppFixturesTest extends TestCase
         $this->save('auth-two-factor', $this->postJson('/api/app/auth/login', ['email' => 'davi@empresa.test', 'password' => 'password'])->assertForbidden());
         if (getenv('MOBILE_FIXTURES_OUT')) {
             $this->assertCount(9, $this->written);
-        }
-    }
-
-    /** Painel Super Administrador do app do iPhone (02/12/2026): só o Superadmin completo. */
-    public function test_superadmin_shapes_for_the_ios_app(): void
-    {
-        $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte', 'email' => 'ana@odsign.test']);
-        $account = Account::factory()->create(['name' => 'Imobiliária Exemplo', 'email' => 'contato@exemplo.test']);
-        $client = User::factory()->create(['account_id' => $account->id, 'name' => 'Maria Souza', 'email' => 'maria@exemplo.test', 'last_login_at' => now()->subHour()]);
-        Subscription::create(['account_id' => $account->id, 'plan_id' => Plan::factory()->create()->id, 'status' => 'trial', 'value' => 100, 'trial_ends_at' => Carbon::parse(Dates::today())->addDay()->toDateString()]);
-        [$token, $plain] = ApiToken::issue($sa, 'App do celular (iPhone)', 'device');
-        UserDevice::create(['user_id' => $sa->id, 'api_token_id' => $token->id, 'name' => 'iPhone']);
-        $this->withHeaders(['Authorization' => "Bearer {$plain}", 'Accept' => 'application/json']);
-
-        $this->save('superadmin-me', $this->getJson('/api/app/me')->assertOk());
-        $this->save('superadmin-summary', $this->getJson('/api/app/superadmin/summary')->assertOk());
-        $this->save('superadmin-health', $this->getJson('/api/app/superadmin/health')->assertOk());
-        $this->save('superadmin-accounts', $this->getJson('/api/app/superadmin/accounts')->assertOk());
-        $this->save('superadmin-account', $this->getJson("/api/app/superadmin/accounts/{$account->id}")->assertOk());
-        $this->save('superadmin-account-status', $this->postJson("/api/app/superadmin/accounts/{$account->id}/status", ['status' => 'suspended'])->assertOk());
-        $this->save('superadmin-users', $this->getJson('/api/app/superadmin/users')->assertOk());
-        $this->save('superadmin-user', $this->getJson("/api/app/superadmin/users/{$client->id}")->assertOk());
-        if (getenv('MOBILE_FIXTURES_OUT')) {
-            $this->assertCount(8, $this->written);
         }
     }
 }

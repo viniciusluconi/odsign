@@ -55,7 +55,13 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.3.0 (build 128, enviada para a revisão em 07/12/2026):
+Versão 1.3.1:
+
+• Criar conta ficou mais rápido: sem celular, só com o código enviado ao seu e-mail
+• Verificação em duas etapas pelo app autenticador
+• Melhorias e correções
+
+Versão 1.3.0 (build 128, à venda):
 
 Visual renovado, com o Liquid Glass no iOS 26.
 • Modo escuro, conforme a aparência do iPhone

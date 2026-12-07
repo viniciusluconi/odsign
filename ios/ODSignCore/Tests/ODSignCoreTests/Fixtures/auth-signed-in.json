@@ -9,8 +9,7 @@
             "role": "admin",
             "role_label": "Administrador",
             "is_admin": true,
-            "can_send": true,
-            "superadmin": false
+            "can_send": true
         },
         "account": {
             "id": 1,

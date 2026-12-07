@@ -58,7 +58,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 |---|---|
 | `POST /api/app/sessions` | Troca o código e o verificador pelo token (20/min) |
 | `DELETE /api/app/sessions/current` | Sai do app |
-| `GET /api/app/me` | Pessoa (com `superadmin`: todos os módulos do Superadmin, 02/12/2026), conta, formas de envio e de autenticação disponíveis, formatos, contadores, links |
+| `GET /api/app/me` | Pessoa, conta, formas de envio e de autenticação disponíveis, formatos, contadores, links |
 | `PUT /api/app/device` | Dados do aparelho, plataforma (`ios` ou `android`) e token do push (o mesmo token em outro aparelho é retirado de lá) |
 | `GET /api/app/home` | Números do Início (`MobileEnvelopes::overview`), o que aguarda a pessoa, `recent` (desde 02/12/2026 os **Últimos envelopes**: os 5 mais recentes que a pessoa enviou ou assinou) e `usage` (`{used, limit}` do mês para o administrador de conta com limite, sem plano nem preço; senão `null`) |
 | `GET /api/app/recipients` | Destinatários dos últimos envelopes (um por e-mail ou celular) |
@@ -77,17 +77,9 @@ Regras do app em `App\Support\MobileApp`: tipos de aviso que o app lista (`NOTIF
 conta, plano e cobrança falam em contratar), mensagens sem caminho de contratação (`neutral`, `neutralReason`, sem a
 palavra "plano"), recusas do login, links públicos e o apple-app-site-association. O `me` não tem plano nem preço.
 
-### Painel Super Administrador (só iPhone, 02/12/2026)
-
-Em Configurações, a linha **Super Administrador** aparece só com `me.user.superadmin` (o `SuperadminModules::full`: todos
-os módulos do Superadmin ligados para a pessoa) e abre o painel nativo: Resumo (indicadores do painel Hoje sem os de
-dinheiro, o que precisa de atenção, totais e o uso do servidor), Contas (busca, Ativas/Suspensas, detalhe com os usuários,
-Suspender/Reativar) e Usuários (só clientes; busca, Ativos/Bloqueados, Bloquear/Desbloquear, link de nova senha, Encerrar
-sessões). Rotas `mobile.superadmin.*` em
-`/api/app/superadmin/*` com o middleware `app.superadmin` (`EnsureAppSuperadmin`: 403 para quem não é completo e sem o
-escopo por conta). Bloquear ou Encerrar
-sessões também apaga os tokens dos aparelhos da pessoa. Sem valores em dinheiro, planos, cobranças, integrações, equipe nem
-exclusão (ficam no Superadmin do site; cada detalhe tem "Abrir no site" pelo `web_url`). O Android não tem o painel.
+O app não tem painel do Superadmin (o do iPhone, de 02/12/2026, saiu em 07/12/2026, com as rotas `/api/app/superadmin/*` e o
+campo `me.user.superadmin`; sem o campo, as versões 1.2.0 e 1.3.0 escondem o painel): o Superadmin é só no site, e quem é
+Superadmin usa o app como administrador da própria conta.
 
 A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; WhatsApp e SMS pedem celular; o código
 por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.

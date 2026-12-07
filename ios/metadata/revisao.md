@@ -31,8 +31,8 @@ Criada pelo comando `php artisan ios:review-account` (`App\Services\Mobile\Revie
 ODSign is a B2B electronic signature service sold to companies (accounts are business accounts with
 multiple users, contracted directly with ODSign under a service agreement). This iOS app is a free
 companion for the users of those business accounts (guideline 3.1.3(c)): there is no pricing, no plan
-information and no purchase flow in the app. "Criar conta" creates a free business account (e-mail,
-name, mobile number confirmed by SMS and password) without any plan or price shown.
+information and no purchase flow in the app. "Criar conta" creates a free business account (e-mail
+confirmed by a 6-digit code, name and password) without any plan or price shown.
 
 Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
 e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered

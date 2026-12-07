@@ -48,6 +48,12 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
+Versão 1.2.1:
+
+• Criar conta ficou mais rápido: sem celular, só com o código enviado ao seu e-mail
+• Verificação em duas etapas pelo app autenticador
+• Melhorias e correções
+
 Versão 1.2.0:
 
 Visual novo, mais limpo e fácil de usar.

@@ -10,17 +10,10 @@ public actor MockStore {
     var details: [String: EnvelopeDetail] = [:]
     var notifications: [AppNotification]
     var created = 0
-    // Painel Super Administrador (só com `superadmin`; as capturas da loja usam a conta comum).
-    let superadmin: Bool
-    var saAccounts: [SuperadminAccount]
-    var saUsers: [SuperadminUser]
 
-    public init(now: Date = Date(), superadmin: Bool = false) {
+    public init(now: Date = Date()) {
         rows = SampleData.rows(now: now)
         notifications = SampleData.notifications(now: now)
-        self.superadmin = superadmin
-        saAccounts = SampleData.superadminAccounts(now: now)
-        saUsers = SampleData.superadminUsers(now: now)
         for row in rows {
             details[row.id] = SampleData.detail(id: row.id, now: now)
         }
@@ -129,8 +122,6 @@ public actor MockStore {
             default:
                 return try fail(404, "Endpoint não encontrado.")
             }
-        case (_, "superadmin", _):
-            return try handleSuperadmin(method: method, parts: Array(parts.dropFirst()), query: query, body: body)
         case ("GET", "notifications", 1):
             let filter = NotificationFilter(rawValue: query["filter"] ?? "all") ?? .all
             let list = filter == .unread ? notifications.filter { !$0.read } : notifications
@@ -167,9 +158,7 @@ public actor MockStore {
     }
 
     func me() -> Me {
-        let base = SampleData.me.user
-        let user = MeUser(id: base.id, name: base.name, email: base.email, role: base.role, roleLabel: base.roleLabel, isAdmin: base.isAdmin, canSend: base.canSend, superadmin: superadmin)
-        return Me(user: user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links)
+        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links)
     }
 
     static func field(_ name: String, in body: Data?) -> String? {

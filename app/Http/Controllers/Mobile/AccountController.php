@@ -17,7 +17,6 @@ use App\Services\Notifier;
 use App\Services\SendingCapabilities;
 use App\Support\MobileApp;
 use App\Support\Presenter;
-use App\Support\SuperadminModules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -53,8 +52,6 @@ class AccountController extends Controller
                 'role_label' => User::ROLES[$user->role] ?? $user->role,
                 'is_admin' => $user->isAdmin(),
                 'can_send' => $user->can('send'),
-                // Painel Super Administrador do app do iPhone (02/12/2026): só com todos os módulos do Superadmin.
-                'superadmin' => SuperadminModules::full($user),
             ],
             'account' => ['id' => $account?->id, 'name' => $account?->name],
             // As mesmas regras do GET /api/v1/account, com os motivos neutros (sem a palavra "plano", MobileApp).
