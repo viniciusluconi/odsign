@@ -1,12 +1,12 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { body, bootstrapSource, map, optical, root, source, symbol, writeComponents } from './catalog.mjs';
+import { body, bootstrapSource, map, root, source, symbol, writeComponents } from './catalog.mjs';
 
 // Telas web (resources/js/icons/index.ts).
 writeComponents();
 
-// iPhone: um imageset por nome e tamanho, com o desenho do tamanho óptico do Material Symbol (template, vetorial).
+// iPhone: SF Symbols desde 05/12/2026 (Liquid Glass); do gerador, só o glifo do WhatsApp (marca de terceiro, template).
 const catalog = fileURLToPath(new URL('ios/ODSign/Resources/Assets.xcassets/Icons/', root));
 rmSync(catalog, { recursive: true, force: true });
 mkdirSync(catalog, { recursive: true });
@@ -23,16 +23,8 @@ function writeSet(name, filename, svg) {
     writeFileSync(join(dir, 'Contents.json'), JSON.stringify(contents, null, 4) + '\n');
     writeFileSync(join(dir, filename), svg);
 }
-const materialSvg = (name, size) =>
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 -960 960 960"><path d="${symbol(name, optical(size))}"/></svg>\n`;
 const brandSvg = (slug, size) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16">${body(slug)}</svg>\n`;
-for (const [name, sizes] of Object.entries(map.ios.tamanhos)) {
-    for (const size of sizes) {
-        const svg = map.brands[name] ? brandSvg(map.brands[name], size) : materialSvg(name, size);
-        writeSet(`${name}-${size}`, `${name}-${size}.svg`, svg);
-    }
-}
 writeSet('brand-whatsapp', 'whatsapp.svg', brandSvg(map.brands.WhatsApp, 24));
 
 // Android: um vetor por nome (24 dp, Material Symbol no tamanho óptico 24; o viewport dos Material Symbols começa em
@@ -73,7 +65,7 @@ function writeBrandVector(name, slug) {
         `</vector>`,
     ], `${bootstrapSource}: ${slug}`);
 }
-const androidNames = [...new Set([...Object.keys(map.ios.tamanhos), ...map.android.extras])];
+const androidNames = [...new Set(map.android.nomes)];
 for (const name of androidNames) {
     if (map.brands[name]) writeBrandVector(name, map.brands[name]);
     else writeMaterialVector(name);

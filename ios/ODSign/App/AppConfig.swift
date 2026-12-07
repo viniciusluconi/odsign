@@ -18,6 +18,12 @@ enum AppConfig {
     /// `-ODSignScreenshots`: esconde o que muda a cada execução (horário relativo do topo, avisos de permissão).
     static var isScreenshotRun: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignScreenshots") }
 
+    /// `-ODSignWelcome` (com `-ODSignMock`): começa sem login, nas boas-vindas (capturas de revisão do desenho).
+    static var startsSignedOut: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignWelcome") }
+
+    /// `-ODSignDark`: abre no modo escuro, qualquer que seja o do aparelho (capturas de revisão do desenho).
+    static var forcesDarkMode: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignDark") }
+
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
     static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
 

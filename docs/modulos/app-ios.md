@@ -141,9 +141,9 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 |---|---|
 | `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
 | `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
-| `ODSign/Design` | Material 3 (04/12/2026, § Design abaixo): `Theme` (papéis de cor do M3 tirados só da paleta de sempre, formas, elevação, movimento e a escala de tipo `TypeRole` na Google Sans Flex com Dynamic Type), `Components` (botões cheio, tonal, contornado e de texto, botão de ícone, cartões, itens de lista, selos de situação, progresso, aviso rápido, janelas de confirmação e painel de baixo), `Controls` (campo contornado com rótulo flutuante, caixas do código, interruptor, caixa de seleção, opção, chips, botões segmentados e a barra de navegação de baixo), ícones Material Symbols (`Icon`, com os nomes do app web), telas do sistema (Safari, compartilhar, scanner, PDF). |
-| `ODSign/Features` | Login (`Login/`: boas-vindas com o painel de opções `WelcomeView`, entrar, criar conta, nova senha, Apple e Google, verificação em duas etapas `TwoFactorView`; `AuthComponents` com a moldura, os campos contornados, o fundo do site e as peças das telas de código; [`app-login.md`](app-login.md) › Telas), Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações (Todas e Não lidas; deslizar para lida ou não lida e para Excluir, e Excluir lidas no menu, sempre com a janela de confirmação antes; excluir é definitivo, sem Arquivar), Conta (Face ID, notificações, ajuda, sair, excluir). |
-| `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, cores e, em `Icons`, os ícones gerados por `scripts/icons/build.mjs`), a fonte Google Sans Flex (`Fonts/`, em `UIAppFonts` no `project.yml`) e as licenças OFL, `PrivacyInfo.xcprivacy`. |
+| `ODSign/Design` | Liquid Glass do iOS 26 (05/12/2026, § Design abaixo): `Theme` (a paleta do ODSign em claro e escuro, as cores de situação, raios e margens), `Glass` (o vidro com o equivalente de antes no iOS 17 e 18: `actionButton`, `toolbarProminent`, `CloseButton`, `GlassGroup`, `minimizingTabBar`), `Components` (selos de situação, progresso, avatar, ícone em bloco, cabeçalho de seção, estado vazio, aviso, aviso rápido no vidro e a confirmação no alerta do sistema), `Controls` (campo de texto, caixas do código, chips de filtro e o estado pressionado das linhas), telas do sistema (Safari, compartilhar, scanner, PDF). |
+| `ODSign/Features` | Login (`Login/`: boas-vindas com o painel de opções `WelcomeView`, entrar, criar conta, nova senha, Apple e Google, verificação em duas etapas `TwoFactorView`; `AuthComponents` com a moldura, os campos, os botões de vidro, o fundo do site e as peças das telas de código; [`app-login.md`](app-login.md) › Telas), Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações (Todas e Não lidas; deslizar para lida ou não lida e para Excluir, e Excluir lidas no menu, sempre com a janela de confirmação antes; excluir é definitivo, sem Arquivar), Conta (Face ID, notificações, ajuda, sair, excluir). |
+| `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, o símbolo claro e escuro, as cores com a variante escura e, em `Icons`, só a marca do WhatsApp, gerada por `scripts/icons/build.mjs`, com a licença do Bootstrap Icons), `PrivacyInfo.xcprivacy`. |
 | `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |
 | `ODSignTests`, `ODSignUITests` | Testes no simulador (estado do app; telas com os dados de exemplo e as capturas da loja). |
 | `scripts/brand.php` | Gera logotipos, cores e ícone do app a partir dos arquivos do site (os ícones vêm do gerador do app web). |
@@ -151,37 +151,50 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 | `scripts/ci/` | Seleção do Xcode, simulador com barra de status limpa, assinatura no runner, nomes das capturas. |
 | `metadata/` | Textos da página da App Store, notas para a revisão e respostas de privacidade. |
 
-### Design (Material 3, 04/12/2026)
+### Design (Liquid Glass do iOS 26, 05/12/2026)
 
-O app segue o Material Design 3, como o console do Firebase, com **só as cores de sempre** (`Theme`: primária
-ultramar `#2F4BE3`, tinta, cinzas, fundo e o azul claro do logotipo; os papéis do M3, como primary container,
-surface containers e outline, saem dessas cores por mistura, sem cor nova; nada de hex solto nas telas).
+Só o app do iPhone (o Android segue no Material 3 de 04/12/2026, [`app-android.md`](app-android.md) › Design). O app usa
+os componentes do próprio iOS, que ganham o Liquid Glass sozinhos no iOS 26 (barra de abas, barras de navegação e de
+ferramentas, busca, folhas, alertas, menus e o teclado), sem aparência própria nas barras nem fundo próprio nas folhas;
+no iOS 17 e 18 os mesmos componentes ficam no estilo de antes do sistema.
 
-- **Fonte**: Google Sans Flex (variável, OFL) na escala de tipo do M3 (`TypeRole`: display, headline, title, body e
-  label; `.textStyle(.titleMedium)` ou `.font(.m3(...))`), com Dynamic Type (`relativeTo` e entrelinha pelo
-  `ScaledMetric`); também na barra de cima, nos botões dela e na busca (`Theme.configureAppearance`).
-- **Formas e elevação**: raios 4, 8, 12, 16 e 28 (`Theme.Shape`); botões em pílula de 40 com área de toque de 48;
-  campos de 56; cartões de 12; janelas e painel de baixo de 28; sombras em duas camadas (`Elevation`); estado
-  pressionado com a camada de 10% e desabilitado com 6% no fundo e 30% no conteúdo, como no Firebase.
-- **Navegação**: barra de navegação de baixo do M3 (`BottomNavigationBar`, 80 de altura, indicador em pílula no
-  primary container, selo de não lidas em Notificações; "Enviar" abre o envio por cima) no lugar da barra de abas do
-  iOS, que fica escondida (o `TabView` continua por trás); some com o teclado aberto e na conversa do Atendimento
-  (`AppModel.hidesNavigationBar`). Tocar na aba aberta volta ao começo dela. A barra de cima continua a do sistema
-  (para manter o gesto de voltar e a busca), com a fonte e as cores do M3, sem a linha de baixo e a seta de voltar
-  sem texto: título grande à esquerda nas abas e título centralizado nas telas abertas a partir delas.
-- **Janelas**: confirmações em janela do M3 (`DialogRequest` em `AppModel.dialog`, desenhada pelo `DialogHost` por
-  cima de tudo; dentro de telas por cima, um `DialogHost` local), no lugar dos alertas e das folhas de ação do iOS;
-  aviso rápido (snackbar) embaixo, acima da barra de navegação; anular e o painel de entrada como painel de baixo.
+- **Cores**: só a paleta do ODSign (`Theme`: o ultramar `#2F4BE3` no `AccentColor`, no escuro `#5F78F0`, a mistura com
+  o azul claro do logotipo; tinta, azul claro e as cores de situação), com os fundos, textos e separadores do sistema;
+  nada de hex solto nas telas (só no `Theme.swift` e no catálogo, gerado por `scripts/brand.php`).
+- **Claro e escuro** pela escolha do iPhone. As boas-vindas ficam sempre no escuro (o fundo do topo do site) e o que
+  abre por cima delas segue o iPhone (`systemColorScheme()`); a faixa do Início fica no ultramar nos dois modos.
+- **Fonte**: SF Pro, a do sistema, nos estilos de texto do iOS (`.largeTitle` a `.caption`), com Dynamic Type; números
+  com `monospacedDigit`. A Google Sans Flex saiu do app.
+- **Ícones**: SF Symbols (`Image(systemName:)` e `Label`; `symbol` nos tipos do núcleo: situação, forma de envio,
+  autenticação e aviso). Só a marca do WhatsApp segue no catálogo (`Icons`, pelo gerador do app web, `ios` no
+  `scripts/icons/map.json`); o Google com o logotipo dele e a Apple com o `apple.logo`.
+- **Vidro** (`Design/Glass.swift`), sempre dentro de `if #available(iOS 26.0, *)` e com o equivalente de antes:
+  `actionButton(.primary)` (`.glassProminent`; antes, a cápsula cheia), `.secondary` e `.neutral` (`.glass`; antes, a
+  cápsula com borda) e `.destructive`; `toolbarProminent()` (Enviar, Salvar e Anular no vidro colorido da barra);
+  `CloseButton` (o X redondo dos painéis); `GlassGroup` (vidros vizinhos que se fundem); `minimizingTabBar()` (a barra
+  de abas recolhe ao rolar). O vidro fica só no que flutua sobre o conteúdo (botões, o aviso rápido, o campo do
+  Atendimento), nunca em listas ou cartões.
+- **Telas**: lista e formulário do sistema (`List` agrupada ou simples, `Form`); título grande nas abas e centralizado
+  nas telas abertas a partir delas; os filtros em chips (`ChipBar`) como primeira linha da lista; deslizar e o menu de
+  contexto nas notificações; estados vazios por `EmptyStateView`; o envio em folha, com Fechar (X) e Enviar na barra,
+  aberto pelo botão da faixa do Início ou pelo + de Envelopes. Tocar na aba aberta volta ao começo dela; a conversa do
+  Atendimento esconde a barra de abas.
+- **Janelas**: confirmações no alerta do sistema (`DialogRequest` em `AppModel.dialog`, `.dialogAlert`); descartar o
+  envio e remover o destinatário no `confirmationDialog`; anular e o destinatário em folha com o formulário do sistema;
+  aviso rápido no vidro, no topo (`ToastView`, com a resposta tátil).
 - **Telas de código** (código por SMS do cadastro, código por e-mail da nova senha e a verificação em duas etapas,
-  `TwoFactorView`, [`app-login.md`](app-login.md) › Verificação em duas etapas): ícone de 48 na primária
-  (`ShieldLock`, `Sms`, `Password`, `MailCheck`), título, o texto com o celular ou e-mail mascarado em destaque, seis caixas de 48 × 56
-  (`VerificationCodeField`, preenchimento automático do código da SMS e colar), botão cheio na largura toda,
-  "Reenviar código" como botão de texto com a contagem e a lista "Tentar de outra forma" (alterar o celular, usar
-  outro e-mail ou, nas duas etapas, as outras formas do desafio), como nas telas de verificação do Google.
-- **Atendimento**: a conversa mantém as cores do WhatsApp (decisão de 02/12/2026), com a fonte do M3.
+  `TwoFactorView`, [`app-login.md`](app-login.md) › Verificação em duas etapas): o símbolo grande na primária, o
+  título, o texto com o celular ou o e-mail mascarado em destaque, seis caixas (`VerificationCodeField`, preenchimento
+  automático do código da SMS e colar), o botão principal no vidro, "Reenviar código" com a contagem e "Tentar de outra
+  forma" no cartão agrupado do sistema.
+- **Atendimento**: a conversa mantém as cores do WhatsApp (decisão de 02/12/2026), nos tons claro e escuro dele, com o
+  campo da mensagem e o botão de enviar no vidro.
+- **Toque e acessibilidade**: resposta tátil ao enviar, nos filtros, nas escolhas e no erro do destinatário; botões só
+  de ícone com o nome em português para o VoiceOver; tudo segue o tamanho de texto do iPhone.
 
 Modo de demonstração: com o argumento `-ODSignMock` o app usa o `MockTransport` (sem rede nem login), base dos testes
-de interface e das capturas.
+de interface e das capturas; `-ODSignWelcome` abre nas boas-vindas e `-ODSignDark` força o modo escuro (capturas de
+conferência 90 a 96, fora da loja).
 
 Contrato entre o servidor e o app: `tests/Feature/MobileAppFixturesTest.php` confere as respostas e, com
 `MOBILE_FIXTURES_OUT=ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`, grava os JSON que os testes do núcleo decodificam.
@@ -232,4 +245,4 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone e modo claro; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`; fonte Google Sans Flex em `ODSign/Resources/Fonts`, Material 3 desde 04/12/2026); ícones Material Symbols pelo gerador do app web, `node scripts/icons/build.mjs` ("ios" no `scripts/icons/map.json`: os mesmos nomes, `Icon("Nome", size:)`, sempre em contorno, um imageset vetorial por tamanho natural; `docs/design-system.md` › Ícones); nunca SF Symbols. É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = só APIs do iOS 17 (o app só compila no CI).
+App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone, claro e escuro pelo sistema; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`); Liquid Glass do iOS 26 desde 05/12/2026 (componentes do sistema, SF Pro com Dynamic Type e SF Symbols; só a paleta do ODSign como cor, em `Theme.swift`; o vidro próprio em `Design/Glass.swift`; só a marca do WhatsApp pelo gerador do app web, `node scripts/icons/build.mjs`, "ios" no `scripts/icons/map.json`). É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = APIs do iOS 17, e as do iOS 26 só dentro de `if #available(iOS 26.0, *)` com o equivalente de antes (o app só compila no CI).

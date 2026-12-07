@@ -47,8 +47,8 @@ final class EnvelopeListModel {
     }
 }
 
-/// Envelopes: chips de filtro (os mesmos números do Início), busca por assunto ou destinatário, páginas sob demanda, em
-/// itens de lista do M3.
+/// Envelopes: os chips de filtro (no vidro; os mesmos números do Início), a busca por assunto ou destinatário e as
+/// páginas sob demanda, na lista simples do sistema. O + da barra abre o envio.
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
@@ -62,32 +62,19 @@ struct EnvelopesView: View {
         @Bindable var app = app
         NavigationStack(path: $app.envelopesPath) {
             List {
-                // Filtros como primeira linha (uma barra presa acima da lista ficava coberta pelo efeito de borda do iOS 26).
-                ChipPicker(options: EnvelopeFilter.allCases, selection: $app.envelopesFilter, label: \.label)
-                    .padding(.vertical, 4)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.surface)
+                // Os filtros são a primeira linha (uma barra presa acima da lista ficava sob o efeito de borda do iOS 26).
+                ChipBar(options: EnvelopeFilter.allCases, selection: $app.envelopesFilter, label: \.label)
+                    .bareRow()
                 if let error = model.error {
                     NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                         Task { await model.reload(app) }
                     }
-                    .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.surface)
+                    .bareRow(top: 6, bottom: 6, horizontal: Theme.margin)
                 }
                 ForEach(model.items) { row in
-                    Button {
-                        app.envelopesPath.append(EnvelopeRoute(id: row.id))
-                    } label: {
+                    NavigationLink(value: EnvelopeRoute(id: row.id)) {
                         EnvelopeRowView(row: row)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
                     }
-                    .buttonStyle(.listRow)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Theme.surface)
-                    .listRowSeparatorTint(Theme.outlineVariant)
                     .onAppear {
                         if row.id == model.items.last?.id {
                             Task { await model.loadMore(app) }
@@ -95,25 +82,21 @@ struct EnvelopesView: View {
                     }
                 }
                 if model.loadingMore {
-                    CircularProgress(size: 32)
+                    ProgressView()
                         .frame(maxWidth: .infinity)
                         .listRowSeparator(.hidden)
-                        .listRowBackground(Theme.surface)
                 }
             }
             .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Theme.surface)
             .overlay {
                 if model.loading && model.items.isEmpty {
                     LoadingView()
                 } else if model.items.isEmpty && model.error == nil {
-                    EmptyStateView(
-                        icon: model.search.isEmpty ? "Inbox" : "Search",
-                        title: model.search.isEmpty ? app.envelopesFilter.emptyMessage : "Nada encontrado para “\(model.search)”.",
-                        message: model.search.isEmpty ? nil : "Busque pelo assunto ou pelo nome ou e-mail de um destinatário."
-                    )
-                    .padding(.top, 60)
+                    if model.search.isEmpty {
+                        EmptyStateView(symbol: "tray", title: app.envelopesFilter.emptyMessage)
+                    } else {
+                        EmptyStateView(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
+                    }
                 }
             }
             .searchable(text: $model.search, prompt: "Assunto, nome ou e-mail")
@@ -129,9 +112,12 @@ struct EnvelopesView: View {
             .toolbar {
                 if app.me?.user.canSend ?? false {
                     ToolbarItem(placement: .topBarTrailing) {
-                        IconButton("Plus", label: "Enviar documento", target: 40) {
+                        Button {
                             app.startNewEnvelope()
+                        } label: {
+                            Label("Enviar documento", systemImage: "plus")
                         }
+                        .accessibilityIdentifier("envelopes-send")
                     }
                 }
             }
@@ -145,55 +131,56 @@ struct EnvelopesView: View {
     }
 }
 
-/// Item de lista do envelope (três linhas do M3): assunto e a data, destinatários, situação, quem está com a vez, o
-/// prazo e o andamento.
+/// Linha do envelope: assunto e quando, destinatários, a situação e de quem é a vez, o prazo perto do fim (numa linha
+/// própria, para nada ser cortado) e o andamento.
 struct EnvelopeRowView: View {
     let row: EnvelopeRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(row.subject)
-                    .textStyle(.bodyLarge)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.headline)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text(Formatting.relative(row.updatedAt))
-                    .textStyle(.labelSmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
             }
             Text(row.recipients)
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.subheadline)
+                .foregroundStyle(Color.secondary)
                 .lineLimit(1)
             HStack(spacing: 8) {
                 StatusPill(status: row.envelopeStatus, label: row.statusLabel)
                 if row.isWaitingForMe {
                     Text("Sua vez de assinar")
-                        .textStyle(.labelMedium)
-                        .foregroundStyle(Theme.primary)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
                 } else if let waiting = row.waitingFor {
                     Text("Aguardando \(waiting)")
-                        .textStyle(.bodySmall)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
-                    Text(expiry)
-                        .textStyle(.labelMedium)
-                        .foregroundStyle(Theme.warning)
-                }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
+            if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
+                InlineLabel(expiry, symbol: "alarm")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.warning)
+            }
             if row.envelopeStatus.isInProgress {
-                LinearProgress(value: row.progress / 100)
-                    .padding(.top, 8)
+                ProgressBar(value: row.progress / 100)
+                    .padding(.top, 4)
             }
         }
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
     }
 }

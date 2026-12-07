@@ -3,12 +3,14 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-/// Um destinatário do envio: nome e contato (da agenda ou dos recentes), papel, forma de envio e, para quem assina,
-/// a forma de autenticação e o pedido de CPF ou CNPJ. As opções indisponíveis para a conta aparecem desligadas.
+/// Um destinatário do envio, no formulário do sistema: preencher pela agenda ou pelos recentes, nome e contato, papel,
+/// forma de envio e, para quem assina, a forma de autenticação e o pedido de CPF ou CNPJ. As opções indisponíveis para a
+/// conta aparecem desligadas, com o motivo.
 struct RecipientEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recipient: DraftRecipient
     @State private var attempted = false
+    @State private var confirmRemove = false
     let isNew: Bool
     let capabilities: Capabilities?
     let recent: [RecentRecipient]
@@ -32,121 +34,124 @@ struct RecipientEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if isNew {
-                        fillSection
+            Form {
+                if isNew {
+                    fillSection
+                }
+                Section {
+                    TextField("Nome completo", text: $recipient.name)
+                        .textContentType(.name)
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.next)
+                        .accessibilityIdentifier("recipient-name")
+                    TextField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("recipient-email")
+                    TextField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }))
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .accessibilityIdentifier("recipient-phone")
+                } header: {
+                    SectionHeader("Destinatário")
+                }
+                Section {
+                    Picker("Papel", selection: $recipient.kind) {
+                        ForEach(RecipientKind.allCases) { kind in
+                            Text(kind.label).tag(kind)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 16) {
-                        SectionHeader("Destinatário")
-                        OutlinedTextField("Nome completo", text: $recipient.name, content: .name, capitalization: .words, identifier: "recipient-name")
-                        OutlinedTextField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
-                        OutlinedTextField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionHeader("Papel")
-                        VStack(spacing: 0) {
-                            ForEach(RecipientKind.allCases) { kind in
-                                Button {
-                                    recipient.kind = kind
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        RadioMark(selected: recipient.kind == kind)
-                                        Text(kind.label)
-                                            .textStyle(.bodyLarge)
-                                            .foregroundStyle(Theme.onSurface)
-                                        Spacer(minLength: 0)
-                                    }
-                                    .padding(.horizontal, 6)
-                                    .frame(minHeight: 56)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.listRow)
-                                .accessibilityAddTraits(recipient.kind == kind ? .isSelected : [])
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    SectionHeader("Papel")
+                }
+                Section {
+                    if channels.count > 1 {
+                        Picker("Forma de envio", selection: $recipient.channel) {
+                            ForEach(channels) { channel in
+                                Text(channel.label).tag(channel)
                             }
                         }
-                        .m3Card(padding: 0)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    } else {
+                        Label(recipient.channel.label, symbol: recipient.channel.symbol)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionHeader("Forma de envio")
-                        SegmentedButtons(options: channels, selection: $recipient.channel) { $0.label }
-                        Text(channelFooter)
-                            .textStyle(.bodySmall)
-                            .foregroundStyle(Theme.onSurfaceVariant)
-                            .padding(.horizontal, 16)
-                    }
-                    if recipient.kind.signs {
-                        authSection
-                        VStack(alignment: .leading, spacing: 8) {
-                            Toggle(isOn: $recipient.requireTaxId) {
-                                Text("Pedir CPF ou CNPJ antes de assinar")
-                                    .textStyle(.bodyLarge)
-                                    .foregroundStyle(Theme.onSurface)
-                            }
-                            .toggleStyle(.m3)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 56)
-                            .m3Card(padding: 0)
-                            Text("O número digitado vai para a trilha de assinaturas.")
-                                .textStyle(.bodySmall)
-                                .foregroundStyle(Theme.onSurfaceVariant)
-                                .padding(.horizontal, 16)
+                } header: {
+                    SectionHeader("Forma de envio")
+                } footer: {
+                    Text(channelFooter)
+                }
+                if recipient.kind.signs {
+                    authSection
+                    Section {
+                        Toggle(isOn: $recipient.requireTaxId) {
+                            Label("Pedir CPF ou CNPJ antes de assinar", symbol: "person.text.rectangle")
                         }
-                    }
-                    if !problems.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(problems, id: \.self) { problem in
-                                HStack(alignment: .top, spacing: 12) {
-                                    Icon("CircleAlert", size: 20)
-                                        .foregroundStyle(Theme.error)
-                                    Text(problem)
-                                        .textStyle(.bodyMedium)
-                                        .foregroundStyle(Theme.onSurface)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                        }
-                        .padding(16)
-                        .background(RoundedRectangle(cornerRadius: Theme.Shape.small).fill(Theme.errorContainer))
-                    }
-                    if !isNew {
-                        Button {
-                            onDelete()
-                            dismiss()
-                        } label: {
-                            ButtonLabel("Remover destinatário", icon: "Trash2")
-                        }
-                        .buttonStyle(.m3(.outlined, fullWidth: true, destructive: true))
+                        .accessibilityIdentifier("require-tax-id")
+                    } footer: {
+                        Text("O número digitado vai para a trilha de assinaturas.")
                     }
                 }
-                .padding(Theme.margin)
+                if !problems.isEmpty {
+                    Section {
+                        ForEach(problems, id: \.self) { problem in
+                            Label {
+                                Text(problem)
+                                    .font(.subheadline)
+                            } icon: {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(Theme.danger)
+                            }
+                        }
+                    } header: {
+                        SectionHeader("Falta acertar")
+                    }
+                }
+                if !isNew {
+                    Section {
+                        Button(role: .destructive) {
+                            confirmRemove = true
+                        } label: {
+                            Label("Remover destinatário", systemImage: "trash")
+                                .foregroundStyle(Theme.danger)
+                        }
+                        .accessibilityIdentifier("remove-recipient")
+                    }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.surface)
-            .environment(\.fieldContainer, Theme.surface)
             .navigationTitle(isNew ? "Novo destinatário" : "Destinatário")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    IconButton("X", label: "Cancelar", target: 40) { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Cancelar")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        attempted = true
-                        if recipient.problems(capabilities: capabilities).isEmpty {
-                            onSave(recipient)
-                            dismiss()
-                        }
-                    } label: {
-                        Text("Salvar")
-                            .textStyle(.labelLarge)
-                            .foregroundStyle(Theme.primary)
+                    Button("Salvar") {
+                        save()
                     }
-                    .accessibilityLabel("Salvar")
+                    .toolbarProminent()
                     .accessibilityIdentifier("save-recipient")
                 }
             }
+            .confirmationDialog("Remover este destinatário?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Remover", role: .destructive) {
+                    onDelete()
+                    dismiss()
+                }
+                Button("Cancelar", role: .cancel) {}
+            }
+            .sensoryFeedback(.error, trigger: problems.count) { old, new in new > old }
             .onChange(of: recipient.channel) { _, channel in
                 // O código por e-mail só vale com o envio por e-mail.
                 if channel != .email && recipient.authMethod == .email {
@@ -154,7 +159,14 @@ struct RecipientEditorView: View {
                 }
             }
         }
-        .font(.m3(.bodyLarge))
+    }
+
+    private func save() {
+        attempted = true
+        if recipient.problems(capabilities: capabilities).isEmpty {
+            onSave(recipient)
+            dismiss()
+        }
     }
 
     private var channelFooter: String {
@@ -163,90 +175,93 @@ struct RecipientEditorView: View {
         return missing.isEmpty ? base : base + " " + missing.map(\.label).joined(separator: " e ") + ": indisponível para esta conta."
     }
 
+    /// Preencher pela agenda (o seletor do sistema, sem pedir acesso aos contatos) ou por um dos últimos destinatários.
     private var fillSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(recent.isEmpty ? "Preencher" : "Preencher com um contato ou recente")
-            VStack(spacing: 0) {
-                Button {
-                    ContactPicker.present { picked in
-                        guard let picked else { return }
-                        recipient.name = picked.name
-                        if let email = picked.email {
-                            recipient.email = email
-                        }
-                        if let phone = picked.phone, let normalized = PhoneNumber.normalize(phone) {
-                            recipient.phone = normalized.hasPrefix("55") ? PhoneNumber.typing(String(normalized.dropFirst(2))) : "+" + normalized
-                        }
+        Section {
+            Button {
+                ContactPicker.present { picked in
+                    guard let picked else { return }
+                    recipient.name = picked.name
+                    if let email = picked.email {
+                        recipient.email = email
                     }
-                } label: {
-                    ListItem("Escolher dos contatos", icon: "Contact", iconTint: Theme.primary, headlineColor: Theme.primary)
+                    if let phone = picked.phone, let normalized = PhoneNumber.normalize(phone) {
+                        recipient.phone = normalized.hasPrefix("55") ? PhoneNumber.typing(String(normalized.dropFirst(2))) : "+" + normalized
+                    }
                 }
-                .buttonStyle(.listRow)
-                ForEach(recent.prefix(5)) { item in
-                    ListDivider(inset: 56)
-                    Button {
-                        let filled = DraftRecipient(recent: item)
-                        recipient = DraftRecipient(id: recipient.id, name: filled.name, email: filled.email, phone: filled.phone, kind: recipient.kind, channel: filled.channel, authMethod: filled.authMethod, requireTaxId: recipient.requireTaxId)
-                    } label: {
-                        ListItem(item.name, supporting: item.subtitle, headlineColor: Theme.onSurface, leading: {
-                            AvatarView(name: item.name, colorIndex: item.name.count, size: 40)
-                        }, trailing: { EmptyView() })
+            } label: {
+                Label("Escolher dos contatos", systemImage: "person.crop.circle.badge.plus")
+            }
+            .accessibilityIdentifier("pick-contact")
+            ForEach(recent.prefix(5)) { item in
+                Button {
+                    let filled = DraftRecipient(recent: item)
+                    recipient = DraftRecipient(id: recipient.id, name: filled.name, email: filled.email, phone: filled.phone, kind: recipient.kind, channel: filled.channel, authMethod: filled.authMethod, requireTaxId: recipient.requireTaxId)
+                } label: {
+                    HStack(spacing: 12) {
+                        AvatarView(name: item.name, colorIndex: item.name.count, size: 34)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name)
+                                .foregroundStyle(Color.primary)
+                                .lineLimit(1)
+                            Text(item.subtitle)
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
+                        }
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        Spacer(minLength: 0)
+                        if recipient.name == item.name {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Theme.accent)
+                        }
                     }
-                    .buttonStyle(.listRow)
+                    .contentShape(Rectangle())
                 }
             }
-            .m3Card(padding: 0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+        } header: {
+            SectionHeader(recent.isEmpty ? "Preencher" : "Preencher com um contato ou recente")
         }
     }
 
-    /// Forma de autenticação como lista de opção única do M3: a opção, o ícone, o nome e a explicação (ou por que está
-    /// indisponível).
+    /// Forma de autenticação como lista de opção única: o símbolo, o nome e a explicação (ou por que está indisponível),
+    /// com o visto na escolhida.
     private var authSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader("Forma de autenticação")
-            VStack(spacing: 0) {
-                ForEach(AuthMethod.allCases) { method in
-                    let reason = unavailableReason(method)
-                    let selected = recipient.authMethod == method
-                    Button {
-                        recipient.authMethod = method
-                    } label: {
-                        HStack(alignment: .top, spacing: 4) {
-                            RadioMark(selected: selected, enabled: reason == nil)
-                                .padding(.top, -2)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 8) {
-                                    Icon(method.icon, size: 20)
-                                        .foregroundStyle(reason == nil ? Theme.onSurfaceVariant : Theme.disabledContent)
-                                    Text(method.label)
-                                        .textStyle(.bodyLarge)
-                                        .foregroundStyle(reason == nil ? Theme.onSurface : Theme.disabledContent)
-                                }
-                                Text(reason ?? method.detail)
-                                    .textStyle(.bodyMedium)
-                                    .foregroundStyle(Theme.onSurfaceVariant)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            .padding(.top, 8)
-                            Spacer(minLength: 0)
+        Section {
+            ForEach(AuthMethod.allCases) { method in
+                let reason = unavailableReason(method)
+                let selected = recipient.authMethod == method
+                Button {
+                    recipient.authMethod = method
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(method.symbol, color: reason == nil ? Theme.accent : Color(.systemGray3))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(method.label)
+                                .foregroundStyle(reason == nil ? Color.primary : Color.secondary)
+                            Text(reason ?? method.detail)
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.horizontal, 6)
-                        .padding(.trailing, 10)
-                        .padding(.bottom, 12)
-                        .contentShape(Rectangle())
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Theme.accent)
+                        }
                     }
-                    .buttonStyle(.listRow)
-                    .disabled(reason != nil)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    if method != AuthMethod.allCases.last {
-                        ListDivider(inset: 50)
-                    }
+                    .contentShape(Rectangle())
                 }
+                .disabled(reason != nil)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .m3Card(padding: 0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Shape.medium))
+        } header: {
+            SectionHeader("Forma de autenticação")
         }
+        .sensoryFeedback(.selection, trigger: recipient.authMethod)
     }
 
     private func unavailableReason(_ method: AuthMethod) -> String? {

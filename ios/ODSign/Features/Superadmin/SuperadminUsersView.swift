@@ -61,28 +61,20 @@ struct SuperadminUsersView: View {
 
     var body: some View {
         List {
-            ChipPicker(options: SuperadminUserFilter.allCases, selection: $model.filter, label: \.label)
-                .padding(.vertical, 4)
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.surface)
+            ChipBar(options: SuperadminUserFilter.allCases, selection: $model.filter, label: \.label)
+                .bareRow()
             if let error = model.error {
                 NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                     Task { await model.reload(app) }
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: Theme.margin, bottom: 8, trailing: Theme.margin))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.surface)
+                .bareRow(top: 6, bottom: 6, horizontal: Theme.margin)
             }
             ForEach(model.items) { user in
-                LinkRow {
+                NavigationLink {
                     SuperadminUserDetailView(id: user.id) { model.replace($0) }
                 } label: {
                     UserRowView(user: user, showAccount: true)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Theme.surface)
-                .listRowSeparatorTint(Theme.outlineVariant)
                 .onAppear {
                     if user.id == model.items.last?.id {
                         Task { await model.loadMore(app) }
@@ -90,21 +82,21 @@ struct SuperadminUsersView: View {
                 }
             }
             if model.loadingMore {
-                CircularProgress(size: 32)
+                ProgressView()
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.surface)
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Theme.surface)
         .overlay {
             if model.loading && model.items.isEmpty {
                 LoadingView()
             } else if model.items.isEmpty && model.error == nil && !model.loading {
-                EmptyStateView(icon: model.search.isEmpty ? "Users" : "Search", title: model.search.isEmpty ? "Nenhum usuário aqui." : "Nada encontrado para “\(model.search)”.")
-                    .padding(.top, 60)
+                if model.search.isEmpty {
+                    EmptyStateView(symbol: "person.2", title: "Nenhum usuário aqui")
+                } else {
+                    EmptyStateView(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”")
+                }
             }
         }
         .searchable(text: $model.search, prompt: "Nome ou e-mail")
@@ -121,19 +113,18 @@ struct SuperadminUsersView: View {
     }
 }
 
-/// Item de lista do usuário: avatar, nome, situação (fora de ativo), e-mail, conta e perfil.
+/// Linha do usuário: avatar, nome, situação (fora de ativo), e-mail, conta e perfil.
 struct UserRowView: View {
     let user: SuperadminUser
     var showAccount = true
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            AvatarView(name: user.name, colorIndex: user.id, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: 12) {
+            AvatarView(name: user.name, colorIndex: user.id, size: 38)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(user.name)
-                        .textStyle(.bodyLarge)
-                        .foregroundStyle(Theme.onSurface)
+                        .font(.body.weight(.semibold))
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     if user.status != "active" {
@@ -141,18 +132,16 @@ struct UserRowView: View {
                     }
                 }
                 Text(user.email)
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Text([showAccount ? user.account?.name : nil, user.roleLabel].compactMap { $0 }.joined(separator: " · "))
-                    .textStyle(.bodySmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }
@@ -221,7 +210,7 @@ final class SuperadminUserModel {
 }
 
 /// Detalhe do usuário: dados, Bloquear/Desbloquear (com confirmação; bloquear encerra os acessos), link de nova senha,
-/// Encerrar sessões (com confirmação) e "Abrir no site". As confirmações usam a janela do M3.
+/// Encerrar sessões (com confirmação) e "Abrir no site". As confirmações usam o alerta do sistema.
 struct SuperadminUserDetailView: View {
     @Environment(AppModel.self) private var app
     @State private var model: SuperadminUserModel
@@ -233,84 +222,69 @@ struct SuperadminUserDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if let error = model.error, model.user == nil {
-                    NoticeBanner(message: error, actionTitle: "Tentar de novo") {
-                        Task { await model.load(app) }
-                    }
+        List {
+            if let error = model.error, model.user == nil {
+                NoticeBanner(message: error, actionTitle: "Tentar de novo") {
+                    Task { await model.load(app) }
                 }
-                if let user = model.user {
-                    HStack(spacing: 16) {
+                .bareRow(top: 4, bottom: 4)
+            }
+            if let user = model.user {
+                Section {
+                    HStack(spacing: 14) {
                         AvatarView(name: user.name, colorIndex: user.id, size: 56)
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(user.name)
-                                .textStyle(.titleLarge)
-                                .foregroundStyle(Theme.onSurface)
+                                .font(.title3.weight(.semibold))
                             Text(user.email)
-                                .textStyle(.bodyMedium)
-                                .foregroundStyle(Theme.onSurfaceVariant)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                             TonePill(text: user.statusLabel, tone: user.statusTone)
-                                .padding(.top, 4)
+                                .padding(.top, 3)
                         }
                     }
-                    .m3Card()
-                    DetailSection {
-                        if let account = user.account {
-                            NavigationLink {
-                                SuperadminAccountDetailView(id: account.id)
-                            } label: {
-                                HStack(spacing: 0) {
-                                    InfoRow(label: "Conta", value: account.name ?? "Conta \(account.id)")
-                                    ListChevron()
-                                        .padding(.trailing, 12)
-                                }
-                            }
-                            .buttonStyle(.listRow)
-                            ListDivider(inset: 16)
-                        }
-                        if let role = user.roleLabel {
-                            InfoRow(label: "Perfil", value: role)
-                            ListDivider(inset: 16)
-                        }
-                        if let phone = user.phone, !phone.isEmpty {
-                            InfoRow(label: "Celular", value: PhoneNumber.format(phone))
-                            ListDivider(inset: 16)
-                        }
-                        InfoRow(label: "Envelopes enviados", value: "\(user.envelopesSent ?? 0)")
-                        ListDivider(inset: 16)
-                        InfoRow(label: "Aparelhos conectados", value: "\(user.devices ?? 0)")
-                        ListDivider(inset: 16)
-                        InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(user.lastLoginAt))
-                        ListDivider(inset: 16)
-                        InfoRow(label: "Cadastro", value: Formatting.date(user.createdAt))
-                    }
-                    DetailSection(footer: "O link de nova senha vai para o e-mail do usuário. Equipe e exclusão ficam no Superadmin do site.") {
-                        ActionRow(title: user.isBlocked ? "Desbloquear usuário" : "Bloquear usuário", icon: user.isBlocked ? "CircleCheck" : "Lock", destructive: !user.isBlocked, busy: model.busy == "status") {
-                            confirmStatus(user)
-                        }
-                        ListDivider(inset: 56)
-                        ActionRow(title: "Enviar link de nova senha", icon: "KeyRound", busy: model.busy == "password") {
-                            Task { await model.sendPasswordLink(app) }
-                        }
-                        ListDivider(inset: 56)
-                        ActionRow(title: "Encerrar sessões", icon: "LogOut", destructive: true, busy: model.busy == "sessions") {
-                            confirmSessions()
-                        }
-                        if user.webURL != nil {
-                            ListDivider(inset: 56)
-                            OpenOnWebRow(url: user.webURL)
-                        }
-                    }
-                } else if model.error == nil {
-                    CircularProgress()
-                        .frame(maxWidth: .infinity, minHeight: 160)
+                    .padding(.vertical, 4)
                 }
+                DetailSection {
+                    if let account = user.account {
+                        NavigationLink {
+                            SuperadminAccountDetailView(id: account.id)
+                        } label: {
+                            InfoRow(label: "Conta", value: account.name ?? "Conta \(account.id)")
+                        }
+                    }
+                    if let role = user.roleLabel {
+                        InfoRow(label: "Perfil", value: role)
+                    }
+                    if let phone = user.phone, !phone.isEmpty {
+                        InfoRow(label: "Celular", value: PhoneNumber.format(phone))
+                    }
+                    InfoRow(label: "Envelopes enviados", value: "\(user.envelopesSent ?? 0)")
+                    InfoRow(label: "Aparelhos conectados", value: "\(user.devices ?? 0)")
+                    InfoRow(label: "Último acesso", value: Formatting.dateTimeOrNever(user.lastLoginAt))
+                    InfoRow(label: "Cadastro", value: Formatting.date(user.createdAt))
+                }
+                DetailSection(footer: "O link de nova senha vai para o e-mail do usuário. Equipe e exclusão ficam no Superadmin do site.") {
+                    ActionRow(title: user.isBlocked ? "Desbloquear usuário" : "Bloquear usuário", symbol: user.isBlocked ? "lock.open" : "lock", destructive: !user.isBlocked, busy: model.busy == "status") {
+                        confirmStatus(user)
+                    }
+                    ActionRow(title: "Enviar link de nova senha", symbol: "key", busy: model.busy == "password") {
+                        Task { await model.sendPasswordLink(app) }
+                    }
+                    ActionRow(title: "Encerrar sessões", symbol: "rectangle.portrait.and.arrow.right", destructive: true, busy: model.busy == "sessions") {
+                        confirmSessions()
+                    }
+                    OpenOnWebRow(url: user.webURL)
+                }
+            } else if model.error == nil {
+                ProgressView()
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .bareRow()
             }
-            .padding(Theme.margin)
         }
-        .background(Theme.surface)
+        .listStyle(.insetGrouped)
         .navigationTitle(model.user?.name ?? "Usuário")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load(app) }
@@ -326,7 +300,6 @@ struct SuperadminUserDetailView: View {
         app.dialog = DialogRequest(
             title: blocked ? "Desbloquear o usuário?" : "Bloquear o usuário?",
             message: blocked ? "A pessoa volta a poder entrar no ODSign." : "Bloquear encerra as sessões no site e os acessos pelos apps, e a pessoa não entra mais até ser desbloqueada.",
-            icon: blocked ? "CircleCheck" : "Lock",
             confirmTitle: blocked ? "Desbloquear" : "Bloquear",
             destructive: !blocked
         ) {
@@ -339,7 +312,7 @@ struct SuperadminUserDetailView: View {
     }
 
     private func confirmSessions() {
-        app.dialog = DialogRequest(title: "Encerrar as sessões?", message: "A pessoa sai do ODSign no site e nos apps e precisa entrar de novo.", icon: "LogOut", confirmTitle: "Encerrar sessões", destructive: true) {
+        app.dialog = DialogRequest(title: "Encerrar as sessões?", message: "A pessoa sai do ODSign no site e nos apps e precisa entrar de novo.", confirmTitle: "Encerrar sessões", destructive: true) {
             Task {
                 if let updated = await model.endSessions(app) {
                     onChange?(updated)

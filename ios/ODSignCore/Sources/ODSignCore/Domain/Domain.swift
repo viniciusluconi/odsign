@@ -77,14 +77,14 @@ public enum RecipientStatus: String, CaseIterable, Sendable {
         }
     }
 
-    /// Ícone da situação (nome do catálogo do app).
-    public var icon: String {
+    /// Símbolo da situação (SF Symbols).
+    public var symbol: String {
         switch self {
-        case .signed, .completed: return "CircleCheck"
-        case .declined: return "CircleX"
-        case .delivered: return "Eye"
-        case .sent: return "Send"
-        case .created: return "Clock"
+        case .signed, .completed: return "checkmark.circle.fill"
+        case .declined: return "xmark.circle.fill"
+        case .delivered: return "eye.fill"
+        case .sent: return "paperplane.fill"
+        case .created: return "clock"
         }
     }
 
@@ -126,12 +126,12 @@ public enum Channel: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Ícone: nome do catálogo do app ou o glifo do WhatsApp (marca de terceiro).
-    public var icon: String {
+    /// Símbolo: SF Symbols ou o glifo do WhatsApp (marca de terceiro, `brand-whatsapp` no catálogo do app).
+    public var symbol: String {
         switch self {
-        case .email: return "Mail"
+        case .email: return "envelope"
         case .whatsapp: return "brand-whatsapp"
-        case .sms: return "MessageSquareText"
+        case .sms: return "message"
         }
     }
 
@@ -174,16 +174,16 @@ public enum AuthMethod: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Ícone (nome do catálogo do app; a assinatura manuscrita usa o mesmo do site, PenLine).
-    public var icon: String {
+    /// Símbolo (SF Symbols; o WhatsApp é o glifo da marca no catálogo do app).
+    public var symbol: String {
         switch self {
-        case .link: return "Link2"
-        case .signature: return "PenLine"
-        case .email: return "Mail"
-        case .sms: return "MessageSquareText"
+        case .link: return "link"
+        case .signature: return "signature"
+        case .email: return "envelope"
+        case .sms: return "message"
         case .whatsapp: return "brand-whatsapp"
-        case .document: return "IdCard"
-        case .selfie: return "ScanFace"
+        case .document: return "person.text.rectangle"
+        case .selfie: return "person.crop.square"
         }
     }
 
@@ -258,12 +258,12 @@ public enum EnvelopeFile: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Ícone (nome do catálogo do app).
-    public var icon: String {
+    /// Símbolo (SF Symbols).
+    public var symbol: String {
         switch self {
-        case .signed: return "BadgeCheck"
-        case .original: return "FileText"
-        case .package: return "Archive"
+        case .signed: return "checkmark.seal.fill"
+        case .original: return "doc.text.fill"
+        case .package: return "archivebox.fill"
         }
     }
 }

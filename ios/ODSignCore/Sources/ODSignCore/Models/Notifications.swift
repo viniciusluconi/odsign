@@ -6,7 +6,7 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
     public let type: String
     public let category: String
     public let categoryLabel: String?
-    /// Nome do ícone no site (FilePen, Eye, PenLine...), o mesmo do catálogo de ícones do app.
+    /// Nome do ícone no site (FilePen, Eye, PenLine...); o app mostra o símbolo equivalente (`symbol`).
     public let icon: String
     /// accent, success, danger, warning ou neutral.
     public let tone: String
@@ -42,11 +42,23 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
 
     public var notificationTone: Tone { Tone(rawValue: tone) ?? .neutral }
 
-    /// Ícone do aviso no app: o mesmo nome (e desenho) do site, se o catálogo do app o tem; senão, Info.
-    public var iconName: String { Self.icons.contains(icon) ? icon : "Info" }
+    /// Símbolo do aviso no app (SF Symbols): o equivalente do ícone do site; um nome que o app não conhece vira o "i".
+    public var symbol: String { Self.symbols[icon] ?? "info.circle.fill" }
 
-    /// Os ícones dos avisos de envelope (`MobileApp::NOTIFICATION_TYPES`) que o catálogo do app traz em 20 pt.
-    static let icons: Set<String> = ["FilePen", "Eye", "PenLine", "FileCheck", "CircleX", "AlarmClock", "Clock", "Ban", "TriangleAlert", "MessageCircle", "Info"]
+    /// Os ícones dos avisos de envelope (`MobileApp::NOTIFICATION_TYPES`) e o símbolo de cada um.
+    static let symbols: [String: String] = [
+        "FilePen": "signature",
+        "Eye": "eye.fill",
+        "PenLine": "pencil.line",
+        "FileCheck": "checkmark.seal.fill",
+        "CircleX": "xmark.circle.fill",
+        "AlarmClock": "alarm.fill",
+        "Clock": "clock.fill",
+        "Ban": "nosign",
+        "TriangleAlert": "exclamationmark.triangle.fill",
+        "MessageCircle": "bubble.left.fill",
+        "Info": "info.circle.fill",
+    ]
 
     /// O mesmo aviso marcado como lido (para a lista mudar na hora, antes da resposta do servidor).
     public func marking(read: Bool? = nil) -> AppNotification {

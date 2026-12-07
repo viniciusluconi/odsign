@@ -24,9 +24,9 @@ Recursos de marca (logotipos, cores e ícone do app), depois de mudar os arquivo
 php ios/scripts/brand.php
 ```
 
-Ícones (Material Symbols, os mesmos nomes do app web), depois de mudar `scripts/icons/map.json` › `ios` (o nome e os
-tamanhos em que as telas usam cada ícone; `docs/design-system.md` › Ícones): o gerador do app web também grava o catálogo
-do iPhone (`ODSign/Resources/Assets.xcassets/Icons`), um imageset vetorial por tamanho natural.
+Ícones: as telas usam os SF Symbols do sistema (`Image(systemName:)`, desde 05/12/2026). Só a marca do WhatsApp sai do
+gerador do app web, para o catálogo do iPhone (`ODSign/Resources/Assets.xcassets/Icons`), depois de mudar
+`scripts/icons/map.json` › `ios`:
 
 ```bash
 node scripts/icons/build.mjs

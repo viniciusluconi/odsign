@@ -113,7 +113,8 @@ do iOS 17. **Nada de macOS virtualizado em PC ou VPS** (fora da licença da Appl
 
 Tomadas nesta implementação (revisar se discordar):
 
-1. App nativo, só iPhone, iOS 17+, só modo claro, português.
+1. App nativo, só iPhone, iOS 17+, português; claro e escuro pela escolha do iPhone e o Liquid Glass do iOS 26 desde
+   05/12/2026 ([`modulos/app-ios.md`](modulos/app-ios.md) › Design).
 2. Login pelo navegador do sistema com PKCE e token por aparelho (não a senha dentro do app): reaproveita o secure.,
    o código por SMS e a recuperação de senha, e o 2FA futuro vale para o app sem mudar nada.
 3. Sem compra no app (3.1.3(c)). Desde 30/11/2026, login, cadastro e nova senha nas telas do app, com Google e Apple

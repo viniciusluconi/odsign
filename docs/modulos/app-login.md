@@ -12,18 +12,24 @@ plano do cadastro (o mesmo do site), e o app não diz qual é o plano.
 
 ## Telas (30/11/2026, aprovadas pelo dono)
 
-As mesmas nos dois apps (`ios/ODSign/Features/Login`, `android/…/features/auth`):
+As mesmas nos dois apps (`ios/ODSign/Features/Login`, `android/…/features/auth`), com os mesmos textos e a mesma ordem;
+o desenho segue o de cada app (Material 3 no Android; no iPhone, o Liquid Glass do iOS 26 desde 05/12/2026,
+[`app-ios.md`](app-ios.md) › Design):
 
 1. **Boas-vindas**: o fundo do topo do site (`.s-hero-dark`: nanquim com o brilho ultramar no canto de cima e o luz
    embaixo), o logotipo negativo, "Do combinado / ao assinado." (a segunda linha em luz), a ilustração do documento
    assinado com os avisos "Paolla · Assinou agora" e "Contrato · 2 de 3 assinaram" (`WelcomeArt` no iPhone,
    `welcome_art` no Android; a origem fica em `docs/identidade-visual/10-app-boas-vindas`) e os botões
-   **Primeiros passos** (branco) e **Já tenho uma conta** (contorno).
+   **Primeiros passos** (branco; no iPhone, o vidro branco) e **Já tenho uma conta** (contorno; no iPhone, o vidro).
+   No iPhone, a tela fica sempre no escuro e o que abre por cima dela segue a aparência do iPhone.
 2. **Painel de baixo**: "Primeiros passos" ou "Entrar", com Continuar com Google, Continuar com a Apple (só no
    iPhone), Continuar com um e-mail (ou "Usar e-mail e senha" no Entrar), a caixa das novidades (o `marketing` do cadastro,
-   com o texto de `MarketingConsent::emailText`), os Termos de uso e a Política de privacidade e Cancelar.
-3. **Telas de e-mail** em tela cheia, brancas, com o botão redondo no canto (X fecha, a seta volta), o símbolo, o título
-   centrado, campos em pílula cinza e o botão principal apagado até dar para seguir: "Olá! Boas-vindas ao ODSign"
+   com o texto de `MarketingConsent::emailText`), os Termos de uso e a Política de privacidade e Cancelar (no iPhone,
+   o X no canto do painel).
+3. **Telas de e-mail** em tela cheia, com o botão no canto (X fecha, a seta volta), o símbolo, o título, os campos e o
+   botão principal apagado até dar para seguir (no Android, brancas, com o título centrado e os campos em pílula cinza;
+   no iPhone, no fundo do sistema, claro ou escuro, com o X ou a seta na barra do sistema, o título à esquerda, o rótulo
+   acima de cada campo e o botão principal no vidro): "Olá! Boas-vindas ao ODSign"
    (cadastro, com "Entrar em uma conta existente" no pé), "Entre na sua conta do ODSign" (login, com "Esqueceu a
    senha?" e "Crie uma conta nova"), as etapas 2 e 3 do cadastro e a nova senha.
 

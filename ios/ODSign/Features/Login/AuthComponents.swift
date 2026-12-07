@@ -3,14 +3,13 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-// MARK: - Moldura das telas de e-mail, login, cadastro, nova senha e códigos (como a entrada das contas do Google)
+// MARK: - Moldura das telas de e-mail, login, cadastro, nova senha e códigos
 
 /// O botão do canto das telas de e-mail: X fecha, a seta volta à etapa anterior.
 enum AuthLeading { case close, back }
 
-/// Tela branca das entradas por e-mail no desenho das contas do Google em M3: botão de ícone no canto (X para fechar
-/// ou seta para voltar), símbolo do ODSign, título 24/32 à esquerda, os campos contornados e, no pé, o atalho para a
-/// outra tela ("Entrar em uma conta existente").
+/// Tela das entradas por e-mail: a barra do sistema (transparente, com o X ou a seta no vidro), o símbolo do ODSign, o
+/// título, os campos e, no pé, o atalho para a outra tela em pílula de vidro ("Entrar em uma conta existente").
 struct AuthScreen<Content: View, Footer: View>: View {
     let leading: AuthLeading
     let action: () -> Void
@@ -25,35 +24,33 @@ struct AuthScreen<Content: View, Footer: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                IconButton(leading == .close ? "X" : "ArrowLeft", label: leading == .close ? "Fechar" : "Voltar", action: action)
-                Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                BrandSymbol(size: 44)
+                content()
             }
-            .padding(.horizontal, 4)
-            .frame(height: 64)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Image("Symbol")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                        .accessibilityLabel("ODSign")
-                    content()
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 520, alignment: .leading)
-                .frame(maxWidth: .infinity)
-            }
-            .scrollDismissesKeyboard(.interactively)
+            .padding(.horizontal, 24)
+            .padding(.top, 4)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             footer()
         }
-        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
-        .environment(\.fieldContainer, Theme.surfaceContainerLowest)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: action) {
+                    Image(systemName: leading == .close ? "xmark" : "chevron.backward")
+                }
+                .accessibilityLabel(leading == .close ? "Fechar" : "Voltar")
+                .accessibilityIdentifier(leading == .close ? "auth-close" : "auth-back")
+            }
+        }
     }
 }
 
@@ -63,23 +60,26 @@ extension AuthScreen where Footer == EmptyView {
     }
 }
 
-/// Pé das telas de e-mail: o atalho para a outra tela como botão de texto.
+/// Pé das telas de e-mail: o atalho para a outra tela, na pílula de vidro flutuando no fim da tela.
 struct AuthFooterLink: View {
     let title: String
     var identifier: String?
     let action: () -> Void
 
     var body: some View {
-        Button(title, action: action)
-            .buttonStyle(.m3(.text))
-            .accessibilityIdentifier(identifier ?? title)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 8)
-            .background(Theme.surfaceContainerLowest)
+        Button(action: action) {
+            ButtonLabel(title, fullWidth: false, spinner: Theme.accent)
+                .padding(.horizontal, 6)
+        }
+        .actionButton(.secondary, large: false)
+        .accessibilityIdentifier(identifier ?? title)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
     }
 }
 
-/// Título (headline-small 24/32) e o texto de apoio de cada tela, à esquerda.
+/// Título e o texto de apoio de cada tela, à esquerda.
 struct AuthHeading: View {
     let title: String
     var subtitle: String?
@@ -87,13 +87,13 @@ struct AuthHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .textStyle(.headlineSmall)
-                .foregroundStyle(Theme.onSurface)
+                .font(.title.bold())
+                .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             if let subtitle {
                 Text(subtitle)
-                    .textStyle(.bodyLarge)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.leading)
@@ -102,7 +102,7 @@ struct AuthHeading: View {
     }
 }
 
-/// Campo das telas de entrada: o campo contornado do M3 com rótulo flutuante e o erro do servidor embaixo.
+/// Campo das telas de entrada (o `InputField`: rótulo acima, a caixa preenchida e o erro do servidor embaixo).
 struct AuthField: View {
     let label: String
     @Binding var text: String
@@ -127,11 +127,12 @@ struct AuthField: View {
     }
 
     var body: some View {
-        OutlinedTextField(label, text: $text, supporting: supporting, error: error, secure: secure, keyboard: keyboard, content: content, capitalization: capitalization, identifier: identifier)
+        InputField(label, text: $text, supporting: supporting, error: error, secure: secure, keyboard: keyboard, content: content, capitalization: capitalization, identifier: identifier)
     }
 }
 
-/// Botão principal preenchido, na largura toda: desativado até a tela estar pronta, com o indicador ao enviar.
+/// Botão principal (o vidro colorido no iOS 26), na largura toda: desativado até a tela estar pronta, com o indicador
+/// ao enviar.
 struct AuthPrimaryButton: View {
     let title: String
     var enabled = true
@@ -151,7 +152,7 @@ struct AuthPrimaryButton: View {
         Button(action: action) {
             ButtonLabel(title, loading: loading)
         }
-        .buttonStyle(.m3(.filled, fullWidth: true))
+        .actionButton(.primary)
         .disabled(!enabled || loading)
         .accessibilityIdentifier(identifier ?? title)
     }
@@ -165,15 +166,15 @@ struct AuthTextLink: View {
 
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(.m3(.text))
-            .padding(.leading, -12)
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier(identifier ?? title)
     }
 }
 
-/// A caixa das novidades nas telas de começo, com o texto que o servidor guarda como prova do consentimento
-/// (`MarketingConsent::emailText`, o mesmo do cadastro do site e do Android).
+/// A opção das novidades nas telas de começo, com o texto que o servidor guarda como prova do consentimento
+/// (`MarketingConsent::emailText`, o mesmo do cadastro do site e do Android), no círculo de marcar do Lembretes.
 struct MarketingCheckbox: View {
     @Binding var isOn: Bool
 
@@ -181,20 +182,24 @@ struct MarketingCheckbox: View {
         Button {
             isOn.toggle()
         } label: {
-            HStack(alignment: .center, spacing: 4) {
-                CheckboxMark(isOn: isOn)
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isOn ? Theme.accent : Color.secondary)
+                    .contentTransition(.symbolEffect(.replace))
                 Text("Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser.")
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, -11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(isOn ? "Marcado" : "Desmarcado")
         .accessibilityIdentifier("marketing")
     }
 }
@@ -209,9 +214,9 @@ struct TermsText: View {
     var body: some View {
         if let text {
             Text(text)
-                .textStyle(.bodySmall)
-                .foregroundStyle(Theme.onSurfaceVariant)
-                .tint(Theme.onSurface)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .tint(.primary)
                 .multilineTextAlignment(alignment)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
@@ -243,19 +248,19 @@ struct TermsText: View {
     private func link(_ name: String, _ url: URL) -> AttributedString {
         var part = AttributedString(name)
         part.link = url
-        part.font = Font.m3(.bodySmall).weight(.medium)
+        part.font = Font.footnote.weight(.semibold)
         part.underlineStyle = Text.LineStyle.single
-        part.foregroundColor = Theme.onSurface
+        part.foregroundColor = Color.primary
         return part
     }
 }
 
-// MARK: - Telas de verificação (código por SMS, código por e-mail e, quando o app tiver, as duas etapas)
+// MARK: - Telas de verificação (código por SMS, código por e-mail e as duas etapas)
 
-/// Topo das telas de código, como as de verificação do Google: o ícone (Material Symbol), o título 24/32 e a frase com
-/// o número ou o e-mail mascarado em destaque.
+/// Topo das telas de código: o símbolo grande na primária, o título e a frase com o número ou o e-mail mascarado em
+/// destaque.
 struct VerificationHeader: View {
-    let icon: String
+    let symbol: String
     let title: String
     var message: String?
     /// Parte da frase em destaque (o celular mascarado ou o e-mail).
@@ -263,17 +268,20 @@ struct VerificationHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Icon(icon, size: 48)
-                .foregroundStyle(Theme.primary)
+            Image(systemName: symbol)
+                .font(.system(size: 40, weight: .regular))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
-                    .textStyle(.headlineSmall)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.title.bold())
+                    .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let message {
                     Text(attributed(message))
-                        .textStyle(.bodyLarge)
-                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -285,8 +293,8 @@ struct VerificationHeader: View {
     private func attributed(_ message: String) -> AttributedString {
         var text = AttributedString(message)
         if let highlight, !highlight.isEmpty, let range = text.range(of: highlight) {
-            text[range].foregroundColor = Theme.onSurface
-            text[range].font = Font.m3(.bodyLarge).weight(.medium)
+            text[range].foregroundColor = Color.primary
+            text[range].font = Font.body.weight(.semibold)
         }
         return text
     }
@@ -295,40 +303,63 @@ struct VerificationHeader: View {
 /// Uma forma alternativa de receber ou digitar o código ("Tentar de outra forma").
 struct VerificationAlternative: Identifiable {
     let id: String
-    let icon: String
+    let symbol: String
     let title: String
     var detail: String?
     let action: () -> Void
 }
 
-/// "Tentar de outra forma" como lista do M3: ícone, título, a linha de apoio e a seta. Só as formas que o fluxo da tela
-/// aceita.
+/// "Tentar de outra forma" no cartão agrupado do sistema: o símbolo, o título, a linha de apoio e a seta. Só as formas
+/// que o fluxo da tela aceita.
 struct TryAnotherWayList: View {
     let options: [VerificationAlternative]
     var title = "Tentar de outra forma"
 
     var body: some View {
         if !options.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(title)
-                    .textStyle(.titleSmall)
-                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
                     ForEach(options) { option in
                         Button(action: option.action) {
-                            ListItem(option.title, supporting: option.detail, icon: option.icon) {
-                                ListChevron()
+                            HStack(spacing: 14) {
+                                Image(systemName: option.symbol)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(Theme.accent)
+                                    .frame(width: 26)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option.title)
+                                        .foregroundStyle(Color.primary)
+                                    if let detail = option.detail {
+                                        Text(detail)
+                                            .font(.footnote)
+                                            .foregroundStyle(Color.secondary)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Color(.tertiaryLabel))
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .frame(minHeight: 52)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.listRow)
+                        .buttonStyle(RowButtonStyle())
                         .accessibilityIdentifier(option.id)
                         if option.id != options.last?.id {
-                            ListDivider(inset: 56)
+                            Divider()
+                                .padding(.leading, 56)
                         }
                     }
                 }
-                .padding(.horizontal, -16)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
             }
         }
     }
@@ -353,12 +384,14 @@ struct ResendCodeButton: View {
 
     var body: some View {
         Button(action: action) {
-            ButtonLabel(left > 0 ? "Reenviar código em \(left) s" : "Reenviar código", loading: sending)
+            ButtonLabel(left > 0 ? "Reenviar código em \(left) s" : "Reenviar código", loading: sending, fullWidth: false, spinner: Theme.accent)
+                .monospacedDigit()
         }
-        .buttonStyle(.m3(.text))
+        .font(.subheadline)
+        .buttonStyle(.borderless)
         .disabled(left > 0 || sending)
-        .padding(.leading, -12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 44)
         .accessibilityIdentifier("resend-code")
         .onAppear { restart(seconds) }
         .onChange(of: seconds) { _, value in restart(value) }
@@ -386,18 +419,23 @@ struct ResendCodeButton: View {
 struct WelcomeBackground: View {
     var body: some View {
         GeometryReader { proxy in
-            let size = proxy.size
-            ZStack {
-                Theme.ink
-                RadialGradient(colors: [Theme.primary.opacity(0.7), Theme.primary.opacity(0)], center: UnitPoint(x: 1, y: -0.04), startRadius: 0, endRadius: max(size.width, 360) * 0.95)
-                RadialGradient(colors: [Theme.light.opacity(0.35), Theme.light.opacity(0)], center: UnitPoint(x: -0.12, y: 1.04), startRadius: 0, endRadius: max(size.width, 360) * 0.8)
-            }
+            Theme.brandNight(proxy.size)
         }
         .ignoresSafeArea()
     }
 }
 
-/// Opção de entrada: botão contornado do M3 na largura toda, com a marca à esquerda e o texto no meio.
+/// Aparência escolhida no iPhone (clara ou escura). As boas-vindas são sempre escuras; os painéis e as telas de e-mail
+/// que abrem por cima seguem o iPhone.
+@MainActor
+func systemColorScheme() -> ColorScheme {
+    // A tela, e não a cena: o escuro forçado das boas-vindas também muda os traços da cena.
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    let style = scene?.screen.traitCollection.userInterfaceStyle ?? UITraitCollection.current.userInterfaceStyle
+    return style == .dark ? .dark : .light
+}
+
+/// Opção de entrada: o botão de vidro na largura toda, com a marca à esquerda e o texto no meio.
 struct AuthProviderButton<Mark: View>: View {
     let title: String
     var loading = false
@@ -422,14 +460,16 @@ struct AuthProviderButton<Mark: View>: View {
                         .accessibilityHidden(true)
                     Spacer()
                 }
-                ButtonLabel(title, loading: loading)
-                    .foregroundStyle(Theme.onSurface)
+                // Color.primary (e não o estilo .primary, que no botão de vidro vira a cor de destaque): o texto e as
+                // marcas ficam em preto ou branco, como pedem as regras do Iniciar sessão com a Apple.
+                ButtonLabel(title, loading: loading, spinner: Color.primary)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .padding(.horizontal, 28)
             }
         }
-        .buttonStyle(.m3(.outlined, fullWidth: true))
+        .actionButton(.neutral)
         .disabled(loading)
         .accessibilityIdentifier(identifier ?? title)
     }

@@ -2,373 +2,39 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-// Componentes do Material Design 3 desenhados aqui (o SwiftUI não tem uma biblioteca M3): botões, botões de ícone,
-// cartões, itens de lista, selos, indicadores de progresso, avatar, estados vazios, avisos, aviso rápido (snackbar) e
-// janela (diálogo). Campos, caixas do código, seleção, chips e a barra de navegação ficam em Controls.swift.
+// Peças do app sobre os componentes do sistema: selos de situação, andamento, avatar, ícones em quadrado e em círculo,
+// títulos de seção, estados vazios, avisos, carregando, o aviso rápido (no vidro, no topo) e as confirmações (alertas
+// do sistema). Campos, código, chips e a busca ficam em Controls.swift; o vidro e os botões de ação, em Glass.swift.
 
-// MARK: - Botões (pílula de 40 pt, alvo de toque de 48, rótulo label-large)
-
-enum M3ButtonKind {
-    /// Preenchido na primária: a ação principal da tela.
-    case filled
-    /// Tonal (primary-container): ação de destaque que não é a principal.
-    case tonal
-    /// Contornado: ação secundária.
-    case outlined
-    /// Texto: ações de menor peso (Reenviar código, Cancelar, Ver todos).
-    case text
-}
-
-struct M3ButtonStyle: ButtonStyle {
-    var kind: M3ButtonKind = .filled
-    var destructive = false
-    var fullWidth = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    private var content: Color {
-        guard isEnabled else { return Theme.disabledContent }
-        switch kind {
-        case .filled: return destructive ? Theme.onError : Theme.onPrimary
-        case .tonal: return destructive ? Theme.onErrorContainer : Theme.onPrimaryContainer
-        case .outlined, .text: return destructive ? Theme.error : Theme.primary
-        }
-    }
-
-    private var container: Color {
-        switch kind {
-        case .filled: return isEnabled ? (destructive ? Theme.error : Theme.primary) : Theme.disabledContainer
-        case .tonal: return isEnabled ? (destructive ? Theme.errorContainer : Theme.primaryContainer) : Theme.disabledContainer
-        case .outlined, .text: return .clear
-        }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .textStyle(.labelLarge)
-            .multilineTextAlignment(.center)
-            .foregroundStyle(content)
-            .padding(.horizontal, kind == .text ? 12 : 24)
-            .padding(.vertical, 10)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: Theme.buttonHeight)
-            .background(Capsule().fill(container))
-            .overlay {
-                if kind == .outlined {
-                    Capsule().strokeBorder(isEnabled ? Theme.outlineVariant : Theme.disabledContainer, lineWidth: 1)
-                }
-            }
-            .overlay(Capsule().fill(content.opacity(configuration.isPressed ? Theme.statePressed : 0)))
-            .padding(.vertical, (Theme.touchTarget - Theme.buttonHeight) / 2)
-            .contentShape(Rectangle())
-            .animation(Theme.motionStandard, value: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == M3ButtonStyle {
-    /// Botão do M3: `.buttonStyle(.m3(.filled, fullWidth: true))`.
-    static func m3(_ kind: M3ButtonKind, fullWidth: Bool = false, destructive: Bool = false) -> M3ButtonStyle {
-        M3ButtonStyle(kind: kind, destructive: destructive, fullWidth: fullWidth)
-    }
-}
-
-/// Rótulo dos botões: o ícone de 18 à esquerda (opcional) e o texto; carregando, o indicador circular no lugar.
-struct ButtonLabel: View {
-    let title: String
-    var icon: String?
-    var loading = false
-
-    init(_ title: String, icon: String? = nil, loading: Bool = false) {
-        self.title = title
-        self.icon = icon
-        self.loading = loading
-    }
-
-    var body: some View {
-        ZStack {
-            HStack(spacing: 8) {
-                if let icon {
-                    Icon(icon, size: 18)
-                }
-                Text(title)
-            }
-            .opacity(loading ? 0 : 1)
-            if loading {
-                CircularProgress(size: 20, lineWidth: 2.5, color: nil)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(loading ? "Carregando" : "")
-    }
-}
-
-// MARK: - Botão de ícone (40 × 40 redondo, ícone de 24 em on-surface-variant, alvo de 48)
-
-struct IconButtonStyle: ButtonStyle {
-    enum Kind { case standard, filled, tonal, outlined }
-
-    var kind: Kind = .standard
-    var tint: Color?
-    var target: CGFloat = Theme.touchTarget
-    @Environment(\.isEnabled) private var isEnabled
-
-    private var content: Color {
-        guard isEnabled else { return Theme.disabledContent }
-        switch kind {
-        case .standard, .outlined: return tint ?? Theme.onSurfaceVariant
-        case .filled: return Theme.onPrimary
-        case .tonal: return Theme.onPrimaryContainer
-        }
-    }
-
-    private var container: Color {
-        switch kind {
-        case .standard, .outlined: return .clear
-        case .filled: return isEnabled ? Theme.primary : Theme.disabledContainer
-        case .tonal: return isEnabled ? Theme.primaryContainer : Theme.disabledContainer
-        }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(content)
-            .frame(width: 40, height: 40)
-            .background(Circle().fill(container))
-            .overlay {
-                if kind == .outlined {
-                    Circle().strokeBorder(Theme.outlineVariant, lineWidth: 1)
-                }
-            }
-            .overlay(Circle().fill(content.opacity(configuration.isPressed ? Theme.statePressed : 0)))
-            .frame(width: max(40, target), height: max(40, target))
-            .contentShape(Rectangle())
-            .animation(Theme.motionStandard, value: configuration.isPressed)
-    }
-}
-
-struct IconButton: View {
-    let icon: String
-    let label: String
-    var kind: IconButtonStyle.Kind = .standard
-    var tint: Color?
-    var target: CGFloat = Theme.touchTarget
-    let action: () -> Void
-
-    init(_ icon: String, label: String, kind: IconButtonStyle.Kind = .standard, tint: Color? = nil, target: CGFloat = Theme.touchTarget, action: @escaping () -> Void) {
-        self.icon = icon
-        self.label = label
-        self.kind = kind
-        self.tint = tint
-        self.target = target
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Icon(icon, size: 24)
-        }
-        .buttonStyle(IconButtonStyle(kind: kind, tint: tint, target: target))
-        .accessibilityLabel(label)
-    }
-}
-
-// MARK: - Linhas tocáveis (camada de estado do M3, sem raio, como as linhas do Firebase)
-
-struct ListRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(Rectangle())
-            .background(Theme.onSurface.opacity(configuration.isPressed ? Theme.statePressed : 0))
-            .animation(Theme.motionStandard, value: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == ListRowButtonStyle {
-    static var listRow: ListRowButtonStyle { ListRowButtonStyle() }
-}
-
-// MARK: - Cartões (o contornado do console do Firebase: raio 12, branco, contorno de 1 px a 10%, sem sombra)
-
-enum CardStyle {
-    /// Cartão preenchido (surface-container-high), sem sombra: blocos de destaque neutros.
-    case filled
-    /// Cartão contornado (o do Firebase): branco com o contorno de 1 px em texto a 10%, sem sombra.
-    case outlined
-    /// Cartão tonal (primary-container), sem sombra.
-    case tonal
-}
-
-struct CardModifier: ViewModifier {
-    var padding: CGFloat = 16
-    var style: CardStyle = .outlined
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Shape.medium)
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                switch style {
-                case .filled: shape.fill(Theme.surfaceContainerHigh)
-                case .outlined: shape.fill(Theme.surfaceContainerLowest).overlay(shape.strokeBorder(Theme.cardOutline, lineWidth: 1))
-                case .tonal: shape.fill(Theme.primaryContainer)
-                }
-            }
-    }
-}
-
-extension View {
-    /// Cartão do M3: `.m3Card()` (contornado, 16 de respiro) ou `.m3Card(padding: 0)` para listas dentro do cartão.
-    func m3Card(padding: CGFloat = 16, style: CardStyle = .outlined) -> some View {
-        modifier(CardModifier(padding: padding, style: style))
-    }
-}
-
-/// Rótulo acima de um cartão (title-small em on-surface-variant, como no Firebase), com uma ação de texto opcional.
-struct SectionHeader: View {
-    let text: String
-    var trailing: String?
-    var action: (() -> Void)?
-
-    init(_ text: String, trailing: String? = nil, action: (() -> Void)? = nil) {
-        self.text = text
-        self.trailing = trailing
-        self.action = action
-    }
-
-    var body: some View {
-        HStack(alignment: .center) {
-            Text(text)
-                .textStyle(.titleSmall)
-                .foregroundStyle(Theme.onSurfaceVariant)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let trailing, let action {
-                Button(trailing, action: action)
-                    .buttonStyle(.m3(.text))
-                    .padding(.vertical, -(Theme.touchTarget - 20) / 2)
-            }
-        }
-        .padding(.horizontal, 4)
-        .frame(minHeight: 24)
-    }
-}
-
-/// Divisória de 1 pt em outline-variant (com o recuo do texto dos itens de lista, quando pedido).
-struct ListDivider: View {
-    var inset: CGFloat = 0
-
-    var body: some View {
-        Rectangle()
-            .fill(Theme.outlineVariant)
-            .frame(height: 1)
-            .padding(.leading, inset)
-    }
-}
-
-// MARK: - Item de lista (56 pt com uma linha, 72 com duas)
-
-struct ListItem<Leading: View, Trailing: View>: View {
-    let headline: String
-    var supporting: String?
-    var headlineColor: Color
-    var supportingLines: Int?
-    let leading: Leading
-    let trailing: Trailing
-
-    init(_ headline: String, supporting: String? = nil, headlineColor: Color = Theme.onSurface, supportingLines: Int? = 2, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
-        self.headline = headline
-        self.supporting = supporting
-        self.headlineColor = headlineColor
-        self.supportingLines = supportingLines
-        self.leading = leading()
-        self.trailing = trailing()
-    }
-
-    var body: some View {
-        HStack(spacing: 16) {
-            leading
-            VStack(alignment: .leading, spacing: 0) {
-                Text(headline)
-                    .textStyle(.bodyLarge)
-                    .foregroundStyle(headlineColor)
-                    .multilineTextAlignment(.leading)
-                if let supporting, !supporting.isEmpty {
-                    Text(supporting)
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Theme.onSurfaceVariant)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(supportingLines)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(minHeight: supporting?.isEmpty == false ? 72 : 56)
-        .contentShape(Rectangle())
-    }
-}
-
-extension ListItem where Leading == ListItemIcon?, Trailing == EmptyView {
-    init(_ headline: String, supporting: String? = nil, icon: String? = nil, iconTint: Color = Theme.onSurfaceVariant, headlineColor: Color = Theme.onSurface) {
-        self.init(headline, supporting: supporting, headlineColor: headlineColor, leading: { icon.map { ListItemIcon(name: $0, tint: iconTint) } }, trailing: { EmptyView() })
-    }
-}
-
-extension ListItem where Leading == ListItemIcon? {
-    init(_ headline: String, supporting: String? = nil, icon: String? = nil, iconTint: Color = Theme.onSurfaceVariant, headlineColor: Color = Theme.onSurface, @ViewBuilder trailing: () -> Trailing) {
-        self.init(headline, supporting: supporting, headlineColor: headlineColor, leading: { icon.map { ListItemIcon(name: $0, tint: iconTint) } }, trailing: trailing)
-    }
-}
-
-/// Ícone de 24 à esquerda do item de lista.
-struct ListItemIcon: View {
-    let name: String
-    var tint: Color = Theme.onSurfaceVariant
-
-    var body: some View {
-        Icon(name, size: 24)
-            .foregroundStyle(tint)
-    }
-}
-
-/// Seta do fim das linhas que abrem outra tela.
-struct ListChevron: View {
-    var body: some View {
-        Icon("ChevronRight", size: 24)
-            .foregroundStyle(Theme.onSurfaceVariant)
-    }
-}
-
-// MARK: - Selos (24 pt em pílula, label-medium, fundo claro na cor da situação)
+// MARK: - Selos (pílula com o fundo claro na cor da situação)
 
 struct ToneBadge: View {
     let text: String
     let tone: Tone
-    var icon: String?
+    var symbol: String?
     var accessibilityPrefix = "Situação"
 
     var body: some View {
         let colors = Theme.colors(tone)
         HStack(spacing: 4) {
-            if let icon {
-                Icon(icon, size: 16)
+            if let symbol {
+                SymbolImage(symbol)
+                    .imageScale(.small)
             }
             Text(text)
-                .textStyle(.labelMedium)
                 .lineLimit(1)
         }
+        .font(.caption.weight(.semibold))
         .foregroundStyle(colors.foreground)
-        .padding(.horizontal, 8)
-        .frame(minHeight: 24)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background(Capsule().fill(colors.background))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(accessibilityPrefix): \(text)")
     }
 }
 
-/// Situação do envelope (Concluído no verde do selo, Rascunho e Anulado em neutro, em curso na primária).
+/// Situação do envelope (Concluído no verde, Rascunho e Anulado em neutro, em curso na primária).
 struct StatusPill: View {
     let status: EnvelopeStatus
     var label: String?
@@ -392,75 +58,58 @@ struct RecipientStatusBadge: View {
     let status: RecipientStatus
 
     var body: some View {
-        ToneBadge(text: status.label, tone: status.tone, icon: status.icon)
+        ToneBadge(text: status.label, tone: status.tone, symbol: status.symbol)
     }
 }
 
-// MARK: - Indicadores de progresso do M3
+// MARK: - Andamento
 
-/// Linear de 4 pt: trilho no primary-container e o indicador na primária (no verde do selo quando completo).
-struct LinearProgress: View {
+/// Símbolo e texto juntos numa linha de texto, sem a coluna de ícone que o `Label` ganha nas listas (que também
+/// puxaria o começo do separador da linha para o texto dele).
+struct InlineLabel: View {
+    let text: String
+    let symbol: String
+
+    init(_ text: String, symbol: String) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol)
+                .accessibilityHidden(true)
+            Text(text)
+        }
+    }
+}
+
+/// Barra de andamento do sistema na primária (no verde quando completa).
+struct ProgressBar: View {
     let value: Double
     var color: Color?
 
     var body: some View {
-        GeometryReader { proxy in
-            let ratio = max(0, min(1, value))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.primaryContainer)
-                Capsule().fill(color ?? (ratio >= 1 ? Theme.seal : Theme.primary))
-                    .frame(width: ratio * proxy.size.width)
-            }
-        }
-        .frame(height: 4)
-        .accessibilityElement()
-        .accessibilityLabel("Andamento")
-        .accessibilityValue("\(Int((value * 100).rounded())) por cento")
+        let ratio = max(0, min(1, value))
+        ProgressView(value: ratio)
+            .tint(color ?? (ratio >= 1 ? Theme.seal : Theme.accent))
+            .accessibilityLabel("Andamento")
+            .accessibilityValue("\(Int((ratio * 100).rounded())) por cento")
     }
 }
 
-/// Circular indeterminado do M3: o arco cresce e encolhe enquanto gira. Sem cor, usa a do texto em volta (dentro dos
-/// botões).
-struct CircularProgress: View {
-    var size: CGFloat = 40
-    var lineWidth: CGFloat = 4
-    var color: Color? = Theme.primary
-
-    var body: some View {
-        TimelineView(.animation) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            let cycle = 1.333
-            let phase = time.truncatingRemainder(dividingBy: cycle) / cycle
-            let round = (time / cycle).rounded(.down)
-            let growing = phase < 0.5
-            let arc = 0.1 + 0.65 * (growing ? phase * 2 : (1 - phase) * 2)
-            let catchUp = growing ? 0 : (0.75 - arc) * 360
-            let spin = time.truncatingRemainder(dividingBy: 1.568) / 1.568 * 360
-            let angle = (spin + round * 234 + catchUp).truncatingRemainder(dividingBy: 360)
-            Circle()
-                .trim(from: 0, to: arc)
-                .stroke(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(angle - 90))
-                .padding(lineWidth / 2)
-        }
-        .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel("Carregando")
-    }
-}
-
-// MARK: - Avatar (iniciais, cor pelo id como no site)
+// MARK: - Avatar (iniciais em branco sobre a cor, como nos Contatos)
 
 struct AvatarView: View {
     let name: String
     var colorIndex: Int = 0
     var size: CGFloat = 40
 
-    static let palette: [(Color, Color)] = [
-        (Theme.primaryContainer, Theme.primary),
-        (Theme.successContainer, Theme.seal),
-        (Theme.light, Theme.ink),
-        (Theme.outlineVariant, Theme.onSurfaceVariant),
+    static let palette: [Color] = [
+        Theme.ultramarine,
+        Color(hex: Theme.sealHex),
+        Color(hex: Theme.mixHex(Theme.primaryHex, Theme.lightHex, 0.5)),
+        Color(.systemGray),
     ]
 
     var initials: String {
@@ -470,55 +119,126 @@ struct AvatarView: View {
     }
 
     var body: some View {
-        let colors = Self.palette[abs(colorIndex) % Self.palette.count]
+        let color = Self.palette[abs(colorIndex) % Self.palette.count]
         Text(initials.isEmpty ? "?" : initials)
-            .font(Font.custom(TypeRole.fontName, fixedSize: size * 0.4).weight(.medium))
-            .foregroundStyle(colors.1)
+            .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(colors.0))
+            .background(Circle().fill(LinearGradient(colors: [color.opacity(0.78), color], startPoint: .top, endPoint: .bottom)))
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Ícones em quadrado (como os dos Ajustes) e em círculo
+
+/// Símbolo branco num quadrado de cantos contínuos na cor cheia do tom, como os itens dos Ajustes do iPhone.
+struct IconTile: View {
+    let symbol: String
+    var tone: Tone = .accent
+    var color: Color?
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
+
+    init(_ symbol: String, tone: Tone = .accent, color: Color? = nil) {
+        self.symbol = symbol
+        self.tone = tone
+        self.color = color
+    }
+
+    var body: some View {
+        SymbolImage(symbol)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(color ?? Theme.solid(tone)))
+    }
+}
+
+/// Símbolo na cor do tom sobre o círculo de fundo claro (avisos, situação, blocos da Visão geral).
+struct TonalIcon: View {
+    let symbol: String
+    var tone: Tone = .accent
+    var size: CGFloat = 40
+
+    var body: some View {
+        let colors = Theme.colors(tone)
+        SymbolImage(symbol)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(colors.foreground)
+            .frame(width: size, height: size)
+            .background(Circle().fill(colors.background))
+    }
+}
+
+/// Símbolo do ODSign (o ultramar no claro e o azul claro no escuro, pelo catálogo).
+struct BrandSymbol: View {
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image("Symbol")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityLabel("ODSign")
+    }
+}
+
+// MARK: - Títulos de seção
+
+/// Título de uma seção da lista, sem caixa alta, com uma ação opcional à direita ("Ver todos").
+struct SectionHeader: View {
+    let text: String
+    var trailing: String?
+    var action: (() -> Void)?
+
+    init(_ text: String, trailing: String? = nil, action: (() -> Void)? = nil) {
+        self.text = text
+        self.trailing = trailing
+        self.action = action
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text)
+                .textCase(nil)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let trailing, let action {
+                Button(trailing, action: action)
+                    .font(.subheadline.weight(.semibold))
+                    .textCase(nil)
+                    .buttonStyle(.borderless)
+            }
+        }
     }
 }
 
 // MARK: - Estados: vazio, aviso, carregando
 
-/// Estado vazio do Firebase: ícone de 48 em on-surface-variant, título title-medium, texto e a ação.
+/// Estado vazio do sistema (ícone, título, texto e a ação).
 struct EmptyStateView: View {
-    let icon: String
+    let symbol: String
     let title: String
     var message: String?
     var actionTitle: String?
     var action: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 8) {
-            Icon(icon, size: 48)
-                .foregroundStyle(Theme.onSurfaceVariant)
-                .padding(.bottom, 8)
-            Text(title)
-                .textStyle(.titleMedium)
-                .foregroundStyle(Theme.onSurface)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
             if let message {
                 Text(message)
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .multilineTextAlignment(.center)
             }
+        } actions: {
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.m3(.filled))
-                    .padding(.top, 8)
+                    .actionButton(.primary, large: false)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 32)
-        .frame(maxWidth: .infinity)
     }
 }
 
-/// Aviso (callout do Firebase): fundo claro na cor, raio 8, ícone de 20 na cor, texto body-medium e a ação de texto à
-/// direita.
+/// Aviso dentro da tela: o fundo claro na cor, o símbolo, o texto e a ação à direita.
 struct NoticeBanner: View {
     let message: String
     var tone: Tone = .danger
@@ -527,34 +247,45 @@ struct NoticeBanner: View {
 
     var body: some View {
         let colors = Theme.colors(tone)
-        VStack(alignment: .trailing, spacing: 4) {
-            HStack(alignment: .top, spacing: 12) {
-                Icon(Self.icon(tone), size: 20)
-                    .foregroundStyle(colors.foreground)
+        HStack(alignment: .top, spacing: 12) {
+            SymbolImage(Self.symbol(tone))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(colors.foreground)
+            VStack(alignment: .leading, spacing: 6) {
                 Text(message)
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurface)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.m3(.text))
-                    .padding(.vertical, -4)
+                if let actionTitle, let action {
+                    Button(actionTitle, action: action)
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .tint(tone == .neutral ? Theme.accent : colors.foreground)
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: Theme.Shape.small).fill(colors.background))
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous).fill(colors.background))
+        .accessibilityElement(children: .combine)
     }
 
-    static func icon(_ tone: Tone) -> String {
+    static func symbol(_ tone: Tone) -> String {
         switch tone {
-        case .danger: return "CircleAlert"
-        case .warning: return "TriangleAlert"
-        case .success: return "CircleCheck"
-        default: return "Info"
+        case .danger: return "exclamationmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .success: return "checkmark.circle.fill"
+        default: return "info.circle.fill"
         }
+    }
+}
+
+extension View {
+    /// Linha da lista sem fundo nem margens, para cartões e avisos desenhados pelo app dentro dela.
+    func bareRow(top: CGFloat = 0, bottom: CGFloat = 0, horizontal: CGFloat = 0) -> some View {
+        listRowInsets(EdgeInsets(top: top, leading: horizontal, bottom: bottom, trailing: horizontal))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
 
@@ -562,85 +293,99 @@ struct LoadingView: View {
     var text = "Carregando…"
 
     var body: some View {
-        VStack(spacing: 16) {
-            CircularProgress()
+        VStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.large)
             Text(text)
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Theme.onSurfaceVariant)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - Aviso rápido (snackbar do M3: inverso, raio 4, 48 pt, embaixo)
+// MARK: - Aviso rápido (no vidro, no topo, como os avisos do sistema)
 
 struct ToastView: View {
     let toast: Toast
 
     var body: some View {
-        Text(toast.message)
-            .textStyle(.bodyMedium)
-            .foregroundStyle(Theme.inverseOnSurface)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(minHeight: 48)
-            .elevated(RoundedRectangle(cornerRadius: Theme.Shape.extraSmall), .level3, fill: Theme.inverseSurface)
-            .padding(.horizontal, 16)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(toast.isError ? "Erro: \(toast.message)" : toast.message)
+        HStack(spacing: 10) {
+            Image(systemName: toast.symbol ?? (toast.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill"))
+                .font(.title3)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(toast.isError ? Theme.danger : (toast.symbol == nil ? Theme.seal : Theme.accent))
+            Text(toast.message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
+        .glass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(toast.isError ? "Erro: \(toast.message)" : toast.message)
     }
 }
 
 struct ToastModifier: ViewModifier {
     @Binding var toast: Toast?
-    /// Distância do pé (acima da barra de navegação, quando há uma).
-    var bottomInset: CGFloat = 16
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
+        content.overlay(alignment: .top) {
             if let toast {
                 ToastView(toast: toast)
-                    .padding(.bottom, bottomInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onTapGesture { self.toast = nil }
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.2)) { self.toast = nil }
+                    }
+                    .gesture(DragGesture(minimumDistance: 8).onEnded { value in
+                        if value.translation.height < 0 {
+                            withAnimation(.easeOut(duration: 0.2)) { self.toast = nil }
+                        }
+                    })
                     .task(id: toast.id) {
                         UIAccessibility.post(notification: .announcement, argument: toast.message)
                         try? await Task.sleep(nanoseconds: 4_000_000_000)
                         if self.toast?.id == toast.id {
-                            withAnimation(Theme.motionExit) { self.toast = nil }
+                            withAnimation(.easeOut(duration: 0.25)) { self.toast = nil }
                         }
                     }
             }
         }
-        .animation(Theme.motionEmphasized, value: toast)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: toast)
+        .sensoryFeedback(trigger: toast) { _, new in
+            guard let new else { return nil }
+            return new.isError ? .error : .success
+        }
     }
 }
 
 extension View {
-    func toast(_ toast: Binding<Toast?>, bottomInset: CGFloat = 16) -> some View {
-        modifier(ToastModifier(toast: toast, bottomInset: bottomInset))
+    func toast(_ toast: Binding<Toast?>) -> some View {
+        modifier(ToastModifier(toast: toast))
     }
 }
 
-// MARK: - Janela (diálogo do M3: raio 28, branco, elevação 3, título 24/32, ações à direita)
+// MARK: - Confirmações (alerta do sistema, no vidro no iOS 26)
 
-/// Pedido de confirmação mostrado na janela do M3 (no lugar dos alertas e das folhas de ação do iOS).
+/// Pedido de confirmação mostrado no alerta do sistema.
 struct DialogRequest: Identifiable {
     let id = UUID()
     let title: String
     var message: String?
-    var icon: String?
     let confirmTitle: String
     var destructive = false
-    var cancelTitle: String? = "Cancelar"
+    var cancelTitle = "Cancelar"
     let action: () -> Void
 
-    init(title: String, message: String? = nil, icon: String? = nil, confirmTitle: String, destructive: Bool = false, cancelTitle: String? = "Cancelar", action: @escaping () -> Void) {
+    init(title: String, message: String? = nil, confirmTitle: String, destructive: Bool = false, cancelTitle: String = "Cancelar", action: @escaping () -> Void) {
         self.title = title
         self.message = message
-        self.icon = icon
         self.confirmTitle = confirmTitle
         self.destructive = destructive
         self.cancelTitle = cancelTitle
@@ -648,120 +393,22 @@ struct DialogRequest: Identifiable {
     }
 }
 
-struct DialogCard: View {
-    let request: DialogRequest
-    let finish: (Bool) -> Void
-
-    var body: some View {
-        VStack(alignment: request.icon == nil ? .leading : .center, spacing: 16) {
-            if let icon = request.icon {
-                Icon(icon, size: 24)
-                    .foregroundStyle(request.destructive ? Theme.error : Theme.onSurfaceVariant)
-            }
-            Text(request.title)
-                .textStyle(.headlineSmall)
-                .foregroundStyle(Theme.onSurface)
-                .multilineTextAlignment(request.icon == nil ? .leading : .center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if let message = request.message {
-                Text(message)
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                if let cancel = request.cancelTitle {
-                    Button(cancel) { finish(false) }
-                        .buttonStyle(.m3(.text))
-                        .accessibilityIdentifier("dialog-cancel")
-                }
-                Button(request.confirmTitle) { finish(true) }
-                    .buttonStyle(.m3(.filled, destructive: request.destructive))
-                    .accessibilityIdentifier("dialog-confirm")
-            }
-            .padding(.top, 8)
-            .padding(.bottom, -4)
-        }
-        .padding(24)
-        .frame(minWidth: 280, maxWidth: 560)
-        .elevated(RoundedRectangle(cornerRadius: Theme.Shape.extraLarge), .level3)
-        .padding(.horizontal, 24)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-    }
-}
-
-struct DialogHost: ViewModifier {
-    @Binding var request: DialogRequest?
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            ZStack {
-                if let request {
-                    Theme.scrim
-                        .ignoresSafeArea()
-                        .onTapGesture { self.request = nil }
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                    DialogCard(request: request) { confirmed in
-                        self.request = nil
-                        if confirmed {
-                            request.action()
-                        }
-                    }
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
-                }
-            }
-            .animation(Theme.motionEmphasized, value: request?.id)
-        }
-    }
-}
-
 extension View {
-    /// Mostra a janela do M3 por cima desta tela enquanto houver um pedido.
-    func dialogHost(_ request: Binding<DialogRequest?>) -> some View {
-        modifier(DialogHost(request: request))
-    }
-}
-
-// MARK: - Painel de baixo (bottom sheet do M3: raio 28, alça de 32 × 4, título 24/32)
-
-struct BottomSheet<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: () -> Content
-
-    init(title: String, @ViewBuilder content: @escaping () -> Content) {
-        self.title = title
-        self.content = content
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Capsule()
-                    .fill(Theme.onSurfaceVariant.opacity(0.4))
-                    .frame(width: 32, height: 4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 16)
-                    .padding(.bottom, 4)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .textStyle(.headlineSmall)
-                    .foregroundStyle(Theme.onSurface)
-                    .accessibilityAddTraits(.isHeader)
-                content()
+    /// Mostra o alerta de confirmação enquanto houver um pedido.
+    func dialogAlert(_ request: Binding<DialogRequest?>) -> some View {
+        alert(
+            request.wrappedValue?.title ?? "",
+            isPresented: Binding(get: { request.wrappedValue != nil }, set: { if !$0 { request.wrappedValue = nil } }),
+            presenting: request.wrappedValue
+        ) { pending in
+            Button(pending.confirmTitle, role: pending.destructive ? .destructive : nil) {
+                pending.action()
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            Button(pending.cancelTitle, role: .cancel) {}
+        } message: { pending in
+            if let message = pending.message {
+                Text(message)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Theme.surfaceContainerLowest.ignoresSafeArea())
-        .environment(\.fieldContainer, Theme.surfaceContainerLowest)
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(Theme.Shape.extraLarge)
-        .font(.m3(.bodyLarge))
     }
 }

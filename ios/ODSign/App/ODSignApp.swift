@@ -7,16 +7,12 @@ struct ODSignApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = AppModel(mock: AppConfig.isMock)
 
-    init() {
-        Theme.configureAppearance()
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.primary)
-                .font(.m3(.bodyLarge))
+                .tint(Theme.accent)
+                .modifier(ForcedColorScheme())
                 .task {
                     delegate.model = model
                     await model.start()
@@ -27,6 +23,18 @@ struct ODSignApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             model.scenePhaseChanged(phase)
+        }
+    }
+}
+
+/// O modo escuro forçado das capturas de revisão (`-ODSignDark`); fora delas, a aparência do iPhone.
+private struct ForcedColorScheme: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if AppConfig.forcesDarkMode {
+            content.preferredColorScheme(.dark)
+        } else {
+            content
         }
     }
 }
