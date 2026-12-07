@@ -80,7 +80,7 @@ class Envelope extends Model
         return $this->hasMany(AuditEvent::class)->orderBy('created_at')->orderBy('id');
     }
 
-    /** Carimbo FreeTSA do contrato final e selo ICP-Brasil do comprovante (no máximo um de cada). */
+    /** Carimbo do tempo do contrato final e selo ICP-Brasil do comprovante (no máximo um de cada). */
     public function proofs(): HasMany
     {
         return $this->hasMany(EnvelopeProof::class);

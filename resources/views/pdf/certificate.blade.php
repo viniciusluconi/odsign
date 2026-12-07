@@ -38,6 +38,7 @@
     $terms = 'https://'.config('site.domain').'/termos-de-uso';
     $ts = $timestamp ?? null;
     $tsIssued = $ts && $ts->isIssued();
+    $tsa = \App\Services\Proofs\Timestamp\TimestampAuthority::of($ts);
     $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
     $completedMeta = $events->firstWhere('action', 'completed')?->meta ?? [];
     $trailEmbedded = (bool) ($completedMeta['trail'] ?? false);
@@ -252,14 +253,14 @@
         @if (! empty($completedMeta['icp']))<br>{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).@endif
     </div>
     <div class="proof">
-        <div class="t">Carimbo do tempo — {!! $link('https://freetsa.org', 'FreeTSA') !!} (RFC 3161)</div>
+        <div class="t">Carimbo do tempo {!! $tsIssued ? '— '.$link($tsa::SITE, $tsa::NAME).' ' : '' !!}(RFC 3161)</div>
         @if ($tsIssued)
-            A FreeTSA atesta que esta versão do documento já existia na data e hora indicadas. Emitido em <b>{{ $ts->issued_at->copy()->timezone('UTC')->format('d/m/Y H:i:s') }} UTC</b> ({{ $fmt($ts->issued_at) }} {{ $tz }}) · série {{ strtoupper((string) $ts->meta('serial')) }} · política {{ $ts->meta('policy') }}.
+            A {{ $tsa::NAME }} atesta que esta versão do documento já existia na data e hora indicadas. Emitido em <b>{{ $ts->issued_at->copy()->timezone('UTC')->format('d/m/Y H:i:s') }} UTC</b> ({{ $fmt($ts->issued_at) }} {{ $tz }}) · série {{ strtoupper((string) $ts->meta('serial')) }} · política {{ $ts->meta('policy') }}.
             O arquivo .tsr acompanha o pacote ZIP (openssl ts -verify). Autoridade independente da ICP-Brasil.
         @elseif ($ts && $ts->status === 'failed')
             Não emitido até a geração deste comprovante: {{ $ts->last_error }} Situação atualizada em {!! $link($verifyUrl) !!}.
         @elseif ($ts)
-            Pendente: solicitado à FreeTSA e ainda não emitido em {{ $fmt(now()) }}. Situação atualizada em {!! $link($verifyUrl) !!}.
+            Pendente: solicitado e ainda não emitido em {{ $fmt(now()) }}. Situação atualizada em {!! $link($verifyUrl) !!}.
         @else
             Não aplicado a este envelope.
         @endif

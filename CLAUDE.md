@@ -84,6 +84,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 05/12/2026 | App do iPhone no Liquid Glass do iOS 26 (só o iPhone; o Android segue no Material 3): componentes do sistema no vidro (barra de abas que recolhe ao rolar, barras, folhas, alertas e menus), botões de ação no vidro com o estilo de antes no iOS 17 e 18, listas e formulários do sistema, SF Pro com Dynamic Type, SF Symbols, modo escuro e só as cores do ODSign; versão 1.3.0 | `docs/modulos/app-ios.md`, `docs/design-system.md` |
 | 07/12/2026 | Cadastro sem o campo de celular no site e nos apps, confirmado só pelo código enviado ao e-mail (fim da confirmação pelo WhatsApp e do código por SMS no cadastro); pelo Google ou pela Apple, a conta nasce sem código; a verificação em duas etapas não muda | `docs/modulos/cadastro-publico.md`, `docs/modulos/app-login.md` |
 | 07/12/2026 | WhatsApp e e-mail só para o funcionamento do aplicativo: convites, lembretes, códigos e avisos, sem mensagem promocional e sem ler o que chega | `docs/integracoes/whatsapp.md`, `docs/integracoes/mail.md` |
+| 07/12/2026 | DigiCert como reserva da FreeTSA no carimbo do tempo (integração própria, pedida só quando a FreeTSA falha), com a autoridade de cada carimbo nas telas, nos PDFs e na verificação; e cerca de 7 dias de novas tentativas, no lugar de 7 horas | `docs/integracoes/freetsa.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

@@ -8,6 +8,7 @@ use App\Models\SealCertificate;
 use App\Models\User;
 use App\Services\Proofs\OpenSsl;
 use App\Services\Proofs\Seal\DevPki;
+use App\Services\Proofs\Timestamp\DigiCert;
 use App\Services\Proofs\Timestamp\FreeTsa;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -26,6 +27,10 @@ trait InteractsWithProofs
     protected int $tsaCalls = 0;
 
     protected bool $tsaDown = false;
+
+    protected int $reserveCalls = 0;
+
+    protected bool $reserveDown = false;
 
     /** @var array<string, array{0: string, 1: int}> arquivo da PKI fictícia => [corpo, status] servido no lugar */
     protected array $pkiOverrides = [];
@@ -52,6 +57,8 @@ trait InteractsWithProofs
             'proofs.freetsa.ca_file' => $this->pki('root.crt'),
             'proofs.freetsa.tsa_cert' => $this->pki('tsa.crt'),
             'proofs.freetsa.min_interval_ms' => 0,
+            'proofs.digicert.ca_file' => $this->pki('root.crt'),
+            'proofs.digicert.min_interval_ms' => 0,
             'queue.default' => 'sync',
         ]);
         if ($fakeHttp) {
@@ -66,6 +73,14 @@ trait InteractsWithProofs
                 $this->tsaCalls++;
                 if ($this->tsaDown) {
                     return Http::failedConnection();
+                }
+
+                return Http::response(app(DevPki::class)->timestampReply($this->pki(), $request->body()), 200, ['Content-Type' => 'application/timestamp-reply']);
+            },
+            DigiCert::url() => function ($request) {
+                $this->reserveCalls++;
+                if ($this->reserveDown) {
+                    return Http::response('', 503);
                 }
 
                 return Http::response(app(DevPki::class)->timestampReply($this->pki(), $request->body()), 200, ['Content-Type' => 'application/timestamp-reply']);

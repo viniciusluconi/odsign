@@ -4,6 +4,7 @@ namespace App\Services\Proofs;
 
 use App\Models\Envelope;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
 use App\Support\Downloads;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 /**
  * Arquivos de um envelope concluído para download. Os três oferecidos na tela: "Documento assinado" (o documento com a
  * trilha de assinaturas no fim, bytes exatos do SHA-256), "Documento original" (os PDFs enviados, antes de assinar) e
- * "Trilha completa (.zip)" (tudo: documento assinado, original, comprovante selado quando houver, .tsr da FreeTSA com
+ * "Trilha completa (.zip)" (tudo: documento assinado, original, comprovante selado quando houver, .tsr do carimbo com
  * os certificados públicos e as instruções de verificação). Nada é recomposto: os PDFs saem como foram gravados.
  */
 class ProofPackage
@@ -125,10 +126,8 @@ class ProofPackage
             }
             if ($tsr) {
                 $zip->addFromString($tsr['name'], $tsr['content']);
-                foreach (['cacert.pem' => config('proofs.freetsa.ca_file'), 'tsa.crt' => config('proofs.freetsa.tsa_cert')] as $name => $path) {
-                    if ($path && is_file($path)) {
-                        $zip->addFromString("verificacao/freetsa-{$name}", (string) file_get_contents($path));
-                    }
+                foreach ($this->tsaFiles($e) as $name => $path) {
+                    $zip->addFromString("verificacao/{$name}", (string) file_get_contents($path));
                 }
             }
             $zip->addFromString('LEIA-ME.txt', $this->readme($e, $final, $tsr, $seal));
@@ -140,9 +139,18 @@ class ProofPackage
         }
     }
 
+    /** Certificados públicos da autoridade que emitiu o carimbo: raiz e, quando guardado, o da TSA. @return array<string, string> */
+    protected function tsaFiles(Envelope $e): array
+    {
+        $key = TimestampAuthority::of($e->proof('timestamp'))::KEY;
+
+        return array_filter(["{$key}-cacert.pem" => config("proofs.{$key}.ca_file"), "{$key}-tsa.crt" => config("proofs.{$key}.tsa_cert")], fn ($path) => $path && is_file($path));
+    }
+
     protected function readme(Envelope $e, array $final, ?array $tsr, $seal): string
     {
         $ts = $e->proof('timestamp');
+        $tsa = TimestampAuthority::of($ts);
         $lines = [
             config('app.name', 'ODSign').' — arquivos do envelope '.strtoupper($e->id),
             str_repeat('=', 60),
@@ -156,18 +164,18 @@ class ProofPackage
             '',
             'Comprovante de conclusão: a mesma trilha, com as provas de integridade (carimbo do tempo e selo).',
             '',
-            'Carimbo do tempo independente — FreeTSA (RFC 3161), independente da ICP-Brasil:',
+            'Carimbo do tempo'.($tsr ? ' — '.$tsa::NAME : '').' (RFC 3161), independente da ICP-Brasil:',
         ];
         if ($tsr && $ts) {
             array_push($lines,
-                '  Emitido em '.$ts->issued_at?->copy()->timezone('UTC')->format('Y-m-d H:i:s').' UTC (genTime informado pela FreeTSA), série '.strtoupper((string) $ts->meta('serial')).'.',
+                '  Emitido em '.$ts->issued_at?->copy()->timezone('UTC')->format('Y-m-d H:i:s').' UTC (genTime informado pela '.$tsa::NAME.'), série '.strtoupper((string) $ts->meta('serial')).'.',
                 '  Verificação independente (OpenSSL):',
-                '    openssl ts -verify -data '.escapeshellarg('./'.$final['name']).' -in '.escapeshellarg('./'.$tsr['name']).' -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt',
+                '    openssl ts -verify -data '.escapeshellarg('./'.$final['name']).' -in '.escapeshellarg('./'.$tsr['name']).' -CAfile verificacao/'.$tsa::KEY.'-cacert.pem'.(isset($this->tsaFiles($e)[$tsa::KEY.'-tsa.crt']) ? ' -untrusted verificacao/'.$tsa::KEY.'-tsa.crt' : ''),
                 '  Resultado esperado: "Verification: OK". Qualquer alteração no PDF faz a verificação falhar.',
             );
         } else {
             $lines[] = '  '.match ($ts?->status) {
-                'pending' => 'Pendente: a FreeTSA ainda não emitiu o carimbo. Baixe o pacote de novo mais tarde.',
+                'pending' => 'Pendente: o carimbo ainda não foi emitido. Baixe o pacote de novo mais tarde.',
                 'failed' => 'Não emitido: '.$ts->last_error,
                 default => 'Não aplicado a este envelope.',
             };

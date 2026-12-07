@@ -67,12 +67,13 @@ final class TimestampToken
             }
             $octet = Der::children($encap[1]['content'])[0];
             $tstDer = $octet['constructed'] ? implode('', array_map(fn ($c) => $c['content'], Der::children($octet['content']))) : $octet['content'];
-            $signer = null;
+            $certificates = [];
             foreach (array_slice($sd, 3) as $n) {
                 if ($n['tag'] === 0xA0) {
-                    $signer = Der::children($n['content'])[0]['raw'] ?? null;
+                    $certificates = Der::children($n['content']);
                 }
             }
+            $signer = self::signerCertificateFrom($certificates, end($sd));
 
             $tst = Der::children(Der::parse($tstDer)['content']);
             $imprint = Der::children($tst[2]['content']);
@@ -110,6 +111,30 @@ final class TimestampToken
 
             throw new ProofException('Resposta da autoridade de carimbo do tempo ilegível ('.$e->getMessage().').');
         }
+    }
+
+    /**
+     * Certificado de quem assinou: o emissor e a série do SignerInfo (o token pode trazer a cadeia toda, em qualquer
+     * ordem). Sem correspondência, o primeiro.
+     *
+     * @param  list<array<string, mixed>>  $certificates
+     * @param  array<string, mixed>  $signerInfos
+     */
+    protected static function signerCertificateFrom(array $certificates, array $signerInfos): ?string
+    {
+        $info = $signerInfos['tag'] === 0x31 ? (Der::children($signerInfos['content'])[0] ?? null) : null;
+        $sid = $info ? (Der::children($info['content'])[1] ?? null) : null;
+        if ($sid && $sid['tag'] === 0x30) {
+            foreach ($certificates as $c) {
+                $tbs = Der::children(Der::children($c['content'])[0]['content']);
+                $at = $tbs[0]['tag'] === 0xA0 ? 1 : 0; // versão explícita (v3)
+                if ($tbs[$at + 2]['raw'].$tbs[$at]['raw'] === $sid['content']) {
+                    return $c['raw'];
+                }
+            }
+        }
+
+        return $certificates[0]['raw'] ?? null;
     }
 
     /** @return list<string> */

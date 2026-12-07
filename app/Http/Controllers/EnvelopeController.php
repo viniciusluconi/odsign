@@ -749,7 +749,7 @@ class EnvelopeController extends Controller
         ]);
     }
 
-    /** Reprocessar uma prova (carimbo FreeTSA ou selo) que falhou ou ficou pendente. */
+    /** Reprocessar uma prova (carimbo ou selo) que falhou ou ficou pendente. */
     public function retryProof(Envelope $envelope, string $kind)
     {
         abort_unless(in_array($kind, ['timestamp', 'seal'], true), 404);

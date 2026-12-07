@@ -209,7 +209,7 @@ export interface EnvelopeInfo {
     fields: FieldInfo[];
 }
 
-/** Prova de um envelope concluído (carimbo FreeTSA ou selo ICP-Brasil); null = não aplicado. */
+/** Prova de um envelope concluído (carimbo do tempo ou selo ICP-Brasil); null = não aplicado. */
 export interface EnvelopeProofInfo {
     status: 'pending' | 'issued' | 'failed';
     issued: boolean;
@@ -223,6 +223,8 @@ export interface EnvelopeProofInfo {
     serial: string | null;
     policy: string | null;
     authority: string | null;
+    /** Autoridade do carimbo emitido: FreeTSA ou DigiCert. */
+    provider: string | null;
     cnpj: string | null;
     issuer_name: string | null;
     development: boolean;

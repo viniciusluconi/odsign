@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\WebhookTestController;
-use App\Jobs\TestFreeTsa;
+use App\Jobs\TestTimestampAuthority;
 use App\Models\Integration;
 use App\Models\SealCertificate;
 use App\Models\Setting;
@@ -22,7 +22,7 @@ use App\Services\Notifier;
 use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\SealPolicies;
 use App\Services\Proofs\SealService;
-use App\Services\Proofs\Timestamp\FreeTsa;
+use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
@@ -59,9 +59,11 @@ class IntegrationController extends Controller
         'smsmais' => ['token', 'long_sms', 'webhook_token'],
         // Firebase nos códigos por SMS do site (FirebasePhoneAuth): a configuração pública do app Web; desligado, sai pela SMS Mais.
         'firebase_sms' => ['api_key', 'project_id', 'app_id'],
-        // Provas do envelope concluído (globais, independentes): carimbo do tempo FreeTSA (sem credenciais) e selo
+        // Provas do envelope concluído (globais, independentes): carimbo do tempo FreeTSA, com a DigiCert de
+        // reserva (sem credenciais), e selo
         // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
         'freetsa' => [],
+        'digicert' => [],
         'icp_seal' => ['operator_cnpj', 'icp_brand'],
         // Continuar com o Google no login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile) e, no app
         // do iPhone, o Client ID do cliente do tipo iOS (docs/modulos/app-login.md).
@@ -133,7 +135,8 @@ class IntegrationController extends Controller
             'tab' => $request->input('tab', 'overview'),
             // Aplicativos conectados (OAuth): cadastrados pelo php artisan oauth:client.
             'oauthClients' => fn () => OAuthClientController::overview(),
-            'freetsa' => FreeTsa::publicInfo() + ['test_pending' => Cache::has(TestFreeTsa::PENDING_KEY), 'test_result' => Cache::get('proofs:freetsa:test-result'), 'tries' => (int) config('proofs.freetsa.tries'), 'min_interval_ms' => (int) config('proofs.freetsa.min_interval_ms')],
+            // Autoridades de carimbo do tempo: a FreeTSA e a reserva.
+            'tsa' => collect(TimestampAuthority::ALL)->mapWithKeys(fn ($a) => [$a::KEY => $a::publicInfo() + ['test_pending' => Cache::has(TestTimestampAuthority::pendingKey($a::KEY)), 'test_result' => Cache::get(TestTimestampAuthority::resultKey($a::KEY)), 'tries' => (int) config('proofs.freetsa.tries'), 'min_interval_ms' => (int) config('proofs.'.$a::KEY.'.min_interval_ms')]]),
             'seal' => [
                 'certificate' => SealCertificate::current()?->publicData(),
                 'history' => SealCertificate::whereIn('status', ['replaced', 'removed'])->latest('id')->limit(5)->get()->map(fn ($c) => $c->publicData()),
@@ -152,7 +155,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'digicert' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -517,11 +520,12 @@ class IntegrationController extends Controller
                     $ok = true;
                     break;
                 case 'freetsa':
+                case 'digicert':
                     // Pela fila, com o mesmo limite global de 1 requisição por segundo; o resultado aparece na tela.
-                    Cache::put(TestFreeTsa::PENDING_KEY, now()->toIso8601String(), 300);
-                    TestFreeTsa::dispatch();
+                    Cache::put(TestTimestampAuthority::pendingKey($type), now()->toIso8601String(), 300);
+                    TestTimestampAuthority::dispatch($type);
 
-                    return back()->with('success', 'Teste da FreeTSA enviado para a fila. O resultado aparece aqui em instantes.');
+                    return back()->with('success', 'Teste do carimbo enviado para a fila. O resultado aparece aqui em instantes.');
                 case 'icp_seal':
                     $msg = app(SealService::class)->test();
                     $ok = true;

@@ -43,7 +43,7 @@ class AuditEvent extends Model
         'identity_document_captured' => 'Documento pessoal fotografado',
         'tax_id_informed' => 'CPF ou CNPJ informado',
         'identity_document_viewed' => 'Documento pessoal visualizado',
-        'timestamped' => 'Carimbo do tempo (FreeTSA)',
+        'timestamped' => 'Carimbo do tempo',
         'sealed' => 'Selo eletrônico ICP-Brasil',
         'document_sealed' => 'Documento assinado com certificado ICP-Brasil',
         'correction_started' => 'Correção aberta',

@@ -118,7 +118,7 @@ Artisan::command('api:spec {--check : Só confere se docs/openapi.yaml está em 
 
 Artisan::command('proofs:sweep', function (ProofManager $proofs) {
     $this->info('Provas pendentes devolvidas à fila: '.$proofs->sweep());
-})->purpose('Reenfileira carimbos FreeTSA e selos pendentes sem tentativa recente');
+})->purpose('Reenfileira carimbos do tempo e selos pendentes sem tentativa recente');
 
 Artisan::command('ios:review-account {--email= : E-mail de login (padrão: revisao-apple@odsign.com.br)} {--senha : Gera uma nova senha} {--plano= : Plano da cortesia (padrão: Business)}', function (ReviewAccount $review) {
     try {

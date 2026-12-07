@@ -123,7 +123,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');
-        // Provas pendentes (carimbo FreeTSA e selo) sem tentativa recente voltam para a fila.
+        // Provas pendentes (carimbo do tempo e selo) sem tentativa recente voltam para a fila.
         $schedule->command('proofs:sweep')->everyTenMinutes()->withoutOverlapping();
 
         // Hospedagem compartilhada (HOSTING=shared, docs/hostinger.md): sem workers permanentes nem agentes do systemd,

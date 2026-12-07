@@ -27,7 +27,7 @@ class ProofManager
         }
     }
 
-    /** Põe na fila as provas pendentes (carimbo primeiro, para o comprovante já sair com a hora da FreeTSA). */
+    /** Põe na fila as provas pendentes (carimbo primeiro, para o comprovante já sair com a hora do carimbo). */
     public function dispatch(Envelope $envelope): void
     {
         $envelope->load('proofs');

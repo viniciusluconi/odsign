@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Prova emitida para um envelope concluído: `timestamp` (carimbo do tempo FreeTSA, RFC 3161, sobre os bytes do
+ * Prova emitida para um envelope concluído: `timestamp` (carimbo do tempo RFC 3161, sobre os bytes do
  * contrato final) ou `seal` (selo eletrônico ICP-Brasil do ODSign, PAdES, sobre o comprovante). Uma de cada por
  * envelope; `subject_sha256` é sempre o SHA-256 do contrato final. Só vira "issued" depois de verificada.
  */
@@ -15,7 +15,7 @@ class EnvelopeProof extends Model
 {
     use BelongsToAccount;
 
-    public const KINDS = ['timestamp' => 'Carimbo do tempo (FreeTSA)', 'seal' => 'Selo eletrônico ICP-Brasil'];
+    public const KINDS = ['timestamp' => 'Carimbo do tempo', 'seal' => 'Selo eletrônico ICP-Brasil'];
 
     protected $guarded = ['id'];
 

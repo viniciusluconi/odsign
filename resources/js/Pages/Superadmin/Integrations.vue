@@ -27,8 +27,8 @@ import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import IntegrationHealth, { integrationSituation, type IntegrationState } from '@/Components/Superadmin/IntegrationHealth.vue';
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
-interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; mailAddress: string | null; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
+interface TsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
+const props = defineProps<{ integrations: Record<string, I>; mailAddress: string | null; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; tsa: Record<'freetsa' | 'digicert', TsaInfo>; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -55,6 +55,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
     { type: 'apple', group: 'platform', name: 'Apple', title: 'Apple (Iniciar sessão com a Apple)', description: 'Entrar e criar conta com a Apple ID no app do iPhone: só nome e e-mail; o acesso é revogado na Apple quando a conta é excluída.', icon: LogIn },
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
+    { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
@@ -140,16 +141,19 @@ const OFF_IMPACT: Record<string, string> = {
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
-    freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo (os já carimbados não mudam).',
+    freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo, nem o da DigiCert (os já carimbados não mudam).',
+    digicert: 'com a FreeTSA fora do ar, o carimbo volta a ficar pendente até ela responder (os já carimbados não mudam).',
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
 };
+/** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
+const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
 function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
-    if (props.envFallback[t] && !['freetsa', 'icp_seal', 'webhooks'].includes(t)) return 'As credenciais desta tela deixam de valer e o ODSign volta a usar a configuração do .env deste servidor.';
-    return `${['freetsa', 'icp_seal', 'webhooks'].includes(t) ? 'Ao desligar,' : 'Sem a configuração no .env deste servidor,'} ${OFF_IMPACT[t] ?? 'ela para de funcionar até você ligar de novo.'}`;
+    if (props.envFallback[t] && !NO_SECRETS.includes(t)) return 'As credenciais desta tela deixam de valer e o ODSign volta a usar a configuração do .env deste servidor.';
+    return `${NO_SECRETS.includes(t) ? 'Ao desligar,' : 'Sem a configuração no .env deste servidor,'} ${OFF_IMPACT[t] ?? 'ela para de funcionar até você ligar de novo.'}`;
 }
 
 /** A integração no formato do IntegrationHealth (a mesma situação da aba Conexão do WhatsApp). */
@@ -173,13 +177,15 @@ const kpis = computed(() => {
     };
 });
 const current = computed(() => (tab.value === 'overview' ? null : list.value.find((x) => x.type === tab.value)!));
-/** Carimbo, selo e webhooks não têm segredos: o cartão principal é de configuração. */
-const formTitle = computed(() => (current.value && ['freetsa', 'icp_seal', 'webhooks'].includes(current.value.type) ? 'Configuração' : 'Credenciais'));
-const hasSecrets = computed(() => !!current.value && !['freetsa', 'icp_seal', 'webhooks'].includes(current.value.type));
+/** Autoridade de carimbo aberta (FreeTSA ou a reserva). */
+const tsaInfo = computed(() => (current.value?.type === 'freetsa' || current.value?.type === 'digicert' ? props.tsa[current.value.type] : null));
+/** Sem segredos, o cartão principal é de configuração. */
+const formTitle = computed(() => (current.value && NO_SECRETS.includes(current.value.type) ? 'Configuração' : 'Credenciais'));
+const hasSecrets = computed(() => !!current.value && !NO_SECRETS.includes(current.value.type));
 /** O que o "Ativa no painel" faz (no lugar do antigo cartão Como funciona). */
 const activeHelp = computed(() => {
     const c = current.value;
-    if (!c || c.type === 'freetsa' || c.type === 'icp_seal') return undefined;
+    if (!c || tsaInfo.value || c.type === 'icp_seal') return undefined;
     if (forms[c.type].active) return 'Usa as credenciais abaixo no lugar do .env.';
     return props.envFallback[c.type] ? 'Desligada: usa a configuração do .env deste servidor.' : 'Desligada: não há configuração no .env deste servidor.';
 });
@@ -190,13 +196,13 @@ const rowMenu = (t: string) => [
     { label: forms[t].active ? 'Desligar' : 'Ligar', action: () => toggle(t) },
 ];
 
-// Teste da FreeTSA pela fila: recarrega até o resultado chegar.
+// Teste do carimbo pela fila: recarrega até o resultado chegar.
 let tsaPoll: ReturnType<typeof setInterval> | undefined;
 watch(
-    () => props.freetsa.test_pending,
+    () => Object.values(props.tsa).some((t) => t.test_pending),
     (pending) => {
         clearInterval(tsaPoll);
-        if (pending) tsaPoll = setInterval(() => router.reload({ only: ['freetsa', 'integrations'] }), 2000);
+        if (pending) tsaPoll = setInterval(() => router.reload({ only: ['tsa', 'integrations'] }), 2000);
     },
     { immediate: true },
 );
@@ -328,15 +334,16 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 </p>
                             </div>
                         </template>
-                        <template v-else-if="current.type === 'freetsa'">
-                            <p class="text-sm text-on-surface-variant">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
+                        <template v-else-if="tsaInfo">
+                            <p class="text-sm text-on-surface-variant">Depois que o PDF final de um envelope é gravado, o ODSign envia à {{ current.name }}{{ current.type === 'digicert' ? ', só quando a FreeTSA falha,' : '' }} uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da autoridade) e guarda o .tsr. Não há credenciais: basta ativar.</p>
                             <dl class="grid grid-cols-1 gap-3 rounded-lg bg-surface-container-high p-3 text-sm sm:grid-cols-2">
-                                <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.url }}</span></UiDetail>
-                                <UiDetail stacked label="Limite">1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</UiDetail>
-                                <UiDetail stacked class="sm:col-span-2" label="Raiz da FreeTSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
-                                <UiDetail stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
+                                <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.url }}</span></UiDetail>
+                                <UiDetail stacked label="Limite">1 requisição a cada {{ tsaInfo.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ tsaInfo.tries }} tentativas com espera crescente</UiDetail>
+                                <UiDetail stacked class="sm:col-span-2" :label="`Raiz da ${current.name} (SHA-256)`"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
+                                <UiDetail v-if="current.type === 'freetsa'" stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
-                            <p class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
+                            <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva só age com a FreeTSA ligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
+                            <p v-else class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo sai pela DigiCert, quando ligada, ou fica pendente até a emissão (com a hora real informada pela autoridade).</p>
                         </template>
                         <template v-else-if="current.type === 'icp_seal'">
                             <div class="max-w-sm">
@@ -380,7 +387,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <p v-if="hasSecrets" class="text-xs text-on-surface-variant">Segredos aparecem mascarados; para mantê-los, deixe o valor como está. Ficam cifrados no banco.</p>
                     </form>
-                    <template v-if="current.type !== 'freetsa'" #footer>
+                    <template v-if="!tsaInfo" #footer>
                         <UiButton variant="primary" type="submit" form="integration-form" :loading="saving">Salvar</UiButton>
                     </template>
                 </UiCard>
@@ -394,9 +401,9 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
                                 <UiButton v-if="testUrl !== webhookTestUrl" variant="ghost" size="sm" class="-ml-3 self-start" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
                             </template>
-                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" role="status" class="flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
-                            <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-on-surface-variant">{{ freetsa.test_result }}</p>
-                            <UiButton variant="secondary" class="w-full" :loading="testing || (current.type === 'freetsa' && freetsa.test_pending)" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : current.type === 'freetsa' ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
+                            <p v-if="tsaInfo?.test_pending" role="status" class="flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
+                            <p v-else-if="current.i.last_test_ok && tsaInfo?.test_result" class="text-xs text-on-surface-variant">{{ tsaInfo.test_result }}</p>
+                            <UiButton variant="secondary" class="w-full" :loading="testing || !!tsaInfo?.test_pending" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : tsaInfo ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
                             <p v-if="current.type === 'icp_seal'" class="text-xs text-on-surface-variant">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>
                         </div>
                     </UiCard>
@@ -406,9 +413,10 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         <UiCopyField :value="webhookUrl" what="Endereço" compact />
                     </UiCard>
 
-                    <UiCard v-if="current.type === 'freetsa' || current.type === 'icp_seal'" title="Como funciona">
+                    <UiCard v-if="tsaInfo || current.type === 'icp_seal'" title="Como funciona">
                         <ul class="list-disc space-y-1.5 pl-4 text-sm text-on-surface-variant">
-                            <li>Global para todas as contas; vale para envelopes concluídos a partir da ativação (os anteriores não mudam).</li>
+                            <li v-if="current.type === 'digicert'">Global para todas as contas; atende também os carimbos que já esperavam a FreeTSA (os emitidos não mudam).</li>
+                            <li v-else>Global para todas as contas; vale para envelopes concluídos a partir da ativação (os anteriores não mudam).</li>
                             <li>Carimbo e selo são independentes: um pode sair com o outro pendente, e cada falha mostra o próprio motivo na página do envelope, com Reprocessar.</li>
                             <li v-if="current.type === 'icp_seal'">Trocar ou remover o certificado só afeta selagens novas.</li>
                             <li v-else>Os arquivos (.tsr, contrato e comprovante) ficam no pacote ZIP do envelope, com o comando de verificação.</li>

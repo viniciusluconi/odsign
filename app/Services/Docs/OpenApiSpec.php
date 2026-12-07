@@ -354,7 +354,7 @@ class OpenApiSpec
                         | `combined` | Trilha completa em ZIP quando há carimbo ou selo emitido. Nos demais casos, o mesmo PDF de `signed` |
                         | `final` | o contrato final exatamente como gravado na conclusão (bytes do `final_sha256`) |
                         | `certificate` | comprovante de conclusão (PDF), selado com o selo eletrônico ICP-Brasil da plataforma quando `proofs.seal.issued` |
-                        | `timestamp` | carimbo do tempo RFC 3161 da FreeTSA sobre o contrato final (`.tsr`) |
+                        | `timestamp` | carimbo do tempo RFC 3161 (FreeTSA ou DigiCert) sobre o contrato final (`.tsr`) |
 
                         Confira a integridade calculando o SHA-256 do arquivo `signed` (ou `final`) e comparando com
                         `final_sha256`.
@@ -768,7 +768,7 @@ class OpenApiSpec
                 'type' => 'object',
                 'description' => 'Provas de integridade do envelope concluído. `timestamp` e `seal` são `null` quando a integração não estava ativa na conclusão.',
                 'properties' => [
-                    'timestamp' => ['oneOf' => [['$ref' => '#/components/schemas/Proof'], ['type' => 'null']], 'description' => 'Carimbo do tempo RFC 3161 (FreeTSA) sobre o documento assinado.'],
+                    'timestamp' => ['oneOf' => [['$ref' => '#/components/schemas/Proof'], ['type' => 'null']], 'description' => 'Carimbo do tempo RFC 3161 (FreeTSA ou DigiCert, em `provider`) sobre o documento assinado.'],
                     'seal' => ['oneOf' => [['$ref' => '#/components/schemas/Proof'], ['type' => 'null']], 'description' => 'Selo eletrônico ICP-Brasil da plataforma sobre o comprovante de conclusão.'],
                     'package' => ['type' => 'boolean', 'description' => 'Há prova emitida (a trilha completa em ZIP inclui as provas).'],
                 ],
@@ -788,6 +788,7 @@ class OpenApiSpec
                     'serial' => ['type' => ['string', 'null']],
                     'policy' => ['type' => ['string', 'null']],
                     'authority' => ['type' => ['string', 'null'], 'description' => 'Quem emitiu (TSA ou titular do certificado do selo).'],
+                    'provider' => ['type' => ['string', 'null'], 'enum' => ['FreeTSA', 'DigiCert', null], 'description' => 'Autoridade do carimbo emitido (`null` no selo e enquanto não há carimbo).'],
                     'cnpj' => ['type' => ['string', 'null'], 'description' => 'CNPJ do titular do selo.'],
                     'issuer_name' => ['type' => ['string', 'null'], 'description' => 'Autoridade certificadora do selo.'],
                     'development' => ['type' => 'boolean', 'description' => '`true` só fora de produção (credencial de desenvolvimento).'],

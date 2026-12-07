@@ -6,23 +6,54 @@ use App\Models\Envelope;
 use App\Models\EnvelopeProof;
 use App\Models\Integration;
 use App\Services\AuditLogger;
+use App\Services\Proofs\Timestamp\DigiCert;
 use App\Services\Proofs\Timestamp\FreeTsa;
+use App\Services\Proofs\Timestamp\TimestampAuthority;
+use App\Services\Proofs\Timestamp\TimestampToken;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Carimbo do tempo FreeTSA sobre o contrato final já gravado. Sempre lê os bytes publicados (final_document_path)
+ * Carimbo do tempo sobre o contrato final já gravado: pela FreeTSA e, quando ela falha, pela DigiCert (a reserva, se
+ * ligada). Sempre lê os bytes publicados (final_document_path)
  * e confere que o SHA-256 deles é o registrado no envelope e na prova antes de pedir o carimbo: nenhuma
- * retentativa carimba outra versão. A data do carimbo é a genTime informada pela FreeTSA (hora real da emissão,
+ * retentativa carimba outra versão. A data do carimbo é a genTime informada pela autoridade (hora real da emissão,
  * mesmo quando o pedido sai horas depois da conclusão).
  */
 class TimestampService
 {
-    public function __construct(protected FreeTsa $tsa, protected DocumentStorage $storage, protected AuditLogger $audit) {}
+    public function __construct(protected FreeTsa $primary, protected DigiCert $reserve, protected DocumentStorage $storage, protected AuditLogger $audit) {}
 
     public static function enabled(): bool
     {
-        return (bool) Integration::active('freetsa');
+        return (bool) Integration::active(FreeTsa::KEY);
+    }
+
+    public static function reserveEnabled(): bool
+    {
+        return (bool) Integration::active(DigiCert::KEY);
+    }
+
+    /**
+     * Carimbo da FreeTSA ou, em qualquer falha dela, da reserva ligada. Com as duas falhando, vale tentar de novo se uma
+     * das falhas for passageira.
+     *
+     * @return array{request: string, token: TimestampToken, authority: TimestampAuthority}
+     */
+    protected function stamp(string $digest): array
+    {
+        try {
+            return $this->primary->stamp($digest) + ['authority' => $this->primary];
+        } catch (ProofException $e) {
+            if (! self::reserveEnabled()) {
+                throw $e;
+            }
+        }
+        try {
+            return $this->reserve->stamp($digest) + ['authority' => $this->reserve];
+        } catch (ProofException $r) {
+            throw new ProofException($e->getMessage().' Reserva: '.$r->getMessage(), $e->transient || $r->transient, $r);
+        }
     }
 
     public function issue(EnvelopeProof $proof): EnvelopeProof
@@ -42,7 +73,7 @@ class TimestampService
                 throw new ProofException('O arquivo do contrato final no armazenamento não corresponde ao SHA-256 registrado.');
             }
 
-            ['request' => $request, 'token' => $token] = $this->tsa->stamp($digest);
+            ['request' => $request, 'token' => $token, 'authority' => $authority] = $this->stamp($digest);
 
             $path = preg_replace('/\.pdf$/', '', $envelope->final_document_path).'.tsr';
             $this->storage->put($path, $token->response);
@@ -55,8 +86,8 @@ class TimestampService
                 'last_error' => null,
                 'next_attempt_at' => null,
                 'meta' => [
-                    'authority' => 'FreeTSA',
-                    'url' => FreeTsa::url(),
+                    'authority' => $authority::NAME,
+                    'url' => $authority::url(),
                     'gen_time' => $token->genTimeRaw,
                     'serial' => $token->serialHex,
                     'policy' => $token->policyOid,
@@ -68,18 +99,19 @@ class TimestampService
                     'request_b64' => base64_encode($request),
                 ],
             ])->save();
-            $this->audit->log($envelope, 'timestamped', 'Carimbo do tempo emitido pela FreeTSA (RFC 3161) para o contrato final em '.$token->genTime->format('d/m/Y H:i:s').' UTC · série '.strtoupper((string) $token->serialHex), null, [], $proof->subject_sha256);
+            $this->audit->log($envelope, 'timestamped', 'Carimbo do tempo emitido pela '.$authority::NAME.' (RFC 3161) para o contrato final em '.$token->genTime->format('d/m/Y H:i:s').' UTC · série '.strtoupper((string) $token->serialHex), null, [], $proof->subject_sha256);
 
             return $proof;
         });
     }
 
-    /** Teste da integração: carimba um resumo de exemplo e confere a resposta (mesmo limite de 1/s). */
-    public function test(): string
+    /** Teste de uma integração (freetsa ou digicert): carimba um resumo de exemplo e confere a resposta (mesmo limite). */
+    public function test(string $type): string
     {
         $digest = hash('sha256', 'Teste de carimbo do tempo do ODSign '.now()->toIso8601String().' '.bin2hex(random_bytes(8)), true);
-        ['token' => $token] = $this->tsa->stamp($digest);
+        $authority = $type === DigiCert::KEY ? $this->reserve : $this->primary;
+        ['token' => $token] = $authority->stamp($digest);
 
-        return 'Carimbo de teste emitido e conferido: '.($token->signerName() ?? 'FreeTSA').' · '.$token->genTime->format('d/m/Y H:i:s').' UTC · série '.strtoupper((string) $token->serialHex).' · política '.$token->policyOid.'.';
+        return 'Carimbo de teste emitido e conferido: '.($token->signerName() ?? $authority::NAME).' · '.$token->genTime->format('d/m/Y H:i:s').' UTC · série '.strtoupper((string) $token->serialHex).' · política '.$token->policyOid.'.';
     }
 }

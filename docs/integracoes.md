@@ -13,6 +13,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Firebase (códigos por SMS no site; tipo `firebase_sms`, em Superadmin › SMS › Conexão) | chave da API Web, ID do projeto e ID do app Web (valores públicos do SDK) | confere a chave no Firebase e o domínio do app entre os autorizados |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
+| DigiCert (reserva do carimbo do tempo) | nenhum (só ativar; age só quando a FreeTSA falha) | o mesmo teste, na própria DigiCert |
 | Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web (e, para o app do iPhone, o Client ID de um cliente do tipo iOS); a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
 | Apple (Iniciar sessão com a Apple no app do iPhone; tipo `apple`) | Team ID (vazio = `IOS_TEAM_ID`), Key ID e a chave .p8 com o serviço Sign in with Apple ([`modulos/app-login.md`](modulos/app-login.md)) | troca um código inválido em `appleid.apple.com/auth/token` com o client_secret assinado: `invalid_grant` = chave aceita, `invalid_client` = recusada |
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
@@ -50,8 +51,8 @@ Sistemas de outras empresas (aplicativos conectados) se conectam a uma conta pel
 - Os eventos do aplicativo vão à URL de eventos dele, assinados com o segredo dele, pelo mesmo `DeliverWebhook` dos webhooks (também sem a funcionalidade `webhooks`).
 - Detalhes, regras e referências: [integracoes/oauth.md](integracoes/oauth.md).
 
-## Provas do envelope (FreeTSA e selo ICP-Brasil)
-- Independentes: o carimbo FreeTSA cobre os bytes exatos do contrato final (o documento com a trilha de assinaturas no fim); o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
+## Provas do envelope (carimbo do tempo e selo ICP-Brasil)
+- Independentes: o carimbo do tempo (FreeTSA, com a DigiCert de reserva) cobre os bytes exatos do contrato final (o documento com a trilha de assinaturas no fim); o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
 - Downloads da tela: **Documento assinado** (`signed`), **Documento original** (`original`) e **Trilha completa (.zip)** (`package`: documento assinado, original, comprovante selado quando emitido, `.tsr` com os certificados públicos e LEIA-ME). `final`, `certificate` e `timestamp` continuam nas rotas e na API; nos envelopes anteriores à trilha sem prova emitida, `signed` junta o contrato final e o comprovante.
 - Detalhes: [integracoes/freetsa.md](integracoes/freetsa.md) e [integracoes/selo-icp-brasil.md](integracoes/selo-icp-brasil.md).
 

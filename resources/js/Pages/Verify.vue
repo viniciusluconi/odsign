@@ -124,7 +124,7 @@ const sealChecks = computed(() =>
             <ProofStatus v-if="r.valid" kind="timestamp" :proof="r.timestamp ?? null" compact>
                 <p v-if="liveTs" class="mt-2 flex items-start gap-2 text-sm">
                     <component :is="icon(liveTs.ok)" :size="18" class="mt-px shrink-0" :class="tone(liveTs.ok)" />
-                    {{ liveTs.ok ? 'Conferido agora: o carimbo da FreeTSA corresponde a este arquivo (assinatura e cadeia válidas).' : `Conferido agora: ${liveTs.reason}` }}
+                    {{ liveTs.ok ? `Conferido agora: o carimbo da ${r.timestamp?.provider} corresponde a este arquivo (assinatura e cadeia válidas).` : `Conferido agora: ${liveTs.reason}` }}
                 </p>
             </ProofStatus>
 

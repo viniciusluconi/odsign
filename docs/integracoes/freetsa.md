@@ -1,7 +1,22 @@
-# Carimbo do tempo — FreeTSA (RFC 3161)
+# Carimbo do tempo — FreeTSA e DigiCert (RFC 3161)
 
 Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelope concluído. Integração global
 (tipo `freetsa`), sem credenciais: Superadmin › Integrações › FreeTSA › ativar.
+
+## Reserva: DigiCert (07/12/2026)
+Integração `digicert` (Superadmin › Integrações › DigiCert), sem credenciais e desligada até o Superadmin ligar. Com ela e
+a FreeTSA ligadas, qualquer falha da FreeTSA (fora do ar, recusa ou resposta que não confere) leva o pedido à DigiCert na
+mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue pendente com os dois motivos.
+- `POST http://timestamp.digicert.com`: o servidor público só atende por HTTP. Só o SHA-256 e o nonce trafegam, e a
+  resposta passa pelas mesmas conferências, até a raiz DigiCert Trusted Root G4 (`resources/certs/digicert/cacert.pem`,
+  SHA-256 do DER `55:2F:7B:DC:…:99:88`, igual à de `cacerts.digicert.com`; validade até 15/01/2038). O certificado da
+  TSA muda pelo menos a cada 15 meses e vem no carimbo: só a raiz fica guardada.
+- Quem emitiu fica em `meta.authority` (`TimestampAuthority::of`) e aparece no envelope, no histórico, no comprovante,
+  na Trilha completa (`verificacao/digicert-cacert.pem` e o comando próprio), na verificação pública e na API
+  (`proofs.timestamp.provider`). Carimbo já emitido nunca é refeito.
+- A DigiCert não publica limite, garantia nem condição de uso desse servidor para quem não é cliente: serve de reserva,
+  no máximo 1 requisição por segundo. A Política de privacidade e os Termos de uso do site citam só a FreeTSA e
+  precisam citar a DigiCert.
 
 ## Fluxo
 1. `CompletionService` grava o contrato final em `envelopes/{conta}/{envelope}/final-{sha256[0..16]}.pdf` (caminho
@@ -22,18 +37,20 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
 - Política de uso da FreeTSA: *"a maximum of one timestamping request per second per IP address is permitted"*.
   `EgressThrottle` (cache compartilhado, trava + último horário) garante no máximo uma requisição por vez e 1 s entre o
   início de duas, para todos os processos do servidor — inclusive o botão **Testar carimbo**, que vai pela fila
-  (`TestFreeTsa`) e mostra o resultado quando termina.
+  (`TestTimestampAuthority`) e mostra o resultado quando termina.
 - Tempo limite de 15 s (conexão 5 s). Falha de rede, HTTP diferente de 2xx, tipo de conteúdo inesperado ou
   `timeNotAvailable/systemFailure` são passageiras: a prova fica **pendente** (`next_attempt_at`, `last_error`) e a fila
-  tenta de novo com espera crescente (15 s, 1 min, 5 min, 15 min, 30 min, 1 h, 1 h, 2 h, 2 h; 10 tentativas,
-  `FREETSA_TRIES`). Depois disso, ou numa recusa definitiva (resposta que não confere), vira `failed` com o motivo.
+  tenta de novo com espera crescente (15 s, 1 min, 5 min, 15 min, 30 min, 1 h, 1 h e depois a cada 2 h; 90 tentativas,
+  `FREETSA_TRIES`, cerca de 7 dias). Depois disso, ou numa recusa definitiva (resposta que não confere), vira `failed`
+  com o motivo. Eram 10 tentativas (cerca de 7 h) até 07/12/2026, quando a FreeTSA passou o dia respondendo HTTP 502
+  (o site dela também) e um carimbo falhou de vez.
 - `proofs:sweep` (a cada 10 min) devolve à fila provas pendentes sem tentativa recente. O remetente (ou admin da
   conta) pode **Reprocessar** na página do envelope (`POST /envelopes/{id}/provas/timestamp/reprocessar`, 20/min):
   zera as tentativas e enfileira na hora. Numa prova pendente à espera da próxima tentativa, o job devolvido à fila
   com atraso segura o bloqueio de job único (`ShouldBeUnique`, até 1 h); o Reprocessar solta esse bloqueio antes de
   enfileirar. Se o job atrasado rodar depois, encontra a prova emitida (ou a trava `proofs:timestamp:{id}`) e não
   pede outro carimbo. A varredura não solta o bloqueio (não duplica jobs com a fila atrasada).
-- Botão **Testar carimbo**: job único `TestFreeTsa` com validade de 6 min (`uniqueFor`); um job perdido não bloqueia
+- Botão **Testar carimbo**: job único por autoridade, `TestTimestampAuthority`, com validade de 6 min (`uniqueFor`); um job perdido não bloqueia
   os testes seguintes.
 - A conclusão do envelope nunca espera a FreeTSA.
 
@@ -47,7 +64,7 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
   comando: `openssl ts -verify -data contrato.pdf -in contrato.pdf.tsr -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt`.
   As rotas `GET /envelopes/{id}/baixar/timestamp` (remetente), `/assinar/{token}/baixar/timestamp` (signatário) e
   `GET /api/v1/envelopes/{id}/documents/timestamp` (API) continuam entregando só o `.tsr` (`application/timestamp-reply`).
-- Verificação pública (`verificar.odsign.com.br`, `routes/verify.php`): com o PDF enviado (`POST /`, 20 por minuto por IP), o carimbo é conferido de novo sobre os bytes recebidos (`FreeTsa::verifyFile`,
+- Verificação pública (`verificar.odsign.com.br`, `routes/verify.php`): com o PDF enviado (`POST /`, 20 por minuto por IP), o carimbo é conferido de novo sobre os bytes recebidos (`TimestampAuthority::verifyFile`,
   `-attime genTime`). Se o `.tsr` ou os certificados não puderem ser lidos no servidor, a página responde normalmente
   com "verificação do carimbo indisponível no momento" (nunca erro 500).
 - Acesso: downloads e Reprocessar passam pelo tenant (outra conta = 404) e por `authorizeView`/`authorizeManage`
@@ -67,17 +84,18 @@ A política no TSTInfo é `1.2.3.4.1` (padrão do OpenSSL, não documentada pela
 ## Testes
 `tests/Feature/Proofs/EnvelopeProofsTest.php` e `SealAndTimestampIntegrationTest.php` (TSA de desenvolvimento
 respondendo no lugar da FreeTSA, sob a PKI fictícia); `FreeTsaLiveTest.php` usa a FreeTSA real com `FREETSA_LIVE=1`
-(uma requisição) e grava os arquivos em `FREETSA_LIVE_OUT`.
+(uma requisição) e grava os arquivos em `FREETSA_LIVE_OUT`. `tests/Fixtures/tsa` guarda uma resposta real da DigiCert
+para conferir a cadeia sem rede.
 
 ## Pontos de entrada
-- Serviços: `App\Services\Proofs\Timestamp\FreeTsa` (url, buildRequest, newNonce, stamp, verifyResponse, verifyFile,
-  publicInfo), `TimestampToken`, `TimestampService` (enabled, issue, test), `EgressThrottle::freeTsa()`, `OpenSsl`,
+- Serviços: `App\Services\Proofs\Timestamp\TimestampAuthority` (base de `FreeTsa` e `DigiCert`: of, url, buildRequest, newNonce, stamp, verifyResponse, verifyFile,
+  publicInfo), `TimestampToken`, `TimestampService` (enabled, reserveEnabled, issue, test), `EgressThrottle::for()`, `OpenSsl`,
   `ProofException`, `ProofManager` (register, dispatch, queue, retry, sweep), `ProofPackage`.
 - Filas: `App\Jobs\IssueTimestamp` (único por prova, tentativas contadas na prova, `Concerns\ProcessesProof`),
-  `App\Jobs\TestFreeTsa`; comando `proofs:sweep` (agendado a cada 10 min em `bootstrap/app.php`).
+  `App\Jobs\TestTimestampAuthority`; comando `proofs:sweep` (agendado a cada 10 min em `bootstrap/app.php`).
 - Rotas: `GET /envelopes/{envelope}/baixar/{kind}`, `POST /envelopes/{envelope}/provas/{kind}/reprocessar`,
   `GET /assinar/{token}/baixar/{kind}`, `GET /api/v1/envelopes/{id}/documents/{kind}`, `verificar.odsign.com.br` (`verify.show`/`verify.check`),
-  `POST /superadmin/integracoes/freetsa/testar`.
+  `POST /superadmin/integracoes/{freetsa,digicert}/testar`.
 - Telas: Superadmin › Integrações › FreeTSA (`Superadmin/Integrations.vue`), página do envelope (`Envelopes/Show.vue`,
   `ProofStatus`), assinatura concluída, verificação pública (`Verify.vue`), comprovante (`pdf/certificate.blade.php`).
 

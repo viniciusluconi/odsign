@@ -2,6 +2,7 @@
 
 namespace App\Services\Proofs;
 
+use App\Services\Proofs\Timestamp\TimestampAuthority;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
@@ -11,11 +12,14 @@ use Illuminate\Support\Facades\Cache;
  */
 class EgressThrottle
 {
-    public function __construct(protected string $service, protected int $minIntervalMs, protected string $egressKey = 'default') {}
+    public function __construct(protected string $service, protected int $minIntervalMs, protected string $egressKey = 'default', protected ?string $label = null) {}
 
-    public static function freeTsa(): self
+    /** @param class-string<TimestampAuthority> $authority */
+    public static function for(string $authority): self
     {
-        return new self('freetsa', max(0, (int) config('proofs.freetsa.min_interval_ms', 1000)), (string) config('proofs.freetsa.egress_key', 'default'));
+        $key = $authority::KEY;
+
+        return new self($key, max(0, (int) config("proofs.{$key}.min_interval_ms", 1000)), (string) config("proofs.{$key}.egress_key", 'default'), $authority::NAME);
     }
 
     protected function key(string $suffix): string
@@ -45,7 +49,7 @@ class EgressThrottle
                 }
             });
         } catch (LockTimeoutException $e) {
-            throw ProofException::transient('Fila de requisições à '.($this->service === 'freetsa' ? 'FreeTSA' : $this->service).' ocupada; nova tentativa em instantes.', $e);
+            throw ProofException::transient('Fila de requisições à '.($this->label ?? $this->service).' ocupada; nova tentativa em instantes.', $e);
         }
     }
 }

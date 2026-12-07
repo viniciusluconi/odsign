@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Envelope;
 use App\Models\EnvelopeProof;
 use App\Services\Proofs\Seal\PadesVerifier;
-use App\Services\Proofs\Timestamp\FreeTsa;
+use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Presenter;
 use App\Support\ShortLink;
@@ -16,7 +16,7 @@ use Inertia\Response;
 
 /**
  * Verificação pública (verificar.odsign.com.br, routes/verify.php): por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
- * (contrato final ou comprovante selado registrados), verificação do carimbo FreeTSA e verificação do selo.
+ * (contrato final ou comprovante selado registrados), verificação do carimbo do tempo e verificação do selo.
  * Com o arquivo enviado, carimbo e selo são conferidos de novo, agora, sobre os bytes recebidos.
  */
 class VerifyController extends Controller
@@ -66,11 +66,11 @@ class VerifyController extends Controller
             $bytes = (string) file_get_contents($uploaded);
             if ($match === 'contract' && ($ts = $e->proof('timestamp')) && $ts->isIssued()) {
                 try {
-                    $r = app(FreeTsa::class)->verifyFile(app(DocumentStorage::class)->get($ts->path), $uploaded);
+                    $r = app(TimestampAuthority::of($ts))->verifyFile(app(DocumentStorage::class)->get($ts->path), $uploaded);
                     $live['timestamp'] = ['ok' => $r['ok'], 'reason' => $r['reason']];
                 } catch (\Throwable) {
-                    // Armazenamento ou certificados da FreeTSA indisponíveis no servidor: a página pública não cai.
-                    $live['timestamp'] = ['ok' => false, 'reason' => 'verificação do carimbo indisponível no momento (arquivo do carimbo ou certificados da FreeTSA inacessíveis no servidor). Tente de novo mais tarde.'];
+                    // Armazenamento ou certificados da autoridade indisponíveis no servidor: a página pública não cai.
+                    $live['timestamp'] = ['ok' => false, 'reason' => 'verificação do carimbo indisponível no momento (arquivo do carimbo ou certificados da autoridade inacessíveis no servidor). Tente de novo mais tarde.'];
                 }
             }
             if ($match !== 'contract' && str_contains($bytes, '/ByteRange')) {

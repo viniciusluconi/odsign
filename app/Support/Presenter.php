@@ -8,6 +8,7 @@ use App\Models\Envelope;
 use App\Models\EnvelopeProof;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\SignerAttachments;
 
 /** Converte models em arrays enxutos para as páginas Inertia e a API. */
@@ -141,7 +142,7 @@ class Presenter
     }
 
     /**
-     * Provas do envelope concluído (carimbo FreeTSA e selo ICP-Brasil): só dados públicos e o estado real.
+     * Provas do envelope concluído (carimbo do tempo e selo ICP-Brasil): só dados públicos e o estado real.
      * null = a integração não estava ativa na conclusão (não aplicado).
      */
     public static function proofs(Envelope $e): array
@@ -165,6 +166,8 @@ class Presenter
                 'serial' => $p->kind === 'timestamp' ? $p->meta('serial') : $p->meta('serial_hex'),
                 'policy' => $p->kind === 'timestamp' ? $p->meta('policy') : $p->meta('signature_policy'),
                 'authority' => $p->kind === 'timestamp' ? $p->meta('tsa_name') : $p->meta('subject_name'),
+                // Nome curto da autoridade do carimbo emitido (FreeTSA ou a reserva, DigiCert).
+                'provider' => $p->kind === 'timestamp' && $p->isIssued() ? TimestampAuthority::of($p)::NAME : null,
                 'cnpj' => $p->kind === 'seal' ? $p->meta('cnpj') : null,
                 'issuer_name' => $p->kind === 'seal' ? $p->meta('issuer_name') : null,
                 'development' => (bool) $p->meta('development'),

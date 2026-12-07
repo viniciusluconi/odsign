@@ -34,7 +34,7 @@ const reissue = (p: QueuedProof) => router.post(route('superadmin.system.proofs.
 </script>
 
 <template>
-    <UiCard :title="`Provas pendentes ou com falha${data.total ? ` (${data.total.toLocaleString('pt-BR')})` : ''}`" description="Carimbo do tempo (FreeTSA) e selo ICP-Brasil dos envelopes concluídos." :padded="false">
+    <UiCard :title="`Provas pendentes ou com falha${data.total ? ` (${data.total.toLocaleString('pt-BR')})` : ''}`" description="Carimbo do tempo e selo ICP-Brasil dos envelopes concluídos." :padded="false">
         <ul v-if="data.items.length" class="divide-y divide-outline-variant">
             <li v-for="p in data.items" :key="p.id" class="flex min-h-14 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
                 <div class="min-w-[12rem] flex-1">

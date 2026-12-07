@@ -11,7 +11,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/** Carimbo do tempo FreeTSA do contrato final (limite global de 1 requisição por segundo, tentativas crescentes). */
+/** Carimbo do tempo do contrato final, pela FreeTSA ou pela reserva (limite global de 1 requisição por segundo, tentativas crescentes). */
 class IssueTimestamp implements ShouldBeUnique, ShouldQueue
 {
     use ProcessesProof, Queueable;

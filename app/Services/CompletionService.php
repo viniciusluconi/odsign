@@ -121,7 +121,7 @@ class CompletionService
             if ($icp) {
                 $this->audit->log($envelope, 'document_sealed', 'Documento assinado digitalmente com o certificado ICP-Brasil de '.$icp['subject_name'].' (CNPJ '.Cnpj::format($icp['cnpj']).')'.(! empty($icp['development']) ? ' — credencial de desenvolvimento' : ''), null, [], $sha);
             }
-            // Provas das integrações ativas agora (carimbo FreeTSA e selo ICP-Brasil), pendentes até a fila emitir.
+            // Provas das integrações ativas agora (carimbo do tempo e selo ICP-Brasil), pendentes até a fila emitir.
             $this->proofs->register($envelope);
 
             // Certificado depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão

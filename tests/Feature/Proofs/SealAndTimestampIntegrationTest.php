@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Proofs;
 
-use App\Jobs\TestFreeTsa;
+use App\Jobs\TestTimestampAuthority;
 use App\Models\ActivityLog;
 use App\Models\Integration;
 use App\Models\SealCertificate;
@@ -240,13 +240,13 @@ class SealAndTimestampIntegrationTest extends TestCase
     {
         Queue::fake();
         $this->actingAs($this->admin)->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
-        Queue::assertPushed(TestFreeTsa::class);
-        $this->actingAs($this->admin)->get(route('superadmin.integrations.index', ['tab' => 'freetsa']))->assertInertia(fn ($p) => $p->where('freetsa.test_pending', true));
+        Queue::assertPushed(TestTimestampAuthority::class);
+        $this->actingAs($this->admin)->get(route('superadmin.integrations.index', ['tab' => 'freetsa']))->assertInertia(fn ($p) => $p->where('tsa.freetsa.test_pending', true));
 
-        (new TestFreeTsa)->handle(app(TimestampService::class));
+        (new TestTimestampAuthority('freetsa'))->handle(app(TimestampService::class));
         $i = Integration::where('type', 'freetsa')->first();
         $this->assertTrue($i->last_test_ok, (string) $i->last_error);
-        $this->actingAs($this->admin)->get(route('superadmin.integrations.index', ['tab' => 'freetsa']))->assertInertia(fn ($p) => $p->where('freetsa.test_pending', false));
+        $this->actingAs($this->admin)->get(route('superadmin.integrations.index', ['tab' => 'freetsa']))->assertInertia(fn ($p) => $p->where('tsa.freetsa.test_pending', false));
     }
 
     public function test_lost_freetsa_test_job_does_not_block_new_tests_forever(): void
@@ -255,23 +255,23 @@ class SealAndTimestampIntegrationTest extends TestCase
         $this->actingAs($this->admin)->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
         // Segundo clique com o primeiro ainda na fila: único (não duplica a requisição à FreeTSA).
         $this->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
-        Queue::assertPushed(TestFreeTsa::class, 1);
+        Queue::assertPushed(TestTimestampAuthority::class, 1);
 
         // O job se perdeu (fila limpa, worker reiniciado): passado o aviso "na fila", um novo teste entra na fila.
         $this->travel(7)->minutes();
         $this->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
-        Queue::assertPushed(TestFreeTsa::class, 2);
+        Queue::assertPushed(TestTimestampAuthority::class, 2);
     }
 
     public function test_freetsa_test_failure_is_recorded_without_leaving_pending(): void
     {
         $this->tsaDown = true;
-        Cache::put(TestFreeTsa::PENDING_KEY, now()->toIso8601String(), 300);
-        (new TestFreeTsa)->handle(app(TimestampService::class));
+        Cache::put(TestTimestampAuthority::pendingKey('freetsa'), now()->toIso8601String(), 300);
+        (new TestTimestampAuthority('freetsa'))->handle(app(TimestampService::class));
         $i = Integration::where('type', 'freetsa')->first();
         $this->assertFalse($i->last_test_ok);
         $this->assertStringContainsString('FreeTSA indisponível', (string) $i->last_error);
-        $this->assertFalse(Cache::has(TestFreeTsa::PENDING_KEY));
+        $this->assertFalse(Cache::has(TestTimestampAuthority::pendingKey('freetsa')));
         $this->assertSame(1, $this->tsaCalls, 'o teste faz uma única requisição');
     }
 

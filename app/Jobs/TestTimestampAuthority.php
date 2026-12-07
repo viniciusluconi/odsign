@@ -11,12 +11,10 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
-/** Botão "Testar" da FreeTSA: passa pela mesma fila e pelo mesmo limite de 1 requisição por segundo. */
-class TestFreeTsa implements ShouldBeUnique, ShouldQueue
+/** Botão "Testar" da FreeTSA e da DigiCert: passa pela mesma fila e pelo mesmo limite de 1 requisição por segundo. */
+class TestTimestampAuthority implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
-
-    public const PENDING_KEY = 'proofs:freetsa:test-pending';
 
     public int $tries = 1;
 
@@ -26,27 +24,43 @@ class TestFreeTsa implements ShouldBeUnique, ShouldQueue
     // botão Testar volta a funcionar em vez de ficar descartando os novos testes indefinidamente.
     public int $uniqueFor = 360;
 
-    public function __construct()
+    /** @param string $type integração: freetsa ou digicert */
+    public function __construct(public string $type)
     {
         $this->onQueue(Queues::SLOW);
     }
 
+    public function uniqueId(): string
+    {
+        return $this->type;
+    }
+
+    public static function pendingKey(string $type): string
+    {
+        return "proofs:{$type}:test-pending";
+    }
+
+    public static function resultKey(string $type): string
+    {
+        return "proofs:{$type}:test-result";
+    }
+
     public function handle(TimestampService $timestamps): void
     {
-        $i = Integration::firstOrNew(['type' => 'freetsa']);
+        $i = Integration::firstOrNew(['type' => $this->type]);
         try {
-            $msg = $timestamps->test();
+            $msg = $timestamps->test($this->type);
             $i->forceFill(['last_tested_at' => now(), 'last_test_ok' => true, 'last_error' => null])->save();
-            Cache::put('proofs:freetsa:test-result', $msg, 3600);
+            Cache::put(self::resultKey($this->type), $msg, 3600);
         } catch (\Throwable $e) {
             $i->forceFill(['last_tested_at' => now(), 'last_test_ok' => false, 'last_error' => Str::limit($e->getMessage(), 500)])->save();
         } finally {
-            Cache::forget(self::PENDING_KEY);
+            Cache::forget(self::pendingKey($this->type));
         }
     }
 
     public function failed(?\Throwable $e): void
     {
-        Cache::forget(self::PENDING_KEY);
+        Cache::forget(self::pendingKey($this->type));
     }
 }

@@ -7,12 +7,16 @@ use App\Jobs\SealCompletionCertificate;
 use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\EnvelopeProof;
+use App\Models\Integration;
 use App\Models\SealCertificate;
 use App\Models\User;
 use App\Services\CompletionService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\Seal\PadesVerifier;
 use App\Services\Proofs\SealService;
+use App\Services\Proofs\Timestamp\DigiCert;
+use App\Services\Proofs\Timestamp\FreeTsa;
+use App\Services\Proofs\Timestamp\TimestampToken;
 use App\Services\Proofs\TimestampService;
 use App\Support\Der;
 use Illuminate\Http\UploadedFile;
@@ -21,7 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
- * Carimbo FreeTSA no contrato final e selo ICP-Brasil no comprovante, de ponta a ponta, com a PKI FICTÍCIA de
+ * Carimbo do tempo (FreeTSA e a reserva, DigiCert) no contrato final e selo ICP-Brasil no comprovante, de ponta a ponta, com a PKI FICTÍCIA de
  * desenvolvimento (a verificação de produção com um SE-S ou e-CNPJ A1 real depende do upload pelo superadmin).
  */
 class EnvelopeProofsTest extends TestCase
@@ -174,6 +178,102 @@ class EnvelopeProofsTest extends TestCase
         $this->assertNull($ts->last_error);
         $this->assertSame($sealedBytes, Storage::disk('local')->get($env->fresh()->certificate_path));
         $this->assertSame($seal->sha256, $seal->fresh()->sha256);
+    }
+
+    public function test_digicert_reserve_issues_the_timestamp_when_freetsa_fails(): void
+    {
+        $admin = $this->enableProofIntegrations(seal: false);
+        $env = $this->completedEnvelope();
+        $this->assertSame('FreeTSA', $env->proof('timestamp')->meta('authority'));
+
+        // Desligada (como nasce), a reserva não é chamada; ligada, só entra quando a FreeTSA falha.
+        $this->tsaDown = true;
+        $pending = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame(['pending', 0], [$pending->status, $this->reserveCalls]);
+        Integration::updateOrCreate(['type' => 'digicert'], ['active' => true, 'credentials' => []]);
+        $this->tsaDown = false;
+        $this->completedEnvelope();
+        $this->assertSame(0, $this->reserveCalls);
+
+        $this->tsaDown = true;
+        $sender = User::factory()->create();
+        $env = $this->completedEnvelope($sender);
+        $ts = $env->proof('timestamp');
+        $this->assertSame('issued', $ts->status, (string) $ts->last_error);
+        $this->assertSame([1, 1, 'DigiCert', DigiCert::url()], [$this->reserveCalls, $ts->attempts, $ts->meta('authority'), $ts->meta('url')]);
+        $this->assertStringContainsString('emitido pela DigiCert', $env->auditEvents()->where('action', 'timestamped')->value('description'));
+
+        // Envelope, comprovante, trilha completa e verificação pública dizem quem emitiu.
+        $this->actingAs($sender)->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.proofs.timestamp.provider', 'DigiCert'));
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'seal' => null, 'timestamp' => $ts, 'sealProof' => null])->render();
+        $this->assertStringContainsString('A DigiCert atesta que esta versão', $html);
+        $this->assertStringNotContainsString('FreeTSA', $html);
+        $zip = $this->get(route('envelopes.download', [$env, 'package']))->assertOk()->getContent();
+        $names = $this->zipNames($zip);
+        $this->assertStringContainsString('verificacao/digicert-cacert.pem', $names);
+        $this->assertStringNotContainsString('freetsa', $names);
+        $file = $this->scratchDir().'/pacote.zip';
+        file_put_contents($file, $zip);
+        $readme = (string) file_get_contents("zip://{$file}#LEIA-ME.txt");
+        $this->assertStringContainsString('-CAfile verificacao/digicert-cacert.pem', $readme);
+        $this->assertStringNotContainsString('-untrusted', $readme);
+        $final = $this->get(route('envelopes.download', [$env, 'final']))->getContent();
+
+        // O que já esperava a FreeTSA sai pela reserva na tentativa seguinte.
+        IssueTimestamp::dispatchSync($pending->id);
+        $this->assertSame(['issued', 'DigiCert'], [$pending->fresh()->status, $pending->fresh()->meta('authority')]);
+
+        // Com as duas fora do ar, fica pendente com os dois motivos.
+        $this->reserveDown = true;
+        $both = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame('pending', $both->status);
+        $this->assertSame('FreeTSA indisponível: sem conexão ou tempo esgotado. Reserva: DigiCert indisponível: respondeu HTTP 503.', $both->last_error);
+
+        // O teste da integração fala com a própria DigiCert.
+        $this->reserveDown = false;
+        $this->actingAs($admin)->post(route('superadmin.integrations.test', 'digicert'))->assertSessionHas('success');
+        $this->assertTrue(Integration::where('type', 'digicert')->first()->last_test_ok);
+        $this->get(route('superadmin.integrations.index', ['tab' => 'digicert']))->assertInertia(fn ($p) => $p->where('tsa.digicert.test_pending', false)->has('tsa.digicert.test_result'));
+
+        // Verificação pública, com a conferência refeita sobre o arquivo enviado.
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $final)])
+            ->assertInertia(fn ($p) => $p->where('result.live.timestamp.ok', true)->where('result.timestamp.provider', 'DigiCert'));
+    }
+
+    public function test_real_digicert_response_is_verified_up_to_the_stored_root(): void
+    {
+        config(['proofs.digicert.ca_file' => resource_path('certs/digicert/cacert.pem')]);
+        $dir = base_path('tests/Fixtures/tsa');
+        $tsr = (string) file_get_contents("{$dir}/digicert.tsr");
+        $r = app(DigiCert::class)->verifyFile($tsr, "{$dir}/dados.bin");
+        $this->assertTrue($r['ok'], (string) $r['reason']);
+        $this->assertStringContainsString('Timestamp Responder', (string) $r['token']->signerName());
+        $this->assertFalse(app(FreeTsa::class)->verifyFile($tsr, "{$dir}/dados.bin")['ok'], 'a raiz de uma autoridade não vale para a outra');
+
+        // Cadeia que não começa por quem assinou: o nome vem do SignerInfo, não do primeiro certificado.
+        $other = TimestampToken::parse((string) file_get_contents("{$dir}/cadeia-fora-de-ordem.tsr"));
+        $this->assertStringNotContainsString('Root', (string) $other->signerName());
+    }
+
+    public function test_freetsa_down_for_days_keeps_the_timestamp_pending_until_it_returns(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        $this->tsaDown = true;
+        $ts = $this->completedEnvelope()->proof('timestamp');
+        $start = now();
+
+        while ($start->diffInDays(now()) < 6) {
+            $this->assertSame('pending', $ts->status, "tentativa {$ts->attempts}: {$ts->last_error}");
+            $this->travelTo($ts->next_attempt_at);
+            IssueTimestamp::dispatchSync($ts->id);
+            $ts->refresh();
+        }
+        $this->assertSame(7200, (int) $ts->last_attempt_at->diffInSeconds($ts->next_attempt_at), 'uma tentativa a cada 2 h');
+
+        $this->tsaDown = false;
+        $this->travelTo($ts->next_attempt_at);
+        IssueTimestamp::dispatchSync($ts->id);
+        $this->assertSame('issued', $ts->fresh()->status, (string) $ts->fresh()->last_error);
     }
 
     public function test_exhausted_retries_fail_with_own_reason_and_can_be_reprocessed(): void
