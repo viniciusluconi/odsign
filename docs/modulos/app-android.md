@@ -1,7 +1,8 @@
 # App do Android — módulo técnico
 
 O app Android do ODSign (`android/`, desde 30/11/2026) é o app do iPhone em Kotlin e Jetpack Compose: as mesmas telas,
-funções, textos e regras, com o mesmo design system, mudando só o que é próprio da plataforma. Usa a mesma API do app
+funções e regras, mudando o que é próprio da plataforma e o visual: o Android no Material Design 3 e o iPhone no Liquid
+Glass do iOS 26 (05/12/2026), com as mesmas cores do ODSign. Usa a mesma API do app
 (`/api/app/*`), entra, cria a conta e recupera a senha nas próprias telas, sem navegador ([`app-login.md`](app-login.md),
 § 5), e segue as mesmas regras das lojas (nada de plano, preço, teste grátis ou compra; exclusão da conta pelo app).
 Base: [`docs/modulos/app-ios.md`](app-ios.md) e [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md).
@@ -20,8 +21,9 @@ Comandos: [`android/README.md`](../../android/README.md).
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.
   Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`.
-- Design system (04/12/2026): o mesmo dos dois apps e do web, o **Material Design 3** no padrão móvel, espelhado no
-  console do Firebase (`docs/design-system.md` › Apps do celular). Detalhes do Android na § 1.1.
+- Cores: só a paleta do ODSign, como no iPhone. O design system do Android é o do web, o **Material Design 3** no padrão
+  móvel, espelhado no console do Firebase (04/12/2026, `docs/design-system.md` › Apps do celular; § 1.1). O iPhone saiu
+  dele em 05/12/2026 (Liquid Glass, `app-ios.md` › Design).
 
 ### 1.1 Design (Material Design 3, desde 04/12/2026)
 
@@ -68,7 +70,8 @@ Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose
 
 | iPhone | Android | Por quê |
 |---|---|---|
-| Google Sans Flex com o Dynamic Type | Google Sans Flex (a mesma fonte variável), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
+| Liquid Glass do iOS 26, SF Symbols, claro e escuro pelo iPhone | Material Design 3, Material Symbols, só claro | Cada app no visual da sua plataforma (05/12/2026) |
+| SF Pro com o Dynamic Type | Google Sans Flex (a mesma fonte variável do web), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
 | Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |
 | Face ID / Touch ID / código | BiometricPrompt: biometria ou o bloqueio de tela | "Bloquear com a biometria" |
@@ -85,7 +88,7 @@ Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose
 | Folhas ("sheets"), confirmações e menus | Telas cheias do M3 por cima com fechar (X), `AlertDialog`, `ModalBottomSheet` e menus suspensos | |
 | Número no ícone do app | O Android mostra o ponto/número pelas notificações | Não há API de número do ícone |
 
-Só modo claro e só retrato, como o iPhone. Android 9 (API 28) ou mais novo; alvo API 36 (o exigido pela Play Store),
+Só modo claro (o iPhone tem também o escuro) e só retrato, como o iPhone. Android 9 (API 28) ou mais novo; alvo API 36 (o exigido pela Play Store),
 compilado contra a 37.1 (a Compose 1.13 pede).
 
 ## 3. Push (Firebase Cloud Messaging)
@@ -199,7 +202,10 @@ Situação (30/11/2026): app **ODSign** (`br.com.odsign.app`) criado no Play Con
 Empresa, contato `contato@odsign.com.br`, classificação Livre (IARC), público de 18 anos ou mais, sem anúncios nem ID de
 publicidade, termos `https://odsign.com.br/termos-de-uso`, privacidade e exclusão `https://odsign.com.br/privacidade`.
 A versão 1 (1.0.0) foi enviada direto para Produção (Brasil), sem os testes internos; ainda em análise, foi trocada
-pela versão 2 (1.1.0, login nas telas do app), que reiniciou a análise no Google (30/11/2026). A
+pela versão 2 (1.1.0, login nas telas do app), que reiniciou a análise no Google (30/11/2026) e foi publicada. A
+versão 3 (1.2.0: Material 3, Últimos envelopes e uso do mês, duas etapas por SMS, Excluir nas notificações) foi
+enviada para a análise em 04/12/2026, lançamento completo em Produção, sem publicação gerenciada (sai sozinha quando
+aprovada). A
 conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pelo dono no Play Console. O `ANDROID_CERT_SHA256` já tem o SHA-256 da
 assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um cliente Android para cada SHA-1
 (`docs/modulos/app-login.md`).
@@ -207,8 +213,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 ## Resumo das regras
 
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
-9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone, com o Material Design 3 dos dois apps desde
-04/12/2026 (só as cores do ODSign, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
+9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone, com o Material Design 3 desde
+04/12/2026 (o iPhone no Liquid Glass desde 05/12/2026; só as cores do ODSign, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
 Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
 tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`), sem GitHub Actions; chave de upload só em
 `android/signing/` (fora do git). Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo

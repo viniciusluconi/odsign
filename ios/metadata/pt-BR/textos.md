@@ -54,7 +54,21 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Primeira versão do ODSign para iPhone: envie documentos para assinatura, acompanhe cada destinatário, receba notificações e compartilhe o documento assinado.
+Versão 1.3.0 (a próxima; build 128 no TestFlight):
+
+Visual renovado, com o Liquid Glass no iOS 26.
+• Modo escuro, conforme a aparência do iPhone
+• Prévia do documento antes de enviar
+• Listas e formulários mais simples de ler e de usar
+• Melhorias e correções
+
+Versão 1.2.0 (build 126, enviada para a revisão em 04/12/2026):
+
+Visual novo, mais limpo e fácil de usar.
+• Início com os últimos envelopes e o uso do mês
+• Verificação em duas etapas por SMS ao entrar
+• Excluir notificações, uma a uma ou todas as lidas
+• Melhorias e correções
 
 ## Endereços
 

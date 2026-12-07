@@ -1,8 +1,8 @@
 # ODSign para Android
 
 App nativo (Kotlin + Jetpack Compose, Android 9+, celular) de quem envia documentos para assinatura: as mesmas telas,
-funções e regras do app do iPhone (`ios/`), com o mesmo design system (Material Design 3 desde 04/12/2026, só com as
-cores do ODSign). Funcionamento e diferenças de plataforma em
+funções e regras do app do iPhone (`ios/`), no Material Design 3 (desde 04/12/2026; o iPhone no Liquid Glass desde 05/12/2026), só com as
+cores do ODSign. Funcionamento e diferenças de plataforma em
 [`docs/modulos/app-android.md`](../docs/modulos/app-android.md); estratégia e regras das lojas em
 [`docs/estrategia-app-ios.md`](../docs/estrategia-app-ios.md) (valem para o Android, com as notas do módulo).
 
@@ -39,9 +39,11 @@ android/scripts/docker-gradle.sh :app:assembleRelease :app:bundleRelease
 ```
 
 Saem em `android/app/build/outputs/apk/release/app-release.apk` e `android/app/build/outputs/bundle/release/app-release.aab`.
+Se o Gradle morrer no meio ("daemon disappeared", falta de memória com os testes e o release juntos), rode com
+`ANDROID_BUILD_MEMORY=3200m ANDROID_BUILD_SWAP=3200m` antes do script (04/12/2026).
 Lint do Android: `android/scripts/docker-gradle.sh :app:lintRelease`.
 
-Ícones (Material Symbols Outlined em vetores de 24 dp, os mesmos do app web e do iPhone; marcas no Bootstrap Icons),
+Ícones (Material Symbols Outlined em vetores de 24 dp, os mesmos do app web; marcas no Bootstrap Icons),
 depois de mudar `scripts/icons/map.json` (`ios` e `android`):
 
 ```bash

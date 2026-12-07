@@ -47,7 +47,13 @@ O app é para os usuários das contas do ODSign. Para criar uma conta e configur
 
 ## Notas da versão (500)
 
-Primeira versão do ODSign para Android: envie documentos para assinatura, acompanhe cada destinatário, receba notificações e compartilhe o documento assinado.
+Versão 1.2.0:
+
+Visual novo, mais limpo e fácil de usar.
+• Início com os últimos envelopes e o uso do mês
+• Verificação em duas etapas por SMS ao entrar
+• Excluir notificações, uma a uma ou todas as lidas
+• Melhorias e correções
 
 ## Categoria e contato
 
