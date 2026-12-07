@@ -239,6 +239,11 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    `ios/metadata/revisao.md`; **Enviar para revisão**. A conta de demonstração sai de
    `php artisan ios:review-account` (rodar de novo antes de cada envio: deixa um documento aguardando a assinatura do
    revisor; a saída com a senha vai para `ios/signing/revisao-apple.txt`, fora do git).
+   **Atualizações pelo GitHub Actions** (07/12/2026, iOS › Run workflow, no Linux): `situacao` mostra versões, builds e
+   envios (só leitura); `preparar` (versão, build e o id da execução com as capturas) cria a versão com a descrição, as
+   novidades "Versão X.Y.Z" de `textos.md`, as notas de `revisao.md` e as capturas, sem enviar; `revisao` (versão e
+   build) envia para a Apple. O lançamento é sempre manual. Renovando só a conta (sem `--senha`), não grave a saída por
+   cima do `revisao-apple.txt`, que guarda a senha.
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.
 
 ## Resumo das regras

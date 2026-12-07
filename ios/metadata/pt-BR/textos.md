@@ -55,7 +55,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.3.0 (a próxima; build 128 no TestFlight):
+Versão 1.3.0 (build 128, enviada para a revisão em 07/12/2026):
 
 Visual renovado, com o Liquid Glass no iOS 26.
 • Modo escuro, conforme a aparência do iPhone
