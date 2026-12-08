@@ -691,6 +691,27 @@ class NotificationCenterTest extends TestCase
         $this->assertStringStartsWith('Por segurança', (string) $this->presented($colleague, 'account.app_disconnected')['body']);
     }
 
+    public function test_legal_changes_reach_every_admin_once_per_version(): void
+    {
+        $admin = User::factory()->create(['notification_preferences' => ['app' => ['account:legal_changed' => false]]]);
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+        $alerts = app(AccountAlerts::class);
+
+        $alerts->legalChanged($admin->account, '2.16', 'O atendimento começa por um assistente virtual.');
+        $alerts->legalChanged($admin->account, '2.16', 'O atendimento começa por um assistente virtual.');
+
+        $notice = $this->presented($admin, 'account.legal_changed');
+        $this->assertSame('Mudança na Política de privacidade', $notice['title']);
+        $this->assertSame('O atendimento começa por um assistente virtual.', $notice['body']);
+        $this->assertStringContainsString('privacidade', $notice['url']);
+        $this->assertFalse($notice['read'], 'obrigatório: chega mesmo desligado nas preferências');
+        $this->assertSame(1, UserNotification::where('user_id', $admin->id)->count(), 'um aviso por versão');
+        $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+
+        $alerts->legalChanged($admin->account, '2.17', 'Outra mudança.');
+        $this->assertSame(2, UserNotification::where('user_id', $admin->id)->count());
+    }
+
     public function test_old_notifications_are_pruned(): void
     {
         $u = User::factory()->create();

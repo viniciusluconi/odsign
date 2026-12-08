@@ -304,6 +304,17 @@ class AccountAlerts
         });
     }
 
+    /**
+     * Mudança relevante na Política de privacidade ou no Acordo de tratamento de dados (Política, seção 16), com o resumo
+     * do que muda. Disparo manual a cada versão publicada, junto do e-mail (docs/legal).
+     */
+    public function legalChanged(Account $account, string $version, string $summary): void
+    {
+        NotificationCenter::safely(function () use ($account, $version, $summary) {
+            $this->center->send($this->admins($account), 'account.legal_changed', ['summary' => $summary], 'account', $account->id, "legal:{$version}", once: true);
+        });
+    }
+
     /** @return Collection<int, User> */
     protected function admins(Account $account): Collection
     {

@@ -52,6 +52,7 @@ veio antes diz "Agora é a sua vez.".
 | `billing.plan_activated` | Conta e plano / administradores | Pagamento da contratação confirmado | No lugar do "pagamento confirmado" dessa cobrança |
 | `billing.payment_confirmed` | Conta e plano / administradores | Cobrança paga (webhook ou marcada à mão) | Informativo |
 | `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
+| `account.legal_changed` | Conta e plano / administradores | Mudança relevante na Política de privacidade ou no Acordo, com o resumo | Obrigatório (`locked`); um por versão; disparo manual (`AccountAlerts::legalChanged`), junto do e-mail; abre a Política |
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |

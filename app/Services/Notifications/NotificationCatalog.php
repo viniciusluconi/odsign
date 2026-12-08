@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\SignupService;
 use App\Support\Dates;
 use Carbon\Carbon;
 
@@ -76,6 +77,8 @@ class NotificationCatalog
             'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API › Aplicativos conectados.'],
         'account.app_disconnected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'warning',
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
+        'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
+            'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
             'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório: a conta pode ser suspensa.'],
         'billing.trial_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
@@ -338,6 +341,11 @@ class NotificationCatalog
                     default => 'Por segurança, o ODSign desfez a conexão (um acesso repetido foi recusado). Conecte de novo pelo aplicativo.',
                 },
                 'url' => self::path('settings.api', ['tab' => 'aplicativos']),
+            ],
+            'account.legal_changed' => [
+                'title' => 'Mudança na Política de privacidade',
+                'body' => $v['summary'] ?? null,
+                'url' => app(SignupService::class)->privacyUrl(),
             ],
             'plan.limit_warning' => [
                 'title' => 'A conta usou '.($v['used'] ?? 0).' de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),
