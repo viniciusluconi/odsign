@@ -61,6 +61,11 @@ const test = () => router.post(route('superadmin.integrations.test', 'whatsapp')
 
 // ---------------------------------------------------------------- webhook
 const webhookOk = computed(() => !!props.connection.webhook.last_event_at);
+/** Endereço de outro sistema posto no número (ex.: o Chatwoot, ao criar a caixa): a situação dos envios não chega aqui. */
+const overriddenBy = computed(() => {
+    const url = props.connection.snapshot.numbers?.find((n) => n.id === props.connection.phone_number_id)?.webhook_configuration?.phone_number;
+    return url && url !== props.connection.webhook.url ? url : null;
+});
 const subscribing = ref(false);
 const subscribe = () => router.post(route('superadmin.whatsapp.subscribe'), {}, { preserveScroll: true, onStart: () => (subscribing.value = true), onFinish: () => (subscribing.value = false) });
 /** Lista dos eventos do webhook (longa): recolhida até pedir. */
@@ -128,6 +133,7 @@ const showFields = ref(false);
                     <p>
                         <span v-if="webhookOk" v-tooltip="formatDateTime(connection.webhook.last_event_at)">Último evento {{ relativeTime(connection.webhook.last_event_at) }}.</span><template v-else>Nenhum evento recebido ainda.</template
                         ><span v-if="connection.snapshot.subscribed === false" class="block text-xs text-warning-600">O app não está inscrito na conta WhatsApp Business.</span>
+                        <span v-if="overriddenBy" class="block text-xs break-all text-warning-600">Os eventos deste número vão para {{ overriddenBy }}, e não para o ODSign. Configure de novo para trazê-los de volta.</span>
                     </p>
                 </div>
                 <div class="space-y-3">

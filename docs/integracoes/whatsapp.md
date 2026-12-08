@@ -1,6 +1,6 @@
 # Integração WhatsApp (Cloud API da Meta)
 
-WhatsApp **da plataforma**, exclusivo do Superadmin: uma única conta WhatsApp Business (WABA) da Meta envia, por modelos aprovados, só o essencial para destinatários: códigos de verificação, convite com link pessoal, lembrete e documento concluído (para quem não tem e-mail). Contas e usuários **não** conectam o próprio WhatsApp; a quantidade de envios de cada conta segue o plano (`max_whatsapp_month`). Nada de mensagem promocional, e o que a pessoa responde não é lido nem guardado: do webhook, o app usa só a situação das mensagens enviadas e os eventos dos modelos, do número e da conta.
+WhatsApp **da plataforma**, exclusivo do Superadmin: uma única conta WhatsApp Business (WABA) da Meta envia, por modelos aprovados, só o essencial para destinatários: códigos de verificação, convite com link pessoal, lembrete e documento concluído (para quem não tem e-mail). Contas e usuários **não** conectam o próprio WhatsApp; a quantidade de envios de cada conta segue o plano (`max_whatsapp_month`). Nada de mensagem promocional, e o que a pessoa responde não é lido nem guardado: do webhook, o app usa só a situação das mensagens enviadas e os eventos dos modelos, do número e da conta. Com a integração Chatwoot ligada, as mensagens recebidas são repassadas à equipe (seção Atendimento pelo Chatwoot).
 
 Documentação da Meta conferida em 10/11/2026 (árvore nova `developers.facebook.com/documentation/business-messaging/whatsapp/`): Graph API **v27.0** (04/11/2026) é a padrão; v21.0 é a mais antiga aceita (até 21/01/2027).
 
@@ -77,6 +77,25 @@ Analisada pelo app em 10/11/2026 17:24–17:35 (somente leitura na Meta):
 - **17 modelos**: 13 aprovados já existentes (`odsign_envelope_*`, `odsign_recipient_signed`, botões em `/s/{{1}}` e `/envelopes/{{1}}`) e 4 recomendados em análise (`odsign_convite`, `odsign_lembrete`, `odsign_expiracao`, `odsign_concluido`). O recomendado de código (`odsign_codigo`, Autenticação) é recusado na criação com o erro `code 10 / error_subcode 2388185` — "Esta conta do WhatsApp Business não tem permissão para criar um modelo de mensagem" (nova tentativa em 10/11/2026 às 17:40). Modelos de utilidade são criados normalmente e a prévia de autenticação em pt_BR responde, então o bloqueio é da categoria Autenticação: fornecedores da Cloud API documentam esse erro para contas ainda não elegíveis a modelos de Autenticação (verificação da empresa concluída e, em alguns casos, volume mínimo de conversas). A página de autenticação da Meta não lista esses critérios; o app mostra essa explicação no erro e um aviso na Visão geral enquanto a verificação está pendente.
 - **Associação automática** (só aprovados): convite → `odsign_envelope_invite`, reenvio → `odsign_envelope_resend`, lembrete → `odsign_envelope_reminder`, concluído → `odsign_envelope_completed`, cópia → `odsign_envelope_copy`, recusado → `odsign_envelope_declined`, anulado → `odsign_envelope_voided`, expirado → `odsign_envelope_expired`, remetente: participante assinou → `odsign_recipient_signed`, concluído → `odsign_envelope_completed_sender`, recusado → `odsign_envelope_declined_sender`, expirado → `odsign_envelope_expired_sender`. `odsign_envelope_delegated` fica sem ação (o app não tem delegação). Desde 11/11/2026 só convite, lembrete e concluído continuam associados; os demais modelos ficam sem ação e podem ser excluídos na Meta.
 - **Sem modelo**: confirmação do celular, recuperação de senha e código para abrir o documento (nenhum modelo da conta tem parâmetro de código) e "expira em breve" (o `odsign_expiracao` ainda está em análise; "Associar automaticamente" liga quando aprovar).
+
+## Atendimento pelo Chatwoot (08/12/2026)
+
+O número da plataforma também é o divulgado no site para falar com a equipe. Com a integração **Chatwoot** (Superadmin › Integrações, desligada por padrão), o que as pessoas escrevem a ele chega ao Chatwoot, e a equipe responde por lá.
+
+- **O webhook da Meta fica no ODSign.** `WhatsAppWebhookController` confere a assinatura, processa a situação dos envios e entrega o evento ao `App\Services\WhatsApp\ChatwootForwarder`.
+- **O que é repassado**: lotes do número configurado com mensagem recebida ou com a situação de uma mensagem que o ODSign não enviou (resposta da equipe). A situação dos envios do ODSign (pelo `wamid` ou pela marca `odsign:`), os eventos dos modelos e os de outro número não saem. O corpo vai inteiro e igual, porque a assinatura da Meta cobre tudo e o Chatwoot a confere com o segredo do app; por isso, um lote misto leva também a situação de envios do ODSign.
+- **Conteúdo**: o ODSign não lê nem guarda. O job `ForwardWhatsAppWebhook` é cifrado na fila, tenta 6 vezes em cerca de 1h40 e depois descarta; o motivo da falha, sem o conteúdo, fica no log e em Integrações › Chatwoot.
+- **Credenciais**: só o endereço (https, público). O token e o segredo do app da Meta ficam na caixa do WhatsApp, no Chatwoot.
+
+Na produção, a integração foi ligada em 08/12/2026, por decisão do dono, com a revisão da Política de privacidade pendente. Para ligar numa instalação nova, nesta ordem:
+
+1. Revisar a Política de privacidade (mensagens do atendimento guardadas no Chatwoot).
+2. Integrações › Chatwoot: informar o endereço, testar e ligar.
+3. No Chatwoot, criar a caixa do WhatsApp Cloud pela configuração manual, com o número, o ID do número, o ID da conta, o token e o segredo do app.
+4. Logo depois, WhatsApp › Conexão › **Configurar automaticamente**. Ao criar a caixa, o Chatwoot põe o endereço dele no número (`webhook_configuration.override_callback_uri`), e a situação dos envios deixa de chegar ao ODSign até este passo, que tira o desvio (`MetaClient::clearNumberOverride`).
+5. Escrever ao número de outro celular, responder pelo Chatwoot e conferir que um convite do ODSign passa a Entregue.
+
+Reconfigurar o webhook pela tela do Chatwoot ou ligar as chamadas na caixa põe o desvio de novo: a aba Conexão avisa, na leitura seguinte dos números (de hora em hora), e o passo 4 resolve.
 
 ## Testes
 

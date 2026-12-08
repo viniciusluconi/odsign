@@ -48,6 +48,7 @@ type GroupKey = (typeof GROUPS)[number]['key'];
 const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
     { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (Hostinger, SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
     { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
+    { type: 'chatwoot', group: 'messages', name: 'Chatwoot', title: 'Chatwoot (atendimento pelo WhatsApp)', description: 'Repassa ao Chatwoot o que as pessoas escrevem ao número do WhatsApp da plataforma, para a equipe responder por lá.', icon: MessageCircle },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor do SMS da plataforma: convites, avisos, lembretes de cobrança e a reserva dos códigos do Firebase. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e token do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
@@ -135,6 +136,7 @@ function toggle(t: string) {
 const OFF_IMPACT: Record<string, string> = {
     mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
     whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
+    chatwoot: 'o que as pessoas escrevem ao número do WhatsApp deixa de chegar ao Chatwoot e não é guardado (convites, códigos e avisos não mudam).',
     smsmais: 'nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
@@ -148,8 +150,8 @@ const OFF_IMPACT: Record<string, string> = {
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
 };
-/** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
-const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
+/** Carimbo, selo, webhooks e Chatwoot não têm segredos nem configuração no .env. */
+const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks', 'chatwoot'];
 function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
     if (props.envFallback[t] && !NO_SECRETS.includes(t)) return 'As credenciais desta tela deixam de valer e o ODSign volta a usar a configuração do .env deste servidor.';
@@ -186,6 +188,7 @@ const hasSecrets = computed(() => !!current.value && !NO_SECRETS.includes(curren
 const activeHelp = computed(() => {
     const c = current.value;
     if (!c || tsaInfo.value || c.type === 'icp_seal') return undefined;
+    if (c.type === 'chatwoot') return forms.chatwoot.active ? 'As mensagens recebidas seguem para o Chatwoot.' : 'Desligada: as mensagens recebidas são descartadas.';
     if (forms[c.type].active) return 'Usa as credenciais abaixo no lugar do .env.';
     return props.envFallback[c.type] ? 'Desligada: usa a configuração do .env deste servidor.' : 'Desligada: não há configuração no .env deste servidor.';
 });
@@ -293,6 +296,13 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
                             <div class="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
+                        </template>
+                        <template v-else-if="current.type === 'chatwoot'">
+                            <UiInput v-model="forms.chatwoot.credentials.url" label="Endereço do Chatwoot" type="url" placeholder="atendimento.suaempresa.com.br" :error="credError('url')" help="Com https e sem caminho. O token e o segredo do app da Meta ficam na caixa do WhatsApp, no Chatwoot." />
+                            <p class="text-sm text-on-surface-variant">
+                                O ODSign repassa as mensagens recebidas e a situação das respostas da equipe, sem ler nem guardar o conteúdo. Ao criar a caixa, o Chatwoot põe o endereço dele no número: depois, use Configurar automaticamente em WhatsApp › Conexão para o
+                                ODSign voltar a receber a situação dos envios.
+                            </p>
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />

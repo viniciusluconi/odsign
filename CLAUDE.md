@@ -35,7 +35,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
   sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
   `.env` (`Hosting::binary`) e o PHP de linha de comando por `Hosting::php()`, nunca `'php'` solto num `Process`.
 
-- Canais (07/12/2026): WhatsApp e e-mail servem só ao funcionamento do aplicativo (convites, lembretes, códigos e avisos de envelopes, conta e cobrança); nenhuma mensagem promocional, e o que a pessoa responde não é lido nem guardado. Sem IA no produto. O commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`).
+- Canais (07/12/2026): WhatsApp e e-mail servem só ao funcionamento do aplicativo (convites, lembretes, códigos e avisos de envelopes, conta e cobrança); nenhuma mensagem promocional, e o que a pessoa responde não é lido nem guardado pelo ODSign. O que chega ao número do WhatsApp só é repassado, sem alteração e cifrado na fila, ao Chatwoot da equipe (`ChatwootForwarder`, integração `chatwoot`, 08/12/2026, ligada no mesmo dia pelo dono); o webhook da Meta fica sempre no ODSign. Sem IA no produto. O commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`).
 
 - Produção (01/12/2026) no servidor da Orvya Digital (`179.198.98.94`): o nginx do host termina o TLS de `app.odsign.com.br` e `verificar.odsign.com.br` (`docker/nginx/odsign-app.conf`, certbot) e encaminha ao WAF em `127.0.0.1:8090`; o Caddy fica desligado (profile `caddy`) e nada do ODSign mexe no nginx, no firewall ou nos containers do Orvya. O aplicativo verifica uploads pelo socket local do ClamAV. Registros de acesso do Marco Civil só pelo `RecordAccess` (IP, porta, rota e usuário, 200 dias; nunca o endereço, que leva token; 03/12/2026). Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
 
@@ -88,6 +88,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 07/12/2026 | DigiCert como reserva da FreeTSA no carimbo do tempo (integração própria, pedida só quando a FreeTSA falha), com a autoridade de cada carimbo nas telas, nos PDFs e na verificação; e cerca de 7 dias de novas tentativas, no lugar de 7 horas | `docs/integracoes/freetsa.md` |
 | 07/12/2026 | Fim do painel Super Administrador no app do iPhone e da API dele (`/api/app/superadmin`): o Superadmin é só no site | `docs/modulos/app-ios.md` |
 | 07/12/2026 | iPhone: barra de abas sempre inteira (não recolhe ao rolar), ícones em contorno em todo o app e Envelopes e Notificações no mesmo cartão dos Últimos envelopes do Início | `docs/modulos/app-ios.md`, `docs/design-system.md` |
+| 08/12/2026 | Atendimento pelo WhatsApp no Chatwoot da equipe: o ODSign segue dono do webhook da Meta e repassa só as mensagens recebidas e a situação das respostas da equipe, sem ler nem guardar; revê, só para o atendimento, a decisão de 07/12/2026; ligada no mesmo dia pelo dono, com a revisão da Política de privacidade pendente | `docs/integracoes/whatsapp.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

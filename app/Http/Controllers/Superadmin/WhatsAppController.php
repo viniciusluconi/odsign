@@ -190,7 +190,7 @@ class WhatsAppController extends Controller
         return back()->with($snapshot['error'] ? 'error' : 'success', $snapshot['error'] ?: "Sincronizado: {$n} modelo(s) e ".count($snapshot['numbers']).' número(s).');
     }
 
-    /** Webhook automático: endereço e campos no app (com ID e segredo do app) e inscrição do app na conta. */
+    /** Webhook automático: endereço e campos no app (com ID e segredo do app), inscrição do app na conta e fim do desvio no número. */
     public function subscribe()
     {
         $secrets = $this->whatsapp->webhookSecrets();
@@ -203,12 +203,15 @@ class WhatsAppController extends Controller
             }
             $client->subscribeApp();
             $done[] = 'app inscrito na conta WhatsApp Business';
+            if ($client->phoneNumberId() && ($other = $client->clearNumberOverride(route('webhooks.whatsapp')))) {
+                $done[] = 'número de volta ao ODSign (os eventos iam para '.(parse_url($other, PHP_URL_HOST) ?: 'outro endereço').')';
+            }
         } catch (MetaApiException $e) {
             return back()->with('error', $e->getMessage());
         }
         $this->whatsapp->refreshSnapshot($client);
 
-        return back()->with('success', 'Webhook: '.implode(' e ', $done).'.');
+        return back()->with('success', 'Webhook: '.implode('; ', $done).'.');
     }
 
     public function useNumber(string $id)

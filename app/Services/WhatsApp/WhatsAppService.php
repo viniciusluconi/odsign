@@ -30,6 +30,9 @@ use RuntimeException;
  */
 class WhatsAppService
 {
+    /** Marca dos envios do ODSign (biz_opaque_callback_data), devolvida pela Meta na situação de cada mensagem. */
+    public const CALLBACK_PREFIX = 'odsign:';
+
     /** Classificação de qualidade dos números na Meta, da melhor para a pior (UNKNOWN e NA: sem avaliação, não contam). */
     public const QUALITY_RANK = ['GREEN' => 3, 'YELLOW' => 2, 'RED' => 1];
 
@@ -403,7 +406,7 @@ class WhatsAppService
     public function deliver(WhatsappMessage $message, array $components, bool $retry = false): ?MetaApiException
     {
         try {
-            $res = $this->client()->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, 'odsign:'.$message->id);
+            $res = $this->client()->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, self::CALLBACK_PREFIX.$message->id);
             $held = in_array($res['messages'][0]['message_status'] ?? null, ['held_for_quality_assessment', 'paused'], true);
             $message->update([
                 'status' => 'accepted',

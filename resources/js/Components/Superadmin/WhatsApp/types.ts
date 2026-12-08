@@ -99,6 +99,8 @@ export interface WaNumber {
     messaging_limit_tier?: string;
     is_official_business_account?: boolean;
     health_status?: { can_send_message?: string };
+    /** Endereços do webhook: o do número (desvio), o da conta (desvio) e o do app. */
+    webhook_configuration?: { phone_number?: string; whatsapp_business_account?: string; application?: string };
 }
 
 export interface WaSnapshot {

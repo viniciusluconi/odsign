@@ -21,7 +21,7 @@ class MetaClient
     public const DEFAULT_VERSION = 'v27.0';
 
     /** whatsapp_business_manager_messaging_limit substitui messaging_limit_tier (obsoleto desde a v24: limite por portfólio). */
-    public const PHONE_FIELDS = 'id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,status,platform_type,throughput,account_mode,whatsapp_business_manager_messaging_limit,is_official_business_account,health_status';
+    public const PHONE_FIELDS = 'id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,status,platform_type,throughput,account_mode,whatsapp_business_manager_messaging_limit,is_official_business_account,health_status,webhook_configuration';
 
     public const ACCOUNT_FIELDS = 'id,name,status,currency,timezone_id,message_template_namespace,account_review_status,business_verification_status,ownership_type,health_status,whatsapp_business_manager_messaging_limit';
 
@@ -182,6 +182,22 @@ class MetaClient
     public function subscribeApp(): void
     {
         $this->call('post', $this->waba().'/subscribed_apps');
+    }
+
+    /**
+     * Tira o desvio do webhook do número escolhido, que volta a usar o endereço do app. Outro sistema ligado ao mesmo
+     * número (o Chatwoot, ao criar a caixa) põe o endereço dele no número, e a situação dos envios deixa de chegar aqui.
+     * Devolve o endereço que foi tirado, ou null quando não havia desvio.
+     */
+    public function clearNumberOverride(string $ownUrl): ?string
+    {
+        $url = $this->call('get', $this->phone(), ['fields' => 'webhook_configuration'])['webhook_configuration']['phone_number'] ?? null;
+        if (! is_string($url) || $url === '' || $url === $ownUrl) {
+            return null;
+        }
+        $this->call('post', $this->phone(), ['webhook_configuration' => ['override_callback_uri' => '']]);
+
+        return $url;
     }
 
     /**
