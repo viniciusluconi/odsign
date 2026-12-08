@@ -19,7 +19,8 @@ WhatsApp. A 2.15 diz que o assistente "foi encerrado" e não cita a Anthropic; o
    um documento para assinar.
 3. **Aviso aos administradores.** A seção 16 promete avisar mudanças relevantes por e-mail e no app antes da vigência. O texto do
    aviso está no fim deste arquivo. Saiu por e-mail em 08/12/2026, às 11h41, depois da publicação, aos 8 administradores ativos
-   (sem a conta de demonstração da Apple, `revisao-apple@odsign.com.br`). O aviso no app não foi feito.
+   (sem a conta de demonstração da Apple, `revisao-apple@odsign.com.br`). No mesmo dia, o aviso
+   entrou no sino das mesmas 8 pessoas (`account.legal_changed`, `AccountAlerts::legalChanged`).
 
 ## Política de privacidade
 
@@ -143,10 +144,9 @@ A frase da 8.2 só vale se a equipe não usar a inteligência artificial nas con
 
 ## O que falta
 
-1. Decidir sobre o aviso no app, que a seção 16 também promete.
-2. Em 07/01/2027, no fim do aviso (`LegalInfo::ANTHROPIC_SUBPROCESSOR_FROM`, no site): `php artisan support:mcp
-   --envelopes-from=2027-01-07` e ligar as quatro ferramentas de envelope no Captain. Antes, trocar na Política (3.4) e no artigo
-   "Falar com o suporte" a frase de que o assistente não abre envelopes.
+Em 07/01/2027, no fim do aviso (`LegalInfo::ANTHROPIC_SUBPROCESSOR_FROM`, no site): `php artisan support:mcp
+--envelopes-from=2027-01-07` e ligar as quatro ferramentas de envelope no Captain. Antes, trocar na Política (3.4) e no artigo
+"Falar com o suporte" a frase de que o assistente não abre envelopes.
 
 ## De onde vêm os fatos
 
