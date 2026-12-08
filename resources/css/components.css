@@ -494,7 +494,7 @@
         transform: rotate(180deg);
     }
 
-    /* Busca (UiSearchInput), a das listas do Firebase: 36 px, raio 12, on-surface a 8%, a lupa de 24 a 12 px da borda e
+    /* Busca (UiSearchInput), a das listas do Firebase: 36 px, raio 12, on-surface a 8%, a lupa de 20 a 12 px da borda e
        sem contorno até o foco. Na barra superior, a pílula de 40 (workspace.css). */
     .ods-search {
         position: relative;
@@ -512,7 +512,7 @@
         display: block;
         width: 100%;
         min-height: 2.25rem;
-        padding: 0 .5rem 0 2.75rem;
+        padding: 0 .5rem 0 2.5rem;
         border: 0;
         border-radius: var(--shape-md);
         background: color-mix(in oklab, var(--on-surface) 8%, transparent);
@@ -1083,7 +1083,7 @@
     }
 
     /* ---------------------------------------------------------------- Aviso (callout do Firebase) */
-    /* Raio 12, 12px 24px, o contêiner da cor e tudo na tinta dele: o ícone de 24, o texto 14/20 500 (400 embaixo de um
+    /* Raio 12, 12px 24px, o contêiner da cor e tudo na tinta dele: o ícone de 20, o texto 14/20 500 (400 embaixo de um
        título) e as ações de texto de 40 px, à direita ou, sem espaço, na linha de baixo. */
     .ods-alert {
         display: flex;
@@ -1103,6 +1103,7 @@
     }
     .ods-alert-main > svg {
         flex: none;
+        margin-block: .125rem;
     }
     .ods-alert-body {
         flex: 1;
@@ -1143,7 +1144,7 @@
 
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
     /* Menu do Firebase (mat-menu): raio 8, surface, elevação 2, 8px 0; itens de 36 px (6px 16px; 48 no toque), ícone de
-       24 em on-surface a 16 px do texto, 14/20; hover e teclado a 4%, escolhido no contêiner do primary; divisórias de
+       20 em on-surface a 16 px do texto, 14/20; hover e teclado a 4%, escolhido no contêiner do primary; divisórias de
        1 px com 8 px acima e abaixo; rótulo de grupo 13/20 em on-surface-variant. */
     .ods-menu {
         padding: .5rem 0;
@@ -1237,7 +1238,7 @@
         display: flex;
         flex: none;
         justify-content: center;
-        width: 1.5rem;
+        width: 1.25rem;
         color: var(--accent-600);
     }
     .ods-menu-secondary {
@@ -1249,7 +1250,7 @@
 
     /* ---------------------------------------------------------------- Listas (.ods-list-item) */
     /* A linha de lista do M3 nas medidas do Firebase: 56 px com uma ou duas linhas de texto, 8px 16px (24 dentro do cartão),
-       o ícone de 24 em on-surface-variant ou o avatar a 16 px do texto, 14/20 com o detalhe 12/16; a que abre algo tem a
+       o ícone de 20 em on-surface-variant ou o avatar a 16 px do texto, 14/20 com o detalhe 12/16; a que abre algo tem a
        camada de hover a 4% e a escolhida, o contêiner do primary. Numa janela, `.ods-list--bleed` leva as linhas até as
        bordas. */
     .ods-list-item {
@@ -1273,7 +1274,7 @@
         color: var(--on-surface-variant);
     }
     /* Linha com botões: quebra quando o texto teria menos de 12rem; no celular, os botões vão sempre para baixo do texto,
-       alinhados com ele (ícone de 24 + 16). */
+       alinhados com ele (ícone de 20 + 16). */
     .ods-list-item--actions {
         flex-wrap: wrap;
         row-gap: .5rem;
@@ -1286,6 +1287,10 @@
     .ods-list-item--top {
         align-items: flex-start;
         padding-block: .75rem;
+    }
+    /* O ícone na altura da primeira linha, que tem 24 px por causa do selo. */
+    .ods-list-item--top > svg {
+        margin-top: .125rem;
     }
     .ods-list-item:focus-visible {
         outline-offset: -2px;
@@ -2513,8 +2518,8 @@
         .ods-card-body--flush { padding: 0; }
         .ods-card-note { padding-inline: 1rem; }
         .ods-card-body--flush .ods-list-item { padding-inline: 1rem; }
-        .ods-list-item--actions > .ods-list-text { flex-basis: calc(100% - 2.5rem); }
-        .ods-list-item--actions > .ods-list-text + * { margin-left: 2.5rem; }
+        .ods-list-item--actions > .ods-list-text { flex-basis: calc(100% - 2.25rem); }
+        .ods-list-item--actions > .ods-list-text + * { margin-left: 2.25rem; }
         .ods-page-actions > .ods-button--ghost:first-child:not(.ods-button--icon) { margin-left: -1rem; }
         .ods-page-actions > .ods-button--ghost:first-child:not(.ods-button--icon):has(> svg:first-child) { margin-left: -.75rem; }
         .ods-card-footer { flex-direction: column-reverse; align-items: stretch; padding-inline: 1rem; }

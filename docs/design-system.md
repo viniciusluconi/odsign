@@ -157,14 +157,14 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 |---|---|
 | `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `link` dentro de frases; `icon` 40 × 40 redondo. 36 px (32 no `sm`, só em linhas de lista e tabela; 40 no `lg`), pílula, ícone de 18. No pé de janelas, painéis e cartões, Cancelar em on-surface-variant. O botão ocupa só a largura do texto (`block` nas páginas públicas e nos cartões de plano) |
 | `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4 e texto 16/20, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro no destructive com o ícone e a mensagem 12/16; só leitura com o contorno leve. `+55` como prefixo dentro da caixa; seletor com **Selecione** quando vazio (nunca "-- Selecione --") e o valor em vigor sempre como valor, nunca como texto de exemplo; data e hora nos campos do kit, nunca nos seletores do navegador |
-| `UiSearchInput` | a busca das listas do Firebase: 36 px, raio 12, on-surface a 8%, lupa de 24; a da barra superior é a pílula de 40 |
+| `UiSearchInput` | a busca das listas do Firebase: 36 px, raio 12, on-surface a 8%, lupa de 20; a da barra superior é a pílula de 40 |
 | `UiDateInput` | calendário do M3 (raio 16, elevação 3): os dias e, pelo botão do mês, os anos e os meses, tudo pelo teclado |
 | `UiCodeInput` | seis caixas de 48 × 56, raio 8 (o M3 dos códigos de verificação), dígito 24/32, foco 2 px primary; `UiCodeSubmit` e `UiResendButton` (botão de texto com a contagem) logo abaixo |
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
 | `.ods-choice-card` | cartão de escolha do Firebase (raio 8; escolhido no primary com o fundo a 8%): categoria, forma de pagamento, imagem ou desenho |
 | `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px, sem sombra), respiro de 24 (16 no celular); cabeçalho com título 16/24 500, a descrição e as ações (`.ods-card-actions`, botões de 36, sem aumentar a altura do cabeçalho); rodapé com as ações à direita. Botão de texto na ponta: o texto, e não a área dele, alinha com a borda do conteúdo. Frase no lugar da lista: `.ods-card-note` |
 | `.ods-section-title` | título de seção dentro de cartão, janela ou painel (16/24 500), a seção separada por uma divisória com 24 px |
-| `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 24 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |
+| `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 20 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |
 | `UiDetail` | par de rótulo e valor: `property` nas páginas (rótulo de 200 px e o valor ao lado, dentro de `.ods-properties`), `stacked` nas grades e o comum nos resumos |
 | `.ods-detail-summary` | o único bloco preenchido dentro de cartões e janelas (surface-container-low, raio 8) |
 | `.ods-dropzone` | área de soltar arquivos: tracejada, raio 16, o ícone num círculo primary-container; `--center` empilhada (Preparar, Verificar, imagem da assinatura) |
@@ -173,10 +173,10 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiFilterBar`, `UiFilterMenu` | a barra de ações de 56 px, no topo do cartão da lista: a busca, os filtros como chips do M3 com o nome dentro ("Situação: Todas") e os botões à direita. Só o filtro fora do padrão (`defaultValue`) fica no primary-container |
 | `UiChip`, `UiTogglePill`, `UiSegmented` | chips do M3 (32 px, raio 8, contorno `--outline-control`; `selected` no primary-container); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido no primary-container com o `check`) |
 | `UiBadge`, `UiStatus`, `UiCount` | selos de 24 px em pílula, 12/16 500, fundo da cor bem claro e texto na tinta da cor, sempre curtos ("Cancelada", com a data fora do selo) |
-| `UiAlert` | callout do Firebase (raio 12, ícone 24, texto 14/20 500, tudo na tinta do contêiner); ações de texto no slot `action` |
+| `UiAlert` | callout do Firebase (raio 12, ícone 20, texto 14/20 500, tudo na tinta do contêiner); ações de texto no slot `action` |
 | `UiModal`, `ConfirmDialog` | janela do Firebase: raio 16, `--surface`, elevação 4, título 20/28 500, o X de 40 no canto, texto 14/20, ações à direita; no celular, a folha inferior do M3 (raio 28 em cima) |
 | `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, elevação 1, título 22/28, botão de fechar de ícone |
-| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do Firebase: raio 8, elevação 2, `8px 0`, itens de 36 px (48 no toque) com o ícone de 24, divisórias de 1 px |
+| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do Firebase: raio 8, elevação 2, `8px 0`, itens de 36 px (48 no toque) com o ícone de 20, divisórias de 1 px |
 | `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, elevação 3, ação de texto no primary claro |
 | `UiTooltip`, `v-tooltip` | dica simples do M3 (inverso, raio 4, 12/16, `4px 8px`) |
 | `UiProgress`, `UiSpinner` | indicador linear de 4 px e circular do M3 (trilho no primary-container) |
@@ -203,9 +203,10 @@ Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase,
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
 `scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
 escolhe o tamanho óptico pelo `size`), os vetores de 24 dp do Android e, no iPhone, só a marca do WhatsApp. Marcas (WhatsApp, Apple)
-seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 no
-menu lateral e no botão só de ícone das linhas densas (32 px); 24 nos botões de ícone de 40, menus, listas e avisos; 16 só
-ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
+seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 ao
+lado do texto 14/20 (menu lateral, menus, listas, avisos, busca e resultados) e no botão só de ícone das linhas densas
+(32 px); 24 só nos botões de ícone de 40, nas barras e na seta dos seletores. Nos menus, listas, avisos e busca o Firebase
+usa 24: aqui são 20, o mesmo do menu lateral, porque 24 pesava ao lado do texto de 14. 16 só ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
 
 ## Apps do celular
 

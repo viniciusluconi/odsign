@@ -389,7 +389,7 @@ const showGitFiles = ref(false);
                             <span class="ml-auto text-xs text-on-surface-variant"
                                 >{{ formatDateTime(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
                             >
-                            <ChevronDown :size="24" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
+                            <ChevronDown :size="20" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
                         </button>
                         <UiCollapse :open="expanded === r.id">
                             <div class="px-4 pb-3 sm:px-6">

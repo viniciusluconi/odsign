@@ -17,7 +17,7 @@ export interface MenuItem {
 }
 
 /**
- * Menu suspenso do Firebase (raio 8, surface, elevação 2, itens de 36 px com o ícone de 24 em on-surface a 16 px do texto,
+ * Menu suspenso do Firebase (raio 8, surface, elevação 2, itens de 36 px com o ícone de 20 em on-surface a 16 px do texto,
  * hover a 4%, a escolhida no contêiner do primary, divisórias de 1 px; o item perigoso em vermelho): ações da linha, menu
  * do usuário, filtros. O slot padrão é o gatilho (um botão); `label` é o nome do
  * menu. Vai para o <body> com posição fixa (não é cortado por tabelas) e fica dentro da tela. Teclado: Enter ou ↓ no
@@ -181,8 +181,8 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         <span v-if="kind === 'multiple'" class="ods-check-mark" :data-checked="i.checked" aria-hidden="true">
                             <Minus v-if="i.checked === 'mixed'" :size="16" /><Check v-else-if="i.checked" :size="16" />
                         </span>
-                        <span v-else-if="kind === 'actions' && checkable()" class="ods-menu-check"><Check v-if="i.checked" :size="24" /></span>
-                        <component :is="i.icon" v-if="i.icon" :size="24" aria-hidden="true" />
+                        <span v-else-if="kind === 'actions' && checkable()" class="ods-menu-check"><Check v-if="i.checked" :size="20" /></span>
+                        <component :is="i.icon" v-if="i.icon" :size="20" aria-hidden="true" />
                         {{ i.label }}
                     </button>
                 </template>

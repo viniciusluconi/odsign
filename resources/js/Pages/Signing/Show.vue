@@ -715,9 +715,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <ul v-if="downloads.length" class="ods-list--bleed mt-6 divide-y divide-outline-variant border-t border-outline-variant">
                     <li v-for="d in downloads" :key="d.kind">
                         <a :href="route('signing.download', [token, d.kind])" class="ods-list-item">
-                            <component :is="d.icon" :size="24" :class="{ 'text-accent-600': d.main }" aria-hidden="true" />
+                            <component :is="d.icon" :size="20" :class="{ 'text-accent-600': d.main }" aria-hidden="true" />
                             <span class="ods-list-text"><span class="block font-medium">{{ d.label }}</span><span class="ods-list-detail">{{ d.help }}</span></span>
-                            <Download :size="24" aria-hidden="true" />
+                            <Download :size="20" aria-hidden="true" />
                         </a>
                     </li>
                 </ul>

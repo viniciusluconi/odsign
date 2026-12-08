@@ -137,7 +137,7 @@ defineExpose({ focus: () => field.value?.focus() });
                     @click="go(h.url)"
                     @mousemove="active = indexOf(h)"
                 >
-                    <component :is="g.icon" :size="24" aria-hidden="true" />
+                    <component :is="g.icon" :size="20" aria-hidden="true" />
                     <span class="min-w-0 flex-1">
                         <span class="block truncate">{{ h.title }}</span>
                         <span v-if="h.subtitle" class="ods-list-detail truncate">{{ h.subtitle }}</span>

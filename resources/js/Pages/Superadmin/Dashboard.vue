@@ -39,7 +39,7 @@ const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, Fi
                         </span>
                         <!-- As cores de texto das situações sobre a superfície, as mesmas do número do StatCard. -->
                         <span class="ods-list-value" :class="a.tone === 'danger' ? 'text-danger-600' : 'text-warning-600'">{{ a.count.toLocaleString('pt-BR') }}</span>
-                        <ChevronRight :size="24" aria-hidden="true" />
+                        <ChevronRight :size="20" aria-hidden="true" />
                     </Link>
                 </li>
             </ul>

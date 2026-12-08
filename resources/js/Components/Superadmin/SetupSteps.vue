@@ -23,7 +23,7 @@ const pending = computed(() => props.steps.some((s) => !s.done));
     <UiCard v-if="pending" :title="title" :padded="false">
         <ol class="divide-y divide-outline-variant">
             <li v-for="(s, i) in steps" :key="i" class="ods-list-item ods-list-item--actions">
-                <component :is="s.done ? CircleCheck : CircleDashed" :size="24" :class="{ 'text-success-600': s.done }" aria-hidden="true" />
+                <component :is="s.done ? CircleCheck : CircleDashed" :size="20" :class="{ 'text-success-600': s.done }" aria-hidden="true" />
                 <div class="ods-list-text">
                     <p class="font-medium">{{ i + 1 }}. {{ s.title }}<span class="sr-only"> ({{ s.done ? 'feito' : 'pendente' }})</span></p>
                     <p class="ods-list-detail">{{ s.text }}</p>

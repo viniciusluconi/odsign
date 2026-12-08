@@ -4,7 +4,7 @@ import { Info, CircleCheck, CircleAlert, TriangleAlert } from '@/icons';
 
 /**
  * Aviso na página, o callout do Firebase: raio 12, 12px 24px, o contêiner da cor, sem borda, e tudo na tinta dele: o ícone
- * de 24, o texto 14/20 500 (400 embaixo de um `title`) e as ações. `tone` info, success, warning, danger ou accent
+ * de 20, o texto 14/20 500 (400 embaixo de um `title`) e as ações. `tone` info, success, warning, danger ou accent
  * (contêiner do primary, para o que é do produto, como "Em correção"). O texto vai no slot e as ações no slot `action`
  * (UiButton `ghost`, que aqui sai na tinta do aviso): ficam à direita ou, sem espaço, na linha de baixo. `icon`: outro
  * ícone no lugar do da situação (o canal por onde o código chegou: SMS, WhatsApp, Google). Erro e aviso são anunciados na
@@ -16,7 +16,7 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
 <template>
     <div class="ods-alert" :class="`ods-alert--${tone}`" :role="tone === 'danger' || tone === 'warning' ? 'alert' : 'status'">
         <div class="ods-alert-main">
-            <component :is="icon ?? { info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert, accent: Info }[tone]" :size="24" aria-hidden="true" />
+            <component :is="icon ?? { info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert, accent: Info }[tone]" :size="20" aria-hidden="true" />
             <div class="ods-alert-body">
                 <p v-if="title" class="ods-alert-title">{{ title }}</p>
                 <div v-if="$slots.default" :class="{ 'ods-alert-text': title }"><slot /></div>

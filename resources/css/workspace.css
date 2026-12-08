@@ -155,7 +155,7 @@
     /* Busca do topo: a pílula de 40 px em surface-container-high. */
     .ods-topbar-search { flex: 1 1 auto; min-width: 0; max-width: 45rem; }
     .ods-topbar-search .ods-search-icon { left: 1rem; }
-    .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 1rem 0 3.25rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
+    .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 1rem 0 3rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
     .ods-topbar-search .ods-search-input:focus { background: var(--surface); }
     @media (hover: hover) {
         .ods-topbar-search .ods-search-input:hover:not(:focus) { background: var(--surface-container-highest); }

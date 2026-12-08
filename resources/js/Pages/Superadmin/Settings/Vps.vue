@@ -204,7 +204,7 @@ watch(
                                     <span class="ods-list-detail" v-tooltip="r.at ? formatDate(r.at) : undefined">{{ r.at ? relativeTime(r.at) : '' }}<template v-if="r.user"> · {{ r.user }}</template></span>
                                 </span>
                                 <UiBadge :tone="tone[r.status]">{{ r.status_label }}</UiBadge>
-                                <ChevronDown v-if="r.log" :size="24" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
+                                <ChevronDown v-if="r.log" :size="20" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
                             </button>
                             <UiCollapse v-if="r.log" :open="expanded === r.id"><LogOutput :text="r.log" :label="`Registro: ${r.label}`" tall class="mx-4 mb-3 sm:mx-6" /></UiCollapse>
                         </li>

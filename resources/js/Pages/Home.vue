@@ -250,16 +250,16 @@ const planBanner = computed(() => {
                     <UiCard title="Visão geral" :padded="false">
                         <ul class="divide-y divide-outline-variant">
                             <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-list-item">
-                                <component :is="o.icon" :size="24" /><span class="ods-list-text">{{ o.label }}</span><strong class="ods-list-value">{{ o.value }}</strong><ChevronRight :size="24" />
+                                <component :is="o.icon" :size="20" /><span class="ods-list-text">{{ o.label }}</span><strong class="ods-list-value">{{ o.value }}</strong><ChevronRight :size="20" />
                             </Link></li>
                         </ul>
                     </UiCard>
                     <!-- Acesso rápido no layout da Visão geral (03/12/2026): linhas com ícone, nome e seta. -->
                     <UiCard title="Acesso rápido" :padded="false">
                         <ul class="divide-y divide-outline-variant">
-                            <li><Link :href="route('settings.signature')" class="ods-list-item"><PenLine :size="24" /><span class="ods-list-text">Minha assinatura</span><ChevronRight :size="24" /></Link></li>
-                            <li><Link :href="route('notifications.index')" class="ods-list-item"><Bell :size="24" /><span class="ods-list-text">Notificações</span><ChevronRight :size="24" /></Link></li>
-                            <li><a :href="route('verify.show')" class="ods-list-item"><ShieldCheck :size="24" /><span class="ods-list-text">Verificar autenticidade</span><ChevronRight :size="24" /></a></li>
+                            <li><Link :href="route('settings.signature')" class="ods-list-item"><PenLine :size="20" /><span class="ods-list-text">Minha assinatura</span><ChevronRight :size="20" /></Link></li>
+                            <li><Link :href="route('notifications.index')" class="ods-list-item"><Bell :size="20" /><span class="ods-list-text">Notificações</span><ChevronRight :size="20" /></Link></li>
+                            <li><a :href="route('verify.show')" class="ods-list-item"><ShieldCheck :size="20" /><span class="ods-list-text">Verificar autenticidade</span><ChevronRight :size="20" /></a></li>
                         </ul>
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">

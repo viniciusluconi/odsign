@@ -243,7 +243,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                 <!-- Linha de lista (.ods-list-item): com ícone ou avatar, uma ou duas linhas de texto, o valor e a seta de quem abre algo. -->
                 <UiCard title="Lista (.ods-list-item)" :padded="false">
                     <ul class="divide-y divide-outline-variant">
-                        <li><a :href="route('home')" class="ods-list-item"><FileText :size="24" aria-hidden="true" /><span class="ods-list-text">Rascunhos</span><span class="ods-list-value">3</span><ChevronRight :size="24" aria-hidden="true" /></a></li>
+                        <li><a :href="route('home')" class="ods-list-item"><FileText :size="20" aria-hidden="true" /><span class="ods-list-text">Rascunhos</span><span class="ods-list-value">3</span><ChevronRight :size="20" aria-hidden="true" /></a></li>
                         <li class="ods-list-item"><UiAvatar name="Ana Souza" /><span class="ods-list-text"><span class="block font-medium">Ata de reunião da diretoria</span><span class="ods-list-detail">De Ana Souza · ontem</span></span><UiButton variant="primary">Assinar</UiButton></li>
                     </ul>
                 </UiCard>

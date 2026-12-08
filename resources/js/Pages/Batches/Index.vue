@@ -80,9 +80,9 @@ const shown = computed(() => {
                         class="ods-list-item"
                         @click="choosing = false"
                     >
-                        <LayoutTemplate :size="24" aria-hidden="true" />
+                        <LayoutTemplate :size="20" aria-hidden="true" />
                         <span class="ods-list-text">{{ t.name }}</span>
-                        <ChevronRight :size="24" aria-hidden="true" />
+                        <ChevronRight :size="20" aria-hidden="true" />
                     </Link>
                     <p v-if="!shown.length" class="px-6 py-2 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
                 </div>

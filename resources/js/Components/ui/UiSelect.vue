@@ -251,7 +251,7 @@ const triggerClasses = computed(() => {
                     @mousedown.prevent
                     @click="choose(o)"
                 >
-                    <component :is="o.icon" v-if="o.icon" :size="24" aria-hidden="true" />
+                    <component :is="o.icon" v-if="o.icon" :size="20" aria-hidden="true" />
                     {{ o.label }}
                 </li>
             </ul>

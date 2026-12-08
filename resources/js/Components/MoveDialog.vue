@@ -27,10 +27,10 @@ function move(folderId: number | null) {
         <p v-if="!folders.length" class="mb-2 text-sm text-on-surface-variant">Você ainda não tem pastas. Crie uma no menu, em Envelopes › Nova pasta.</p>
         <div class="ods-list--bleed">
             <button v-for="f in folders" :key="f.id" type="button" class="ods-list-item" @click="move(f.id)">
-                <Folder :size="24" aria-hidden="true" /><span class="ods-list-text">{{ f.name }}</span>
+                <Folder :size="20" aria-hidden="true" /><span class="ods-list-text">{{ f.name }}</span>
             </button>
             <div v-if="folders.length" class="ods-menu-divider" />
-            <button type="button" class="ods-list-item" @click="move(null)"><FolderOpen :size="24" aria-hidden="true" /><span class="ods-list-text">Tirar da pasta</span></button>
+            <button type="button" class="ods-list-item" @click="move(null)"><FolderOpen :size="20" aria-hidden="true" /><span class="ods-list-text">Tirar da pasta</span></button>
         </div>
     </UiModal>
 </template>

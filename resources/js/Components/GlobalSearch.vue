@@ -202,7 +202,7 @@ onBeforeUnmount(() => {
                     @click="go(h.url, kindOf(g, h), h)"
                     @mousemove="active = indexOf(h)"
                 >
-                    <component :is="icons[kindOf(g, h)]" :size="24" aria-hidden="true" />
+                    <component :is="icons[kindOf(g, h)]" :size="20" aria-hidden="true" />
                     <span class="min-w-0 flex-1">
                         <span class="block truncate">{{ h.title }}</span>
                         <span v-if="h.subtitle" class="ods-list-detail truncate">{{ h.subtitle }}</span>

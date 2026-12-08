@@ -340,7 +340,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                         <span v-if="d.file" class="ods-list-detail truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>
                                         <span v-else class="ods-list-detail">{{ d.hint }}</span>
                                     </span>
-                                    <Download :size="24" aria-hidden="true" />
+                                    <Download :size="20" aria-hidden="true" />
                                 </a>
                             </li>
                         </ul>
@@ -399,7 +399,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <p class="text-sm text-on-surface-variant">Arquivos enviados antes da assinatura, guardados cifrados. Só você e os administradores da conta os abrem, e cada abertura fica no histórico do envelope; a trilha de assinaturas lista o nome e o SHA-256 de cada um.</p>
             <ul class="ods-list--bleed mt-4 divide-y divide-outline-variant">
                 <li v-for="f in filesOf?.attachments ?? []" :key="f.id" class="ods-list-item ods-list-item--actions">
-                    <FileText :size="24" aria-hidden="true" />
+                    <FileText :size="20" aria-hidden="true" />
                     <div class="ods-list-text">
                         <p class="font-medium">{{ f.request }}</p>
                         <p class="ods-list-detail truncate" v-tooltip.truncated="f.name">{{ f.name }} · {{ bytes(f.size) }} · {{ formatDateTime(f.uploaded_at) }}</p>

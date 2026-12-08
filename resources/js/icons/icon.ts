@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file -- fábricas de ícones: cada chamada gera um componente. */
 import { defineComponent, h, type PropType } from 'vue';
 
-/** Escala dos ícones (Material 3): 24 nas listas, menus, botões de ícone e barras, 20 no menu lateral, 18 nos botões, 16 em texto, 48 no estado vazio. */
+/** Escala dos ícones (Material 3): 24 nos botões só de ícone e nas barras, 20 ao lado do texto 14/20 (menus, listas, avisos, busca e menu lateral), 18 nos botões, 16 em texto, 48 no estado vazio. */
 export type IconSize = 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48;
 
 const a11y = (attrs: Record<string, unknown>) =>

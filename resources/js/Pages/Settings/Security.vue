@@ -122,7 +122,7 @@ function sendPasswordLink() {
         <UiCard title="Como você entra" :padded="false">
             <ul class="divide-y divide-outline-variant">
                 <li class="ods-list-item ods-list-item--actions">
-                    <KeyRound :size="24" />
+                    <KeyRound :size="20" />
                     <div class="ods-list-text">
                         <p class="font-medium">E-mail e senha</p>
                         <p class="ods-list-detail break-all">{{ props.email }}</p>
@@ -130,7 +130,7 @@ function sendPasswordLink() {
                     <UiButton size="sm" @click="openPassword">Alterar senha</UiButton>
                 </li>
                 <li v-if="logins.google" class="ods-list-item ods-list-item--actions">
-                    <GoogleIcon :size="24" />
+                    <GoogleIcon :size="20" />
                     <div class="ods-list-text">
                         <p class="font-medium">Google</p>
                         <p class="ods-list-detail">
@@ -140,14 +140,14 @@ function sendPasswordLink() {
                     <UiButton v-if="logins.google.email && !impersonating" size="sm" @click="unlinkOpen = true">Desvincular</UiButton>
                 </li>
                 <li v-if="logins.sms" class="ods-list-item ods-list-item--actions">
-                    <MessageSquareText :size="24" />
+                    <MessageSquareText :size="20" />
                     <div class="ods-list-text">
                         <p class="font-medium">Código por SMS</p>
                         <p class="ods-list-detail">No celular confirmado {{ logins.sms }}: no login, use Receber código por SMS.</p>
                     </div>
                 </li>
                 <li class="ods-list-item ods-list-item--actions">
-                    <ShieldCheck :size="24" />
+                    <ShieldCheck :size="20" />
                     <div class="ods-list-text">
                         <p class="font-medium">Verificação em duas etapas</p>
                         <p v-if="twoFactor.enabled" class="ods-list-detail">

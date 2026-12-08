@@ -36,7 +36,7 @@ const attemptsText = computed(() => {
 
 <template>
     <li class="ods-list-item ods-list-item--top">
-        <component :is="state.icon" :size="24" :class="TONE_TEXT[state.tone]" aria-hidden="true" />
+        <component :is="state.icon" :size="20" :class="TONE_TEXT[state.tone]" aria-hidden="true" />
         <div class="ods-list-text">
             <div class="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <p class="min-w-[10rem] flex-1 font-medium">{{ titles[kind] }}</p>

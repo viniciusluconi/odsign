@@ -89,7 +89,7 @@ const sealChecks = computed(() =>
             <ul class="ods-panel divide-y divide-outline-variant">
                 <!-- 1) Correspondência de hash -->
                 <li class="ods-list-item ods-list-item--top">
-                    <component :is="icon(r.valid)" :size="24" :class="tone(r.valid)" aria-hidden="true" />
+                    <component :is="icon(r.valid)" :size="20" :class="tone(r.valid)" aria-hidden="true" />
                     <div class="ods-list-text">
                         <p class="flex min-h-6 items-center font-medium">Correspondência de hash (SHA-256)</p>
                         <p class="mt-1 text-on-surface-variant">
@@ -112,7 +112,7 @@ const sealChecks = computed(() =>
                 <!-- 3) Selo eletrônico -->
                 <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
                 <li v-if="liveSeal" class="ods-list-item ods-list-item--top">
-                    <component :is="icon(liveSeal.ok)" :size="24" :class="tone(liveSeal.ok)" aria-hidden="true" />
+                    <component :is="icon(liveSeal.ok)" :size="20" :class="tone(liveSeal.ok)" aria-hidden="true" />
                     <div class="ods-list-text">
                         <p class="flex min-h-6 items-center font-medium">Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
                         <p v-if="liveSeal.ok" class="mt-1 text-on-surface-variant">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>

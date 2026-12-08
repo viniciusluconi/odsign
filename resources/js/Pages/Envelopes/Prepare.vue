@@ -639,7 +639,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou exclui -->
                             <ul v-if="documents.length" class="divide-y divide-outline-variant ods-panel">
                                 <li v-for="(d, i) in documents" :key="d.id" class="ods-list-item sm:px-6">
-                                    <FileText :size="24" aria-hidden="true" />
+                                    <FileText :size="20" aria-hidden="true" />
                                     <div class="ods-list-text">
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
@@ -671,7 +671,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             >
                                 <UiSpinner v-if="uploading" :size="documents.length ? 'md' : 'lg'" />
                                 <template v-else-if="documents.length">
-                                    <Upload :size="24" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                                    <Upload :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                                     <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
                                     <!-- O visual do botão do kit (a área toda é o rótulo do campo de arquivo, por isso não é um <button>). -->
                                     <span class="ods-button ods-button--primary ods-button--sm"><span>Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span></span>
