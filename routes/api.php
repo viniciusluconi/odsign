@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Api\PublicSiteController;
+use App\Http\Controllers\Api\SupportMcpController;
 use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
@@ -42,6 +43,9 @@ Route::prefix('public/site')->middleware(SiteApiKey::class)->name('api.public.si
     Route::post('/contact', [PublicSiteController::class, 'contact'])->middleware('throttle:site-api-contact')->name('contact');
     Route::post('/metrics', [PublicSiteController::class, 'metrics'])->name('metrics');
 });
+
+// Servidor MCP do atendimento, só para o Chatwoot da equipe (docs/integracoes/mcp-atendimento.md): nasce desligado.
+Route::post('/mcp/atendimento', SupportMcpController::class)->middleware('throttle:120,1')->name('support.mcp');
 
 // App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login, o
 // cadastro e a nova senha são nas telas do app (docs/modulos/app-login.md); o login pelo navegador com PKCE

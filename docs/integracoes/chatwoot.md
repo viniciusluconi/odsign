@@ -42,3 +42,6 @@ macros, automações (equipe e etiqueta por palavra-chave, só nas caixas do ODS
 satisfação no chat e encerramento depois de 14 dias sem atividade, exceto nas conversas que esperam resposta da equipe.
 
 Desligados por regra do produto: o Captain (sem IA no produto) e as campanhas (nenhuma mensagem promocional).
+
+O servidor MCP que liga o assistente do Chatwoot ao ODSign existe e nasce desligado: `docs/integracoes/mcp-atendimento.md`,
+com o que falta decidir antes de ligar o assistente para clientes.
