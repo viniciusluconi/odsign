@@ -37,7 +37,7 @@ import type { AuthMethod, DocumentInfo, EnvelopeInfo, RecipientType } from '@/ty
 const props = defineProps<{
     envelope: EnvelopeInfo;
     accessCodeEnabled: boolean;
-    /** Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos. */
+    /** Formas de autenticação: link pessoal e assinatura na tela sempre; token por SMS/WhatsApp e documento pessoal quando prontos. */
     authMethods: Record<AuthMethod, { label: string; available: boolean; reason: string | null }>;
     /** WhatsApp da plataforma: o que está pronto (convite, lembrete, código) e a cota do plano da conta. */
     whatsapp?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
@@ -118,7 +118,19 @@ interface AttachmentRequest {
     required: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, channel: 'email', phone: '', auth_methods: ['signature'], require_tax_id: true, clearCode: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
+/**
+ * Forma de envio de quem entra agora (08/12/2026): WhatsApp, quando o convite por ele está pronto, incluído no plano e
+ * com cota no mês; senão, e-mail. No modelo, sempre e-mail (o contato só vem no envio).
+ */
+const defaultChannel: 'email' | 'whatsapp' = !isTemplate && props.whatsapp?.available && props.whatsapp.invite && props.whatsapp.remaining !== 0 ? 'whatsapp' : 'email';
+/** Forma de envio de um destinatário salvo: sem e-mail nem celular ainda (função de um modelo, rascunho), a padrão. */
+function savedChannel(r: EnvelopeInfo['recipients'][number]) {
+    const emailToken = r.auth_method === 'email' || !!r.auth_methods?.includes('email');
+    if (!r.email && !r.phone) return emailToken ? ('email' as const) : defaultChannel;
+    return r.channel ?? (r.email ? ('email' as const) : ('whatsapp' as const));
+}
+/** Quem entra agora: forma de envio padrão e autenticação pelo link pessoal (08/12/2026). */
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, channel: defaultChannel, phone: '', auth_methods: ['link'], require_tax_id: true, clearCode: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -137,7 +149,7 @@ const form = reactive({
         ? props.envelope.recipients.map((r) => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code,
-              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: phoneFieldValue(r.phone),
+              channel: savedChannel(r), phone: phoneFieldValue(r.phone),
               // Sem forma gravada (rascunho ou modelo anterior à opção): o código pelo celular para abrir vira o token na assinatura.
               auth_methods: r.auth_methods?.length ? [...r.auth_methods] : [r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature')],
               // Sem a opção gravada (rascunho ou modelo anterior a ela): marcada, como para quem entra agora.
@@ -158,7 +170,7 @@ const onlySigner = computed({
         if (v) {
             const u = page.props.auth.user!;
             // A própria pessoa que envia não entra nos contatos.
-            form.recipients = [{ ...blank(1), name: u.name, email: u.email, save_contact: false }];
+            form.recipients = [{ ...blank(1), name: u.name, email: u.email, channel: 'email', save_contact: false }];
             form.signing_order_enabled = false;
         }
     },
@@ -215,15 +227,17 @@ function linkContact(r: RecipientForm, s: Suggestion) {
 /** A própria pessoa que envia (como em "Sou o único signatário"): o servidor nunca a cadastra nos contatos. */
 const isSelf = (r: RecipientForm) => !!r.email.trim() && r.email.trim().toLowerCase() === (page.props.auth.user?.email ?? '').toLowerCase();
 /**
- * Sugestão escolhida (contato da agenda ou envio recente): a pessoa toda é trocada (nome, e-mail e celular). Sem
- * e-mail, o convite vai pelo celular (WhatsApp ou SMS, o que estiver disponível); com e-mail, pelo e-mail.
+ * Sugestão escolhida (contato da agenda ou envio recente): a pessoa toda é trocada (nome, e-mail e celular). Com
+ * celular, o convite vai pela forma padrão (WhatsApp, quando disponível); sem celular, ou com o código por e-mail
+ * marcado, pelo e-mail; só com celular e sem o WhatsApp, por SMS, se disponível.
  */
 function pickContact(r: RecipientForm, s: Suggestion) {
     r.name = s.name;
     r.email = s.email ?? '';
     r.phone = phoneFieldValue(s.phone);
     linkContact(r, s);
-    const byPhone = !s.email && s.phone ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
+    const keepEmail = !!s.email && (defaultChannel === 'email' || hasAuth(r, 'email'));
+    const byPhone = s.phone && !keepEmail ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
     setChannel(r, byPhone ?? 'email');
 }
 /**
@@ -253,6 +267,9 @@ async function autoLink(r: RecipientForm) {
     if (r.channel === 'email' && !r.email.trim() && s.phone) {
         const byPhone = channelOptions(r).find((o) => o.value !== 'email')?.value;
         if (byPhone) setChannel(r, byPhone);
+    } else if (r.channel !== 'email' && !r.phone.trim() && s.email) {
+        // O contrário: contato só com e-mail e nenhum celular digitado, o convite vai pelo e-mail.
+        setChannel(r, 'email');
     }
 }
 
@@ -463,9 +480,15 @@ const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'em
 /** Formas que dependem do plano: fora dele, o nome do plano mais barato que tem (cadeado, nunca escondida). */
 const AUTH_FEATURES: Partial<Record<AuthMethod, string>> = { document: 'auth_document', selfie: 'auth_selfie' };
 const authLockedPlan = (k: AuthMethod) => (AUTH_FEATURES[k] ? locked(AUTH_FEATURES[k]) : null);
-/** Formas indisponíveis aparecem desativadas (o motivo fica na dica); a já escolhida continua na lista. */
+/**
+ * Forma indisponível não aparece (08/12/2026): a desligada na plataforma ou na conta, a sem cota e o código por e-mail
+ * com o envio pelo celular. Ficam a que falta só no plano (desativada, com o nome do plano) e a já escolhida, para dar
+ * para desmarcar.
+ */
+const authVisible = (r: RecipientForm, k: AuthMethod) =>
+    hasAuth(r, k) || (props.authMethods[k].available ? !(k === 'email' && emailTokenBlocked(r)) : !!authLockedPlan(k));
 const authOptions = (r: RecipientForm) =>
-    (Object.keys(props.authMethods) as AuthMethod[]).map((k) => {
+    (Object.keys(props.authMethods) as AuthMethod[]).filter((k) => authVisible(r, k)).map((k) => {
         const off = !props.authMethods[k].available || (k === 'email' && emailTokenBlocked(r));
         const plan = authLockedPlan(k);
         return {
@@ -477,10 +500,14 @@ const authOptions = (r: RecipientForm) =>
             disabled: off && !hasAuth(r, k),
         };
     });
-const unavailableAuth = computed(() => (Object.keys(props.authMethods) as AuthMethod[]).filter((k) => !props.authMethods[k].available));
-const authTooltip = computed(() =>
-    ['A assinatura vai para a trilha de assinaturas anexada ao fim do documento; não é preciso posicionar campos.', ...unavailableAuth.value.map((k) => `${props.authMethods[k].label}: ${props.authMethods[k].reason}`)].join(' '),
-);
+/** Dica do título, com o motivo das indisponíveis que aparecem na lista. */
+const authTooltip = (r: RecipientForm) =>
+    [
+        'A assinatura vai para a trilha de assinaturas anexada ao fim do documento; não é preciso posicionar campos.',
+        ...(Object.keys(props.authMethods) as AuthMethod[])
+            .filter((k) => !props.authMethods[k].available && authVisible(r, k))
+            .map((k) => `${props.authMethods[k].label}: ${props.authMethods[k].reason}`),
+    ].join(' ');
 /** Token por SMS ou WhatsApp para quem recebe por e-mail: pede o celular ao lado (com WhatsApp/SMS, vale o mesmo número). */
 const needsAuthPhone = (r: RecipientForm) => signs(r) && (hasAuth(r, 'sms') || hasAuth(r, 'whatsapp')) && r.channel === 'email';
 /**
@@ -809,7 +836,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 <div v-if="signs(r)" class="ods-field-group min-w-0">
                                                     <div class="ods-label ods-label-row">
                                                         <span :id="`rauth-${r.key}`">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></span>
-                                                        <UiInfoTip label="Sobre a forma de autenticação" :text="authTooltip" />
+                                                        <UiInfoTip label="Sobre a forma de autenticação" :text="authTooltip(r)" />
                                                     </div>
                                                     <AuthMethodList :selected="r.auth_methods" :name="`rauth-${r.key}-opt`" :labelledby="`rauth-${r.key}`" :options="authOptions(r)" class="mt-2" @toggle="(m, on) => toggleAuth(r, m as AuthMethod, on)" />
                                                     <p v-if="errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`]" class="ods-error mt-2">{{ errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`] }}</p>

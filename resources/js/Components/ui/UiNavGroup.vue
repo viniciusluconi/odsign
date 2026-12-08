@@ -10,6 +10,8 @@ import UiCollapse from './UiCollapse.vue';
  * subitens (slot padrão) num painel encostado ao menu, na altura do botão e sempre dentro da janela. Com o menu recolhido,
  * só o ícone, com a dica, um ponto no lugar do contador e o nome completo em `name`. Na gaveta do celular, os subitens
  * abrem na própria lista (UiCollapse). `v-model:open` abre e fecha; `active` marca a seção da página aberta.
+ * Mouse (08/12/2026): o painel abre ao passar em cima e fecha ao sair do botão e do painel; o clique no botão não faz nada.
+ * Sem o mouse (toque, gaveta do celular, Enter, Espaço e leitor de tela), o botão abre e fecha.
  * Teclado: → abre e entra no painel, ↑ ↓ Home End andam nele, ← e Esc fecham e devolvem o foco ao botão; sair dele com o
  * Tab, clicar fora ou escolher um subitem também fecha.
  */
@@ -32,8 +34,33 @@ function place() {
 const items = () => Array.from(panel.value?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)') ?? []);
 
 function close(focusTrigger = false) {
-    open.value = false;
+    clearTimeout(timer);
+    // Só o próprio painel: com outro grupo já aberto, fechar este não pode fechar o outro.
+    if (open.value) open.value = false;
     if (focusTrigger) trigger.value?.focus({ preventScroll: true });
+}
+/** Atravessar o menu com o mouse não abre o painel; na saída, dá tempo de passar do botão para ele na diagonal. */
+const OPEN_DELAY = 80;
+const CLOSE_DELAY = 250;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let pointer = '';
+function onEnter(e: PointerEvent) {
+    if (!desktop.value || e.pointerType !== 'mouse') return;
+    clearTimeout(timer);
+    if (!open.value) timer = setTimeout(() => (open.value = true), OPEN_DELAY);
+}
+function onLeave(e: PointerEvent) {
+    if (!desktop.value || e.pointerType !== 'mouse') return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+        // Quem está no painel pelo teclado continua nele.
+        if (!panel.value?.querySelector(':focus-visible')) close();
+    }, CLOSE_DELAY);
+}
+/** `detail` 0: clique do teclado ou do leitor de tela. */
+function onTriggerClick(e: MouseEvent) {
+    if (desktop.value && e.detail > 0 && pointer === 'mouse') return;
+    open.value = !open.value;
 }
 async function onTriggerKey(e: KeyboardEvent) {
     if (!desktop.value || e.key !== 'ArrowRight') return;
@@ -74,6 +101,7 @@ onMounted(() => {
     window.addEventListener('scroll', place, { capture: true, passive: true });
 });
 onBeforeUnmount(() => {
+    clearTimeout(timer);
     document.removeEventListener('mousedown', onDoc);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, { capture: true });
@@ -81,7 +109,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="root" @keydown.esc="onEsc" @focusout="onFocusOut">
+    <div ref="root" @pointerenter="onEnter" @pointerleave="onLeave" @keydown.esc="onEsc" @focusout="onFocusOut">
         <button
             ref="trigger"
             type="button"
@@ -91,7 +119,8 @@ onBeforeUnmount(() => {
             :aria-label="mini ? (name ?? label) : undefined"
             :data-section-active="active"
             v-tooltip.right="mini && !open ? label : null"
-            @click="open = !open"
+            @pointerdown="pointer = $event.pointerType"
+            @click="onTriggerClick"
             @keydown="onTriggerKey"
         >
             <slot name="icon" />

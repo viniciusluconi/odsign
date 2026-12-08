@@ -32,7 +32,8 @@ class SendingCapabilities
         $whatsapp = app(WhatsAppService::class)->senderOptions($account);
         $sms = app(SmsService::class)->senderOptions($account);
         $channel = function (string $key, string $label, string $via, array $o) use ($neutral) {
-            $available = (bool) ($o['available'] && $o['invite']);
+            // Sem cota no mês, o convite não sai: os apps deixam de usar o canal como padrão.
+            $available = $o['available'] && $o['invite'] && $o['remaining'] !== 0;
 
             return ['key' => $key, 'label' => $label, 'available' => $available, 'reason' => $available ? null : ($neutral ? "O envio {$via} não está disponível para esta conta." : self::channelReason($via, $o))];
         };

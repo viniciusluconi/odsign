@@ -100,6 +100,11 @@
     .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2.25rem; }
     .ods-subnav-action, .ods-nav-item.ods-subnav-action:hover { color: var(--accent-600); }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }
+    /* Plano da conta no pé do menu, o do Firebase: o nome 14/20 500, o limite do mês 12/16 e Alterar à direita. */
+    .ods-rail-plan { display: flex; flex: none; min-height: 4rem; align-items: center; gap: .5rem; padding: .5rem 0 .5rem .875rem; border-top: 1px solid var(--outline-variant); }
+    .ods-rail-plan-name, .ods-rail-plan-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ods-rail-plan-name { color: var(--on-surface); font: var(--type-label-large); }
+    .ods-rail-plan-detail { color: var(--on-surface-variant); font: var(--type-body-small); }
     .ods-rail-version { flex: none; padding: 0 .875rem .5rem; color: var(--on-surface-variant); font: var(--type-body-small); }
     /* Recolher: a faixa de 48 px no pé do menu, com o `chevron_left` de 24 à direita (virado e centrado no recolhido). */
     .ods-nav-collapse { display: flex; flex: none; height: 3rem; align-items: center; justify-content: flex-end; border-top: 1px solid var(--outline-variant); }
@@ -135,18 +140,18 @@
         align-items: center;
         gap: .75rem;
         min-height: var(--topbar-h);
-        padding: .25rem var(--page-gutter) .25rem calc(var(--page-gutter) - .375rem);
+        padding: .25rem var(--page-gutter) .25rem calc(var(--page-gutter) - .75rem);
         background: var(--canvas);
     }
-    /* Seletor da conta: 14/20 500 com o `arrow_drop_down` de 24. */
+    /* Seletor da conta: pílula de 32 px (08/12/2026), com o texto na margem da página, 14/20 500 e o `arrow_drop_down` de 24. */
     .ods-context { flex: none; min-width: 0; max-width: 18rem; }
     .ods-context-trigger {
         display: inline-flex;
         max-width: 100%;
         align-items: center;
         min-height: 2rem;
-        padding: .25rem 0 .25rem .375rem;
-        border-radius: var(--shape-xs);
+        padding: .25rem .375rem .25rem .75rem;
+        border-radius: var(--shape-full);
         color: var(--on-surface);
         font: var(--type-title-small);
     }
@@ -273,7 +278,8 @@
 
     /* ------------------------------------------------------------------ corpo, páginas, rodapé */
     .ods-workspace-body { display: flex; min-width: 0; flex: 1; flex-direction: column; padding: 0 var(--page-gutter) var(--ods-selection-height, 0px); }
-    .ods-page { min-width: 0; padding-block: .25rem 2rem; }
+    /* 24 px entre a barra superior e a página (08/12/2026); 16 no celular. */
+    .ods-page { min-width: 0; padding-block: 1.5rem 2rem; }
     /* O conteúdo começa 24 px abaixo do título; as abas da página, 8 px. */
     .ods-page > .ods-page-header { margin-bottom: 1.5rem; }
     .ods-page > .ods-page-header:has(+ .ods-page-tabs) { margin-bottom: .5rem; }
@@ -566,6 +572,7 @@
     }
     @media (max-width: 639px) {
         .ods-workspace { --sheet-w: 100vw; }
+        .ods-page { padding-top: 1rem; }
         .ods-notifications { border-radius: 0; box-shadow: none; }
         /* Na página, o aviso se arruma como o cartão da folha, com a divisória entre eles. */
         .ods-notice:not(.ods-notice--card) { grid-template: 'icon meta actions' auto 'text text text' auto / auto minmax(0, 1fr) auto; gap: .5rem .75rem; padding: .75rem .5rem .75rem 1rem; }

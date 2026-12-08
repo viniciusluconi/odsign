@@ -49,7 +49,7 @@ class TrailSampleTest extends TestCase
 
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp])->render();
         foreach (['Concluído</b> em 10/11/2026 11:03:02 · 3 de 3 assinaturas', 'Histórico', 'Validade jurídica', 'Anexos de autenticação',
-            'Token de 6 dígitos enviado por SMS', 'Documento pessoal (CNH)', 'Assinatura manuscrita desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
+            'Token de 6 dígitos enviado por SMS', 'Documento pessoal (CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 
@@ -143,7 +143,7 @@ class TrailSampleTest extends TestCase
         $event('10:48:12', 'signed', "{$renata->name} assinou o envelope (documento pessoal)", $renata);
         $event('10:55:04', 'opened', "{$carlos->name} abriu o envelope [documentos: {$docs}]", $carlos);
         $event('10:55:30', 'consented', "{$carlos->name} aceitou o termo de uso de assinatura eletrônica", $carlos);
-        $event('11:02:55', 'signed', "{$carlos->name} assinou o envelope (assinatura manuscrita)", $carlos);
+        $event('11:02:55', 'signed', "{$carlos->name} assinou o envelope (assinatura na tela)", $carlos);
 
         // Campo de assinatura na página 1 e rubricas em todas as páginas: o carimbo do envelope, a assinatura com o ID e as
         // rubricas desenhados pela TCPDF nas páginas do documento.

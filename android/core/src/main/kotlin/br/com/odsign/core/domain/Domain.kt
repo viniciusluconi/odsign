@@ -78,7 +78,7 @@ enum class Channel(val raw: String, val label: String, val icon: String) {
 /** Forma de autenticação do signatário (`recipients.auth_method`), como na tela Preparar do site. */
 enum class AuthMethod(val raw: String, val label: String, val detail: String, val icon: String) {
     LINK("link", "Link pessoal", "Abre o link pessoal e confirma a assinatura.", "Link2"),
-    SIGNATURE("signature", "Assinatura manuscrita", "Desenha a assinatura na tela.", "PenLine"),
+    SIGNATURE("signature", "Assinatura na tela", "Desenha a assinatura na tela.", "PenLine"),
     EMAIL("email", "Código por e-mail", "Digita um código de 6 dígitos enviado por e-mail.", "Mail"),
     SMS("sms", "Código por SMS", "Digita um código de 6 dígitos enviado por SMS.", "MessageSquareText"),
     WHATSAPP("whatsapp", "Código pelo WhatsApp", "Digita um código de 6 dígitos enviado pelo WhatsApp.", "brand-whatsapp"),

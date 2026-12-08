@@ -230,17 +230,18 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <template v-if="can.cancel_correction" #action><UiButton variant="ghost" :loading="cancelling" @click="cancelCorrection">Desistir da correção</UiButton></template>
             </UiAlert>
 
+            <!-- As abas na linha toda do conteúdo, acima das duas colunas (08/12/2026). -->
+            <UiPageTabs
+                v-model="tab"
+                label="Seções do envelope"
+                :tabs="[
+                    { key: 'recipients', label: 'Destinatários', icon: Users, count: e.recipients.length },
+                    { key: 'details', label: 'Detalhes', icon: Info },
+                    { key: 'history', label: 'Histórico', icon: History },
+                ]"
+            />
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
                 <div class="min-w-0">
-                    <UiPageTabs
-                        v-model="tab"
-                        label="Seções do envelope"
-                        :tabs="[
-                            { key: 'recipients', label: 'Destinatários', icon: Users, count: e.recipients.length },
-                            { key: 'details', label: 'Detalhes', icon: Info },
-                            { key: 'history', label: 'Histórico', icon: History },
-                        ]"
-                    />
                     <div v-if="tab === 'recipients'">
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-on-surface-variant">Ordem de assinatura ativada</p>
                         <!-- Uma linha por destinatário, num cartão só com divisórias (08/12/2026), como as listas do Início. -->

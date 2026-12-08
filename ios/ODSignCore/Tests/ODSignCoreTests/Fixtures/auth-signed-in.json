@@ -25,7 +25,7 @@
                 },
                 {
                     "key": "signature",
-                    "label": "Assinatura manuscrita",
+                    "label": "Assinatura na tela",
                     "available": true,
                     "reason": null
                 },

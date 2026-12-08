@@ -82,7 +82,9 @@ campo `me.user.superadmin`; sem o campo, as versões 1.2.0 e 1.3.0 escondem o pa
 Superadmin usa o app como administrador da própria conta.
 
 A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; WhatsApp e SMS pedem celular; o código
-por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
+por e-mail só com o envio por e-mail. Destinatário novo começa no WhatsApp, quando disponível para a conta (senão, e-mail), e
+no Link pessoal, e as formas de autenticação indisponíveis não aparecem (08/12/2026, `Capabilities.defaultChannel` e
+`visibleMethods`; o mesmo no Android). O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
 
 ## 3. Push (APNs)
 

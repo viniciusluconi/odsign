@@ -153,7 +153,7 @@ public enum AuthMethod: String, CaseIterable, Identifiable, Codable, Sendable {
     public var label: String {
         switch self {
         case .link: return "Link pessoal"
-        case .signature: return "Assinatura manuscrita"
+        case .signature: return "Assinatura na tela"
         case .email: return "Código por e-mail"
         case .sms: return "Código por SMS"
         case .whatsapp: return "Código pelo WhatsApp"

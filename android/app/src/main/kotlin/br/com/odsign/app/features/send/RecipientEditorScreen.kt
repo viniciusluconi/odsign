@@ -71,7 +71,7 @@ import br.com.odsign.core.models.RecentRecipient
 
 /**
  * Um destinatário do envio: nome e contato (da agenda ou dos recentes), papel, forma de envio e, para quem assina,
- * a forma de autenticação e o pedido de CPF ou CNPJ. As opções indisponíveis para a conta aparecem desligadas.
+ * a forma de autenticação e o pedido de CPF ou CNPJ. As formas indisponíveis para a conta não aparecem.
  */
 @Composable
 fun RecipientEditorScreen(
@@ -190,8 +190,11 @@ fun RecipientEditorScreen(
             }
 
             if (value.kind.signs) {
+                // As indisponíveis não aparecem; a já escolhida que deixou de valer fica, com o motivo.
+                val methods = capabilities?.visibleMethods(value.channel, value.authMethod)
+                    ?: AuthMethod.entries.filter { it != AuthMethod.EMAIL || value.channel == Channel.EMAIL }
                 ListSection("Forma de autenticação") {
-                    AuthMethod.entries.forEachIndexed { index, method ->
+                    methods.forEachIndexed { index, method ->
                         val reason = unavailableReason(method, value.channel, capabilities)
                         val active = value.authMethod == method
                         ListItem(
@@ -206,7 +209,7 @@ fun RecipientEditorScreen(
                                 .selectable(selected = active, enabled = reason == null, role = Role.RadioButton) { value = value.copy(authMethod = method) }
                                 .testTagged("auth-${method.raw}"),
                         )
-                        if (index < AuthMethod.entries.lastIndex) ListDivider(inset = 56.dp)
+                        if (index < methods.lastIndex) ListDivider(inset = 56.dp)
                     }
                 }
                 ListSection(footer = "O número digitado vai para a trilha de assinaturas.") {

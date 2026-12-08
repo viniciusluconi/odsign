@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Catálogo à venda (o mesmo da produção em 30/11/2026; pesquisa e estratégia em docs/estrategia-comercial.md): Starter
  * grátis por um ano (Plan::freeDays), com 10 envelopes por mês, só envio por e-mail (WhatsApp e SMS fora) e autenticação
- * só por link pessoal, assinatura manuscrita e código por e-mail; e Team, Business, Corporate e Enterprise, só mensais,
+ * só por link pessoal, assinatura na tela e código por e-mail; e Team, Business, Corporate e Enterprise, só mensais,
  * com 16% de desconto sobre o preço de tabela. Nos pagos, usuários e WhatsApp ilimitados; armazenamento ilimitado em
  * todos; o que muda é o volume de envelopes e os recursos. As migrations 2026_11_23_120000_expand_plan_catalog e
  * 2026_11_30_120000_free_plan_one_year levam o catálogo de 18/11 a este. O plano "Interno" nunca é tocado.

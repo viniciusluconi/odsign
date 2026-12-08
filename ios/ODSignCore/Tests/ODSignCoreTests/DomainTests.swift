@@ -100,6 +100,22 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(more.contains { $0.hasPrefix("foto.heic: formato não aceito") })
     }
 
+    func testDefaultChannelAndVisibleMethods() {
+        func caps(whatsapp: Bool) -> Capabilities {
+            Capabilities(
+                authMethods: AuthMethod.allCases.map { CapabilityOption(key: $0.rawValue, label: $0.label, available: $0 != .whatsapp && $0 != .selfie, reason: nil) },
+                channels: Channel.allCases.map { CapabilityOption(key: $0.rawValue, label: $0.label, available: $0 != .whatsapp || whatsapp, reason: nil) },
+                fileTypes: ["pdf"], maxFiles: 10, maxFileMb: 25
+            )
+        }
+        XCTAssertEqual(caps(whatsapp: true).defaultChannel, .whatsapp)
+        XCTAssertEqual(caps(whatsapp: false).defaultChannel, .email)
+        XCTAssertEqual(DraftRecipient().authMethod, .link)
+        XCTAssertEqual(AuthMethod.signature.label, "Assinatura na tela")
+        XCTAssertEqual(caps(whatsapp: true).visibleMethods(channel: .whatsapp, selected: .link), [.link, .signature, .sms, .document])
+        XCTAssertEqual(caps(whatsapp: true).visibleMethods(channel: .email, selected: .selfie), [.link, .signature, .email, .sms, .document, .selfie])
+    }
+
     func testRecentRecipientFillsTheForm() {
         let recent = RecentRecipient(name: "Ana Souza", email: nil, phone: "5511987654321", channel: "whatsapp", authMethod: "selfie")
         let recipient = DraftRecipient(recent: recent)

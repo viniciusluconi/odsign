@@ -22,7 +22,7 @@ const props = defineProps<{
     name: string;
     initials?: string;
     preferred?: { type: string; font: string | null } | null;
-    /** Formas permitidas; só ['draw'] = assinatura manuscrita (desenhada na tela, sem estilo pronto nem imagem). */
+    /** Formas permitidas; só ['draw'] = assinatura na tela (desenhada, sem estilo pronto nem imagem). */
     modes?: Mode[];
 }>();
 const allowed = computed<Mode[]>(() => (props.modes?.length ? props.modes : ['style', 'draw', 'upload']));
@@ -30,7 +30,7 @@ const drawOnly = computed(() => allowed.value.length === 1 && allowed.value[0] =
 const fullName = ref(props.name);
 const ini = ref(props.initials || makeInitials(props.name));
 const tab = ref<Mode>(allowed.value.includes(props.preferred?.type as Mode) ? (props.preferred!.type as Mode) : allowed.value[0]);
-// Manuscrita: as iniciais (usadas só em campos de envelopes antigos) acompanham o nome.
+// Assinatura na tela: as iniciais (usadas só em campos de envelopes antigos) acompanham o nome.
 watch(fullName, (n) => drawOnly.value && (ini.value = makeInitials(n) || ini.value));
 const font = ref(props.preferred?.font ?? SIGNATURE_FONTS[0].key);
 const canvas = ref<HTMLCanvasElement | null>(null);

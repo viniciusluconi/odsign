@@ -46,9 +46,11 @@ class HandleInertiaRequests extends Middleware
                 // Desde quando e até quando vale o "acessar como" (termina sozinho, ExpireImpersonation).
                 'impersonating' => $impersonatorId ? ['by' => User::find($impersonatorId)?->name, 'since' => ($since = ImpersonationController::startedAt($request))?->toIso8601String(), 'until' => $since?->copy()->addMinutes(ImpersonationController::MINUTES)->toIso8601String()] : null,
             ],
-            // Pastas do usuário para a navegação lateral (subitens de Envelopes).
+            // Navegação lateral: as pastas do usuário (subitens de Envelopes) e, para o administrador, o plano da conta no pé.
             'nav' => fn () => $user ? [
                 'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
+                'plan' => $user->role === 'admin' && ! $request->routeIs('superadmin.*') && $user->account?->plan
+                    ? ['name' => $user->account->plan->name, 'envelopes' => $user->account->limit('max_envelopes_month')] : null,
             ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
             // Recursos fora do plano da conta, com o plano mais barato que os tem: o app mostra cadeado em vez de esconder.

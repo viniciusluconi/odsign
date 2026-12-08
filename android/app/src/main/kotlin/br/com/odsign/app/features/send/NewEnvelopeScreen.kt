@@ -301,7 +301,7 @@ fun NewEnvelopeScreen(app: AppModel, initialFile: UploadFile?, onClose: () -> Un
                         OdsListItem(
                             "Adicionar destinatário", Modifier.testTagged("add-recipient"), icon = "UserPlus",
                             iconTint = MaterialTheme.colorScheme.primary, headlineColor = MaterialTheme.colorScheme.primary,
-                            onClick = { editing = Editing(DraftRecipient(), isNew = true) },
+                            onClick = { editing = Editing(DraftRecipient(channel = capabilities?.defaultChannel ?: Channel.EMAIL), isNew = true) },
                         )
                     }
 

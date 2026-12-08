@@ -205,7 +205,7 @@ const docDone = ref(false);
 const selfieDone = ref(false);
 const docOk = computed(() => docDone.value || !!(props.auth?.document?.front && props.auth.document.back));
 const selfieOk = computed(() => selfieDone.value || !!props.auth?.selfie?.photo);
-/** Assinatura manuscrita já desenhada nesta sessão (ou antes, pelo mesmo link). */
+/** Assinatura na tela já desenhada nesta sessão (ou antes, pelo mesmo link). */
 const drawn = ref(props.recipient.has_signature && props.recipient.signature_type === 'draw');
 /** O desenho foi aberto pelo botão Assinar: ao adotar, a assinatura é concluída em seguida. */
 const finishAfterAdopt = ref(false);
@@ -302,7 +302,7 @@ function onSelfieDone() {
 }
 const hasFields = computed(() => fields.value.length > 0);
 // Termo da janela de assinatura: as iniciais só entram quando a janela as pede (envelopes com campos) ou quando o
-// documento tem campo Rubricar desta pessoa; na assinatura manuscrita só desenhada, não há iniciais.
+// documento tem campo Rubricar desta pessoa; na assinatura na tela, só desenhada, não há iniciais.
 const adoptTerms = computed(() =>
     !has('signature') || fields.value.some((f) => f.type === 'initials')
         ? 'concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.'
@@ -905,7 +905,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </UiModal>
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
-        <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura manuscrita' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
+        <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
             <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>

@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// Um destinatário do envio, no formulário do sistema: preencher pela agenda ou pelos recentes, nome e contato, papel,
-/// forma de envio e, para quem assina, a forma de autenticação e o pedido de CPF ou CNPJ. As opções indisponíveis para a
-/// conta aparecem desligadas, com o motivo.
+/// forma de envio e, para quem assina, a forma de autenticação e o pedido de CPF ou CNPJ. As formas indisponíveis para a
+/// conta não aparecem.
 struct RecipientEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recipient: DraftRecipient
@@ -188,6 +188,10 @@ struct RecipientEditorView: View {
                     if let phone = picked.phone, let normalized = PhoneNumber.normalize(phone) {
                         recipient.phone = normalized.hasPrefix("55") ? PhoneNumber.typing(String(normalized.dropFirst(2))) : "+" + normalized
                     }
+                    // Contato só com e-mail: o convite vai pelo e-mail.
+                    if recipient.channel.needsPhone && recipient.phone.isEmpty && picked.email != nil {
+                        recipient.channel = .email
+                    }
                 }
             } label: {
                 Label("Escolher dos contatos", systemImage: "person.crop.circle.badge.plus")
@@ -225,11 +229,11 @@ struct RecipientEditorView: View {
         }
     }
 
-    /// Forma de autenticação como lista de opção única: o símbolo, o nome e a explicação (ou por que está indisponível),
-    /// com o visto na escolhida.
+    /// Forma de autenticação como lista de opção única: o símbolo, o nome e a explicação, com o visto na
+    /// escolhida. As indisponíveis não aparecem; a já escolhida que deixou de valer fica, com o motivo.
     private var authSection: some View {
         Section {
-            ForEach(AuthMethod.allCases) { method in
+            ForEach(methods) { method in
                 let reason = unavailableReason(method)
                 let selected = recipient.authMethod == method
                 Button {
@@ -262,6 +266,11 @@ struct RecipientEditorView: View {
             SectionHeader("Forma de autenticação")
         }
         .sensoryFeedback(.selection, trigger: recipient.authMethod)
+    }
+
+    private var methods: [AuthMethod] {
+        capabilities?.visibleMethods(channel: recipient.channel, selected: recipient.authMethod)
+            ?? AuthMethod.allCases.filter { $0 != .email || recipient.channel == .email }
     }
 
     private func unavailableReason(_ method: AuthMethod) -> String? {

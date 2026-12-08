@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 /**
  * Plano gratuito de 30/11/2026 (migration 2026_11_30_120000_free_plan_one_year e PlanCatalogSeeder): grátis por um ano,
- * 10 envelopes por mês, só envio por e-mail e autenticação só por link pessoal, assinatura manuscrita e código por
+ * 10 envelopes por mês, só envio por e-mail e autenticação só por link pessoal, assinatura na tela e código por
  * e-mail. Usa o catálogo semeado pelas migrations (não o TestPlans), que é o que a migration ajusta.
  */
 class FreePlanEmailOnlyTest extends TestCase

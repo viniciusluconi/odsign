@@ -1143,8 +1143,8 @@
     .ods-alert--accent { background: var(--primary-container); color: var(--on-primary-container); }
 
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
-    /* Menu do Firebase (mat-menu): raio 8, surface, elevação 2, 8px 0; itens de 36 px (6px 16px; 48 no toque), ícone de
-       20 em on-surface a 16 px do texto, 14/20; hover e teclado a 4%, escolhido no contêiner do primary; divisórias de
+    /* Menu do Firebase (mat-menu): raio 8, surface, elevação 2, 8px 0; itens de 36 px (6px 16px; 48 no toque) em
+       pílula na largura do menu (28 px, para o item de mais linhas não virar um círculo, 08/12/2026), ícone de 20 em on-surface a 16 px do texto, 14/20; hover e teclado a 4%, escolhido no contêiner do primary; divisórias de
        1 px com 8 px acima e abaixo; rótulo de grupo 13/20 em on-surface-variant. */
     .ods-menu {
         padding: .5rem 0;
@@ -1163,7 +1163,7 @@
         min-height: 2.25rem;
         padding: .375rem 1rem;
         border: 0;
-        border-radius: 0;
+        border-radius: var(--shape-xl);
         background-color: transparent;
         color: var(--on-surface);
         font: var(--type-body-medium);

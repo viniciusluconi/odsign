@@ -82,7 +82,7 @@
                 "auth_methods": [
                     "signature"
                 ],
-                "auth_label": "Assinatura manuscrita",
+                "auth_label": "Assinatura na tela",
                 "require_tax_id": false,
                 "tax_id": null,
                 "sign_as": [],

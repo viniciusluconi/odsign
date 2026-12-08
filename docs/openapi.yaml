@@ -2300,7 +2300,7 @@ components:
         - "whatsapp"
         - "document"
         - "selfie"
-      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura manuscrita desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)."
+      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)."
     Channel:
       type: "string"
       enum:
@@ -2801,7 +2801,7 @@ components:
           type:
             - "string"
             - "null"
-          description: "Nome da forma de autenticação (Link pessoal, Assinatura manuscrita, Código por e-mail, Código por SMS, Código pelo WhatsApp, Documento pessoal, Selfie com documento)."
+          description: "Nome da forma de autenticação (Link pessoal, Assinatura na tela, Código por e-mail, Código por SMS, Código pelo WhatsApp, Documento pessoal, Selfie com documento)."
         require_tax_id:
           type:
             - "boolean"

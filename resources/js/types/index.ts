@@ -19,7 +19,8 @@ export interface SupportChat {
 export interface SharedProps {
     app: { name: string; env: string; logo_url: string | null; superadmin_logo_url?: string | null; favicon_url: string; superadmin_favicon_url?: string; version: string };
     auth: { user: AuthUser | null; impersonating: { by: string | null; since?: string | null; until?: string | null } | null };
-    nav: { folders: { id: number; name: string }[] } | null;
+    /** Menu lateral: as pastas e o plano da conta (só para o administrador), com os envelopes por mês (null = sem limite). */
+    nav: { folders: { id: number; name: string }[]; plan: { name: string; envelopes: number | null } | null } | null;
     features: Record<string, boolean>;
     /** Recursos fora do plano da conta, com o plano mais barato que os tem (cadeado "No plano X" no lugar de esconder). */
     locked: Record<string, string>;

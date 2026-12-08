@@ -62,7 +62,7 @@ class PlanPresentationTest extends TestCase
         $this->assertContains('Relatórios', $rows);
         $this->assertNotContains('Modelos reutilizáveis', $rows);
         $this->assertNotContains('Contatos', $rows);
-        $this->assertNotContains('Assinatura manuscrita desenhada na tela', $rows);
+        $this->assertNotContains('Assinatura desenhada na tela', $rows);
 
         // Plano e cobrança recebe o mesmo catálogo.
         $this->getJson('/api/public/plans')->assertOk()

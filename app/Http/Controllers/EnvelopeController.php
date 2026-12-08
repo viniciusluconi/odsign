@@ -294,7 +294,7 @@ class EnvelopeController extends Controller
         return Inertia::render('Envelopes/Prepare', [
             'envelope' => $this->withContacts($envelope, Presenter::envelope($envelope)),
             'accessCodeEnabled' => feature('access_code'),
-            // Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos.
+            // Formas de autenticação: link pessoal e assinatura na tela sempre; token por SMS/WhatsApp e documento pessoal quando prontos.
             'authMethods' => collect($this->service->authOptions($envelope->account))->map(fn ($o, $key) => ['label' => Recipient::AUTH_METHODS[$key]] + $o)->all(),
             // WhatsApp da plataforma: o que está disponível para este remetente e a cota do plano da conta.
             'whatsapp' => app(WhatsAppService::class)->senderOptions($envelope->account),

@@ -592,7 +592,7 @@ class S3StorageTest extends TestCase
         $this->assertSame('completed', $env->status);
         Storage::disk('local')->assertExists($env->final_document_path);
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        $this->assertStringContainsString('Assinatura manuscrita desenhada na tela', $html);
+        $this->assertStringContainsString('Assinatura desenhada na tela', $html);
         $this->assertStringNotContainsString('com link pessoal e aceite do termo', $html);
     }
 

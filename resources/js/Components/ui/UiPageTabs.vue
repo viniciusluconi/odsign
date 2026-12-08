@@ -20,8 +20,8 @@ export interface PageTab {
 /**
  * Abas de toda página do aplicativo e do Superadmin, as abas do Firebase: faixa com a divisória de 1 px embaixo, abas de
  * 40 px em 14/20 500, a ativa no primary com o indicador de 3 px em cima da divisória, na largura do texto; ícone de 20,
- * contador (selo pequeno) ou bolinha de situação ao lado do rótulo. Ficam no cabeçalho da página, com a lista num cartão
- * abaixo (UiDataTable, UiListPanel). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano).
+ * contador (selo pequeno) ou bolinha de situação ao lado do rótulo. Ficam no cabeçalho da página, sempre na linha toda do
+ * conteúdo (nunca dentro de uma coluna), com a lista num cartão abaixo (UiDataTable, UiListPanel). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano).
  * Sem espaço (celular), a linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto
  * houver abas escondidas.
  */

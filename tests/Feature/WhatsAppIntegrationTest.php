@@ -16,6 +16,7 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
+use App\Services\SendingCapabilities;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\TemplateBuilder;
@@ -407,6 +408,24 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame('5511992345678', WhatsappMessage::where('action', 'signing_invite')->first()->to);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/messages') && $r['to'] === '+551192345678');
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sent')->where('description', 'like', '%+55 11 99234-5678%')->exists());
+    }
+
+    public function test_whatsapp_quota_must_cover_the_invitations(): void
+    {
+        $this->whatsappReady(required: false);
+        $this->fakeMeta();
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => Plan::factory()->create(['max_whatsapp_month' => 1])->id])->id]);
+        $channel = fn () => collect(app(SendingCapabilities::class)->forUser($sender->fresh(), false)['channels'])->firstWhere('key', 'whatsapp');
+        $this->assertTrue($channel()['available']);
+        $env = $this->sentEnvelope($sender, ['email' => null, 'phone' => '(11) 98765-4321', 'channel' => 'whatsapp', 'auth_method' => 'link']);
+        $person = fn (string $name, string $phone) => ['type' => 'signer', 'name' => $name, 'email' => null, 'phone' => $phone, 'channel' => 'whatsapp', 'auth_method' => 'link', 'routing_order' => 1];
+        $this->put(route('envelopes.update', $env), ['send' => true, 'recipients' => [$person('Maria Teste', '(11) 98765-4321'), $person('João Teste', '(11) 98765-4322')]])->assertSessionHasErrors('envelope');
+        $this->assertStringContainsString('O limite mensal de mensagens por WhatsApp do seu plano não comporta os convites', session('errors')->get('envelope')[0]);
+        $this->assertSame('created', $env->fresh()->status);
+
+        $this->put(route('envelopes.update', $env), ['send' => true, 'recipients' => [$person('Maria Teste', '(11) 98765-4321')]])->assertSessionHasNoErrors();
+        $this->assertSame('sent', $env->fresh()->status);
+        $this->assertSame(['available' => false, 'reason' => 'O limite mensal de envios pelo WhatsApp do plano foi atingido.'], collect($channel())->only(['available', 'reason'])->all());
     }
 
     public function test_plan_without_whatsapp_hides_the_option_and_blocks_the_code(): void

@@ -79,8 +79,18 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             </template>
         </DetailHeader>
 
+        <!-- As abas na linha toda do conteúdo, acima das duas colunas (08/12/2026); numa coluna só, o conteúdo da aba vem logo abaixo delas. -->
+        <UiPageTabs
+            v-model="tab"
+            label="Seções do usuário"
+            :tabs="[
+                { key: 'activity', label: 'Atividade', icon: History },
+                { key: 'sessions', label: 'Sessões', icon: MonitorSmartphone, count: stats.sessions },
+                { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
+            ]"
+        />
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div class="space-y-6">
+            <div class="space-y-6 max-lg:order-last">
                 <div class="grid grid-cols-2 gap-3 sm:gap-4">
                     <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
                     <StatCard label="Sessões ativas" :value="stats.sessions" />
@@ -110,15 +120,6 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 </UiCard>
             </div>
             <div class="min-w-0 lg:col-span-2">
-                <UiPageTabs
-                    v-model="tab"
-                    label="Seções do usuário"
-                    :tabs="[
-                        { key: 'activity', label: 'Atividade', icon: History },
-                        { key: 'sessions', label: 'Sessões', icon: MonitorSmartphone, count: stats.sessions },
-                        { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
-                    ]"
-                />
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">

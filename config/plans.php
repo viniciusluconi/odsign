@@ -77,7 +77,7 @@ return [
             ],
             'Autenticação de quem assina' => [
                 ['label' => 'Link pessoal e token por e-mail', 'help' => 'Quem assina confirma só pelo link pessoal recebido ou com um código de 6 dígitos enviado ao e-mail na hora de assinar.'],
-                ['label' => 'Assinatura manuscrita desenhada na tela', 'help' => 'Desenhada com o dedo, o mouse ou uma caneta, vai para a trilha de assinaturas do documento.'],
+                ['label' => 'Assinatura desenhada na tela', 'help' => 'Desenhada com o dedo, o mouse ou uma caneta, vai para a trilha de assinaturas do documento.'],
                 ['feature' => 'auth_document'],
                 ['feature' => 'auth_selfie'],
                 ['feature' => 'access_code'],

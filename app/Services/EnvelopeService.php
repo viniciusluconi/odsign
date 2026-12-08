@@ -197,12 +197,12 @@ class EnvelopeService
                         $data['sms_auth'] = false;
                     }
                 }
-                // Formas de autenticação (link pessoal, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, documento pessoal,
+                // Formas de autenticação (link pessoal, assinatura na tela, token por e-mail, SMS ou WhatsApp, documento pessoal,
                 // selfie): só quem assina. auth_method guarda a principal (a primeira etapa) e auth_methods, a lista quando há
-                // mais de uma; sem nenhuma válida, a assinatura manuscrita.
+                // mais de uma; sem nenhuma válida, o link pessoal (o padrão de Preparar).
                 if (array_key_exists('auth_methods', $item) || array_key_exists('auth_method', $item)) {
                     $list = is_array($item['auth_methods'] ?? null) ? $item['auth_methods'] : [$item['auth_method'] ?? null];
-                    $methods = Recipient::normalizeAuth($list) ?: ['signature'];
+                    $methods = Recipient::normalizeAuth($list) ?: ['link'];
                     $isSigner = in_array($data['type'], Recipient::SIGNER_TYPES, true);
                     $data['auth_method'] = $isSigner ? $methods[0] : null;
                     if (Recipient::storesAuthList()) {
@@ -404,10 +404,13 @@ class EnvelopeService
             }
         }
         // Forma de envio WhatsApp ou SMS (só celular): o convite tem de estar pronto e incluído no plano.
-        if ($envelope->recipients->contains(fn (Recipient $r) => $r->channel() === 'whatsapp' && ! $r->isDone())) {
+        $byWhatsApp = $envelope->recipients->filter(fn (Recipient $r) => $r->channel() === 'whatsapp' && ! $r->isDone());
+        if ($byWhatsApp->isNotEmpty()) {
             $wa = app(WhatsAppService::class)->senderOptions($envelope->account);
             if (! $wa['available'] || ! $wa['invite']) {
                 $errors[] = 'O envio pelo WhatsApp não está disponível. Use o e-mail como forma de envio.';
+            } elseif ($wa['remaining'] !== null && $wa['remaining'] < $byWhatsApp->count()) {
+                $errors[] = 'O limite mensal de mensagens por WhatsApp do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.';
             }
         }
         $bySms = $envelope->recipients->filter(fn (Recipient $r) => $r->channel() === 'sms' && ! $r->isDone());

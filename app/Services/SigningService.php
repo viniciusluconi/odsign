@@ -267,7 +267,7 @@ class SigningService
     public function adopt(Recipient $r, string $type, string $signaturePng, ?string $initialsPng, string $fullName, string $initials): void
     {
         $this->assertCanAct($r);
-        // Assinatura manuscrita: só o desenho feito na tela (sem estilo pronto nem imagem carregada).
+        // Assinatura na tela: só o desenho feito na tela (sem estilo pronto nem imagem carregada).
         if ($r->hasAuth('signature') && $type !== 'draw') {
             throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura no quadro com o dedo, o mouse ou uma caneta.']);
         }
@@ -332,7 +332,7 @@ class SigningService
 
     /**
      * Conclui a parte do destinatário. Com forma de autenticação: link pessoal, só o acesso pelo link (e o aceite do
-     * termo); manuscrita exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
+     * termo); assinatura na tela exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
      * ao celular; documento pessoal, a frente e o verso aceitos; selfie com documento, a selfie aceita. Antes de tudo,
      * o CPF ou CNPJ, quando o remetente pediu.
      */

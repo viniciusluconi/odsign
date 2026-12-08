@@ -2,10 +2,10 @@
 import { computed, type Component } from 'vue';
 
 /**
- * Formas de autenticação de um destinatário em lista, em duas colunas: **Autenticação padrão** (link, assinatura
- * desenhada e os códigos por e-mail, SMS e WhatsApp) e **Autenticação avançada** (documento pessoal e selfie). Várias
+ * Formas de autenticação de um destinatário em lista, em duas colunas: **Autenticação padrão** (link, assinatura na
+ * tela e os códigos por e-mail, SMS e WhatsApp) e **Autenticação avançada** (documento pessoal e selfie). Várias
  * por pessoa desde 28/11/2026: caixas de seleção, e quem usa o componente aplica as regras da combinação (`toggle`).
- * Opção indisponível fica desativada, com o motivo no rótulo (o ⓘ do título explica).
+ * Quem usa tira da lista a opção indisponível; a fora do plano vem desativada, com o plano no rótulo (o ⓘ do título explica).
  */
 type Option = { value: string; label: string; icon?: Component; disabled?: boolean };
 const props = defineProps<{ options: Option[]; selected: string[]; name: string; labelledby: string }>();

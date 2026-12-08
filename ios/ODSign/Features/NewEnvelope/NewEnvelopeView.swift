@@ -329,7 +329,7 @@ struct NewEnvelopeView: View {
                 model.draft.recipients.move(fromOffsets: from, toOffset: to)
             }
             Button {
-                editing = EditingRecipient(recipient: DraftRecipient(), isNew: true)
+                editing = EditingRecipient(recipient: DraftRecipient(channel: app.me?.capabilities.defaultChannel ?? .email), isNew: true)
             } label: {
                 Label("Adicionar destinatário", systemImage: "person.badge.plus")
             }

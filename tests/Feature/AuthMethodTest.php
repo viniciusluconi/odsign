@@ -42,7 +42,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
- * Forma de autenticação (assinatura manuscrita, token por SMS/WhatsApp, documento pessoal), envio direto pela tela
+ * Forma de autenticação (assinatura na tela, token por SMS/WhatsApp, documento pessoal), envio direto pela tela
  * Preparar (sem a etapa de campos) e a folha de assinaturas anexada ao documento final. O OCR (Tesseract) e o SMS
  * (SMS Mais) são simulados.
  */
@@ -239,7 +239,7 @@ class AuthMethodTest extends TestCase
         $env = $this->draft($sender);
         $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p
             ->where('authMethods.signature.available', true)
-            ->where('authMethods.signature.label', 'Assinatura manuscrita')
+            ->where('authMethods.signature.label', 'Assinatura na tela')
             ->where('authMethods.document.available', true)
             ->where('authMethods.sms.available', false)
             ->has('authMethods.sms.reason'));
@@ -254,6 +254,13 @@ class AuthMethodTest extends TestCase
         $this->assertSame(0, $env->fields()->count(), 'sem campos posicionados');
         $this->assertSame(['signature', null], $env->recipients->map(fn (Recipient $r) => $r->authMethod())->all());
         $this->assertNull($env->recipients[1]->getAttributes()['auth_method'], 'cópia não tem forma de autenticação');
+    }
+
+    public function test_draft_without_any_auth_method_falls_back_to_the_personal_link(): void
+    {
+        $env = $this->draft(User::factory()->create());
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['auth_method' => null, 'auth_methods' => []])]])->assertSessionHasNoErrors();
+        $this->assertSame(['link'], $env->recipients()->first()->authMethods());
     }
 
     public function test_old_editor_page_and_template_send_button(): void
@@ -320,7 +327,7 @@ class AuthMethodTest extends TestCase
         $this->assertFalse(Envelope::whereIn('subject', ['Sem celular', 'Sem e-mail'])->exists(), 'recusados antes do rascunho');
     }
 
-    // ---------------------------------------------------------------- assinatura manuscrita e folha de assinaturas
+    // ---------------------------------------------------------------- assinatura na tela e folha de assinaturas
 
     public function test_handwritten_signature_is_draw_only_and_goes_to_the_trail_appended_to_the_document(): void
     {
@@ -331,7 +338,7 @@ class AuthMethodTest extends TestCase
         $t = $r->issueToken();
         auth()->logout();
 
-        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'signature')->where('auth.label', 'Assinatura manuscrita')->where('fields', []));
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'signature')->where('auth.label', 'Assinatura na tela')->where('fields', []));
         $this->post(route('signing.consent', $t));
         $this->post(route('signing.finish', $t))->assertSessionHasErrors('signature');
         $this->postJson(route('signing.adopt', $t), ['type' => 'style', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG, 'font' => 'Allura'])->assertStatus(422);
@@ -345,17 +352,17 @@ class AuthMethodTest extends TestCase
         $this->assertSame($env->final_sha256, hash('sha256', $storage->get($env->final_document_path)));
         $this->assertTrue((bool) AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->first()->meta['trail']);
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        foreach (['Assinaturas', 'Histórico', 'Maria Teste', 'Autenticação', 'Assinatura manuscrita desenhada na tela', 'Assinado eletronicamente', strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
+        foreach (['Assinaturas', 'Histórico', 'Maria Teste', 'Autenticação', 'Assinatura desenhada na tela', 'Assinado eletronicamente', strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura manuscrita.', $html, 'o convite no histórico diz a forma de envio e de autenticação');
+        $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura na tela.', $html, 'o convite no histórico diz a forma de envio e de autenticação');
         // Identidade visual v2: a assinatura desenhada também vai para os anexos, com o SHA-256 da imagem; sem fotos de documento.
         $this->assertStringContainsString('Anexos de autenticação', $html);
         $this->assertStringContainsString('Assinatura desenhada · Maria Teste', $html);
         $this->assertStringNotContainsString('Documento pessoal ·', $html, 'sem documento pessoal, sem fotos nos anexos');
-        $this->assertStringContainsString('(assinatura manuscrita)', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
+        $this->assertStringContainsString('(assinatura na tela)', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
         $this->assertNotNull($r->fresh()->signature_hash);
-        $this->assertStringContainsString('assinatura manuscrita desenhada na tela', $r->fresh()->methodLabel());
+        $this->assertStringContainsString('assinatura desenhada na tela', $r->fresh()->methodLabel());
     }
 
     public function test_trail_lists_every_participant_and_spans_pages(): void
@@ -486,7 +493,7 @@ class AuthMethodTest extends TestCase
         $r = $env->recipients()->first();
         $this->assertSame(['signature', 'document', 'sms'], $r->authMethods());
         $this->assertSame('signature', $r->authMethod());
-        $this->assertSame('Assinatura manuscrita + Documento pessoal + Código por SMS', $r->authLabel());
+        $this->assertSame('Assinatura na tela + Documento pessoal + Código por SMS', $r->authLabel());
         $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.recipients.0.auth_methods', ['signature', 'document', 'sms']));
 
         $t = $r->issueToken();
@@ -509,7 +516,7 @@ class AuthMethodTest extends TestCase
         $this->assertSame('completed', $env->fresh()->status);
         $r->refresh();
         $evidence = (string) $r->authEvidence();
-        foreach (['Assinatura manuscrita desenhada na tela', 'Documento pessoal', 'Token de 6 dígitos enviado por SMS'] as $text) {
+        foreach (['Assinatura desenhada na tela', 'Documento pessoal', 'Token de 6 dígitos enviado por SMS'] as $text) {
             $this->assertStringContainsString($text, $evidence);
         }
         $this->assertSame(['signature', 'document', 'sms'], AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('meta')['auth_methods']);
@@ -865,7 +872,7 @@ class AuthMethodTest extends TestCase
         [$tm, $tj] = [$maria->issueToken(), $joao->issueToken()];
         auth()->logout();
 
-        // Quem assina de outra forma (manuscrita) não tem câmera do documento nem QR Code.
+        // Quem assina de outra forma (na tela) não tem câmera do documento nem QR Code.
         $this->post(route('signing.consent', $tj));
         $this->capture($tj, 'front', $this->cardPhoto('front'))->assertNotFound();
         $this->get(route('signing.qrcode', $tj))->assertNotFound();

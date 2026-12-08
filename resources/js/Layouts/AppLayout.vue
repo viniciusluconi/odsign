@@ -3,7 +3,6 @@ import { computed, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
-    CreditCard,
     FilePlus2,
     FolderPlus,
     Wand,
@@ -106,26 +105,16 @@ const items = computed<NavItem[]>(() => {
                 key: 'settings',
                 label: 'Configurações',
                 icon: Settings,
-                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value,
-                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Usuários e API e automações (de volta a Configurações em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
+                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral'),
+                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança (de volta a Configurações em 08/12/2026), Usuários e API e automações (idem, em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
                     settings('settings.profile', 'Meu perfil'),
                     settings('settings.signature', 'Assinatura'),
                     settings('settings.security', 'Segurança'),
                     ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
                     settings('settings.notifications', 'Notificações'),
-                    ...(admin.value ? [settings('settings.users', 'Usuários'), { key: 'settings.api', label: 'API e automações', href: route('settings.api'), active: onApi.value }] : []),
+                    ...(admin.value ? [{ key: 'settings.plan', label: 'Plano e cobrança', href: route('settings.plan'), active: onPlan.value }, settings('settings.users', 'Usuários'), { key: 'settings.api', label: 'API e automações', href: route('settings.api'), active: onApi.value }] : []),
                 ],
-            },
-            // Plano e cobrança (03/12/2026): item próprio abaixo da divisória, só para os administradores.
-            {
-                key: 'plan',
-                label: 'Plano e cobrança',
-                icon: CreditCard,
-                href: route('settings.plan'),
-                active: onPlan.value,
-                hidden: !admin.value,
-                divider: true,
             },
             // Indique e ganhe (02/12/2026; item próprio abaixo de uma linha divisória em 03/12/2026): programa da plataforma, não do plano; só com a funcionalidade ligada.
             {
@@ -135,12 +124,13 @@ const items = computed<NavItem[]>(() => {
                 href: route('settings.referral'),
                 active: isRoute('settings.referral'),
                 hidden: !(admin.value && has('referral')),
+                divider: true,
             },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });
 
-// Um submenu aberto por vez: no computador, só a pedido, ao lado do menu; na gaveta do celular, o da página já vem aberto.
+// Um submenu aberto por vez: no computador, ao passar o mouse, ao lado do menu; na gaveta do celular, o da página já vem aberto.
 const { desktop } = useSidebar();
 const initialGroup = () => (desktop.value ? null : (items.value.find((i) => i.children && i.active)?.key ?? null));
 const expanded = ref<string | null>(initialGroup());
@@ -148,6 +138,13 @@ watch([() => page.url, desktop], () => (expanded.value = initialGroup()));
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
 /** O nome com o contador, para o leitor de tela no menu recolhido (só o ícone e um ponto). */
 const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando você)` : i.label);
+
+// Plano da conta no pé do menu (08/12/2026), como no console do Firebase: o nome, o limite do mês e Alterar.
+const plan = computed(() => page.props.nav?.plan ?? null);
+const planDetail = computed(() => {
+    const n = plan.value?.envelopes;
+    return n === null || n === undefined ? 'Envelopes sem limite' : `${n.toLocaleString('pt-BR')} ${n === 1 ? 'envelope' : 'envelopes'} por mês`;
+});
 
 const folderModal = ref(false);
 </script>
@@ -184,7 +181,7 @@ const folderModal = ref(false);
                     </Link>
                     <UiNavGroup v-else :label="i.label" :name="named(i)" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
                         <template #icon><component :is="i.icon" :size="20" /></template>
-                        <template v-if="i.count" #badge><UiCount v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></template>
+                        <template v-if="i.count" #badge><UiCount v-tooltip.right="expanded === i.key ? null : 'Aguardando você'" :value="i.count" label="aguardando você" /></template>
                         <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"><span class="truncate">{{ c.label }}</span></Link>
                         <!-- Pastas direto sob Envelopes (30/11/2026): Todos os envelopes, as pastas e Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
@@ -207,6 +204,15 @@ const folderModal = ref(false);
                     @click="start"
                     ><FilePlus2 v-if="mini" :size="18" aria-hidden="true" /><template v-else>Enviar documento</template></UiButton
                 >
+            </div>
+        </template>
+        <template #rail-footer="{ mini }">
+            <div v-if="plan && !mini" class="ods-rail-plan">
+                <p class="min-w-0 flex-1">
+                    <span class="ods-rail-plan-name" v-tooltip.truncated="plan.name"><span class="sr-only">Plano </span>{{ plan.name }}</span>
+                    <span class="ods-rail-plan-detail" v-tooltip.truncated="planDetail">{{ planDetail }}</span>
+                </p>
+                <UiButton variant="ghost" size="sm" :href="route('settings.plan')">Alterar<span class="sr-only"> o plano</span></UiButton>
             </div>
         </template>
         <slot />

@@ -135,6 +135,21 @@ class DomainTest {
     }
 
     @Test
+    fun defaultChannelAndVisibleMethods() {
+        fun caps(whatsapp: Boolean) = Capabilities(
+            AuthMethod.entries.map { CapabilityOption(it.raw, it.label, it != AuthMethod.WHATSAPP && it != AuthMethod.SELFIE) },
+            Channel.entries.map { CapabilityOption(it.raw, it.label, it != Channel.WHATSAPP || whatsapp) },
+            listOf("pdf"), maxFiles = 10, maxFileMb = 25,
+        )
+        assertEquals(Channel.WHATSAPP, caps(true).defaultChannel)
+        assertEquals(Channel.EMAIL, caps(false).defaultChannel)
+        assertEquals(AuthMethod.LINK, DraftRecipient().authMethod)
+        assertEquals("Assinatura na tela", AuthMethod.SIGNATURE.label)
+        assertEquals(listOf(AuthMethod.LINK, AuthMethod.SIGNATURE, AuthMethod.SMS, AuthMethod.DOCUMENT), caps(true).visibleMethods(Channel.WHATSAPP, AuthMethod.LINK))
+        assertTrue(AuthMethod.SELFIE in caps(true).visibleMethods(Channel.EMAIL, AuthMethod.SELFIE))
+    }
+
+    @Test
     fun recentRecipientFillsTheForm() {
         val recipient = DraftRecipient.fromRecent(RecentRecipient("Ana Souza", null, "5511987654321", "whatsapp", "selfie"))
         assertEquals("(11) 98765-4321", recipient.phone)

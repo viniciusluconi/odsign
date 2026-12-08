@@ -26,7 +26,7 @@ ENVIE DE ONDE O DOCUMENTO ESTIVER
 
 CADA DESTINATÁRIO DO SEU JEITO
 • Convite por e-mail, WhatsApp ou SMS
-• Autenticação por link pessoal, assinatura manuscrita, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento
+• Autenticação por link pessoal, assinatura na tela, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento
 • CPF ou CNPJ antes de assinar e ordem de assinatura
 
 ACOMPANHE EM TEMPO REAL

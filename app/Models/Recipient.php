@@ -158,7 +158,7 @@ class Recipient extends Model
      */
     public const AUTH_METHODS = [
         'link' => 'Link pessoal',
-        'signature' => 'Assinatura manuscrita',
+        'signature' => 'Assinatura na tela',
         'email' => 'Código por e-mail',
         'sms' => 'Código por SMS',
         'whatsapp' => 'Código pelo WhatsApp',
@@ -228,7 +228,7 @@ class Recipient extends Model
         ]);
         $auth = implode('; ', array_map(fn ($m) => match ($m) {
             'link' => 'assinatura confirmada pelo link pessoal',
-            'signature' => 'assinatura manuscrita desenhada na tela',
+            'signature' => 'assinatura desenhada na tela',
             'email' => 'assinatura confirmada por token enviado por e-mail',
             'sms' => 'assinatura confirmada por token enviado por SMS',
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
@@ -480,7 +480,7 @@ class Recipient extends Model
         return mb_substr($user, 0, min(2, max(1, mb_strlen($user) - 1))).'***@'.$domain;
     }
 
-    /** "Assinatura manuscrita", ou as formas juntas: "Assinatura manuscrita + Selfie com documento + Código por SMS". */
+    /** "Assinatura na tela", ou as formas juntas: "Assinatura na tela + Selfie com documento + Código por SMS". */
     public function authLabel(): ?string
     {
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
@@ -496,7 +496,7 @@ class Recipient extends Model
     {
         return match ($method) {
             'link' => 'Acesso pelo link pessoal enviado por '.$this->channelLabel().' e assinatura confirmada na tela',
-            'signature' => 'Assinatura manuscrita desenhada na tela',
+            'signature' => 'Assinatura desenhada na tela',
             'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
             'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',

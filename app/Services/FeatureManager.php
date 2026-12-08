@@ -19,7 +19,7 @@ class FeatureManager
      * desligadas por plano (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado), não aparecem como
      * diferença entre os planos no site nem em Plano e cobrança, que as listam em "Incluído em todos os planos". Seguem
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
-     * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura manuscrita e código por e-mail.
+     * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura na tela e código por e-mail.
      */
     public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms'];
 

@@ -79,6 +79,15 @@ public struct Capabilities: Codable, Hashable, Sendable {
     public func isAvailable(method: AuthMethod) -> Bool { option(method: method)?.available ?? (method == .link) }
     public func isAvailable(channel: Channel) -> Bool { option(channel: channel)?.available ?? (channel == .email) }
 
+    /// Forma de envio de um destinatário novo: WhatsApp, quando disponível para a conta; senão, e-mail (como no site).
+    public var defaultChannel: Channel { isAvailable(channel: .whatsapp) ? .whatsapp : .email }
+
+    /// Formas de autenticação que aparecem para o destinatário: só as disponíveis (o código por e-mail, só com o envio por
+    /// e-mail) e a já escolhida, para dar para trocar.
+    public func visibleMethods(channel: Channel, selected: AuthMethod) -> [AuthMethod] {
+        AuthMethod.allCases.filter { $0 == selected || (isAvailable(method: $0) && ($0 != .email || channel == .email)) }
+    }
+
     public var maxFileBytes: Int { maxFileMb * 1024 * 1024 }
 }
 

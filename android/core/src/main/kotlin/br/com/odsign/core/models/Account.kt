@@ -44,6 +44,17 @@ data class Capabilities(
     fun option(channel: Channel): CapabilityOption? = channels.firstOrNull { it.key == channel.raw }
     fun isAvailable(method: AuthMethod): Boolean = option(method)?.available ?: (method == AuthMethod.LINK)
     fun isAvailable(channel: Channel): Boolean = option(channel)?.available ?: (channel == Channel.EMAIL)
+
+    /** Forma de envio de um destinatário novo: WhatsApp, quando disponível para a conta; senão, e-mail (como no site). */
+    val defaultChannel: Channel get() = if (isAvailable(Channel.WHATSAPP)) Channel.WHATSAPP else Channel.EMAIL
+
+    /**
+     * Formas de autenticação que aparecem para o destinatário: só as disponíveis (o código por e-mail, só com o envio por
+     * e-mail) e a já escolhida, para dar para trocar.
+     */
+    fun visibleMethods(channel: Channel, selected: AuthMethod): List<AuthMethod> =
+        AuthMethod.entries.filter { it == selected || (isAvailable(it) && (it != AuthMethod.EMAIL || channel == Channel.EMAIL)) }
+
     val maxFileBytes: Long get() = maxFileMb.toLong() * 1024 * 1024
 }
 

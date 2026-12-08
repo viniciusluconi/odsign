@@ -1,7 +1,7 @@
 # ODSign
 
 Assinatura eletrônica: envelopes com vários documentos e destinatários, assinatura por link com a forma de autenticação
-de cada signatário (link, manuscrita, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento),
+de cada signatário (link, assinatura na tela, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento),
 trilha de assinaturas no PDF final, carimbo do tempo e selo eletrônico ICP-Brasil da operadora e verificação pública.
 Contas com usuários, modelos, contatos, envio em massa e relatórios; API REST v1 com webhooks e aplicativos conectados
 (OAuth 2.0); Superadmin multi-conta com planos, cobrança (Asaas) e WhatsApp e SMS da

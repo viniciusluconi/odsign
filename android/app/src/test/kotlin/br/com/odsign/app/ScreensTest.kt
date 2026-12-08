@@ -274,7 +274,7 @@ class ScreensTest {
         compose.onNodeWithTag("recipient-name").performTextInput("Ana Souza")
         capture("10-destinatario")
         compose.onNodeWithTag("save-recipient").performClick()
-        waitFor("Informe um e-mail válido para Ana Souza.")
+        waitFor("Informe um celular válido com DDD para Ana Souza.")
     }
 
     @Test
