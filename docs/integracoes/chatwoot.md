@@ -41,7 +41,11 @@ Configurada no painel do Chatwoot, sem código aqui: equipe **atendimento odsign
 macros, automações (equipe e etiqueta por palavra-chave, só nas caixas do ODSign), o campo `codigo_envelope`, pesquisa de
 satisfação no chat e encerramento depois de 14 dias sem atividade, exceto nas conversas que esperam resposta da equipe.
 
-Desligados por regra do produto: o Captain (sem IA no produto) e as campanhas (nenhuma mensagem promocional).
+Desligadas por regra do produto: as campanhas (nenhuma mensagem promocional).
 
-O servidor MCP que liga o assistente do Chatwoot ao ODSign existe e nasce desligado: `docs/integracoes/mcp-atendimento.md`,
-com o que falta decidir antes de ligar o assistente para clientes.
+## Assistente virtual
+
+Ligado em 08/12/2026, por decisão do dono, no chat e no WhatsApp: o Captain do Chatwoot ("Assistente do ODSign"), com o Claude, da
+Anthropic. Responde com os artigos da central, consulta a conta de quem confirma o e-mail por código
+(`docs/integracoes/mcp-atendimento.md`) e passa a conversa para a equipe. A caixa de e-mail segue só com a equipe. Textos legais:
+`docs/legal/textos-2.16.md`. Para desligar: no Chatwoot, Captain › Assistente do ODSign › Caixas de entrada.

@@ -39,9 +39,8 @@ Os dados dos envelopes são Dados do Cliente. O Acordo (7.2) exige publicar um s
 antecedência, e a IA do assistente é um. Por isso as quatro ferramentas de envelope ficam fechadas até a data informada em
 `--envelopes-from`, que é o fim do aviso publicado. Sem data, ficam fechadas.
 
-Antes de ligar o assistente para clientes, com a revisão do dono: a Política de privacidade (3.4 diz que o assistente virtual
-foi encerrado), a lista de suboperadores e o artigo "Falar com o suporte" da central (diz que o atendimento é feito por
-pessoas).
+O aviso foi publicado em 08/12/2026, com os textos 2.16 (`docs/legal/textos-2.16.md`), e termina em **07/01/2027**. Até lá, só
+`resumo_da_conta` está ligada no Chatwoot.
 
 ## Operar
 
