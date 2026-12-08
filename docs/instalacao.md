@@ -73,6 +73,8 @@ docker compose exec app php artisan db:seed --class=DemoSeeder   # contas, usuá
 ```
 Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.test` (admin), `remetente@demo.test` (remetente),
 `leitor@demo.test` (visualizador), `admin@acme.test`. Envelope "Procuração para representação" usa código de acesso `1234`.
+O superadmin entra com a senha, mas a área dele só abre depois de ativar a verificação em duas etapas em Configurações ›
+Segurança; só no desenvolvimento, `SUPERADMIN_TWO_FACTOR=false` no `.env` dispensa.
 Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
 Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
 O agente de verificações das Revisões de IA (`scripts/install-check-agent.sh`, systemd `odsign-checks.path`) saiu com elas em 01/12/2026; num servidor que o tinha, desligue a unidade (`systemctl disable --now odsign-checks.path`).

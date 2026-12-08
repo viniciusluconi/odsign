@@ -18,6 +18,7 @@ use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Pdf\PdfFont;
 use App\Services\SigningService;
+use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
@@ -60,31 +61,31 @@ class DemoSeeder extends Seeder
         $platform = Account::create(['name' => 'ODSign Plataforma', 'email' => 'superadmin@odsign.test', 'plan_id' => $interno->id, 'status' => 'active']);
         $this->user($platform, 'Superadmin ODSign', 'superadmin@odsign.test', 'admin', superadmin: true);
 
-        $demo = Account::create(['name' => 'Demo Consultoria Ltda', 'document' => '12.345.678/0001-90', 'email' => 'financeiro@demo.test', 'plan_id' => $plans['Profissional'], 'status' => 'active',
+        $demo = Account::create(['name' => 'Demo Consultoria Ltda', 'document' => '12.345.678/0001-90', 'email' => 'financeiro@demo.test', 'plan_id' => $plans['Business'], 'status' => 'active',
             'settings' => ['reminders' => ['enabled' => true, 'delay' => 1, 'frequency' => 2], 'expiration' => ['enabled' => true, 'days' => 120, 'warn' => 3]]]);
         $admin = $this->user($demo, 'Ana Souza', 'admin@demo.test', 'admin');
         $sender = $this->user($demo, 'Bruno Lima', 'remetente@demo.test', 'sender');
         $this->user($demo, 'Carla Mendes', 'leitor@demo.test', 'viewer');
         $this->user($demo, 'Diego Rocha', 'bloqueado@demo.test', 'sender', status: 'blocked');
 
-        $acme = Account::create(['name' => 'Acme Advocacia', 'document' => '98.765.432/0001-10', 'email' => 'contato@acme.test', 'plan_id' => $plans['Essencial'], 'status' => 'active']);
+        $acme = Account::create(['name' => 'Acme Advocacia', 'document' => '98.765.432/0001-10', 'email' => 'contato@acme.test', 'plan_id' => $plans['Team'], 'status' => 'active']);
         $acmeAdmin = $this->user($acme, 'Eduardo Pires', 'admin@acme.test', 'admin');
         $this->user($acme, 'Fernanda Alves', 'fernanda@acme.test', 'sender');
 
-        $suspensa = Account::create(['name' => 'Inadimplente Comércio ME', 'email' => 'contato@inadimplente.test', 'plan_id' => $plans['Essencial'], 'status' => 'suspended', 'suspended_at' => now()->subDays(5)]);
+        $suspensa = Account::create(['name' => 'Inadimplente Comércio ME', 'email' => 'contato@inadimplente.test', 'plan_id' => $plans['Team'], 'status' => 'suspended', 'suspended_at' => now()->subDays(5)]);
         $this->user($suspensa, 'Gustavo Nunes', 'admin@inadimplente.test', 'admin');
 
-        $empresa = Account::create(['name' => 'Grupo Horizonte S.A.', 'document' => '11.222.333/0001-44', 'email' => 'ti@horizonte.test', 'plan_id' => $plans['Empresarial'], 'status' => 'active']);
+        $empresa = Account::create(['name' => 'Grupo Horizonte S.A.', 'document' => '11.222.333/0001-44', 'email' => 'ti@horizonte.test', 'plan_id' => $plans['Corporate'], 'status' => 'active']);
         $this->user($empresa, 'Helena Castro', 'admin@horizonte.test', 'admin');
 
         // ------------------------------------------------------------ cobrança
-        $this->billing($demo, $plans['Profissional'], 99.90, 'active', ['received', 'received', 'received', 'pending']);
-        $this->billing($acme, $plans['Essencial'], 39.90, 'overdue', ['received', 'overdue']);
-        $this->billing($suspensa, $plans['Essencial'], 39.90, 'overdue', ['overdue', 'overdue']);
-        $this->billing($empresa, $plans['Empresarial'], 2990.00, 'active', ['received'], 'yearly');
+        $this->billing($demo, 'active', ['received', 'received', 'received', 'pending']);
+        $this->billing($acme, 'overdue', ['received', 'overdue']);
+        $this->billing($suspensa, 'overdue', ['overdue', 'overdue']);
+        $this->billing($empresa, 'active', ['received']);
 
-        // Funcionalidade desligada por conta (exemplo de override)
-        FeatureOverride::create(['feature_key' => 'webhooks', 'scope' => 'account', 'scope_id' => $acme->id, 'enabled' => false]);
+        // Funcionalidade ligada por conta (exemplo de override): o plano Business não tem webhooks, e sem isto o da Demo não aparece
+        FeatureOverride::create(['feature_key' => 'webhooks', 'scope' => 'account', 'scope_id' => $demo->id, 'enabled' => true]);
 
         // ------------------------------------------------------------ pastas, contatos, webhook
         $folders = collect(['Clientes', 'Jurídico', 'RH'])->mapWithKeys(fn ($n) => [$n => Folder::create(['account_id' => $demo->id, 'user_id' => $admin->id, 'name' => $n])]);
@@ -128,10 +129,6 @@ class DemoSeeder extends Seeder
 
         $this->at(1, fn () => $this->draft($admin, 'Proposta comercial — Projeto Boreal', $who(11)));
         $this->at(0, fn () => $this->draft($sender, null, []));
-        $this->at(15, function () use ($admin) {
-            $e = $this->draft($admin, 'Minuta antiga (lixeira)', []);
-            $this->envelopes->softDelete($e);
-        });
 
         // Modelos
         $this->at(60, function () use ($admin) {
@@ -253,16 +250,24 @@ class DemoSeeder extends Seeder
         return $user;
     }
 
-    /** @param  array<int,string>  $history  status das cobranças, da mais antiga para a mais recente */
-    protected function billing(Account $account, int $planId, float $value, string $status, array $history, string $cycle = 'monthly'): void
+    /**
+     * Assinatura do plano da conta e as cobranças dela, com os valores do catálogo e como a contratação online grava: o
+     * preço de tabela e o desconto na assinatura e o valor já com o desconto em cada cobrança.
+     *
+     * @param  array<int,string>  $history  status das cobranças, da mais antiga para a mais recente
+     */
+    protected function billing(Account $account, string $status, array $history): void
     {
-        $step = $cycle === 'yearly' ? 12 : 1;
+        $plan = $account->plan;
+        $step = $plan->cycle === 'yearly' ? 12 : 1;
         $last = count($history) - 1;
-        $sub = Subscription::create(['account_id' => $account->id, 'plan_id' => $planId, 'status' => $status, 'value' => $value, 'billing_type' => 'PIX',
-            'next_due_date' => now()->startOfMonth()->addMonths($step)->addDays(9)]);
+        // A cobrança mais recente em aberto vence daqui a 5 dias; paga ou vencida, venceu há 5 (em qualquer dia do mês)
+        $latest = Carbon::parse(Dates::today())->addDays($history[$last] === 'pending' ? 5 : -5);
+        $sub = Subscription::create(['account_id' => $account->id, 'plan_id' => $plan->id, 'status' => $status, 'value' => $plan->price, 'discount' => $plan->discountAmount(), 'billing_type' => 'PIX',
+            'next_due_date' => $history[$last] === 'received' ? $latest->copy()->addMonthsNoOverflow($step) : $latest]);
         foreach ($history as $i => $st) {
-            $due = now()->startOfMonth()->subMonths(($last - $i) * $step)->addDays(9);
-            Payment::create(['account_id' => $account->id, 'subscription_id' => $sub->id, 'value' => $value, 'due_date' => $due, 'status' => $st, 'billing_type' => 'PIX',
+            $due = $latest->copy()->subMonthsNoOverflow(($last - $i) * $step);
+            Payment::create(['account_id' => $account->id, 'subscription_id' => $sub->id, 'value' => $sub->effectiveValue(), 'due_date' => $due, 'status' => $st, 'billing_type' => 'PIX',
                 'description' => 'Assinatura ODSign — '.$due->translatedFormat('F/Y'), 'paid_at' => $st === 'received' ? $due->copy()->subDays(1) : null]);
         }
     }
