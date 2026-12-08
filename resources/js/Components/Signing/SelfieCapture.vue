@@ -326,7 +326,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 </script>
 
 <template>
-    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento" tabindex="-1" @keydown="trapTab">
+    <div ref="root" class="ods-camera fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento" tabindex="-1" @keydown="trapTab">
         <!-- Introdução, conclusão, erro da câmera e continuar no celular -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">

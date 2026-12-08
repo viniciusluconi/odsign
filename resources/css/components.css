@@ -1,6 +1,6 @@
 /*
  * Componentes do ODSign no Material Design 3, espelhados no console do Firebase (04/12/2026, docs/design-system.md).
- * Cores só pelos papéis de tokens.css (derivados de palette.css); formas, tipografia, elevação, estados e movimento pelos
+ * Cores só pelos papéis de palette.css; formas, tipografia, elevação, estados e movimento pelos
  * tokens do M3. As classes `ods-*` são usadas pelos componentes Vue de resources/js/Components/ui e pelas páginas.
  *
  * Camada de estado (state layer): a cor do conteúdo a 8% por cima do fundo no hover e a 10% pressionado, desenhada como
@@ -174,7 +174,7 @@
     }
     .ods-button--danger {
         background-color: var(--destructive);
-        color: var(--branco);
+        color: var(--destructive-foreground);
     }
     /* Link de texto dentro de frases e ao lado dos campos (sem camada de estado: sublinha no hover). */
     .ods-button.ods-button--link {
@@ -311,7 +311,7 @@
     }
     .ods-field:is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']) {
         outline: none;
-        box-shadow: inset 0 0 0 2px var(--primary);
+        box-shadow: inset 0 0 0 2px var(--focus-ring);
     }
     .ods-field:is([aria-invalid='true'], [data-invalid='true']) {
         box-shadow: inset 0 0 0 2px var(--destructive);
@@ -340,7 +340,7 @@
     }
     /* Campos sem a classe (controles escritos à mão nas páginas): o mesmo foco de 2 px no primary por dentro. */
     :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='submit'], [type='button']), textarea, select):focus-visible {
-        box-shadow: inset 0 0 0 2px var(--primary);
+        box-shadow: inset 0 0 0 2px var(--focus-ring);
     }
 
     /* Seletor (UiSelect): a caixa com a seta `arrow_drop_down` à direita, no primary quando aberta. */
@@ -401,7 +401,7 @@
     .ods-search-input:focus {
         outline: none;
         background: var(--surface);
-        box-shadow: inset 0 0 0 2px var(--primary);
+        box-shadow: inset 0 0 0 2px var(--focus-ring);
     }
 
     /* Data (UiDateInput, filtro de período): a caixa do campo com o botão do calendário dentro, à direita. */
@@ -422,7 +422,7 @@
         }
     }
     .ods-date-field:is(:focus-within, [data-open='true']) {
-        box-shadow: inset 0 0 0 2px var(--primary);
+        box-shadow: inset 0 0 0 2px var(--focus-ring);
     }
     .ods-date-field[data-invalid='true'] {
         box-shadow: inset 0 0 0 2px var(--destructive);
@@ -497,13 +497,13 @@
         transition: box-shadow var(--motion-standard);
     }
     .ods-code-box[data-active='true'] {
-        box-shadow: inset 0 0 0 2px var(--primary);
+        box-shadow: inset 0 0 0 2px var(--focus-ring);
     }
     .ods-code-box[data-active='true']:empty::after {
         content: '';
         width: 2px;
         height: 1.5rem;
-        background: var(--primary);
+        background: var(--accent-600);
         animation: ods-caret 1s steps(1) infinite;
     }
     .ods-code[data-invalid='true'] .ods-code-box {
@@ -604,7 +604,7 @@
         border-radius: 50%;
     }
     .ods-radio-input:checked {
-        border-color: var(--primary);
+        border-color: var(--accent-600);
         color: var(--accent-600);
     }
     .ods-radio-input:checked::after {
@@ -612,7 +612,7 @@
         position: absolute;
         inset: 3px;
         border-radius: 50%;
-        background: var(--primary);
+        background: var(--accent-600);
     }
     .ods-checkbox-input:disabled,
     .ods-radio-input:disabled {
@@ -894,12 +894,10 @@
     .ods-tone-success { background: var(--success-100); color: var(--success-ink); }
     .ods-tone-danger { background: var(--danger-100); color: var(--danger-ink); }
     .ods-tone-warning { background: var(--warning-100); color: var(--warning-ink); }
-    .ods-tone-info { background: var(--info-100); color: color-mix(in srgb, var(--info-600) 83%, var(--foreground)); }
+    .ods-tone-info { background: var(--info-100); color: var(--info-ink); }
     .ods-tone-accent { background: var(--primary-container); color: var(--on-primary-container); }
-    .ods-tone-selo { background: color-mix(in srgb, var(--selo) 14%, var(--surface)); color: color-mix(in srgb, var(--selo) 80%, var(--foreground)); }
+    .ods-tone-selo { background: var(--success-100); color: var(--success-ink); }
     .ods-tone-rascunho { background: var(--surface-container-high); color: var(--on-surface-variant); }
-    :root[data-ods-workspace='dark'] .ods-tone-info { color: var(--luz); }
-    :root[data-ods-workspace='dark'] .ods-tone-selo { background: var(--success-100); color: var(--success-ink); }
     /* Contador: 20 px (16 nas abas), pílula, 11/16 500 com algarismos tabulares. */
     .ods-count {
         display: inline-flex;
@@ -946,11 +944,7 @@
     .ods-alert--danger { background: var(--danger-100); }
     .ods-alert--danger > svg { color: var(--danger-600); }
     .ods-alert--accent { background: var(--primary-container); }
-    .ods-alert--accent > svg { color: var(--primary); }
-    :root[data-ods-workspace='dark'] .ods-alert--success > svg { color: var(--success-ink); }
-    :root[data-ods-workspace='dark'] .ods-alert--warning > svg { color: var(--warning-ink); }
-    :root[data-ods-workspace='dark'] .ods-alert--info > svg { color: var(--luz); }
-    :root[data-ods-workspace='dark'] .ods-alert--accent > svg { color: var(--on-primary-container); }
+    .ods-alert--accent > svg { color: var(--accent-600); }
 
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
     /* Menu do M3: raio 4, surface, elevação 2, 8px 0; itens de 40 px (0 12px), ícone 20 em on-surface-variant, 14/20;
@@ -1079,7 +1073,7 @@
         left: 1rem;
         height: 3px;
         border-radius: 3px 3px 0 0;
-        background: var(--primary);
+        background: var(--accent-600);
         opacity: 0;
         transition: opacity var(--motion-standard);
     }
@@ -1519,7 +1513,7 @@
     }
     .ods-calendar-grid [aria-current='date'] {
         color: var(--accent-600);
-        box-shadow: inset 0 0 0 1px var(--primary);
+        box-shadow: inset 0 0 0 1px var(--accent-600);
     }
     .ods-calendar-grid [aria-selected='true'] button {
         background-color: var(--primary);
@@ -1730,7 +1724,7 @@
     .ods-snackbar-icon {
         flex: none;
         margin-right: .5rem;
-        color: color-mix(in oklab, var(--destructive) 55%, var(--inverse-on-surface));
+        color: var(--inverse-error);
     }
     .ods-snackbar .ods-button {
         color: var(--inverse-primary);
@@ -1756,7 +1750,7 @@
     /* ---------------------------------------------------------------- Progresso (UiProgress, UiSpinner) */
     /* Linear do M3: 4 px, trilho no contêiner do primary, barra no primary, pontas arredondadas. */
     .ods-progress {
-        --progress: var(--primary);
+        --progress: var(--accent-600);
         --progress-track: var(--primary-container);
         height: .25rem;
         overflow: hidden;

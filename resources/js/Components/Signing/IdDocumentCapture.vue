@@ -327,7 +327,7 @@ const TIPS = [
 </script>
 
 <template>
-    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal" tabindex="-1" @keydown="trapTab">
+    <div ref="root" class="ods-camera fixed inset-0 z-[70] flex flex-col bg-nanquim text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal" tabindex="-1" @keydown="trapTab">
         <!-- Introdução: tipo do documento e orientações -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">

@@ -1,32 +1,16 @@
 /*
  * Tokens do Material Design 3 do ODSign (04/12/2026), nas medidas do console do Firebase (docs/design-system.md).
- * As cores vêm de palette.css (as paletas do ODSign, sem mudança); aqui só os papéis do M3 derivados delas, forma,
- * tipografia, elevação, estados, movimento e tamanhos.
+ * Os papéis de cor do M3 ficam em palette.css; aqui só o contorno dos cartões, o véu, as sombras, forma, tipografia,
+ * elevação, estados, movimento e tamanhos.
  */
 :root,
 :root[data-ods-workspace],
 :root[data-ods-workspace='dark'] {
-    /* Papéis de cor do M3 (só a paleta, por color-mix). */
-    --canvas: color-mix(in oklab, var(--muted) 50%, var(--background));
-    --surface-container-lowest: var(--card);
-    --surface-container-low: color-mix(in oklab, var(--muted) 35%, var(--card));
-    --surface-container: color-mix(in oklab, var(--muted) 70%, var(--card));
-    --surface-container-high: var(--muted);
-    --surface-container-highest: color-mix(in oklab, var(--foreground) 8%, var(--card));
-    --on-surface: var(--foreground);
-    --on-surface-variant: color-mix(in oklab, var(--foreground) 62%, var(--card));
-    --outline: color-mix(in oklab, var(--foreground) 44%, var(--card));
-    --outline-variant: var(--border);
-    /* Contorno dos cartões do console do Firebase (preto a 10% no claro; o on-surface a 10% acompanha o escuro). */
-    --card-outline: color-mix(in oklab, var(--on-surface) 10%, transparent);
-    --primary-container: color-mix(in oklab, var(--primary) 12%, var(--card));
-    --on-primary-container: color-mix(in oklab, var(--primary) 70%, var(--foreground));
-    --inverse-surface: color-mix(in oklab, var(--foreground) 92%, var(--background));
-    --inverse-on-surface: var(--background);
-    --inverse-primary: var(--chart-1);
-    --scrim: color-mix(in oklab, oklch(0.145 0 0) 32%, transparent);
-    --shadow-key: color-mix(in oklab, oklch(0.145 0 0) 30%, transparent);
-    --shadow-ambient: color-mix(in oklab, oklch(0.145 0 0) 15%, transparent);
+    /* Contorno dos cartões (outlined card do M3), véu atrás das janelas e sombras: preto, como no M3. */
+    --card-outline: var(--outline-variant);
+    --scrim: rgb(0 0 0 / 32%);
+    --shadow-key: rgb(0 0 0 / 30%);
+    --shadow-ambient: rgb(0 0 0 / 15%);
 
     /* Estados (state layers). */
     --state-hover: 8%;
@@ -102,24 +86,6 @@
     --type-control: .875rem;
     --type-caption: .75rem;
     --type-body: 1rem;
-}
-
-/* Escuro: o fundo da página é o próprio fundo e os contêineres sobem de tom; as sombras ficam mais densas. */
-:root[data-ods-workspace='dark'] {
-    --canvas: var(--background);
-    --surface-container-low: color-mix(in oklab, var(--foreground) 4%, var(--card));
-    --surface-container: color-mix(in oklab, var(--foreground) 6%, var(--card));
-    --surface-container-high: color-mix(in oklab, var(--foreground) 9%, var(--card));
-    --surface-container-highest: color-mix(in oklab, var(--foreground) 13%, var(--card));
-    --on-surface-variant: color-mix(in oklab, var(--foreground) 72%, var(--card));
-    --outline: color-mix(in oklab, var(--foreground) 48%, var(--card));
-    --primary-container: color-mix(in oklab, var(--primary) 32%, var(--card));
-    --on-primary-container: color-mix(in oklab, var(--primary) 25%, var(--foreground));
-    --inverse-surface: color-mix(in oklab, var(--foreground) 90%, var(--background));
-    --inverse-primary: var(--primary);
-    --scrim: color-mix(in oklab, oklch(0 0 0) 50%, transparent);
-    --shadow-key: color-mix(in oklab, oklch(0 0 0) 50%, transparent);
-    --shadow-ambient: color-mix(in oklab, oklch(0 0 0) 30%, transparent);
 }
 
 /* Escala do texto por navegador (Aparência). */

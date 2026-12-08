@@ -2,8 +2,8 @@
  * Área autenticada (app e Superadmin) no layout do console do Firebase (Material 3, 04/12/2026; docs/design-system.md ›
  * Layout): menu lateral de 256 px na superfície, conteúdo no canvas com a barra superior de 48 px, que leva à direita o
  * perfil, as notificações, as configurações e a aparência. Abaixo de 1024 px, barra superior de 56 px e o menu como
- * gaveta modal. Também as páginas públicas de um cartão (.ods-auth) e os blocos do Início. As cores vêm de palette.css
- * e os papéis de tokens.css.
+ * gaveta modal. Também as páginas públicas de um cartão (.ods-auth) e os blocos do Início. As cores vêm dos papéis
+ * de palette.css.
  */
 @layer components {
     /* ------------------------------------------------------------------ quadro */
@@ -75,7 +75,7 @@
     .ods-subnav { padding: .125rem 0 .25rem 2.25rem; }
     .ods-subnav-item { min-height: 2rem; padding-inline: .875rem; font-weight: 400; }
     .ods-subnav-item[aria-current='page'] { font-weight: 500; }
-    .ods-subnav-action, .ods-subnav-action:hover { color: var(--primary); }
+    .ods-subnav-action, .ods-subnav-action:hover { color: var(--accent-600); }
     .ods-subnav .ods-subnav { padding-left: 1rem; }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }
     .ods-rail-version { flex: none; padding: 0 .875rem .5rem; color: var(--on-surface-variant); font: var(--type-body-small); }
@@ -93,7 +93,7 @@
         padding-inline: .25rem;
         border-radius: var(--shape-full);
         background: var(--destructive);
-        color: var(--branco);
+        color: var(--destructive-foreground);
         font: var(--type-label-small);
         line-height: 1;
         font-variant-numeric: tabular-nums;
@@ -182,7 +182,7 @@
         color: var(--on-surface-variant);
         font: var(--type-body-small);
     }
-    .ods-workspace-footer a { color: var(--primary); }
+    .ods-workspace-footer a { color: var(--accent-600); }
     .ods-workspace-footer a:hover { text-decoration: underline; }
     /* Chat com a equipe: botão flutuante (FAB) do M3, acima da barra de ações em lote; o rodapé deixa o canto livre. */
     .ods-chat-fab {
@@ -270,7 +270,7 @@
     .ods-dropzone-text { flex: 1 1 14rem; min-width: 0; }
     .ods-dropzone-title { color: var(--on-surface); font: var(--type-title-medium); }
     .ods-dropzone-detail { margin-top: .25rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
-    .ods-dropzone-pick { color: var(--primary); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+    .ods-dropzone-pick { color: var(--accent-600); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
     .ods-dropzone-pick:hover { text-decoration-thickness: 2px; }
     .ods-summary-row { display: flex; min-height: 3.5rem; align-items: center; gap: 1rem; padding: .5rem 1.5rem; color: var(--on-surface); font: var(--type-body-medium); }
     .ods-summary-row:hover, .ods-activity-row:hover { background: color-mix(in oklab, var(--on-surface) 4%, transparent); }
@@ -289,6 +289,7 @@
        primary, a data e a contagem em destaque e a barra do uso do mês (indicador linear do M3); no celular, o botão desce. */
     .ods-plan-banner {
         --plan: var(--primary);
+        --on-plan: var(--primary-foreground);
         --plan-container: var(--primary-container);
         --plan-ink: var(--on-primary-container);
         display: grid;
@@ -301,13 +302,13 @@
         background: var(--plan-container);
         color: var(--on-surface);
     }
-    .ods-plan-banner[data-tone='warning'] { --plan: var(--warning-600); --plan-container: var(--warning-100); --plan-ink: var(--warning-ink); }
-    .ods-plan-banner-icon { display: inline-grid; width: 2.5rem; height: 2.5rem; place-items: center; align-self: start; border-radius: var(--shape-full); background: var(--plan); color: var(--primary-foreground); }
+    .ods-plan-banner[data-tone='warning'] { --plan: var(--warning-600); --on-plan: var(--warning-foreground); --plan-container: var(--warning-100); --plan-ink: var(--warning-ink); }
+    .ods-plan-banner-icon { display: inline-grid; width: 2.5rem; height: 2.5rem; place-items: center; align-self: start; border-radius: var(--shape-full); background: var(--plan); color: var(--on-plan); }
     .ods-plan-banner-body { display: grid; gap: .5rem; min-width: 0; }
     .ods-plan-banner-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--on-surface); font: var(--type-title-medium); }
     .ods-plan-banner-date { color: var(--plan-ink); font-variant-numeric: tabular-nums; }
     .ods-plan-banner-chip { display: inline-flex; height: 1.5rem; align-items: center; padding-inline: .5rem; border-radius: var(--shape-sm); background: color-mix(in oklab, var(--plan) 14%, transparent); color: var(--plan-ink); font: var(--type-label-medium); }
-    .ods-plan-banner-usage { --meter: var(--primary); --meter-ink: var(--on-primary-container); display: grid; gap: .375rem; max-width: 26rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
+    .ods-plan-banner-usage { --meter: var(--accent-600); --meter-ink: var(--on-primary-container); display: grid; gap: .375rem; max-width: 26rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
     .ods-plan-banner-usage[data-tone='warning'] { --meter: var(--warning-600); --meter-ink: var(--warning-ink); }
     .ods-plan-banner-usage[data-tone='danger'] { --meter: var(--danger-600); --meter-ink: var(--danger-ink); }
     .ods-plan-banner-usage strong { color: var(--meter-ink); font: var(--type-title-medium); font-variant-numeric: tabular-nums; }

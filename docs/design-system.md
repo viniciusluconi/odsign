@@ -3,12 +3,12 @@
 Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e o app do Android usam o
 **Material Design 3** (https://m3.material.io) espelhado nos componentes do **console do Firebase**
 (`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992`). Do design anterior (preset shadcn-vue
-Luma, Inter, Lucide) ficam **só as paletas de cores** do ODSign (decisão do dono no mesmo dia): `--primary` ultramar
-`#2f4be3`, os neutros e as cores de situação de `resources/css/palette.css` (claro e escuro) e, nos apps, os mesmos
-valores. Todo o resto (formas, tipografia, elevação, estados, componentes, layout e ícones) segue as tabelas abaixo.
-O app do iPhone segue o Liquid Glass do iOS 26 desde 05/12/2026, com as mesmas cores (seção Apps do celular).
+Luma, Inter, Lucide) fica **só o `--primary`**, o ultramar `#2f4be3`: desde 08/12/2026 as outras cores do app web também
+são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Os apps do celular seguem com as
+cores de antes. Formas, tipografia, elevação, estados, componentes, layout e ícones seguem as tabelas abaixo.
+O app do iPhone segue o Liquid Glass do iOS 26 desde 05/12/2026 (seção Apps do celular).
 
-Arquivos: paleta em `resources/css/palette.css` (as cores de antes, sem mudança), tokens do M3 em
+Arquivos: papéis de cor do M3 em `resources/css/palette.css`, os demais tokens do M3 em
 `resources/css/tokens.css`, tema do Tailwind em `resources/css/theme.css`, componentes em `resources/css/components.css`
 e `resources/css/workspace.css`, fonte em `resources/css/fonts.css`; componentes Vue em `resources/js/Components/ui`
 (catálogo em `/dev/ui`, só local). E-mails e PDFs ficam fora do redesenho (seguem a paleta de `tokens.json`, Arial nos
@@ -24,7 +24,7 @@ PDFs e Bootstrap Icons nos e-mails).
 | Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim; logotipo do menu, itens da barra e o avatar centralizados na mesma faixa de 48 px | `.ods-topbar`, `.ods-topbar-actions` |
 | Título da página | 26/32, peso 400, ink-1; 24 px de respiro lateral | `.ods-page-title` (headline) |
 | Abas | 40 px, `0 16px`, 14/500 com 0,25 px de espaço entre letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
-| Cartão | o mat-card contornado: branco, contorno de 1 px em preto a 10% (`--card-outline`), raio 12, sem sombra; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
+| Cartão | o mat-card contornado: branco, contorno de 1 px em preto a 10% (no ODSign, o `--outline-variant` do M3 desde 08/12/2026, `--card-outline`), raio 12, sem sombra; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
 | Rótulo acima do cartão | 14/500/24 ink-2 | `.ods-section-label` |
 | Tabela | cabeçalho 12/16 500 ink-2, `8px 4px 8px 24px`, divisória 1 px; ordenado em ink-1 com a seta; células 14/20 | `.ods-table`, `UiDataTable` |
 | Botão | 36 px, pílula, `0 16px`, 14/500; preenchido (primary, texto branco), contornado (contorno de 1 px por dentro, texto primary ou ink-2), texto (primary); desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
@@ -70,19 +70,19 @@ Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12, `rounded-xl` 16, `rou
 
 **Elevação.** Só no que flutua (04/12/2026, como no console do Firebase): `--elevation-2` (menus, seletores, barra de
 seleção), `--elevation-3` (janelas, avisos rápidos, painel lateral), com a sombra dupla do
-Material (chave e ambiente) na cor do texto da paleta. Cartões, listas, barras de filtro e botões não têm sombra: o
+Material (chave e ambiente) em preto, como no M3. Cartões, listas, barras de filtro e botões não têm sombra: o
 cartão é contornado (`--card-outline`) e o mouse por cima pinta a camada de estado.
 
 **Estados (state layers).** Hover 8%, foco 10%, pressionado 10% da cor do conteúdo por cima do fundo
 (`--state-hover`, `--state-focus`, `--state-pressed`); arrastando 16%. Desativado: conteúdo a 38% e fundo a 12% (botão
 preenchido), como no M3; o botão desativado do Firebase usa fundo a 6% e texto a 30%, que é o que fica.
 
-**Papéis de cor (só a paleta).** `--canvas` fundo da página e do menu lateral recolhido; `--surface` cartões, menu lateral,
+**Papéis de cor (`palette.css`).** `--canvas` fundo da página e do menu lateral recolhido; `--surface` cartões, menu lateral,
 janelas; `--surface-container` blocos dentro de cartões; `--on-surface` texto (ink-1); `--on-surface-variant` texto
 secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-variant` divisórias e contorno de botões;
-`--primary`/`--on-primary`; `--primary-container` (primary a 12% sobre o fundo) e `--on-primary-container`;
-`--inverse-surface`/`--inverse-on-surface` (dicas, avisos rápidos); `--scrim` (fundo atrás da janela). Todos derivam das
-cores de `palette.css` por `color-mix`; nenhum hex novo.
+`--primary`/`--primary-foreground` (fundos); `--accent-600` (texto, ícone, foco e traços finos no primary);
+`--primary-container` e `--on-primary-container`; `--inverse-surface`/`--inverse-on-surface` (dicas, avisos rápidos);
+`--scrim` (preto a 32% atrás da janela). Os valores e os tons estão na seção Cores.
 
 **Movimento.** `--motion-standard` 200 ms `cubic-bezier(.2,0,0,1)`, `--motion-emphasized` 400 ms
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
@@ -166,7 +166,7 @@ botões de ícone e barras; 16/18 dentro de texto e selos; 48 em estados vazios.
 **Android** (`android/app/.../design`) segue os mesmos tokens no padrão móvel do M3: Google Sans Flex (a fonte variável
 oficial, sem alteração, em `android/app/src/main/res/font`, com a escala do M3), Material Symbols, as cores de antes
 (primária `#2f4be3`, texto `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas
-`#FAFAFA`), barra superior do M3 (64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de
+`#FAFAFA`; a paleta de 08/12/2026 é só do app web), barra superior do M3 (64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de
 64 × 32 no primary-container), cartões contornados de 12 (contorno de 1 dp em texto a 10%, sem sombra), botões em pílula
 de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo flutuante), caixas do código de 48 × 56, janelas
 de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o desenho das telas de verificação do Google: ícone,
@@ -195,11 +195,24 @@ Exclusão definitiva (decisão de 02/12/2026): acabaram a Lixeira, o soft delete
 
 ## Cores
 
-Cores: só a paleta do ODSign de `resources/css/palette.css` (as cores de antes do Material 3, mantidas sem mudança em
-04/12/2026: neutros do preset, `--primary` ultramar `#2f4be3`, selo, as de situação `success/danger/warning/info-*` e as
-do tema escuro) e os papéis do M3 tirados dela por `color-mix` em `resources/css/tokens.css` (`--canvas`,
-`--surface-container*`, `--on-surface`, `--on-surface-variant`, `--outline`, `--outline-variant`, `--primary-container`,
-`--inverse-surface`…), com as classes do Tailwind de `resources/css/theme.css` (`bg-canvas`, `text-on-surface-variant`,
+Cores (08/12/2026): só os papéis do M3 de `resources/css/palette.css`, com os tons do M3 (algoritmo HCT). O `--primary`
+não muda: é o ultramar `#2f4be3` nos dois temas (já é o tom 40, o do primary claro do M3). Os tons derivados usam um
+matiz azul, e não o do ultramar, que fica lilás nos tons claros (escolha do dono no mesmo dia).
+
+| Paleta (matiz/croma) | Papéis | Claro (tom) | Escuro (tom) |
+|---|---|---|---|
+| primary 255/36 | `--primary-container` · `--on-primary-container` | `#d2e4ff` (90) · `#1b4975` (30) | `#1b4975` (30) · `#d2e4ff` (90) |
+| primary 255/36 | `--accent-600` (texto, foco, traços) | o próprio `--primary` | `#a1c9fd` (80) |
+| neutral 235/5 | `--canvas` · `--card` | `#f7f9fd` (98) · branco (100) | `#101416` (6) · `#181c1f` (10) |
+| neutral 235/5 | `--surface-container-low`, sem sufixo, `-high`, `-highest` | 96, 94, 92, 90 | 12, 17, 22, 24 (um degrau acima do M3, porque o cartão ocupa o 10) |
+| neutral e neutral-variant 235/8 | `--on-surface` · `--on-surface-variant` | 10 · 30 | 90 · 80 |
+| neutral-variant 235/8 | `--outline` · `--outline-variant` | 50 · 80 | 60 · 30 |
+| error 25/84, success 164/36, warning 75/48, info 255/48 | cor (`-600`) · contêiner (`-100`) · texto no contêiner (`-ink`) | 40 · 90 · 30 | 80 · 30 · 90 |
+
+Sobre a cor de situação cheia, o texto é `--destructive-foreground` ou `--warning-foreground`, nunca branco fixo (no
+escuro a cor é clara). No escuro, o ultramar só entra como fundo: em texto, foco e traços finos use `--accent-600`, porque
+ele não chega a 3:1 sobre o cartão escuro. A câmera do documento pessoal e da selfie mantém as cores de antes
+(`.ods-camera`). Nas telas, use as classes do Tailwind de `resources/css/theme.css` (`bg-canvas`, `text-on-surface-variant`,
 `border-outline-variant`, `bg-primary-container`; os nomes antigos `ink-*`, `accent-*`, `surface*` continuam valendo).
 Na trilha em PDF e nos e-mails, os hex de `tokens.json`; exceção: o "G" do `GoogleIcon`, nas cores do Google. A paleta
 padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`. Links usam `primary`.

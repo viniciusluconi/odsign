@@ -1,6 +1,6 @@
 /*
  * Tema do Tailwind do app (app.css), Material 3 (04/12/2026).
- * Cores: só as da paleta do ODSign (palette.css) e os papéis do M3 (tokens.css); a paleta padrão do Tailwind é removida,
+ * Cores: só os papéis do M3 e os nomes do ODSign de palette.css; a paleta padrão do Tailwind é removida,
  * então classes como bg-red-500 ou text-gray-600 não geram CSS. Tipografia, raios e sombras na escala do M3.
  */
 @theme inline {
@@ -84,6 +84,7 @@
     --color-warning-100: var(--warning-100);
     --color-info-600: var(--info-600);
     --color-info-100: var(--info-100);
+    --color-info-ink: var(--info-ink);
     --color-surface: var(--surface);
     --color-workspace: var(--workspace);
     --color-surface-tint: var(--surface-tint);
@@ -95,28 +96,15 @@
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
     --color-primary: var(--primary);
     --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
     --color-border: var(--border);
-    --color-input: var(--input);
-    --color-ring: var(--ring);
-    --color-chart-1: var(--chart-1);
-    --color-chart-2: var(--chart-2);
-    --color-chart-3: var(--chart-3);
-    --color-chart-4: var(--chart-4);
-    --color-chart-5: var(--chart-5);
 
-    /* Papéis do Material 3 (tokens.css). */
+    /* Papéis do Material 3 (palette.css). */
     --color-canvas: var(--canvas);
     --color-surface-container-low: var(--surface-container-low);
     --color-surface-container: var(--surface-container);

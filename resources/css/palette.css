@@ -1,129 +1,142 @@
 /*
- * Paletas de cores do ODSign (claro e escuro). Decisão do dono em 04/12/2026: no redesenho Material 3 (espelhado no
- * console do Firebase) ficam SÓ estas cores, sem mudança de valor; formas, tipografia, elevação, estados, componentes e
- * ícones vêm de tokens.css e do design system (docs/design-system.md). Os papéis do Material 3 (--canvas,
- * --on-surface, --outline, --primary-container…) ficam em tokens.css e derivam destas cores por color-mix.
- * E-mails e PDFs usam a paleta de resources/js/tokens.json.
+ * Paleta do ODSign nos papéis de cor do Material Design 3 (claro e escuro). Decisão do dono em 08/12/2026: tudo segue o
+ * M3, menos o primary, que continua o ultramar do logotipo (#2f4be3) nos dois temas.
+ *
+ * Os valores saem do algoritmo do M3 (HCT, tons do esquema Tonal Spot). O ultramar já é o tom 40, o do primary claro do
+ * M3, mas o matiz dele (279) vira lilás nos tons claros; por isso os tons derivados usam um matiz azul, escolha do dono no
+ * mesmo dia. Paletas tonais (matiz/croma): primary (255/36), neutral (235/5), neutral-variant (235/8), error (25/84),
+ * success (164/36), warning (75/48) e info (255/48). O número ao lado de cada cor é o tom. Para mudar uma cor, troque o
+ * tom dentro da mesma paleta, nunca um hex solto. Elevação, formas e tipografia ficam em tokens.css; e-mails e PDFs usam
+ * a paleta de resources/js/tokens.json.
  */
 
-/* Neutros e primary (claro). O primary é o ultramar do logotipo (#2f4be3, oklch 0.499 0.23 268). */
+/* Claro. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.499 0.23 268);
-    --primary-foreground: oklch(0.962 0.018 272.314);
-    --secondary: oklch(0.967 0.001 286.375);
-    --secondary-foreground: oklch(0.21 0.006 285.885);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.785 0.115 274.713);
-    --chart-2: oklch(0.585 0.233 277.117);
-    --chart-3: oklch(0.511 0.262 276.966);
-    --chart-4: oklch(0.457 0.24 277.023);
-    --chart-5: oklch(0.398 0.195 277.366);
+    --primary: #2f4be3; /* 40 */
+    --primary-foreground: #ffffff; /* 100 (on-primary) */
+    --primary-container: #d2e4ff; /* 90 */
+    --on-primary-container: #1b4975; /* 30 */
+    --accent-600: var(--primary); /* texto, ícone, foco e traços finos no primary */
+    --accent-300: #a1c9fd; /* 80: segunda série dos gráficos */
 
-    /* Cores de situação (sucesso, aviso, erro, informação) e o selo. */
-    --selo: #098356;
-    --success-600: #00875c;
-    --success-100: #e1f5ec;
-    --warning-600: #b25e00;
-    --warning-100: #fff2df;
-    --info-600: #2463d1;
-    --info-100: #e7eefb;
-    --success-ink: color-mix(in srgb, var(--success-600) 83%, oklch(0.145 0 0));
-    --warning-ink: color-mix(in srgb, var(--warning-600) 83%, oklch(0.145 0 0));
+    --canvas: #f7f9fd; /* 98 (surface) */
+    --card: #ffffff; /* 100 (surface-container-lowest) */
+    --surface-container-low: #f1f4f7; /* 96 */
+    --surface-container: #eceef1; /* 94 */
+    --surface-container-high: #e6e8ec; /* 92 */
+    --surface-container-highest: #e0e3e6; /* 90 */
+    --on-surface: #181c1f; /* 10 */
+    --on-surface-variant: #41484d; /* 30 */
+    --outline: #71787e; /* 50 */
+    --outline-variant: #c0c7cd; /* 80 */
+    --inverse-surface: #2d3134; /* 20 */
+    --inverse-on-surface: #eff1f4; /* 95 */
+    --inverse-primary: #a1c9fd; /* 80 */
+    --inverse-error: #ffb4ab; /* 80 */
+
+    /* Situação: a cor (40), o texto sobre ela (100), o contêiner (90) e o texto no contêiner (30). */
+    --destructive: #ba1a1a;
+    --destructive-foreground: #ffffff;
+    --danger-100: #ffdad6;
+    --danger-ink: #93000a;
+    --success-600: #236a4c;
+    --success-100: #aaf2cb;
+    --success-ink: #005236;
+    --warning-600: #825500;
+    --warning-foreground: #ffffff;
+    --warning-100: #ffddb2;
+    --warning-ink: #624000;
+    --info-600: #0b61a4;
+    --info-100: #d2e4ff;
+    --info-ink: #00497f;
 }
 
-/* Neutros e primary (escuro: data-ods-workspace='dark' no app e no Superadmin). */
-.dark,
+/* Escuro (data-ods-workspace='dark' no app e no Superadmin). */
 :root[data-ods-workspace='dark'] {
     color-scheme: dark;
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.499 0.23 268);
-    --primary-foreground: oklch(0.962 0.018 272.314);
-    --secondary: oklch(0.274 0.006 286.033);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --primary-container: #1b4975; /* 30 */
+    --on-primary-container: #d2e4ff; /* 90 */
+    --accent-600: #a1c9fd; /* 80: o ultramar não chega a 3:1 sobre o fundo escuro */
+    --accent-300: #5179a9; /* 50 */
+
+    /* O cartão ocupa o tom 10 (surface-container-low do M3); por isso os contêineres dentro dele sobem um degrau. */
+    --canvas: #101416; /* 6 (surface) */
+    --card: #181c1f; /* 10 */
+    --surface-container-low: #1c2023; /* 12 */
+    --surface-container: #272a2d; /* 17 */
+    --surface-container-high: #323538; /* 22 */
+    --surface-container-highest: #363a3c; /* 24 */
+    --on-surface: #e0e3e6; /* 90 */
+    --on-surface-variant: #c0c7cd; /* 80 */
+    --outline: #8b9297; /* 60 */
+    --outline-variant: #41484d; /* 30 */
+    --inverse-surface: #e0e3e6; /* 90 */
+    --inverse-on-surface: #2d3134; /* 20 */
+    --inverse-primary: var(--primary); /* 40 */
+    --inverse-error: #ba1a1a; /* 40 */
+
+    /* Situação: a cor (80), o texto sobre ela (20), o contêiner (30) e o texto no contêiner (90). */
+    --destructive: #ffb4ab;
+    --destructive-foreground: #690005;
+    --danger-100: #93000a;
+    --danger-ink: #ffdad6;
+    --success-600: #8ed5b0;
+    --success-100: #005236;
+    --success-ink: #aaf2cb;
+    --warning-600: #ffb94e;
+    --warning-foreground: #452b00;
+    --warning-100: #624000;
+    --warning-ink: #ffddb2;
+    --info-600: #a0c9ff;
+    --info-100: #00497f;
+    --info-ink: #d2e4ff;
 }
 
-/* Nomes do ODSign usados pelas telas (as mesmas cores, nos dois temas). */
-:root,
-:root[data-ods-workspace],
-:root[data-ods-workspace='dark'] {
-    --branco: oklch(1 0 0);
-    --nanquim: oklch(0.145 0 0);
+/* Cores fixas e nomes do ODSign usados pelas telas: acompanham os papéis acima nos dois temas. */
+:root {
+    --branco: #ffffff;
+    --nanquim: #181c1f; /* neutral 10 */
+    --selo: #098356; /* selo da marca */
     --ultramar: var(--primary);
-    --luz: var(--chart-1);
-    --nevoa: var(--muted);
-    --grafite: var(--muted-foreground);
-    --linha: var(--border);
-    --linha-tabela: var(--border);
-    --rascunho: var(--muted);
+    --luz: #a1c9fd; /* primary 80 */
+    --nevoa: var(--surface-container-high);
+    --grafite: var(--on-surface-variant);
+    --linha: var(--outline-variant);
+    --linha-tabela: var(--outline-variant);
+    --rascunho: var(--surface-container-high);
 
-    --ink-900: var(--foreground);
-    --ink-700: var(--muted-foreground);
-    --ink-500: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
-    --ink-300: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
-    --ink-100: var(--border);
-    --ink-050: var(--muted);
-    --brand-950: var(--foreground);
-    --brand-900: var(--foreground);
-    --brand-800: var(--muted-foreground);
-    --accent-600: var(--primary);
-    --accent-700: var(--foreground);
-    --accent-300: var(--chart-1);
-    --accent-100: var(--accent);
-    --accent-hover: color-mix(in oklab, var(--primary) 80%, var(--background));
+    --background: var(--canvas);
+    --foreground: var(--on-surface);
+    --muted: var(--surface-container-high);
+    --muted-foreground: var(--on-surface-variant);
+    --border: var(--outline-variant);
 
+    --ink-900: var(--on-surface);
+    --ink-700: var(--on-surface-variant);
+    --ink-500: var(--on-surface-variant);
+    --ink-300: var(--outline-variant);
+    --ink-100: var(--outline-variant);
+    --ink-050: var(--surface-container-high);
+    --brand-950: var(--on-surface);
+    --brand-900: var(--on-surface);
+    --brand-800: var(--on-surface-variant);
+    --accent-700: var(--on-surface);
+    --accent-100: var(--primary-container);
     --danger-600: var(--destructive);
-    --danger-100: color-mix(in oklab, var(--destructive) 10%, var(--background));
-    --danger-ink: var(--destructive);
 
     --surface: var(--card);
-    --surface-muted: var(--muted);
-    --surface-tint: var(--accent);
-    --workspace: var(--background);
-    --control-edge: var(--input);
-    --panel-edge: color-mix(in oklab, var(--foreground) 6%, transparent);
-    --focus-ring: var(--primary);
+    --surface-muted: var(--surface-container-high);
+    --surface-tint: var(--primary-container);
+    --workspace: var(--canvas);
+    --control-edge: var(--outline);
+    --panel-edge: var(--outline-variant);
+    --focus-ring: var(--accent-600);
 }
 
-/* Escuro: links e destaques em texto num tom claro do primary; situações sobre o fundo escuro. */
-:root[data-ods-workspace='dark'] {
-    --accent-600: color-mix(in oklab, var(--primary) 55%, var(--foreground));
-    --accent-hover: color-mix(in oklab, var(--primary) 80%, var(--foreground));
-    --nanquim: var(--card);
-    --success-ink: color-mix(in srgb, var(--success-600) 30%, var(--muted));
-    --warning-ink: color-mix(in srgb, var(--warning-600) 35%, var(--branco));
-    --success-100: color-mix(in srgb, var(--selo) 28%, var(--surface));
-    --warning-100: color-mix(in srgb, var(--warning-600) 22%, var(--surface));
-    --info-100: var(--surface-tint);
+/* Câmera do documento pessoal e da selfie: a moldura e os avisos não mudam sem nova decisão (02/12/2026); ficam as cores
+   de antes, que aparecem sobre a imagem da câmera. */
+.ods-camera {
+    --nanquim: #0a0a0a;
+    --success-600: #00875c;
+    --danger-600: #e7000b;
 }
-:root[data-ods-workspace='dark'] :is(.text-brand-900, .text-brand-950) { color: var(--ink-900); }
-:root[data-ods-workspace='dark'] .text-success-600 { color: var(--success-ink); }
-:root[data-ods-workspace='dark'] .text-warning-600 { color: var(--warning-ink); }
-:root[data-ods-workspace='dark'] .text-danger-600 { color: var(--danger-ink); }
-:root[data-ods-workspace='dark'] .text-info-600 { color: var(--luz); }
-:root[data-ods-workspace='dark'] .bg-accent-600.text-white { background: var(--ultramar); }
