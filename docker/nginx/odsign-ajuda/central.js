@@ -97,7 +97,7 @@
       '.odsign-cookies-b{min-height:40px;padding:0 20px;border-radius:20px;border:1px solid #2f4be3;background:transparent;color:#2f4be3;font-weight:500;cursor:pointer}.odsign-cookies-p{background:#2f4be3;color:#fff}' +
       '.dark #odsign-cookies{background:#1f1f25;color:#e4e1e9;border-color:#46464f}.dark #odsign-cookies a,.dark .odsign-cookies-b:not(.odsign-cookies-p){color:#bbc3ff;border-color:#bbc3ff}' +
       '#odsign-cookies-link{background:none;border:0;padding:8px;font-size:13px;text-decoration:underline;cursor:pointer;color:inherit;opacity:.8}' +
-      '#odsign-chat{position:fixed;right:20px;bottom:20px;z-index:2147481000;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border:0;border-radius:50%;background:#2f4be3;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.16);cursor:pointer}#odsign-chat[aria-busy=true]{opacity:.7}' +
+      '#odsign-chat{position:fixed;right:20px;bottom:20px;z-index:2147481000;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border:0;border-radius:50%;background:#2f4be3;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.16);cursor:pointer}#odsign-chat:hover{box-shadow:0 8px 32px rgba(0,0,0,.4)}#odsign-chat[aria-busy=true]{opacity:.7}' +
       '@media (max-width:668px){#odsign-cookies{bottom:88px}}';
     document.head.appendChild(s);
   }
@@ -111,7 +111,7 @@
     b.addEventListener('click', ask);
     footer.appendChild(b);
   }
-  // Chat: botão próprio até a pessoa abrir; depois, o do Chatwoot toma o lugar dele.
+  // Chat: botão próprio, igual ao do Chatwoot, até a pessoa abrir; depois, o do Chatwoot toma o lugar dele.
   function chat() {
     if (typeof window.odsignChat !== 'function' || window.$chatwoot || document.getElementById('odsign-chat')) return;
     if (/(?:^|; )cw_conversation=/.test(document.cookie)) return window.odsignChat();
@@ -119,7 +119,7 @@
     b.type = 'button';
     b.id = 'odsign-chat';
     b.setAttribute('aria-label', 'Abrir o chat com a equipe do ODSign');
-    b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H8l-4 4z"/></svg>';
+    b.innerHTML = '<svg viewBox="0 0 240 240" width="24" height="24" fill="none" aria-hidden="true"><path fill="currentColor" d="M240.808 240.808H122.123C56.6994 240.808 3.45695 187.562 3.45695 122.122C3.45695 56.7031 56.6994 3.45697 122.124 3.45697C187.566 3.45697 240.808 56.7031 240.808 122.122V240.808Z"/></svg>';
     b.addEventListener('click', function () {
       if (b.getAttribute('aria-busy') === 'true') return;
       b.setAttribute('aria-busy', 'true');

@@ -26,6 +26,15 @@ pagamento.
 - **Código**: `App\Services\Support\SupportChat`, propriedade `help` de `HandleInertiaRequests`. Teste:
   `tests/Feature/SupportChatTest.php`.
 
+## Botão do chat
+
+No app, no site e na central, o botão é igual ao que o Chatwoot gera (decisão do dono, 08/12/2026): círculo de 64 px a 20 px do
+canto, balão branco cheio de 24 px (`bubbleSVG`), sombra `0 8px 24px` a 16% (no hover, `0 8px 32px` a 40%) e o X de fechar com
+o chat aberto, no ultramar, que é também a cor da caixa no Chatwoot. Como o script só carrega ao abrir, ele é uma cópia de
+`app/javascript/sdk` (`sdk.css` e `bubbleHelpers.js`): se o Chatwoot mudar o dele, mude os três. No site e na central, o
+original toma o lugar da cópia quando o chat carrega; no app fica sempre a cópia, que respeita os modais, o menu do celular e a
+barra de ações em lote.
+
 ## Chat no site
 
 Botão no canto inferior direito, no lugar do botão do WhatsApp (retirado em 08/12/2026), no componente `resources/views/components/site/chat.blade.php` do site (fora deste

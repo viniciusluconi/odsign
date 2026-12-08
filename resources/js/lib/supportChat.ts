@@ -26,7 +26,7 @@ const OWNER_KEY = 'odsign.chat';
 let script: Promise<void> | null = null;
 let ready = false;
 let opening = false;
-/** Com o chat aberto, o botão flutuante sai de trás dele. */
+/** Com o chat aberto, o botão flutuante vira o X de fechar. */
 export const chatOpen = ref(false);
 if (typeof window !== 'undefined') {
     window.addEventListener('chatwoot:opened', () => { chatOpen.value = true; });
@@ -97,6 +97,10 @@ function unload() {
 router.on('beforeUpdate', (event) => {
     if (!event.detail.page.props.help?.chat) unload();
 });
+
+export function closeSupportChat() {
+    window.$chatwoot?.toggle('close');
+}
 
 export async function openSupportChat(chat: SupportChat, userId: number, dark: boolean) {
     if (opening) return;

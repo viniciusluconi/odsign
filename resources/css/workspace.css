@@ -184,26 +184,52 @@
     }
     .ods-workspace-footer a { color: var(--accent-600); }
     .ods-workspace-footer a:hover { text-decoration: underline; }
-    /* Chat com a equipe: botão flutuante (FAB) do M3, acima da barra de ações em lote; o rodapé deixa o canto livre. */
+    /* Chat com a equipe: o botão do próprio Chatwoot (app/javascript/sdk/sdk.css de lá, com as medidas em px dele), no primary.
+       Com o chat aberto, vira o X de fechar, com a janela acima dele; no celular a janela ocupa a tela, e ele sai. Sobe com a
+       barra de ações em lote, e o rodapé deixa o canto livre. */
     .ods-chat-fab {
         position: fixed;
         z-index: 18;
-        right: max(1rem, env(safe-area-inset-right));
-        bottom: max(1rem + var(--ods-selection-height, 0px), env(safe-area-inset-bottom));
-        display: inline-flex;
-        width: 3.5rem;
-        height: 3.5rem;
-        align-items: center;
-        justify-content: center;
-        border-radius: var(--shape-lg);
+        right: max(20px, env(safe-area-inset-right));
+        bottom: max(20px + var(--ods-selection-height, 0px), env(safe-area-inset-bottom));
+        display: block;
+        width: 64px;
+        height: 64px;
+        padding: 0;
+        border-radius: 100px;
         background: var(--primary);
         color: var(--primary-foreground);
-        box-shadow: var(--elevation-3);
-        transition: background-color var(--motion-standard), opacity var(--motion-standard);
+        box-shadow: 0 8px 24px rgb(0 0 0 / .16);
+        user-select: none;
     }
-    .ods-chat-fab:hover { background: color-mix(in oklab, var(--primary-foreground) var(--state-hover), var(--primary)); }
+    .ods-chat-fab:hover { box-shadow: 0 8px 32px rgb(0 0 0 / .4); }
     .ods-chat-fab[aria-busy='true'] { opacity: .7; }
-    .ods-workspace:has(.ods-chat-fab) .ods-workspace-footer { min-height: 5.5rem; padding-right: 4.5rem; }
+    .ods-chat-fab svg { width: 24px; height: 24px; margin: 20px; transition: transform 300ms ease, opacity 100ms ease; }
+    .ods-chat-fab::before,
+    .ods-chat-fab::after {
+        content: '';
+        position: absolute;
+        top: 20px;
+        left: 32px;
+        width: 2px;
+        height: 24px;
+        background: currentColor;
+        opacity: 0;
+        transition: transform 300ms ease, opacity 200ms ease;
+    }
+    .ods-chat-fab::before { transform: rotate(90deg) scale(.75); }
+    .ods-chat-fab::after { transform: rotate(0deg) scale(.75); }
+    .ods-chat-fab--open svg { opacity: 0; transform: rotate(-30deg) scale(.75); }
+    .ods-chat-fab--open::before { opacity: 1; transform: rotate(45deg); }
+    .ods-chat-fab--open::after { opacity: 1; transform: rotate(-45deg); }
+    @media (max-width: 667px) { .ods-chat-fab--open { display: none; } }
+    @media (min-width: 668px) {
+        .woot-widget-holder.woot-widget--without-bubble {
+            bottom: calc(104px + var(--ods-selection-height, 0px)) !important;
+            max-height: min(640px, calc(100dvh - 124px - var(--ods-selection-height, 0px))) !important;
+        }
+    }
+    .ods-workspace:has(.ods-chat-fab) .ods-workspace-footer { min-height: 104px; padding-right: 84px; }
     @media print { .ods-chat-fab { display: none; } }
     .ods-impersonation {
         display: flex;

@@ -15,7 +15,7 @@ import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 import { useWorkspaceAppearance } from '@/composables/useWorkspaceAppearance';
 import { useSidebar } from '@/composables/useSidebar';
-import { chatOpen, openSupportChat } from '@/lib/supportChat';
+import { chatOpen, closeSupportChat, openSupportChat } from '@/lib/supportChat';
 
 const props = defineProps<{ superadmin?: boolean; home: string }>();
 const page = usePage();
@@ -179,8 +179,9 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
         </div>
         <!-- Com o menu do celular aberto, o que flutua fica atrás dele: fora do Tab e do leitor de tela. -->
         <div :inert="mobileOpen">
-            <button v-if="chat" v-show="!chatOpen" ref="chatButton" type="button" class="ods-chat-fab" aria-label="Falar com a equipe" :aria-busy="chatLoading" v-tooltip.left="'Falar com a equipe'" @click="openChat">
-                <MessageCircle :size="24" aria-hidden="true" />
+            <button v-if="chat" ref="chatButton" type="button" class="ods-chat-fab" :class="{ 'ods-chat-fab--open': chatOpen }" :aria-label="chatOpen ? 'Fechar o chat' : 'Falar com a equipe'" :aria-busy="chatLoading" v-tooltip.left="chatOpen ? 'Fechar o chat' : 'Falar com a equipe'" @click="chatOpen ? closeSupportChat() : openChat()">
+                <!-- O balão do botão do Chatwoot (bubbleSVG do SDK), e não um ícone do app: os dois precisam ser iguais. -->
+                <svg viewBox="0 0 240 240" fill="none" aria-hidden="true"><path fill="currentColor" d="M240.808 240.808H122.123C56.6994 240.808 3.45695 187.562 3.45695 122.122C3.45695 56.7031 56.6994 3.45697 122.124 3.45697C187.566 3.45697 240.808 56.7031 240.808 122.122V240.808Z" /></svg>
             </button>
             <slot name="overlays" />
         </div>
