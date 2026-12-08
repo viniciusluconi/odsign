@@ -3,6 +3,9 @@
 # (Start new build), nesta ordem: ios-testes, ios-app-store, ios-preparar (versão, textos, capturas e build, sem enviar) e
 # ios-revisao (envia a versão preparada para a Apple; o lançamento segue manual).
 #
+# Xcode fixo, o mesmo do .github/workflows/ios.yml: "latest" trocaria o SDK (e o visual) sem aviso. A Apple pede o SDK do
+# iOS 27 a partir de abril de 2027.
+#
 # No Codemagic (Teams › Integrations e Code signing identities), uma vez:
 # - Developer Portal: a chave da API do App Store Connect com o nome "ODSign App Store Connect";
 # - iOS certificates: "odsign_distribution_cm", Apple Distribution gerado pelo próprio Codemagic (a chave fica só lá);
@@ -17,7 +20,7 @@ workflows:
     integrations:
       app_store_connect: ODSign App Store Connect
     environment:
-      xcode: latest
+      xcode: 26.6
       ios_signing:
         distribution_type: app_store
         bundle_identifier: br.com.odsign.app
@@ -58,7 +61,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
-      xcode: latest
+      xcode: 26.6
     scripts:
       - &xcodegen
         name: XcodeGen
@@ -106,7 +109,7 @@ workflows:
     integrations:
       app_store_connect: ODSign App Store Connect
     environment:
-      xcode: latest
+      xcode: 26.6
       vars: &loja
         APP_STORE_APPLE_ID: 6840188723
     scripts:
@@ -155,6 +158,7 @@ workflows:
     integrations:
       app_store_connect: ODSign App Store Connect
     environment:
+      xcode: 26.6
       vars: *loja
     scripts:
       - *credencial
