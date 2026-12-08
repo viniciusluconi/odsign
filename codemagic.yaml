@@ -119,7 +119,19 @@ workflows:
           set -euo pipefail
           : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?sem a chave da integração}" "${APP_STORE_CONNECT_ISSUER_ID:?sem o emissor da integração}"
           command -v php > /dev/null || brew install php
-          (umask 077; printf '%s\n' "${APP_STORE_CONNECT_PRIVATE_KEY:?sem a chave privada da integração}" > "$HOME/asc.p8")
+          # A integração pode entregar a chave como "@file:caminho", "@env:VARIÁVEL" ou sem as quebras de linha: a CLI do
+          # Codemagic aceita, o openssl do asc.php não. Aqui ela sempre vira um PEM comum.
+          KEY="${APP_STORE_CONNECT_PRIVATE_KEY:?sem a chave privada da integração}"
+          case "$KEY" in
+            @file:*) KEY="$(cat "${KEY#@file:}")" ;;
+            @env:*) KEY="$(printenv "${KEY#@env:}")" ;;
+          esac
+          (umask 077; printf '%s' "$KEY" | php -r '
+            $body = preg_replace(["/-----[A-Z ]+-----/", "/\\\\[nr]/", "/\s+/"], "", stream_get_contents(STDIN));
+            $pem = "-----BEGIN PRIVATE KEY-----\n".chunk_split($body, 64, "\n")."-----END PRIVATE KEY-----\n";
+            openssl_pkey_get_private($pem) || exit(1);
+            echo $pem;
+          ' > "$HOME/asc.p8") || { echo "A chave da integração não é um PEM válido."; exit 1; }
           VERSION="$(sed -n 's/.*MARKETING_VERSION: "\(.*\)".*/\1/p' ios/project.yml)"
           BUILD="$(app-store-connect get-latest-build-number "$APP_STORE_APPLE_ID" --platform IOS)"
           {
