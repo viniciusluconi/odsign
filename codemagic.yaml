@@ -157,6 +157,7 @@ workflows:
       - *exportar_capturas
       - name: Versão, textos, capturas e build
         script: |
+          set -euo pipefail
           APP_SCREENSHOTS="$PWD/build/capturas" php ios/scripts/asc.php prepare
           php ios/scripts/asc.php status
     artifacts:
@@ -176,5 +177,6 @@ workflows:
       - *credencial
       - name: Envio para a revisão
         script: |
+          set -euo pipefail
           php ios/scripts/asc.php submit
           php ios/scripts/asc.php status

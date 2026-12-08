@@ -124,8 +124,12 @@ function token(array $args): string
     return $cache = implode('.', $segments);
 }
 
-/** @return array<string, mixed> */
-function api(array $args, string $method, string $path, ?array $body = null): array
+/**
+ * Falha passageira da Apple (429, 5xx ou sem resposta) é tentada de novo, menos no POST, que poderia criar em dobro.
+ *
+ * @return array<string, mixed>
+ */
+function api(array $args, string $method, string $path, ?array $body = null, int $try = 1): array
 {
     $curl = curl_init(API.$path);
     curl_setopt_array($curl, [
@@ -139,6 +143,14 @@ function api(array $args, string $method, string $path, ?array $body = null): ar
     }
     $response = curl_exec($curl);
     $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if ($method !== 'POST' && $try < 5 && ($response === false || $status === 429 || $status >= 500)) {
+        sleep($try * (int) (getenv('ASC_RETRY_SECONDS') ?: 5));
+
+        return api($args, $method, $path, $body, $try + 1);
+    }
+    if ($method === 'DELETE' && $status === 404) {
+        return []; // Já apagado, às vezes pela própria tentativa que voltou com erro.
+    }
     if ($response === false) {
         throw new RuntimeException('Sem resposta da Apple: '.curl_error($curl));
     }
@@ -290,10 +302,16 @@ function prepare(array $args, string $metadata): void
     out('Outros tamanhos de captura na versão: '.(implode(', ', array_diff(array_keys($existing), array_keys($sets))) ?: 'nenhum').'.');
 }
 
-/** As antigas só saem depois que a Apple processa todas as novas. */
+/**
+ * As antigas só saem depois que a Apple processa todas as novas. A Apple aceita 10 por tamanho: se um preparo interrompido
+ * deixou sobras, só o excesso sai antes.
+ */
 function replaceScreenshots(array $args, string $set, array $files): void
 {
     $old = array_column(api($args, 'GET', "/v1/appScreenshotSets/{$set}/appScreenshots?limit=50")['data'] ?? [], 'id');
+    while (count($old) + count($files) > 10) {
+        api($args, 'DELETE', '/v1/appScreenshots/'.array_shift($old));
+    }
     $new = [];
     foreach ($files as $file) {
         $bytes = (string) file_get_contents($file);
@@ -333,6 +351,8 @@ function replaceScreenshots(array $args, string $set, array $files): void
     foreach ($old as $id) {
         api($args, 'DELETE', "/v1/appScreenshots/{$id}");
     }
+    $left = array_column(api($args, 'GET', "/v1/appScreenshotSets/{$set}/appScreenshots?limit=50")['data'] ?? [], 'id');
+    $left === $new || throw new RuntimeException('As capturas na Apple não são só as novas, na ordem: confira no App Store Connect.');
 }
 
 function submit(array $args): void
