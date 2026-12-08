@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, History, Info } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -235,9 +235,9 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 v-model="tab"
                 label="Seções do envelope"
                 :tabs="[
-                    { key: 'recipients', label: 'Destinatários', icon: Users, count: e.recipients.length },
-                    { key: 'details', label: 'Detalhes', icon: Info },
-                    { key: 'history', label: 'Histórico', icon: History },
+                    { key: 'recipients', label: 'Destinatários', count: e.recipients.length },
+                    { key: 'details', label: 'Detalhes' },
+                    { key: 'history', label: 'Histórico' },
                 ]"
             />
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">

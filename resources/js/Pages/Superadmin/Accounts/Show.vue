@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowDropDown, Plus, Building2, History, LayoutDashboard, Receipt, ToggleRight, Users } from '@/icons';
+import { ArrowDropDown, Plus, Building2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -56,11 +56,11 @@ const props = defineProps<{
 const me = computed(() => usePage().props.auth.user?.id);
 const tab = useTabUrl(props.tab, ['overview', 'users', 'features', 'billing', 'activity']);
 const tabs = computed(() => [
-    { key: 'overview', label: 'Visão geral', icon: LayoutDashboard },
-    { key: 'users', label: 'Usuários', icon: Users, count: props.users.length },
-    { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
-    { key: 'billing', label: 'Cobranças', icon: Receipt, count: props.payments.length },
-    { key: 'activity', label: 'Atividade', icon: History },
+    { key: 'overview', label: 'Visão geral' },
+    { key: 'users', label: 'Usuários', count: props.users.length },
+    { key: 'features', label: 'Funcionalidades' },
+    { key: 'billing', label: 'Cobranças', count: props.payments.length },
+    { key: 'activity', label: 'Atividade' },
 ]);
 const { request: confirmRequest, ask } = useConfirm();
 const editOpen = ref(false);

@@ -4,7 +4,6 @@ import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
-import { LayoutDashboard, Rocket } from '@/icons';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
 import { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
@@ -66,8 +65,8 @@ const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.v
 // Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema e erros) e Versões (histórico e troca).
 const tab = useTabUrl('overview', ['overview', 'versions']);
 const panelTabs = [
-    { key: 'overview', label: 'Visão geral', icon: LayoutDashboard },
-    { key: 'versions', label: 'Versões', icon: Rocket },
+    { key: 'overview', label: 'Visão geral' },
+    { key: 'versions', label: 'Versões' },
 ];
 </script>
 

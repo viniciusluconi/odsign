@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, MessageSquareText, Plus, Receipt, Repeat, Building2 } from '@/icons';
+import { MessageSquareText, Plus, Repeat, Building2 } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
@@ -107,9 +107,9 @@ const subViews = computed(() => [
 ]);
 const { request: confirmRequest, ask } = useConfirm();
 const tabs = computed(() => [
-    { key: 'payments', label: 'Faturas', icon: Receipt, count: total.value },
-    { key: 'subscriptions', label: 'Assinaturas', icon: Repeat, count: props.subscriptions.counts.all ?? 0 },
-    { key: 'settings', label: 'Inadimplência', icon: AlarmClock, tone: props.overdueDays ? ('success' as const) : ('neutral' as const) },
+    { key: 'payments', label: 'Faturas', count: total.value },
+    { key: 'subscriptions', label: 'Assinaturas', count: props.subscriptions.counts.all ?? 0 },
+    { key: 'settings', label: 'Inadimplência', tone: props.overdueDays ? ('success' as const) : ('neutral' as const) },
     {
         key: 'reminders',
         label: 'Lembretes por SMS',

@@ -2,7 +2,7 @@
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { LayoutGrid, ShieldCheck, ToggleRight } from '@/icons';
+import { ShieldCheck, ToggleRight } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -71,8 +71,8 @@ const kpis = computed(() => ({
     account: sumOverrides(['account']),
 }));
 const tabs = computed(() => [
-    { key: 'app', label: 'App', icon: LayoutGrid, count: kpis.value.appTotal },
-    { key: 'superadmin', label: 'Módulos do Superadmin', icon: ShieldCheck, count: kpis.value.saTotal },
+    { key: 'app', label: 'App', count: kpis.value.appTotal },
+    { key: 'superadmin', label: 'Módulos do Superadmin', count: kpis.value.saTotal },
 ]);
 const norm = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('pt-BR');
 const rows = computed(() =>

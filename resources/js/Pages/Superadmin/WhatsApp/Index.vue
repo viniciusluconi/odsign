@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, TriangleAlert } from '@/icons';
+import { MessageCircle, Plus, RefreshCw } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -54,11 +54,11 @@ const SETUP_STEPS = [
 const templateTabs = computed(() => ['overview', 'templates', 'actions'].includes(tab.value));
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
 const tabs = computed(() => [
-    { key: 'overview', label: 'Visão geral', icon: LayoutGrid },
-    { key: 'actions', label: 'Mensagens', icon: ListChecks, count: readyActions.value },
-    { key: 'templates', label: 'Modelos', icon: FileText, count: props.kpis.templates },
-    { key: 'falhas', label: 'Envios com falha', icon: TriangleAlert, count: props.kpis.failed || undefined },
-    { key: 'conexao', label: 'Conexão', icon: Plug, tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
+    { key: 'overview', label: 'Visão geral' },
+    { key: 'actions', label: 'Mensagens', count: readyActions.value },
+    { key: 'templates', label: 'Modelos', count: props.kpis.templates },
+    { key: 'falhas', label: 'Envios com falha', count: props.kpis.failed || undefined },
+    { key: 'conexao', label: 'Conexão', tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
 ]);
 
 const connectionCard = computed(() => {

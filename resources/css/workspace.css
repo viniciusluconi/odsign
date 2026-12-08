@@ -143,7 +143,7 @@
         padding: .25rem var(--page-gutter) .25rem calc(var(--page-gutter) - .75rem);
         background: var(--canvas);
     }
-    /* Seletor da conta: pílula de 32 px (08/12/2026), com o texto na margem da página, 14/20 500 e o `arrow_drop_down` de 24. */
+    /* Seletor da conta, com o texto na margem da página e, com o mouse, só a cor do texto (08/12/2026): 14/20 500 e o `arrow_drop_down` de 24. */
     .ods-context { flex: none; min-width: 0; max-width: 18rem; }
     .ods-context-trigger {
         display: inline-flex;
@@ -154,9 +154,10 @@
         border-radius: var(--shape-full);
         color: var(--on-surface);
         font: var(--type-title-small);
+        transition: color var(--motion-standard);
     }
     .ods-context-trigger > svg { flex: none; }
-    .ods-context-trigger:hover, .ods-context-trigger[aria-expanded='true'] { background: color-mix(in oklab, var(--on-surface) var(--state-hover), transparent); }
+    .ods-context-trigger:is(:hover, [aria-expanded='true']) { color: var(--on-surface-variant); }
     /* Busca do topo: a pílula de 40 px em surface-container-high. */
     .ods-topbar-search { flex: 1 1 auto; min-width: 0; max-width: 45rem; }
     .ods-topbar-search .ods-search-icon { left: 1rem; }
@@ -214,6 +215,7 @@
     }
     /* Cabeçalho de 48 px: o título 16/24 400 e os botões de ícone de 40 com o glifo de 20. */
     .ods-notifications-head { display: flex; flex: none; height: 3rem; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .25rem 0 1rem; }
+    .ods-notifications-head + .ods-section-tabs { --tabs-bleed: 0rem; }
     .ods-sheet-title { min-width: 0; color: var(--on-surface); font: var(--type-body-large); }
     /* Linha dos controles: 40 px, a ação de texto à esquerda e as preferências à direita. */
     .ods-notifications-tools { display: flex; flex: none; min-height: 2.5rem; align-items: center; gap: .5rem; margin: .5rem .25rem 0 0; }
@@ -276,7 +278,7 @@
     .ods-notice--card .ods-notice-actions { margin: -.25rem -.5rem -.25rem 0; }
     .ods-notice--card .ods-notice-body { margin-top: .25rem; }
 
-    /* ------------------------------------------------------------------ corpo, páginas, rodapé */
+    /* ------------------------------------------------------------------ corpo e páginas */
     .ods-workspace-body { display: flex; min-width: 0; flex: 1; flex-direction: column; padding: 0 var(--page-gutter) var(--ods-selection-height, 0px); }
     /* 24 px entre a barra superior e a página (08/12/2026); 16 no celular. */
     .ods-page { min-width: 0; padding-block: 1.5rem 2rem; }
@@ -284,22 +286,9 @@
     .ods-page > .ods-page-header { margin-bottom: 1.5rem; }
     .ods-page > .ods-page-header:has(+ .ods-page-tabs) { margin-bottom: .5rem; }
     .ods-page-description { max-width: 48rem; margin-top: .5rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
-    .ods-workspace-footer {
-        display: flex;
-        min-height: 3rem;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: .25rem 1rem;
-        padding-block: .75rem;
-        color: var(--on-surface-variant);
-        font: var(--type-body-small);
-    }
-    .ods-workspace-footer a { color: var(--accent-600); }
-    .ods-workspace-footer a:hover { text-decoration: underline; }
     /* Chat com a equipe: o botão do próprio Chatwoot (app/javascript/sdk/sdk.css de lá, com as medidas em px dele), no primary.
        Com o chat aberto, vira o X de fechar, com a janela acima dele; no celular a janela ocupa a tela, e ele sai. Sobe com a
-       barra de ações em lote, e o rodapé deixa o canto livre. */
+       barra de ações em lote, e o fim da página fica acima dele. */
     .ods-chat-fab {
         position: fixed;
         z-index: 18;
@@ -342,7 +331,7 @@
             max-height: min(640px, calc(100dvh - 124px - var(--ods-selection-height, 0px))) !important;
         }
     }
-    .ods-workspace:has(.ods-chat-fab) .ods-workspace-footer { min-height: 104px; padding-right: 84px; }
+    .ods-workspace:has(.ods-chat-fab) .ods-workspace-body { padding-bottom: calc(72px + var(--ods-selection-height, 0px)); }
     @media print { .ods-chat-fab { display: none; } }
     .ods-impersonation {
         display: flex;

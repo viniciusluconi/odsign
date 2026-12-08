@@ -216,12 +216,6 @@ const folderModal = ref(false);
             </div>
         </template>
         <slot />
-        <template #footer>
-            <footer class="ods-workspace-footer">
-                <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
-                <a :href="route('verify.show')" class="ods-hit">Verificar autenticidade</a>
-            </footer>
-        </template>
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
         </template>

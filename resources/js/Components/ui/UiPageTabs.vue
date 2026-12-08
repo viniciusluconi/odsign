@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { TONE_DOT } from '@/lib/tones';
 import UiCount from './UiCount.vue';
@@ -7,7 +7,6 @@ import UiCount from './UiCount.vue';
 export interface PageTab {
     key: string;
     label: string;
-    icon?: Component;
     count?: number;
     /** Bolinha de situação ao lado do rótulo (success ligado ou pronto, danger/warning pede atenção, neutral desligado). */
     tone?: 'success' | 'danger' | 'warning' | 'neutral' | null;
@@ -19,7 +18,7 @@ export interface PageTab {
 
 /**
  * Abas de toda página do aplicativo e do Superadmin, as abas do Firebase: faixa com a divisória de 1 px embaixo, abas de
- * 40 px em 14/20 500, a ativa no primary com o indicador de 3 px em cima da divisória, na largura do texto; ícone de 20,
+ * 40 px em 14/20 500, a ativa no primary com o indicador de 3 px em cima da divisória, na largura do texto; só o texto, sem ícone (08/12/2026), com o
  * contador (selo pequeno) ou bolinha de situação ao lado do rótulo. Ficam no cabeçalho da página, sempre na linha toda do
  * conteúdo (nunca dentro de uma coluna), com a lista num cartão abaixo (UiDataTable, UiListPanel). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano).
  * Sem espaço (celular), a linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto
@@ -77,7 +76,7 @@ watch(model, () => nextTick(sync));
             :aria-current="model === t.key ? 'page' : undefined"
             @click="!t.href && (model = t.key)"
         >
-            <span v-if="t.icon" class="ods-tab-icon" aria-hidden="true"><component :is="t.icon" :size="20" /></span>{{ t.label }}
+            {{ t.label }}
             <UiCount v-if="t.count !== undefined" :value="t.count" tone="neutral" />
             <template v-if="t.tone"><span class="ods-tab-dot" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>

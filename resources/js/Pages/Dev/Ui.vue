@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { ArrowDropDown, Building2, ChevronRight, CircleCheck, CloudUpload, Copy, FileText, MessageSquareText, Package, Plug, Plus, Star, TriangleAlert, Users } from '@/icons';
+import { ArrowDropDown, Building2, ChevronRight, CircleCheck, CloudUpload, Copy, FileText, MessageSquareText, Package, Plug, Plus, Star, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -86,9 +86,9 @@ const { wait, restart } = useCountdown(() => 30);
 const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, label: '' }, { label: 'Excluir', danger: true }];
 const view = ref('all');
 const views: PageTab[] = [
-    { key: 'all', label: 'Todos', icon: FileText, count: 3 },
-    { key: 'team', label: 'Equipe', icon: Users },
-    { key: 'link', label: 'Conexão', icon: Plug, tone: 'success' },
+    { key: 'all', label: 'Todos', count: 3 },
+    { key: 'team', label: 'Equipe' },
+    { key: 'link', label: 'Conexão', tone: 'success' },
 ];
 const sortDir = ref<'asc' | 'desc' | null>('asc');
 const people = [

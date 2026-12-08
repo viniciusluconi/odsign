@@ -4,7 +4,7 @@ import { usePage } from '@inertiajs/vue3';
 
 // Marca oficial (docs/identidade-visual), servida de public/brand e nunca redesenhada com a fonte: horizontal em cor
 // nos fundos claros e negativa (símbolo em Luz, logotipo branco) nos escuros, com 24 px de altura (112 × 24, como no
-// handoff); name="" mostra só o símbolo (menu recolhido e barra do celular). vertical: a versão vertical (em cor; negativa
+// handoff) ou 28 com size="lg" (menu lateral e barra do app, 08/12/2026); name="" mostra só o símbolo (menu recolhido e barra do celular). vertical: a versão vertical (em cor; negativa
 // com dark), com 120 px de largura. superadmin: marca oficial do painel, horizontal com o selo (184 × 22, em cor ou
 // negativa), ou o logotipo próprio enviado (cai no do app quando não há). Logotipo enviado em Superadmin › Configurações
 // gerais substitui os arquivos oficiais.
@@ -25,5 +25,5 @@ const file = computed(() => (symbolOnly.value ? `/brand/odsign-simbolo-${props.d
     </span>
     <img v-else-if="superadmin && !symbolOnly" :src="`/brand/odsign-superadmin-horizontal-${dark ? 'negativo' : 'cor'}.svg`" :alt="`${alt} Superadmin`" width="184" height="22" class="block h-auto w-[184px] max-w-full" />
     <img v-else-if="vertical" :src="`/brand/odsign-vertical-${dark ? 'negativo' : 'cor'}.svg`" :alt="alt" width="120" height="102" class="block h-auto w-[120px] shrink-0" />
-    <img v-else :src="file" :alt="alt" :width="symbolOnly ? 24 : 110" height="24" class="block h-6 w-auto shrink-0" />
+    <img v-else :src="file" :alt="alt" :width="symbolOnly ? px : Math.round((110 * px) / 24)" :height="px" class="block w-auto shrink-0" :class="size === 'lg' ? 'h-7' : 'h-6'" />
 </template>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Building2, Users } from '@/icons';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import StatGrid from './StatGrid.vue';
@@ -10,8 +9,8 @@ import type { CustomerCan, CustomerKpis } from './types';
 const props = defineProps<{ kpis: CustomerKpis; can: CustomerCan; tab: 'accounts' | 'users' }>();
 const tabs = computed(() =>
     [
-        { key: 'accounts', label: 'Contas', icon: Building2, href: route('superadmin.accounts.index'), count: props.kpis.accounts_active + props.kpis.accounts_suspended, show: props.can.accounts },
-        { key: 'users', label: 'Usuários', icon: Users, href: route('superadmin.users.index'), count: props.kpis.users, show: props.can.users },
+        { key: 'accounts', label: 'Contas', href: route('superadmin.accounts.index'), count: props.kpis.accounts_active + props.kpis.accounts_suspended, show: props.can.accounts },
+        { key: 'users', label: 'Usuários', href: route('superadmin.users.index'), count: props.kpis.users, show: props.can.users },
     ].filter((t) => t.show)
         .map(({ show: _show, ...t }) => t),
 );

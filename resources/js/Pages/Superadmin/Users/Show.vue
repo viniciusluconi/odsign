@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { History, LogIn, MonitorSmartphone, Pencil, ToggleRight } from '@/icons';
+import { LogIn, Pencil } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -84,9 +84,9 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             v-model="tab"
             label="Seções do usuário"
             :tabs="[
-                { key: 'activity', label: 'Atividade', icon: History },
-                { key: 'sessions', label: 'Sessões', icon: MonitorSmartphone, count: stats.sessions },
-                { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
+                { key: 'activity', label: 'Atividade' },
+                { key: 'sessions', label: 'Sessões', count: stats.sessions },
+                { key: 'features', label: 'Funcionalidades' },
             ]"
         />
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">

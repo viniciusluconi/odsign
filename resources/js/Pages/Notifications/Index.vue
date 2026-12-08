@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
-import { Bell, CheckCheck, Mail, Settings, Trash2 } from '@/icons';
+import { CheckCheck, Settings, Trash2 } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
@@ -28,8 +28,8 @@ const category = ref<string | null>(props.category);
 const { state: feed, load, more } = useNotificationFeed(filter.value, props.category, 25);
 
 const tabs = computed(() => [
-    { key: 'all', label: 'Todas', icon: Bell },
-    { key: 'unread', label: 'Não lidas', icon: Mail, count: summary.unread || undefined },
+    { key: 'all', label: 'Todas' },
+    { key: 'unread', label: 'Não lidas', count: summary.unread || undefined },
 ]);
 const categoryOptions = computed(() => [{ value: null, label: 'Todas' }, ...props.categories.map((c) => ({ value: c.key, label: c.label }))]);
 

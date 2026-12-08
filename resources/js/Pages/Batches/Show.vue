@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { Download, FileText, ListChecks, TriangleAlert } from '@/icons';
+import { Download, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -39,8 +39,8 @@ const props = defineProps<{
 const filter = ref('all');
 const shown = computed(() => (filter.value === 'failed' ? props.rows.filter((r) => r.status === 'failed' || r.status === 'canceled') : props.rows));
 const rowTabs = computed(() => [
-    { key: 'all', label: 'Todas', icon: ListChecks, count: props.rows.length },
-    { key: 'failed', label: 'Não enviadas', icon: TriangleAlert, count: props.batch.failed + props.batch.canceled },
+    { key: 'all', label: 'Todas', count: props.rows.length },
+    { key: 'failed', label: 'Não enviadas', count: props.batch.failed + props.batch.canceled },
 ]);
 /** Linha sem envelope: não enviada em vermelho, cancelada no cinza de rascunho, na fila em névoa (a mesma no celular e no computador). */
 const rowTone = (r: Row) => (r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent');

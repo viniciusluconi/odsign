@@ -374,8 +374,6 @@ mudou.
   visita muda o comportamento dos filtros que recarregam a mesma página (`preserveState`): decidir quando vale.
 - **Contraste do `ink-500` em texto** (herdado das revisões anteriores): o token (~3,3:1) segue em metadados de 12 px;
   trocar o token ou os textos é decisão de identidade.
-- **Rodapé do app em 10 px** (versão e "Verificar autenticidade", em `ink-700`): segue o "Rodapé legal 10/400" do design
-  system; subir para 12 px muda a referência.
 - **Botão desabilitado fora do Tab**: com o `UiTooltip`, o motivo agora chega ao leitor de tela, mas quem usa só o
   teclado não alcança o botão desabilitado para ver a dica. Trocar `disabled` por `aria-disabled` (o botão no Tab, o
   clique ignorado) muda o `UiButton` e todos os formulários: decidir o padrão.

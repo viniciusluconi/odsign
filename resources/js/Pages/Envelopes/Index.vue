@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock, Clock, Download, FileCheck, FilePen, Folder, Mail, Pencil, PenLine, Settings2, Trash2 } from '@/icons';
+import { Download, Folder, Pencil, Settings2, Trash2 } from '@/icons';
 import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
@@ -61,12 +61,12 @@ const canManage = (e: EnvelopeRow) => user.value.role === 'admin' || e.sender_id
 /** Situações em abas no topo da lista (antes ficavam no menu lateral), com os contadores do menu, como em Modelos. */
 const views = computed(() =>
     [
-        { key: 'all', icon: Mail, label: 'Todos' },
-        { key: 'action', icon: PenLine, label: 'Aguardando você', count: counts.value?.action || undefined },
-        { key: 'drafts', icon: FilePen, label: 'Rascunhos', count: counts.value?.drafts || undefined },
-        { key: 'inprogress', icon: Clock, label: 'Em curso' },
-        { key: 'completed', icon: FileCheck, label: 'Concluídos' },
-        { key: 'expiring', icon: AlarmClock, label: 'Expiram em breve' },
+        { key: 'all', label: 'Todos' },
+        { key: 'action', label: 'Aguardando você', count: counts.value?.action || undefined },
+        { key: 'drafts', label: 'Rascunhos', count: counts.value?.drafts || undefined },
+        { key: 'inprogress', label: 'Em curso' },
+        { key: 'completed', label: 'Concluídos' },
+        { key: 'expiring', label: 'Expiram em breve' },
     ].map((v) => ({ ...v, href: route('envelopes.index', v.key === 'all' ? {} : { folder: v.key }) })),
 );
 const currentFolder = computed(() => (props.filters.folder.startsWith('f') ? (props.folders.find((f) => `f${f.id}` === props.filters.folder) ?? null) : null));

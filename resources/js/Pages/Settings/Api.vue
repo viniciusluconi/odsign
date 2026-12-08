@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { KeyRound, Plug, Plus, Webhook } from '@/icons';
+import { Plus } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanLock from '@/Components/Plans/PlanLock.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -38,9 +38,9 @@ watch(tab, (t) => {
     window.history.replaceState(window.history.state, '', url);
 });
 const tabs = computed(() => [
-    { key: 'tokens', label: 'Tokens', icon: KeyRound, count: props.tokens.length },
-    ...(props.webhooks ? [{ key: 'webhooks', label: 'Webhooks', icon: Webhook, count: props.webhooks.length }] : []),
-    { key: 'aplicativos', label: 'Aplicativos conectados', icon: Plug, count: props.connections.length },
+    { key: 'tokens', label: 'Tokens', count: props.tokens.length },
+    ...(props.webhooks ? [{ key: 'webhooks', label: 'Webhooks', count: props.webhooks.length }] : []),
+    { key: 'aplicativos', label: 'Aplicativos conectados', count: props.connections.length },
 ]);
 const tokensTab = ref<InstanceType<typeof ApiTokens> | null>(null);
 const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);

@@ -27,7 +27,7 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 | Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1; divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 32 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
 | Barra superior | 48 px, `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
 | Título da página | 32/38 500, com 24 px até a barra superior (16 no celular, 08/12/2026; no Firebase, 4) e 8 até as abas; 24 px de respiro lateral | `UiPageHeader`, `.ods-page-title` |
-| Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa; conteúdo 40 px abaixo; as da página sempre na linha toda do conteúdo, acima das colunas (08/12/2026) | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
+| Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px (`--outline-control`) embaixo de toda a faixa, a partir do texto da primeira aba; só o texto, sem ícone, e com o mouse só a cor dele (08/12/2026); conteúdo 40 px abaixo; as da página sempre na linha toda do conteúdo, acima das colunas (08/12/2026) | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
 | Cartão | branco, contorno de 1 px em preto a 10%, raio 12, sem sombra; seções com 24 px; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`) com a busca de 340 × 36 (raio 12, preto a 8%, lupa de 24) | `UiCard`, `.ods-panel`, `UiFilterBar`, `UiSearchInput` |
 | Rótulo acima do cartão | 14/24 500 ink-2 | `.ods-section-label` |
 | Tabela | cabeçalho de 32 px, 12/16 500 com 0,3 px entre as letras, em ink-2; a seta só na coluna ordenada ou com o mouse; linhas de 48 px (57 com duas linhas de texto, avatar de 32), 14/20; `0 8px` nas células e 24 nas pontas; mouse a 4% | `.ods-table`, `UiDataTable`, `UiSortHeader` |
@@ -41,7 +41,7 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 | Cartão de escolha | raio 8, 1 px; escolhido com 1 px no primary, fundo a 8% e o título 14/20 500 no primary | `.ods-choice-card` |
 | Aviso (callout) | raio 12, o contêiner da cor e tudo na tinta dele: ícone de 24, texto 14/20 500, ações em botão de texto à direita | `UiAlert` |
 | Janela | raio 16, elevação 4, respiro de 24, título 20/28 500, o X de 40 no canto, véu de 40%; ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
-| Menu | raio 8, `8px 0`; itens de 36 px em pílula na largura do menu (08/12/2026), `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4% | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
+| Menu | raio 8, `8px 0`; itens de 36 px, `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4%. No ODSign, o desenho do submenu do menu lateral (08/12/2026): raio 16, `12px 4px`, itens de 32 px em pílula, `6px 14px`, 14/20 500 | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
 | Notificações | folha encaixada à direita, abaixo da barra, que empurra o conteúdo (544 px), no canvas; cabeçalho de 48 px; cada aviso num cartão de raio 16 com o círculo de 32 e o X | `NotificationBell`, `.ods-notice` |
 | Indicador | rótulo 14/20 500 ink-2 e o valor 26/32 500 em ink-1 | `UiMetricCard`, `StatCard` |
 | Dica | fundo escuro (inverso), raio 4 | `v-tooltip` |
@@ -82,15 +82,15 @@ No Tailwind (`theme.css`) a escala substitui a padrão: `text-xs` 12/16, `text-s
 `font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família (a Google
 Sans Flex tem o eixo óptico, que o navegador ajusta sozinho pelo tamanho).
 
-**Forma (shape scale do M3).** `--shape-xs` 4 px (campos, dicas, avisos rápidos), `--shape-sm` 8 px (menus, chips,
+**Forma (shape scale do M3).** `--shape-xs` 4 px (campos, dicas, avisos rápidos), `--shape-sm` 8 px (chips,
 cartões de escolha, blocos de resumo), `--shape-md` 12 px (cartões, avisos, busca das listas), `--shape-lg` 16 px (janelas,
-painel lateral, submenu, calendário, itens do menu lateral), `--shape-xl` 28 px (folha inferior do celular e cartão das
+painel lateral, submenu, menus e listas suspensas, calendário, itens do menu lateral), `--shape-xl` 28 px (folha inferior do celular e cartão das
 páginas públicas), `--shape-full` (botões, selos). No Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12,
 `rounded-xl` e `rounded-2xl` 16, `rounded-3xl` 28, `rounded-full`; `rounded-row` é 0 (linhas de lista e tabela sem raio,
 como no Firebase).
 
-**Elevação.** Só no que flutua: `--elevation-1` (submenu e painel lateral), `--elevation-2` (menus, listas suspensas e
-barra de seleção), `--elevation-3` (calendário, avisos rápidos e botão flutuante) e `--elevation-4` (janelas), com a sombra
+**Elevação.** Só no que flutua: `--elevation-1` (submenu, painel lateral, menus e listas suspensas), `--elevation-2`
+(barra de seleção), `--elevation-3` (calendário, avisos rápidos e botão flutuante) e `--elevation-4` (janelas), com a sombra
 dupla do Material (chave e ambiente) em preto. Cartões, listas, barras de filtro e botões não têm sombra: o cartão é
 contornado (`--card-outline`) e o mouse por cima pinta a camada de estado.
 
@@ -127,7 +127,7 @@ abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurr
 janela; o botão do chat e a barra de seleção acompanham), que continua com a largura de computador das tabelas; entre 640
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
 aberto fica no primary-container. O chat com a equipe abre no mesmo canto: abrir um fecha o outro (`PANEL_EVENT`). O menu
-lateral tem, de cima para baixo: logotipo, **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
+lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
 (no app, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Os grupos (Envelopes, com as pastas, e
@@ -168,7 +168,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiDetail` | par de rótulo e valor: `property` nas páginas (rótulo de 200 px e o valor ao lado, dentro de `.ods-properties`), `stacked` nas grades e o comum nos resumos |
 | `.ods-detail-summary` | o único bloco preenchido dentro de cartões e janelas (surface-container-low, raio 8) |
 | `.ods-dropzone` | área de soltar arquivos: tracejada, raio 16, o ícone num círculo primary-container; `--center` empilhada (Preparar, Verificar, imagem da assinatura) |
-| `UiPageTabs`, `UiTabs` | abas do Firebase (40 px, indicador de 3 px no primary, divisória embaixo) |
+| `UiPageTabs`, `UiTabs` | abas do Firebase (40 px, só o texto, indicador de 3 px no primary, divisória embaixo); contador e bolinha de situação ao lado do rótulo |
 | `UiDataTable`, `.ods-table` | tabela do Firebase dentro do cartão: cabeçalho de 32 px, linhas de 48 sem raio, hover a 4%, escolhida no primary-container a 50%. O nome que abre o item é `.ods-row-link` (no toque, a célula toda abre) e o ⋮ fica sempre à vista |
 | `UiFilterBar`, `UiFilterMenu` | a barra de ações de 56 px, no topo do cartão da lista: a busca, os filtros como chips do M3 com o nome dentro ("Situação: Todas") e os botões à direita. Só o filtro fora do padrão (`defaultValue`) fica no primary-container |
 | `UiChip`, `UiTogglePill`, `UiSegmented` | chips do M3 (32 px, raio 8, contorno `--outline-control`; `selected` no primary-container); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido no primary-container com o `check`) |
@@ -176,7 +176,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiAlert` | callout do Firebase (raio 12, ícone 20, texto 14/20 500, tudo na tinta do contêiner); ações de texto no slot `action` |
 | `UiModal`, `ConfirmDialog` | janela do Firebase: raio 16, `--surface`, elevação 4, título 20/28 500, o X de 40 no canto, texto 14/20, ações à direita; no celular, a folha inferior do M3 (raio 28 em cima) |
 | `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, elevação 1, título 22/28, botão de fechar de ícone |
-| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do Firebase: raio 8, elevação 2, `8px 0`, itens de 36 px (48 no toque) em pílula (`--shape-xl`) com o ícone de 20, divisórias de 1 px; o mesmo item nas listas dos seletores, nas sugestões e nas buscas |
+| `UiDropdown`, `UiRowMenu`, `.ods-menu` | o desenho do submenu do menu lateral (08/12/2026): raio 16, elevação 1, `12px 4px`, itens de 32 px (48 no toque) em pílula (`--shape-xl`), 14/20 500 em on-surface-variant, divisórias de 1 px; ícone de 20 só nas ações (⋮), e os menus da barra superior (conta, ajuda e perfil) só com o texto; o mesmo item nas listas dos seletores, nas sugestões e nas buscas |
 | `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, elevação 3, ação de texto no primary claro |
 | `UiTooltip`, `v-tooltip` | dica simples do M3 (inverso, raio 4, 12/16, `4px 8px`) |
 | `UiProgress`, `UiSpinner` | indicador linear de 4 px e circular do M3 (trilho no primary-container) |

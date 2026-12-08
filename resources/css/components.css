@@ -15,17 +15,17 @@
  */
 @layer components {
     /* ---------------------------------------------------------------- Camada de estado (compartilhada) */
-    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card) {
+    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card) {
         --state: 0%;
         background-image: linear-gradient(color-mix(in oklab, currentColor var(--state), transparent) 0 0);
         transition: background-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-standard);
     }
     @media (hover: hover) {
-        :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card):where(:hover):not(:disabled, [aria-disabled='true']) {
+        :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card):where(:hover):not(:disabled, [aria-disabled='true']) {
             --state: var(--hover, var(--state-hover));
         }
     }
-    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-page-tab, .ods-section-tab, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card):where(:active):not(:disabled, [aria-disabled='true']) {
+    :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card):where(:active):not(:disabled, [aria-disabled='true']) {
         --state: var(--state-pressed);
     }
 
@@ -1143,15 +1143,16 @@
     .ods-alert--accent { background: var(--primary-container); color: var(--on-primary-container); }
 
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
-    /* Menu do Firebase (mat-menu): raio 8, surface, elevação 2, 8px 0; itens de 36 px (6px 16px; 48 no toque) em
-       pílula na largura do menu (28 px, para o item de mais linhas não virar um círculo, 08/12/2026), ícone de 20 em on-surface a 16 px do texto, 14/20; hover e teclado a 4%, escolhido no contêiner do primary; divisórias de
-       1 px com 8 px acima e abaixo; rótulo de grupo 13/20 em on-surface-variant. */
+    /* O mesmo desenho do submenu do menu lateral (.ods-nav-flyout, 08/12/2026): raio 16, surface, elevação 1, 12px 4px;
+       itens de 32 px (6px 14px; 48 no toque) a 2 px um do outro, em pílula (28 px, para o item de mais linhas não virar um
+       círculo), 14/20 500 em on-surface-variant, com o mouse ou o teclado a 4% e o texto em on-surface; a escolhida no
+       contêiner do primary; ícone de 20 a 16 px do texto, só nas ações; divisórias de 1 px; rótulo de grupo 13/20. */
     .ods-menu {
-        padding: .5rem 0;
-        border-radius: var(--shape-sm);
+        padding: .75rem .25rem;
+        border-radius: var(--shape-lg);
         background-color: var(--surface);
         color: var(--on-surface);
-        box-shadow: var(--elevation-2);
+        box-shadow: var(--elevation-1);
         font: var(--type-body-medium);
     }
     .ods-menu-item {
@@ -1160,14 +1161,20 @@
         align-items: center;
         gap: 1rem;
         width: 100%;
-        min-height: 2.25rem;
-        padding: .375rem 1rem;
+        min-height: 2rem;
+        padding: .375rem .875rem;
         border: 0;
         border-radius: var(--shape-xl);
         background-color: transparent;
-        color: var(--on-surface);
-        font: var(--type-body-medium);
+        color: var(--on-surface-variant);
+        font: var(--type-label-large);
         text-align: left;
+    }
+    .ods-menu-item + .ods-menu-item {
+        margin-top: .125rem;
+    }
+    .ods-menu-item:is(:hover, :focus-visible, [data-active='true']) {
+        color: var(--on-surface);
     }
     .ods-menu-item > svg {
         flex: none;
@@ -1180,6 +1187,8 @@
     .ods-menu-item--double {
         min-height: 3.5rem;
         padding-block: .5rem;
+        color: var(--on-surface);
+        font: var(--type-body-medium);
     }
     .ods-menu-item--double > svg {
         color: var(--on-surface-variant);
@@ -1207,12 +1216,15 @@
         border: 0;
         border-top: 1px solid var(--outline-variant);
     }
+    .ods-menu [role='separator'] {
+        margin-inline: .375rem;
+    }
     .ods-menu-label {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        padding: .5rem 1rem .25rem;
+        padding: .5rem .875rem .25rem;
         color: var(--on-surface-variant);
         font: var(--type-field-label);
     }
@@ -1221,7 +1233,7 @@
         display: flex;
         align-items: center;
         gap: .5rem;
-        padding: .5rem 1rem;
+        padding: .5rem .875rem;
         color: var(--on-surface-variant);
         font: var(--type-body-medium);
     }
@@ -1422,16 +1434,18 @@
     }
 
     /* ---------------------------------------------------------------- Abas (UiPageTabs e UiTabs, o desenho do Firebase) */
-    /* Faixa com a divisória de 1 px embaixo; abas de 40 px, 0 16px, 14/20 500 com 0,25 px entre as letras; ativa no
-       primary com o indicador de 3 px arredondado em cima, na largura do texto; o conteúdo da página 40 px abaixo (24 no
-       celular). */
+    /* Só o texto, com a primeira aba na margem do conteúdo, onde começa a divisória de 1 px (--outline-control); abas de
+       40 px, 0 16px, 14/20 500 com 0,25 px entre as letras; com o mouse, só a cor do texto; ativa no primary com o
+       indicador de 3 px arredondado em cima, na largura do texto; o conteúdo da página 40 px abaixo (24 no celular). A
+       faixa avança `--tabs-bleed` à esquerda para a área de toque da primeira aba (08/12/2026). */
     .ods-page-tabs,
     .ods-section-tabs {
         position: relative;
         display: flex;
         min-width: 0;
         overflow-x: auto;
-        box-shadow: inset 0 -1px 0 var(--outline-variant);
+        margin-left: calc(-1 * var(--tabs-bleed, 1rem));
+        background: linear-gradient(var(--outline-control) 0 0) right bottom / calc(100% - var(--tabs-bleed, 1rem)) 1px no-repeat;
     }
     .ods-page-tabs {
         margin-bottom: 2.5rem;
@@ -1453,6 +1467,11 @@
         letter-spacing: .015625rem;
         text-decoration: none;
         white-space: nowrap;
+        transition: color var(--motion-standard);
+    }
+    .ods-page-tab:hover,
+    .ods-section-tab:hover {
+        color: var(--on-surface);
     }
     .ods-page-tab::after,
     .ods-section-tab::after {
@@ -1478,10 +1497,6 @@
     .ods-page-tab:focus-visible,
     .ods-section-tab:focus-visible {
         outline-offset: -2px;
-    }
-    .ods-tab-icon {
-        display: inline-flex;
-        flex: none;
     }
     .ods-tab-dot {
         width: .5rem;

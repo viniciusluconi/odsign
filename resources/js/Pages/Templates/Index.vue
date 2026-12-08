@@ -5,7 +5,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutTemplate, UserRound } from '@/icons';
+import { LayoutTemplate } from '@/icons';
 import PlanLock from '@/Components/Plans/PlanLock.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
@@ -40,8 +40,8 @@ watch(q, (v) => {
 /** Visões em abas: o link mantém a pesquisa digitada. */
 const views = computed(() =>
     [
-        { key: 'all', icon: LayoutTemplate, label: 'Todos' },
-        { key: 'mine', icon: UserRound, label: 'Meus' },
+        { key: 'all', label: 'Todos' },
+        { key: 'mine', label: 'Meus' },
     ].map((v) => ({ ...v, href: route('templates.index', { ...(v.key === 'all' ? {} : { view: v.key }), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
 );
 const view = computed(() => (props.filters.view === 'mine' ? 'mine' : 'all'));

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { History, LayoutGrid, ListChecks, MessageSquareText, Plug, RefreshCw, TriangleAlert } from '@/icons';
+import { MessageSquareText, RefreshCw } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -54,11 +54,11 @@ const tabs = computed(() => {
     const first = usable.value[0];
     const tone = !anyKey.value ? ('neutral' as const) : !first ? ('warning' as const) : providerState(first).tone === 'success' ? ('success' as const) : ('warning' as const);
     return [
-        { key: 'overview', label: 'Visão geral', icon: LayoutGrid },
-        { key: 'actions', label: 'Mensagens', icon: ListChecks, count: readyActions.value },
-        { key: 'messages', label: 'Histórico', icon: History, count: props.kpis.uncertain || undefined },
-        { key: 'falhas', label: 'Envios com falha', icon: TriangleAlert, count: props.kpis.failed || undefined },
-        { key: 'conexao', label: 'Conexão', icon: Plug, tone },
+        { key: 'overview', label: 'Visão geral' },
+        { key: 'actions', label: 'Mensagens', count: readyActions.value },
+        { key: 'messages', label: 'Histórico', count: props.kpis.uncertain || undefined },
+        { key: 'falhas', label: 'Envios com falha', count: props.kpis.failed || undefined },
+        { key: 'conexao', label: 'Conexão', tone },
     ];
 });
 

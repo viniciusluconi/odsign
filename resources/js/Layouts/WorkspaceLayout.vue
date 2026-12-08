@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowDropDown, ArrowLeft, Bell, Building2, ChevronLeft, ChevronRight, CircleHelp, CreditCard, History, Menu, MessageCircle, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
+import { ArrowDropDown, ChevronLeft, ChevronRight, CircleHelp, History, Menu, Search, Settings, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
@@ -42,13 +42,13 @@ function closeSearch() {
 watch(() => page.url, () => { searchOpen.value = false; });
 
 const profile = () => router.visit(route('settings.profile'));
-const profileItem = { label: 'Meu perfil', icon: UserRound, action: profile };
-const accountItem = { label: 'Dados da empresa', icon: Building2, action: () => router.visit(route('settings.account')) };
-const planItem = { label: 'Plano e cobrança', icon: CreditCard, action: () => router.visit(route('settings.plan')) };
-const go = (label: string, icon: typeof UserRound, name: string) => ({ label, icon, action: () => router.visit(route(name)) });
-const backItem = { label: 'Voltar ao app', icon: ArrowLeft, action: () => router.visit(route('home')) };
+const profileItem = { label: 'Meu perfil', action: profile };
+const accountItem = { label: 'Dados da empresa', action: () => router.visit(route('settings.account')) };
+const planItem = { label: 'Plano e cobrança', action: () => router.visit(route('settings.plan')) };
+const go = (label: string, name: string) => ({ label, action: () => router.visit(route(name)) });
+const backItem = { label: 'Voltar ao app', action: () => router.visit(route('home')) };
 // Superadmin no menu do perfil: só para o superadmin, fora do "acessar como".
-const superadminItem = { label: 'Superadmin', icon: ShieldCheck, action: () => router.visit(route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard')) };
+const superadminItem = { label: 'Superadmin', action: () => router.visit(route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard')) };
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
@@ -71,30 +71,31 @@ watch(chatOpen, async (open) => {
 const help = computed(() => {
     const url = page.props.help?.url;
     return [
-        ...(url ? [{ label: 'Central de ajuda', icon: CircleHelp, action: () => window.open(url, '_blank', 'noopener') }] : []),
-        ...(chat.value ? [{ label: 'Falar com a equipe', icon: MessageCircle, action: openChat }] : []),
+        ...(url ? [{ label: 'Central de ajuda', action: () => window.open(url, '_blank', 'noopener') }] : []),
+        ...(chat.value ? [{ label: 'Falar com a equipe', action: openChat }] : []),
     ];
 });
+// Menus da barra superior só com o texto, como o submenu de Configurações (08/12/2026).
 // Menu do avatar: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na ordem das
 // Configurações; os da empresa só para o administrador da conta e, no Superadmin, o Voltar ao app no fim.
 const menu = computed(() => [
     profileItem,
-    go('Assinatura', PenLine, 'settings.signature'),
-    go('Segurança', ShieldCheck, 'settings.security'),
+    go('Assinatura', 'settings.signature'),
+    go('Segurança', 'settings.security'),
     ...(!props.superadmin && isAccountAdmin.value ? [accountItem] : []),
-    go('Notificações', Bell, 'settings.notifications'),
+    go('Notificações', 'settings.notifications'),
     ...(!props.superadmin && isAccountAdmin.value ? [planItem] : []),
     ...(props.superadmin ? [backItem] : []),
     ...(!props.superadmin && user.value?.is_superadmin && !page.props.auth.impersonating ? [superadminItem] : []),
     // No celular, a ajuda fica aqui; no computador, no botão da barra superior.
     ...(!desktop.value && help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
     { divider: true, label: '' },
-    { label: 'Sair', icon: Power, action: () => router.post(route('logout')) },
+    { label: 'Sair', action: () => router.post(route('logout')) },
 ]);
 // Seletor da conta na barra superior (como o seletor do projeto do console do Firebase).
 const accountMenu = computed(() => {
     if (props.superadmin) return [
-        ...(has('superadmin.system') ? [{ label: 'Configurações', icon: Settings, action: () => router.visit(settingsUrl.value) }] : []),
+        ...(has('superadmin.system') ? [{ label: 'Configurações', action: () => router.visit(settingsUrl.value) }] : []),
         backItem,
     ];
     if (isAccountAdmin.value) return [accountItem, planItem];
@@ -120,7 +121,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
             <aside id="menu-principal" ref="rail" class="ods-nav" :data-open="mobileOpen" :aria-label="superadmin ? 'Menu do Superadmin' : 'Menu'">
                 <div class="ods-nav-brand">
                     <Link :href="home" class="ods-nav-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
-                        <AppLogo :superadmin="superadmin" :dark="dark" :name="mini ? '' : page.props.app.name" />
+                        <AppLogo :superadmin="superadmin" :dark="dark" :name="mini ? '' : page.props.app.name" :size="superadmin ? 'md' : 'lg'" />
                     </Link>
                     <button v-if="!desktop" type="button" class="ods-icon-button" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
                 </div>
@@ -143,7 +144,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                         <Menu :size="24" aria-hidden="true" />
                     </button>
                     <Link v-if="!desktop" :href="home" class="ods-topbar-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
-                        <AppLogo :superadmin="superadmin" :dark="dark" name="" />
+                        <AppLogo :superadmin="superadmin" :dark="dark" name="" :size="superadmin ? 'md' : 'lg'" />
                     </Link>
                     <UiDropdown v-if="user" align="left" :label="superadmin ? 'Área administrativa' : 'Minha conta'" :items="accountMenu" class="ods-context">
                         <template #default="{ open }">
@@ -175,7 +176,6 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                 <div id="area-conteudo" class="ods-content">
                     <div class="ods-workspace-body">
                         <main id="conteudo" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
-                        <slot name="footer" />
                     </div>
                 </div>
             </div>

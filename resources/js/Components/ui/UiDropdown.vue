@@ -17,9 +17,9 @@ export interface MenuItem {
 }
 
 /**
- * Menu suspenso do Firebase (raio 8, surface, elevação 2, itens de 36 px com o ícone de 20 em on-surface a 16 px do texto,
- * hover a 4%, a escolhida no contêiner do primary, divisórias de 1 px; o item perigoso em vermelho): ações da linha, menu
- * do usuário, filtros. O slot padrão é o gatilho (um botão); `label` é o nome do
+ * Menu suspenso com o desenho do submenu do menu lateral (08/12/2026: raio 16, surface, elevação 1, itens de 32 px em
+ * pílula, hover a 4%, a escolhida no contêiner do primary, divisórias de 1 px; o item perigoso em vermelho): ações da linha,
+ * com o ícone de 20, menus da barra superior, só com o texto, e filtros. O slot padrão é o gatilho (um botão); `label` é o nome do
  * menu. Vai para o <body> com posição fixa (não é cortado por tabelas) e fica dentro da tela. Teclado: Enter ou ↓ no
  * gatilho abre com o foco no primeiro item, ↑ ↓ Home End andam entre os itens, Esc e Tab fecham e devolvem o foco ao
  * gatilho, que recebe aria-haspopup e aria-expanded sozinho. Para o ⋮ de mais ações, use o UiRowMenu.
@@ -158,7 +158,7 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                 ref="menu"
                 role="menu"
                 :aria-label="label"
-                class="ods-menu fixed z-[60] min-w-[min(14rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain"
+                class="ods-menu fixed z-[60] min-w-[min(14.75rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain"
                 :class="{ 'ods-choice-menu': kind !== 'actions', 'ods-action-menu': kind === 'actions' }"
                 :data-match="matchWidth || undefined"
                 :style="pos"

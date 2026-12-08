@@ -1,4 +1,3 @@
-import { SlidersHorizontal, Server, ShieldCheck } from '@/icons';
 import type { PageTab } from '@/Components/ui/UiPageTabs.vue';
 
 /**
@@ -10,9 +9,9 @@ import type { PageTab } from '@/Components/ui/UiPageTabs.vue';
 export const settingsTabs = (has: (key: string) => boolean): PageTab[] => [
     ...(has('superadmin.system')
         ? [
-              { key: 'general', label: 'Configurações gerais', icon: SlidersHorizontal, href: route('superadmin.settings.general') },
-              { key: 'vps', label: 'Detalhes da VPS', icon: Server, href: route('superadmin.settings.vps') },
+              { key: 'general', label: 'Configurações gerais', href: route('superadmin.settings.general') },
+              { key: 'vps', label: 'Detalhes da VPS', href: route('superadmin.settings.vps') },
           ]
         : []),
-    ...(has('superadmin.team') ? [{ key: 'team', label: 'Equipe Superadmin', icon: ShieldCheck, href: route('superadmin.team.index') }] : []),
+    ...(has('superadmin.team') ? [{ key: 'team', label: 'Equipe Superadmin', href: route('superadmin.team.index') }] : []),
 ];
