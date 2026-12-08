@@ -84,7 +84,7 @@ onMounted(preloadFirebaseSms);
         <UiAlert v-else-if="!available" tone="warning" class="mb-4">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
 
         <!-- 1) O número e, quando há os dois envios, por onde o código chega (o botão diz qual) -->
-        <form v-if="step === 'phone'" class="space-y-4" @submit.prevent="send">
+        <form v-if="step === 'phone'" class="space-y-6" @submit.prevent="send">
             <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular' : 'Celular'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
             <div v-if="channels.length > 1">
                 <p id="phone-channel-label" class="ods-label">Receber o código por</p>
@@ -112,8 +112,8 @@ onMounted(preloadFirebaseSms);
         </form>
 
         <!-- 2) O código recebido -->
-        <form v-else class="space-y-4" @submit.prevent="verify">
-            <p class="ods-auth-text">Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
+        <form v-else class="space-y-6" @submit.prevent="verify">
+            <p class="ods-auth-text">Enviamos um código {{ by }} para <b>{{ masked }}</b>.</p>
             <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
             <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="phoneForm.processing" @resend="resend">
                 Confirmar

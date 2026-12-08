@@ -5,6 +5,7 @@
  */
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { PANEL_EVENT } from '@/lib/panels';
 import { toast } from '@/lib/toast';
 import type { SupportChat } from '@/types';
 
@@ -29,8 +30,15 @@ let opening = false;
 /** Com o chat aberto, o botão flutuante vira o X de fechar. */
 export const chatOpen = ref(false);
 if (typeof window !== 'undefined') {
-    window.addEventListener('chatwoot:opened', () => { chatOpen.value = true; });
+    window.addEventListener('chatwoot:opened', () => {
+        chatOpen.value = true;
+        window.dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: 'chat' }));
+    });
     window.addEventListener('chatwoot:closed', () => { chatOpen.value = false; });
+    // O chat e a folha das notificações ocupam o mesmo canto: abrir um fecha o outro.
+    window.addEventListener(PANEL_EVENT, (e) => {
+        if (chatOpen.value && (e as CustomEvent<string>).detail === 'notificacoes') closeSupportChat();
+    });
 }
 
 const frame = () => document.getElementById('chatwoot_live_chat_widget') as HTMLIFrameElement | null;

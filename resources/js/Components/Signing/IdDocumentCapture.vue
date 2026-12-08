@@ -356,7 +356,7 @@ const TIPS = [
                     <h2 class="pr-10 text-xl font-semibold">Documento reconhecido</h2>
                     <p class="mt-1 text-sm text-on-surface-variant">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
-                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-md border border-outline-variant p-2 text-center">
+                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-md border border-outline-control p-2 text-center">
                             <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-sm object-cover" />
                             <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-sm bg-surface-container-high"><IdCard :size="28" class="text-ink-500" /></div>
                             <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-on-surface-variant"> · {{ sides[s]!.recognized }}</span></p>

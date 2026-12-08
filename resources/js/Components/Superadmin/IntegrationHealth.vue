@@ -51,7 +51,7 @@ const s = computed(() => integrationSituation(props.state));
         <div class="min-w-0">
             <p class="text-sm font-medium">{{ s.label }}</p>
             <p class="text-sm break-words text-on-surface-variant">{{ s.detail }}</p>
-            <p v-if="state.tested_at" class="mt-1 text-xs text-on-surface-variant tabular-nums">{{ formatDateTime(state.tested_at) }}</p>
+            <p v-if="state.tested_at" class="mt-1 text-xs text-on-surface-variant">{{ formatDateTime(state.tested_at) }}</p>
         </div>
     </div>
 </template>

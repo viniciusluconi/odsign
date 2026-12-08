@@ -51,12 +51,12 @@ const groups = computed(() => GROUPS.map((g) => ({ ...g, items: items.value.filt
         <section v-for="g in groups" :key="g.scope" class="mb-6" :aria-label="g.label">
             <h3 class="mb-1 text-sm font-medium text-on-surface-variant">{{ g.label }} ({{ g.items.length }})</h3>
             <p class="ods-help mb-2">{{ g.hint }}</p>
-            <ul class="divide-y divide-outline-variant">
-                <li v-for="i in g.items" :key="`${i.scope}-${i.id}`" class="flex min-h-14 items-center justify-between gap-3 py-2">
-                    <div class="min-w-0">
-                        <Link v-if="i.url" :href="i.url" class="block truncate text-sm font-medium hover:underline">{{ i.name }}</Link>
-                        <span v-else class="block truncate text-sm font-medium">{{ i.name }}</span>
-                        <span v-if="i.detail" class="block truncate text-xs text-on-surface-variant">{{ i.detail }}</span>
+            <ul class="ods-list--bleed divide-y divide-outline-variant">
+                <li v-for="i in g.items" :key="`${i.scope}-${i.id}`" class="ods-list-item">
+                    <div class="ods-list-text">
+                        <Link v-if="i.url" :href="i.url" class="block truncate font-medium hover:underline">{{ i.name }}</Link>
+                        <span v-else class="block truncate font-medium">{{ i.name }}</span>
+                        <span v-if="i.detail" class="ods-list-detail truncate">{{ i.detail }}</span>
                     </div>
                     <UiBadge :tone="i.enabled ? 'success' : 'neutral'" class="shrink-0">{{ i.enabled ? 'Ligada' : 'Desligada' }}</UiBadge>
                 </li>

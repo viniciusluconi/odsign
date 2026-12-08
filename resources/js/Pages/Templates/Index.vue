@@ -94,8 +94,8 @@ const empty = computed(() => {
                     <PlanLock v-else-if="canSend" feature="bulk_send" label="Envios em massa" />
                     <UiButton v-if="canSend" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
-                <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />
-                <UiFilterBar><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
+                <UiPageTabs :tabs="views" :model-value="view" label="Visões dos modelos" />
+                <UiFilterBar><UiSearchInput caption="Pesquisa" v-model="q" placeholder="Pesquisar modelos" /></UiFilterBar>
                 <UiDataTable :meta="templates.data.length || templates.meta.current_page > 1 ? templates.meta : null" @page="(n) => apply({ page: n })">
                     <table v-if="templates.data.length" class="ods-table">
                         <thead>
@@ -112,9 +112,9 @@ const empty = computed(() => {
                             <tr v-for="tpl in templates.data" :key="tpl.id">
                                 <td class="w-full max-w-0">
                                     <!-- O nome usa o modelo (como o botão Usar). Sem documento, abre a edição para quem pode editá-lo. -->
-                                    <button v-if="canSend && tpl.documents" type="button" class="block max-w-full text-left text-base break-words hover:underline" @click="use(tpl)">{{ tpl.name }}</button>
-                                    <Link v-else-if="canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="block text-base break-words hover:underline">{{ tpl.name }}</Link>
-                                    <p v-else class="text-base break-words">{{ tpl.name }}</p>
+                                    <button v-if="canSend && tpl.documents" type="button" class="ods-row-link block max-w-full text-left font-medium break-words" @click="use(tpl)">{{ tpl.name }}</button>
+                                    <Link v-else-if="canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="ods-row-link block font-medium break-words">{{ tpl.name }}</Link>
+                                    <p v-else class="font-medium break-words">{{ tpl.name }}</p>
                                     <p v-if="tpl.description" class="line-clamp-2 text-xs text-on-surface-variant">{{ tpl.description }}</p>
                                     <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
                                 </td>
@@ -127,7 +127,7 @@ const empty = computed(() => {
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
                                         <UiTooltip v-if="canSend" :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
-                                            <UiButton variant="primary" :disabled="!tpl.documents" :loading="busy === tpl.id" @click="use(tpl)">Usar<span class="sr-only"> {{ tpl.name }}</span></UiButton>
+                                            <UiButton variant="secondary" :disabled="!tpl.documents" :loading="busy === tpl.id" @click="use(tpl)">Usar<span class="sr-only"> {{ tpl.name }}</span></UiButton>
                                         </UiTooltip>
                                         <UiRowMenu v-if="menu(tpl).some((i) => !i.hidden && !i.divider)" :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`" />
                                     </div>
@@ -136,7 +136,7 @@ const empty = computed(() => {
                         </tbody>
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
-                        <template #icon><LayoutTemplate :size="28" /></template>
+                        <template #icon><LayoutTemplate :size="48" /></template>
                         <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
                         <UiButton v-else-if="empty.create && canSend" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                     </UiEmptyState>

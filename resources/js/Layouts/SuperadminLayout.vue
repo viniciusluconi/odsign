@@ -7,11 +7,11 @@ import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 
-/** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
+/** `title`: o título da página; `description`: a linha de explicação embaixo dele. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
  * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. Com `action`, o
  * link volta sem nova visita (detalhe na mesma página, como uma integração: a aba muda e o Voltar do navegador também
  * funciona, pelo useTabUrl com push). */
-defineProps<{ title: string; back?: { href: string; label: string; action?: () => void } }>();
+defineProps<{ title: string; description?: string; back?: { href: string; label: string; action?: () => void } }>();
 const page = usePage();
 const { has } = useFeature();
 // Início do Superadmin (logotipos): o Dashboard com o módulo Sistema; sem ele, o painel Hoje (fora do menu).
@@ -63,7 +63,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
         </template>
         <div class="ods-page">
             <UiBackLink v-if="back" :href="back.href" :label="back.label" :action="back.action" />
-            <UiPageHeader v-else :title="title"><slot name="actions" /></UiPageHeader>
+            <UiPageHeader v-else :title="title" :description="description"><template v-if="$slots.actions" #default><slot name="actions" /></template></UiPageHeader>
             <slot />
         </div>
     </WorkspaceLayout>

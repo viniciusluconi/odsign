@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue';
-import { Calendar } from '@/icons';
+import { ArrowDropDown, Calendar } from '@/icons';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { calendarDay, isoDay, parseDay } from '@/lib/calendar';
 import { formatDate, todayISO } from '@/lib/format';
 import UiDateInput from '@/Components/ui/UiDateInput.vue';
 import UiRadio from '@/Components/ui/UiRadio.vue';
 
+/**
+ * Período da última alteração (lista de envelopes): o chip de filtro com o ícone do calendário ("Período: Últimos 6
+ * meses", ou as datas do período personalizado), que abre as opções em duas colunas e as duas datas. `fallback` é o período
+ * da lista sem escolha, que deixa o chip neutro. Na janela Mais filtros, a caixa do campo com o rótulo em cima.
+ */
 export interface EnvelopePeriod { date: string; from: string; to: string }
 const props = defineProps<{ fallback: string; error?: string }>();
 const model = defineModel<EnvelopePeriod>({ required: true });
@@ -28,7 +33,7 @@ const range = computed(() => {
         : calendarDay(y, m, day - (effective.value === '24h' ? 1 : amount));
     return { from: isoDay(start), to };
 });
-const label = computed(() => range.value.from && range.value.to
+const label = computed(() => effective.value === 'custom' && range.value.from && range.value.to
     ? `${formatDate(range.value.from)} – ${formatDate(range.value.to)}`
     : presets.find((p) => p.value === effective.value)?.label ?? 'Escolher período');
 const uid = useId();
@@ -61,16 +66,16 @@ function onTab(e: KeyboardEvent) {
 
 <template>
     <div class="ods-filter-field ods-period-field">
-        <span :id="`${uid}-label`" class="ods-filter-label">Período</span>
-        <button ref="trigger" type="button" class="ods-filter-control ods-period-trigger" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="uid"
-            :aria-labelledby="`${uid}-label ${uid}-value`" :aria-invalid="error ? true : undefined" :aria-describedby="error ? `${uid}-error` : undefined" @click="toggle" @keydown.down.prevent="toggle">
-            <Calendar :size="20" /><span :id="`${uid}-value`">{{ label }}</span>
+        <span class="ods-filter-label">Período</span>
+        <button ref="trigger" type="button" class="ods-filter-control ods-hit ods-period-trigger" :data-active="effective !== fallback ? 'true' : undefined" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="open ? uid : undefined"
+            :aria-label="`Período: ${label}`" :aria-invalid="error ? true : undefined" :aria-describedby="error ? `${uid}-error` : undefined" @click="toggle" @keydown.down.prevent="toggle">
+            <Calendar :size="18" aria-hidden="true" /><span class="min-w-0 flex-1 truncate"><span class="ods-filter-name">Período: </span>{{ label }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="18" aria-hidden="true" /></span>
         </button>
         <span v-if="error" :id="`${uid}-error`" class="ods-error">{{ error }}</span>
         <Teleport :to="target">
             <div v-if="open" :id="uid" ref="panel" class="ods-menu ods-period-options" role="dialog" aria-label="Período da última alteração" :style="position"
                 @keydown.esc.stop.prevent="close(true)" @keydown.tab="onTab">
-                <UiRadio :model-value="effective" :name="uid" :options="presets" aria-label="Períodos" inline @update:model-value="preset" />
+                <UiRadio :model-value="effective" :name="uid" :options="presets" aria-label="Períodos" grid @update:model-value="preset" />
                 <div class="ods-range-dates">
                     <UiDateInput label="A partir de" :model-value="range.from" :max="range.to || undefined" @update:model-value="date('from', $event)" />
                     <UiDateInput label="Até" :model-value="range.to" :min="range.from || undefined" @update:model-value="date('to', $event)" />

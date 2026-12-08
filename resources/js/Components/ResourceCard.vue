@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue';
+import { computed, ref } from 'vue';
 import UiMetricCard from './ui/UiMetricCard.vue';
 import { formatTime } from '@/lib/format';
 
@@ -14,7 +14,6 @@ const props = defineProps<{
     detail?: string;
     points: { t: number; v: number | null }[];
     format?: (v: number) => string;
-    icon?: Component;
 }>();
 
 const W = 120;
@@ -33,9 +32,9 @@ const display = computed(() => {
 
 const tone = computed(() => {
     const p = isPercent.value ? (props.value ?? 0) : 0;
-    if (p >= 90) return { text: 'text-danger-ink', stroke: 'var(--danger-600)', dot: 'bg-danger-600' };
-    if (p >= 75) return { text: 'text-warning-ink', stroke: 'var(--warning-600)', dot: 'bg-warning-600' };
-    return { text: 'text-accent-600', stroke: 'var(--accent-600)', dot: 'bg-accent-600' };
+    if (p >= 90) return { text: 'text-danger-600', stroke: 'var(--danger-600)', dot: 'bg-danger-600' };
+    if (p >= 75) return { text: 'text-warning-600', stroke: 'var(--warning-600)', dot: 'bg-warning-600' };
+    return { text: undefined, stroke: 'var(--accent-600)', dot: 'bg-accent-600' };
 });
 
 const valid = computed(() => props.points.filter((p): p is { t: number; v: number } => p.v !== null));
@@ -77,7 +76,7 @@ function time(t: number): string {
 </script>
 
 <template>
-    <UiMetricCard :label="label" :icon="icon">
+    <UiMetricCard :label="label">
         <!-- Estreito (duas colunas no celular), o gráfico desce para baixo do valor e ocupa a largura toda. -->
         <div class="relative grid grid-cols-1 items-end gap-x-3 @[13rem]:grid-cols-[minmax(0,1fr)_auto]">
             <p class="ods-metric-value truncate" :class="tone.text">

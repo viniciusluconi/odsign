@@ -8,6 +8,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -105,18 +106,20 @@ function send() {
     <AppLayout>
         <div class="ods-page">
             <UiBackLink :href="route('templates.index')" label="Modelos" />
-            <h1 class="ods-page-title">Envio em massa</h1>
-            <p class="mt-1 flex items-center gap-1.5 text-on-surface-variant"><FileText :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>
-            <p class="mt-3 max-w-3xl text-sm text-on-surface-variant">Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.</p>
+            <UiPageHeader title="Envio em massa">
+                <template #description>
+                    Modelo: <b class="font-medium text-on-surface">{{ template.name }}</b>. Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.
+                </template>
+            </UiPageHeader>
 
-            <UiAlert v-if="!template.documents" tone="warning" class="mt-6">Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.</UiAlert>
+            <UiAlert v-if="!template.documents" tone="warning" class="mb-6">Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.</UiAlert>
 
             <!-- Passos 1 e 2 lado a lado na tela larga (até ela, um embaixo do outro: o botão do passo 2 não caberia); a conferência embaixo, na largura toda. -->
-            <div class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <!-- 1. Planilha do modelo -->
                 <UiCard title="1. Baixe a planilha do modelo" class="min-w-0">
                     <p class="text-sm text-on-surface-variant">A planilha já vem com as colunas deste modelo. Preencha uma linha por envelope, com até {{ maxRows }} linhas, e salve em CSV (no Excel: Salvar como › CSV UTF-8).</p>
-                    <div class="relative mt-4 overflow-x-auto">
+                    <div class="ods-list--bleed relative mt-4 overflow-x-auto">
                         <table class="ods-table">
                             <thead><tr><th>Função</th><th class="hidden md:table-cell">Participação</th><th>O que preencher</th></tr></thead>
                             <tbody>
@@ -164,13 +167,13 @@ function send() {
                 <UiAlert v-if="overLimit" tone="danger" class="mt-4">
                     Seu plano permite mais {{ remainingNow }} {{ remainingNow === 1 ? 'envelope' : 'envelopes' }} neste mês, e há {{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}. Envie menos linhas<template v-if="admin"> ou mude de plano em <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Plano e cobrança</Link></template><template v-else> ou fale com o administrador da conta</template>.
                 </UiAlert>
-                <div class="relative mt-4 overflow-x-auto">
+                <div class="ods-list--bleed relative mt-4 overflow-x-auto">
                     <table class="ods-table">
-                        <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th></tr></thead>
+                        <thead><tr><th class="w-16">Linha</th><th class="max-md:pr-6 max-sm:pr-4">Pessoas</th><th class="hidden md:table-cell">Situação</th></tr></thead>
                         <tbody>
                             <tr v-for="r in shownRows" :key="r.line">
-                                <td class="tabular-nums">{{ r.line }}</td>
-                                <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                                <td>{{ r.line }}</td>
+                                <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
                                     <BatchPeople :people="r.people" />
                                     <p v-if="r.subject" class="truncate text-xs text-on-surface-variant">Assunto: {{ r.subject }}</p>
                                     <!-- Celular: erros e avisos da linha embaixo das pessoas (a coluna Situação fica escondida). -->

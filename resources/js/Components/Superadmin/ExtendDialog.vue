@@ -39,7 +39,7 @@ const submit = () => target.value && form.post(route('superadmin.accounts.extend
 
 <template>
     <UiModal v-model:open="open" :title="target?.type === 'free' ? 'Estender os dias grátis' : 'Estender o teste grátis'" size="sm" :dismissible="!form.processing">
-        <form v-if="target" id="extend-form" class="space-y-4" @submit.prevent="submit">
+        <form v-if="target" id="extend-form" class="space-y-6" @submit.prevent="submit">
             <p class="text-sm">Hoje vale até <b class="font-medium">{{ formatDate(target.until, false) }}</b>. Os dias somam a partir dele (ou de hoje, se já passou), e o aviso de fim sai de novo antes do novo último dia.</p>
             <p v-if="target.reactivates" class="text-sm">A conta está suspensa no fim dos dias grátis: estender a reativa na hora.</p>
             <div class="sm:w-1/2 sm:pr-1.5">

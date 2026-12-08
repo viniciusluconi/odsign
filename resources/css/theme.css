@@ -113,6 +113,7 @@
     --color-on-surface: var(--on-surface);
     --color-on-surface-variant: var(--on-surface-variant);
     --color-outline: var(--outline);
+    --color-outline-control: var(--outline-control);
     --color-outline-variant: var(--outline-variant);
     --color-primary-container: var(--primary-container);
     --color-on-primary-container: var(--on-primary-container);
@@ -137,7 +138,7 @@
     --shadow-sm: var(--elevation-1);
     --shadow-md: var(--elevation-2);
     --shadow-lg: var(--elevation-3);
-    --shadow-xl: var(--elevation-3);
+    --shadow-xl: var(--elevation-4);
     --shadow-menu: var(--elevation-2);
-    --shadow-modal: var(--elevation-3);
+    --shadow-modal: var(--elevation-4);
 }

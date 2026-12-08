@@ -97,11 +97,11 @@ function save() {
         <PageTabs model-value="general" :tabs="settingsTabs(has)" label="Configurações" />
         <form class="space-y-6" @submit.prevent="save">
             <UiCard title="Aplicativo">
-                <div class="space-y-5">
+                <div class="space-y-6">
                     <div class="sm:max-w-md">
                         <UiInput v-model="form.app_name" label="Nome do sistema" required :error="form.errors.app_name" help="Aparece no menu, nos e-mails e na aba do navegador." />
                     </div>
-                    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiField label="Logotipo" for="logo-app" :error="form.errors.logo" help="PNG ou SVG, até 1 MB. Menu, login, assinatura, e-mails (só PNG) e certificado.">
                             <LogoUpload id="logo-app" v-model:file="form.logo" v-model:remove="form.remove_logo" :current="settings.logo_url" label="Logotipo do app" />
                         </UiField>
@@ -113,9 +113,9 @@ function save() {
             </UiCard>
 
             <UiCard title="Marca do Superadmin">
-                <div class="space-y-5">
+                <div class="space-y-6">
                     <UiSwitch v-model="ownBrand" label="Marca própria no Superadmin" description="Desligado, o Superadmin usa o logotipo e o favicon do app." />
-                    <div v-if="ownBrand" class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div v-if="ownBrand" class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiField label="Logotipo" for="logo-superadmin" :error="form.errors.superadmin_logo" help="PNG ou SVG, até 1 MB, para fundo escuro. Sem ele, usa o do app.">
                             <LogoUpload id="logo-superadmin" v-model:file="form.superadmin_logo" v-model:remove="form.remove_superadmin_logo" :current="settings.superadmin_logo_url" label="Logotipo do Superadmin" dark />
                         </UiField>
@@ -128,9 +128,9 @@ function save() {
 
             <UiCard title="Cadastro público">
                 <template #actions>
-                    <UiButton variant="ghost" size="sm" :href="route('superadmin.settings.signup.preview')"><Eye :size="18" />Pré-visualizar as 3 etapas</UiButton>
+                    <UiButton variant="ghost" :href="route('superadmin.settings.signup.preview')"><Eye :size="18" />Pré-visualizar as 3 etapas</UiButton>
                 </template>
-                <div class="space-y-5">
+                <div class="space-y-6">
                     <UiSwitch v-model="form.signup_enabled" label="Permitir cadastro público" description="Página Experimente grátis: e-mail, dados e código por e-mail (dispensado pelo Google e pela Apple). A conta só é criada com o e-mail confirmado." />
                     <UiAlert v-if="form.signup_enabled && signupIssues.length" tone="warning" title="Ainda não disponível">
                         <ul class="list-disc space-y-0.5 pl-4">
@@ -143,7 +143,7 @@ function save() {
                         <template v-if="has('superadmin.plans')"> <UiButton variant="link" :href="route('superadmin.plans.index')">Mudar em Planos</UiButton></template
                         ><template v-else> Ele é escolhido em Planos.</template>
                     </p>
-                    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiInput v-model="form.signup_terms_url" label="Link dos Termos de Uso" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_terms_url" />
                         <UiInput v-model="form.signup_privacy_url" label="Link da Política de Privacidade" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_privacy_url" />
                     </div>
@@ -151,15 +151,15 @@ function save() {
             </UiCard>
 
             <UiCard title="E-mails">
-                <div class="space-y-5">
-                    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div class="space-y-6">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiInput v-model="form.mail_from_address" label="E-mail remetente" type="email" :error="form.errors.mail_from_address" help="Endereço usado nos convites, lembretes e avisos." />
                         <UiInput v-model="form.mail_from_name" label="Nome remetente" :error="form.errors.mail_from_name" />
                     </div>
-                    <div class="border-t border-outline-variant pt-5">
-                        <p class="text-sm font-medium">Links do rodapé</p>
-                        <p class="ods-help mb-3">Endereço completo de uma página ou um e-mail; os vazios não aparecem. Termos de Uso e Privacidade vêm do Cadastro público.</p>
-                        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    <div class="border-t border-outline-variant pt-6">
+                        <h4 class="ods-section-title">Links do rodapé</h4>
+                        <p class="mb-4 text-sm text-on-surface-variant">Endereço completo de uma página ou um e-mail; os vazios não aparecem. Termos de Uso e Privacidade vêm do Cadastro público.</p>
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
                             <UiInput v-model="form.mail_contact_url" label="Fale conosco" placeholder="Endereço da página ou e-mail" :error="form.errors.mail_contact_url" />
                             <UiInput v-model="form.mail_support_url" label="Suporte" placeholder="Endereço da página ou e-mail" :error="form.errors.mail_support_url" />
                             <UiInput v-model="form.mail_report_url" label="Denunciar e-mail" placeholder="Endereço da página ou e-mail" :error="form.errors.mail_report_url" help="Para quem recebeu um e-mail que não reconhece." />
@@ -169,7 +169,7 @@ function save() {
             </UiCard>
 
             <!-- Um Salvar para os quatro cartões, no fim da página e à direita (no celular, na largura toda). -->
-            <div class="flex flex-col-reverse gap-2 border-t border-outline-variant pt-5 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
+            <div class="flex flex-col-reverse gap-2 border-t border-outline-variant pt-6 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
                 <SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar alterações" submit discard @discard="(form.reset(), (ownBrand = hasOwnBrand()))" />
             </div>
         </form>

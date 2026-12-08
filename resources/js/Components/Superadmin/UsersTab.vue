@@ -94,11 +94,11 @@ const sorts = [
 
 <template>
     <UiFilterBar :clearable="filtered" @clear="clearFilters">
-        <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome, e-mail ou celular" width="w-full sm:w-72" />
+        <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome, e-mail ou celular" />
         <ViewPills v-model="view" :views="views" />
-        <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
-        <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
-        <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
+        <RemotePicker label="Conta" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
+        <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis', short: 'Todos' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
+        <UiFilterMenu label="Ordenar" :default-value="filters.sort" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
     <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'usuário selecionado', 'usuários selecionados')" @clear="selected = []">
         <UiButton size="sm" @click="bulk('block')"><Ban :size="18" />Bloquear</UiButton>
@@ -118,11 +118,11 @@ const sorts = [
                         <div class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0">
-                                <Link :href="route('superadmin.users.show', u.id)" class="block truncate font-medium hover:underline">{{ u.name }}</Link>
+                                <Link :href="route('superadmin.users.show', u.id)" class="ods-row-link block truncate font-medium">{{ u.name }}</Link>
                                 <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
                                 <!-- Até o computador largo: o papel abaixo do nome (no celular, também a conta e a situação). -->
                                 <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-on-surface-variant xl:hidden">
-                                    <span class="max-w-full truncate md:hidden">{{ u.account ?? 'sem conta' }} ·</span><span>{{ roles[u.role] }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
+                                    <span class="basis-full truncate md:hidden">{{ u.account ?? 'sem conta' }}</span><span>{{ roles[u.role] }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
                                 </p>
                             </div>
                         </div>
@@ -142,7 +142,7 @@ const sorts = [
             <UiButton @click="clearFilters">Limpar filtros</UiButton>
         </UiEmptyState>
         <UiEmptyState v-else title="Nenhum usuário ainda" description="Os usuários das contas de clientes aparecem aqui. A equipe Superadmin fica em Equipe.">
-            <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo usuário</UiButton>
+            <UiButton variant="primary" @click="open()"><Plus :size="18" />Novo usuário</UiButton>
         </UiEmptyState>
     </UiDataTable>
 

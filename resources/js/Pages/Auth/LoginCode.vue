@@ -33,7 +33,7 @@ function resend() {
     <AuthLayout title="Digite o código" subtitle="Enviamos um código por SMS para entrar na sua conta." :account="email">
         <template #icon><Sms :size="24" /></template>
         <p class="ods-auth-text">Se o e-mail estiver cadastrado com um celular confirmado, o código chega por SMS em instantes. Ele vale por {{ ttl }} minutos.</p>
-        <form class="space-y-4" @submit.prevent="form.post(route('login.code.verify'))">
+        <form class="space-y-6" @submit.prevent="form.post(route('login.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
             <UiCodeSubmit :code="form.code" :loading="form.processing" :wait="wait" :sending="resending" @resend="resend">
                 Entrar

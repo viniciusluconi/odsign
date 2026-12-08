@@ -54,17 +54,15 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
             <UiButton v-if="tab === 'webhooks' && webhooks" variant="primary" @click="webhooksTab?.openCreate()"><Plus :size="18" />Novo webhook</UiButton>
             <UiButton v-else-if="tab === 'tokens'" variant="primary" @click="tokensTab?.openCreate()"><Plus :size="18" />Novo token</UiButton>
         </template>
-        <div>
-            <UiPageTabs v-model="tab" :tabs="tabs" label="Recursos da API" />
-            <section v-show="tab === 'tokens'" aria-label="Tokens">
-                <ApiTokens ref="tokensTab" :tokens="tokens" :new-token="newToken" :api-url="apiUrl" :docs="docs" />
-            </section>
-            <section v-if="webhooks" v-show="tab === 'webhooks'" aria-label="Webhooks">
-                <ApiWebhooks ref="webhooksTab" :webhooks="webhooks" :events="events" :new-secret="newSecret" :timeout="webhookTimeout" :docs="docs" />
-            </section>
-            <section v-show="tab === 'aplicativos'" aria-label="Aplicativos conectados">
-                <ApiConnectedApps :connections="connections" />
-            </section>
-        </div>
+        <UiPageTabs v-model="tab" :tabs="tabs" label="Recursos da API" />
+        <section v-show="tab === 'tokens'" aria-label="Tokens">
+            <ApiTokens ref="tokensTab" :tokens="tokens" :new-token="newToken" :api-url="apiUrl" :docs="docs" />
+        </section>
+        <section v-if="webhooks" v-show="tab === 'webhooks'" aria-label="Webhooks">
+            <ApiWebhooks ref="webhooksTab" :webhooks="webhooks" :events="events" :new-secret="newSecret" :timeout="webhookTimeout" :docs="docs" />
+        </section>
+        <section v-show="tab === 'aplicativos'" aria-label="Aplicativos conectados">
+            <ApiConnectedApps :connections="connections" />
+        </section>
     </SettingsLayout>
 </template>

@@ -75,7 +75,7 @@ function test() {
                 </div>
             </div>
 
-            <form :id="formId" class="space-y-4" @submit.prevent="submit">
+            <form :id="formId" class="space-y-6" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativo no painel" description="Ligado: o navegador pede os códigos ao Firebase. Desligado: tudo sai pela SMS Mais." />
                 <UiInput :model-value="form.credentials.api_key" @update:model-value="(v) => setCredential('api_key', v)" label="Chave da API Web" placeholder="AIza..." autocomplete="off" help="Console do Firebase › Configurações do projeto › Seus aplicativos › app Web (apiKey)." :error="err('api_key')" />
                 <UiInput :model-value="form.credentials.project_id" @update:model-value="(v) => setCredential('project_id', v)" label="ID do projeto" placeholder="odsign-76992" autocomplete="off" :error="err('project_id')" />
@@ -83,7 +83,7 @@ function test() {
                 <p class="text-xs text-on-surface-variant">São os valores públicos do SDK do Firebase. No console, ligue o provedor Telefone, autorize o domínio do app e limite a região de SMS ao Brasil. A conta de serviço da integração FCM apaga os usuários que o Firebase cria a cada código.</p>
                 <p v-if="form.isDirty" class="text-xs text-on-surface-variant">Salve antes de testar: o teste usa a configuração salva.</p>
             </form>
-            <UiButton variant="ghost" size="sm" class="-ml-3 self-start" href="https://console.firebase.google.com/" external target="_blank" rel="noopener">Console do Firebase<ExternalLink :size="16" aria-hidden="true" /></UiButton>
+            <UiButton variant="ghost" size="sm" class="-ml-3 self-start" href="https://console.firebase.google.com/" external target="_blank" rel="noopener">Console do Firebase<ExternalLink :size="18" aria-hidden="true" /></UiButton>
         </div>
         <template #footer>
             <UiTooltip :text="dirty ? 'Salve antes de testar: o teste usa a configuração salva.' : null">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Bell, Building2, ChevronDown, CircleHelp, CreditCard, History, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
+import { ArrowDropDown, ArrowLeft, Bell, Building2, ChevronLeft, ChevronRight, CircleHelp, CreditCard, History, Menu, MessageCircle, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
@@ -65,7 +65,8 @@ async function openChat() {
 watch(chatOpen, async (open) => {
     if (open) return;
     await nextTick();
-    chatButton.value?.focus({ preventScroll: true });
+    // Fechado por outro painel (a folha das notificações), o foco já está nele.
+    if (['BODY', 'IFRAME'].includes(document.activeElement?.tagName ?? 'BODY')) chatButton.value?.focus({ preventScroll: true });
 });
 const help = computed(() => {
     const url = page.props.help?.url;
@@ -106,10 +107,11 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
 </script>
 
 <template>
-    <!-- Layout do console do Firebase (Material 3, 04/12/2026): menu lateral fixo à esquerda (superfície), conteúdo no
-         canvas com a barra superior (seletor da conta, busca e, à direita, as ferramentas: no computador, Atividades no
-         Superadmin, a ajuda, Configurações, a aparência, as notificações e o perfil). Abaixo de 1024 px, barra superior com o botão
-         Menu, a busca pelo ícone, o sino e o perfil, e o menu como gaveta modal com a aparência no pé. -->
+    <!-- Layout do console do Firebase (Material 3, 04/12/2026): menu lateral fixo à esquerda (superfície), com o recolher
+         no pé, e o conteúdo no canvas com a barra superior (seletor da conta, busca e, à direita, as ferramentas: no
+         computador, Atividades no Superadmin, a ajuda, Configurações, a aparência, as notificações e o perfil). A folha das
+         notificações (NotificationBell) entra na #area-conteudo, à direita do conteúdo. Abaixo de 1024 px, barra superior
+         com o botão Menu, a busca pelo ícone, o sino e o perfil, e o menu como gaveta modal com a aparência no pé. -->
     <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini, 'ods-workspace--superadmin': superadmin }">
         <UiSkipLink v-if="!mobileOpen" />
         <slot name="notice" />
@@ -130,8 +132,8 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" />
                 </div>
                 <div v-if="desktop" class="ods-nav-collapse">
-                    <button type="button" class="ods-icon-button" :aria-label="collapseLabel" :aria-expanded="!mini" aria-controls="menu-principal" v-tooltip.right="collapseLabel" @click="toggle">
-                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" aria-hidden="true" />
+                    <button type="button" class="ods-icon-button" :aria-label="collapseLabel" aria-controls="menu-principal" v-tooltip.right="collapseLabel" @click="toggle">
+                        <component :is="mini ? ChevronRight : ChevronLeft" :size="24" aria-hidden="true" />
                     </button>
                 </div>
             </aside>
@@ -147,7 +149,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                         <template #default="{ open }">
                             <button type="button" class="ods-context-trigger" :aria-expanded="open" :aria-label="`${contextTitle}${contextDetail ? ', ' + contextDetail : ''}`">
                                 <span class="truncate">{{ contextTitle }}</span>
-                                <ChevronDown :size="18" class="shrink-0" :class="{ 'rotate-180': open }" aria-hidden="true" />
+                                <ArrowDropDown :size="24" aria-hidden="true" />
                             </button>
                         </template>
                     </UiDropdown>
@@ -170,10 +172,11 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                         <UserMenu :user="user" :items="menu" />
                     </div>
                 </header>
-                <!-- A área que rola; scroll-region: o Inertia guarda e restaura a posição dela ao navegar. -->
-                <div class="ods-workspace-body" scroll-region>
-                    <main id="conteudo" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
-                    <slot name="footer" />
+                <div id="area-conteudo" class="ods-content">
+                    <div class="ods-workspace-body">
+                        <main id="conteudo" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
+                        <slot name="footer" />
+                    </div>
                 </div>
             </div>
         </div>

@@ -93,7 +93,7 @@ function sendTest() {
 
 <template>
     <UiDrawer v-model:open="open" :title="action ? action.label : 'Ação'" wide>
-        <div v-if="action" class="space-y-5">
+        <div v-if="action" class="space-y-6">
             <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
             <UiAlert v-if="errors.mapping || errors.template_id" tone="danger">{{ errors.mapping || errors.template_id }}</UiAlert>
 
@@ -129,20 +129,15 @@ function sendTest() {
                 <WaPreview :preview="template.preview" :auth="template.category === 'AUTHENTICATION'" compact />
 
                 <fieldset v-if="template.parameters.length">
-                    <legend class="ods-label">Informação em cada parâmetro</legend>
-                    <ul class="divide-y divide-outline-variant rounded-lg border border-outline-variant">
-                        <li v-for="p in template.parameters" :key="p.key" class="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-                            <span class="text-sm">{{ p.label }}</span>
-                            <div class="w-60">
-                                <UiSelect :model-value="mapping[p.key] ?? null" size="sm" placeholder="Escolha…" :options="choices(p)" :aria-label="`Informação para ${p.label}`" @update:model-value="(v) => (mapping = { ...mapping, [p.key]: String(v ?? '') })" />
-                            </div>
-                        </li>
-                    </ul>
+                    <legend class="ods-section-title mb-4">Informação em cada parâmetro</legend>
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+                        <UiSelect v-for="p in template.parameters" :key="p.key" :model-value="mapping[p.key] ?? null" :label="p.label" placeholder="Selecione" :options="choices(p)" @update:model-value="(v) => (mapping = { ...mapping, [p.key]: String(v ?? '') })" />
+                    </div>
                     <p v-if="missing.length" class="ods-error">Associe todos os parâmetros antes de ligar a ação.</p>
                 </fieldset>
             </template>
 
-            <div class="space-y-3 border-t border-outline-variant pt-4">
+            <div class="space-y-6 border-t border-outline-variant pt-6">
                 <UiTooltip :text="templateId ? null : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
                     <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
                 </UiTooltip>

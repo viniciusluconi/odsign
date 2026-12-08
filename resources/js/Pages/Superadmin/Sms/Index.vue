@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, Plug, RefreshCw, TriangleAlert } from '@/icons';
+import { History, LayoutGrid, ListChecks, MessageSquareText, Plug, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -64,17 +64,16 @@ const tabs = computed(() => {
 
 const routeCard = computed(() => {
     const list = usable.value;
-    if (!anyKey.value) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'conecte a SMS Mais', icon: CircleAlert };
-    if (!list.length) return { value: 'Nenhum pronto', tone: 'warning' as const, detail: 'ligue um provedor ou complete a configuração', icon: CircleAlert };
+    if (!anyKey.value) return { value: 'Não conectado', detail: 'conecte a SMS Mais' };
+    if (!list.length) return { value: 'Nenhum pronto', tone: 'warning' as const, detail: 'ligue um provedor ou complete a configuração' };
     // Em pausa, o provedor vai para o fim da ordem: o card mostra quem está enviando de fato.
     const paused = list.find((p) => p.paused);
     const sending = list.find((p) => !p.paused) ?? list[0];
     const rest = list.filter((p) => p.key !== sending.key).map((p) => p.label);
     return {
         value: sending.label,
-        tone: paused ? ('warning' as const) : ('success' as const),
+        tone: paused ? ('warning' as const) : undefined,
         detail: paused?.paused ? `${paused.label} em pausa até ${formatTime(paused.paused.until)}` : rest.length ? `reserva: ${rest.join(', ')}` : 'sem reserva',
-        icon: paused ? CircleAlert : CircleCheck,
     };
 });
 const balanceCard = (key: string) => {
@@ -113,7 +112,7 @@ const primaryLimit = computed(() => {
     <Head title="SMS" />
     <SuperadminLayout title="SMS">
         <template v-if="anyKey" #actions>
-            <UiButton :loading="refreshing" @click="refresh"><RefreshCw :size="20" />Atualizar saldos</UiButton>
+            <UiButton :loading="refreshing" @click="refresh"><RefreshCw :size="18" />Atualizar saldos</UiButton>
         </template>
 
         <ChannelSetup v-if="!anyKey && tab !== 'conexao'" :icon="MessageSquareText" title="Conecte o SMS da plataforma" :steps="SETUP_STEPS">
@@ -123,8 +122,8 @@ const primaryLimit = computed(() => {
             </template>
         </ChannelSetup>
 
-        <StatGrid>
-            <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />
+        <StatGrid :columns="3">
+            <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
             <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : undefined" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
         </StatGrid>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, RefreshCw, Rocket } from '@/icons';
+import { ArrowDropDown, ChevronDown, RefreshCw, Rocket } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -304,18 +304,16 @@ const showGitFiles = ref(false);
 <template>
     <section class="mt-6 space-y-6" aria-label="Sistema">
         <div v-if="section === 'overview'">
-            <UiCard title="Sistema" :padded="false">
+            <UiCard title="Sistema">
                 <template #actions>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <UiDropdown :items="actionItems" label="Ações do sistema">
-                            <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="18" /></UiButton>
-                        </UiDropdown>
-                        <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
-                            <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
-                        </UiTooltip>
-                    </div>
+                    <UiDropdown :items="actionItems" label="Ações do sistema">
+                        <UiButton variant="secondary">Ações<ArrowDropDown :size="18" aria-hidden="true" /></UiButton>
+                    </UiDropdown>
+                    <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
+                        <UiButton variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
+                    </UiTooltip>
                 </template>
-                <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-outline-variant p-4 sm:p-6">
+                <div v-if="d.details.maintenance || !d.deployAgent || active" class="mt-1.5 mb-4 space-y-3">
                     <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo"
                         >Usuários veem a página de manutenção. <span v-if="d.maintenanceSecret">Acesso: /{{ d.maintenanceSecret }}</span></UiAlert
                     >
@@ -336,14 +334,13 @@ const showGitFiles = ref(false);
                     </UiAlert>
                 </div>
 
-                <!-- rótulo à esquerda, valor à direita (UiDetail divided) -->
-                <dl class="divide-y divide-outline-variant text-sm">
-                    <UiDetail v-for="r in infoRows" :key="r.label" divided :label="r.label">
-                        <span class="truncate" :class="r.warn ? 'text-warning-600' : ''" v-tooltip.truncated="r.value">{{ r.value }}</span>
+                <dl class="ods-properties">
+                    <UiDetail v-for="r in infoRows" :key="r.label" property :label="r.label">
+                        <span :class="r.warn ? 'text-warning-600' : ''">{{ r.value }}</span>
                     </UiDetail>
-                    <UiDetail v-for="s in services" :key="s.key" divided :label="s.label" v-tooltip="s.error ?? undefined">
-                        <span class="truncate" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-on-surface-variant' : ''">{{ s.error || s.note || '—' }}</span>
+                    <UiDetail v-for="s in services" :key="s.key" property :label="s.label">
                         <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[s.state]" aria-hidden="true" /><span class="sr-only">({{ dotLabel[s.state] }})</span>
+                        <span class="min-w-0 flex-1" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-on-surface-variant' : ''">{{ s.error || s.note || '—' }}</span>
                     </UiDetail>
                 </dl>
             </UiCard>
@@ -353,39 +350,36 @@ const showGitFiles = ref(false);
         <div class="grid grid-cols-1 items-start gap-6">
             <UiCard v-if="section === 'overview'" title="Últimos erros" :padded="false">
                 <template v-if="d.errors.length" #actions>
-                    <div class="flex items-center gap-4">
-                        <UiButton v-if="d.errors.length > LIMIT" variant="ghost" size="sm" :aria-expanded="allErrors" @click="allErrors = !allErrors">
-                            {{ allErrors ? 'Mostrar menos' : `Ver todos (${d.errors.length})` }}
-                        </UiButton>
-                        <UiButton variant="ghost" size="sm" class="text-danger-ink" @click="clearErrors">Limpar</UiButton>
-                    </div>
+                    <UiButton v-if="d.errors.length > LIMIT" variant="ghost" :aria-expanded="allErrors" @click="allErrors = !allErrors">
+                        {{ allErrors ? 'Mostrar menos' : `Ver todos (${d.errors.length})` }}
+                    </UiButton>
+                    <UiButton variant="ghost" class="text-danger-600" @click="clearErrors">Limpar</UiButton>
                 </template>
-                <ul v-if="d.errors.length" class="divide-y divide-outline-variant text-xs">
-                    <li v-for="(e, i) in errors" :key="i" class="px-4 py-2.5 sm:px-6">
-                        <span class="text-on-surface-variant">{{ e.at }}</span>
-                        <b class="text-danger-600">{{ e.level }}</b>
-                        <span class="break-words">{{ e.message }}</span>
+                <ul v-if="d.errors.length" class="divide-y divide-outline-variant">
+                    <li v-for="(e, i) in errors" :key="i" class="ods-list-item">
+                        <div class="ods-list-text">
+                            <p>{{ e.message }}</p>
+                            <p class="ods-list-detail">{{ e.at }} · <b class="text-danger-600">{{ e.level }}</b></p>
+                        </div>
                     </li>
                 </ul>
-                <p v-else class="p-4 text-sm sm:p-6 text-on-surface-variant">Nenhum erro registrado no log.</p>
+                <p v-else class="ods-card-note">Nenhum erro registrado no log.</p>
             </UiCard>
 
             <UiCard v-if="section === 'versions'" title="Histórico de versões" :padded="false">
                 <template #actions>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <UiButton v-if="d.releases.length > LIMIT" variant="ghost" size="sm" :aria-expanded="allReleases" @click="allReleases = !allReleases">
-                            {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
-                        </UiButton>
-                        <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
-                            <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
-                        </UiTooltip>
-                    </div>
+                    <UiButton v-if="d.releases.length > LIMIT" variant="ghost" :aria-expanded="allReleases" @click="allReleases = !allReleases">
+                        {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
+                    </UiButton>
+                    <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
+                        <UiButton variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
+                    </UiTooltip>
                 </template>
                 <ul v-if="d.releases.length" class="divide-y divide-outline-variant text-sm">
                     <li v-for="r in releases" :key="r.id">
                         <button
                             type="button"
-                            class="flex min-h-14 w-full items-center gap-2 rounded-row px-4 py-2.5 sm:px-6 text-left hover:bg-surface-container-high"
+                            class="ods-list-item flex-wrap gap-x-3 gap-y-1"
                             :aria-expanded="expanded === r.id"
                             @click="expanded = expanded === r.id ? null : r.id"
                         >
@@ -395,7 +389,7 @@ const showGitFiles = ref(false);
                             <span class="ml-auto text-xs text-on-surface-variant"
                                 >{{ formatDateTime(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
                             >
-                            <ChevronDown :size="16" class="shrink-0 text-on-surface-variant transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
+                            <ChevronDown :size="24" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
                         </button>
                         <UiCollapse :open="expanded === r.id">
                             <div class="px-4 pb-3 sm:px-6">
@@ -410,12 +404,12 @@ const showGitFiles = ref(false);
                         </UiCollapse>
                     </li>
                 </ul>
-                <p v-else class="p-4 text-sm sm:p-6 text-on-surface-variant">Nenhuma troca de versão registrada.</p>
+                <p v-else class="ods-card-note">Nenhuma troca de versão registrada.</p>
             </UiCard>
         </div>
 
         <UiModal v-model:open="releaseOpen" title="Alterar versão do aplicativo" size="lg">
-            <form id="release-form" class="space-y-4" @submit.prevent="submitRelease">
+            <form id="release-form" class="space-y-6" @submit.prevent="submitRelease">
                 <UiAlert tone="warning" title="Redeploy automático"
                     ><template v-if="d.details.hosting === 'shared'"
                         >Ao confirmar, o agente da hospedagem instala as dependências, refaz o build do frontend, roda as migrações e refaz o cache no minuto seguinte, sobre o
@@ -439,8 +433,8 @@ const showGitFiles = ref(false);
                         <p v-if="!git.repo || git.error" class="mt-2 text-sm text-danger-600">{{ git.error }}</p>
                         <template v-if="git.repo">
                             <ul class="mt-2 space-y-1 text-sm text-on-surface-variant">
-                                <li>Último commit: <span class="font-medium tabular-nums text-xs text-on-surface">{{ git.head }}</span></li>
-                                <li v-if="checkedAt">GitHub consultado às <span class="tabular-nums">{{ checkedAt }}</span></li>
+                                <li>Último commit: <span class="font-medium text-xs text-on-surface">{{ git.head }}</span></li>
+                                <li v-if="checkedAt">GitHub consultado às {{ checkedAt }}</li>
                                 <li>
                                     <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${plural(git.pending, 'alteração', 'alterações')} sem commit` : 'Nenhuma alteração sem commit' }}</span>
                                     · {{ git.remote ? `${plural(git.ahead ?? 0, 'commit', 'commits')} a enviar` : 'branch ainda não existe no GitHub' }}
@@ -449,7 +443,7 @@ const showGitFiles = ref(false);
                             </ul>
                             <div v-if="git.files?.length" class="mt-2 text-xs">
                                 <UiButton variant="ghost" size="sm" class="-ml-3" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
-                                    Ver arquivos pendentes<ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
+                                    Ver arquivos pendentes<ChevronDown :size="18" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
                                 </UiButton>
                                 <UiCollapse id="git-arquivos" :open="showGitFiles">
                                     <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-container-high p-2 font-mono">
@@ -463,7 +457,7 @@ const showGitFiles = ref(false);
                     </template>
                     <UiAlert v-if="gitMessage" :tone="gitMessage.tone" class="mt-3">{{ gitMessage.text }}</UiAlert>
                 </section>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-2 gap-x-4 gap-y-6">
                     <UiInput :model-value="d.details.app_version" label="Versão atual" disabled />
                     <UiInput v-model="releaseForm.version" label="Nova versão" required placeholder="1.0.1" :error="releaseForm.errors.version" help="Formato MAIOR.MENOR.CORREÇÃO" />
                 </div>
@@ -487,7 +481,7 @@ const showGitFiles = ref(false);
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="releaseOpen = false">Cancelar</UiButton>
-                <UiTooltip :text="gitReady ? null : 'Faça commit e push no servidor antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" class="max-sm:w-full" :loading="releaseForm.processing" :disabled="!gitReady"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
+                <UiTooltip :text="gitReady ? null : 'Faça commit e push no servidor antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" class="max-sm:w-full" :loading="releaseForm.processing" :disabled="!gitReady"><Rocket :size="18" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
             </template>
         </UiModal>
         <!-- Depois do modal da versão: as confirmações abrem por cima dele. -->

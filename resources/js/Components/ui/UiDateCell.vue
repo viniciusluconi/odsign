@@ -12,7 +12,7 @@ const valid = computed(() => !!props.value && !Number.isNaN(new Date(props.value
 </script>
 
 <template>
-    <time v-if="valid" :datetime="value!" class="block tabular-nums">
+    <time v-if="valid" :datetime="value!" class="block">
         {{ formatDate(value, false) }}<span class="block text-xs text-on-surface-variant">{{ formatTime(value!) }}</span>
     </time>
     <span v-else class="text-on-surface-variant">—</span>

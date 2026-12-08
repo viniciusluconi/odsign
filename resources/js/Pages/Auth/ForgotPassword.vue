@@ -30,7 +30,7 @@ const subtitle = computed(() =>
     <AuthLayout title="Recuperar senha" :subtitle="subtitle">
         <template #icon><KeyRound :size="24" /></template>
         <UiAlert v-if="status" tone="success" class="mb-4">{{ status }}</UiAlert>
-        <form class="space-y-4" @submit.prevent="form.post(route('password.email'))">
+        <form class="space-y-6" @submit.prevent="form.post(route('password.email'))">
             <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="form.errors.email" />
             <UiButton type="submit" variant="primary" block :loading="form.processing && !via">Enviar link por e-mail</UiButton>
         </form>

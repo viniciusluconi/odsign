@@ -26,7 +26,7 @@ const form = useForm({ name: props.account.name, document: props.account.documen
     <SettingsLayout title="Dados da empresa" description="Os dados da empresa e os padrões dos envelopes novos valem para toda a conta.">
         <form class="grid grid-cols-1 gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
             <UiCard title="Empresa">
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <div class="sm:col-span-2"><UiInput id="account-name" v-model="form.name" label="Nome" required :error="form.errors.name" /></div>
                     <UiInput id="account-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
                     <UiInput id="account-email" v-model="form.email" label="E-mail de cobrança" type="email" help="Recebe as cobranças do plano." :error="form.errors.email" />
@@ -43,14 +43,14 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                     <PlanLock v-if="!has('reminders')" feature="reminders" label="Lembretes automáticos" class="my-4" />
                     <div v-else class="py-4">
                         <UiSwitch v-model="form.reminders.enabled" label="Lembretes automáticos" description="Os envelopes novos saem com lembretes para quem ainda não assinou." />
-                        <div v-if="form.reminders.enabled || form.errors['reminders.delay'] || form.errors['reminders.frequency']" class="mt-3 grid grid-cols-2 gap-3 sm:max-w-md sm:pl-12">
+                        <div v-if="form.reminders.enabled || form.errors['reminders.delay'] || form.errors['reminders.frequency']" class="mt-3 grid grid-cols-2 gap-4 sm:max-w-lg sm:pl-16.5">
                             <UiInput id="reminders-delay" v-model.number="form.reminders.delay" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" :error="form.errors['reminders.delay']" />
                             <UiInput id="reminders-frequency" v-model.number="form.reminders.frequency" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" :error="form.errors['reminders.frequency']" />
                         </div>
                     </div>
                     <div class="py-4">
                         <UiSwitch v-model="form.expiration.enabled" label="Prazo de validade" description="Os envelopes novos têm prazo para serem concluídos." />
-                        <div v-if="form.expiration.enabled || form.errors['expiration.days'] || form.errors['expiration.warn']" class="mt-3 grid grid-cols-2 gap-3 sm:max-w-md sm:pl-12">
+                        <div v-if="form.expiration.enabled || form.errors['expiration.days'] || form.errors['expiration.warn']" class="mt-3 grid grid-cols-2 gap-4 sm:max-w-lg sm:pl-16.5">
                             <UiInput id="expiration-days" v-model.number="form.expiration.days" type="number" min="1" max="365" inputmode="numeric" label="Expira após (dias)" :error="form.errors['expiration.days']" />
                             <UiInput id="expiration-warn" v-model.number="form.expiration.warn" type="number" min="0" max="60" inputmode="numeric" label="Avisar antes (dias)" help="0 desliga o aviso." :error="form.errors['expiration.warn']" />
                         </div>

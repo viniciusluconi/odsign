@@ -42,7 +42,7 @@ function submit() {
 
 <template>
     <UiDrawer v-model:open="open" :title="user ? 'Editar usuário' : 'Novo usuário'">
-        <form id="u-form" class="space-y-5" @submit.prevent="submit">
+        <form id="u-form" class="space-y-6" @submit.prevent="submit">
             <UiInput id="u-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
             <UiInput id="u-email" v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
             <div>

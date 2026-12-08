@@ -187,7 +187,7 @@ class SmsController extends Controller
         $page = $q->paginate(25)->withQueryString();
         $lookup = collect(SmsProviders::PROVIDERS)->map(fn ($d, $key) => $this->sms->providers()->client($key)->supportsLookup())->all();
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'created_at' => $m->created_at?->toIso8601String(),
             'action' => $m->action,
@@ -229,7 +229,7 @@ class SmsController extends Controller
             ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
             ->latest('id')->paginate(25)->withQueryString();
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
             'action_label' => SmsActions::label($m->action),

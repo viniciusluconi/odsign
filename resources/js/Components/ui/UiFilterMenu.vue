@@ -12,16 +12,18 @@ export interface FilterOption {
 }
 
 /**
- * Filtro das listagens, dentro do UiFilterBar: o rótulo de 13 px em cima e o chip de filtro do Material 3 com a escolha
- * atual e a seta (32 px, raio 8, contorno em outline-variant; com uma escolha feita, no contêiner do primary), que abre o
- * menu de opções (UiDropdown com a marca ✓ e aria-checked). `v-model` é o `value` da opção escolhida (`null` = todas,
- * com o `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar todos" no topo e "N selecionados" no chip.
- * Cada opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o chip (`short`). O nome do botão para o leitor de tela diz o filtro e a
- * escolha ("Últimos 6 meses, Período").
+ * Filtro das listagens, dentro do UiFilterBar: o chip de filtro do Material 3 (32 px, raio 8, contorno em outline-variant)
+ * com o nome do filtro, a escolha atual e a seta ("Situação: Todas"), que abre o menu de opções (UiDropdown). `v-model` é o
+ * `value` da opção escolhida (`null` = todas, com o `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar
+ * todos" no topo e "N selecionados" no chip. Com um filtro ligado, o chip fica no contêiner do primary; `defaultValue` é a
+ * opção que não filtra (a da lista recém-aberta, como "Últimos 6 meses"), que o deixa neutro. Cada opção pode ter a
+ * contagem (`count`, entre parênteses) e um texto mais curto para o chip (`short`). Dentro de um formulário
+ * (`.ods-advanced-fields`, a janela Mais filtros), o nome vira o rótulo em cima e o chip, a caixa do campo.
  */
-const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string }>(), {
+const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string; defaultValue?: string | number | null }>(), {
     multiple: false,
     placeholder: 'Todos',
+    defaultValue: null,
 });
 const model = defineModel<string | number | null | (string | number)[] | undefined>();
 
@@ -35,8 +37,8 @@ const text = computed(() => {
     }
     return current.value?.short ?? current.value?.label ?? props.placeholder;
 });
-/** Há uma escolha feita (algo além de "todos"): o chip fica no contêiner do primary. */
-const filtered = computed(() => (props.multiple ? selected.value.length > 0 : model.value !== null && model.value !== undefined && model.value !== ''));
+/** Há um filtro ligado (algo além de "todos" e do padrão da lista): o chip fica no contêiner do primary. */
+const filtered = computed(() => (props.multiple ? selected.value.length > 0 : ![null, undefined, '', props.defaultValue].includes(model.value as string | number | null | undefined)));
 const isActive = (o: FilterOption) => (props.multiple ? selected.value.includes(o.value as string | number) : o.value === model.value);
 function choose(o: FilterOption) {
     if (!props.multiple) {
@@ -46,9 +48,6 @@ function choose(o: FilterOption) {
     const v = o.value as string | number;
     model.value = selected.value.includes(v) ? selected.value.filter((x) => x !== v) : [...selected.value, v];
 }
-// Nome do botão para o leitor de tela: o filtro e a escolha ("Período: Últimos 6 meses"), não só a escolha, que sozinha
-// não diz o que filtra. Começa pelo texto visível (WCAG 2.5.3).
-const buttonLabel = computed(() => (text.value.startsWith(props.label) ? text.value : `${text.value}, ${props.label}`));
 const items = computed<MenuItem[]>(() => {
     const options = props.options.map((o) => ({ label: `${o.label}${o.count !== undefined ? ` (${o.count})` : ''}`, checked: isActive(o), action: () => choose(o) }));
     if (!props.multiple || !options.length) return options;
@@ -65,8 +64,8 @@ const items = computed<MenuItem[]>(() => {
     <div class="ods-filter-field">
         <span class="ods-filter-label">{{ label }}</span>
         <UiDropdown :items="items" :kind="multiple ? 'multiple' : 'single'" match-width align="left" :label="label" class="min-w-0">
-            <button type="button" class="ods-filter-control ods-hit" :data-active="filtered ? 'true' : undefined" :aria-label="buttonLabel">
-                <span class="truncate">{{ text }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="20" aria-hidden="true" /></span>
+            <button type="button" class="ods-filter-control ods-hit" :data-active="filtered ? 'true' : undefined" :aria-label="`${label}: ${text}`">
+                <span class="truncate"><span class="ods-filter-name">{{ label }}: </span>{{ text }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="18" aria-hidden="true" /></span>
             </button>
         </UiDropdown>
     </div>

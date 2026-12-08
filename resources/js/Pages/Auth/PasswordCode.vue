@@ -24,7 +24,7 @@ function resend() {
     <AuthLayout title="Digite o código" subtitle="Para criar uma nova senha." :account="email">
         <template #icon><component :is="sms ? Sms : WhatsAppIcon" :size="24" /></template>
         <p class="ods-auth-text">Se o e-mail estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</p>
-        <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">
+        <form class="space-y-6" @submit.prevent="form.post(route('password.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
             <UiCodeSubmit :code="form.code" :loading="form.processing" :wait="wait" :sending="resending" @resend="resend">
                 Continuar

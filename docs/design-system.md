@@ -2,7 +2,9 @@
 
 Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e o app do Android usam o
 **Material Design 3** (https://m3.material.io) espelhado nos componentes do **console do Firebase**
-(`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992`). Do design anterior (preset shadcn-vue
+(`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992` e conferido de novo, componente por
+componente, em 08/12/2026). Quando os dois diferem, vale o console do Firebase; onde ele não tem o componente ou ainda usa o
+do Material 2, vale o M3 oficial (Angular Material e Material Web). Do design anterior (preset shadcn-vue
 Luma, Inter, Lucide) fica **só o `--primary`**, o ultramar `#2f4be3`: desde 08/12/2026 as outras cores do app web também
 são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Os apps do celular seguem com as
 cores de antes. Formas, tipografia, elevação, estados, componentes, layout e ícones seguem as tabelas abaixo.
@@ -14,44 +16,62 @@ e `resources/css/workspace.css`, fonte em `resources/css/fonts.css`; componentes
 (catálogo em `/dev/ui`, só local). E-mails e PDFs ficam fora do redesenho (seguem a paleta de `tokens.json`, Arial nos
 PDFs e Bootstrap Icons nos e-mails).
 
-## Referência medida no console do Firebase (04/12/2026)
+## Referência medida no console do Firebase (04/12/2026, refeita em 08/12/2026)
+
+ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto a 60%, aqui `--on-surface-variant`).
 
 | Elemento | Medida no Firebase | No ODSign |
 |---|---|---|
 | Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
-| Menu lateral | 256 px, fundo branco sem borda; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/500 em ink-2 (60%); selecionado com fundo neutro a 4–6% e texto ink-1; títulos de bloco 12/16 400 ink-2 (`8px 12px 6px 14px`); divisórias de 1 px entre blocos; grupos com `chevron_right`; rodapé com o plano e um botão de texto; botão de recolher embaixo | igual: `--nav-w` 256 px, `.ods-nav-item` |
-| Barra superior | 48 px, seletor do projeto ("ODSign ▾") 14/500 à esquerda; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim; logotipo do menu, itens da barra e o avatar centralizados na mesma faixa de 48 px | `.ods-topbar`, `.ods-topbar-actions` |
-| Título da página | 26/32, peso 400, ink-1; 24 px de respiro lateral | `.ods-page-title` (headline) |
-| Abas | 40 px, `0 16px`, 14/500 com 0,25 px de espaço entre letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
-| Cartão | o mat-card contornado: branco, contorno de 1 px em preto a 10% (no ODSign, o `--outline-variant` do M3 desde 08/12/2026, `--card-outline`), raio 12, sem sombra; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`); seções com 24 px | `UiCard`, `.ods-panel` |
-| Rótulo acima do cartão | 14/500/24 ink-2 | `.ods-section-label` |
-| Tabela | cabeçalho 12/16 500 ink-2, `8px 4px 8px 24px`, divisória 1 px; ordenado em ink-1 com a seta; células 14/20 | `.ods-table`, `UiDataTable` |
-| Botão | 36 px, pílula, `0 16px`, 14/500; preenchido (primary, texto branco), contornado (contorno de 1 px por dentro, texto primary ou ink-2), texto (primary); desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
-| Botão de ícone | 40 × 40, redondo, ícone 24 em ink-2, `padding: 8px` | `UiButton variant="icon"` |
-| Campo | rótulo em cima 13/20 ink-2; caixa de 36 px, raio 4, `8px 12px`, contorno de 1 px por dentro; foco com 2 px no primary por dentro | `UiField`, `UiInput`, `UiSelect`… |
-| Chip | 32 px, pílula, fundo primary bem claro, 14/500 | `UiChip` |
-| Selo | 24 px, pílula, `0 8px`, 12/16 500, contorno de 1 px na cor | `UiBadge`, `UiStatus` |
-| Aviso (callout) | fundo da cor bem claro, raio 8, ícone de 20 na cor, texto 14/20, ações em botão de texto à direita | `UiAlert` |
-| Editor e janela | cartão de 12 (editor no lugar) e janela do Material com raio 28, título 24/32 400, ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
-| Dica | fundo escuro (inverso), 12/16, raio 4 | `v-tooltip` |
+| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1; divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 32 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
+| Barra superior | 48 px, `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
+| Título da página | 32/38 500, com 4 px acima e 8 até as abas; 24 px de respiro lateral | `UiPageHeader`, `.ods-page-title` |
+| Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px embaixo de toda a faixa; conteúdo 40 px abaixo | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
+| Cartão | branco, contorno de 1 px em preto a 10%, raio 12, sem sombra; seções com 24 px; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`) com a busca de 340 × 36 (raio 12, preto a 8%, lupa de 24) | `UiCard`, `.ods-panel`, `UiFilterBar`, `UiSearchInput` |
+| Rótulo acima do cartão | 14/24 500 ink-2 | `.ods-section-label` |
+| Tabela | cabeçalho de 32 px, 12/16 500 com 0,3 px entre as letras, em ink-2; a seta só na coluna ordenada ou com o mouse; linhas de 48 px (57 com duas linhas de texto, avatar de 32), 14/20; `0 8px` nas células e 24 nas pontas; mouse a 4% | `.ods-table`, `UiDataTable`, `UiSortHeader` |
+| Paginação | 56 px, 12/20 ink-2, à direita: "Itens por página", "1–25 de 120" e os botões ‹ › de 48 | `UiPagination` |
+| Lista | linhas de 56 px, ícone ou círculo a 16 px do texto, título 14/20, detalhe 12/16; escolhida no primary-container | `.ods-list-item` |
+| Propriedades | linhas de 40 px com 8 entre elas; rótulo 13/20 ink-2 numa coluna de 200 px e o valor 14/20 ao lado | `UiDetail property`, `.ods-properties` |
+| Botão | 36 px, pílula, `0 16px`, 14/20 500, ícone de 18; preenchido, contornado (1 px por dentro) e de texto; Cancelar em ink-2; desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
+| Botão de ícone | 40 × 40, redondo, ícone 24 em ink-2; aberto (o sino), no primary-container | `UiButton variant="icon"` |
+| Campo | rótulo em cima 13/20 ink-2, a 8 px; caixa de 36 px, raio 4, `0 8px`, texto 16/20, contorno de 1 px por dentro; foco com 2 px no primary; erro 12/16 com o ícone `error` de 16; seletor com `arrow_drop_down` de 24; 24 px entre campos | `UiField`, `UiInput`, `UiSelect`… |
+| Caixa e opção | caixa de 18 (raio 2) e opção de 20 (ponto de 10), texto a 14 px, camada de estado de 40 | `UiCheckbox`, `UiRadio` |
+| Cartão de escolha | raio 8, 1 px; escolhido com 1 px no primary, fundo a 8% e o título 14/20 500 no primary | `.ods-choice-card` |
+| Aviso (callout) | raio 12, o contêiner da cor e tudo na tinta dele: ícone de 24, texto 14/20 500, ações em botão de texto à direita | `UiAlert` |
+| Janela | raio 16, elevação 4, respiro de 24, título 20/28 500, o X de 40 no canto, véu de 40%; ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
+| Menu | raio 8, `8px 0`; itens de 36 px, `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4% | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
+| Notificações | folha encaixada à direita, abaixo da barra, que empurra o conteúdo (544 px), no canvas; cabeçalho de 48 px; cada aviso num cartão de raio 16 com o círculo de 32 e o X | `NotificationBell`, `.ods-notice` |
+| Indicador | rótulo 14/20 500 ink-2 e o valor 26/32 500 em ink-1 | `UiMetricCard`, `StatCard` |
+| Dica | fundo escuro (inverso), raio 4 | `v-tooltip` |
 | Foco | contorno de 2 px no primary | regra única em `app.css` |
+
+**Diferente do Firebase de propósito:** o primary e a paleta do ODSign; o contorno dos campos no `--outline` do M3 (3:1;
+o de lá fica em 1,5:1 e o campo se confunde com o cartão); a busca do topo em pílula; o interruptor do M3 (o de lá
+ainda é o do Material 2); a dica 12/16 e o texto de exemplo a 62% (lá, 10/16 e 54%, difíceis de ler); selos com fundo, em
+vez de contornados; as ações da linha sempre à vista, e não só com o mouse; os avisos das notificações contornados e a
+folha deles por cima do conteúdo abaixo de 1696 px (lá empurra antes, e as tabelas ficam espremidas); a folha inferior do
+celular com raio 28; o botão do chat, igual ao do Chatwoot. Documento pessoal e selfie seguem com as telas de 02/12/2026.
 
 ## Tokens (resources/css/tokens.css)
 
-**Tipografia (Google Sans Flex, pesos 400 e 500; 600 só em números de destaque).** Escala do M3 nas medidas do
+**Tipografia (Google Sans Flex, pesos 400 e 500; o negrito dos textos, `<b>`, também é 500).** Escala do M3 nas medidas do
 Firebase:
 
 | Papel | Tamanho/linha | Peso | Uso |
 |---|---|---|---|
-| display | 36/44 | 400 | números grandes (indicadores) |
-| headline-large | 26/32 | 400 | título da página (`h1`, `.ods-page-title`) |
-| headline-small | 24/32 | 400 | título de janela e de painel lateral |
-| title-large | 20/28 | 500 | saudação, título de seção grande |
+| headline-large | 32/38 | 500 | título da página (`h1`, `.ods-page-title`), com a saudação do Início |
+| headline-medium | 26/32 | 500 | número dos indicadores (20/32 no celular) |
+| headline-small | 24/32 | 500 | título da página no celular |
+| sheet-title | 22/28 | 400 | título do painel lateral |
+| title-large | 20/28 | 500 | título de janela, seção grande |
 | title-medium | 16/24 | 500 | título de cartão (`.ods-section-title`) |
 | title-small | 14/20 | 500 | subtítulos, nome na linha da lista |
 | body-large | 16/24 | 400 | texto corrido longo |
-| body-medium | 14/20 | 400 | texto padrão, células, campos |
+| body-medium | 14/20 | 400 | texto padrão, células, linhas de lista |
+| field | 16/20 | 400 | texto dentro dos campos |
+| field-label | 13/20 | 400 | rótulo dos campos e das propriedades |
 | body-small | 12/16 | 400 | legendas, ajuda dos campos |
 | label-large | 14/20 | 500 | botões, abas, itens do menu lateral |
 | label-medium | 12/16 | 500 | cabeçalho de tabela, selos |
@@ -62,53 +82,64 @@ No Tailwind (`theme.css`) a escala substitui a padrão: `text-xs` 12/16, `text-s
 `font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família (a Google
 Sans Flex tem o eixo óptico, que o navegador ajusta sozinho pelo tamanho).
 
-**Forma (shape scale do M3).** `--shape-xs` 4 px (campos, menus, dicas, avisos rápidos), `--shape-sm` 8 px (avisos,
-chips de filtro, blocos dentro de cartões), `--shape-md` 12 px (cartões, editor), `--shape-lg` 16 px (painel lateral,
-itens do menu lateral), `--shape-xl` 28 px (janelas), `--shape-full` (botões, chips, selos, abas de navegação). No
-Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12, `rounded-xl` 16, `rounded-2xl` 16, `rounded-3xl` 28,
-`rounded-full`; `rounded-row` é 0 (linhas de lista e tabela sem raio, como no Firebase).
+**Forma (shape scale do M3).** `--shape-xs` 4 px (campos, dicas, avisos rápidos), `--shape-sm` 8 px (menus, chips,
+cartões de escolha, blocos de resumo), `--shape-md` 12 px (cartões, avisos, busca das listas), `--shape-lg` 16 px (janelas,
+painel lateral, submenu, calendário, itens do menu lateral), `--shape-xl` 28 px (folha inferior do celular e cartão das
+páginas públicas), `--shape-full` (botões, selos). No Tailwind: `rounded-sm` 4, `rounded-md` 8, `rounded-lg` 12,
+`rounded-xl` e `rounded-2xl` 16, `rounded-3xl` 28, `rounded-full`; `rounded-row` é 0 (linhas de lista e tabela sem raio,
+como no Firebase).
 
-**Elevação.** Só no que flutua (04/12/2026, como no console do Firebase): `--elevation-2` (menus, seletores, barra de
-seleção), `--elevation-3` (janelas, avisos rápidos, painel lateral), com a sombra dupla do
-Material (chave e ambiente) em preto, como no M3. Cartões, listas, barras de filtro e botões não têm sombra: o
-cartão é contornado (`--card-outline`) e o mouse por cima pinta a camada de estado.
+**Elevação.** Só no que flutua: `--elevation-1` (submenu e painel lateral), `--elevation-2` (menus, listas suspensas e
+barra de seleção), `--elevation-3` (calendário, avisos rápidos e botão flutuante) e `--elevation-4` (janelas), com a sombra
+dupla do Material (chave e ambiente) em preto. Cartões, listas, barras de filtro e botões não têm sombra: o cartão é
+contornado (`--card-outline`) e o mouse por cima pinta a camada de estado.
 
-**Estados (state layers).** Hover 8%, foco 10%, pressionado 10% da cor do conteúdo por cima do fundo
-(`--state-hover`, `--state-focus`, `--state-pressed`); arrastando 16%. Desativado: conteúdo a 38% e fundo a 12% (botão
-preenchido), como no M3; o botão desativado do Firebase usa fundo a 6% e texto a 30%, que é o que fica.
+**Estados (state layers).** Nos controles, hover 8%, foco e pressionado 10% da cor do conteúdo por cima do fundo
+(`--state-hover`, `--state-focus`, `--state-pressed`); nas linhas de menus, listas, tabelas e do menu lateral, hover a 4%
+(`--state-row`), como no Firebase; arrastando, 16%. Desativado: fundo a 6%, texto a 30% e contorno a 12%
+(`--disabled-container`, `--disabled-content`, `--disabled-outline`). Texto de exemplo a 62% (`--placeholder`).
 
-**Papéis de cor (`palette.css`).** `--canvas` fundo da página e do menu lateral recolhido; `--surface` cartões, menu lateral,
+**Papéis de cor (`palette.css`).** `--canvas` fundo da página; `--surface` cartões, menu lateral,
 janelas; `--surface-container` blocos dentro de cartões; `--on-surface` texto (ink-1); `--on-surface-variant` texto
-secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-variant` divisórias e contorno de botões;
+secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-control` contorno de botões, chips, filtros e cartões de escolha;
+`--outline-variant` divisórias e contorno dos cartões;
 `--primary`/`--primary-foreground` (fundos); `--accent-600` (texto, ícone, foco e traços finos no primary);
 `--primary-container` e `--on-primary-container`; `--inverse-surface`/`--inverse-on-surface` (dicas, avisos rápidos);
-`--scrim` (preto a 32% atrás da janela). Os valores e os tons estão na seção Cores.
+`--scrim` (preto a 40% atrás da janela). Os valores e os tons estão na seção Cores.
 
 **Movimento.** `--motion-standard` 200 ms `cubic-bezier(.2,0,0,1)`, `--motion-emphasized` 400 ms
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
 
 **Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
-continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 72 px), barra superior 48 px.
+continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 48 px.
 
 ## Layout (WorkspaceLayout)
 
 Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem borda, `.ods-nav`), conteúdo no `--canvas`,
-barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta,
-como o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
+barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
+o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
 Configurações, o tamanho do texto e o tema claro/escuro entre divisórias de 1 px, notificações e, no fim, o avatar com o
-menu do perfil; no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular ficam
-no menu do perfil, e o botão flutuante do chat (`.ods-chat-fab`: igual ao do Chatwoot, círculo de 64 com o balão cheio de
-24, primary, a 20 px do canto inferior direito, acima das ações em lote e fora do Preparar); botões de ícone de 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). O painel das
-notificações abre abaixo da barra, encostado à direita com 8 px de folga até o pé, com raio 16 e elevação 3. O menu
+menu do perfil; no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular
+ficam no menu do perfil, e o botão flutuante do chat (`.ods-chat-fab`: igual ao do Chatwoot, círculo de 64 com o balão
+cheio de 24, primary, a 20 px do canto inferior direito, acima das ações em lote e fora do Preparar); botões de ícone de
+40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). As notificações abrem numa folha encaixada à direita,
+abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurra o conteúdo (416 a 544 px, conforme a
+janela; o botão do chat e a barra de seleção acompanham), que continua com a largura de computador das tabelas; entre 640
+e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
+aberto fica no primary-container. O chat com a equipe abre no mesmo canto: abrir um fecha o outro (`PANEL_EVENT`). O menu
 lateral tem, de cima para baixo: logotipo, **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,
-14/20 500 em on-surface-variant; o da página atual com on-surface a 6%), divisórias de 1 px entre blocos, o rodapé da
-área (plano da conta, versão do Superadmin) e o botão de recolher (`left_panel_close`). Recolhido: 72 px, só os ícones.
-Abaixo de 1024 px: barra superior de 56 px com o botão Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o
-sino e o avatar; o menu lateral abre como gaveta modal (até 360 px, cantos de 16 do lado de dentro, fundo escurecido;
-itens de 56 px em pílula) com a aparência no pé. As páginas usam `UiPageHeader` (título headline e, embaixo, as abas da
-página) e o conteúdo com 24 px de respiro (16 no celular). Preparar (`FocusLayout`): barra de 64 px na superfície com os
-botões de ícone de fechar e voltar e o título 22/28; no celular, a barra de ações embaixo.
+14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
+(plano da conta, versão do Superadmin) e a faixa de 48 px com o botão de recolher. Os grupos (Envelopes, com as pastas, e
+Configurações) abrem o submenu ao lado do menu (`UiNavGroup`, `.ods-nav-flyout`), pelo clique ou pelo teclado (→ abre e
+entra nele, ↑ ↓ Home e End andam, ← e Esc fecham e devolvem o foco ao botão); na gaveta do celular, abrem na própria
+lista. Recolhido: 68 px, só os ícones, com as dicas à direita. Abaixo de 1024 px: barra superior de 56 px com o botão
+Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o sino e o avatar; o menu lateral abre como gaveta modal (até
+360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé. Toda página usa
+o `UiPageHeader` (título, a descrição embaixo, as ações na altura do título e, 8 px abaixo, as abas) e o conteúdo com 24
+px de respiro (16 no celular); no Superadmin, ele vem do `SuperadminLayout` (`title`, `description`, `back`). Preparar
+(`FocusLayout`): barra de 64 px na superfície com os botões de ícone de fechar e voltar e o título 22/28; no celular, a
+barra de ações embaixo.
 
 Páginas públicas (`AuthLayout`, `.ods-auth`): a entrada das contas do Google. Cartão de raio 28 na superfície, sobre o
 canvas; no computador, duas colunas (à esquerda o logotipo, o ícone num círculo primary-container, o título 32/40 400,
@@ -124,27 +155,41 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 
 | Componente | Desenho M3/Firebase |
 |---|---|
-| `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `icon` 40 × 40 redondo. 36 px, pílula, ícone de 18 à esquerda (`0 16px 0 12px`). Camada de estado no hover e no toque |
-| `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput`, `UiSearchInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro 2 px destructive com a mensagem 12/16; ícone do seletor `arrow_drop_down`. A busca é um campo em pílula com fundo `--surface-container` (como a busca do Firebase) |
+| `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `link` dentro de frases; `icon` 40 × 40 redondo. 36 px (32 no `sm`, só em linhas de lista e tabela; 40 no `lg`), pílula, ícone de 18. No pé de janelas, painéis e cartões, Cancelar em on-surface-variant. O botão ocupa só a largura do texto (`block` nas páginas públicas e nos cartões de plano) |
+| `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4 e texto 16/20, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro no destructive com o ícone e a mensagem 12/16; só leitura com o contorno leve. `+55` como prefixo dentro da caixa; seletor com **Selecione** quando vazio (nunca "-- Selecione --") e o valor em vigor sempre como valor, nunca como texto de exemplo; data e hora nos campos do kit, nunca nos seletores do navegador |
+| `UiSearchInput` | a busca das listas do Firebase: 36 px, raio 12, on-surface a 8%, lupa de 24; a da barra superior é a pílula de 40 |
+| `UiDateInput` | calendário do M3 (raio 16, elevação 3): os dias e, pelo botão do mês, os anos e os meses, tudo pelo teclado |
 | `UiCodeInput` | seis caixas de 48 × 56, raio 8 (o M3 dos códigos de verificação), dígito 24/32, foco 2 px primary; `UiCodeSubmit` e `UiResendButton` (botão de texto com a contagem) logo abaixo |
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
-| `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px a 10%, sem sombra); cabeçalho com título 16/24 500, barra de ações de 56 px; rodapé com as ações à direita |
+| `.ods-choice-card` | cartão de escolha do Firebase (raio 8; escolhido no primary com o fundo a 8%): categoria, forma de pagamento, imagem ou desenho |
+| `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px, sem sombra), respiro de 24 (16 no celular); cabeçalho com título 16/24 500, a descrição e as ações (`.ods-card-actions`, botões de 36, sem aumentar a altura do cabeçalho); rodapé com as ações à direita. Botão de texto na ponta: o texto, e não a área dele, alinha com a borda do conteúdo. Frase no lugar da lista: `.ods-card-note` |
+| `.ods-section-title` | título de seção dentro de cartão, janela ou painel (16/24 500), a seção separada por uma divisória com 24 px |
+| `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 24 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |
+| `UiDetail` | par de rótulo e valor: `property` nas páginas (rótulo de 200 px e o valor ao lado, dentro de `.ods-properties`), `stacked` nas grades e o comum nos resumos |
+| `.ods-detail-summary` | o único bloco preenchido dentro de cartões e janelas (surface-container-low, raio 8) |
+| `.ods-dropzone` | área de soltar arquivos: tracejada, raio 16, o ícone num círculo primary-container; `--center` empilhada (Preparar, Verificar, imagem da assinatura) |
 | `UiPageTabs`, `UiTabs` | abas do Firebase (40 px, indicador de 3 px no primary, divisória embaixo) |
-| `UiDataTable`, `.ods-table` | tabela do Firebase dentro do cartão: barra de ações de 56 px no topo (busca e filtros à esquerda, botões à direita), cabeçalho 12/16 500 ink-2, linhas de 52 px sem raio, hover a 4%, escolhida em primary-container |
-| `UiFilterBar`, `UiFilterMenu`, `UiChip`, `UiTogglePill`, `UiSegmented` | filtros como chips do M3 (32 px, contorno `--outline-variant`, escolhido em primary-container com o `check`); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido em primary-container com o `check`) |
-| `UiBadge`, `UiStatus`, `UiCount` | selos de 24 px em pílula, 12/16 500, fundo da cor bem claro e texto na tinta da cor |
-| `UiAlert` | callout do Firebase (raio 8, ícone 20, ações de texto) |
-| `UiModal`, `ConfirmDialog` | janela do M3: raio 28, `--surface`, elevação 3, título 24/32 400, texto 14/20 em on-surface-variant, ações à direita; scrim a 32% |
-| `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, título 22/28, botão de fechar de ícone |
-| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do M3: raio 4, elevação 2, `8px 0`, itens de 40 px (`0 12px`, ícone 20 em on-surface-variant, 14/20), divisórias de 1 px |
-| `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, ação de texto no primary claro |
+| `UiDataTable`, `.ods-table` | tabela do Firebase dentro do cartão: cabeçalho de 32 px, linhas de 48 sem raio, hover a 4%, escolhida no primary-container a 50%. O nome que abre o item é `.ods-row-link` (no toque, a célula toda abre) e o ⋮ fica sempre à vista |
+| `UiFilterBar`, `UiFilterMenu` | a barra de ações de 56 px, no topo do cartão da lista: a busca, os filtros como chips do M3 com o nome dentro ("Situação: Todas") e os botões à direita. Só o filtro fora do padrão (`defaultValue`) fica no primary-container |
+| `UiChip`, `UiTogglePill`, `UiSegmented` | chips do M3 (32 px, raio 8, contorno `--outline-control`; `selected` no primary-container); `UiSegmented` como os botões segmentados do M3 (40 px, contorno, escolhido no primary-container com o `check`) |
+| `UiBadge`, `UiStatus`, `UiCount` | selos de 24 px em pílula, 12/16 500, fundo da cor bem claro e texto na tinta da cor, sempre curtos ("Cancelada", com a data fora do selo) |
+| `UiAlert` | callout do Firebase (raio 12, ícone 24, texto 14/20 500, tudo na tinta do contêiner); ações de texto no slot `action` |
+| `UiModal`, `ConfirmDialog` | janela do Firebase: raio 16, `--surface`, elevação 4, título 20/28 500, o X de 40 no canto, texto 14/20, ações à direita; no celular, a folha inferior do M3 (raio 28 em cima) |
+| `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, elevação 1, título 22/28, botão de fechar de ícone |
+| `UiDropdown`, `UiRowMenu`, `.ods-menu` | menu do Firebase: raio 8, elevação 2, `8px 0`, itens de 36 px (48 no toque) com o ícone de 24, divisórias de 1 px |
+| `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, elevação 3, ação de texto no primary claro |
 | `UiTooltip`, `v-tooltip` | dica simples do M3 (inverso, raio 4, 12/16, `4px 8px`) |
 | `UiProgress`, `UiSpinner` | indicador linear de 4 px e circular do M3 (trilho no primary-container) |
-| `UiEmptyState` | ícone de 48 em on-surface-variant, título 16/24 500, texto 14/20 e a ação (como "Nenhum usuário para este projeto ainda") |
-| `UiAvatar`, `UiIconAvatar` | círculos de 32/40 com as cores da paleta |
+| `UiMetricCard`, `StatCard`, `StatGrid` | o indicador do Início do Firebase: rótulo 14/20 500 e o número 26/32 500 em on-surface. Cor só quando pede atenção (`warning`, `danger`), com o ícone ao lado do rótulo; `StatGrid :columns` igual ao número de indicadores |
+| `UiEmptyState` | ícone de 48 em on-surface-variant, título 16/24, texto 14/20 e a ação (como "Nenhum usuário para este projeto ainda") |
+| `UiAvatar`, `UiIconAvatar` | círculos de 32/40 nos contêineres da paleta |
 | `UiStepper` | passos do M3 (círculo de 24 no primary com o número 12/16 500, linha de 1 px) |
-| `UiBulkBar` | barra de seleção (elevação 2, `--surface`, raio 12) |
-| `UiPagination` | "1–25 de 120" e os botões de ícone `chevron_left`/`chevron_right`, como as tabelas do Firebase |
+| `UiBulkBar` | barra de seleção (elevação 2, `--surface`, raio 12), centrada na área do conteúdo |
+| `UiPagination` | "1–25 de 120" e os botões de ícone ‹ ›, como as tabelas do Firebase (o `meta` da lista leva `per_page`) |
+| `.ods-fab` | botão flutuante estendido do M3 (56 px, raio 16, elevação 3): na assinatura, Iniciar, Próximo e, no último passo, **Assinar**, que abre a janela da assinatura |
+
+Espaços: 24 px entre campos e 16 entre colunas (`space-y-6`, `gap-x-4 gap-y-6`), 36 de uma caixa de seleção a outra
+(`gap-4`), 24 entre cartões e 16 entre indicadores.
 
 Regras: as telas usam só os `Ui*` e as classes `ods-*`; nada de raio, sombra ou tamanho de fonte soltos fora da escala
 (`rounded-[…]`, `shadow-[…]`, `text-[…]`). Foco, cursor e dicas continuam definidos uma vez (sem `focus:`,
@@ -158,8 +203,9 @@ Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase,
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
 `scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
 escolhe o tamanho óptico pelo `size`), os vetores de 24 dp do Android e, no iPhone, só a marca do WhatsApp. Marcas (WhatsApp, Apple)
-seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos: 20 em listas, menus, botões e menu lateral; 24 em
-botões de ícone e barras; 16/18 dentro de texto e selos; 48 em estados vazios.
+seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 no
+menu lateral e no botão só de ícone das linhas densas (32 px); 24 nos botões de ícone de 40, menus, listas e avisos; 16 só
+ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
 
 ## Apps do celular
 
@@ -189,7 +235,7 @@ contagem e **Tentar de outra forma** no cartão agrupado do sistema). Detalhes e
 
 ## Simplicidade e organização das telas
 
-Simplicidade (decisão de 15/11/2026; organização revista em 17/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas. Menu lateral curto (Início, Envelopes com as pastas e o contador de **Aguardando você**, Modelos, Contatos, Relatórios e Configurações, sem títulos de bloco, na ordem Meu perfil (dados pessoais, celular e medição de anúncios), Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e API e automações (desde 28/11/2026; as da empresa só para o administrador); contadores da prop compartilhada `envelopeCounts`); as situações dos envelopes (Todos · Aguardando você · Rascunhos · Em curso · Concluídos · Expiram em breve) e as visões de Modelos são abas no topo da página (`UiPageTabs`); com texto na busca, a lista procura em qualquer data; a situação mostra "1 de 3" e "Falta Ana e mais 1" (`Presenter::waiting`, só nas telas do app); na página do envelope, quem falta, **Lembrar** (`EnvelopeService::remind`, só a pessoa) e **Copiar link de assinatura**; o Início tem, abaixo da saudação, a área de envio (04/12/2026, no lugar dos atalhos Enviar documento, Usar modelo, Escolher arquivo, Contatos e Relatórios; `.ods-dropzone`: tracejada, raio 16, o ícone de envio num círculo primary-container, "Arraste os documentos até aqui" com os formatos, até 25 MB e **escolher no computador**, e **Enviar documento**, que cria o envelope; soltar ou escolher os arquivos já começa o envelope com eles; no celular, "Envie os seus documentos", **escolher no celular** e o botão na largura toda), **Primeiros passos** (some ao concluir ou em Dispensar, `users.onboarding_dismissed_at`) e, para o administrador, a faixa do plano só quando importa (desde 02/12/2026 na largura toda, acima da saudação; desde 04/12/2026 o callout do Firebase, `.ods-plan-banner` em `workspace.css`: primary-container com raio 16, o ícone num círculo primary, a data e os dias que faltam em destaque, a contagem e o indicador linear do uso do mês em primary, âmbar a partir de 80% e vermelho no limite, e o botão **Ver planos**; no celular o botão desce na largura toda; em aviso, tudo em âmbar). Glossário: Excluir (nunca Eliminar; desde 02/12/2026 sempre de vez, com confirmação antes dizendo que não dá para desfazer, sem Lixeira, Restaurar nem Arquivar), Situação (nunca Estado), Duplicar, Código (das formas de autenticação; o token de API segue token), Comprovante. Na assinatura, o termo de uso é aceito ao selecionar Assinar (ou ao enviar os documentos pedidos), com a frase e o link do termo ao lado do botão: sem a janela "Antes de começar" (o servidor segue exigindo `consent_at` antes de CPF, câmera, documentos pedidos e conclusão). Em Preparar, os documentos ficam numa lista (nome inteiro, ordem e lixeira; a área de envio vira uma faixa depois do primeiro) e o cartão do destinatário mostra só nome, forma de envio, **Papel** (o antigo Tipo entrou nele: "Só recebe uma cópia" e "Só visualiza"; "presencial" só pela API) e forma de autenticação, numa grade de duas colunas alinhadas (no celular, uma coluna, com o e-mail ou celular embaixo da forma de envio); desde 28/11/2026 o cartão tem duas colunas (uma no celular): à esquerda Nome, Forma de envio com o e-mail ou o celular e Papel; à direita a Forma de autenticação em lista (`AuthMethodList`: Autenticação padrão e Autenticação avançada, em caixas de seleção, várias por pessoa); embaixo, uma linha sempre visível, sem "Mais opções", com **Adicionar aos contatos**, **Pedir CPF/CNPJ**, **Rubricar todas as páginas** e o botão **Solicitar documentos em arquivo** (os pedidos em `UiBadge` embaixo e, depois, o código de acesso; a mensagem privada por destinatário saiu do app no mesmo dia); a cota de WhatsApp e SMS só aparece quando alguém usa o canal; lembretes e expiração são uma linha com o resumo ao lado da Categoria (**Alterar** abre a janela; os lembretes vêm ligados por padrão nos envelopes novos, `reminders.enabled` da conta; a Categoria é filtro da lista e coluna do CSV). Na correção, quem já assinou aparece resumido, e o envelope **A corrigir** tem a pílula própria (sem "Aguardando") e **Continuar correção** no topo da página (na lista, **Corrigir**). Na assinatura, um aviso no topo e uma frase na barra dizem tudo o que vem depois de Assinar (no celular, a barra é compacta e o botão fica só nela); os passos (documentos, CPF) abrem só quando faltam e seguem sozinhos para a confirmação final, que leva a rubrica junto.
+Simplicidade (decisão de 15/11/2026; organização revista em 17/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas. Menu lateral curto (Início, Envelopes com as pastas e o contador de **Aguardando você**, Modelos, Contatos, Relatórios e Configurações, sem títulos de bloco, na ordem Meu perfil (dados pessoais, celular e medição de anúncios), Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e API e automações (desde 28/11/2026; as da empresa só para o administrador); contadores da prop compartilhada `envelopeCounts`); as situações dos envelopes (Todos · Aguardando você · Rascunhos · Em curso · Concluídos · Expiram em breve) e as visões de Modelos são abas no topo da página (`UiPageTabs`); com texto na busca, a lista procura em qualquer data; a situação mostra "1 de 3" e "Falta Ana e mais 1" (`Presenter::waiting`, só nas telas do app); na página do envelope, quem falta, **Lembrar** (`EnvelopeService::remind`, só a pessoa) e **Copiar link de assinatura**; o Início tem, abaixo da saudação, a área de envio (04/12/2026, no lugar dos atalhos Enviar documento, Usar modelo, Escolher arquivo, Contatos e Relatórios; `.ods-dropzone`: tracejada, raio 16, o ícone de envio num círculo primary-container, "Arraste os documentos até aqui" com os formatos, até 25 MB e **escolher no computador**, e **Enviar documento**, que cria o envelope; soltar ou escolher os arquivos já começa o envelope com eles; no celular, "Envie os seus documentos", **escolher no celular** e o botão na largura toda), **Primeiros passos** (some ao concluir ou em Dispensar, `users.onboarding_dismissed_at`) e, para o administrador, a faixa do plano só quando importa (desde 02/12/2026 na largura toda, acima da saudação; desde 04/12/2026 o callout do Firebase, `.ods-plan-banner` em `workspace.css`: o contêiner da cor com raio 12 e respiro de 24, o ícone num círculo cheio, o texto todo na tinta do contêiner, com a data e os dias que faltam, a contagem e o indicador linear do uso do mês na cor da faixa, e o botão **Ver planos**; azul no normal e tudo em âmbar em aviso, com o uso em âmbar a partir de 80% e em vermelho no limite; no celular o botão desce na largura toda). Glossário: Excluir (nunca Eliminar; desde 02/12/2026 sempre de vez, com confirmação antes dizendo que não dá para desfazer, sem Lixeira, Restaurar nem Arquivar), Situação (nunca Estado), Duplicar, Código (das formas de autenticação; o token de API segue token), Comprovante. Na assinatura, o termo de uso é aceito ao selecionar Assinar (ou ao enviar os documentos pedidos), com a frase e o link do termo ao lado do botão: sem a janela "Antes de começar" (o servidor segue exigindo `consent_at` antes de CPF, câmera, documentos pedidos e conclusão). Em Preparar, os documentos ficam numa lista (nome inteiro, ordem e lixeira; a área de envio vira uma faixa depois do primeiro) e o cartão do destinatário mostra só nome, forma de envio, **Papel** (o antigo Tipo entrou nele: "Só recebe uma cópia" e "Só visualiza"; "presencial" só pela API) e forma de autenticação, numa grade de duas colunas alinhadas (no celular, uma coluna, com o e-mail ou celular embaixo da forma de envio); desde 28/11/2026 o cartão tem duas colunas (uma no celular): à esquerda Nome, Forma de envio com o e-mail ou o celular e Papel; à direita a Forma de autenticação em lista (`AuthMethodList`: Autenticação padrão e Autenticação avançada, em caixas de seleção, várias por pessoa); embaixo, uma linha sempre visível, sem "Mais opções", com **Adicionar aos contatos**, **Pedir CPF/CNPJ**, **Rubricar todas as páginas** e o botão **Solicitar documentos em arquivo** (os pedidos em `UiBadge` embaixo e, depois, o código de acesso; a mensagem privada por destinatário saiu do app no mesmo dia); a cota de WhatsApp e SMS só aparece quando alguém usa o canal; lembretes e expiração são uma linha com o resumo ao lado da Categoria (**Alterar** abre a janela; os lembretes vêm ligados por padrão nos envelopes novos, `reminders.enabled` da conta; a Categoria é filtro da lista e coluna do CSV). Na correção, quem já assinou aparece resumido, e o envelope **A corrigir** tem a pílula própria (sem "Aguardando") e **Continuar correção** no topo da página (na lista, **Corrigir**). Na assinatura, um aviso no topo e uma frase na barra dizem tudo o que vem depois de Assinar (no celular, a barra é compacta e o botão fica só nela); os passos (documentos, CPF) abrem só quando faltam e seguem sozinhos para a confirmação final, que leva a rubrica junto.
 
 Exclusão definitiva (decisão de 02/12/2026): acabaram a Lixeira, o soft delete, o **Restaurar**, o **Desfazer** de exclusões e o **Arquivar** em todo o app. O botão é sempre **Excluir** e apaga de vez, com a confirmação antes (`ConfirmDialog` + `useConfirm`) dizendo que não dá para desfazer; nenhuma lista tem aba ou pílula Lixeira. Vale para envelopes e modelos (qualquer envelope, inclusive concluído, sai com documentos, trilha, provas e arquivos, e a confirmação sugere baixar antes; em curso, anule antes), pastas, contatos, usuários da conta (Configurações › Usuários: os envelopes, modelos e pastas de quem sai passam para quem excluiu), webhooks, notificações (**Excluir** e **Excluir lidas** no lugar do Arquivar e da aba Arquivadas) e, no Superadmin, contas, usuários, planos, cupons e parceiros (`docs/superadmin.md`). Serviço central: `App\Services\Erasure`; o que sai só volta pelo backup (`docs/backup.md`). O "Desfazer" do toast continua só nas ações que têm volta (como marcar notificações como lidas).
 
@@ -206,16 +252,26 @@ matiz azul, e não o do ultramar, que fica lilás nos tons claros (escolha do do
 | neutral 235/5 | `--canvas` · `--card` | `#f7f9fd` (98) · branco (100) | `#101416` (6) · `#181c1f` (10) |
 | neutral 235/5 | `--surface-container-low`, sem sufixo, `-high`, `-highest` | 96, 94, 92, 90 | 12, 17, 22, 24 (um degrau acima do M3, porque o cartão ocupa o 10) |
 | neutral e neutral-variant 235/8 | `--on-surface` · `--on-surface-variant` | 10 · 30 | 90 · 80 |
-| neutral-variant 235/8 | `--outline` · `--outline-variant` | 50 · 80 | 60 · 30 |
+| neutral-variant 235/8 | `--outline` · `--outline-control` | 50 · 80 | 60 · 30 |
+| neutral 235/5 (claro) e neutral-variant (escuro) | `--outline-variant` (linhas e cartões) | `#e6e8ec` (92; o M3 pede o 80) | 30 |
 | error 25/84, success 164/36, warning 75/48, info 255/48 | cor (`-600`) · contêiner (`-100`) · texto no contêiner (`-ink`) | 40 · 90 · 30 | 80 · 30 · 90 |
+
+As linhas e o contorno dos cartões usam, no claro, o tom da paleta mais próximo do console do Firebase, que põe preto a
+10% (escolha do dono em 08/12/2026); no escuro, o do M3. Contorno que identifica um controle nunca usa esse tom, porque
+sumiria: botão, chip, filtro e cartão de escolha ficam no `--outline-control`, e os campos, no `--outline`.
 
 Sobre a cor de situação cheia, o texto é `--destructive-foreground` ou `--warning-foreground`, nunca branco fixo (no
 escuro a cor é clara). No escuro, o ultramar só entra como fundo: em texto, foco e traços finos use `--accent-600`, porque
-ele não chega a 3:1 sobre o cartão escuro. A câmera do documento pessoal e da selfie mantém as cores de antes
-(`.ods-camera`). Nas telas, use as classes do Tailwind de `resources/css/theme.css` (`bg-canvas`, `text-on-surface-variant`,
-`border-outline-variant`, `bg-primary-container`; os nomes antigos `ink-*`, `accent-*`, `surface*` continuam valendo).
-Na trilha em PDF e nos e-mails, os hex de `tokens.json`; exceção: o "G" do `GoogleIcon`, nas cores do Google. A paleta
-padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`. Links usam `primary`.
+ele não chega a 3:1 sobre o cartão escuro. Também no escuro, o que flutua (menus, listas, submenu, calendário, barra de
+seleção, janelas e painéis) sobe um tom sobre o cartão, como no M3: `--floating` (17) no lugar da superfície e
+`--floating-container` (22) nos blocos e nos menus abertos dentro de uma janela (08/12/2026). Na impressão valem sempre as
+cores do claro (a paleta escura fica em `@media not print`). Texto de situação sobre a superfície usa a cor (`-600`); a
+tinta (`-ink`) só vale dentro do contêiner (`-100`). A câmera do documento pessoal e da selfie mantém as cores de antes
+(`.ods-camera`). Nas telas, use as classes do Tailwind de `resources/css/theme.css` (`bg-canvas`,
+`text-on-surface-variant`, `border-outline-variant`, `border-outline-control`, `bg-primary-container`; os nomes antigos `ink-*`, `accent-*`,
+`surface*` continuam valendo). Na trilha em PDF e nos e-mails, os hex de `tokens.json`; exceção: o "G" do `GoogleIcon`,
+nas cores do Google. A paleta padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`.
+Links usam `primary`.
 
 
 ## E-mails
@@ -226,27 +282,30 @@ E-mails: um único layout (template v1.1, `docs/identidade-visual/08-email`, Mus
 
 Marca (identidade visual v2, `docs/identidade-visual`): o nome se escreve sempre **ODSign** (O e D maiúsculos; nunca
 "OdSign"), e os textos do site e da ajuda passam por `SiteKit::brand`, que troca pelo nome de Configurações gerais;
-logotipos oficiais em `public/brand` (nunca redesenhar com a fonte): `AppLogo` usa a horizontal em cor nos fundos
-claros, a negativa nos escuros, só o símbolo onde `name=""` (menu recolhido e barra superior do celular) e a horizontal
-oficial com selo no Superadmin. O site usa `<x-site.logo>`. Favicon SVG, ícones instaláveis e manifesto ficam em
-`public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin › Configurações gerais substituem os
-oficiais. As formas das telas são as do Material 3 (seção Tokens); nos e-mails, todo objeto arredondado tem o mesmo raio
-nos quatro cantos (destaque e cartão 16, botão e caixa de mensagem 10, ícones 12 em `scripts/icons/mail.mjs`, com `?v=`
-do conteúdo no endereço por `EnvelopeNotification::image`); a trilha em PDF não tem caixas nem cartões desde 02/12/2026.
+logotipos oficiais em `public/brand` (nunca redesenhar com a fonte): `AppLogo` usa a horizontal em cor nos fundos claros,
+a negativa nos escuros, só o símbolo onde `name=""` (menu recolhido e barra superior do celular, também no Superadmin) e a
+horizontal oficial com selo no Superadmin, com a versão negativa no escuro. O site usa `<x-site.logo>`. Favicon SVG,
+ícones instaláveis e manifesto ficam em `public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin
+› Configurações gerais substituem os oficiais. As formas das telas são as do Material 3 (seção Tokens); nos e-mails, todo
+objeto arredondado tem o mesmo raio nos quatro cantos (destaque e cartão 16, botão e caixa de mensagem 10, ícones 12 em
+`scripts/icons/mail.mjs`, com `?v=` do conteúdo no endereço por `EnvelopeNotification::image`); a trilha em PDF não tem
+caixas nem cartões desde 02/12/2026.
 
 
 ## Avatares
 
-Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); contas usam `UiIconAvatar` com `Building2` e planos com `Package`. Sempre `:color-index` = id da entidade e tamanho `md` em todas as listas (`sm` só fora de listas: menu do cabeçalho, chip).
+Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); contas usam `UiIconAvatar` com `Building2` e planos com `Package`. Sempre `:color-index` = id da entidade e tamanho `md` em todas as listas (`sm` só fora de listas: menu do cabeçalho, chip). As quatro cores vêm da paleta (contêiner do primary, verde, azul médio e neutro; `.ods-avatar[data-color]`), nunca de tons fora dela.
 
 ## Tipografia
 
-Google Sans Flex (fonte variável, licença OFL; `@fontsource-variable/google-sans-flex` na web, a TTF oficial sem
-alteração no app do Android; o iPhone usa a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e das páginas públicas, com a escala do M3 da
-seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm` 14/20, `text-base` 16/24, `text-2xl` 24/32…;
-`font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento extra entre letras nos rótulos). Roboto Mono
-em códigos (`font-mono`). Códigos, IDs e valores numéricos usam `tabular-nums`. E-mails seguem com Inter e Arial de
-reserva e os PDFs com Arial (`App\Services\Pdf\PdfFont`); manuscritas só na assinatura digitada.
+Google Sans Flex (fonte variável, licença OFL; `@fontsource-variable/google-sans-flex` na web, a TTF oficial sem alteração
+no app do Android; o iPhone usa a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e
+das páginas públicas, com a escala do M3 da seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm`
+14/20, `text-base` 16/24, `text-2xl` 24/32…; `font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento
+extra entre letras nos rótulos). Roboto Mono em códigos (`font-mono`). `tabular-nums` só onde os números precisam se
+alinhar (colunas à direita, resumos de valores, contagens que mudam e o código de verificação): solto no texto, ele afasta
+os algarismos. Milhares sempre com o ponto (`toLocaleString('pt-BR')`). E-mails seguem com Inter e Arial de reserva e os
+PDFs com Arial (`App\Services\Pdf\PdfFont`); manuscritas só na assinatura digitada.
 
 
 ## Ícones (resumo)
@@ -274,8 +333,8 @@ recolhido, `.left` à esquerda) ou `<UiTooltip>` em botões desabilitados; não 
 
 ## Celular e layout responsivo
 
-Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 72 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
+Abaixo de 1024 px o menu abre como gaveta modal do M3, com o fundo escurecido. A navegação fecha com Escape, no fundo escurecido, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone na barra superior. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 68 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
 
 Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
 
-Interruptores de preferência (Medição de anúncios, Notificações) salvam a cada mudança, uma gravação por vez (o toast igual substitui o anterior), sem botão Salvar. Datas dentro de frases com `formatDateTime` ("em 11/11/2026 às 10:17"); a barra " | " só em tabela. Páginas de detalhe do Superadmin usam `SuperadminLayout` com `back` (link de voltar no lugar do título da seção); lista → detalhe na mesma página com `useTabUrl(..., { push: true })`, para o Voltar do navegador voltar à lista.
+Interruptores de preferência (Medição de anúncios, Notificações) salvam a cada mudança, uma gravação por vez (o toast igual substitui o anterior), sem botão Salvar. A margem lateral é a mesma na página, nos cartões e nos painéis (16 px). Datas dentro de frases com `formatDateTime` ("em 11/11/2026 às 10:17"); a barra " | " só em tabela. Páginas de detalhe do Superadmin usam `SuperadminLayout` com `back` (link de voltar no lugar do título da seção); lista → detalhe na mesma página com `useTabUrl(..., { push: true })`, para o Voltar do navegador voltar à lista.

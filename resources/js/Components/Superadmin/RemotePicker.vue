@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import { useRemoteSearch } from '@/composables/useRemoteSearch';
-import { ChevronDown, X } from '@/icons';
+import { ArrowDropDown, X } from '@/icons';
 import UiField, { fieldDescription } from '@/Components/ui/UiField.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -15,8 +15,9 @@ export interface PickItem {
 
 /**
  * Escolha de uma conta (ou pessoa) com a busca no servidor, no lugar das listas que traziam todas as contas. `chip`: filtro
- * das listas (mesmo visual do UiFilterMenu, com "Todas" para limpar); `field`: campo de formulário com rótulo (a escolhida
- * fica numa caixa com Trocar). O nome da escolhida vem do pai (`selected`), porque a lista não é carregada inteira.
+ * das listas (o chip do UiFilterMenu, "Conta: Todas", com a opção que limpa); `field`: campo de formulário com rótulo (a
+ * escolhida fica na caixa do campo, com o X que troca). Os resultados são os itens de duas linhas do menu. O nome da
+ * escolhida vem do pai (`selected`), porque a lista não é carregada inteira.
  */
 const props = withDefaults(
     defineProps<{
@@ -116,20 +117,21 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
         <button
             type="button"
             ref="trigger"
-            class="ods-filter-control"
+            class="ods-filter-control ods-hit"
+            :data-active="selected ? 'true' : undefined"
             :disabled="disabled"
             :aria-label="`${label}: ${selected?.name ?? placeholder}`"
             :aria-expanded="open"
             :aria-controls="listId"
             @click="open ? (open = false) : openList()"
         >
-            <span class="truncate">{{ selected?.name ?? placeholder }}</span><span class="ods-filter-chevron"><ChevronDown :size="16" aria-hidden="true" /></span>
+            <span class="truncate"><span class="ods-filter-name">{{ label }}: </span>{{ selected?.name ?? placeholder }}</span><span class="ods-filter-chevron"><ArrowDropDown :size="18" aria-hidden="true" /></span>
         </button>
-        <div v-if="open" class="absolute top-full z-30 mt-1 rounded-sm bg-surface-container p-2 shadow-md" :style="panelPos">
+        <div v-if="open" class="ods-menu absolute top-full z-30 mt-1" :style="panelPos">
             <UiSearchInput
                 ref="field"
                 v-model="q"
-                class="w-full"
+                class="mx-2 mb-2"
                 :placeholder="searchPlaceholder"
                 :label="`Buscar ${label.toLocaleLowerCase('pt-BR')}`"
                 role="combobox"
@@ -139,40 +141,41 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 :aria-activedescendant="open && active >= 0 && active < options.length ? `${listId}-${active}` : undefined"
                 @keydown="onKey"
             />
-            <ul :id="listId" role="listbox" :aria-label="label" class="mt-1 max-h-72 overflow-y-auto">
+            <ul :id="listId" role="listbox" :aria-label="label" class="max-h-72 overflow-y-auto">
                 <li
                     v-for="(o, i) in options"
                     :id="`${listId}-${i}`"
                     :key="o ? o.id : 'all'"
                     role="option"
                     :aria-selected="i === active"
-                    class="min-h-10 rounded-row px-2 py-2 text-sm hover:bg-surface-container-high"
-                    :class="{ 'bg-surface-container-high': i === active }"
+                    class="ods-menu-item"
+                    :class="{ 'ods-menu-item--double': o?.detail }"
+                    :data-active="i === active ? 'true' : undefined"
                     @mousedown.prevent
                     @click="choose(o)"
                     @mousemove="active = i"
                 >
-                    <template v-if="o">
-                        <span class="block truncate font-medium">{{ o.name }}</span>
-                        <span v-if="o.detail" class="block truncate text-xs text-on-surface-variant">{{ o.detail }}</span>
-                    </template>
-                    <span v-else class="text-accent-600">{{ allLabel }}</span>
+                    <span v-if="o" class="min-w-0 flex-1">
+                        <span class="block truncate">{{ o.name }}</span>
+                        <span v-if="o.detail" class="ods-list-detail truncate">{{ o.detail }}</span>
+                    </span>
+                    <span v-else>{{ allLabel }}</span>
                 </li>
             </ul>
-            <p v-if="loading" role="status" class="flex items-center gap-2 px-2 py-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando…</p>
+            <p v-if="loading" role="status" class="ods-menu-note"><UiSpinner size="sm" decorative />Buscando…</p>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="hint" role="status" class="px-2 py-2 text-xs text-on-surface-variant">{{ hint }}</p>
+            <p v-else-if="hint" role="status" class="ods-menu-note">{{ hint }}</p>
         </div>
     </div>
 
     <!-- Campo de formulário: a escolhida numa caixa (com Trocar) ou a busca com a lista embaixo. -->
     <UiField v-else :label="label" :error="error" :help="help" :required="required" :for="id">
-        <div v-if="selected" class="flex min-h-10 items-center gap-2 rounded-md border border-outline bg-surface px-3 py-1.5" :class="{ 'opacity-60': disabled }">
+        <div v-if="selected" class="ods-field flex items-center gap-2 py-2" :aria-disabled="disabled || undefined">
             <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium">{{ selected.name }}</span>
-                <span v-if="selected.detail" class="block truncate text-xs text-on-surface-variant">{{ selected.detail }}</span>
+                <span class="block truncate">{{ selected.name }}</span>
+                <span v-if="selected.detail" class="ods-list-detail truncate">{{ selected.detail }}</span>
             </span>
-            <button v-if="!disabled" ref="trigger" type="button" class="ods-hit -mr-1 shrink-0 rounded-sm p-1 text-on-surface-variant hover:bg-surface-container-high" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="18" /></button>
+            <button v-if="!disabled" ref="trigger" type="button" class="ods-icon-button -my-2 -mr-2" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="20" /></button>
         </div>
         <div v-else ref="root" class="relative" @focusout="onFocusOut">
             <UiSearchInput
@@ -195,7 +198,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 @keydown="onKey"
             />
             <!-- A lista fica no fluxo (empurra o resto, como a busca de candidatos da Equipe): nada é cortado na gaveta ou na janela. -->
-            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-outline-variant bg-surface p-1">
+            <div v-if="open && (ready || loading)" class="ods-panel mt-1 py-2">
                 <ul :id="listId" role="listbox" :aria-label="label" class="max-h-64 overflow-y-auto">
                     <li
                         v-for="(o, i) in items"
@@ -203,19 +206,22 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                         :key="o.id"
                         role="option"
                         :aria-selected="i === active"
-                        class="min-h-10 rounded-row px-3 py-2 text-sm hover:bg-surface-container-high"
-                        :class="{ 'bg-surface-container-high': i === active }"
+                        class="ods-menu-item"
+                        :class="{ 'ods-menu-item--double': o.detail }"
+                        :data-active="i === active ? 'true' : undefined"
                         @mousedown.prevent
                         @click="choose(o)"
                         @mousemove="active = i"
                     >
-                        <span class="block truncate font-medium">{{ o.name }}</span>
-                        <span v-if="o.detail" class="block truncate text-xs text-on-surface-variant">{{ o.detail }}</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate">{{ o.name }}</span>
+                            <span v-if="o.detail" class="ods-list-detail truncate">{{ o.detail }}</span>
+                        </span>
                     </li>
                 </ul>
-                <p v-if="loading" role="status" class="flex items-center gap-2 px-3 py-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando…</p>
+                <p v-if="loading" role="status" class="ods-menu-note"><UiSpinner size="sm" decorative />Buscando…</p>
                 <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-                <p v-else-if="hint" role="status" class="px-3 py-2 text-xs text-on-surface-variant">{{ hint }}</p>
+                <p v-else-if="hint" role="status" class="ods-menu-note">{{ hint }}</p>
             </div>
         </div>
     </UiField>

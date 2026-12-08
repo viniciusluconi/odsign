@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MessageSquareText, Plus, Receipt, Repeat, Building2 } from '@/icons';
+import { AlarmClock, MessageSquareText, Plus, Receipt, Repeat, Building2 } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
@@ -148,20 +148,20 @@ function clearFilters() {
         <!-- Ações da aba: em Faturas a principal é a cobrança avulsa; em Assinaturas, a nova assinatura. As abas de ajuste não têm. -->
         <template v-if="tab === 'payments' || tab === 'subscriptions'" #actions>
             <template v-if="tab === 'payments'">
-                <UiButton @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
-                <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                <UiButton @click="editSub()"><Repeat :size="18" />Nova assinatura</UiButton>
+                <UiButton variant="primary" @click="payDrawer = true"><Plus :size="18" />Cobrança avulsa</UiButton>
             </template>
             <template v-else>
-                <UiButton @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
-                <UiButton variant="primary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
+                <UiButton @click="payDrawer = true"><Plus :size="18" />Cobrança avulsa</UiButton>
+                <UiButton variant="primary" @click="editSub()"><Repeat :size="18" />Nova assinatura</UiButton>
             </template>
         </template>
 
         <StatGrid>
-            <StatCard label="Receita recorrente" :value="money(stats.mrr)" :detail="`por mês · ${plural(stats.subscriptions, 'pagante', 'pagantes')}${stats.courtesy ? ` · ${plural(stats.courtesy, 'cortesia', 'cortesias')}` : ''}`" tone="accent" />
-            <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="plural(stats.received_month_count, 'pagamento', 'pagamentos')" tone="success" :href="route('superadmin.billing.index', { status: 'received' })" />
+            <StatCard label="Receita recorrente" :value="money(stats.mrr)" :detail="`por mês · ${plural(stats.subscriptions, 'pagante', 'pagantes')}${stats.courtesy ? ` · ${plural(stats.courtesy, 'cortesia', 'cortesias')}` : ''}`" />
+            <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="plural(stats.received_month_count, 'pagamento', 'pagamentos')" :href="route('superadmin.billing.index', { status: 'received' })" />
             <StatCard label="A receber" :value="money(stats.pending_value)" :detail="plural(counts.pending ?? 0, 'pendente', 'pendentes')" :href="route('superadmin.billing.index', { status: 'pending' })" />
-            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count.toLocaleString('pt-BR')} em atraso`" :tone="stats.overdue_count ? 'danger' : undefined" :icon="stats.overdue_count ? CircleAlert : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
+            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count.toLocaleString('pt-BR')} em atraso`" :tone="stats.overdue_count ? 'danger' : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
         </StatGrid>
 
         <UiAlert v-if="!asaasActive" tone="warning" class="mb-5">
@@ -174,10 +174,10 @@ function clearFilters() {
         <!-- Faturas -->
         <template v-if="tab === 'payments'">
             <UiFilterBar :clearable="paymentsFiltered" @clear="clearFilters">
-                <SearchInput caption="Pesquisa" v-model="q" placeholder="ID do Asaas, descrição ou conta" width="w-full sm:w-72" />
+                <SearchInput caption="Pesquisa" v-model="q" placeholder="ID do Asaas, descrição ou conta" />
                 <ViewPills v-model="status" :views="views" />
-                <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
-                <UiFilterMenu label="Período" :model-value="filters.period" :options="Object.entries(periods).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ period: v, page: 1 })" />
+                <RemotePicker label="Conta" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
+                <UiFilterMenu label="Período" default-value="all" :model-value="filters.period" :options="Object.entries(periods).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ period: v, page: 1 })" />
             </UiFilterBar>
             <UiDataTable :meta="payments.meta" @page="(n) => apply({ page: n })">
                 <table v-if="payments.data.length" class="ods-table">
@@ -189,7 +189,7 @@ function clearFilters() {
                                 <div class="flex items-center gap-3">
                                     <UiIconAvatar :icon="Building2" :color-index="p.account_id" size="md" />
                                     <div class="min-w-0">
-                                        <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', p.account_id)" class="block truncate font-medium hover:underline">{{ p.account }}</Link>
+                                        <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', p.account_id)" class="ods-row-link block truncate font-medium">{{ p.account }}</Link>
                                         <span v-else class="block truncate font-medium">{{ p.account }}</span>
                                         <!-- Tablet: a descrição abaixo do nome (a coluna entra no computador largo) -->
                                         <p v-if="p.description" class="hidden truncate text-xs text-on-surface-variant md:block xl:hidden">{{ p.description }}</p>
@@ -203,7 +203,7 @@ function clearFilters() {
                                 </div>
                             </td>
                             <td class="hidden xl:table-cell">
-                                <span class="block max-w-xs">{{ p.description ?? '—' }}</span>
+                                <span class="block max-w-xs min-w-52">{{ p.description ?? '—' }}</span>
                                 <UiBadge v-if="p.asaas" tone="info" class="mt-1">Asaas</UiBadge>
                             </td>
                             <td class="text-right font-medium whitespace-nowrap tabular-nums">
@@ -223,7 +223,7 @@ function clearFilters() {
                     <UiButton @click="clearFilters">Limpar filtros</UiButton>
                 </UiEmptyState>
                 <UiEmptyState v-else title="Nenhuma cobrança ainda" description="Assine uma conta em um plano para gerar as cobranças recorrentes ou crie uma cobrança avulsa.">
-                    <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                    <UiButton variant="primary" @click="payDrawer = true"><Plus :size="18" />Cobrança avulsa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
         </template>
@@ -231,7 +231,7 @@ function clearFilters() {
         <!-- Assinaturas -->
         <template v-else-if="tab === 'subscriptions'">
         <UiFilterBar :clearable="subsFiltered" @clear="clearSubFilters">
-            <SearchInput caption="Pesquisa" v-model="subQ" placeholder="Conta, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="subQ" placeholder="Conta, e-mail ou CPF/CNPJ" />
             <ViewPills v-model="subView" :views="subViews" />
         </UiFilterBar>
         <UiDataTable :meta="subscriptions.meta" @page="(n) => apply({ sub_page: n }, 'subscriptions')">
@@ -243,7 +243,7 @@ function clearFilters() {
                             <div class="flex items-center gap-3">
                                 <UiIconAvatar :icon="Building2" :color-index="s.account_id" size="md" />
                                 <div class="min-w-0">
-                                    <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', s.account_id)" class="block truncate font-medium hover:underline">{{ s.account }}</Link>
+                                    <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', s.account_id)" class="ods-row-link block truncate font-medium">{{ s.account }}</Link>
                                     <span v-else class="block truncate font-medium">{{ s.account }}</span>
                                     <!-- Até o computador largo: o plano abaixo do nome (no celular, também o próximo marco e a situação) -->
                                     <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-on-surface-variant xl:hidden">
@@ -269,7 +269,7 @@ function clearFilters() {
                 <UiButton @click="clearSubFilters">Limpar filtros</UiButton>
             </UiEmptyState>
             <UiEmptyState v-else title="Nenhuma assinatura" description="Assine uma conta em um plano para gerar cobranças recorrentes.">
-                <UiButton variant="primary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
+                <UiButton variant="primary" @click="editSub()"><Repeat :size="18" />Nova assinatura</UiButton>
             </UiEmptyState>
         </UiDataTable>
         </template>
@@ -291,8 +291,8 @@ function clearFilters() {
             <UiCard title="Situação atual">
                 <dl class="space-y-2.5 text-sm">
                     <UiDetail label="Suspensão automática"><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></UiDetail>
-                    <UiDetail label="Cobranças vencidas"><span class="tabular-nums">{{ stats.overdue_count }}</span></UiDetail>
-                    <UiDetail label="Valor em atraso"><span class="tabular-nums">{{ money(stats.overdue_value) }}</span></UiDetail>
+                    <UiDetail label="Cobranças vencidas">{{ stats.overdue_count }}</UiDetail>
+                    <UiDetail label="Valor em atraso">{{ money(stats.overdue_value) }}</UiDetail>
                     <UiDetail label="Asaas" :value="asaasActive ? 'ativo' : 'desligado'" />
                 </dl>
                 <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>).</p>
@@ -303,9 +303,9 @@ function clearFilters() {
             <template v-if="detailMenu.length" #actions><UiRowMenu :items="detailMenu" label="Mais ações da cobrança" /></template>
             <template v-if="payment">
                 <dl class="ods-detail-summary ods-payment-summary">
-                    <UiDetail stacked label="Cobrança"><span class="font-medium tabular-nums">#{{ payment.id }}</span></UiDetail>
-                    <UiDetail stacked label="Vencimento"><span class="tabular-nums">{{ formatDate(payment.due_date, false) }}</span></UiDetail>
-                    <UiDetail stacked label="Valor"><span class="text-xl font-semibold tabular-nums">{{ money(payment.value) }}</span></UiDetail>
+                    <UiDetail stacked label="Cobrança"><span class="font-medium">#{{ payment.id }}</span></UiDetail>
+                    <UiDetail stacked label="Vencimento">{{ formatDate(payment.due_date, false) }}</UiDetail>
+                    <UiDetail stacked label="Valor"><span class="text-xl font-semibold">{{ money(payment.value) }}</span></UiDetail>
                 </dl>
                 <dl class="ods-payment-details">
                     <UiDetail stacked label="Conta" :value="payment.account" />

@@ -1,25 +1,107 @@
 <script setup lang="ts">
-import { useId } from 'vue';
-import { ChevronDown } from '@/icons';
+import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { ChevronDown, ChevronRight } from '@/icons';
+import { useSidebar } from '@/composables/useSidebar';
 import UiCollapse from './UiCollapse.vue';
 
 /**
- * Grupo do menu lateral que abre os subitens (Envelopes › Pastas, Superadmin › Clientes), no AppLayout e no
- * SuperadminLayout: o botão com o ícone (slot `icon`, 20 px na coluna dos outros itens), o rótulo, um contador (slot
- * `badge`) e a seta, e os subitens recuados no slot padrão, na expansão do UiCollapse. `v-model:open` abre e fecha;
- * `active` marca a seção da página aberta (a barra ultramar quando fechado); `nested` para um grupo dentro de outro.
+ * Grupo do menu lateral (Envelopes e as pastas, Configurações), o do console do Firebase: o botão com o ícone (slot
+ * `icon`, 20 px na coluna dos outros itens), o rótulo, um contador (slot `badge`) e o `chevron_right`, que abre os
+ * subitens (slot padrão) num painel encostado ao menu, na altura do botão e sempre dentro da janela. Com o menu recolhido,
+ * só o ícone, com a dica, um ponto no lugar do contador e o nome completo em `name`. Na gaveta do celular, os subitens
+ * abrem na própria lista (UiCollapse). `v-model:open` abre e fecha; `active` marca a seção da página aberta.
+ * Teclado: → abre e entra no painel, ↑ ↓ Home End andam nele, ← e Esc fecham e devolvem o foco ao botão; sair dele com o
+ * Tab, clicar fora ou escolher um subitem também fecha.
  */
-defineProps<{ label: string; active?: boolean; nested?: boolean }>();
+const props = defineProps<{ label: string; name?: string; active?: boolean }>();
 const open = defineModel<boolean>('open', { default: false });
+const { desktop, mini } = useSidebar();
 const id = useId();
+const root = ref<HTMLElement | null>(null);
+const trigger = ref<HTMLButtonElement | null>(null);
+const panel = ref<HTMLElement | null>(null);
+const top = ref('0px');
+
+const MARGIN = 8;
+/** O painel começa na altura do botão e sobe o que for preciso para caber na janela. */
+function place() {
+    if (!trigger.value || !panel.value) return;
+    const limit = window.innerHeight - panel.value.offsetHeight - MARGIN;
+    top.value = `${Math.max(MARGIN, Math.min(trigger.value.getBoundingClientRect().top, limit))}px`;
+}
+const items = () => Array.from(panel.value?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)') ?? []);
+
+function close(focusTrigger = false) {
+    open.value = false;
+    if (focusTrigger) trigger.value?.focus({ preventScroll: true });
+}
+async function onTriggerKey(e: KeyboardEvent) {
+    if (!desktop.value || e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    open.value = true;
+    await nextTick();
+    items()[0]?.focus();
+}
+function onPanelKey(e: KeyboardEvent) {
+    const list = items();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+    if (target !== undefined) list.at(target % list.length)?.focus();
+    else if (e.key === 'ArrowLeft') close(true);
+    else return;
+    e.preventDefault();
+}
+function onEsc(e: KeyboardEvent) {
+    if (!desktop.value || !open.value) return;
+    e.stopPropagation();
+    close(true);
+}
+/** Um subitem escolhido: o foco volta ao botão antes da ação (a janela que ela abrir devolve o foco a ele). */
+function onChoose(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest('a, button')) close(true);
+}
+function onFocusOut(e: FocusEvent) {
+    if (desktop.value && e.relatedTarget && !root.value?.contains(e.relatedTarget as Node)) close();
+}
+function onDoc(e: MouseEvent) {
+    if (desktop.value && open.value && !root.value?.contains(e.target as Node)) close();
+}
+
+watch(open, (v) => { if (v) void nextTick(place); });
+onMounted(() => {
+    document.addEventListener('mousedown', onDoc);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { capture: true, passive: true });
+});
+onBeforeUnmount(() => {
+    document.removeEventListener('mousedown', onDoc);
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, { capture: true });
+});
 </script>
 
 <template>
-    <div>
-        <button type="button" class="ods-nav-item ods-subnav-toggle" :class="{ 'ods-subnav-item': nested }" :aria-expanded="open" :aria-controls="id" :data-section-active="active" @click="open = !open">
-            <slot name="icon" /><span class="min-w-0 flex-1 truncate">{{ label }}</span><slot name="badge" />
-            <ChevronDown :size="20" class="ods-nav-chevron" :class="{ 'rotate-180': open }" />
+    <div ref="root" @keydown.esc="onEsc" @focusout="onFocusOut">
+        <button
+            ref="trigger"
+            type="button"
+            class="ods-nav-item"
+            :aria-expanded="open"
+            :aria-controls="id"
+            :aria-label="mini ? (name ?? label) : undefined"
+            :data-section-active="active"
+            v-tooltip.right="mini && !open ? label : null"
+            @click="open = !open"
+            @keydown="onTriggerKey"
+        >
+            <slot name="icon" />
+            <span v-if="mini && $slots.badge" class="ods-nav-dot" aria-hidden="true" />
+            <template v-if="!mini">
+                <span class="min-w-0 flex-1 truncate">{{ props.label }}</span><slot name="badge" />
+                <component :is="desktop ? ChevronRight : ChevronDown" :size="20" class="ods-nav-chevron" :class="{ 'rotate-180': open && !desktop }" aria-hidden="true" />
+            </template>
         </button>
-        <UiCollapse :id="id" :open="open"><div class="ods-subnav"><slot /></div></UiCollapse>
+        <div v-if="desktop && open" :id="id" ref="panel" role="group" :aria-label="label" class="ods-nav-flyout" :style="{ top }" @click="onChoose" @keydown="onPanelKey"><slot /></div>
+        <UiCollapse v-else-if="!desktop" :id="id" :open="open"><div class="ods-subnav"><slot /></div></UiCollapse>
     </div>
 </template>

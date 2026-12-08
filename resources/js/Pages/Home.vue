@@ -10,6 +10,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
@@ -42,7 +43,7 @@ const overviewRows = computed(() => [
     { label: 'Aguardando outras pessoas', value: props.overview.waiting, icon: Clock, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
     { label: 'Expiram em breve', value: props.overview.expiring, icon: AlarmClock, href: route('envelopes.index', { folder: 'expiring', sender: 'me' }) },
     { label: 'Rascunhos', value: props.overview.drafts, icon: FilePen, href: route('envelopes.index', { folder: 'drafts' }) },
-    { label: 'Concluídos (6 meses)', value: props.overview.completed, icon: FileCheck, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
+    { label: 'Concluídos (6\u00a0meses)', value: props.overview.completed, icon: FileCheck, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
 ]);
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
@@ -163,18 +164,17 @@ const planBanner = computed(() => {
 <template>
     <Head title="Início" />
     <AppLayout>
-        <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
+        <div class="ods-page" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
             <!-- Faixa do plano (administrador), só quando importa: na largura toda, acima da saudação. -->
             <section v-if="planBanner" class="ods-plan-banner" :data-tone="planBanner.tone" aria-labelledby="plano-atual">
                 <span class="ods-plan-banner-icon" aria-hidden="true"><component :is="planBanner.icon" :size="24" /></span>
                 <div class="ods-plan-banner-body">
                     <p id="plano-atual" class="ods-plan-banner-title">
-                        <span>{{ planBanner.tail ? `${planBanner.lead} ${planBanner.tail}` : planBanner.lead }}</span>
-                        <time v-if="planBanner.until" :datetime="plan?.until ?? undefined" class="ods-plan-banner-date">{{ planBanner.until }}</time>
+                        <span>{{ planBanner.tail ? `${planBanner.lead} ${planBanner.tail}` : planBanner.lead }}<template v-if="planBanner.until">&nbsp;<time :datetime="plan?.until ?? undefined">{{ planBanner.until }}</time></template></span>
                         <span v-if="planBanner.daysLeft !== null" class="ods-plan-banner-chip">{{ planBanner.daysLeft === 1 ? 'falta 1 dia' : `faltam ${planBanner.daysLeft} dias` }}</span>
                     </p>
                     <div v-if="planBanner.limit !== null" class="ods-plan-banner-usage" :data-tone="planBanner.usageTone">
-                        <p><strong>{{ planBanner.used }}</strong> de {{ planBanner.limit }} envelopes usados neste mês</p>
+                        <p><strong>{{ planBanner.used.toLocaleString('pt-BR') }}</strong> de {{ planBanner.limit.toLocaleString('pt-BR') }} envelopes usados neste mês</p>
                         <span class="ods-plan-banner-meter" role="progressbar" :aria-valuenow="planBanner.used" aria-valuemin="0" :aria-valuemax="planBanner.limit" aria-label="Envelopes usados neste mês">
                             <span :style="{ width: `${Math.max(planBanner.percent ?? 0, planBanner.used ? 4 : 0)}%` }" />
                         </span>
@@ -185,9 +185,7 @@ const planBanner = computed(() => {
                 </UiButton>
             </section>
             <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
-            <div class="ods-greeting-row">
-                <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, {{ firstName }}</template></h1>
-            </div>
+            <UiPageHeader :title="firstName ? `Boas-vindas, ${firstName}` : 'Boas-vindas'" />
             <div class="ods-home-grid">
                 <div class="ods-home-column">
                     <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela (ou escolher no computador)
@@ -202,7 +200,7 @@ const planBanner = computed(() => {
                             </h2>
                             <p class="ods-dropzone-detail">
                                 {{ formats }}, até 25 MB ·
-                                <button type="button" class="ods-dropzone-pick" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
+                                <button type="button" class="ods-dropzone-pick ods-hit" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
                             </p>
                         </div>
                         <UiButton variant="primary" class="ods-dropzone-action" :disabled="uploading" @click="start">Enviar documento</UiButton>
@@ -213,11 +211,11 @@ const planBanner = computed(() => {
                             <UiButton variant="ghost" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
                         </template>
                         <ul class="divide-y divide-outline-variant">
-                            <li v-for="t in tasks" :key="t.id" class="flex min-h-14 items-center gap-4 px-4 py-3 sm:px-6">
+                            <li v-for="t in tasks" :key="t.id" class="ods-list-item">
                                 <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
-                                <div class="min-w-0 flex-1">
-                                    <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
-                                    <p class="truncate text-xs text-on-surface-variant">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
+                                <div class="ods-list-text">
+                                    <p class="line-clamp-2 font-medium">{{ t.subject }}</p>
+                                    <p class="ods-list-detail truncate">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
                                 </div>
                                 <UiButton variant="primary" class="shrink-0" :loading="busy === t.id" @click="run(t.id, route('envelopes.sign-now', t.id))">Assinar<span class="sr-only"> {{ t.subject }}</span></UiButton>
                             </li>
@@ -228,7 +226,7 @@ const planBanner = computed(() => {
                             <UiButton variant="ghost" :href="route('envelopes.index')">Ver todos</UiButton>
                         </template>
                         <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes que você enviar ou assinar aparecem aqui.'">
-                            <template #icon><Mail :size="28" /></template>
+                            <template #icon><Mail :size="48" /></template>
                         </UiEmptyState>
                         <ul v-else class="divide-y divide-outline-variant">
                             <li v-for="a in activity" :key="a.id">
@@ -240,7 +238,7 @@ const planBanner = computed(() => {
                                     </time>
                                     <div class="min-w-0 flex-1">
                                         <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
-                                        <p class="truncate text-xs text-on-surface-variant">{{ a.sender }} · {{ relativeTime(a.updated_at) }}</p>
+                                        <p class="ods-list-detail truncate">{{ a.sender }} · {{ relativeTime(a.updated_at) }}</p>
                                     </div>
                                     <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" :signed-count="a.signed_count" :total-count="a.total_count" :waiting-names="a.waiting_names" />
                                 </Link>
@@ -251,17 +249,17 @@ const planBanner = computed(() => {
                 <aside class="ods-home-column" aria-label="Resumo e atalhos">
                     <UiCard title="Visão geral" :padded="false">
                         <ul class="divide-y divide-outline-variant">
-                            <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-summary-row">
-                                <component :is="o.icon" :size="18" /><span>{{ o.label }}</span><strong>{{ o.value }}</strong><ChevronRight :size="16" />
+                            <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-list-item">
+                                <component :is="o.icon" :size="24" /><span class="ods-list-text">{{ o.label }}</span><strong class="ods-list-value">{{ o.value }}</strong><ChevronRight :size="24" />
                             </Link></li>
                         </ul>
                     </UiCard>
                     <!-- Acesso rápido no layout da Visão geral (03/12/2026): linhas com ícone, nome e seta. -->
                     <UiCard title="Acesso rápido" :padded="false">
                         <ul class="divide-y divide-outline-variant">
-                            <li><Link :href="route('settings.signature')" class="ods-summary-row"><PenLine :size="18" /><span>Minha assinatura</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
-                            <li><Link :href="route('notifications.index')" class="ods-summary-row"><Bell :size="18" /><span>Notificações</span><ChevronRight :size="16" class="ml-auto" /></Link></li>
-                            <li><a :href="route('verify.show')" class="ods-summary-row"><ShieldCheck :size="18" /><span>Verificar autenticidade</span><ChevronRight :size="16" class="ml-auto" /></a></li>
+                            <li><Link :href="route('settings.signature')" class="ods-list-item"><PenLine :size="24" /><span class="ods-list-text">Minha assinatura</span><ChevronRight :size="24" /></Link></li>
+                            <li><Link :href="route('notifications.index')" class="ods-list-item"><Bell :size="24" /><span class="ods-list-text">Notificações</span><ChevronRight :size="24" /></Link></li>
+                            <li><a :href="route('verify.show')" class="ods-list-item"><ShieldCheck :size="24" /><span class="ods-list-text">Verificar autenticidade</span><ChevronRight :size="24" /></a></li>
                         </ul>
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
@@ -269,22 +267,23 @@ const planBanner = computed(() => {
                             <UiButton variant="ghost" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
                         </template>
                         <ul class="divide-y divide-outline-variant">
-                            <li v-for="(s, i) in steps" :key="s.key" class="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+                            <li v-for="(s, i) in steps" :key="s.key" class="ods-list-item items-start py-3">
                                 <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
                                 <!-- Marcador numerado: o passo do M3 (círculo de 24 no primary). -->
                                 <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">{{ i + 1 }}</span>
-                                <div class="min-w-0 flex-[1_1_9rem]">
+                                <!-- O botão embaixo do texto: a coluna é estreita no computador e no celular. -->
+                                <div class="ods-list-text pt-0.5">
                                     <p class="font-medium" :class="{ 'text-on-surface-variant line-through': s.done }">{{ s.title }}</p>
-                                    <p v-if="!s.done" class="text-sm text-on-surface-variant">{{ s.text }}</p>
+                                    <template v-if="!s.done">
+                                        <p class="mb-2 text-on-surface-variant">{{ s.text }}</p>
+                                        <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
+                                        <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
+                                        <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
+                                            <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
+                                        </UiTooltip>
+                                        <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
+                                    </template>
                                 </div>
-                                <template v-if="!s.done">
-                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
-                                    <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
-                                    <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
-                                        <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
-                                    </UiTooltip>
-                                    <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
-                                </template>
                             </li>
                         </ul>
                     </UiCard>
@@ -292,15 +291,15 @@ const planBanner = computed(() => {
             </div>
         </div>
         <UiModal v-model:open="aboutOpen" title="Conte sobre você">
-            <form id="about-form" class="space-y-4" @submit.prevent="saveAbout">
+            <form id="about-form" class="space-y-6" @submit.prevent="saveAbout">
                 <div>
-                    <UiSelect id="about-segment" v-model="about.segment" label="Seu ramo" :options="SEGMENTS" placeholder="Escolha" required :error="about.errors.segment" />
+                    <UiSelect id="about-segment" v-model="about.segment" label="Seu ramo" :options="SEGMENTS" placeholder="Selecione" required :error="about.errors.segment" />
                 </div>
                 <div v-if="about.segment === 'outro'">
                     <UiInput id="about-segment-other" v-model="about.segment_other" label="Qual?" maxlength="60" required :error="about.errors.segment_other" />
                 </div>
                 <div>
-                    <UiSelect id="about-heard" v-model="about.heard" label="Como conheceu o ODSign" :options="HEARD" placeholder="Escolha" required :error="about.errors.heard" />
+                    <UiSelect id="about-heard" v-model="about.heard" label="Como conheceu o ODSign" :options="HEARD" placeholder="Selecione" required :error="about.errors.heard" />
                 </div>
                 <div v-if="about.heard === 'outro'">
                     <UiInput id="about-heard-other" v-model="about.heard_other" label="Onde?" maxlength="60" required :error="about.errors.heard_other" />

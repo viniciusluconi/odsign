@@ -21,7 +21,7 @@ defineProps<{ items: ActivityItem[]; empty?: string }>();
             <div class="min-w-0 flex-1">
                 <ActivitySentence :user="l.user" :action="l.action" :target-type="l.target_type" :description="l.description" :impersonated="l.impersonated" />
                 <p v-if="l.changes && l.action === 'updated'" class="mt-0.5 truncate font-mono text-xs text-on-surface-variant" v-tooltip="JSON.stringify(l.changes)">{{ Object.keys(l.changes).join(', ') }}</p>
-                <p class="mt-0.5 text-xs text-on-surface-variant" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<template v-if="l.ip"> · <span class="tabular-nums">{{ l.ip }}</span></template></p>
+                <p class="mt-0.5 text-xs text-on-surface-variant" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<template v-if="l.ip"> · {{ l.ip }}</template></p>
             </div>
         </li>
     </ol>

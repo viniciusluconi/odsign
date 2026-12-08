@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
@@ -16,7 +17,7 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
@@ -131,10 +132,10 @@ function actions(u: U) {
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
         <!-- Quantos usuários a conta tem e quantos o plano permite. -->
-        <p class="text-right text-sm text-on-surface-variant" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</p>
+        <template #description><span :class="{ 'text-warning-600': atLimit }">{{ countLabel }}</span></template>
         <UiDataTable>
             <UiEmptyState v-if="!users.length" title="Nenhum usuário" description="Convide as pessoas da sua equipe que vão usar a conta.">
-                <template #icon><UsersIcon :size="28" /></template>
+                <template #icon><UsersIcon :size="48" /></template>
             </UiEmptyState>
             <table v-else class="ods-table">
                 <thead>
@@ -154,7 +155,7 @@ function actions(u: U) {
                                 <div class="min-w-0">
                                     <p class="truncate">{{ u.name }}<span v-if="u.id === meId" class="text-on-surface-variant"> (você)</span></p>
                                     <p class="truncate text-xs text-on-surface-variant">
-                                        {{ u.email }}<template v-if="u.phone"> · <span class="tabular-nums">{{ formatPhone(u.phone) }}</span><span v-if="!u.phone_verified" class="text-warning-600"> (não confirmado)</span></template>
+                                        {{ u.email }}<template v-if="u.phone"> · {{ formatPhone(u.phone) }}<span v-if="!u.phone_verified" class="text-warning-600"> (não confirmado)</span></template>
                                     </p>
                                     <!-- Celular: papel e situação abaixo do nome (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant md:hidden">
@@ -169,7 +170,7 @@ function actions(u: U) {
                         <td class="hidden whitespace-nowrap sm:table-cell">
                             <span class="inline-flex items-center gap-1"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge><UiInfoTip v-if="status(u).tip" :label="`Sobre a situação de ${u.name}`" :text="status(u).tip!" /></span>
                         </td>
-                        <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-on-surface-variant': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
+                        <td class="hidden whitespace-nowrap lg:table-cell"><UiDateCell v-if="u.last_login_at" :value="u.last_login_at" /><span v-else class="text-on-surface-variant">Nunca entrou</span></td>
                         <td>
                             <UiRowMenu :items="actions(u)" :label="`Ações para ${u.name}`" />
                         </td>
@@ -178,7 +179,7 @@ function actions(u: U) {
             </table>
         </UiDataTable>
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar usuário' : 'Convidar usuário'">
-            <form id="user-form" class="space-y-4" @submit.prevent="submit">
+            <form id="user-form" class="space-y-6" @submit.prevent="submit">
                 <UiInput id="user-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
                 <UiInput id="user-email" v-model="form.email" label="E-mail" type="email" required :help="editing ? 'É o login da pessoa.' : 'É o login da pessoa. O convite vai para este e-mail.'" :error="form.errors.email" />
                 <UiPhoneInput

@@ -81,22 +81,24 @@ const docs = 'https://www.smsmais.com/api-sms';
 
             <UiAlert v-if="provider.sandbox" tone="warning">Token de homologação (sbx_): nada é cobrado e só o celular verificado da conta na SMS Mais recebe SMS de verdade. Troque pelo token de produção antes de abrir para os clientes.</UiAlert>
 
-            <form :id="formId" class="space-y-4" @submit.prevent="submit">
+            <form :id="formId" class="space-y-6" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativa no painel" description="Ligada: usa as credenciais abaixo no lugar do .env. Desligada: volta ao .env deste servidor, se houver." />
                 <SmsProviderFields v-model:credentials="form.credentials" :type="provider.integration" :errors="errors" />
                 <p class="text-xs text-on-surface-variant">Segredos aparecem mascarados; para mantê-los, deixe o valor como está. Ficam cifrados no banco.</p>
                 <p v-if="form.isDirty" class="text-xs text-on-surface-variant">Salve antes de testar: o teste usa as credenciais salvas.</p>
             </form>
 
-            <section class="space-y-3 border-t border-outline-variant pt-5">
-                <h4 class="font-sans text-sm font-semibold">Webhook de entrega</h4>
-                <p class="text-sm text-on-surface-variant">
-                    No painel da SMS Mais, em <b>API &amp; Integrações</b>, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo token do fim da URL). As respostas dos destinatários são lidas de hora em hora.
-                </p>
+            <section class="space-y-4 border-t border-outline-variant pt-6">
+                <div>
+                    <h4 class="ods-section-title">Webhook de entrega</h4>
+                    <p class="text-sm text-on-surface-variant">
+                        No painel da SMS Mais, em <b>API &amp; Integrações</b>, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo token do fim da URL). As respostas dos destinatários são lidas de hora em hora.
+                    </p>
+                </div>
                 <UiCopyField label="URL do webhook" :value="provider.webhook.url" what="Endereço" compact />
                 <p v-if="!provider.webhook.url" class="text-xs text-warning-600">Salve as credenciais para gerar a URL (o token secreto vai nela).</p>
                 <p class="text-xs text-on-surface-variant">{{ provider.webhook.last_event_at ? `Último aviso ${relativeTime(provider.webhook.last_event_at)} (${formatDateTime(provider.webhook.last_event_at)}).` : 'Nenhum aviso recebido ainda.' }}</p>
-                <UiButton variant="ghost" size="sm" class="-ml-3 self-start" :href="docs" external target="_blank" rel="noopener">Documentação da {{ provider.label }}<ExternalLink :size="16" aria-hidden="true" /></UiButton>
+                <UiButton variant="ghost" size="sm" class="-ml-3 self-start" :href="docs" external target="_blank" rel="noopener">Documentação da {{ provider.label }}<ExternalLink :size="18" aria-hidden="true" /></UiButton>
             </section>
         </div>
         <template #footer>

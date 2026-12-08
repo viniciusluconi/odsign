@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, ArrowDown, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
@@ -468,6 +468,8 @@ const pending = computed(() => fields.value.filter((f) => f.required && !f.read_
 const ready = computed(() => pending.value.length === 0);
 /** Barra "Pronto para assinar?" no rodapé (com ela, no celular, o botão do cabeçalho some). */
 const barVisible = computed(() => ready.value && (started.value || !hasFields.value) && !locked.value && !doneInfo.value);
+/** Envelope com campos no documento: o botão flutuante que leva ao próximo campo, até a barra de baixo entrar. */
+const guideVisible = computed(() => hasFields.value && (!ready.value || !started.value) && !locked.value && !doneInfo.value);
 /**
  * Altura da barra de baixo, medida: o fim da página reserva o mesmo espaço, para a barra nunca cobrir o fim do documento
  * nem o rodapé (no celular, a frase dos passos, a do termo e o CPF podem somar quatro ou cinco linhas). Até medir, a
@@ -504,6 +506,13 @@ function goNext() {
     const el = document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`);
     scrollToElement(el, 'center');
     nextTick(() => (el?.querySelector('input,select,textarea,button') as HTMLElement | null)?.focus());
+}
+/** Botão flutuante: leva ao próximo campo; quando já diz "Assinar", leva à assinatura e abre a janela dela, como o campo. */
+function guide() {
+    const next = pending.value[0];
+    if (!started.value || next?.type !== 'signature') return goNext();
+    scrollToElement(document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`), 'center');
+    clickSignature(next);
 }
 function clickSignature(f: FieldInfo) {
     if (filled(f) && !hasSignature.value) return;
@@ -646,7 +655,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 <template>
     <Head :title="envelope.subject" />
     <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
-    <div class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : undefined">
+    <div class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : guideVisible ? { paddingBottom: '5.5rem', '--ods-bottom-bar': '4.5rem' } : undefined">
         <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-outline-variant bg-surface px-4 sm:gap-4 sm:px-5">
             <AppLogo name="" />
             <div class="min-w-0 flex-1">
@@ -697,33 +706,29 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center px-4 py-6 sm:p-6" :class="{ 'justify-center': !envelope.final_url }">
-            <div class="ods-panel w-full max-w-lg p-6 text-center sm:p-10">
+            <div class="ods-panel w-full max-w-lg p-6 text-center sm:pt-10">
                 <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
                 <p class="mt-2 text-on-surface-variant">{{ doneInfo.text }}</p>
                 <!-- Downloads: o documento com a trilha no fim (em destaque), o original e a trilha completa (ZIP com tudo) -->
-                <div v-if="downloads.length" class="mt-6 grid gap-2 text-left">
-                    <a
-                        v-for="d in downloads"
-                        :key="d.kind"
-                        :href="route('signing.download', [token, d.kind])"
-                        class="flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 transition-colors hover:bg-surface-container-low"
-                        :class="d.main ? 'border-primary' : 'border-outline-variant'"
-                    >
-                        <component :is="d.icon" :size="20" class="shrink-0 text-accent-600" aria-hidden="true" />
-                        <span class="min-w-0 flex-1"><span class="block font-medium text-on-surface">{{ d.label }}</span><span class="block text-sm text-on-surface-variant">{{ d.help }}</span></span>
-                        <Download :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
-                    </a>
-                </div>
+                <ul v-if="downloads.length" class="ods-list--bleed mt-6 divide-y divide-outline-variant border-t border-outline-variant">
+                    <li v-for="d in downloads" :key="d.kind">
+                        <a :href="route('signing.download', [token, d.kind])" class="ods-list-item">
+                            <component :is="d.icon" :size="24" :class="{ 'text-accent-600': d.main }" aria-hidden="true" />
+                            <span class="ods-list-text"><span class="block font-medium">{{ d.label }}</span><span class="ods-list-detail">{{ d.help }}</span></span>
+                            <Download :size="24" aria-hidden="true" />
+                        </a>
+                    </li>
+                </ul>
                 <!-- O documento e quem enviou (com o e-mail, para falar com o remetente) -->
-                <div class="mt-6 border-t border-outline-variant pt-4 text-sm">
+                <div class="-mx-6 border-t border-outline-variant px-6 pt-4 text-sm" :class="{ 'mt-6': !downloads.length }">
                     <p class="font-medium break-words text-on-surface">{{ envelope.subject }}</p>
                     <p class="mt-0.5 text-on-surface-variant">Enviado por {{ envelope.sender.name }}</p>
                     <p v-if="envelope.sender.email" class="text-on-surface-variant [overflow-wrap:anywhere]">{{ envelope.sender.email }}</p>
                 </div>
                 <!-- Convite a quem assinou sem conta (App\Support\SignerInvite): abaixo de tudo, um bloco só, sem janela. -->
-                <div v-if="signupUrl" class="mt-6 flex flex-col gap-3 rounded-lg border border-outline-variant p-4 sm:flex-row sm:items-center">
+                <div v-if="signupUrl" class="ods-detail-summary mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:text-left">
                     <p class="min-w-0 flex-1 text-sm">
                         <span class="block font-medium text-on-surface">Também precisa colher assinaturas?</span>
                         <span class="block text-on-surface-variant">Envie seus documentos pelo {{ appName }}. Comece grátis, sem cartão de crédito.</span>
@@ -748,7 +753,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
-                    <p v-if="envelope.message" class="mt-3 border-l-2 border-outline-variant pl-3 text-sm whitespace-pre-line text-on-surface-variant">{{ envelope.message }}</p>
+                    <p v-if="envelope.message" class="mt-3 border-l-2 border-outline-control pl-3 text-sm whitespace-pre-line text-on-surface-variant">{{ envelope.message }}</p>
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
                     <p v-if="!consented && !barVisible" class="mt-3 text-xs text-on-surface-variant">
                         Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
@@ -764,13 +769,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     </div>
                 </section>
             </div>
-            <button
-                v-if="hasFields && (!ready || !started)"
-                type="button"
-                class="fixed top-[120px] left-4 z-20 flex h-12 items-center gap-1 bg-primary pr-6 pl-5 font-medium text-primary-foreground [clip-path:polygon(0_0,85%_0,100%_50%,85%_100%,0_100%)]"
-                @click="goNext"
-            >
-                {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="20" />
+            <!-- O botão flutuante estendido do M3, embaixo à direita (08/12/2026; antes, uma seta que cobria o texto no celular) -->
+            <button v-if="guideVisible" type="button" class="ods-fab" @click="guide">
+                <component :is="started && pending[0]?.type === 'signature' ? PenLine : ArrowDown" :size="24" aria-hidden="true" />{{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}
             </button>
             <div v-for="(d, i) in documents" :key="d.id" class="mb-8">
                 <!-- Mais de um documento: o nome e a posição de cada um, para quem assina saber onde está. -->

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, TriangleAlert } from '@/icons';
+import { FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -63,9 +63,9 @@ const tabs = computed(() => [
 
 const connectionCard = computed(() => {
     const c = props.connection;
-    if (!c.configured) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'configure na aba Conexão', icon: CircleAlert };
-    if (c.last_test_ok === false || c.snapshot.error) return { value: 'Com erro', tone: 'danger' as const, detail: c.snapshot.error || c.last_error || 'falha no último teste', icon: CircleAlert };
-    return { value: 'Conectado', tone: 'success' as const, detail: c.snapshot.waba?.name ? `${c.snapshot.waba.name}${c.env ? ' · via .env' : ''}` : c.tested_at ? `testado ${relativeTime(c.tested_at)}` : 'ainda sem teste', icon: CircleCheck };
+    if (!c.configured) return { value: 'Não conectado', detail: 'configure na aba Conexão' };
+    if (c.last_test_ok === false || c.snapshot.error) return { value: 'Com erro', tone: 'danger' as const, detail: c.snapshot.error || c.last_error || 'falha no último teste' };
+    return { value: 'Conectado', detail: c.snapshot.waba?.name ? `${c.snapshot.waba.name}${c.env ? ' · via .env' : ''}` : c.tested_at ? `testado ${relativeTime(c.tested_at)}` : 'ainda sem teste' };
 });
 const sender = computed(() => props.connection.snapshot.numbers.find((n) => n.id === props.connection.phone_number_id));
 const deliveredPct = computed(() => (props.kpis.month_total ? Math.round((props.kpis.delivered / props.kpis.month_total) * 100) : 0));
@@ -105,8 +105,8 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
     <SuperadminLayout title="WhatsApp">
         <!-- Sem conexão, as ações dos modelos não aparecem: a ação principal é Configurar a conexão, no cartão abaixo. -->
         <template v-if="connection.configured && templateTabs" #actions>
-            <UiButton :loading="syncing" @click="sync"><RefreshCw :size="20" />Sincronizar</UiButton>
-            <UiButton variant="primary" @click="openTemplate('create')"><Plus :size="20" />Novo modelo</UiButton>
+            <UiButton :loading="syncing" @click="sync"><RefreshCw :size="18" />Sincronizar</UiButton>
+            <UiButton variant="primary" @click="openTemplate('create')"><Plus :size="18" />Novo modelo</UiButton>
         </template>
 
         <ChannelSetup v-if="!connection.configured && tab !== 'conexao'" :icon="MessageCircle" title="Conecte o WhatsApp da plataforma" :steps="SETUP_STEPS">
@@ -116,9 +116,9 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
         </ChannelSetup>
 
         <StatGrid>
-            <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" :icon="connectionCard.icon" />
+            <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" />
             <StatCard label="Números conectados" :value="connection.snapshot.numbers.length" :detail="sender ? `envia por ${sender.display_phone_number}` : 'nenhum escolhido'" />
-            <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" :tone="kpis.approved ? 'accent' : undefined" />
+            <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" />
             <StatCard
                 label="Mensagens no mês"
                 :value="kpis.month_total"
@@ -167,13 +167,13 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
 
         <!-- A única confirmação da página (criar os recomendados): a lista e o aviso da confirmação do celular no slot. -->
         <ConfirmDialog v-model:request="confirmRequest">
-            <ul class="mt-3 divide-y divide-outline-variant rounded-lg border border-outline-variant text-sm">
-                <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
-                    <span class="min-w-0"><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs break-all text-on-surface-variant">{{ r.name }}</span></span>
+            <ul class="ods-list--bleed mt-4 divide-y divide-outline-variant border-y border-outline-variant">
+                <li v-for="r in recommended" :key="r.name" class="ods-list-item">
+                    <span class="ods-list-text">{{ r.label }}<span class="ods-list-detail">{{ r.name }}</span></span>
                     <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }}</span>
                 </li>
             </ul>
-            <UiAlert tone="warning" class="mt-3">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>
+            <UiAlert tone="warning" class="mt-4">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>
         </ConfirmDialog>
     </SuperadminLayout>
 </template>

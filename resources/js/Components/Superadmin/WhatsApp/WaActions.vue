@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
-import { TONE_TEXT } from '@/lib/tones';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, MessageSquareText } from '@/icons';
+import { KeyRound, Link2, MessageSquareText } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -26,13 +25,13 @@ const groups = computed(() => {
     return out;
 });
 const templateOf = (a: WaAction) => props.templates.find((t) => t.id === a.template_id) ?? null;
-function state(a: WaAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; icon: typeof CircleCheck; detail: string } {
-    if (a.ready) return { label: 'Enviando', tone: 'success', icon: CircleCheck, detail: a.key === 'phone_verification' && a.required ? 'Confirmação obrigatória para usar o app' : 'Pronta' };
-    if (!a.template_id) return { label: a.fallback ? `Usa "${a.fallback}"` : 'Sem modelo', tone: 'neutral', icon: CircleMinus, detail: a.fallback ? 'Sem modelo próprio: envia com o modelo da outra ação, quando ela estiver pronta.' : (a.issues[0] ?? '') };
-    if (!a.active) return { label: 'Desligada', tone: 'neutral', icon: CircleMinus, detail: 'Ligue para enviar' };
+function state(a: WaAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; detail: string } {
+    if (a.ready) return { label: 'Enviando', tone: 'success', detail: a.key === 'phone_verification' && a.required ? 'Confirmação obrigatória para usar o app' : 'Pronta' };
+    if (!a.template_id) return { label: a.fallback ? `Usa "${a.fallback}"` : 'Sem modelo', tone: 'neutral', detail: a.fallback ? 'Sem modelo próprio: envia com o modelo da outra ação, quando ela estiver pronta.' : (a.issues[0] ?? '') };
+    if (!a.active) return { label: 'Desligada', tone: 'neutral', detail: 'Ligue para enviar' };
     const t = templateOf(a);
-    if (t && t.status !== 'APPROVED') return { label: 'Aguardando Meta', tone: 'warning', icon: CircleAlert, detail: a.issues[0] ?? '' };
-    return { label: 'Pendente', tone: 'danger', icon: CircleAlert, detail: a.issues[0] ?? '' };
+    if (t && t.status !== 'APPROVED') return { label: 'Aguardando Meta', tone: 'warning', detail: a.issues[0] ?? '' };
+    return { label: 'Pendente', tone: 'danger', detail: a.issues[0] ?? '' };
 }
 function toggle(a: WaAction, value: boolean) {
     if (value && !a.template_id) return emit('configure', a);
@@ -52,7 +51,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                 <template v-if="suggestions">{{ suggestions === 1 ? 'Há 1 ação com modelo correspondente para ligar.' : `Há ${suggestions} ações com modelo correspondente para ligar.` }}</template>
                 <template v-else>Use a associação automática depois de criar ou sincronizar modelos.</template>
             </p>
-            <UiButton :variant="suggestions ? 'primary' : 'secondary'" :loading="linking" @click="autoLink"><Link2 :size="20" />Associar automaticamente</UiButton>
+            <UiButton :variant="suggestions ? 'primary' : 'secondary'" :loading="linking" @click="autoLink"><Link2 :size="18" />Associar automaticamente</UiButton>
         </div>
         <!-- Uma tabela só, com o título de cada grupo numa linha: as colunas ficam alinhadas entre os grupos. -->
         <UiDataTable class="!mt-0">
@@ -75,9 +74,9 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>
-                                    <!-- Sob o nome, o que as colunas escondidas mostrariam: modelo, envios do mês e situação (celular). -->
-                                    <span class="block truncate text-xs text-on-surface-variant xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Sem modelo' }} · {{ a.sent_month }} no mês</span>
-                                    <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                                    <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), modelo e envios do mês. -->
+                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge></span>
+                                    <span class="mt-0.5 block truncate text-xs text-on-surface-variant xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Nenhum modelo' }} · {{ a.sent_month }} no mês</span>
                                 </span>
                             </button>
                         </td>
@@ -90,12 +89,12 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                <span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             </UiTooltip>
-                            <span v-else class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             <span v-if="a.key === 'phone_verification' && a.required && a.active" class="mt-1 block"><UiBadge tone="accent">Obrigatória</UiBadge></span>
                         </td>
-                        <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>
+                        <td class="hidden xl:table-cell">{{ a.sent_month }}</td>
                         <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
                     </tr>
                 </tbody>

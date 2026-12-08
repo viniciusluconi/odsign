@@ -29,7 +29,7 @@ function bySms() {
         <template #icon><CircleUser :size="24" /></template>
         <UiAlert v-if="notice" :tone="notice.tone" class="mb-5">{{ notice.text }}</UiAlert>
         <UiAlert v-if="status" tone="success" class="mb-5">{{ status }}</UiAlert>
-        <form class="space-y-4" @submit.prevent="submit">
+        <form class="space-y-6" @submit.prevent="submit">
             <!-- Com o e-mail já preenchido (vindo do cadastro ou do código por SMS), o foco vai direto para a senha -->
             <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :autofocus="!email" :error="form.errors.email" />
             <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="current-password" required :autofocus="!!email" :error="form.errors.password" />

@@ -7,6 +7,7 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiDateInput from '@/Components/ui/UiDateInput.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
@@ -114,6 +115,16 @@ function open(c?: Coupon) {
     form.clearErrors();
     drawer.value = true;
 }
+/** A validade em dois campos, a data e a hora, sobre o valor do formulário ("aaaa-mm-ddThh:mm"); sem a hora, o dia inteiro. */
+function validity(key: 'starts_at' | 'ends_at', whole: string) {
+    const part = (i: number) => form[key].split('T')[i] ?? '';
+    return {
+        date: computed({ get: () => part(0), set: (v: string | null | undefined) => (form[key] = v ? `${v}T${part(1) || whole}` : '') }),
+        time: computed({ get: () => part(1), set: (v: string | number | null | undefined) => (form[key] = part(0) ? `${part(0)}T${v || whole}` : '') }),
+    };
+}
+const { date: startDate, time: startTime } = validity('starts_at', '00:00');
+const { date: endDate, time: endTime } = validity('ends_at', '23:59');
 /** Código como o servidor guarda: maiúsculas, sem espaços. */
 const onCode = (v: string | number | null | undefined) => (form.code = String(v ?? '').toUpperCase().replace(/\s+/g, ''));
 function toggle<T>(list: T[], value: T, on: boolean) {
@@ -179,7 +190,7 @@ const menu = (c: Coupon) => [
 <template>
     <Head title="Planos · Cupons" />
     <SuperadminLayout title="Planos">
-        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="18" />Novo cupom</UiButton></template>
 
         <PageTabs model-value="coupons" :tabs="planTabs()" label="Planos" />
 
@@ -205,7 +216,7 @@ const menu = (c: Coupon) => [
                             <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" @click="open(c)">
                                 <UiIconAvatar :icon="BadgePercent" :color-index="c.id" size="md" />
                                 <span class="min-w-0">
-                                    <span class="block font-medium break-all tabular-nums hover:underline">{{ c.code }}</span>
+                                    <span class="block font-medium break-all hover:underline">{{ c.code }}</span>
                                     <span v-if="c.description" v-tooltip.truncated="c.description" class="block truncate text-xs text-on-surface-variant md:max-w-[16rem]">{{ c.description }}</span>
                                     <!-- Até o computador largo: o que as colunas escondidas mostram (a validade entra só no xl) -->
                                     <span class="block text-xs text-on-surface-variant xl:hidden"
@@ -214,7 +225,7 @@ const menu = (c: Coupon) => [
                                 </span>
                             </button>
                         </td>
-                        <td class="hidden whitespace-nowrap sm:table-cell"><span class="font-medium tabular-nums">{{ c.discount_pct }}%</span></td>
+                        <td class="hidden whitespace-nowrap sm:table-cell"><span class="font-medium">{{ c.discount_pct }}%</span></td>
                         <td class="hidden text-sm md:table-cell">
                             <span class="block">{{ plansLabel(c) }}</span>
                             <span class="block text-xs text-on-surface-variant">{{ cyclesLabel(c) }}</span>
@@ -239,8 +250,8 @@ const menu = (c: Coupon) => [
                 </tbody>
             </table>
             <UiEmptyState v-else :title="view === 'all' ? 'Nenhum cupom ainda' : 'Nenhum cupom aqui'" description="Crie um código de desconto para a pessoa informar na página de pagamento ao contratar um plano.">
-                <template #icon><BadgePercent :size="28" /></template>
-                <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton>
+                <template #icon><BadgePercent :size="48" /></template>
+                <UiButton variant="primary" @click="open()"><Plus :size="18" />Novo cupom</UiButton>
             </UiEmptyState>
         </UiDataTable>
         <p v-if="coupons.length" class="mt-3 text-xs text-on-surface-variant">
@@ -250,12 +261,12 @@ const menu = (c: Coupon) => [
         <!-- Cadastro do cupom em seções: o desconto, onde vale, quando vale e o uso. -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar cupom · ${editing.code}` : 'Novo cupom'" wide>
             <form id="coupon-form" class="space-y-6" novalidate @submit.prevent="submit">
-                <section class="space-y-5" aria-labelledby="coupon-sec-discount">
+                <section class="space-y-6" aria-labelledby="coupon-sec-discount">
                     <div>
-                        <h3 id="coupon-sec-discount" class="text-base font-semibold">Desconto</h3>
+                        <h3 id="coupon-sec-discount" class="ods-section-title">Desconto</h3>
                         <p class="text-sm text-on-surface-variant">Incide sobre o preço já com o desconto do plano e vale em todas as renovações, enquanto o plano e o ciclo forem mantidos.</p>
                     </div>
-                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiInput
                             id="coupon-code"
                             :model-value="form.code"
@@ -283,18 +294,18 @@ const menu = (c: Coupon) => [
                             :help="editing ? 'O desconto não muda depois de criar.' : `Até ${maxPct}%. Não muda depois de criar.`"
                         />
                     </div>
-                    <p v-if="pct > 0 && examples.length" class="rounded-md bg-surface-container-high px-3 py-2.5 text-xs text-on-surface-variant">
-                        Ex.: {{ examples[0].label }} de <span class="tabular-nums">{{ money(examples[0].from) }}</span> por
-                        <b class="font-medium text-on-surface tabular-nums">{{ money(examples[0].to) }}</b>, em todas as renovações.
+                    <p v-if="pct > 0 && examples.length" class="ods-detail-summary text-xs text-on-surface-variant">
+                        Ex.: {{ examples[0].label }} de {{ money(examples[0].from) }} por
+                        <b class="font-medium text-on-surface">{{ money(examples[0].to) }}</b>, em todas as renovações.
                         <template v-if="tooLow.length"> Em {{ tooLow.map((e) => e.label).join(', ') }} a cobrança ficaria abaixo de {{ money(minCharge) }} e o cupom é recusado.</template>
                     </p>
                 </section>
 
-                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-where">
-                    <h3 id="coupon-sec-where" class="text-base font-semibold">Onde vale</h3>
+                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-where">
+                    <h3 id="coupon-sec-where" class="ods-section-title">Onde vale</h3>
                     <fieldset>
                         <legend class="ods-label">Planos</legend>
-                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <UiCheckbox
                                 v-for="p in plans"
                                 :key="p.id"
@@ -309,7 +320,7 @@ const menu = (c: Coupon) => [
                     </fieldset>
                     <fieldset>
                         <legend class="ods-label">Ciclos</legend>
-                        <div class="flex flex-wrap gap-x-6 gap-y-2">
+                        <div class="flex flex-wrap gap-x-6 gap-y-4">
                             <UiCheckbox v-for="c in CYCLES" :key="c.value" :model-value="form.cycles.includes(c.value)" :label="c.label" @update:model-value="(v) => toggle(form.cycles, c.value, !!v)" />
                         </div>
                         <p v-if="form.errors.cycles" class="ods-error">{{ form.errors.cycles }}</p>
@@ -317,19 +328,21 @@ const menu = (c: Coupon) => [
                     </fieldset>
                 </section>
 
-                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-when">
-                    <h3 id="coupon-sec-when" class="text-base font-semibold">Validade e limite</h3>
-                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
-                        <UiInput id="coupon-starts" v-model="form.starts_at" type="datetime-local" label="Válido a partir de" :error="form.errors.starts_at" help="Horário de Brasília. Em branco, já vale." />
-                        <UiInput id="coupon-ends" v-model="form.ends_at" type="datetime-local" label="Válido até" :error="form.errors.ends_at" help="Inclusive o minuto informado. Em branco, sem prazo." />
+                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-when">
+                    <h3 id="coupon-sec-when" class="ods-section-title">Validade e limite</h3>
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+                        <UiDateInput id="coupon-starts" v-model="startDate" label="Válido a partir de" :max="endDate || undefined" :error="form.errors.starts_at" help="Em branco, já vale." />
+                        <UiInput id="coupon-starts-time" v-model="startTime" type="time" label="Hora do início" :disabled="!startDate" help="Horário de Brasília." />
+                        <UiDateInput id="coupon-ends" v-model="endDate" label="Válido até" :min="startDate || undefined" :error="form.errors.ends_at" help="Em branco, sem prazo." />
+                        <UiInput id="coupon-ends-time" v-model="endTime" type="time" label="Hora do fim" :disabled="!endDate" help="Inclusive o minuto informado." />
                     </div>
-                    <div class="sm:w-1/2 sm:pr-1.5">
+                    <div class="sm:w-1/2 sm:pr-2">
                         <UiInput id="coupon-limit" v-model="form.max_redemptions" type="number" min="1" step="1" label="Limite de usos" placeholder="Sem limite" :error="form.errors.max_redemptions" help="Cada conta usa o cupom uma vez." />
                     </div>
                 </section>
 
-                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-use">
-                    <h3 id="coupon-sec-use" class="text-base font-semibold">Uso</h3>
+                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="coupon-sec-use">
+                    <h3 id="coupon-sec-use" class="ods-section-title">Uso</h3>
                     <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno." />
                     <UiSwitch v-model="form.active" label="Cupom ativo" description="Desligado, não vale para novas contratações. Quem já usou continua com o desconto." />
                 </section>

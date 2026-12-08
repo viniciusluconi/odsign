@@ -14,7 +14,7 @@ export interface SelectOption {
 
 /**
  * Seleção de uma opção (combobox com lista própria, no lugar do <select> nativo), no desenho do campo do Firebase (a
- * caixa de 36 com a seta `arrow_drop_down`) e a lista no menu do Material 3: rótulo, ajuda e erro pelo UiField,
+ * caixa de 36 com a seta `arrow_drop_down` de 24) e a lista no menu (itens de 36): rótulo, ajuda e erro pelo UiField,
  * teclado completo (↑ ↓ Home End, Enter, Esc, digitar a primeira letra), lista no <body> sem ser cortada por tabelas.
  * `placeholder` vira a opção vazia (null). `size="sm"` nos filtros e na paginação; `variant="bare"` sem borda, embutido
  * (chips, campos sobre o PDF). Opção com `icon` mostra o ícone na lista e no campo. Sem `label`, passe `aria-label`.
@@ -223,8 +223,8 @@ const triggerClasses = computed(() => {
             @keydown="onKey"
         >
             <component :is="current.icon" v-if="current?.icon" :size="compact ? 18 : 20" aria-hidden="true" class="shrink-0" />
-            <span class="min-w-0 flex-1 truncate" :class="{ 'text-on-surface-variant': isPlaceholder }">{{ display }}</span>
-            <span class="ods-select-arrow"><ArrowDropDown :size="20" aria-hidden="true" /></span>
+            <span class="min-w-0 flex-1 truncate" :class="{ 'ods-select-placeholder': isPlaceholder }">{{ display }}</span>
+            <span class="ods-select-arrow"><ArrowDropDown :size="24" aria-hidden="true" /></span>
         </button>
         <Teleport :to="target">
             <ul
@@ -251,7 +251,7 @@ const triggerClasses = computed(() => {
                     @mousedown.prevent
                     @click="choose(o)"
                 >
-                    <component :is="o.icon" v-if="o.icon" :size="20" aria-hidden="true" />
+                    <component :is="o.icon" v-if="o.icon" :size="24" aria-hidden="true" />
                     {{ o.label }}
                 </li>
             </ul>

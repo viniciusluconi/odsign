@@ -59,7 +59,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
             Para ligar a conta Google <b class="[overflow-wrap:anywhere]">{{ googleEmail }}</b> à sua conta, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o
             Google.
         </p>
-        <form class="space-y-4" @submit.prevent="confirmPassword">
+        <form class="space-y-6" @submit.prevent="confirmPassword">
             <UiInput id="password" v-model="passwordForm.password" label="Senha atual" type="password" autocomplete="current-password" required autofocus :error="passwordForm.errors.password" />
             <UiButton type="submit" variant="primary" block :loading="passwordForm.processing">Confirmar e entrar</UiButton>
         </form>
@@ -69,7 +69,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
                 <UiButton variant="secondary" block :loading="sending" @click="sendCode"><Sms v-if="!sending" :size="20" />Receber código por SMS em {{ sms }}</UiButton>
                 <p v-if="smsError" class="ods-error" role="alert">{{ smsError }}</p>
             </template>
-            <form v-else class="space-y-4" @submit.prevent="confirmCode">
+            <form v-else class="space-y-6" @submit.prevent="confirmCode">
                 <UiCodeInput id="code" v-model="codeForm.code" required :error="codeForm.errors.code" :help="`Enviado por SMS para ${sms}. Vale por ${ttl} minutos.`" />
                 <UiCodeSubmit :code="codeForm.code" variant="secondary" :loading="codeForm.processing" :wait="wait" :sending="sending" @resend="sendCode">Confirmar com o código</UiCodeSubmit>
             </form>

@@ -119,43 +119,43 @@ function sendPasswordLink() {
 <template>
     <Head title="Segurança" />
     <SettingsLayout title="Segurança">
-        <UiCard title="Segurança" description="Como você entra e a sua senha.">
-            <ul class="-my-3 divide-y divide-outline-variant text-sm">
-                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                    <KeyRound :size="20" class="shrink-0 text-on-surface-variant" />
-                    <div class="min-w-[12rem] flex-1">
+        <UiCard title="Como você entra" :padded="false">
+            <ul class="divide-y divide-outline-variant">
+                <li class="ods-list-item ods-list-item--actions">
+                    <KeyRound :size="24" />
+                    <div class="ods-list-text">
                         <p class="font-medium">E-mail e senha</p>
-                        <p class="break-all text-on-surface-variant">{{ props.email }}</p>
+                        <p class="ods-list-detail break-all">{{ props.email }}</p>
                     </div>
                     <UiButton size="sm" @click="openPassword">Alterar senha</UiButton>
                 </li>
-                <li v-if="logins.google" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                    <GoogleIcon :size="20" class="shrink-0" />
-                    <div class="min-w-[12rem] flex-1">
+                <li v-if="logins.google" class="ods-list-item ods-list-item--actions">
+                    <GoogleIcon :size="24" />
+                    <div class="ods-list-text">
                         <p class="font-medium">Google</p>
-                        <p class="text-on-surface-variant">
+                        <p class="ods-list-detail">
                             {{ logins.google.email ? `Vinculado a ${logins.google.email}${logins.google.linked_at ? ` desde ${formatDate(logins.google.linked_at, false)}` : ''}.` : 'Não vinculado. Para vincular, use Continuar com o Google no login.' }}
                         </p>
                     </div>
                     <UiButton v-if="logins.google.email && !impersonating" size="sm" @click="unlinkOpen = true">Desvincular</UiButton>
                 </li>
-                <li v-if="logins.sms" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                    <MessageSquareText :size="20" class="shrink-0 text-on-surface-variant" />
-                    <div class="min-w-[12rem] flex-1">
+                <li v-if="logins.sms" class="ods-list-item ods-list-item--actions">
+                    <MessageSquareText :size="24" />
+                    <div class="ods-list-text">
                         <p class="font-medium">Código por SMS</p>
-                        <p class="text-on-surface-variant">No celular confirmado <span class="tabular-nums">{{ logins.sms }}</span>: no login, use Receber código por SMS.</p>
+                        <p class="ods-list-detail">No celular confirmado {{ logins.sms }}: no login, use Receber código por SMS.</p>
                     </div>
                 </li>
-                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                    <ShieldCheck :size="20" class="shrink-0 text-on-surface-variant" />
-                    <div class="min-w-[12rem] flex-1">
+                <li class="ods-list-item ods-list-item--actions">
+                    <ShieldCheck :size="24" />
+                    <div class="ods-list-text">
                         <p class="font-medium">Verificação em duas etapas</p>
-                        <p v-if="twoFactor.enabled" class="text-on-surface-variant">
+                        <p v-if="twoFactor.enabled" class="ods-list-detail">
                             Ativa{{ twoFactor.confirmed_at ? ` desde ${formatDate(twoFactor.confirmed_at, false)}` : '' }}: depois da senha ou do Google, o login
                             pede o código do app autenticador.
                             {{ twoFactor.codes_left === 1 ? 'Resta 1 código de recuperação.' : `Restam ${twoFactor.codes_left} códigos de recuperação.` }}
                         </p>
-                        <p v-else class="text-on-surface-variant">
+                        <p v-else class="ods-list-detail">
                             {{ twoFactor.required ? 'Obrigatória para o Superadmin.' : 'Desativada.' }}
                             Proteja a conta com o código de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password).
                         </p>
@@ -172,9 +172,9 @@ function sendPasswordLink() {
         </UiCard>
 
         <UiModal v-model:open="setupOpen" title="Ativar a verificação em duas etapas" size="sm" @update:open="closeSetup">
-            <form v-if="twoFactor.setup" id="two-factor-setup" class="space-y-4 text-sm" @submit.prevent="confirmTwoFactor">
+            <form v-if="twoFactor.setup" id="two-factor-setup" class="space-y-6 text-sm" @submit.prevent="confirmTwoFactor">
                 <p>No app autenticador do celular, adicione uma conta e leia o QR Code. Depois, digite o código que o app mostrar.</p>
-                <img :src="twoFactor.setup.qr" alt="QR Code da verificação em duas etapas" class="mx-auto size-48 rounded-row bg-white p-2" />
+                <img :src="twoFactor.setup.qr" alt="QR Code da verificação em duas etapas" class="mx-auto size-48 rounded-md bg-white p-2" />
                 <div class="text-on-surface-variant">
                     <p>Não consegue ler o QR Code? Digite esta chave no app:</p>
                     <p class="mt-1 font-mono break-all text-on-surface select-all">{{ twoFactor.setup.secret }}</p>
@@ -193,7 +193,7 @@ function sendPasswordLink() {
                     Guarde estes códigos num lugar seguro (um gerenciador de senhas, por exemplo). Sem o celular, cada um entra uma vez no lugar do código
                     do app. Eles não aparecem de novo.
                 </p>
-                <ul class="grid grid-cols-2 gap-2 rounded-row bg-surface-container-high p-3 font-mono tabular-nums select-all">
+                <ul class="ods-detail-summary grid grid-cols-2 gap-2 font-mono select-all">
                     <li v-for="code in twoFactor.recovery_codes ?? []" :key="code">{{ code }}</li>
                 </ul>
             </div>
@@ -203,7 +203,7 @@ function sendPasswordLink() {
             </template>
         </UiModal>
         <UiModal :open="checkAction !== null" :title="checkAction === 'disable' ? 'Desativar a verificação em duas etapas' : 'Gerar novos códigos de recuperação'" size="sm" @update:open="(v: boolean) => !v && (checkAction = null)">
-            <form id="two-factor-check" class="space-y-4 text-sm" @submit.prevent="submitCheck">
+            <form id="two-factor-check" class="space-y-6 text-sm" @submit.prevent="submitCheck">
                 <p v-if="checkAction === 'disable'">O login volta a pedir só a senha ou o Google. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
                 <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
                 <UiInput id="two-factor-check-code" v-model="checkForm.code" label="Código" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="checkForm.errors.code" />
@@ -215,7 +215,7 @@ function sendPasswordLink() {
         </UiModal>
 
         <UiModal v-model:open="pwOpen" title="Alterar senha" size="sm">
-            <form id="password-form" class="space-y-4" @submit.prevent="savePassword">
+            <form id="password-form" class="space-y-6" @submit.prevent="savePassword">
                 <div>
                     <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
                     <p v-if="!impersonating" class="mt-1.5 text-xs text-on-surface-variant">

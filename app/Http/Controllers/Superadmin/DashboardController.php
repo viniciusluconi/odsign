@@ -114,7 +114,7 @@ class DashboardController extends Controller
         $actors = ActivityLog::whereNotNull('user_id')->where('created_at', '>=', now()->subDays(30))->distinct()->count('user_id');
 
         return Inertia::render('Superadmin/Activity', [
-            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l)), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]],
+            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l)), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
             'filters' => ['q' => $request->input('q', ''), 'type' => $type, 'period' => $period, 'actor' => $actor?->id, 'actor_name' => $actor?->name, 'account' => $account?->id, 'account_name' => $account?->name],
             'counts' => [
                 'all' => $base()->count(),

@@ -82,11 +82,13 @@ const menu = (t: WaTemplate) => [
 <template>
     <div>
         <UiFilterBar>
-            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou texto" />
             <ViewPills v-model="view" :views="views" />
-            <UiTooltip v-if="missingRecommended" :text="configured ? null : NOT_CONNECTED" class="sm:ml-auto">
-                <UiButton :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
-            </UiTooltip>
+            <div v-if="missingRecommended" class="ods-filter-actions">
+                <UiTooltip :text="configured ? null : NOT_CONNECTED" class="max-sm:flex-1">
+                    <UiButton :disabled="!configured" @click="emit('recommended')"><Sparkles :size="18" />Criar recomendados ({{ missingRecommended }})</UiButton>
+                </UiTooltip>
+            </div>
         </UiFilterBar>
 
         <UiDataTable>
@@ -127,10 +129,10 @@ const menu = (t: WaTemplate) => [
             <UiEmptyState v-else :title="live.length ? 'Nenhum modelo neste filtro' : 'Nenhum modelo ainda'" :description="live.length ? 'Troque o filtro ou a busca.' : 'Crie os modelos recomendados com um clique (a Meta aprova em minutos a algumas horas) ou crie o seu.'">
                 <div v-if="!live.length" class="flex flex-wrap justify-center gap-2">
                     <UiTooltip :text="configured ? null : NOT_CONNECTED">
-                        <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar modelos recomendados</UiButton>
+                        <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="18" />Criar modelos recomendados</UiButton>
                     </UiTooltip>
                     <UiTooltip :text="configured ? null : NOT_CONNECTED">
-                        <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="20" />Novo modelo</UiButton>
+                        <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="18" />Novo modelo</UiButton>
                     </UiTooltip>
                 </div>
             </UiEmptyState>
@@ -151,7 +153,7 @@ const menu = (t: WaTemplate) => [
                 <dl class="space-y-2 text-sm">
                     <UiDetail v-if="viewing.parameters.length" stacked label="Parâmetros" :value="viewing.parameters.map((p) => p.label).join(', ')" />
                     <UiDetail stacked label="Usado em" :value="viewing.used_by.length ? viewing.used_by.map(actionLabel).join(', ') : 'nenhuma ação'" />
-                    <UiDetail v-if="viewing.meta_id" stacked label="ID na Meta"><span class="text-xs font-medium tabular-nums">{{ viewing.meta_id }}</span></UiDetail>
+                    <UiDetail v-if="viewing.meta_id" stacked label="ID na Meta"><span class="text-xs font-medium">{{ viewing.meta_id }}</span></UiDetail>
                     <UiDetail stacked label="Atualizado" :value="formatDateTime(viewing.updated_at)" />
                 </dl>
                 <p v-if="!viewing.form" class="text-xs text-on-surface-variant">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>

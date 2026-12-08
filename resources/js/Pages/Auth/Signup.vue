@@ -150,7 +150,7 @@ const stepCount = computed(() => (props.google ? 2 : 3));
         <!-- Da etapa 2 em diante: o indicador linear mostra o quanto falta -->
         <div v-if="step !== 'email'" class="ods-auth-progress">
             <span class="ods-auth-progress-bar" aria-hidden="true"><span :style="{ width: `${(stepNumber / stepCount) * 100}%` }" /></span>
-            <span class="tabular-nums">Etapa {{ stepNumber }} de {{ stepCount }}</span>
+            <span>Etapa {{ stepNumber }} de {{ stepCount }}</span>
         </div>
 
         <!-- 1/3: o e-mail -->
@@ -169,7 +169,7 @@ const stepCount = computed(() => (props.google ? 2 : 3));
                     sua conta e conclua a contratação em seguida.
                 </UiAlert>
                 <UiAlert v-if="!available" tone="warning">O cadastro está indisponível no momento. Tente de novo mais tarde ou fale com o suporte.</UiAlert>
-                <form v-else class="space-y-4" novalidate @submit.prevent="start">
+                <form v-else class="space-y-6" novalidate @submit.prevent="start">
                     <UiInput v-if="google" id="email" :model-value="google.email" label="E-mail" type="email" readonly help="Confirmado pelo Google. Você vai entrar com a sua conta Google." />
                     <UiInput v-else id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
                     <!-- Armadilha para robôs: pessoas não veem nem preenchem este campo. -->
@@ -192,9 +192,9 @@ const stepCount = computed(() => (props.google ? 2 : 3));
         </template>
 
         <!-- 2/3: os dados -->
-        <form v-else-if="step === 'details'" class="space-y-4" novalidate @submit.prevent="next">
+        <form v-else-if="step === 'details'" class="space-y-6" novalidate @submit.prevent="next">
             <UiAlert v-if="errors.signup" tone="danger">{{ errors.signup }}</UiAlert>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                 <UiInput id="first_name" v-model="detailsForm.first_name" label="Nome" autocomplete="given-name" required autofocus :error="detailsForm.errors.first_name || local.first_name" />
                 <UiInput id="last_name" v-model="detailsForm.last_name" label="Sobrenome" autocomplete="family-name" required :error="detailsForm.errors.last_name || local.last_name" />
             </div>
@@ -209,7 +209,7 @@ const stepCount = computed(() => (props.google ? 2 : 3));
         <!-- 3/3: o código por e-mail -->
         <form v-else @submit.prevent="verify">
             <p class="ods-auth-text">Enviamos um código de 6 dígitos para <b class="[overflow-wrap:anywhere]">{{ email }}</b>. Digite-o para liberar o acesso. Se não encontrar, confira a caixa de spam.</p>
-            <div class="space-y-4">
+            <div class="space-y-6">
                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
                 <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="resending" @resend="resend">
                     Confirmar e entrar

@@ -37,7 +37,7 @@ function go() {
         </div>
         <template #footer>
             <UiButton variant="ghost" :disabled="busy" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="primary" :loading="busy" @click="go"><LogIn :size="20" />Acessar como</UiButton>
+            <UiButton variant="primary" :loading="busy" @click="go"><LogIn :size="18" />Acessar como</UiButton>
         </template>
     </UiModal>
 </template>

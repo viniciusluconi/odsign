@@ -73,9 +73,9 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             </p>
             <p class="mt-0.5 text-xs text-on-surface-variant">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
             <template #actions>
-                <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="20" />Acessar como</UiButton>
-                <UiButton @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
-                <UiRowMenu :items="menu" label="Mais ações do usuário" bordered />
+                <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="18" />Acessar como</UiButton>
+                <UiButton @click="editOpen = true"><Pencil :size="18" />Editar</UiButton>
+                <UiRowMenu :items="menu" label="Mais ações do usuário" />
             </template>
         </DetailHeader>
 
@@ -83,7 +83,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             <div class="space-y-6">
                 <div class="grid grid-cols-2 gap-3 sm:gap-4">
                     <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
-                    <StatCard label="Sessões ativas" :value="stats.sessions" :tone="stats.sessions ? 'accent' : 'neutral'" />
+                    <StatCard label="Sessões ativas" :value="stats.sessions" />
                 </div>
                 <UiCard title="Detalhes">
                     <!-- Tablet: os dados em duas colunas (a coluna lateral só existe do computador para cima). -->
@@ -99,13 +99,13 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                         <UiDetail label="E-mail verificado" :value="user.email_verified_at ? formatDate(user.email_verified_at, false) : 'não'" />
                         <UiDetail label="Celular">
                             <span class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                <span class="tabular-nums">{{ user.phone ? formatPhone(user.phone) : '—' }}</span>
+                                <span>{{ user.phone ? formatPhone(user.phone) : '—' }}</span>
                                 <UiBadge v-if="user.phone" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'confirmado' : 'não confirmado' }}</UiBadge>
                             </span>
                         </UiDetail>
                         <UiDetail label="Fuso horário" :value="user.timezone ?? 'padrão'" />
                         <UiDetail label="Criado em" :value="formatDate(user.created_at, false)" />
-                        <UiDetail label="ID"><span class="font-medium tabular-nums">{{ user.id }}</span></UiDetail>
+                        <UiDetail label="ID"><span class="font-medium">{{ user.id }}</span></UiDetail>
                     </dl>
                 </UiCard>
             </div>
@@ -132,9 +132,9 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                                 <tr v-for="s in sessions" :key="s.id">
                                     <td v-tooltip="s.agent">
                                         {{ browser(s.agent) }} <span class="text-on-surface-variant">{{ os(s.agent) }}</span>
-                                        <span v-if="s.ip" class="block text-xs font-medium text-on-surface-variant tabular-nums sm:hidden">{{ s.ip }}</span>
+                                        <span v-if="s.ip" class="block text-xs font-medium text-on-surface-variant sm:hidden">{{ s.ip }}</span>
                                     </td>
-                                    <td class="hidden text-xs font-medium tabular-nums sm:table-cell">{{ s.ip ?? '—' }}</td>
+                                    <td class="hidden text-xs font-medium sm:table-cell">{{ s.ip ?? '—' }}</td>
                                     <td v-tooltip="formatDate(s.last_activity)" class="whitespace-nowrap">{{ relativeTime(s.last_activity) }}</td>
                                 </tr>
                             </tbody>

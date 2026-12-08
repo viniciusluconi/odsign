@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
+import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -218,8 +218,8 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
         <!-- Visão geral: indicadores e todas as integrações, por grupo. Clicar numa abre a página dela. -->
         <template v-if="!current">
             <StatGrid>
-                <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="kpis.untested ? `${kpis.untested} ainda sem teste` : kpis.active ? 'todas testadas' : 'nenhuma ligada no painel'" tone="accent" />
-                <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors === 1 ? 'falhou no último teste' : kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : 'success'" :icon="kpis.errors ? CircleAlert : CircleCheck" />
+                <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="kpis.untested ? `${kpis.untested} ainda sem teste` : kpis.active ? 'todas testadas' : 'nenhuma ligada no painel'" />
+                <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors === 1 ? 'falhou no último teste' : kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : undefined" />
                 <StatCard label="Usando .env" :value="kpis.env" detail="desligadas no painel, configuradas no servidor" />
                 <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDateTime(kpis.tested) : 'teste cada integração após configurar'" />
             </StatGrid>
@@ -239,8 +239,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                     </div>
                     <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant">
                         <UiBadge :tone="x.s.tone" class="whitespace-nowrap">{{ x.s.label }}</UiBadge>
-                        <span v-if="source(x.i) !== '—'">{{ source(x.i) }} ·</span>
-                        <span v-tooltip="x.i.last_tested_at ? formatDate(x.i.last_tested_at) : null">{{ testedLabel(x.i) }}</span>
+                        <span v-tooltip="x.i.last_tested_at ? formatDate(x.i.last_tested_at) : null">{{ source(x.i) === '—' ? '' : `${source(x.i)} · ` }}{{ testedLabel(x.i) }}</span>
                     </div>
                 </li>
                 <OAuthClients :clients="oauthClients" />
@@ -262,18 +261,18 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
             <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, o formulário ficaria espremido. -->
             <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
                 <UiCard :title="formTitle" class="xl:col-span-2">
-                    <form id="integration-form" class="space-y-4" @submit.prevent="save(current.type)">
+                    <form id="integration-form" class="space-y-6" @submit.prevent="save(current.type)">
                         <template v-if="current.type === 'asaas'">
                             <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                                 <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
                                 <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
                             </div>
                             <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
                         </template>
                         <template v-else-if="current.type === 's3'">
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" :error="credError('region')" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" :error="credError('bucket')" /></div>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" :error="credError('region')" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" :error="credError('bucket')" /></div>
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
                         <template v-else-if="current.type === 'mail'">
@@ -283,18 +282,18 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <p class="text-sm text-on-surface-variant"><template v-if="mailAddress">Os e-mails saem por <b class="break-all">{{ mailAddress }}</b>. </template>O SMTP abaixo, quando preenchido, fica de reserva.</p>
                             </template>
                             <template v-if="['smtp', 'hostinger'].includes(forms.mail.credentials.driver ?? 'smtp')">
-                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                                     <div class="sm:col-span-2"><UiInput v-model="forms.mail.credentials.host" label="Servidor" /></div>
                                     <UiInput v-model="forms.mail.credentials.port" label="Porta" placeholder="587" :error="credError('port')" />
                                 </div>
-                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                                     <UiInput v-model="forms.mail.credentials.username" label="Usuário" />
                                     <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" />
                                     <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
                                 </div>
                             </template>
-                            <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
-                            <div class="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
+                            <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 border-t border-outline-variant pt-6 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'chatwoot'">
@@ -308,9 +307,9 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
-                            <dl class="grid grid-cols-1 gap-3 rounded-lg bg-surface-container-high p-3 text-sm sm:grid-cols-2">
-                                <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
-                                <UiDetail stacked label="Branch atual"><span class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
+                            <dl class="ods-detail-summary grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                                <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
+                                <UiDetail stacked label="Branch atual"><span class="text-xs font-medium">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
@@ -318,7 +317,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Cobranças › Origem dos clientes, Identificadores de clique). Sai só o código do
                                 clique, o nome da conversão, a hora e o valor: nada de nome, e-mail ou celular. Deixe em branco o que não deve ir.
                             </p>
-                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                                 <UiInput
                                     v-for="e in AD_EVENTS"
                                     :id="`google-ads-name-${e.key}`"
@@ -330,7 +329,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                     :error="credError(`name_${e.key}`)"
                                 />
                             </div>
-                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
+                            <div class="ods-detail-summary space-y-4">
                                 <template v-for="e in AD_EVENTS" :key="`feed-${e.key}`">
                                     <UiCopyField
                                         v-if="integrations.google_ads?.credentials[`name_${e.key}`]"
@@ -348,11 +347,11 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="tsaInfo">
                             <p class="text-sm text-on-surface-variant">Depois que o PDF final de um envelope é gravado, o ODSign envia à {{ current.name }}{{ current.type === 'digicert' ? ', só quando a FreeTSA falha,' : '' }} uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da autoridade) e guarda o .tsr. Não há credenciais: basta ativar.</p>
-                            <dl class="grid grid-cols-1 gap-3 rounded-lg bg-surface-container-high p-3 text-sm sm:grid-cols-2">
-                                <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.url }}</span></UiDetail>
+                            <dl class="ods-detail-summary grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                                <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all">{{ tsaInfo.url }}</span></UiDetail>
                                 <UiDetail stacked label="Limite">1 requisição a cada {{ tsaInfo.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ tsaInfo.tries }} tentativas com espera crescente</UiDetail>
-                                <UiDetail stacked class="sm:col-span-2" :label="`Raiz da ${current.name} (SHA-256)`"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
-                                <UiDetail v-if="current.type === 'freetsa'" stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ tsaInfo.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
+                                <UiDetail stacked class="sm:col-span-2" :label="`Raiz da ${current.name} (SHA-256)`"><span class="text-xs font-medium break-all">{{ tsaInfo.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
+                                <UiDetail v-if="current.type === 'freetsa'" stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all">{{ tsaInfo.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
                             <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva só age com a FreeTSA ligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
                             <p v-else class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo sai pela DigiCert, quando ligada, ou fica pendente até a emissão (com a hora real informada pela autoridade).</p>
@@ -373,7 +372,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput id="google-client-id" v-model="forms.google.credentials.client_id" label="Client ID" placeholder="000000000000-abc.apps.googleusercontent.com" autocomplete="off" :error="credError('client_id')" />
                             <UiInput id="google-client-secret" v-model="forms.google.credentials.client_secret" label="Client secret" placeholder="GOCSPX-..." autocomplete="off" :error="credError('client_secret')" />
                             <UiInput id="google-ios-client-id" v-model="forms.google.credentials.ios_client_id" label="Client ID do app do iPhone (cliente do tipo iOS, opcional)" placeholder="000000000000-ios.apps.googleusercontent.com" autocomplete="off" :error="credError('ios_client_id')" />
-                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
+                            <div class="ods-detail-summary space-y-4">
                                 <UiCopyField :value="google.redirect_uri" what="Endereço de retorno" label="URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)" />
                                 <UiCopyField :value="googleHomepage" what="Endereço" label="Página inicial pública para Google Auth Platform › Branding" />
                                 <UiCopyField :value="googleHomepage + 'privacidade'" what="Endereço" label="Política de privacidade para o Google" />
@@ -385,7 +384,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput id="apple-team-id" v-model="forms.apple.credentials.team_id" label="Team ID" :placeholder="apple.team_id ?? 'ABCDE12345'" autocomplete="off" :help="apple.team_id ? 'Vazio usa o IOS_TEAM_ID do servidor.' : undefined" :error="credError('team_id')" />
                             <UiInput id="apple-key-id" v-model="forms.apple.credentials.key_id" label="Key ID" placeholder="ABCDE12345" autocomplete="off" :error="credError('key_id')" />
                             <UiTextarea id="apple-private-key" v-model="forms.apple.credentials.private_key" label="Chave (.p8)" :rows="4" placeholder="-----BEGIN PRIVATE KEY-----" autocomplete="off" :error="credError('private_key')" />
-                            <div class="space-y-2 rounded-lg bg-surface-container-high p-3">
+                            <div class="ods-detail-summary space-y-4">
                                 <UiCopyField :value="apple.bundle_id" what="Bundle ID" label="App (Bundle ID) com a capacidade Sign in with Apple" />
                                 <p class="text-xs text-on-surface-variant">No <a href="https://developer.apple.com/account/resources/identifiers/list" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Apple Developer</a>, ligue Sign in with Apple no identificador do app e crie uma chave (Keys) com o serviço Sign in with Apple para este app. Cole aqui o Key ID e o conteúdo do arquivo AuthKey_….p8.</p>
                             </div>
@@ -407,15 +406,15 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <div class="space-y-6">
                     <UiCard title="Saúde da conexão">
                         <IntegrationHealth :state="stateOf(current.i)" />
-                        <div class="mt-4 space-y-3 border-t border-outline-variant pt-4">
-                            <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
+                        <div class="mt-6 space-y-4 border-t border-outline-variant pt-6">
+                            <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" :error="testToError" />
                             <template v-if="current.type === 'webhooks'">
-                                <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
+                                <UiInput v-model="testUrl" label="URL para teste" type="url" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
                                 <UiButton v-if="testUrl !== webhookTestUrl" variant="ghost" size="sm" class="-ml-3 self-start" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
                             </template>
                             <p v-if="tsaInfo?.test_pending" role="status" class="flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
                             <p v-else-if="current.i.last_test_ok && tsaInfo?.test_result" class="text-xs text-on-surface-variant">{{ tsaInfo.test_result }}</p>
-                            <UiButton variant="secondary" class="w-full" :loading="testing || !!tsaInfo?.test_pending" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : tsaInfo ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
+                            <UiButton variant="secondary" :loading="testing || !!tsaInfo?.test_pending" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : tsaInfo ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
                             <p v-if="current.type === 'icp_seal'" class="text-xs text-on-surface-variant">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>
                         </div>
                     </UiCard>

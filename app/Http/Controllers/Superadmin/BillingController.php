@@ -56,7 +56,7 @@ class BillingController extends Controller
             'tab' => $tab,
             'payments' => [
                 'data' => collect($payments->items())->map(fn (Payment $p) => self::paymentRow($p)),
-                'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total()],
+                'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total(), 'per_page' => $payments->perPage()],
             ],
             // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at), com busca e página.
             'subscriptions' => $subscriptions,
@@ -151,7 +151,7 @@ class BillingController extends Controller
                 // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
                 'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
             ]),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
             'counts' => ['all' => $base()->count()] + collect(self::SUB_VIEWS)->mapWithKeys(fn ($v) => [$v => $base()->where($scope($v))->count()])->all(),
         ];
     }

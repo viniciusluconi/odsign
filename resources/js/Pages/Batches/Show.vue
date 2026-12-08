@@ -8,6 +8,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
@@ -80,25 +81,22 @@ function voidAll() {
     <AppLayout>
         <div class="ods-page">
             <UiBackLink :href="route('batches.index')" label="Envios em massa" />
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="min-w-[12rem] flex-1">
+            <UiPageHeader :title="batch.name">
+                <template #description>
                     <BatchStatus :batch="batch" />
-                    <h1 class="mt-2 ods-page-title">{{ batch.name }}</h1>
-                    <p class="mt-1 text-sm text-on-surface-variant">Iniciado por {{ batch.user ?? '—' }} em {{ formatDateTime(batch.created_at) }}<template v-if="batch.finished_at"> · terminou em {{ formatDateTime(batch.finished_at) }}</template></p>
-                </div>
+                    <span class="mt-2 block">Iniciado por {{ batch.user ?? '—' }} em {{ formatDateTime(batch.created_at) }}<template v-if="batch.finished_at"> · terminou em {{ formatDateTime(batch.finished_at) }}</template></span>
+                </template>
                 <!-- Ver envelopes à direita; o relatório ao lado; anular, que não tem Desfazer, no menu ⋮. -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <UiButton variant="secondary" external :href="route('batches.report', batch.id)"><Download :size="18" />Relatório (.csv)</UiButton>
-                    <UiButton variant="primary" :href="route('envelopes.index', { lote: batch.id, date: 'all', sender: 'all' })">Ver envelopes</UiButton>
-                    <UiRowMenu v-if="batch.in_progress" :items="moreMenu" label="Mais ações do envio em massa" bordered />
-                </div>
-            </div>
+                <UiButton variant="secondary" external :href="route('batches.report', batch.id)"><Download :size="18" />Relatório (.csv)</UiButton>
+                <UiButton variant="primary" :href="route('envelopes.index', { lote: batch.id, date: 'all', sender: 'all' })">Ver envelopes</UiButton>
+                <UiRowMenu v-if="batch.in_progress" :items="moreMenu" label="Mais ações do envio em massa" />
+            </UiPageHeader>
 
-            <div class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
                 <StatCard label="Linhas" :value="batch.total" />
-                <StatCard label="Enviados" :value="batch.sent" tone="accent" :detail="batch.completed ? `${batch.completed} já concluídos` : null" />
-                <StatCard label="Na fila" :value="batch.pending" :tone="batch.pending ? undefined : 'neutral'" />
-                <StatCard label="Não enviados" :value="batch.failed + batch.canceled" :tone="batch.failed ? 'danger' : 'neutral'" :detail="batch.canceled ? `${batch.canceled} cancelados` : null" />
+                <StatCard label="Enviados" :value="batch.sent" :detail="batch.completed ? `${batch.completed} já concluídos` : null" />
+                <StatCard label="Na fila" :value="batch.pending" />
+                <StatCard label="Não enviados" :value="batch.failed + batch.canceled" :tone="batch.failed ? 'danger' : undefined" :detail="batch.canceled ? `${batch.canceled} cancelados` : null" />
             </div>
             <!-- Enquanto envia: o progresso e, ao lado dele, o botão que interrompe o que ainda está na fila. -->
             <div v-if="batch.running" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -110,15 +108,15 @@ function voidAll() {
             </div>
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
-            <h2 class="mt-8 text-base font-semibold">Linhas da planilha</h2>
-            <UiPageTabs v-if="batch.failed || batch.canceled" v-model="filter" class="mt-3" :tabs="rowTabs" label="Filtrar linhas da planilha" />
-            <UiDataTable :class="{ 'mt-3': !(batch.failed || batch.canceled) }">
+            <h2 class="ods-section-label mt-6">Linhas da planilha</h2>
+            <UiPageTabs v-if="batch.failed || batch.canceled" v-model="filter" :tabs="rowTabs" label="Filtrar linhas da planilha" />
+            <UiDataTable>
                 <table class="ods-table">
-                    <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>
+                    <thead><tr><th class="w-16">Linha</th><th class="max-md:pr-6 max-sm:pr-4">Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>
                     <tbody>
                         <tr v-for="r in shown" :key="r.id">
-                            <td class="tabular-nums">{{ r.line }}</td>
-                            <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                            <td>{{ r.line }}</td>
+                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
                                 <BatchPeople :people="r.people" />
                                 <!-- Celular: a situação, o erro e o link do envelope embaixo das pessoas (as colunas ficam escondidas). -->
                                 <div class="mt-1 md:hidden">

@@ -43,7 +43,7 @@ const count = computed(() => props.connections.length);
     <div class="space-y-4">
         <UiDataTable class="mt-0">
             <UiEmptyState v-if="!count" title="Nenhum aplicativo conectado" :description="`Para conectar, use o botão Conectar com o ${appName} dentro do próprio aplicativo.`">
-                <template #icon><Plug :size="28" /></template>
+                <template #icon><Plug :size="48" /></template>
             </UiEmptyState>
             <div v-else class="relative overflow-x-auto">
                 <table class="ods-table">

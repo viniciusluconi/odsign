@@ -98,16 +98,16 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
     <Head title="Atividades" />
     <SuperadminLayout title="Atividades">
         <StatGrid>
-            <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week.toLocaleString('pt-BR')} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
+            <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week.toLocaleString('pt-BR')} nos últimos 7 dias`" :href="route('superadmin.activity', { period: 'today' })" />
             <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="com eventos em 30 dias" />
-            <StatCard label="Exclusões" :value="kpis.deletes_week" detail="nos últimos 7 dias" :tone="kpis.deletes_week ? 'danger' : undefined" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
-            <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : undefined" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
+            <StatCard label="Exclusões" :value="kpis.deletes_week" detail="nos últimos 7 dias" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
+            <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
         </StatGrid>
 
         <UiFilterBar as="form" :clearable="filtered" @clear="clearFilters" @submit.prevent="submit()">
-            <SearchInput caption="Pesquisa" v-model="draft.q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="draft.q" placeholder="Ação, alvo, descrição ou IP" />
             <ViewPills v-model="draft.type" :views="views" label="Tipo" />
-            <UiFilterMenu label="Período" :model-value="draft.period" :options="periods" @update:model-value="draft.period = String($event)" />
+            <UiFilterMenu label="Período" default-value="7d" :model-value="draft.period" :options="periods" @update:model-value="draft.period = String($event)" />
             <div class="ods-filter-actions">
                 <UiButton type="submit" variant="primary">Filtrar</UiButton>
                 <UiButton @click="openFilters"><Settings2 :size="18" />Mais filtros<span v-if="advancedCount"> ({{ advancedCount }})</span></UiButton>
@@ -116,9 +116,9 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 
         <UiModal v-model:open="filtersOpen" title="Mais filtros" size="lg">
             <form id="activity-filters" class="ods-advanced-fields" @submit.prevent="submit(true)">
-                <SearchInput caption="Pesquisa" v-model="advanced.q" placeholder="Ação, alvo, descrição ou IP" width="ods-envelope-search" />
+                <SearchInput caption="Pesquisa" v-model="advanced.q" placeholder="Ação, alvo, descrição ou IP" />
                 <ViewPills v-model="advanced.type" :views="views" label="Tipo" />
-                <UiFilterMenu label="Período" :model-value="advanced.period" :options="periods" @update:model-value="advanced.period = String($event)" />
+                <UiFilterMenu label="Período" default-value="7d" :model-value="advanced.period" :options="periods" @update:model-value="advanced.period = String($event)" />
                 <RemotePicker id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
                 <RemotePicker v-if="canPickAccount" id="activity-account" v-model:selected="advanced.account" variant="field" label="Conta" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
             </form>
@@ -131,11 +131,11 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
         <!-- Celular: quem, a ação e quando numa célula só; o alvo (com os campos alterados) entra no tablet e a data e o IP no computador largo. A linha inteira abre os detalhes. -->
         <UiDataTable :meta="logs.meta" @page="(n) => apply({ page: n })">
             <table v-if="logs.data.length" class="ods-table">
-                <thead><tr><th class="hidden xl:table-cell">Quando</th><th>Quem</th><th class="hidden sm:table-cell">Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden 2xl:table-cell">IP</th><th class="w-12"><span class="sr-only">Detalhes</span></th></tr></thead>
+                <thead><tr><th class="hidden xl:table-cell">Quando</th><th class="max-xl:pl-6 max-sm:pl-4">Quem</th><th class="hidden sm:table-cell">Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden 2xl:table-cell">IP</th><th class="w-12"><span class="sr-only">Detalhes</span></th></tr></thead>
                 <tbody>
                     <tr v-for="l in logs.data" :key="l.id" data-clickable @click="show(l)">
                         <td class="hidden whitespace-nowrap xl:table-cell">{{ relativeTime(l.created_at) }}<span class="block text-xs text-on-surface-variant">{{ formatDate(l.created_at) }}</span></td>
-                        <td class="w-full max-w-0">
+                        <td class="w-full max-w-0 max-xl:pl-6 max-sm:pl-4">
                             <div class="flex items-center gap-3">
                                 <UiAvatar :name="l.user" :src="l.avatar_url" :color-index="l.user_id ?? 0" size="md" />
                                 <div class="min-w-0">
@@ -158,7 +158,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                         <td class="hidden md:table-cell">
                             <template v-if="!hidesTarget(l.action)">
                                 <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
-                                <p class="max-w-xs [overflow-wrap:anywhere]">
+                                <p class="max-w-xs min-w-48 [overflow-wrap:anywhere] xl:min-w-64">
                                     <span class="text-on-surface-variant">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
                                     <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
                                     <span v-else class="ml-1 font-medium">{{ l.description }}</span>
@@ -166,13 +166,13 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                                 <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-on-surface-variant">{{ Object.keys(l.changes).join(', ') }}</p>
                             </template>
                         </td>
-                        <td class="hidden text-xs font-medium whitespace-nowrap text-on-surface-variant tabular-nums 2xl:table-cell">{{ l.ip }}</td>
+                        <td class="hidden text-xs font-medium whitespace-nowrap text-on-surface-variant 2xl:table-cell">{{ l.ip }}</td>
                         <td><UiButton icon variant="ghost" :aria-label="`Ver detalhes do evento de ${l.user}`" @click.stop="show(l)"><ChevronRight :size="24" /></UiButton></td>
                     </tr>
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nenhum evento encontrado" description="Ajuste o período, a busca ou os filtros.">
-                <template #icon><History :size="28" /></template>
+                <template #icon><History :size="48" /></template>
                 <UiButton v-if="filtered" @click="clearFilters">Limpar filtros</UiButton>
             </UiEmptyState>
         </UiDataTable>
@@ -188,8 +188,8 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 </div>
                 <dl class="space-y-2.5 text-sm">
                     <UiDetail label="Ação"><code class="font-mono text-xs">{{ detail.action }}</code></UiDetail>
-                    <UiDetail v-if="detail.target_type" label="Alvo">{{ TARGET_LABELS[detail.target_type] ?? detail.target_type }}<span v-if="detail.target_id" class="tabular-nums">{{ ` #${detail.target_id}` }}</span></UiDetail>
-                    <UiDetail label="IP"><span class="text-xs font-medium tabular-nums">{{ detail.ip ?? '—' }}</span></UiDetail>
+                    <UiDetail v-if="detail.target_type" label="Alvo">{{ TARGET_LABELS[detail.target_type] ?? detail.target_type }}<span v-if="detail.target_id">{{ ` #${detail.target_id}` }}</span></UiDetail>
+                    <UiDetail label="IP"><span class="text-xs font-medium">{{ detail.ip ?? '—' }}</span></UiDetail>
                     <UiDetail label="Via “acessar como”" :value="detail.impersonated ? 'sim' : 'não'" />
                 </dl>
                 <div v-if="detail.changes" class="mt-5">

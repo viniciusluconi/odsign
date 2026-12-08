@@ -9,7 +9,7 @@ export const source = 'Material Symbols Outlined (Apache 2.0)';
 export const bootstrapSource = `Bootstrap Icons ${version} (MIT)`;
 
 /** Tamanho óptico dos Material Symbols para um tamanho desenhado (como o opsz da fonte variável). */
-export const optical = (size) => (size <= 20 ? 20 : size <= 40 ? 24 : 48);
+export const optical = (size) => (size <= 20 ? 20 : size < 40 ? 24 : 48);
 
 /** Caminho (atributo d) do Material Symbol no tamanho óptico, do catálogo extraído em resources/icons/material-symbols. */
 export function symbol(name, opsz = 24) {
@@ -29,12 +29,12 @@ export function body(slug) {
     return match[1].trim().replace(/>\s+</g, '><');
 }
 
-// Telas web: um componente por nome, com os tamanhos ópticos 20 e 24 (o componente escolhe pelo tamanho); as marcas vêm
-// do Bootstrap Icons.
+// Telas web: um componente por nome, com os tamanhos ópticos 20 e 24 e, nos de map.grandes, também o 48 (o componente
+// escolhe pelo tamanho); as marcas vêm do Bootstrap Icons.
 export function writeComponents() {
     const names = Object.keys(map.material).sort();
     const lines = names.map((name) => {
-        const paths = Object.fromEntries([20, 24].map((opsz) => [opsz, symbol(name, opsz)]));
+        const paths = Object.fromEntries([20, 24, ...(map.grandes.includes(name) ? [48] : [])].map((opsz) => [opsz, symbol(name, opsz)]));
         return `export const ${name} = /* @__PURE__ */ material('${map.material[name]}', ${JSON.stringify(paths)});`;
     });
     const brands = Object.entries(map.brands).map(([name, slug]) =>

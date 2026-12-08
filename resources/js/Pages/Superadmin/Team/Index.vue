@@ -5,7 +5,7 @@ import { useRemoteSearch } from '@/composables/useRemoteSearch';
 import UiSearchError from '@/Components/ui/UiSearchError.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { History, MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
+import { History, MonitorSmartphone, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
@@ -18,6 +18,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
@@ -115,10 +116,10 @@ onMounted(() => {
 <template>
     <Head title="Equipe Superadmin" />
     <SuperadminLayout title="Configurações">
-        <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="20" />Adicionar membro</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="18" />Adicionar membro</UiButton></template>
         <PageTabs model-value="team" :tabs="settingsTabs(has)" label="Configurações" />
         <StatGrid :columns="3">
-            <StatCard label="Membros da equipe" :value="stats.members" :icon="ShieldCheck" tone="accent" />
+            <StatCard label="Membros da equipe" :value="stats.members" />
             <StatCard label="Ativos em 7 dias" :value="stats.active_7d" :detail="`de ${plural(stats.members, 'membro', 'membros')}`" />
             <StatCard label="“Acessar como”" :value="stats.impersonations_30d" detail="sessões nos últimos 30 dias" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
         </StatGrid>
@@ -143,19 +144,20 @@ onMounted(() => {
                             <p class="text-sm font-medium">{{ presetOf(enabledOf(m)) }}</p>
                             <div class="mt-1 flex flex-wrap gap-1">
                                 <!-- O riscado não chega ao leitor de tela: a situação de cada módulo vai em texto escondido. -->
-                                <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-xs leading-4" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-surface-container-high text-on-surface-variant line-through'" v-tooltip="mod.description"
-                                    >{{ mod.name }}<span class="sr-only">{{ m.modules[mod.key] ? ' (com acesso)' : ' (sem acesso)' }}</span></span
+                                <UiBadge v-for="mod in modules" :key="mod.key" v-tooltip="mod.description" :tone="m.modules[mod.key] ? 'accent' : 'neutral'" :class="{ 'line-through': !m.modules[mod.key] }"
+                                    >{{ mod.name }}<span class="sr-only">{{ m.modules[mod.key] ? ' (com acesso)' : ' (sem acesso)' }}</span></UiBadge
                                 >
                             </div>
                         </td>
                         <td class="hidden whitespace-nowrap text-on-surface-variant xl:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
                         <td class="hidden text-right tabular-nums sm:table-cell"><span class="inline-flex items-center gap-1" v-tooltip="plural(m.sessions, 'sessão ativa', 'sessões ativas')"><MonitorSmartphone :size="16" class="text-on-surface-variant" />{{ m.sessions }}</span></td>
                         <td class="text-right">
-                            <!-- Ver atividade: o Log de atividades filtrado pelo que a pessoa fez (no celular, só o ícone). -->
-                            <span class="inline-flex items-center justify-end gap-1">
-                                <UiButton size="sm" variant="ghost" :href="route('superadmin.activity', { actor: m.id })" :aria-label="`Ver atividade de ${m.name}`"><History :size="18" /><span class="hidden sm:inline">Ver atividade</span></UiButton>
+                            <!-- Ver atividade: o Log de atividades filtrado pelo que a pessoa fez. No celular, as duas ações no ⋮. -->
+                            <span class="hidden items-center justify-end gap-1 sm:inline-flex">
+                                <UiButton size="sm" variant="ghost" :href="route('superadmin.activity', { actor: m.id })" :aria-label="`Ver atividade de ${m.name}`"><History :size="18" />Ver atividade</UiButton>
                                 <UiButton size="sm" variant="secondary" @click="openPerms(m)">Permissões</UiButton>
                             </span>
+                            <span class="sm:hidden"><UiRowMenu :items="[{ label: 'Permissões', action: () => openPerms(m) }, { label: 'Ver atividade', href: route('superadmin.activity', { actor: m.id }) }]" :label="`Ações para ${m.name}`" /></span>
                         </td>
                     </tr>
                 </tbody>
@@ -167,10 +169,10 @@ onMounted(() => {
         <UiDrawer v-model:open="permOpen" :title="current ? `Permissões · ${current.name}` : 'Permissões'">
             <div v-if="current" class="space-y-6">
                 <ModuleAccess v-model="perms" :modules="modules" :presets="PRESETS" :locked="current.me ? 'superadmin.team' : null" id-prefix="perm" />
-                <section v-if="!current.me" class="rounded-lg border border-danger-600/30 bg-danger-100/40 p-4" aria-labelledby="perm-revoke">
-                    <h3 id="perm-revoke" class="font-sans text-sm font-medium text-danger-600">Revogar acesso de Superadmin</h3>
-                    <p class="mt-1 text-xs text-on-surface-variant">{{ current.name }} volta a ser um usuário comum{{ current.account ? ` da conta ${current.account}` : '' }} e todas as sessões são encerradas.</p>
-                    <UiButton class="mt-3" size="sm" variant="danger" @click="revoke">Revogar acesso</UiButton>
+                <section v-if="!current.me" class="border-t border-outline-variant pt-6" aria-labelledby="perm-revoke">
+                    <h3 id="perm-revoke" class="ods-section-title">Revogar acesso de Superadmin</h3>
+                    <p class="mt-1 text-sm text-on-surface-variant">{{ current.name }} volta a ser um usuário comum{{ current.account ? ` da conta ${current.account}` : '' }} e todas as sessões são encerradas.</p>
+                    <UiButton class="mt-4" variant="secondary-danger" @click="revoke">Revogar acesso</UiButton>
                 </section>
             </div>
             <template #footer><UiButton variant="ghost" @click="permOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="savePerms">Salvar permissões</UiButton></template>
@@ -184,34 +186,34 @@ onMounted(() => {
                 <section>
                     <UiTabs v-model="addMode" label="Quem adicionar" :tabs="[{ key: 'promote', label: 'Usuário existente' }, { key: 'create', label: 'Novo acesso' }]" class="mb-5" />
                     <div v-if="addMode === 'promote'">
-                        <div v-if="picked" class="flex items-center gap-3 rounded-md border border-accent-600/40 bg-accent-100/30 px-3 py-2">
-                            <UiAvatar :name="picked.name" :src="picked.avatar_url" :color-index="picked.id" size="sm" />
-                            <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ picked.name }}</p><p class="truncate text-xs text-on-surface-variant">{{ picked.email }} · {{ picked.account ?? 'sem conta' }}</p></div>
+                        <div v-if="picked" class="ods-choice-card flex items-center gap-4" aria-pressed="true">
+                            <UiAvatar :name="picked.name" :src="picked.avatar_url" :color-index="picked.id" size="md" />
+                            <div class="min-w-0 flex-1"><p class="ods-choice-card-title truncate">{{ picked.name }}</p><p class="ods-list-detail truncate">{{ picked.email }} · {{ picked.account ?? 'sem conta' }}</p></div>
                             <UiButton variant="ghost" size="sm" :aria-label="`Trocar ${picked.name} por outro usuário`" @click="picked = null">Trocar</UiButton>
                         </div>
                         <template v-else>
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />
                             <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Buscando usuários…</p>
                             <UiSearchError v-else-if="failed" @retry="retry" />
-                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-outline-variant rounded-lg border border-outline-variant p-1">
+                            <ul v-else-if="results?.length" class="ods-panel mt-2 py-2">
                                 <li v-for="c in results" :key="c.id">
-                                    <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left hover:bg-surface-container-high" @click="picked = c">
+                                    <button type="button" class="ods-list-item" @click="picked = c">
                                         <UiAvatar :name="c.name" :src="c.avatar_url" :color-index="c.id" size="md" />
-                                        <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ c.name }}</span><span class="block truncate text-xs text-on-surface-variant">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>
+                                        <span class="min-w-0"><span class="block truncate">{{ c.name }}</span><span class="ods-list-detail truncate">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>
                                     </button>
                                 </li>
                             </ul>
                             <p v-else class="ods-help mt-2">{{ search.length >= 2 ? 'Nenhum usuário ativo encontrado.' : 'Digite ao menos 2 letras do nome ou do e-mail.' }}</p>
                         </template>
                     </div>
-                    <form v-else id="team-form" class="space-y-5" @submit.prevent="submitAdd">
+                    <form v-else id="team-form" class="space-y-6" @submit.prevent="submitAdd">
                         <UiInput id="team-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
                         <UiInput id="team-email" v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
                         <UiPhoneInput id="team-phone" v-model="form.phone" label="Celular (WhatsApp, opcional)" :error="form.errors.phone" />
                         <UiInput id="team-password" v-model="form.password" label="Senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres. Fica na conta interna da plataforma.`" :error="form.errors.password" />
                     </form>
                 </section>
-                <div class="border-t border-outline-variant pt-5">
+                <div class="border-t border-outline-variant pt-6">
                     <ModuleAccess v-model="addMods" :modules="modules" :presets="PRESETS" id-prefix="add" />
                 </div>
             </div>

@@ -59,20 +59,20 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
 <template>
     <div>
         <UiFilterBar :clearable="filtered" @clear="clearFilters">
-            <SearchInput caption="Pesquisa" v-model="q" placeholder="Celular, conta ou texto" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Celular, conta ou texto" />
             <ViewPills v-model="view" :views="views" />
-            <UiFilterMenu label="Ação" placeholder="Todas" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
-            <UiFilterMenu label="Provedor" placeholder="Todos" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores' }, ...providers.map((p) => ({ value: p.key, label: p.label })), { value: 'firebase', label: 'Firebase' }]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />
+            <UiFilterMenu label="Ação" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações', short: 'Todas' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
+            <UiFilterMenu label="Provedor" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores', short: 'Todos' }, ...providers.map((p) => ({ value: p.key, label: p.label })), { value: 'firebase', label: 'Firebase' }]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />
         </UiFilterBar>
         <!-- A paginação pelo `meta` do UiDataTable, em cima da tabela, como nas outras listagens. -->
         <UiDataTable :meta="messages.data.length ? messages.meta : null" @page="(n) => apply({ page: n })">
             <table v-if="messages.data.length" class="ods-table">
-                <thead><tr><th class="hidden md:table-cell">Data</th><th>Para</th><th class="hidden xl:table-cell">Conta</th><th class="hidden 2xl:table-cell">Mensagem</th><th>Situação</th></tr></thead>
+                <thead><tr><th class="hidden md:table-cell">Data</th><th class="max-md:pl-6 max-sm:pl-4">Para</th><th class="hidden xl:table-cell">Conta</th><th class="hidden 2xl:table-cell">Mensagem</th><th>Situação</th></tr></thead>
                 <tbody>
                     <tr v-for="m in messages.data" :key="m.id">
                         <td class="hidden whitespace-nowrap text-on-surface-variant md:table-cell">{{ formatDate(m.created_at) }}</td>
-                        <td class="w-full max-w-0">
-                            <span class="block tabular-nums">{{ m.to || '—' }}</span>
+                        <td class="w-full max-w-0 max-md:pl-6 max-sm:pl-4">
+                            <span class="block">{{ m.to || '—' }}</span>
                             <span v-if="m.who" class="block truncate text-xs text-on-surface-variant">{{ m.who }}</span>
                             <!-- Sob o número, o que as colunas escondidas mostrariam: a mensagem, a data (celular) e a conta. -->
                             <span class="mt-1 block truncate text-sm font-medium 2xl:hidden">{{ m.action_label }}</span>
@@ -110,11 +110,11 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                 </tbody>
             </table>
             <UiEmptyState v-else-if="filtered" title="Nenhum SMS encontrado" description="Nenhum SMS com essa busca ou esses filtros.">
-                <template #icon><MessageSquareText :size="28" /></template>
+                <template #icon><MessageSquareText :size="48" /></template>
                 <UiButton @click="clearFilters">Limpar filtros</UiButton>
             </UiEmptyState>
             <UiEmptyState v-else title="Nenhum SMS aqui" description="Os envios por SMS (códigos, convites, lembretes, cobranças...) aparecem aqui com o provedor e a situação de entrega.">
-                <template #icon><MessageSquareText :size="28" /></template>
+                <template #icon><MessageSquareText :size="48" /></template>
             </UiEmptyState>
         </UiDataTable>
     </div>

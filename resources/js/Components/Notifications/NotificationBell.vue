@@ -12,8 +12,9 @@ import { PANEL_EVENT } from '@/lib/panels';
 
 /**
  * Sino do cabeçalho (app e Superadmin). O contador mostra as novas desde a última abertura ("9+" a partir de 10) e zera
- * ao abrir o painel. O painel encosta à direita, abaixo do cabeçalho, e ocupa a largura disponível no celular.
- * O feed mantém os estados visto e lido e fecha junto com a navegação.
+ * ao abrir o painel, que é a folha dos alertas do console do Firebase, abaixo da barra superior: com 1696 px ou mais,
+ * encaixada à direita, empurra o conteúdo e fica aberta enquanto a pessoa usa a página; abaixo disso, vai por cima (as
+ * tabelas ficariam espremidas) e também fecha ao clicar fora; no celular, ocupa a largura toda. O X, o sino, o Esc e a navegação fecham sempre.
  * Os contadores chegam a cada página e são consultados a cada minuto com a aba visível (5 min em segundo plano); o
  * título da aba leva o contador, como "(3) Envelopes · ODSign". No "acessar como", tudo fica só para leitura.
  */
@@ -23,7 +24,6 @@ const open = ref(false);
 const filter = ref<NotificationFilter>('all');
 const trigger = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
-const pos = ref<Record<string, string>>({});
 const announce = ref('');
 const { state: feed, load, more } = useNotificationFeed('all', null, 15);
 
@@ -51,24 +51,10 @@ watch(filter, (f) => {
     void load();
 });
 
-// Painel lateral das notificações: abaixo da barra superior, encostado à direita com 8 px de folga até o pé; no celular,
-// na largura toda.
-function place() {
-    const vw = document.documentElement.clientWidth;
-    const header = trigger.value?.closest('header')?.getBoundingClientRect();
-    if (!header) return;
-    const mobile = vw < 640;
-    const top = Math.max(0, Math.round(header.bottom));
-    const width = mobile ? vw : Math.min(448, vw - 16);
-    const inset = mobile ? '0px' : '8px';
-    pos.value = { top: top + 'px', right: inset, bottom: inset, width: width + 'px' };
-}
-function onScroll(e: Event) {
-    if (open.value && !panel.value?.contains(e.target as Node)) place();
-}
+/** Encaixada ao lado do conteúdo: o mesmo corte da folha no workspace.css. */
+const docked = () => window.matchMedia('(min-width: 1696px)').matches;
 
 async function show(fromKeyboard: boolean) {
-    place();
     open.value = true;
     window.dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: 'notificacoes' }));
     await nextTick();
@@ -88,7 +74,7 @@ function toggle(event: MouseEvent) {
 }
 function onDoc(e: MouseEvent) {
     const t = e.target as Node;
-    if (!open.value || trigger.value?.contains(t) || panel.value?.contains(t)) return;
+    if (!open.value || docked() || trigger.value?.contains(t) || panel.value?.contains(t)) return;
     // Menus e dicas abertos a partir do painel ficam no <body>.
     if ((t as HTMLElement).closest?.('[role="menu"], [role="tooltip"]')) return;
     hide();
@@ -100,9 +86,9 @@ function onKey(e: KeyboardEvent) {
     }
 }
 /**
- * O painel fica no fim do <body>: o Tab depois do último item sairia da página, e o Shift+Tab no primeiro não voltava ao
- * sino. Shift+Tab no primeiro volta ao sino (o painel continua aberto); Tab no último fecha e devolve o foco ao sino,
- * de onde o Tab segue pelo cabeçalho (como no UiDropdown).
+ * O painel fica depois do conteúdo no documento, longe do sino: Shift+Tab no primeiro item volta ao sino (o painel
+ * continua aberto) e Tab no último devolve o foco a ele, de onde o Tab segue pela barra; por cima do conteúdo, também
+ * fecha (como no UiDropdown).
  */
 function onPanelKey(e: KeyboardEvent) {
     if (e.key !== 'Tab' || !panel.value) return;
@@ -114,7 +100,8 @@ function onPanelKey(e: KeyboardEvent) {
         trigger.value?.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
         e.preventDefault();
-        hide(true);
+        if (docked()) trigger.value?.focus();
+        else hide(true);
     }
 }
 
@@ -151,8 +138,6 @@ onMounted(() => {
     document.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener(PANEL_EVENT, onPanel);
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     document.title = titleWithCount(document.title);
     schedule();
 });
@@ -163,8 +148,6 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener(PANEL_EVENT, onPanel);
-    window.removeEventListener('resize', place);
-    window.removeEventListener('scroll', onScroll, { capture: true });
 });
 </script>
 
@@ -190,47 +173,26 @@ onBeforeUnmount(() => {
             >
         </button>
         <span class="sr-only" aria-live="polite">{{ announce }}</span>
-        <Teleport to="body">
-            <Transition
-                enter-from-class="-translate-y-1 opacity-0"
-                leave-to-class="-translate-y-1 opacity-0"
-                enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
-                leave-active-class="transition duration-100 ease-in motion-reduce:transition-none"
-            >
-                <aside
-                    v-if="open"
-                    id="painel-notificacoes"
-                    ref="panel"
-                    role="dialog"
-                    tabindex="-1"
-                    aria-label="Notificações"
-                    class="ods-notifications fixed flex flex-col overflow-hidden"
-                    :style="pos"
-                    @keydown="onPanelKey"
-                >
-                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-1">
-                        <h2 class="ods-sheet-title">Notificações</h2>
-                        <UiTooltip v-if="!readonly" :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
-                            <UiButton variant="ghost" size="sm" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</UiButton>
-                        </UiTooltip>
-                    </div>
-                    <div class="flex shrink-0 items-end gap-2 border-b border-outline-variant px-4 pt-1">
-                        <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="min-w-0 flex-1 border-b-0!" />
-                        <div class="flex shrink-0 items-center gap-1 pb-1">
-                            <Link :href="route('settings.notifications')" class="ods-icon-button" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
-                                <Settings :size="20" />
-                            </Link>
-                            <button type="button" class="ods-icon-button" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
-                        </div>
-                    </div>
-                    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">
-                        <NotificationList :feed="feed" compact :readonly="readonly" @navigate="hide()" @retry="load()" @more="more()" />
-                    </div>
-                    <div class="shrink-0 border-t border-outline-variant px-4 py-2 text-right">
-                        <UiButton variant="ghost" :href="route('notifications.index')">Ver todas as notificações</UiButton>
-                    </div>
-                </aside>
-            </Transition>
+        <Teleport v-if="open" to="#area-conteudo">
+            <aside id="painel-notificacoes" ref="panel" role="dialog" tabindex="-1" aria-label="Notificações" class="ods-notifications" @keydown="onPanelKey">
+                <div class="ods-notifications-head">
+                    <h2 class="ods-sheet-title">Notificações</h2>
+                    <button type="button" class="ods-icon-button" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
+                </div>
+                <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="shrink-0" />
+                <div class="ods-notifications-tools">
+                    <UiTooltip v-if="!readonly" :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
+                        <UiButton variant="ghost" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</UiButton>
+                    </UiTooltip>
+                    <Link :href="route('settings.notifications')" class="ods-icon-button" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'"><Settings :size="20" /></Link>
+                </div>
+                <div class="ods-notifications-body">
+                    <NotificationList :feed="feed" compact :readonly="readonly" @navigate="hide()" @retry="load()" @more="more()" />
+                </div>
+                <div class="ods-notifications-foot">
+                    <UiButton variant="ghost" :href="route('notifications.index')">Ver todas as notificações</UiButton>
+                </div>
+            </aside>
         </Teleport>
     </div>
 </template>

@@ -62,9 +62,9 @@ function submit() {
 
 <template>
     <UiDrawer v-model:open="open" :title="account ? 'Editar conta' : 'Nova conta'">
-        <form id="acc-form" class="space-y-5" @submit.prevent="submit">
+        <form id="acc-form" class="space-y-6" @submit.prevent="submit">
             <UiInput id="acc-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
-            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                 <UiInput id="acc-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
                 <UiInput id="acc-email" v-model="form.email" label="E-mail de cobrança" type="email" :error="form.errors.email" />
             </div>
@@ -82,8 +82,8 @@ function submit() {
                     <span v-if="!limitsOpen" class="text-sm text-on-surface-variant">{{ limitsSummary }}</span>
                 </div>
                 <UiCollapse id="acc-limits" :open="limitsOpen">
-                    <div class="mt-3 border-l-2 border-outline-variant pl-4">
-                        <div class="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+                    <div class="mt-3 border-l-2 border-outline-control pl-4">
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                             <UiInput v-for="l in LIMITS" :id="`acc-${l.key}`" :key="l.key" v-model.number="form.custom_limits[l.key]" type="number" min="0" :label="l.label" placeholder="Do plano" :error="form.errors[`custom_limits.${l.key}`]" />
                         </div>
                         <p class="ods-help mt-2">Em branco, vale o limite do plano.</p>
@@ -91,9 +91,9 @@ function submit() {
                 </UiCollapse>
             </div>
 
-            <section v-if="!account" class="space-y-5 border-t border-outline-variant pt-5" aria-labelledby="acc-admin-title">
+            <section v-if="!account" class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="acc-admin-title">
                 <div>
-                    <h3 id="acc-admin-title" class="text-base font-semibold">Administrador da conta</h3>
+                    <h3 id="acc-admin-title" class="ods-section-title">Administrador da conta</h3>
                     <p class="text-sm text-on-surface-variant">Opcional: já cria o acesso de quem vai cuidar da conta.</p>
                 </div>
                 <UiInput id="acc-admin-name" v-model="form.admin_name" label="Nome" :error="form.errors.admin_name" />

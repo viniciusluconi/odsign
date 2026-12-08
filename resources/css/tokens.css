@@ -1,22 +1,30 @@
 /*
- * Tokens do Material Design 3 do ODSign (04/12/2026), nas medidas do console do Firebase (docs/design-system.md).
- * Os papéis de cor do M3 ficam em palette.css; aqui só o contorno dos cartões, o véu, as sombras, forma, tipografia,
- * elevação, estados, movimento e tamanhos.
+ * Tokens do Material Design 3 do ODSign (04/12/2026), nas medidas do console do Firebase conferidas em 08/12/2026
+ * (docs/design-system.md). Os papéis de cor do M3 ficam em palette.css; aqui só o contorno dos cartões, o véu, o
+ * desativado, as sombras, forma, tipografia, elevação, estados, movimento e tamanhos.
  */
 :root,
 :root[data-ods-workspace],
 :root[data-ods-workspace='dark'] {
-    /* Contorno dos cartões (outlined card do M3), véu atrás das janelas e sombras: preto, como no M3. */
+    /* Contorno dos cartões (outlined card do M3), véu de 40% atrás das janelas (o do Firebase) e sombras em preto. */
     --card-outline: var(--outline-variant);
-    --scrim: rgb(0 0 0 / 32%);
+    --scrim: color-mix(in oklab, var(--nanquim) 40%, transparent);
     --shadow-key: rgb(0 0 0 / 30%);
     --shadow-ambient: rgb(0 0 0 / 15%);
 
-    /* Estados (state layers). */
+    /* Estados (state layers): 8% nos controles; 4% nas linhas (menus, tabelas, listas e menu lateral), como no Firebase. */
     --state-hover: 8%;
+    --state-row: 4%;
     --state-focus: 10%;
     --state-pressed: 10%;
     --state-dragged: 16%;
+
+    /* Desativado, como no Firebase: fundo a 6%, conteúdo a 30% e contorno a 12% de on-surface. */
+    --disabled-container: color-mix(in oklab, var(--on-surface) 6%, transparent);
+    --disabled-content: color-mix(in oklab, var(--on-surface) 30%, transparent);
+    --disabled-outline: color-mix(in oklab, var(--on-surface) 12%, transparent);
+    /* Texto de exemplo dos campos: on-surface a 62% (o do Firebase é 54%, abaixo dos 4,5:1 de contraste). */
+    --placeholder: color-mix(in oklab, var(--on-surface) 62%, transparent);
 
     /* Forma (shape scale). */
     --shape-none: 0;
@@ -37,15 +45,18 @@
     /* Tipografia (Google Sans Flex; escala do M3 nas medidas do Firebase). */
     --font-family: 'Google Sans Flex Variable', 'Google Sans Flex', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
     --font-family-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --type-display: 400 2.25rem/2.75rem var(--font-family);
-    --type-headline-large: 400 1.625rem/2rem var(--font-family);
-    --type-headline-small: 400 1.5rem/2rem var(--font-family);
+    --type-headline-large: 500 2rem/2.375rem var(--font-family);
+    --type-headline-medium: 500 1.625rem/2rem var(--font-family);
+    --type-headline-small: 500 1.5rem/2rem var(--font-family);
+    --type-sheet-title: 400 1.375rem/1.75rem var(--font-family);
     --type-title-large: 500 1.25rem/1.75rem var(--font-family);
     --type-title-medium: 500 1rem/1.5rem var(--font-family);
     --type-title-small: 500 .875rem/1.25rem var(--font-family);
     --type-body-large: 400 1rem/1.5rem var(--font-family);
     --type-body-medium: 400 .875rem/1.25rem var(--font-family);
     --type-body-small: 400 .75rem/1rem var(--font-family);
+    --type-field: 400 1rem/1.25rem var(--font-family);
+    --type-field-label: 400 .8125rem/1.25rem var(--font-family);
     --type-label-large: 500 .875rem/1.25rem var(--font-family);
     --type-label-medium: 500 .75rem/1rem var(--font-family);
     --type-label-small: 500 .6875rem/1rem var(--font-family);
@@ -63,9 +74,8 @@
     --control-lg: 2.5rem;
     --icon-button: 2.5rem;
     --nav-w: 16rem;
-    --nav-w-mini: 4.5rem;
+    --nav-w-mini: 4.25rem;
     --topbar-h: 3rem;
-    --header-h: var(--topbar-h);
     --drawer-w: 30rem;
 
     /* Camadas. */
@@ -82,7 +92,7 @@
     --ui-radius-row: 0;
     --ui-shadow-card: var(--elevation-1);
     --ui-shadow-menu: var(--elevation-2);
-    --ui-shadow-modal: var(--elevation-3);
+    --ui-shadow-modal: var(--elevation-4);
     --type-control: .875rem;
     --type-caption: .75rem;
     --type-body: 1rem;

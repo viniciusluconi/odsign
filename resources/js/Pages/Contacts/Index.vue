@@ -128,8 +128,8 @@ const empty = computed(() => {
             <UiPageHeader title="Contatos">
                 <UiButton variant="primary" @click="open()">Adicionar contato</UiButton>
             </UiPageHeader>
-            <UiFilterBar class="mt-6">
-                <UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
+            <UiFilterBar>
+                <UiSearchInput caption="Pesquisa" v-model="q" placeholder="Pesquisar contatos" />
             </UiFilterBar>
             <UiBulkBar v-if="selected.length" :label="selectedText" @clear="selected = []">
                 <UiButton size="sm" variant="secondary-danger" @click="bulkDelete"><Trash2 :size="18" />Excluir</UiButton>
@@ -155,10 +155,10 @@ const empty = computed(() => {
                                     <UiAvatar :name="c.name" :color-index="c.id" size="md" />
                                     <div class="min-w-0">
                                         <!-- O nome abre o cadastro para editar. -->
-                                        <button type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
+                                        <button type="button" class="ods-row-link block max-w-full truncate text-left" @click="open(c)">{{ c.name }}</button>
                                         <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->
                                         <span v-if="c.email" class="block truncate text-xs text-on-surface-variant md:hidden">{{ c.email }}</span>
-                                        <span v-if="c.phone" class="block truncate text-xs text-on-surface-variant tabular-nums xl:hidden">{{ formatPhone(c.phone) }}</span>
+                                        <span v-if="c.phone" class="block truncate text-xs text-on-surface-variant xl:hidden">{{ formatPhone(c.phone) }}</span>
                                     </div>
                                 </div>
                             </td>
@@ -173,14 +173,14 @@ const empty = computed(() => {
                     </tbody>
                 </table>
                 <UiEmptyState v-else :title="empty.title" :description="empty.description">
-                    <template #icon><UserRound :size="28" /></template>
+                    <template #icon><UserRound :size="48" /></template>
                     <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
                     <UiButton v-else-if="empty.add" variant="primary" @click="open()">Adicionar contato</UiButton>
                 </UiEmptyState>
             </UiDataTable>
         </div>
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar contato' : 'Adicionar contato'">
-            <form id="contact-form" class="space-y-4" @submit.prevent="submit">
+            <form id="contact-form" class="space-y-6" @submit.prevent="submit">
                 <UiInput id="contact-name" v-model="form.name" label="Nome" required maxlength="150" :error="form.errors.name" />
                 <UiInput id="contact-email" v-model="form.email" label="E-mail" type="email" maxlength="190" :error="form.errors.email" />
                 <UiPhoneInput id="contact-phone" v-model="form.phone" label="Celular" :error="form.errors.phone" help="Com DDD. Usado no envio por WhatsApp ou SMS." />

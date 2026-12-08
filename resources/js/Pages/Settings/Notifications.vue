@@ -70,13 +70,14 @@ watch(() => [form.app, form.email], save, { deep: true });
         <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="impersonating" tone="warning">As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas.</UiAlert>
             <UiCard v-for="g in groups" :key="g.key" :title="g.label" :description="g.description" :padded="false">
-                <div class="hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-outline-variant px-6 pt-3 pb-2 text-xs font-semibold text-on-surface-variant sm:grid">
+                <!-- O cabeçalho das colunas, como o das tabelas (32 px, 12/16 500). -->
+                <div class="hidden min-h-8 grid-cols-[1fr_96px_96px] items-center gap-4 border-b border-outline-variant px-6 text-xs font-medium text-on-surface-variant sm:grid">
                     <span>Notificação</span>
                     <span class="text-center">No app</span>
                     <span class="text-center">Por e-mail</span>
                 </div>
                 <ul class="divide-y divide-outline-variant">
-                    <li v-for="t in g.types" :key="t.key" class="relative grid min-h-14 grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-6">
+                    <li v-for="t in g.types" :key="t.key" class="relative grid min-h-14 grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:gap-x-4 sm:px-6">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
                             <!-- O mesmo ícone e a mesma cor do aviso no sino (UiIconAvatar md, como na lista). -->
                             <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" />
@@ -87,15 +88,15 @@ watch(() => [form.app, form.email], save, { deep: true });
                         </div>
                         <div class="flex items-center gap-2 pl-13 sm:justify-center sm:pl-0">
                             <UiTooltip :text="t.locked ? 'Aviso obrigatório: não pode ser desligado no app.' : null">
-                                <UiSwitch v-model="form.app[t.key]" :disabled="t.locked || impersonating">
-                                    <span class="sm:sr-only">No app</span><span class="sr-only">: {{ t.label }}</span>
+                                <UiSwitch v-model="form.app[t.key]" class="sm:gap-0" :disabled="t.locked || impersonating">
+                                    <span class="whitespace-nowrap sm:sr-only">No app</span><span class="sr-only">: {{ t.label }}</span>
                                 </UiSwitch>
                             </UiTooltip>
                         </div>
                         <div class="items-center gap-2 sm:flex sm:justify-center" :class="t.email === null ? 'hidden' : 'flex'">
                             <template v-if="t.email !== null">
-                                <UiSwitch v-model="form.email[t.key]" :disabled="impersonating">
-                                    <span class="sm:sr-only">Por e-mail</span><span class="sr-only">: {{ t.label }}</span>
+                                <UiSwitch v-model="form.email[t.key]" class="sm:gap-0" :disabled="impersonating">
+                                    <span class="whitespace-nowrap sm:sr-only">Por e-mail</span><span class="sr-only">: {{ t.label }}</span>
                                 </UiSwitch>
                             </template>
                             <span v-else class="hidden text-sm text-on-surface-variant sm:inline" aria-hidden="true">—</span>

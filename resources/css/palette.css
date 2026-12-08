@@ -28,7 +28,8 @@
     --on-surface: #181c1f; /* 10 */
     --on-surface-variant: #41484d; /* 30 */
     --outline: #71787e; /* 50 */
-    --outline-variant: #c0c7cd; /* 80 */
+    --outline-control: #c0c7cd; /* 80 (outline-variant do M3): contorno de botão, chip, filtro e cartão de escolha */
+    --outline-variant: #e6e8ec; /* 92: linhas e cartões, como no console do Firebase (preto a 10%) */
     --inverse-surface: #2d3134; /* 20 */
     --inverse-on-surface: #eff1f4; /* 95 */
     --inverse-primary: #a1c9fd; /* 80 */
@@ -51,45 +52,64 @@
     --info-ink: #00497f;
 }
 
-/* Escuro (data-ods-workspace='dark' no app e no Superadmin). */
-:root[data-ods-workspace='dark'] {
-    color-scheme: dark;
-    --primary-container: #1b4975; /* 30 */
-    --on-primary-container: #d2e4ff; /* 90 */
-    --accent-600: #a1c9fd; /* 80: o ultramar não chega a 3:1 sobre o fundo escuro */
-    --accent-300: #5179a9; /* 50 */
+/* Escuro (data-ods-workspace='dark' no app e no Superadmin). Só na tela: no papel, valem as cores do claro. */
+@media not print {
+    :root[data-ods-workspace='dark'] {
+        color-scheme: dark;
+        --primary-container: #1b4975; /* 30 */
+        --on-primary-container: #d2e4ff; /* 90 */
+        --accent-600: #a1c9fd; /* 80: o ultramar não chega a 3:1 sobre o fundo escuro */
+        --accent-300: #5179a9; /* 50 */
 
-    /* O cartão ocupa o tom 10 (surface-container-low do M3); por isso os contêineres dentro dele sobem um degrau. */
-    --canvas: #101416; /* 6 (surface) */
-    --card: #181c1f; /* 10 */
-    --surface-container-low: #1c2023; /* 12 */
-    --surface-container: #272a2d; /* 17 */
-    --surface-container-high: #323538; /* 22 */
-    --surface-container-highest: #363a3c; /* 24 */
-    --on-surface: #e0e3e6; /* 90 */
-    --on-surface-variant: #c0c7cd; /* 80 */
-    --outline: #8b9297; /* 60 */
-    --outline-variant: #41484d; /* 30 */
-    --inverse-surface: #e0e3e6; /* 90 */
-    --inverse-on-surface: #2d3134; /* 20 */
-    --inverse-primary: var(--primary); /* 40 */
-    --inverse-error: #ba1a1a; /* 40 */
+        /* O cartão ocupa o tom 10 (surface-container-low do M3); por isso os contêineres dentro dele sobem um degrau. */
+        --canvas: #101416; /* 6 (surface) */
+        --card: #181c1f; /* 10 */
+        --surface-container-low: #1c2023; /* 12 */
+        --surface-container: #272a2d; /* 17 */
+        --surface-container-high: #323538; /* 22 */
+        --surface-container-highest: #363a3c; /* 24 */
+        --on-surface: #e0e3e6; /* 90 */
+        --on-surface-variant: #c0c7cd; /* 80 */
+        --outline: #8b9297; /* 60 */
+        --outline-control: #41484d; /* 30 */
+        --outline-variant: #41484d; /* 30 */
+        --inverse-surface: #e0e3e6; /* 90 */
+        --inverse-on-surface: #2d3134; /* 20 */
+        --inverse-primary: var(--primary); /* 40 */
+        --inverse-error: #ba1a1a; /* 40 */
 
-    /* Situação: a cor (80), o texto sobre ela (20), o contêiner (30) e o texto no contêiner (90). */
-    --destructive: #ffb4ab;
-    --destructive-foreground: #690005;
-    --danger-100: #93000a;
-    --danger-ink: #ffdad6;
-    --success-600: #8ed5b0;
-    --success-100: #005236;
-    --success-ink: #aaf2cb;
-    --warning-600: #ffb94e;
-    --warning-foreground: #452b00;
-    --warning-100: #624000;
-    --warning-ink: #ffddb2;
-    --info-600: #a0c9ff;
-    --info-100: #00497f;
-    --info-ink: #d2e4ff;
+        /* Situação: a cor (80), o texto sobre ela (20), o contêiner (30) e o texto no contêiner (90). */
+        --destructive: #ffb4ab;
+        --destructive-foreground: #690005;
+        --danger-100: #93000a;
+        --danger-ink: #ffdad6;
+        --success-600: #8ed5b0;
+        --success-100: #005236;
+        --success-ink: #aaf2cb;
+        --warning-600: #ffb94e;
+        --warning-foreground: #452b00;
+        --warning-100: #624000;
+        --warning-ink: #ffddb2;
+        --info-600: #a0c9ff;
+        --info-100: #00497f;
+        --info-ink: #d2e4ff;
+
+        /* O que flutua e os contêineres dentro dele (regra abaixo). */
+        --floating: var(--surface-container); /* 17 */
+        --floating-container: var(--surface-container-high); /* 22 */
+    }
+
+    /* A sombra não separa o que flutua do cartão embaixo: menus, listas dos seletores, calendário, busca, submenu, barra
+       de seleção, janelas e painéis laterais sobem ao tom 17, o das janelas no M3, e os contêineres dentro deles, ao 22.
+       A lista aberta dentro de uma janela sobe mais um degrau. */
+    :root[data-ods-workspace='dark'] :is(.ods-menu, .ods-nav-flyout, .ods-bulk-bar, .ods-modal, .ods-drawer) {
+        --surface: var(--floating);
+        --surface-container-low: var(--floating-container);
+        --surface-container: var(--floating-container);
+    }
+    :root[data-ods-workspace='dark'] :is(.ods-modal, .ods-drawer) .ods-menu {
+        --surface: var(--floating-container);
+    }
 }
 
 /* Cores fixas e nomes do ODSign usados pelas telas: acompanham os papéis acima nos dois temas. */
@@ -114,7 +134,7 @@
     --ink-900: var(--on-surface);
     --ink-700: var(--on-surface-variant);
     --ink-500: var(--on-surface-variant);
-    --ink-300: var(--outline-variant);
+    --ink-300: var(--outline-control);
     --ink-100: var(--outline-variant);
     --ink-050: var(--surface-container-high);
     --brand-950: var(--on-surface);

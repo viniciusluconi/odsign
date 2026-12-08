@@ -35,6 +35,9 @@ export const TONE_SOFT: Record<Tone, string> = {
     accent: 'bg-primary-container text-on-primary-container',
 };
 
+/** Cor do avatar de uma pessoa ou entidade (`data-color` do `.ods-avatar`), sempre a mesma para o mesmo id. */
+export const avatarColor = (id?: number) => String((id ?? 0) % 4);
+
 /**
  * Cor do consumo valor/limite (`UiProgress` e o texto ao lado): até 69% no primary, de 70% em aviso e de 90% em perigo.
  * A mesma nos cartões de uso da conta (Superadmin › Clientes).

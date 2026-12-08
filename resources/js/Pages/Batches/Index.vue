@@ -35,34 +35,33 @@ const shown = computed(() => {
     <Head title="Envios em massa" />
     <AppLayout>
         <section class="ods-page">
-            <UiPageHeader title="Envios em massa">
+            <UiPageHeader title="Envios em massa" :description="batches.data.length ? 'Um modelo enviado para muitas pessoas a partir de uma planilha: cada linha vira um envelope.' : undefined">
                 <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
             </UiPageHeader>
-            <p v-if="batches.data.length" class="mt-2 max-w-3xl text-sm text-on-surface-variant">Um modelo enviado para muitas pessoas a partir de uma planilha: cada linha vira um envelope.</p>
-            <UiDataTable class="mt-6" :meta="batches.data.length || batches.meta.current_page > 1 ? batches.meta : null" @page="(n) => router.get(route('batches.index'), { page: n }, { preserveState: true })">
+            <UiDataTable :meta="batches.data.length || batches.meta.current_page > 1 ? batches.meta : null" @page="(n) => router.get(route('batches.index'), { page: n }, { preserveState: true })">
                 <table v-if="batches.data.length" class="ods-table">
                     <thead>
-                        <tr><th>Envio</th><th class="hidden md:table-cell">Situação</th><th class="hidden lg:table-cell">Quem enviou</th><th class="hidden md:table-cell">Enviados</th><th class="hidden md:table-cell">Data</th></tr>
+                        <tr><th class="max-md:pr-6 max-sm:pr-4">Envio</th><th class="hidden md:table-cell">Situação</th><th class="hidden lg:table-cell">Quem enviou</th><th class="hidden md:table-cell">Enviados</th><th class="hidden md:table-cell">Data</th></tr>
                     </thead>
                     <tbody>
                         <tr v-for="b in batches.data" :key="b.id">
-                            <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                                <Link :href="route('batches.show', b.id)" class="block truncate text-sm font-medium hover:underline" v-tooltip.truncated="b.name">{{ b.name }}</Link>
+                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
+                                <Link :href="route('batches.show', b.id)" class="ods-row-link block truncate text-sm font-medium" v-tooltip.truncated="b.name">{{ b.name }}</Link>
                                 <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-variant md:hidden">
-                                    <BatchStatus :batch="b" /><span class="tabular-nums">{{ b.sent }} de {{ b.total }}</span><span>{{ formatDate(b.created_at) }}</span>
+                                    <BatchStatus :batch="b" /><span>{{ b.sent }} de {{ b.total }}</span><span>{{ formatDate(b.created_at) }}</span>
                                 </p>
                             </td>
                             <td class="hidden md:table-cell"><BatchStatus :batch="b" /></td>
                             <td class="hidden lg:table-cell">
                                 <span v-if="b.user" class="flex items-center gap-3 whitespace-nowrap"><UiAvatar :name="b.user" :src="b.user_avatar_url" :color-index="b.user_id ?? 0" size="md" />{{ b.user }}</span>
                             </td>
-                            <td class="hidden whitespace-nowrap md:table-cell tabular-nums">{{ b.sent }} de {{ b.total }}<span v-if="b.failed" class="block text-xs text-danger-600">{{ b.failed }} com erro</span></td>
+                            <td class="hidden whitespace-nowrap md:table-cell">{{ b.sent }} de {{ b.total }}<span v-if="b.failed" class="block text-xs text-danger-600">{{ b.failed }} com erro</span></td>
                             <td class="hidden whitespace-nowrap md:table-cell"><UiDateCell :value="b.created_at" /></td>
                         </tr>
                     </tbody>
                 </table>
                 <UiEmptyState v-else title="Nenhum envio em massa" description="Envie um modelo para muitas pessoas de uma vez, a partir de uma planilha: cada linha vira um envelope.">
-                    <template #icon><Send :size="28" /></template>
+                    <template #icon><Send :size="48" /></template>
                     <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
@@ -73,19 +72,19 @@ const shown = computed(() => {
             <template v-if="templates.length">
                 <p class="text-sm text-on-surface-variant">Escolha o modelo. Cada linha da planilha vira um envelope com os documentos e as funções dele.</p>
                 <UiSearchInput v-if="templates.length > 6" v-model="q" class="mt-4 w-full" placeholder="Pesquisar modelos" />
-                <div class="mt-3 space-y-1">
+                <div class="ods-list--bleed mt-3">
                     <Link
                         v-for="t in shown"
                         :key="t.id"
                         :href="route('batches.create', t.id)"
-                        class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-surface-container-high"
+                        class="ods-list-item"
                         @click="choosing = false"
                     >
-                        <LayoutTemplate :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
-                        <span class="min-w-0 flex-1 truncate">{{ t.name }}</span>
-                        <ChevronRight :size="16" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                        <LayoutTemplate :size="24" aria-hidden="true" />
+                        <span class="ods-list-text">{{ t.name }}</span>
+                        <ChevronRight :size="24" aria-hidden="true" />
                     </Link>
-                    <p v-if="!shown.length" class="px-3 py-2.5 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
+                    <p v-if="!shown.length" class="px-6 py-2 text-sm text-on-surface-variant">Nenhum modelo encontrado.</p>
                 </div>
             </template>
             <template v-else>

@@ -76,7 +76,7 @@ const showFields = ref(false);
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, o formulário ficaria espremido. -->
     <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <UiCard title="Credenciais" description="Um único WhatsApp da plataforma, usado por todas as contas: ninguém conecta o próprio." class="xl:col-span-2">
-            <form id="wa-connection-form" class="space-y-4" @submit.prevent="submit">
+            <form id="wa-connection-form" class="space-y-6" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativa no painel" :description="activeHelp" />
                 <UiInput
                     id="wa-token"
@@ -88,7 +88,7 @@ const showFields = ref(false);
                     :error="err('token')"
                     @update:model-value="(v) => set('token', v)"
                 />
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <UiInput id="wa-waba" :model-value="form.credentials.waba_id" label="ID da conta WhatsApp Business" inputmode="numeric" autocomplete="off" :error="err('waba_id')" @update:model-value="(v) => set('waba_id', v)" />
                     <UiInput
                         id="wa-phone"
@@ -101,11 +101,11 @@ const showFields = ref(false);
                         @update:model-value="(v) => set('phone_number_id', v)"
                     />
                 </div>
-                <div class="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 border-t border-outline-variant pt-6 sm:grid-cols-2">
                     <UiInput id="wa-app" :model-value="form.credentials.app_id" label="ID do app (Meta for Developers)" inputmode="numeric" autocomplete="off" :error="err('app_id')" @update:model-value="(v) => set('app_id', v)" />
                     <UiInput id="wa-secret" :model-value="form.credentials.app_secret" label="Segredo do app" autocomplete="off" help="Confere a assinatura dos webhooks (X-Hub-Signature-256)." :error="err('app_secret')" @update:model-value="(v) => set('app_secret', v)" />
                 </div>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <UiInput id="wa-verify" :model-value="form.credentials.verify_token" label="Token de verificação do webhook" autocomplete="off" help="Vazio: gerado ao salvar." :error="err('verify_token')" @update:model-value="(v) => set('verify_token', v)" />
                     <UiInput id="wa-version" :model-value="form.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="err('api_version')" @update:model-value="(v) => set('api_version', v)" />
                 </div>
@@ -119,16 +119,16 @@ const showFields = ref(false);
         <div class="space-y-6">
             <UiCard title="Saúde da conexão">
                 <IntegrationHealth :state="connection" />
-                <div class="mt-4 space-y-2 border-t border-outline-variant pt-4">
-                    <UiTooltip :text="form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : null" class="w-full">
-                        <UiButton variant="secondary" class="w-full" :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+                <div class="mt-6 space-y-4 border-t border-outline-variant pt-6">
+                    <UiTooltip :text="form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : null">
+                        <UiButton variant="secondary" :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
                     </UiTooltip>
                     <p class="text-xs text-on-surface-variant">{{ form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : 'Confere o token, a conta e o número e relê os números e os modelos na Meta.' }}</p>
                 </div>
             </UiCard>
 
             <UiCard title="Webhook">
-                <div class="mb-3 flex items-start gap-2 text-sm">
+                <div class="mb-4 flex items-start gap-2 text-sm">
                     <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" class="mt-px shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
                     <p>
                         <span v-if="webhookOk" v-tooltip="formatDateTime(connection.webhook.last_event_at)">Último evento {{ relativeTime(connection.webhook.last_event_at) }}.</span><template v-else>Nenhum evento recebido ainda.</template
@@ -136,16 +136,16 @@ const showFields = ref(false);
                         <span v-if="overriddenBy" class="block text-xs break-all text-warning-600">Os eventos deste número vão para {{ overriddenBy }}, e não para o ODSign. Configure de novo para trazê-los de volta.</span>
                     </p>
                 </div>
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <UiCopyField label="URL de retorno (callback)" :value="connection.webhook.url" what="Endereço" compact />
                     <UiCopyField label="Token de verificação" :value="connection.webhook.verify_token" what="Token" compact />
                 </div>
                 <UiButton v-if="connection.webhook.fields.length" variant="ghost" size="sm" class="mt-3 -ml-3" :aria-expanded="showFields" @click="showFields = !showFields">
-                    {{ showFields ? 'Ocultar os eventos' : `Ver os ${connection.webhook.fields.length} eventos do webhook` }}<ChevronDown :size="16" class="transition-transform" :class="{ 'rotate-180': showFields }" />
+                    {{ showFields ? 'Ocultar os eventos' : `Ver os ${connection.webhook.fields.length} eventos do webhook` }}<ChevronDown :size="18" class="transition-transform" :class="{ 'rotate-180': showFields }" />
                 </UiButton>
                 <p v-if="showFields" class="mt-1 text-xs break-words text-on-surface-variant">{{ connection.webhook.fields.join(', ') }}.</p>
-                <UiTooltip :text="connection.configured ? null : 'Salve as credenciais e teste a conexão antes de configurar o webhook.'" class="mt-3 w-full">
-                    <UiButton class="w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
+                <UiTooltip :text="connection.configured ? null : 'Salve as credenciais e teste a conexão antes de configurar o webhook.'" class="mt-4">
+                    <UiButton :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
                 </UiTooltip>
                 <p v-if="!connection.app_ready" class="mt-2 text-xs text-on-surface-variant">Com o ID e o segredo do app nas credenciais, o endereço e os eventos também são configurados na Meta por aqui.</p>
             </UiCard>

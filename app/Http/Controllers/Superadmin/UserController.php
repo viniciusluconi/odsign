@@ -66,7 +66,7 @@ class UserController extends Controller
             'tab' => 'users',
             'users' => [
                 'data' => collect($page->items())->map(fn (User $u) => $this->row($u)),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
             ],
             'roles' => User::ROLES,
             // A conta do filtro (o nome para o chip); o seletor busca as contas no servidor.

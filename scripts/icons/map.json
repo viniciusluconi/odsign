@@ -1,5 +1,5 @@
 {
-    "$comment": "Ícones do ODSign (04/12/2026): Material Symbols Outlined (Google, Apache 2.0), FILL 0, wght 400, GRAD 0, como no console do Firebase. \"material\" liga o nome das telas (o mesmo no app web, no iPhone e no Android) ao símbolo; os desenhos ficam em resources/icons/material-symbols (opsz 20, 24 e 48), extraídos por scripts/icons/material/extract.py. \"brands\" são marcas (Bootstrap Icons, MIT), que os Material Symbols não têm. \"bootstrap\" fica só para os ícones dos e-mails (map.mail).",
+    "$comment": "Ícones do ODSign (04/12/2026): Material Symbols Outlined (Google, Apache 2.0), FILL 0, wght 400, GRAD 0, como no console do Firebase. \"material\" liga o nome das telas (o mesmo no app web, no iPhone e no Android) ao símbolo; os desenhos ficam em resources/icons/material-symbols (opsz 20, 24 e 48), extraídos por scripts/icons/material/extract.py. \"grandes\" são os nomes desenhados a partir de 40 px nas telas web (estado vazio, tela final da assinatura), que levam também o desenho de 48. \"brands\" são marcas (Bootstrap Icons, MIT), que os Material Symbols não têm. \"bootstrap\" fica só para os ícones dos e-mails (map.mail).",
     "material": {
         "Accessibility": "accessibility_new",
         "AlarmClock": "alarm",
@@ -169,6 +169,28 @@
         "TextDecrease": "text_decrease",
         "DarkMode": "dark_mode"
     },
+    "grandes": [
+        "BadgePercent",
+        "Ban",
+        "Bell",
+        "CheckCheck",
+        "CircleCheck",
+        "CircleX",
+        "Clock",
+        "History",
+        "Inbox",
+        "KeyRound",
+        "LayoutTemplate",
+        "Mail",
+        "Megaphone",
+        "MessageSquareText",
+        "Plug",
+        "ScanFace",
+        "Send",
+        "UserRound",
+        "Users",
+        "Webhook"
+    ],
     "brands": {
         "WhatsApp": "whatsapp",
         "Apple": "apple"

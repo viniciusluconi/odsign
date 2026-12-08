@@ -16,7 +16,7 @@ const model = defineModel<string>({ required: true });
                 :key="key"
                 :for="`${name}-${key}`"
                 class="flex min-h-12 items-center gap-3 rounded-lg border px-4 py-2.5 text-sm transition-colors"
-                :class="model === key ? 'border-primary bg-primary-container' : 'border-outline-variant hover:border-outline'"
+                :class="model === key ? 'border-primary bg-primary-container' : 'border-outline-control hover:border-outline'"
             >
                 <input :id="`${name}-${key}`" v-model="model" type="radio" :name="name" :value="key" class="h-4 w-4 shrink-0 accent-accent-600" />
                 <span>{{ label }}</span>

@@ -7,10 +7,11 @@ import NotificationItem from './NotificationItem.vue';
 import { dateGroup, type AppNotification, type FeedState } from '@/lib/notifications';
 
 /**
- * Lista da central de notificações (painel do sino e página): avisos agrupados por dia (Hoje, Ontem, Últimos 7 dias,
- * Mais antigas), linhas fantasmas no primeiro carregamento, erro de rede diferente de "nada por aqui" e "Carregar mais".
+ * Lista da central de notificações: cartões na folha do sino (`compact`) e linhas na página, com os avisos agrupados por
+ * dia (Hoje, Ontem, Últimos 7 dias, Mais antigas; na folha, os dias só para o leitor de tela), os avisos fantasmas no
+ * primeiro carregamento, o erro de rede diferente de "nada por aqui" e o "Carregar mais".
  */
-const props = defineProps<{ feed: FeedState; compact?: boolean; readonly?: boolean; showCategory?: boolean }>();
+const props = defineProps<{ feed: FeedState; compact?: boolean; readonly?: boolean }>();
 const emit = defineEmits<{ navigate: []; retry: []; more: [] }>();
 
 const groups = computed(() => {
@@ -35,32 +36,29 @@ const empty = computed(
 
 <template>
     <div :aria-busy="feed.loading">
-        <ul v-if="feed.loading || (!feed.loaded && !feed.error)" aria-label="Carregando notificações">
-            <li v-for="i in 3" :key="i" class="flex gap-3 px-4 py-3">
-                <span v-if="!compact" class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-surface-container-high" />
-                <span class="flex-1 space-y-2 pt-1">
-                    <span class="block h-3.5 w-11/12 animate-pulse rounded-sm bg-surface-container-high" />
-                    <span class="block h-3.5 w-2/3 animate-pulse rounded-sm bg-surface-container-high" />
-                    <span class="block h-3 w-16 animate-pulse rounded-sm bg-surface-container-high" />
-                </span>
+        <ul v-if="feed.loading || (!feed.loaded && !feed.error)" class="ods-notice-list" :class="{ 'ods-notice-list--cards': compact }" aria-label="Carregando notificações">
+            <li v-for="i in 3" :key="i" class="ods-notice animate-pulse" :class="{ 'ods-notice--card': compact }">
+                <span class="ods-notice-icon" />
+                <span class="ods-notice-meta"><span class="ods-notice-ghost w-24" /></span>
+                <span class="ods-notice-text"><span class="ods-notice-ghost w-2/3" /><span class="ods-notice-ghost mt-2 w-11/12" /></span>
             </li>
         </ul>
         <div v-else-if="feed.error" class="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <p class="text-sm text-on-surface-variant">Não foi possível carregar as notificações.</p>
-            <UiButton size="sm" variant="secondary" @click="emit('retry')">Tentar de novo</UiButton>
+            <UiButton variant="secondary" @click="emit('retry')">Tentar de novo</UiButton>
         </div>
         <UiEmptyState v-else-if="!feed.items.length" compact :title="empty.title" :description="empty.text">
-            <template #icon><component :is="empty.icon" :size="28" /></template>
+            <template #icon><component :is="empty.icon" :size="48" /></template>
         </UiEmptyState>
         <template v-else>
-            <section v-for="g in groups" :key="g.label" :aria-label="g.label">
-                <h3 :class="{ 'sr-only': compact }" class="px-4 pt-3 pb-1 text-sm font-semibold text-on-surface-variant">{{ g.label }}</h3>
-                <ul class="flex flex-col gap-1 py-1">
-                    <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" :show-category="showCategory" @navigate="emit('navigate')" />
+            <template v-for="g in groups" :key="g.label">
+                <h3 class="ods-notice-day" :class="{ 'sr-only': compact }">{{ g.label }}</h3>
+                <ul class="ods-notice-list" :class="{ 'ods-notice-list--cards': compact }">
+                    <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" @navigate="emit('navigate')" />
                 </ul>
-            </section>
-            <div v-if="feed.next" class="px-4 py-3 text-center">
-                <UiButton size="sm" variant="ghost" :loading="feed.loadingMore" @click="emit('more')">Carregar mais</UiButton>
+            </template>
+            <div v-if="feed.next" class="px-4 py-2 text-center">
+                <UiButton variant="ghost" :loading="feed.loadingMore" @click="emit('more')">Carregar mais</UiButton>
             </div>
         </template>
     </div>

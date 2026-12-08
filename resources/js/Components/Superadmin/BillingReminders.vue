@@ -53,7 +53,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         <div v-if="form.before_enabled">
                             <p class="ods-label">Dias antes do vencimento</p>
                             <div class="flex flex-wrap gap-2" role="group" aria-label="Dias antes do vencimento">
-                                <UiTogglePill v-for="d in beforeOptions" :key="d" class="tabular-nums" :pressed="form.before_days.includes(d)" @click="toggle(form.before_days, d, 5)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
+                                <UiTogglePill v-for="d in beforeOptions" :key="d" :pressed="form.before_days.includes(d)" @click="toggle(form.before_days, d, 5)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
                             </div>
                             <p class="ods-help mt-2">Até 5 lembretes por fatura. Ex.: 3 e 1 dia antes.</p>
                             <p v-if="form.errors.before_days" class="ods-error">{{ form.errors.before_days }}</p>
@@ -64,7 +64,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         <div v-if="form.overdue_enabled">
                             <p class="ods-label">Dias de atraso</p>
                             <div class="flex flex-wrap gap-2" role="group" aria-label="Dias de atraso">
-                                <UiTogglePill v-for="d in afterOptions" :key="d" class="tabular-nums" :pressed="form.overdue_days.includes(d)" @click="toggle(form.overdue_days, d, 6)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
+                                <UiTogglePill v-for="d in afterOptions" :key="d" :pressed="form.overdue_days.includes(d)" @click="toggle(form.overdue_days, d, 6)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
                             </div>
                             <p class="ods-help mt-2">Até 6 avisos por fatura, enquanto ela estiver em aberto. Ex.: 1, 3 e 7 dias depois do vencimento.</p>
                             <p v-if="form.errors.overdue_days" class="ods-error">{{ form.errors.overdue_days }}</p>
@@ -89,8 +89,8 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                     </span>
                 </UiDetail>
                 <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-on-surface-variant">{{ issue(reminders.overdue_ready) }}</p>
-                <UiDetail label="Enviados no mês"><span class="tabular-nums">{{ reminders.sent_month }}</span></UiDetail>
-                <UiDetail label="Sem celular do administrador"><span class="tabular-nums">{{ reminders.skipped_month }}</span></UiDetail>
+                <UiDetail label="Enviados no mês">{{ reminders.sent_month }}</UiDetail>
+                <UiDetail label="Sem celular do administrador">{{ reminders.skipped_month }}</UiDetail>
             </dl>
             <p class="ods-help mt-4">Saem todo dia às 09:00 de Brasília pelo agendador (<code>billing:sms-reminders</code>), para os administradores com celular (os confirmados primeiro). Não contam na cota de SMS do plano.</p>
             <UiButton v-if="has('superadmin.integrations')" variant="ghost" size="sm" class="mt-3 -ml-3" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>

@@ -20,6 +20,7 @@ import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import { useBusyAction } from '@/composables/useBusyAction';
 import { useFeature } from '@/composables/useFeature';
+import { useSidebar } from '@/composables/useSidebar';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
 
@@ -33,7 +34,7 @@ interface NavItem {
     key: string;
     label: string;
     icon: Component;
-    /** Link do item ou, nos grupos, da primeira página (menu recolhido). */
+    /** Link do item; os grupos (children) abrem o submenu. */
     href?: string;
     active: boolean;
     children?: NavChild[];
@@ -105,7 +106,6 @@ const items = computed<NavItem[]>(() => {
                 key: 'settings',
                 label: 'Configurações',
                 icon: Settings,
-                href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value,
                 // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Usuários e API e automações (de volta a Configurações em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
@@ -140,14 +140,14 @@ const items = computed<NavItem[]>(() => {
     ).filter((i) => !i.hidden);
 });
 
-
-// Apenas um item expansível aberto por vez; começa no grupo da página atual.
-const expanded = ref<string | null>(items.value.find((i) => i.children && i.active)?.key ?? null);
+// Um submenu aberto por vez: no computador, só a pedido, ao lado do menu; na gaveta do celular, o da página já vem aberto.
+const { desktop } = useSidebar();
+const initialGroup = () => (desktop.value ? null : (items.value.find((i) => i.children && i.active)?.key ?? null));
+const expanded = ref<string | null>(initialGroup());
+watch([() => page.url, desktop], () => (expanded.value = initialGroup()));
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
-watch(() => page.url, () => {
-    const group = items.value.find((i) => i.children && i.active);
-    if (group) expanded.value = group.key;
-});
+/** O nome com o contador, para o leitor de tela no menu recolhido (só o ícone e um ponto). */
+const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando você)` : i.label);
 
 const folderModal = ref(false);
 </script>
@@ -173,40 +173,24 @@ const folderModal = ref(false);
                         v-tooltip.right="`No plano ${i.locked}`"
                         @click="openLocked(i.key, i.label)"
                     >
-                        <component :is="i.icon" :size="20" class="shrink-0" />
-                        <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="18" class="shrink-0 text-on-surface-variant" aria-hidden="true" /></template>
+                        <component :is="i.icon" :size="20" />
+                        <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="18" aria-hidden="true" /></template>
                     </button>
-                    <!-- Recolhido: só o ícone (com a dica à direita); o grupo leva à primeira página dele. -->
-                    <Link
-                        v-else-if="mini"
-                        :href="i.href!"
-                        class="ods-nav-item"
-                        :class="{ 'ods-nav-promo': i.key === 'referral' }"
-                        :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
-                        :aria-current="i.active ? 'page' : undefined"
-                        v-tooltip.right="i.label"
-                        ><component :is="i.icon" :size="20" class="shrink-0" /><span v-if="i.count" class="ods-nav-dot" aria-hidden="true"
-                    /></Link>
-                    <Link
-                        v-else-if="!i.children"
-                        :href="i.href!"
-                        class="ods-nav-item"
-                        :class="{ 'ods-nav-promo': i.key === 'referral' }"
-                        :aria-current="i.active ? 'page' : undefined"
-                        ><component :is="i.icon" :size="20" class="shrink-0" /><span class="flex-1">{{ i.label }}</span
-                        ><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></Link
-                    >
-                    <UiNavGroup v-else :label="i.label" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
-                        <template #icon><component :is="i.icon" :size="20" class="shrink-0" /></template>
+                    <!-- Recolhido: só o ícone, com a dica à direita. -->
+                    <Link v-else-if="!i.children" :href="i.href!" class="ods-nav-item" :aria-label="mini ? named(i) : undefined" :aria-current="i.active ? 'page' : undefined" v-tooltip.right="mini ? i.label : null">
+                        <component :is="i.icon" :size="20" />
+                        <span v-if="mini && i.count" class="ods-nav-dot" aria-hidden="true" />
+                        <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></template>
+                    </Link>
+                    <UiNavGroup v-else :label="i.label" :name="named(i)" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
+                        <template #icon><component :is="i.icon" :size="20" /></template>
                         <template v-if="i.count" #badge><UiCount v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></template>
-                        <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item ods-subnav-item" :aria-current="c.active ? 'page' : undefined">
-                            <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                        </Link>
+                        <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"><span class="truncate">{{ c.label }}</span></Link>
                         <!-- Pastas direto sob Envelopes (30/11/2026): Todos os envelopes, as pastas e Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
-                            <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item ods-subnav-item"
-                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="min-w-0 flex-1 truncate">{{ f.name }}</span></Link>
-                            <button type="button" class="ods-nav-item ods-subnav-item ods-subnav-action w-full text-left" @click="folderModal = true"><FolderPlus :size="20" class="shrink-0" />Nova pasta</button>
+                            <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
+                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
+                            <button type="button" class="ods-nav-item ods-subnav-action" @click="folderModal = true"><FolderPlus :size="20" />Nova pasta</button>
                         </template>
                     </UiNavGroup>
                 </template>
@@ -229,7 +213,7 @@ const folderModal = ref(false);
         <template #footer>
             <footer class="ods-workspace-footer">
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
-                <a :href="route('verify.show')">Verificar autenticidade</a>
+                <a :href="route('verify.show')" class="ods-hit">Verificar autenticidade</a>
             </footer>
         </template>
         <template #overlays>

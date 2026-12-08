@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, History, Info } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, History, Info } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -42,7 +43,7 @@ interface Audit {
     actor_email: string | null;
     source: string;
     ip: string | null;
-    envelope_status: string | null;
+    envelope_status_label: string | null;
     document_sha256: string | null;
     created_at: string;
 }
@@ -101,6 +102,16 @@ const missingText = computed(() => {
     const shown = names.length > 3 ? [...names.slice(0, 2), `mais ${names.length - 2}`] : names;
     return `Falta: ${shown.length > 1 ? `${shown.slice(0, -1).join(', ')} e ${shown[shown.length - 1]}` : shown[0]}`;
 });
+/** Ao lado da pílula: quantos assinaram, quem falta e o prazo. */
+const situation = computed(() =>
+    [
+        missingText.value && props.waiting && props.waiting.total_count > 1 ? `${props.waiting.signed_count} de ${props.waiting.total_count}` : null,
+        missingText.value,
+        inProgress.value && e.value.expires_at ? `Expira em ${formatDate(e.value.expires_at, false)}` : null,
+    ]
+        .filter(Boolean)
+        .join(' · '),
+);
 const declinedBy = computed(() => e.value.recipients.find((r) => r.status === 'declined') ?? null);
 /** Pode lembrar e copiar o link desta pessoa agora. */
 const remindable = (r: RecipientInfo) => !!props.can.remind && missing.value.some((m) => m.id === r.id) && ['sent', 'delivered'].includes(r.status);
@@ -170,12 +181,13 @@ const docsOpen = computed({ get: () => !!docsOf.value, set: (v: boolean) => !v &
 /** Documentos enviados por quem assina (pedidos em Preparar), com a mesma regra das fotos. */
 const filesOf = ref<RecipientInfo | null>(null);
 const filesOpen = computed({ get: () => !!filesOf.value, set: (v: boolean) => !v && (filesOf.value = null) });
+/** Situação do destinatário: o selo curto e, fora dele, a data (08/12/2026). */
 const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
-    if (r.status === 'declined') return { tone: 'danger' as const, text: `Recusou em ${formatDateTime(r.declined_at)}` };
-    if (['signed', 'completed'].includes(r.status)) return { tone: 'success' as const, text: `${r.type === 'cc' ? 'Cópia enviada' : 'Assinado'} em ${formatDateTime(r.signed_at ?? r.sent_at)}` };
-    if (r.status === 'delivered') return { tone: 'info' as const, text: `Visualizou em ${formatDateTime(r.delivered_at)}` };
-    if (r.status === 'sent') return { tone: 'accent' as const, text: `Convite enviado em ${formatDateTime(r.sent_at)}` };
-    return { tone: 'neutral' as const, text: r.type_label };
+    if (r.status === 'declined') return { tone: 'danger' as const, label: 'Recusou', at: r.declined_at };
+    if (['signed', 'completed'].includes(r.status)) return { tone: 'success' as const, label: r.type === 'cc' ? 'Cópia enviada' : 'Assinado', at: r.signed_at ?? r.sent_at };
+    if (r.status === 'delivered') return { tone: 'info' as const, label: 'Visualizou', at: r.delivered_at };
+    if (r.status === 'sent') return { tone: 'accent' as const, label: 'Convite enviado', at: r.sent_at };
+    return { tone: 'neutral' as const, label: r.type_label, at: null };
 };
 </script>
 
@@ -184,48 +196,41 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
     <AppLayout>
         <div class="ods-page">
             <UiBackLink :href="route('envelopes.index')" label="Envelopes" />
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="min-w-[12rem] flex-1">
+            <UiPageHeader :title="e.subject || '(sem assunto)'">
+                <template #description>
                     <!-- Situação em pílula, como na lista e no Início. -->
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-surface-variant">
-                        <UiStatus :status="e.status" :label="headerStatus" />
-                        <span v-if="missingText" class="min-w-0"><template v-if="waiting && waiting.total_count > 1">{{ waiting.signed_count }} de {{ waiting.total_count }} · </template>{{ missingText }}</span>
-                        <span v-if="inProgress && e.expires_at">{{ missingText ? '· ' : '' }}Expira em {{ formatDate(e.expires_at, false) }}</span>
-                    </div>
-                    <h1 class="mt-2 ods-page-title">{{ e.subject }}</h1>
-                    <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-on-surface-variant">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><UiStatus :status="e.status" :label="headerStatus" /><span v-if="situation" class="min-w-0">{{ situation }}</span></span>
+                    <span class="mt-2 flex flex-wrap items-center gap-x-1">
                         De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
-                        <button type="button" class="inline-flex items-center gap-1 hover:text-on-surface" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
-                    </p>
-                </div>
+                        <button type="button" class="ods-hit inline-flex items-center gap-1 hover:text-on-surface" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
+                    </span>
+                </template>
                 <!-- Uma ação por situação; o resto no menu ⋮. -->
-                <div class="flex items-center gap-2">
-                    <UiButton v-if="can.sign_now" variant="primary" :loading="busy === 'sign'" @click="run('sign', route('envelopes.sign-now', e.id))">Assinar</UiButton>
-                    <UiButton v-else-if="e.status === 'created' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar editando</UiButton>
-                    <UiButton v-else-if="e.status === 'correct' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar correção</UiButton>
-                    <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" :loading="busy === 'resend'" @click="run('resend', route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
-                    <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="18" />Baixar</UiButton>
-                    <UiRowMenu :items="menu" :label="`Mais ações para ${e.subject}`" bordered />
-                </div>
-            </div>
+                <UiButton v-if="can.sign_now" variant="primary" :loading="busy === 'sign'" @click="run('sign', route('envelopes.sign-now', e.id))">Assinar</UiButton>
+                <UiButton v-else-if="e.status === 'created' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar editando</UiButton>
+                <UiButton v-else-if="e.status === 'correct' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar correção</UiButton>
+                <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" :loading="busy === 'resend'" @click="run('resend', route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
+                <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="18" />Baixar</UiButton>
+                <UiRowMenu :items="menu" :label="`Mais ações para ${e.subject}`" />
+            </UiPageHeader>
 
-            <UiAlert v-if="e.status === 'voided'" tone="warning" class="mt-6" title="Envelope anulado">Motivo: {{ e.void_reason }}</UiAlert>
+            <UiAlert v-if="e.status === 'voided'" tone="warning" class="mb-6" title="Envelope anulado">Motivo: {{ e.void_reason }}</UiAlert>
             <!-- Recusado ou expirado: o motivo e o caminho para mandar de novo (uma cópia, já com os destinatários). -->
-            <UiAlert v-if="e.status === 'declined'" tone="danger" class="mt-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
+            <UiAlert v-if="e.status === 'declined'" tone="danger" class="mb-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
                 <p v-if="declinedBy?.decline_reason">Motivo: {{ declinedBy.decline_reason }}</p>
-                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+                <template v-if="canSend" #action><UiButton variant="ghost" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton></template>
             </UiAlert>
-            <UiAlert v-if="e.status === 'expired'" tone="warning" class="mt-6" title="O prazo para assinar terminou">
+            <UiAlert v-if="e.status === 'expired'" tone="warning" class="mb-6" title="O prazo para assinar terminou">
                 <p v-if="e.expires_at">O envelope expirou em {{ formatDate(e.expires_at, false) }}.</p>
-                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+                <template v-if="canSend" #action><UiButton variant="ghost" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton></template>
             </UiAlert>
-            <UiAlert v-if="e.status === 'correct'" tone="accent" class="mt-6" title="Em correção">
+            <UiAlert v-if="e.status === 'correct'" tone="accent" class="mb-6" title="Em correção">
                 Ninguém consegue assinar até as correções serem enviadas.
                 <template v-if="can.cancel_correction"> Se abriu a correção por engano, desista: os destinatários voltam a assinar com os mesmos links.</template>
-                <UiButton v-if="can.cancel_correction" size="sm" variant="secondary" class="mt-3" :loading="cancelling" @click="cancelCorrection">Desistir da correção</UiButton>
+                <template v-if="can.cancel_correction" #action><UiButton variant="ghost" :loading="cancelling" @click="cancelCorrection">Desistir da correção</UiButton></template>
             </UiAlert>
 
-            <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_280px]">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
                 <div class="min-w-0">
                     <UiPageTabs
                         v-model="tab"
@@ -238,25 +243,27 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     />
                     <div v-if="tab === 'recipients'">
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-on-surface-variant">Ordem de assinatura ativada</p>
-                        <!-- Um cartão por destinatário (28/11/2026), como os painéis da página. -->
-                        <ol class="space-y-3">
-                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone -->
-                            <li v-for="r in e.recipients" :key="r.id" class="ods-panel flex items-start gap-x-4 p-4 sm:p-6">
-                                <span v-if="e.signing_order_enabled" class="mt-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{{ r.routing_order }}</span>
-                                <UiAvatar :name="r.name" :color-index="r.color_index" />
+                        <!-- Uma linha por destinatário, num cartão só com divisórias (08/12/2026), como as listas do Início. -->
+                        <ol class="ods-panel divide-y divide-outline-variant">
+                            <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone. No celular, as ações ficam embaixo do texto. -->
+                            <li v-for="r in e.recipients" :key="r.id" class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 p-4 sm:px-6 md:flex">
+                                <span class="flex shrink-0 items-center gap-4">
+                                    <span v-if="e.signing_order_enabled" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{{ r.routing_order }}</span>
+                                    <UiAvatar :name="r.name" :color-index="r.color_index" />
+                                </span>
                                 <div class="min-w-0 flex-1 space-y-0.5 text-sm text-on-surface-variant">
-                                    <p class="text-base font-medium text-on-surface">{{ r.name }} <UiBadge v-if="['sent', 'delivered'].includes(e.status) && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>
+                                    <p class="font-medium text-on-surface">{{ r.name }} <UiBadge v-if="['sent', 'delivered'].includes(e.status) && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>
                                     <p v-if="r.email" class="truncate" v-tooltip.truncated="r.email">{{ r.email }}</p>
                                     <p v-if="r.phone" class="flex items-start gap-1.5">
                                         <component :is="r.channel === 'sms' ? MessageSquareText : WhatsAppIcon" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
-                                        <span class="flex min-w-0 flex-wrap items-center gap-1.5"><span class="tabular-nums">{{ formatPhone(r.phone) }}</span><span class="text-xs text-on-surface-variant">{{ r.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span><UiBadge v-if="r.whatsapp_auth" tone="accent">Código pelo WhatsApp</UiBadge><UiBadge v-if="r.sms_auth" tone="accent">Código por SMS</UiBadge></span>
+                                        <span class="flex min-w-0 flex-wrap items-center gap-1.5"><span>{{ formatPhone(r.phone) }}</span><span class="text-xs text-on-surface-variant">{{ r.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span><UiBadge v-if="r.whatsapp_auth" tone="accent">Código pelo WhatsApp</UiBadge><UiBadge v-if="r.sms_auth" tone="accent">Código por SMS</UiBadge></span>
                                     </p>
                                     <p v-if="r.auth_method" class="flex items-start gap-1.5">
                                         <component :is="AUTH_ICONS[r.auth_method]" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
                                         <span class="min-w-0">{{ r.auth_label }} <UiButton v-if="r.identity_documents?.length" variant="link" @click="docsOf = r">{{ r.identity_documents.every((d) => d.side === 'selfie') ? 'Ver selfie' : 'Ver documento pessoal' }}<span class="sr-only"> de {{ r.name }}</span></UiButton></span>
                                     </p>
                                     <p v-if="r.sign_as_text" class="flex items-start gap-1.5"><Users :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.sign_as?.length && ['approve', 'ratify', 'receipt'].includes(r.sign_as[0]) ? r.sign_as_text : `Assina como ${r.sign_as_text.toLowerCase()}` }}</span></p>
-                                    <p v-if="r.tax_id" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} <span class="tabular-nums">{{ r.tax_id }}</span></span></p>
+                                    <p v-if="r.tax_id" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} {{ r.tax_id }}</span></p>
                                     <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">Informa o CPF ou CNPJ antes de assinar</span></p>
                                     <p v-if="r.initials" class="flex items-start gap-1.5">
                                         <FileSignature :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.initialed_at ? `Rubricou as páginas em ${formatDateTime(r.initialed_at)}` : 'Rubrica todas as páginas' }}</span>
@@ -270,63 +277,70 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     </p>
                                     <p v-if="r.decline_reason" class="text-danger-600">Motivo: {{ r.decline_reason }}</p>
                                     <!-- Celular: a situação embaixo dos dados (no computador, à direita) -->
-                                    <div class="pt-1.5 md:hidden"><UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge></div>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 text-xs md:hidden">
+                                        <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
+                                        <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
+                                    </div>
                                 </div>
-                                <div class="hidden shrink-0 pt-2 md:block"><UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge></div>
+                                <div class="hidden min-h-10 shrink-0 flex-col items-end justify-center gap-1 text-xs text-on-surface-variant md:flex">
+                                    <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).label }}</UiBadge>
+                                    <span v-if="recipientState(r).at">{{ formatDateTime(recipientState(r).at) }}</span>
+                                </div>
                                 <!-- Quem falta agora: lembrar só esta pessoa e o link para mandar pelo próprio WhatsApp ou e-mail. -->
-                                <div v-if="remindable(r)" class="flex shrink-0 flex-col items-end gap-1 pt-1 sm:flex-row sm:items-center">
+                                <div v-if="remindable(r)" class="col-start-2 mt-2 flex min-h-10 shrink-0 items-center gap-1 md:mt-0 md:-mr-2">
                                     <UiButton size="sm" variant="secondary" :loading="reminding === r.id" @click="remind(r)">Lembrar</UiButton>
-                                    <UiButton size="sm" variant="ghost" icon :loading="sharing === r.id" :aria-label="`Copiar o link de assinatura de ${r.name}`" v-tooltip="'Copiar link de assinatura'" @click="shareLink(r)"><Link2 :size="18" /></UiButton>
+                                    <UiButton variant="ghost" icon :loading="sharing === r.id" :aria-label="`Copiar o link de assinatura de ${r.name}`" v-tooltip="'Copiar link de assinatura'" @click="shareLink(r)"><Link2 :size="24" /></UiButton>
                                 </div>
                             </li>
                         </ol>
                     </div>
-                    <!-- Rótulo discreto em cima, valor embaixo, em duas colunas no computador. -->
-                    <dl v-else-if="tab === 'details'" class="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
-                        <UiDetail stacked label="Nome do envelope" :value="e.subject" />
-                        <UiDetail stacked label="Identificador"><span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.id.toUpperCase() }}</span></UiDetail>
-                        <UiDetail stacked label="De">{{ e.sender.name }}<br />{{ e.sender.email }}</UiDetail>
-                        <UiDetail stacked label="Enviado" :value="formatDateTime(e.sent_at)" />
-                        <UiDetail v-if="e.category" stacked label="Categoria" :value="e.category" />
-                        <UiDetail stacked label="Última alteração" :value="formatDateTime(e.updated_at)" />
-                        <UiDetail v-if="e.completed_at" stacked label="Concluído" :value="formatDateTime(e.completed_at)" />
-                        <UiDetail stacked class="sm:col-span-2" label="Mensagem"><span class="whitespace-pre-line">{{ e.message || '—' }}</span></UiDetail>
-                        <UiDetail v-if="e.final_sha256" stacked class="sm:col-span-2">
-                            <template #label><span class="flex items-center gap-1"><ShieldCheck :size="16" class="shrink-0 text-success-600" aria-hidden="true" />Hash SHA-256 do documento assinado</span></template>
-                            <span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></span>
-                        </UiDetail>
-                        <UiDetail v-if="e.status === 'completed' && proofs && hasProofs" stacked class="sm:col-span-2" label="Provas do envelope">
-                            <div class="mt-2 space-y-3">
+                    <!-- Os dados como as propriedades do Firebase: o rótulo e, ao lado, o valor. -->
+                    <div v-else-if="tab === 'details'" class="space-y-6">
+                        <UiCard>
+                            <dl class="ods-properties">
+                                <UiDetail property label="Nome do envelope" :value="e.subject" />
+                                <UiDetail property label="Identificador" :value="e.id.toUpperCase()" />
+                                <UiDetail property label="De" :value="`${e.sender.name} (${e.sender.email})`" />
+                                <UiDetail property label="Enviado" :value="formatDateTime(e.sent_at)" />
+                                <UiDetail v-if="e.category" property label="Categoria" :value="e.category" />
+                                <UiDetail property label="Última alteração" :value="formatDateTime(e.updated_at)" />
+                                <UiDetail v-if="e.completed_at" property label="Concluído" :value="formatDateTime(e.completed_at)" />
+                                <UiDetail property label="Mensagem"><span class="whitespace-pre-line">{{ e.message || '—' }}</span></UiDetail>
+                                <UiDetail v-if="e.final_sha256" property label="Hash SHA-256 do documento assinado">
+                                    <span>{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></span>
+                                </UiDetail>
+                            </dl>
+                        </UiCard>
+                        <UiCard v-if="e.status === 'completed' && proofs && hasProofs" title="Provas do envelope" :padded="false">
+                            <ul class="divide-y divide-outline-variant">
                                 <ProofStatus v-for="k in (['timestamp', 'seal'] as const)" :key="k" :kind="k" :proof="proofs[k]" show-reason>
                                     <UiButton v-if="can.manage && proofs[k] && !proofs[k]!.issued" size="sm" variant="secondary" class="mt-3" :loading="retrying === k" @click="retryProof(k)">Reprocessar</UiButton>
                                 </ProofStatus>
-                            </div>
-                        </UiDetail>
-                    </dl>
-                    <div v-else>
-                        <!-- Data numa coluna própria (no celular, em cima do texto) e o histórico completo no fim da lista. -->
+                            </ul>
+                        </UiCard>
+                    </div>
+                    <!-- Data numa coluna própria (no celular, em cima do texto) e o histórico completo no pé do cartão. -->
+                    <UiCard v-else :padded="false">
                         <ol class="divide-y divide-outline-variant">
-                            <li v-for="a in recentAudit" :key="a.id" class="flex flex-col gap-0.5 py-3 text-sm sm:flex-row sm:gap-4">
-                                <time :datetime="a.created_at" class="shrink-0 text-on-surface-variant tabular-nums sm:w-40">{{ formatDateTime(a.created_at) }}</time>
+                            <li v-for="a in recentAudit" :key="a.id" class="flex flex-col gap-0.5 px-4 py-3.5 text-sm sm:flex-row sm:gap-4 sm:px-6">
+                                <time :datetime="a.created_at" class="shrink-0 text-on-surface-variant sm:w-40">{{ formatDateTime(a.created_at) }}</time>
                                 <span class="min-w-0 break-words">{{ a.description }}</span>
                             </li>
                         </ol>
-                        <UiButton variant="secondary" size="sm" class="mt-3" @click="historyOpen = true">Abrir histórico completo</UiButton>
-                    </div>
+                        <template #footer><UiButton variant="ghost" @click="historyOpen = true">Abrir histórico completo</UiButton></template>
+                    </UiCard>
                 </div>
                 <aside class="min-w-0 space-y-6">
                     <UiCard v-if="downloads.length" title="Documentos" :padded="false">
                         <ul class="divide-y divide-outline-variant">
                             <li v-for="d in downloads" :key="d.kind">
-                                <a :href="route('envelopes.download', [e.id, d.kind])" class="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-container-low sm:px-6">
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block text-sm text-accent-600">{{ d.label }}</span>
-                                        <span v-if="d.file" class="flex min-w-0 items-center gap-1 text-xs font-medium text-on-surface">
-                                            <FileText :size="16" class="shrink-0" aria-hidden="true" /><span class="min-w-0 truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>
-                                        </span>
-                                        <span v-else class="block text-xs text-on-surface-variant">{{ d.hint }}</span>
+                                <a :href="route('envelopes.download', [e.id, d.kind])" class="ods-list-item">
+                                    <span class="ods-list-text">
+                                        <span class="block font-medium">{{ d.label }}</span>
+                                        <span v-if="d.file" class="ods-list-detail truncate" v-tooltip.truncated="d.file">{{ d.file }}</span>
+                                        <span v-else class="ods-list-detail">{{ d.hint }}</span>
                                     </span>
-                                    <Download :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                                    <Download :size="24" aria-hidden="true" />
                                 </a>
                             </li>
                         </ul>
@@ -337,19 +351,19 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 
         <UiModal v-model:open="historyOpen" title="Histórico do envelope" size="xl">
             <template #actions><UiRowMenu :items="historyActions" label="Ações do histórico" /></template>
-            <dl class="ods-history-summary ods-detail-summary grid grid-cols-1 gap-x-12 gap-y-4 text-sm sm:px-4 md:grid-cols-2">
+            <dl class="ods-history-summary ods-detail-summary grid grid-cols-1 gap-x-12 gap-y-4 text-sm md:grid-cols-2">
                 <UiDetail stacked label="Assunto" :value="e.subject" />
                 <UiDetail stacked label="Documentos" :value="e.documents.map((d) => d.name).join(', ')" />
-                <UiDetail stacked label="ID do envelope"><span class="font-medium break-all tabular-nums">{{ e.id.toUpperCase() }}</span></UiDetail>
+                <UiDetail stacked label="ID do envelope"><span class="font-medium break-all">{{ e.id.toUpperCase() }}</span></UiDetail>
                 <UiDetail stacked label="Destinatários" :value="e.recipients.map((r) => r.name).join(', ')" />
                 <UiDetail stacked label="Data de envio" :value="formatDateTime(e.sent_at)" />
                 <UiDetail stacked label="Situação" :value="e.status_label" />
                 <UiDetail stacked label="Criado em" :value="formatDateTime(e.created_at)" />
                 <UiDetail stacked label="Titular" :value="e.sender.name" />
-                <UiDetail stacked class="md:col-span-2" label="Hash SHA-256 (original / assinado)"><span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</span></UiDetail>
+                <UiDetail stacked class="md:col-span-2" label="Hash SHA-256 (original / assinado)"><span class="text-xs leading-5 font-medium break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</span></UiDetail>
             </dl>
-            <h3 class="mt-8 mb-2 text-base font-semibold sm:px-4">Atividades</h3>
-            <div class="relative overflow-x-auto sm:px-4">
+            <h3 class="ods-section-title mt-6 mb-2">Atividades</h3>
+            <div class="ods-list--bleed relative overflow-x-auto">
                 <!-- Celular: hora e atividade, com quem agiu embaixo da hora (as demais colunas ficam escondidas; na impressão, todas). -->
                 <table class="ods-table">
                     <thead>
@@ -362,8 +376,8 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                             <td class="whitespace-nowrap">{{ formatDate(a.created_at) }}<span v-if="a.actor_name" class="block text-xs text-on-surface-variant md:hidden print:hidden">{{ a.actor_name }}</span></td>
                             <td class="hidden md:table-cell print:table-cell">{{ a.actor_name }}<br /><span class="text-xs text-on-surface-variant">{{ a.source }}{{ a.ip ? `: ${a.ip}` : '' }}</span></td>
                             <td class="hidden md:table-cell print:table-cell">{{ a.action_label }}</td>
-                            <td class="break-words">{{ a.description }}<span v-if="a.document_sha256" class="block font-medium tabular-nums text-xs break-all text-on-surface-variant">SHA-256 {{ a.document_sha256 }}</span></td>
-                            <td class="hidden md:table-cell print:table-cell">{{ a.envelope_status }}</td>
+                            <td class="break-words">{{ a.description }}<span v-if="a.document_sha256" class="block font-medium text-xs break-all text-on-surface-variant">SHA-256 {{ a.document_sha256 }}</span></td>
+                            <td class="hidden whitespace-nowrap md:table-cell print:table-cell">{{ a.envelope_status_label }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -376,20 +390,20 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">
                     <img :src="d.url" :alt="d.side === 'selfie' ? 'Selfie com o documento pessoal' : `${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-outline-variant" loading="lazy" />
-                    <figcaption class="mt-1 text-xs text-on-surface-variant">{{ d.side_label }} · {{ d.type_label }} · {{ formatDateTime(d.captured_at) }}<span class="mt-0.5 block font-medium tabular-nums break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
+                    <figcaption class="mt-1 text-xs text-on-surface-variant">{{ d.side_label }} · {{ d.type_label }} · {{ formatDateTime(d.captured_at) }}<span class="mt-0.5 block font-medium break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
                 </figure>
             </div>
         </UiModal>
         <!-- Documentos enviados por quem assina (pedidos em Preparar): cada abertura fica no histórico -->
         <UiModal v-model:open="filesOpen" :title="`Documentos enviados por ${filesOf?.name ?? ''}`" size="md">
             <p class="text-sm text-on-surface-variant">Arquivos enviados antes da assinatura, guardados cifrados. Só você e os administradores da conta os abrem, e cada abertura fica no histórico do envelope; a trilha de assinaturas lista o nome e o SHA-256 de cada um.</p>
-            <ul class="mt-4 divide-y divide-outline-variant">
-                <li v-for="f in filesOf?.attachments ?? []" :key="f.id" class="flex flex-wrap items-start gap-x-3 gap-y-2 py-3">
-                    <FileText :size="20" class="mt-0.5 shrink-0 text-on-surface-variant" aria-hidden="true" />
-                    <div class="min-w-[12rem] flex-1">
-                        <p class="text-sm font-medium">{{ f.request }}</p>
-                        <p class="truncate text-sm text-on-surface-variant" v-tooltip.truncated="f.name">{{ f.name }} · {{ bytes(f.size) }} · {{ formatDateTime(f.uploaded_at) }}</p>
-                        <p class="font-medium tabular-nums text-xs break-all text-on-surface-variant">SHA-256 {{ f.sha256 }}</p>
+            <ul class="ods-list--bleed mt-4 divide-y divide-outline-variant">
+                <li v-for="f in filesOf?.attachments ?? []" :key="f.id" class="ods-list-item ods-list-item--actions">
+                    <FileText :size="24" aria-hidden="true" />
+                    <div class="ods-list-text">
+                        <p class="font-medium">{{ f.request }}</p>
+                        <p class="ods-list-detail truncate" v-tooltip.truncated="f.name">{{ f.name }} · {{ bytes(f.size) }} · {{ formatDateTime(f.uploaded_at) }}</p>
+                        <p class="ods-list-detail break-all">SHA-256 {{ f.sha256 }}</p>
                     </div>
                     <div class="flex gap-2">
                         <UiButton size="sm" variant="secondary" external :href="f.url" target="_blank" rel="noopener"><Eye :size="18" />Abrir<span class="sr-only"> {{ f.name }} (abre em outra aba)</span></UiButton>

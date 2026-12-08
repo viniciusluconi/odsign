@@ -5,7 +5,7 @@ import UiButton from './UiButton.vue';
 
 /**
  * Valor para copiar (token, segredo, endereço da API ou de webhook, link de assinatura), no contêiner do Material 3: o
- * texto inteiro, quebrando onde precisar, como dado técnico (500 com algarismos tabulares, sem fonte monoespaçada), e o
+ * texto inteiro, quebrando onde precisar, como dado técnico (500, sem fonte monoespaçada), e o
  * botão de texto Copiar, que confirma no aviso rápido. `what` é o nome do valor na confirmação ("Token" → "Token copiado."; use um nome masculino, como "Endereço").
  * `label` fica acima do campo. `compact` deixa só o ícone (com dica), para quadros estreitos. Sem valor (`null`), mostra
  * "—" e o botão fica desabilitado: diga ao lado como o valor aparece (ex.: "Salve as credenciais para gerar a URL").

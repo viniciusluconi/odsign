@@ -39,7 +39,7 @@ function submit() {
             <p class="ods-auth-text">Receba outro link pelo e-mail da sua conta. Se você recebeu um convite, também pode pedir um novo ao administrador da conta.</p>
             <UiButton variant="primary" block :href="route('password.request')">Receber outro link</UiButton>
         </div>
-        <form v-else class="space-y-4" @submit.prevent="submit">
+        <form v-else class="space-y-6" @submit.prevent="submit">
             <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :readonly="creating" :error="form.errors.email" />
             <UiInput id="password" v-model="form.password" label="Nova senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.password || localError" />
             <UiInput id="password_confirmation" v-model="form.password_confirmation" label="Confirmar senha" type="password" autocomplete="new-password" required :error="confirmErr" />

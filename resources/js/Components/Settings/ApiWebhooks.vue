@@ -91,7 +91,7 @@ const links = computed(() =>
             </UiAlert>
             <UiCard v-if="!webhooks.length" :padded="false">
                 <UiEmptyState title="Nenhum webhook" description="Crie um para notificar seu sistema quando envelopes forem assinados.">
-                    <template #icon><Webhook :size="28" /></template>
+                    <template #icon><Webhook :size="48" /></template>
                     <UiButton variant="secondary" @click="open()"><Plus :size="18" />Novo webhook</UiButton>
                 </UiEmptyState>
             </UiCard>
@@ -178,14 +178,14 @@ const links = computed(() =>
         </UiCard>
 
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar webhook' : 'Novo webhook'">
-            <form id="wh-form" class="space-y-5" @submit.prevent="submit">
+            <form id="wh-form" class="space-y-6" @submit.prevent="submit">
                 <UiInput id="webhook-url" v-model="form.url" label="URL" type="url" required maxlength="255" placeholder="ex.: seu-sistema.com.br/webhooks/odsign" help="Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)." :error="form.errors.url" />
                 <fieldset>
                     <legend class="ods-label">Eventos</legend>
                     <div class="space-y-4">
                         <div v-for="g in groups" :key="g.label">
                             <p class="mb-2 text-sm font-semibold text-on-surface-variant">{{ g.label }}</p>
-                            <div class="grid gap-3">
+                            <div class="grid gap-4">
                                 <UiCheckbox v-for="e in g.events" :key="e.key" :model-value="form.events.includes(e.key)" :description="e.description ?? undefined" @update:model-value="(v) => toggle(e.key, v)">
                                     <code class="text-sm">{{ e.key }}</code>
                                 </UiCheckbox>

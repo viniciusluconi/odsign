@@ -66,7 +66,7 @@ class BatchController extends Controller implements HasMiddleware
         return Inertia::render('Batches/Index', [
             'batches' => [
                 'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
             ],
             // Novo envio em massa: os modelos da conta que podem ser enviados (com documento), para escolher na janela.
             'templates' => Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])

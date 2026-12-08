@@ -8,10 +8,12 @@ import UiField, { fieldDescription } from './UiField.vue';
 
 /**
  * Campo de data (a caixa do campo do Firebase): digitação no campo de data do navegador (sem o ícone nativo) e o botão
- * de ícone do calendário dentro dela, à direita, que abre um painel no <body> com mês e ano e a grade dos dias
- * (o dia escolhido em círculo no primary), navegável pelo teclado. `v-model` é a data pura AAAA-MM-DD (ou null); `min`/`max` limitam o período e
- * desabilitam os dias de fora. `label` (obrigatório), `help`, `error` e `required` pela moldura do UiField, ligados ao
- * campo por aria-describedby. `disabled` fecha o calendário e impede a escolha pelo painel.
+ * de ícone do calendário dentro dela, à direita, que abre no <body> o calendário do Material 3: a grade dos dias (o
+ * escolhido em círculo no primary, hoje com o contorno), os botões ‹ › e o botão do período ("dez. de 2026"), que troca
+ * os dias pelos anos e, escolhido o ano, pelos meses. Tudo pelo teclado (setas, Home, End, Page Up e Page Down).
+ * `v-model` é a data pura AAAA-MM-DD (ou null); `min`/`max` limitam o período e desabilitam o que fica de fora. `label`
+ * (obrigatório), `help`, `error` e `required` pela moldura do UiField, ligados ao campo por aria-describedby. `disabled`
+ * fecha o calendário e impede a escolha pelo painel.
  */
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ id?: string; label: string; min?: string; max?: string; required?: boolean; disabled?: boolean; error?: string | null; help?: string }>();
@@ -29,6 +31,34 @@ const months = Array.from({ length: 12 }, (_, i) => calendarDay(2000, i, 1).toLo
 const weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const year = computed(() => cursor.value.getUTCFullYear());
 const month = computed(() => cursor.value.getUTCMonth());
+/** A grade à vista: os dias do mês, os 24 anos da página ou os meses do ano. */
+const view = ref<'days' | 'years' | 'months'>('days');
+const YEARS = 24;
+const COLUMNS = 4;
+const firstYear = computed(() => Math.floor(year.value / YEARS) * YEARS);
+const period = computed(() => ({
+    days: `${months[month.value]} de ${year.value}`,
+    years: `${Math.max(firstYear.value, 1)} – ${Math.min(firstYear.value + YEARS - 1, 9999)}`,
+    months: String(year.value),
+})[view.value]);
+/** Os botões ‹ ›: um mês, um ano ou os 24 anos da página. */
+const pager = computed(() => {
+    const step = { days: 1, months: 12, years: 12 * YEARS }[view.value];
+    const [previous, next] = { days: ['Mês anterior', 'Próximo mês'], months: ['Ano anterior', 'Próximo ano'], years: ['24 anos anteriores', 'Próximos 24 anos'] }[view.value];
+    const outside = (n: number) => view.value === 'years'
+        ? !yearAllowed(n < 0 ? firstYear.value - 1 : firstYear.value + YEARS)
+        : view.value === 'months' ? !yearAllowed(year.value + Math.sign(n)) : !monthAllowed(year.value, month.value + n);
+    return [{ label: previous, icon: ChevronLeft, months: -step, disabled: outside(-step) }, { label: next, icon: ChevronRight, months: step, disabled: outside(step) }];
+});
+interface Cell { value: number; text: string; name: string; now: boolean; chosen: boolean; active: boolean; disabled: boolean }
+const rows = computed<Cell[][]>(() => {
+    const chosen = parseDay(model.value ?? '');
+    const [thisYear, thisMonth] = today.split('-').map(Number);
+    const cells = view.value === 'years'
+        ? Array.from({ length: YEARS }, (_, i) => firstYear.value + i).map((y) => ({ value: y, text: y < 1 || y > 9999 ? '' : String(y), name: String(y), now: y === thisYear, chosen: chosen?.getUTCFullYear() === y, active: y === year.value, disabled: !yearAllowed(y) }))
+        : months.map((text, m) => ({ value: m, text, name: `${calendarDay(2000, m, 1).toLocaleString('pt-BR', { month: 'long', timeZone: 'UTC' })} de ${year.value}`, now: m === thisMonth - 1 && year.value === thisYear, chosen: chosen?.getUTCFullYear() === year.value && chosen.getUTCMonth() === m, active: m === month.value, disabled: !monthAllowed(year.value, m) }));
+    return Array.from({ length: cells.length / COLUMNS }, (_, i) => cells.slice(i * COLUMNS, (i + 1) * COLUMNS));
+});
 const weeks = computed(() => {
     const start = calendarDay(year.value, month.value, 1).getUTCDay();
     const length = calendarDay(year.value, month.value + 1, 0).getUTCDate();
@@ -49,16 +79,17 @@ function bounded(date: Date) {
     if (props.max && iso > props.max) return parseDay(props.max) ?? date;
     return date;
 }
-async function focusDay() {
+async function focusCell() {
     await nextTick();
-    panel.value?.querySelector<HTMLButtonElement>('[data-day][tabindex="0"]')?.focus({ preventScroll: true });
+    panel.value?.querySelector<HTMLButtonElement>('[data-cell][tabindex="0"]')?.focus({ preventScroll: true });
 }
 async function openCalendar() {
     if (props.disabled) return;
     if (open.value) return dismiss();
     cursor.value = bounded(parseDay(model.value ?? '') ?? parseDay(today)!);
+    view.value = 'days';
     await show();
-    if (open.value) await focusDay();
+    if (open.value) await focusCell();
 }
 function dismiss() {
     close();
@@ -72,6 +103,9 @@ function pick(iso: string) {
     model.value = iso;
     dismiss();
 }
+function yearAllowed(y: number) {
+    return y >= 1 && y <= 9999 && (!props.min || isoDay(calendarDay(y, 11, 31)) >= props.min) && (!props.max || isoDay(calendarDay(y, 0, 1)) <= props.max);
+}
 function monthAllowed(y: number, m: number) {
     const first = calendarDay(y, m, 1);
     const last = calendarDay(y, m + 1, 0);
@@ -84,11 +118,30 @@ function changeMonth(y: number, m: number) {
     const last = calendarDay(y, m + 1, 0).getUTCDate();
     cursor.value = bounded(calendarDay(y, m, Math.min(cursor.value.getUTCDate(), last)));
 }
-function changeYear(e: Event) {
-    const input = e.target as HTMLInputElement;
-    const y = input.valueAsNumber;
-    if (Number.isInteger(y) && y >= 1 && y <= 9999) changeMonth(y, month.value);
-    input.value = String(year.value);
+/** O botão do período: dos dias aos anos e de volta, com o foco já na célula ativa. */
+function switchView() {
+    view.value = view.value === 'days' ? 'years' : 'days';
+    void focusCell();
+}
+/** Escolhido o ano, os meses dele; escolhido o mês, os dias. */
+function choose(value: number) {
+    if (view.value === 'years') {
+        changeMonth(value, month.value);
+        view.value = 'months';
+    } else {
+        changeMonth(year.value, value);
+        view.value = 'days';
+    }
+    void focusCell();
+}
+function cellKey(e: KeyboardEvent) {
+    const years = view.value === 'years';
+    const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLUMNS, ArrowDown: COLUMNS, PageUp: years ? -YEARS : -12, PageDown: years ? YEARS : 12 };
+    if (!(e.key in steps)) return;
+    if (years) changeMonth(year.value + steps[e.key], month.value);
+    else changeMonth(year.value, month.value + steps[e.key]);
+    e.preventDefault();
+    void focusCell();
 }
 function dayKey(e: KeyboardEvent) {
     const day = cursor.value;
@@ -101,7 +154,7 @@ function dayKey(e: KeyboardEvent) {
         changeMonth(year.value, month.value + step * (e.shiftKey ? 12 : 1));
     } else return;
     e.preventDefault();
-    void focusDay();
+    void focusCell();
 }
 function panelKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -109,8 +162,8 @@ function panelKey(e: KeyboardEvent) {
         e.stopPropagation();
         dismiss();
     } else if (e.key === 'Tab') {
-        const first = panel.value?.querySelector('button:not(:disabled), select, input');
-        if ((e.shiftKey && e.target === first) || (!e.shiftKey && (e.target as HTMLElement).hasAttribute('data-day'))) {
+        const first = panel.value?.querySelector('button:not(:disabled)');
+        if ((e.shiftKey && e.target === first) || (!e.shiftKey && (e.target as HTMLElement).hasAttribute('data-cell'))) {
             e.preventDefault();
             e.stopPropagation();
             dismiss();
@@ -131,24 +184,23 @@ function panelKey(e: KeyboardEvent) {
         <Teleport :to="target">
             <div v-if="open" :id="`${uid}-cal`" ref="panel" role="dialog" :aria-label="`Calendário de ${label}`" class="ods-menu ods-calendar" :style="position" @keydown="panelKey">
                 <div class="ods-calendar-nav">
-                    <div>
-                        <button type="button" aria-label="Mês anterior" :disabled="!monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)"><ChevronLeft :size="20" /></button>
-                        <label><select :value="month" aria-label="Mês" @change="changeMonth(year, Number(($event.target as HTMLSelectElement).value))">
-                            <option v-for="(name, i) in months" :key="name" :value="i" :disabled="!monthAllowed(year, i)">{{ name }}</option>
-                        </select><ArrowDropDown :size="20" aria-hidden="true" /></label>
-                        <button type="button" aria-label="Próximo mês" :disabled="!monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)"><ChevronRight :size="20" /></button>
-                    </div>
-                    <div>
-                        <button type="button" aria-label="Ano anterior" :disabled="!monthAllowed(year - 1, month)" @click="changeMonth(year - 1, month)"><ChevronLeft :size="20" /></button>
-                        <input type="number" min="1" max="9999" aria-label="Ano" :value="year" @change="changeYear" />
-                        <button type="button" aria-label="Próximo ano" :disabled="!monthAllowed(year + 1, month)" @click="changeMonth(year + 1, month)"><ChevronRight :size="20" /></button>
-                    </div>
+                    <button type="button" class="ods-calendar-period" :aria-label="`${period}: ${view === 'days' ? 'escolher o mês e o ano' : 'voltar aos dias'}`" :aria-expanded="view !== 'days'" @click="switchView">
+                        {{ period }}<ArrowDropDown :size="24" aria-hidden="true" />
+                    </button>
+                    <button v-for="p in pager" :key="p.months" type="button" :aria-label="p.label" :disabled="p.disabled" @click="changeMonth(year, month + p.months)"><component :is="p.icon" :size="24" /></button>
                 </div>
-                <table role="grid" :aria-label="`${months[month]} ${year}`" class="ods-calendar-grid">
+                <table v-if="view !== 'days'" role="grid" :aria-label="view === 'years' ? `Anos, ${period}` : `Meses de ${period}`" class="ods-calendar-grid ods-calendar-grid--wide">
+                    <tbody><tr v-for="(row, i) in rows" :key="i">
+                        <td v-for="c in row" :key="c.value" :aria-selected="c.chosen">
+                            <button v-if="c.text" type="button" data-cell :aria-label="c.name" :aria-current="c.now ? 'date' : undefined" :tabindex="c.active ? 0 : -1" :disabled="c.disabled" @keydown="cellKey" @click="choose(c.value)">{{ c.text }}</button>
+                        </td>
+                    </tr></tbody>
+                </table>
+                <table v-else role="grid" :aria-label="period" class="ods-calendar-grid">
                     <thead><tr><th v-for="day in weekdays" :key="day" scope="col" :abbr="day">{{ day[0].toUpperCase() }}</th></tr></thead>
                     <tbody><tr v-for="(week, i) in weeks" :key="i">
                         <td v-for="(iso, j) in week" :key="j" :aria-selected="iso ? model === iso : undefined">
-                            <button v-if="iso" type="button" data-day :aria-label="formatDate(iso)" :aria-current="iso === today ? 'date' : undefined"
+                            <button v-if="iso" type="button" data-cell :aria-label="formatDate(iso)" :aria-current="iso === today ? 'date' : undefined"
                                 :tabindex="iso === isoDay(cursor) ? 0 : -1" :disabled="!allowed(iso)" @keydown="dayKey" @click="pick(iso)">{{ Number(iso.slice(-2)) }}</button>
                         </td>
                     </tr></tbody>

@@ -63,7 +63,7 @@ class ContactController extends Controller implements HasMiddleware
         $page = $q->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
 
         return Inertia::render('Contacts/Index', [
-            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]],
+            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
             'filters' => ['q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $dir],
         ]);
     }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { Building2, ChevronDown, CircleCheck, Copy, FileText, MessageSquareText, Package, Plug, Plus, Server, Star, TriangleAlert, Users } from '@/icons';
+import { ArrowDropDown, Building2, ChevronRight, CircleCheck, CloudUpload, Copy, FileText, MessageSquareText, Package, Plug, Plus, Star, TriangleAlert, Users } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -55,9 +55,9 @@ import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { toast } from '@/lib/toast';
 import { usageTone } from '@/lib/tones';
-import tokens from '@/tokens.json';
 
 /** Vitrine do kit (só no ambiente local): cada componente com as variações em uso nas telas. */
+const roles = ['primary', 'primary-container', 'surface', 'canvas', 'surface-container-low', 'surface-container', 'surface-container-high', 'outline', 'outline-control', 'outline-variant', 'success-100', 'warning-100', 'danger-100', 'info-100', 'inverse-surface'];
 const text = ref('');
 const phone = ref('');
 const dueDate = ref<string | null>(null);
@@ -71,6 +71,7 @@ const sel = ref<string | number | null>('a');
 const chk = ref(true);
 const rows = ref<number[]>([1]);
 const cycle = ref('yearly');
+const method = ref('Pix');
 const days = ref<number[]>([3]);
 const rad = ref<string | number | null>('1');
 const sw = ref(true);
@@ -100,13 +101,12 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
 <template>
     <Head title="Catálogo de UI" />
     <AppLayout>
-        <div class="space-y-8 ods-page">
+        <div class="ods-page space-y-6">
             <UiPageHeader title="Catálogo de componentes (somente local)" description="Material Design 3 espelhado no console do Firebase: cada componente com as variações em uso nas telas."><UiButton variant="primary">Ação principal</UiButton></UiPageHeader>
             <UiPageTabs v-model="view" :tabs="views" label="Visões de exemplo" />
-            <UiCard title="Cores (tokens)">
+            <UiCard title="Cores" description="Os papéis do Material 3 de palette.css, no tema em uso.">
                 <div class="flex flex-wrap gap-3">
-                    <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-outline-variant" :style="{ background: v }" />{{ k }} <span class="tabular-nums">{{ v }}</span></div>
-                    <div v-for="(c, i) in tokens.color.recipient" :key="c" class="w-28 text-xs"><div class="h-12 rounded-sm border" :style="{ background: c, borderColor: tokens.color.recipientBorder[i] }" />destinatário {{ i + 1 }}</div>
+                    <div v-for="r in roles" :key="r" class="w-32 text-xs"><div class="mb-1 h-12 rounded-sm border border-outline-variant" :style="{ background: `var(--${r})` }" />{{ r }}</div>
                 </div>
             </UiCard>
             <UiCard title="Botões" description="Uma ação principal por área; desabilitado com a razão no UiTooltip.">
@@ -123,15 +123,16 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiButton v-tooltip.left="'Dica à esquerda'" variant="icon" size="sm" aria-label="Pequeno"><Copy :size="20" /></UiButton>
                     <UiTooltip text="Salve antes de testar: o teste usa as credenciais salvas."><UiButton disabled variant="primary">Desabilitado com a dica</UiButton></UiTooltip>
                     <span class="inline-flex items-center gap-1.5 text-sm">Explicação ao lado do rótulo<UiInfoTip label="Sobre a explicação" text="O ⓘ do UiInfoTip: a dica abre no foco e no toque, e o leitor de tela lê o texto como descrição." /></span>
-                    <UiRowMenu :items="rowMenu" label="Mais ações (cabeçalho)" bordered />
+                    <UiRowMenu :items="rowMenu" label="Mais ações (cabeçalho)" />
                     <div class="rounded-md bg-inverse-surface p-1"><UiRowMenu :items="rowMenu" label="Mais ações na barra de assinatura" inverse /></div>
                 </div>
             </UiCard>
             <UiCard title="Formulário" description="Rótulo, ajuda e erro ligados ao campo (aria-describedby); ids gerados quando a tela não passa.">
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 md:grid-cols-3">
                     <UiInput v-model="text" label="Campo" required help="Texto de ajuda" />
                     <UiInput model-value="x" label="Com erro" error="Mensagem de erro" />
-                    <UiInput model-value="Somente leitura" label="Desativado" disabled />
+                    <UiInput model-value="Desativado" label="Desativado" disabled />
+                    <UiInput model-value="ana@example.com" label="Só leitura" readonly />
                     <UiSelect v-model="sel" label="Seleção com erro" size="sm" error="Escolha uma opção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }]" />
                     <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }, { value: 'c', label: 'Indisponível', disabled: true }]" />
                     <UiPhoneInput v-model="phone" label="Celular" help="Para outro país, comece com +." />
@@ -149,8 +150,8 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                         <UiTooltip text="Só o administrador muda esta opção."><UiSwitch :model-value="false" label="Desabilitado" disabled /></UiTooltip>
                     </div>
                     <UiRadio v-model="rad" name="r" aria-label="Exemplo de opções" :options="[{ value: '1', label: 'Um' }, { value: '2', label: 'Dois', description: 'Com descrição' }]" />
-                    <form class="space-y-4 md:col-span-2" @submit.prevent>
-                        <UiAlert tone="accent" :icon="MessageSquareText">Enviamos um código por SMS para <b class="tabular-nums">(11) •••••-4321</b>.</UiAlert>
+                    <form class="space-y-6 md:col-span-2" @submit.prevent>
+                        <UiAlert tone="accent" :icon="MessageSquareText">Enviamos um código por SMS para <b>(11) •••••-4321</b>.</UiAlert>
                         <UiCodeInput v-model="code" help="O código vale por 10 minutos." />
                         <UiCodeSubmit :code="code" :wait="wait" @resend="restart(30)">
                             Confirmar
@@ -161,19 +162,19 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
             </UiCard>
             <UiCard title="Filtros e menus" description="Teclado: Enter ou ↓ abre, ↑ ↓ andam, Esc fecha e devolve o foco.">
                 <UiFilterBar>
-                    <UiSearchInput caption="Pesquisa" v-model="search" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
-                    <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
+                    <UiSearchInput v-model="search" placeholder="Pesquisar envelopes" />
+                    <UiFilterMenu v-model="period" label="Data" default-value="180" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
                     <UiFilterMenu v-model="situations" label="Situação" multiple :options="[{ value: 'sent', label: 'Em curso' }, { value: 'completed', label: 'Concluídos' }]" />
                     <UiChip removable remove-label="Remover o filtro do envio em massa">Envio em massa: Lote 3</UiChip>
-                    <UiDropdown :items="rowMenu" label="Menu de exemplo"><UiButton>Menu <ChevronDown :size="18" aria-hidden="true" /></UiButton></UiDropdown>
+                    <UiDropdown :items="rowMenu" label="Menu de exemplo"><UiButton>Menu<ArrowDropDown :size="18" aria-hidden="true" /></UiButton></UiDropdown>
                     <UiRowMenu :items="rowMenu" label="Ações para Ana Souza" />
                 </UiFilterBar>
                 <!-- UiTogglePill: escolhas rápidas lado a lado (aria-pressed), num grupo com nome. -->
                 <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Dias antes do vencimento">
-                    <UiTogglePill v-for="d in [1, 3, 7]" :key="d" class="tabular-nums" :pressed="days.includes(d)" @click="days = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
+                    <UiTogglePill v-for="d in [1, 3, 7]" :key="d" :pressed="days.includes(d)" @click="days = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
                 </div>
                 <!-- UiChip sem o X: a sugestão que entra com um clique (documentos pedidos em Preparar). -->
-                <div class="mt-4 flex flex-wrap gap-2"><UiChip><Plus :size="16" aria-hidden="true" />RG ou CNH</UiChip><UiChip><Plus :size="16" aria-hidden="true" />Comprovante de residência</UiChip></div>
+                <div class="mt-4 flex flex-wrap gap-2"><UiChip><Plus :size="18" aria-hidden="true" />RG ou CNH</UiChip><UiChip><Plus :size="18" aria-hidden="true" />Comprovante de residência</UiChip><UiChip selected>Escolhida</UiChip></div>
                 <!-- UiCollapseHeading: o botão dentro do título, para a seção logo abaixo (Preparar, Plano e cobrança). -->
                 <UiCollapseHeading v-model:open="sectionOpen" class="mt-2" title="Adicionar mensagem" controls="vitrine-secao" />
                 <UiCollapse id="vitrine-secao" :open="sectionOpen"><p class="pb-2 text-sm text-on-surface-variant">Conteúdo da seção.</p></UiCollapse>
@@ -200,7 +201,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <dl class="space-y-2.5 text-sm">
                         <UiDetail label="Plano"><span class="font-medium">Business</span></UiDetail>
                         <UiDetail label="Situação"><UiBadge tone="success">Ativa</UiBadge></UiDetail>
-                        <UiDetail label="ID"><span class="font-medium tabular-nums">1042</span></UiDetail>
+                        <UiDetail label="ID"><span class="font-medium">1042</span></UiDetail>
                         <UiDetail label="Origem do cadastro" value="Página de preços, campanha de novembro com um texto longo que quebra à direita" />
                     </dl>
                     <!-- Linhas de recibo (Pagamento): o rótulo com a cor da linha. -->
@@ -212,18 +213,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-outline-variant pt-4 text-sm sm:grid-cols-2">
                         <UiDetail stacked label="Enviado" value="17/11/2026 às 21:22" />
                         <UiDetail stacked label="Categoria" value="Contratos" />
-                        <UiDetail stacked class="sm:col-span-2" label="Identificador"><span class="text-xs leading-5 font-medium break-all tabular-nums">9F2C1E7A-4B6D-8E0F-3A5C-7B9D1E3F5A7C</span></UiDetail>
-                    </dl>
-                    <!-- Linhas com divisória (divided), na largura do cartão: o valor com as ações da linha; sem espaço, desce. -->
-                    <dl class="-mx-4 mt-4 divide-y divide-outline-variant border-t border-outline-variant text-sm sm:-mx-6">
-                        <UiDetail divided label="IPv4">
-                            <span class="truncate font-medium tabular-nums">203.0.113.42</span>
-                            <UiButton icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o IPv4" v-tooltip="'Copiar'"><Copy :size="18" /></UiButton>
-                        </UiDetail>
-                        <UiDetail divided label="Fila">
-                            <span class="truncate">2 jobs aguardando</span>
-                            <span class="h-2 w-2 shrink-0 rounded-full bg-success-600" aria-hidden="true" /><span class="sr-only">(funcionando)</span>
-                        </UiDetail>
+                        <UiDetail stacked class="sm:col-span-2" label="Identificador"><span class="text-xs leading-5 font-medium break-all">9F2C1E7A-4B6D-8E0F-3A5C-7B9D1E3F5A7C</span></UiDetail>
                     </dl>
                 </UiCard>
                 <UiCard title="Valor para copiar">
@@ -233,19 +223,51 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     </div>
                 </UiCard>
                 <div class="grid grid-cols-2 content-start gap-3">
-                    <StatCard label="Envelopes no mês" :value="128" detail="de 200 do plano" tone="accent" />
-                    <StatCard label="Integração" value="Com erro" detail="falha no último teste" tone="danger" :icon="TriangleAlert" />
+                    <StatCard label="Envelopes no mês" :value="128" detail="de 200 do plano" />
+                    <StatCard label="Integração" value="Com erro" detail="falha no último teste" tone="danger" />
                     <StatCard label="Na fila" :value="12" />
-                    <StatCard label="Conexão" value="Não conectado" detail="tom neutral" tone="neutral" :icon="Plug" />
-                    <ResourceCard class="col-span-2" label="vCPUs" :icon="Server" :value="37" detail="4 núcleos" :points="cpu" />
+                    <StatCard label="Conexão" value="Não conectado" detail="configure na aba Conexão" />
+                    <ResourceCard class="col-span-2" label="vCPUs" :value="37" detail="4 núcleos" :points="cpu" />
                 </div>
+            </div>
+            <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+                <UiCard title="Propriedades (UiDetail property)">
+                    <dl class="ods-properties">
+                        <UiDetail property label="Nome do envelope" value="Contrato de prestação de serviços" />
+                        <UiDetail property label="IPv4">
+                            <span class="min-w-0">203.0.113.42</span>
+                            <UiButton icon size="sm" variant="ghost" aria-label="Copiar o IPv4" v-tooltip="'Copiar'"><Copy :size="20" /></UiButton>
+                        </UiDetail>
+                    </dl>
+                </UiCard>
+                <!-- Linha de lista (.ods-list-item): com ícone ou avatar, uma ou duas linhas de texto, o valor e a seta de quem abre algo. -->
+                <UiCard title="Lista (.ods-list-item)" :padded="false">
+                    <ul class="divide-y divide-outline-variant">
+                        <li><a :href="route('home')" class="ods-list-item"><FileText :size="24" aria-hidden="true" /><span class="ods-list-text">Rascunhos</span><span class="ods-list-value">3</span><ChevronRight :size="24" aria-hidden="true" /></a></li>
+                        <li class="ods-list-item"><UiAvatar name="Ana Souza" /><span class="ods-list-text"><span class="block font-medium">Ata de reunião da diretoria</span><span class="ods-list-detail">De Ana Souza · ontem</span></span><UiButton variant="primary">Assinar</UiButton></li>
+                    </ul>
+                </UiCard>
+                <!-- Cartão de escolha (.ods-choice-card) e área de soltar arquivos (.ods-dropzone). -->
+                <UiCard title="Cartão de escolha (.ods-choice-card)">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Forma de pagamento de exemplo">
+                        <label v-for="m in ['Pix', 'Boleto']" :key="m" class="ods-choice-card flex items-start gap-3">
+                            <input v-model="method" type="radio" name="catalogo-pagamento" :value="m" class="ods-radio-input" />
+                            <span class="min-w-0"><span class="ods-choice-card-title block">{{ m }}</span><span class="ods-list-detail">Aprovação {{ m === 'Pix' ? 'na hora' : 'em até 2 dias úteis' }}</span></span>
+                        </label>
+                    </div>
+                </UiCard>
+                <label class="ods-dropzone ods-dropzone--center">
+                    <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
+                    <span class="ods-dropzone-title">Arraste os documentos até aqui</span>
+                    <input type="file" class="sr-only" />
+                </label>
             </div>
             <section>
                 <!-- Listagem do Firebase: o rótulo acima, a barra de filtros como topo do cartão e a tabela com a paginação no pé. -->
                 <h2 class="ods-section-label">Listagem (UiFilterBar + UiDataTable, ordenação, linha escolhida e o ⋮ da linha)</h2>
                 <UiFilterBar clearable>
-                    <UiSearchInput v-model="search" class="w-full sm:w-72" placeholder="Pesquisar pessoas" />
-                    <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
+                    <UiSearchInput v-model="search" placeholder="Pesquisar pessoas" />
+                    <UiFilterMenu v-model="period" label="Data" default-value="180" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
                 </UiFilterBar>
                 <UiDataTable :meta="{ current_page: 1, last_page: 3, total: 60, per_page: 25 }" :per-page-options="[10, 25, 50]">
                     <table class="ods-table">

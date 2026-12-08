@@ -91,10 +91,10 @@ const sorts = [
 
 <template>
     <UiFilterBar :clearable="filtered" @clear="clearFilters">
-        <SearchInput caption="Pesquisa" v-model="q" placeholder="Conta, CPF/CNPJ, e-mail ou celular" label="Buscar por nome da conta, CPF ou CNPJ, e-mail ou celular de quem usa" width="w-full sm:w-80" />
+        <SearchInput caption="Pesquisa" v-model="q" placeholder="Conta, CPF/CNPJ, e-mail ou celular" label="Buscar por nome da conta, CPF ou CNPJ, e-mail ou celular de quem usa" />
         <ViewPills v-model="view" :views="views" />
-        <UiFilterMenu label="Plano" placeholder="Todos" :model-value="filters.plan ? Number(filters.plan) : null" :options="[{ value: null, label: 'Todos os planos' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]" @update:model-value="(v) => apply({ plan: v, page: 1 })" />
-        <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
+        <UiFilterMenu label="Plano" :model-value="filters.plan ? Number(filters.plan) : null" :options="[{ value: null, label: 'Todos os planos', short: 'Todos' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]" @update:model-value="(v) => apply({ plan: v, page: 1 })" />
+        <UiFilterMenu label="Ordenar" :default-value="filters.sort" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
     <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'conta selecionada', 'contas selecionadas')" @clear="selected = []">
         <UiButton size="sm" @click="bulk('suspend')"><Ban :size="18" />Suspender</UiButton>
@@ -114,7 +114,7 @@ const sorts = [
                         <div class="flex items-center gap-3">
                             <UiIconAvatar :icon="Building2" :color-index="a.id" size="md" />
                             <div class="min-w-0">
-                                <Link :href="route('superadmin.accounts.show', a.id)" class="block truncate font-medium hover:underline">{{ a.name }}</Link>
+                                <Link :href="route('superadmin.accounts.show', a.id)" class="ods-row-link block truncate font-medium">{{ a.name }}</Link>
                                 <p class="truncate text-xs text-on-surface-variant">{{ a.email ?? 'sem e-mail' }}{{ a.document ? ` · ${a.document}` : '' }}</p>
                                 <!-- Celular: plano e situação abaixo do nome (as colunas ficam escondidas). -->
                                 <p class="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
@@ -147,7 +147,7 @@ const sorts = [
             <UiButton @click="clearFilters">Limpar filtros</UiButton>
         </UiEmptyState>
         <UiEmptyState v-else title="Nenhuma conta ainda" description="Crie a conta de um cliente para dar acesso ao ODSign à equipe dele.">
-            <UiButton variant="primary" @click="open()"><Plus :size="20" />Nova conta</UiButton>
+            <UiButton variant="primary" @click="open()"><Plus :size="18" />Nova conta</UiButton>
         </UiEmptyState>
     </UiDataTable>
     <AccountFormDrawer v-model:open="drawer" :account="editing" :plans="plans" />

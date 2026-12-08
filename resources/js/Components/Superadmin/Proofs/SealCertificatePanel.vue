@@ -108,10 +108,10 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                 </div>
                 <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
                     <UiDetail stacked label="Razão social" :value="cert.subject_name" />
-                    <UiDetail stacked label="CNPJ"><span class="tabular-nums">{{ formatCnpj(cert.cnpj) }}</span></UiDetail>
+                    <UiDetail stacked label="CNPJ">{{ formatCnpj(cert.cnpj) }}</UiDetail>
                     <UiDetail stacked label="Emissor (AC)" :value="cert.issuer_name" />
                     <UiDetail stacked label="Validade">
-                        <span class="tabular-nums">{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}</span><span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span>
+                        {{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}<span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span>
                     </UiDetail>
                     <UiDetail stacked label="Situação de revogação">
                         {{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-on-surface-variant"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span>
@@ -119,8 +119,8 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <UiDetail stacked label="Senha" :value="cert.password_configured ? 'Configurada' : 'Não configurada'" />
                     <UiDetail stacked label="Chave" :value="cert.key_type" />
                     <UiDetail stacked label="Enviado por">{{ cert.uploaded_by ?? '—' }} · {{ formatDateTime(cert.uploaded_at) }}</UiDetail>
-                    <UiDetail stacked class="sm:col-span-2" label="Impressão SHA-256 do certificado"><span class="text-xs font-medium break-all tabular-nums">{{ cert.fingerprint_sha256 }}</span></UiDetail>
-                    <UiDetail stacked class="sm:col-span-2" label="Políticas"><span class="text-xs font-medium break-all tabular-nums">{{ cert.policy_oids.join(', ') || '—' }}</span></UiDetail>
+                    <UiDetail stacked class="sm:col-span-2" label="Impressão SHA-256 do certificado"><span class="text-xs font-medium break-all">{{ cert.fingerprint_sha256 }}</span></UiDetail>
+                    <UiDetail stacked class="sm:col-span-2" label="Políticas"><span class="text-xs font-medium break-all">{{ cert.policy_oids.join(', ') || '—' }}</span></UiDetail>
                 </dl>
                 <!-- Remover fica afastado das outras ações (à direita no computador). -->
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-outline-variant pt-4">
@@ -131,7 +131,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
             </template>
             <p v-else class="text-sm text-on-surface-variant">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
 
-            <form v-if="showUpload" class="mt-4 space-y-4 border-t border-outline-variant pt-4" @submit.prevent="submit">
+            <form v-if="showUpload" class="mt-6 space-y-6 border-t border-outline-variant pt-6" @submit.prevent="submit">
                 <p v-if="cert" class="text-sm text-on-surface-variant">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
                 <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" :help="CERTIFICATE_HELP" for="seal-file">
                     <input id="seal-file" ref="fileInput" type="file" :aria-describedby="fieldDescription('seal-file', form.errors.certificate, CERTIFICATE_HELP)" :aria-invalid="form.errors.certificate ? true : undefined" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-outline file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
@@ -159,11 +159,13 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
             Fora de produção, a raiz fictícia gerada por <code>php artisan seal:dev-credential</code> também é aceita, para testar o mecanismo. Em produção, só as {{ seal.roots }} raízes oficiais da ICP-Brasil valem: o perfil real (SE-S ou e-CNPJ A1), o CNPJ, a cadeia oficial e a LCR da AC só são conferidos quando o superadmin envia o certificado de produção.
         </UiAlert>
 
-        <UiCard v-if="seal.history.length" title="Certificados anteriores">
-            <ul class="divide-y divide-outline-variant text-sm">
-                <li v-for="h in seal.history" :key="h.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span>{{ h.subject_name }} · {{ formatCnpj(h.cnpj) }} · até {{ formatDate(h.not_after, false) }}</span>
-                    <span class="text-xs text-on-surface-variant">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDateTime(h.retired_at) }}</span>
+        <UiCard v-if="seal.history.length" title="Certificados anteriores" :padded="false">
+            <ul class="divide-y divide-outline-variant">
+                <li v-for="h in seal.history" :key="h.id" class="ods-list-item">
+                    <div class="ods-list-text">
+                        <p>{{ h.subject_name }} · {{ formatCnpj(h.cnpj) }} · até {{ formatDate(h.not_after, false) }}</p>
+                        <p class="ods-list-detail">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDateTime(h.retired_at) }}</p>
+                    </div>
                 </li>
             </ul>
         </UiCard>

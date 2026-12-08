@@ -106,7 +106,7 @@ class WhatsAppController extends Controller
             ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
             ->latest('id')->paginate(25)->withQueryString();
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (WhatsappMessage $m) => [
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (WhatsappMessage $m) => [
             'id' => $m->id,
             'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
             'action_label' => WhatsAppActions::label($m->action),

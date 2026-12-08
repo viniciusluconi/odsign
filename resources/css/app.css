@@ -46,6 +46,11 @@
     h1 {
         font-weight: 400;
     }
+    /* Destaque no meio do texto: 500, o único peso de ênfase do M3. */
+    b,
+    strong {
+        font-weight: 500;
+    }
     code,
     kbd,
     samp,
@@ -89,7 +94,7 @@
     border-radius: var(--shape-lg);
 }
 
-/* Elevação do M3 como utilitário (cartões 1, menus 2, janelas 3). */
+/* Elevação do M3 como utilitário (cartões sem sombra; menus no nível 2, janelas no 4). */
 @utility elevation-1 {
     box-shadow: var(--elevation-1);
 }

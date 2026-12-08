@@ -1,14 +1,14 @@
 /* eslint-disable vue/one-component-per-file -- fábricas de ícones: cada chamada gera um componente. */
 import { defineComponent, h, type PropType } from 'vue';
 
-/** Escala dos ícones (Material 3): 20 nas listas, menus e botões, 24 nos botões de ícone e barras, 16/18 em texto. */
+/** Escala dos ícones (Material 3): 24 nas listas, menus, botões de ícone e barras, 20 no menu lateral, 18 nos botões, 16 em texto, 48 no estado vazio. */
 export type IconSize = 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48;
 
 const a11y = (attrs: Record<string, unknown>) =>
     attrs['aria-label'] || attrs['aria-labelledby'] ? { role: 'img' } : { 'aria-hidden': 'true' };
 
-/** Tamanho óptico usado para cada tamanho desenhado (o eixo opsz da fonte dos Material Symbols; 24 também acima de 24). */
-const optical = (size: number) => (size <= 20 ? 20 : 24);
+/** Tamanho óptico usado para cada tamanho desenhado (o eixo opsz da fonte dos Material Symbols). O 48 só existe nos ícones de map.grandes; nos outros, o 24. */
+const optical = (size: number) => (size <= 20 ? 20 : size < 40 ? 24 : 48);
 
 /** Material Symbol Outlined (FILL 0, wght 400, GRAD 0), com o desenho do tamanho óptico mais próximo. */
 export function material(name: string, paths: Record<number, string>) {
@@ -27,7 +27,7 @@ export function material(name: string, paths: Record<number, string>) {
                 'data-icon': name,
                 focusable: 'false',
                 ...a11y(attrs),
-            }, [h('path', { d: paths[optical(props.size)] })]);
+            }, [h('path', { d: paths[optical(props.size)] ?? paths[24] })]);
         },
     });
 }

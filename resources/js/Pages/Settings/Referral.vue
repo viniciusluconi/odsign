@@ -44,13 +44,13 @@ function detail(r: Reward): string {
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <StatCard label="Cadastros pelo link" :value="signups" />
                 <StatCard label="Fizeram o primeiro pagamento" :value="paid" />
-                <StatCard label="Meses grátis ganhos" :value="earned" tone="accent" />
+                <StatCard label="Meses grátis ganhos" :value="earned" />
             </div>
 
             <UiCard title="Seu link de indicação" description="Envie o link a quem pode usar o ODSign. A empresa precisa se cadastrar por ele.">
                 <UiCopyField :value="link" what="Link" openable />
                 <p class="mt-3 text-sm text-on-surface-variant">
-                    Código: <b class="font-semibold text-accent-600 tabular-nums">{{ code }}</b>
+                    Código: <b class="font-semibold text-accent-600">{{ code }}</b>
                 </p>
                 <div v-if="!paidPlan" class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-outline-variant pt-4 text-sm">
                     <span class="text-on-surface-variant">O mês grátis vale na próxima mensalidade de um plano pago.</span>
@@ -61,12 +61,12 @@ function detail(r: Reward): string {
             <UiCard title="Seus meses grátis" :padded="rewards.length === 0">
                 <p v-if="!rewards.length" class="text-sm text-on-surface-variant">Nenhum mês grátis ainda. Ele aparece aqui quando uma empresa indicada fizer o primeiro pagamento.</p>
                 <ul v-else class="divide-y divide-outline-variant">
-                    <li v-for="r in rewards" :key="r.id" class="flex min-h-14 flex-col justify-center gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                        <div class="min-w-0">
-                            <p class="text-sm font-medium text-on-surface">{{ roleLabel(r) }}</p>
-                            <p class="text-sm text-on-surface-variant">{{ detail(r) }} Ganho em {{ formatDate(r.created_at, false) }}.</p>
+                    <li v-for="r in rewards" :key="r.id" class="ods-list-item">
+                        <div class="ods-list-text">
+                            <p class="font-medium">{{ roleLabel(r) }}</p>
+                            <p class="ods-list-detail">{{ detail(r) }} Ganho em {{ formatDate(r.created_at, false) }}.</p>
                         </div>
-                        <UiBadge :tone="STATUS[r.status].tone" class="shrink-0 self-start sm:self-center">{{ STATUS[r.status].label }}</UiBadge>
+                        <UiBadge :tone="STATUS[r.status].tone" class="shrink-0">{{ STATUS[r.status].label }}</UiBadge>
                     </li>
                 </ul>
             </UiCard>

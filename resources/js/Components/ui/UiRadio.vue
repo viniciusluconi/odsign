@@ -3,18 +3,18 @@ import { useId } from 'vue';
 
 /**
  * Grupo de opções exclusivas (radiogroup), a opção do Material 3 (20 px, anel de 2 px e ponto de 10 no primary, camada de
- * estado redonda de 40 px): cada opção com o rótulo clicável e a `description` embaixo. `inline` deixa as
- * opções lado a lado. Dê o nome do grupo com `aria-label` ou `aria-labelledby` (vão para o radiogroup). O nome de cada
- * opção é só o rótulo (aria-labelledby) e a descrição é a descrição dela (aria-describedby), para não ser lida duas
- * vezes. O cursor vem do app.css.
+ * estado redonda de 40 px, o texto a 14 px dela): cada opção com o rótulo clicável e a `description` embaixo. `inline`
+ * deixa as opções lado a lado e `grid`, em duas colunas alinhadas. Dê o nome do grupo com `aria-label` ou
+ * `aria-labelledby` (vão para o radiogroup). O nome de cada opção é só o rótulo (aria-labelledby) e a descrição é a
+ * descrição dela (aria-describedby), para não ser lida duas vezes. O cursor vem do app.css.
  */
-defineProps<{ options: { value: string | number; label: string; description?: string }[]; name: string; inline?: boolean }>();
+defineProps<{ options: { value: string | number; label: string; description?: string }[]; name: string; inline?: boolean; grid?: boolean }>();
 const model = defineModel<string | number | null>();
 const uid = useId();
 </script>
 
 <template>
-    <div class="flex gap-4" :class="inline ? 'flex-row flex-wrap' : 'flex-col'" role="radiogroup">
+    <div :class="grid ? 'ods-radio-group--grid' : ['flex gap-4', inline ? 'flex-row flex-wrap' : 'flex-col']" role="radiogroup">
         <label v-for="(o, i) in options" :key="o.value" class="ods-choice">
             <input
                 v-model="model"

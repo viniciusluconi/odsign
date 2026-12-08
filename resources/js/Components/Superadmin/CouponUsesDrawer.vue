@@ -45,12 +45,12 @@ watch(() => props.coupon?.id, load);
         <template v-else>
             <section class="mb-6" aria-label="Usos confirmados">
                 <h3 class="mb-2 text-sm font-medium text-on-surface-variant">Confirmados ({{ used.length }})</h3>
-                <ul v-if="used.length" class="divide-y divide-outline-variant">
-                    <li v-for="u in used" :key="u.id" class="flex min-h-14 items-center justify-between gap-3 py-2">
-                        <div class="min-w-0">
-                            <Link v-if="u.url" :href="u.url" class="block truncate text-sm font-medium hover:underline">{{ u.account }}</Link>
-                            <span v-else class="block truncate text-sm font-medium">{{ u.account }}</span>
-                            <span class="block truncate text-xs text-on-surface-variant">{{ [u.plan, u.at ? `em ${formatDate(u.at, false)}` : null].filter(Boolean).join(' · ') }}</span>
+                <ul v-if="used.length" class="ods-list--bleed divide-y divide-outline-variant">
+                    <li v-for="u in used" :key="u.id" class="ods-list-item">
+                        <div class="ods-list-text">
+                            <Link v-if="u.url" :href="u.url" class="block truncate font-medium hover:underline">{{ u.account }}</Link>
+                            <span v-else class="block truncate font-medium">{{ u.account }}</span>
+                            <span class="ods-list-detail truncate">{{ [u.plan, u.at ? `em ${formatDate(u.at, false)}` : null].filter(Boolean).join(' · ') }}</span>
                         </div>
                         <span class="shrink-0 text-right text-xs text-on-surface-variant tabular-nums">−{{ money(u.discount) }}<span class="block">{{ money(u.value) }}/ciclo</span></span>
                     </li>
@@ -60,12 +60,12 @@ watch(() => props.coupon?.id, load);
             <section v-if="held.length" aria-label="Aguardando pagamento">
                 <h3 class="mb-1 text-sm font-medium text-on-surface-variant">Aguardando pagamento ({{ held.length }})</h3>
                 <p class="ods-help mb-2">Cada pedido segura uma vaga do limite por até 7 dias; o uso só conta com o pagamento.</p>
-                <ul class="divide-y divide-outline-variant">
-                    <li v-for="h in held" :key="h.id" class="flex min-h-14 items-center gap-3 py-2">
-                        <div class="min-w-0">
-                            <Link v-if="h.url" :href="h.url" class="block truncate text-sm font-medium hover:underline">{{ h.account }}</Link>
-                            <span v-else class="block truncate text-sm font-medium">{{ h.account }}</span>
-                            <span class="block truncate text-xs text-on-surface-variant">{{ [h.plan, h.at ? `pedido em ${formatDate(h.at, false)}` : null].filter(Boolean).join(' · ') }}</span>
+                <ul class="ods-list--bleed divide-y divide-outline-variant">
+                    <li v-for="h in held" :key="h.id" class="ods-list-item">
+                        <div class="ods-list-text">
+                            <Link v-if="h.url" :href="h.url" class="block truncate font-medium hover:underline">{{ h.account }}</Link>
+                            <span v-else class="block truncate font-medium">{{ h.account }}</span>
+                            <span class="ods-list-detail truncate">{{ [h.plan, h.at ? `pedido em ${formatDate(h.at, false)}` : null].filter(Boolean).join(' · ') }}</span>
                         </div>
                     </li>
                 </ul>

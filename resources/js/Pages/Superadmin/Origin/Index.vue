@@ -12,6 +12,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 
@@ -72,39 +73,45 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
 const t = computed(() => props.funnel.totals);
 
 // Gasto com anúncios: o mesmo texto do utm_source (google, meta, bing...), por mês; zero apaga.
+const intro = computed(
+    () =>
+        `De onde vêm as visitas, os cadastros e os clientes pagantes, de ${formatDate(props.range.from, false)} a ${formatDate(props.range.to, false)}. As contas são as criadas no período, com os marcos até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.`,
+);
+const monthLabel = (m: string, month: 'long' | 'short' = 'long') => {
+    const [y, mo] = m.split('-').map(Number);
+    const label = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month, year: 'numeric' });
+    return label[0].toUpperCase() + label.slice(1);
+};
+/** Os últimos 24 meses, do atual para trás, na forma curta ("Dez. de 2026"), que cabe na coluna. */
 const now = new Date();
-const spendForm = useForm({ month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, source: '', value: '' });
+const months = Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return { value, label: monthLabel(value, 'short') };
+});
+const spendForm = useForm({ month: months[0].value, source: '', value: '' });
 function saveSpend() {
     spendForm.put(route('superadmin.origin.spend'), { preserveScroll: true, onSuccess: () => spendForm.reset('source', 'value') });
 }
-const monthLabel = (m: string) => {
-    const [y, mo] = m.split('-').map(Number);
-    return new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-};
 </script>
 
 <template>
     <Head title="Aquisição" />
     <!-- Aquisição (03/12/2026, como no Orvya): item próprio do menu, antes aba de Cobranças (Origem dos clientes). -->
-    <SuperadminLayout title="Aquisição">
+    <SuperadminLayout title="Aquisição" :description="intro">
         <template #actions>
-            <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="20" />Exportar CSV</UiButton>
+            <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="18" />Exportar CSV</UiButton>
         </template>
-        <p class="-mt-2 mb-5 max-w-3xl text-sm text-on-surface-variant">
-                De onde vêm as visitas, os cadastros e os clientes pagantes, de {{ formatDate(range.from, false) }} a {{ formatDate(range.to, false) }}. As contas são as criadas no período, com os
-                marcos até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.
-        </p>
-
         <StatGrid>
             <StatCard label="Visitas" :value="t.visits.toLocaleString('pt-BR')" :detail="`${t.signups.toLocaleString('pt-BR')} cadastros iniciados`" />
-            <StatCard label="Contas criadas" :value="t.accounts" :detail="`${pct(t.activated, t.accounts)} ativaram (1º envio a outra pessoa)`" tone="accent" />
-            <StatCard label="Clientes pagantes" :value="t.paying" :detail="`${pct(t.paying, t.accounts)} das contas`" tone="success" />
+            <StatCard label="Contas criadas" :value="t.accounts" :detail="`${pct(t.activated, t.accounts)} ativaram (1º envio a outra pessoa)`" />
+            <StatCard label="Clientes pagantes" :value="t.paying" :detail="`${pct(t.paying, t.accounts)} das contas`" />
             <StatCard label="Receita" :value="money(t.revenue)" :detail="`${money(t.mrr)} por mês hoje`" />
         </StatGrid>
 
         <UiFilterBar>
-            <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: String(v) })" />
-            <UiFilterMenu label="Agrupar por" :model-value="filters.dimension" :options="dimensions" @update:model-value="(v) => apply({ dimension: String(v) })" />
+            <UiFilterMenu label="Período" default-value="30d" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: String(v) })" />
+            <UiFilterMenu label="Agrupar por" :default-value="filters.dimension" :model-value="filters.dimension" :options="dimensions" @update:model-value="(v) => apply({ dimension: String(v) })" />
         </UiFilterBar>
 
         <UiDataTable>
@@ -144,20 +151,20 @@ const monthLabel = (m: string) => {
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nada no período" description="Ainda não há visitas medidas nem contas criadas neste período.">
-                <template #icon><Megaphone :size="28" /></template>
+                <template #icon><Megaphone :size="48" /></template>
             </UiEmptyState>
         </UiDataTable>
 
-        <div class="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
             <UiCard title="Gasto com anúncios" description="Por mês e fonte (o mesmo texto do utm_source). Com o agrupamento por fonte, dá o custo por conta e por cliente.">
-                <form id="spend-form" class="grid grid-cols-1 gap-4 sm:grid-cols-3" @submit.prevent="saveSpend">
-                    <UiInput id="spend-month" v-model="spendForm.month" label="Mês" type="month" required :error="spendForm.errors.month" />
+                <form id="spend-form" class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3" @submit.prevent="saveSpend">
+                    <UiSelect id="spend-month" v-model="spendForm.month" label="Mês" required :options="months" :error="spendForm.errors.month" />
                     <UiInput id="spend-source" v-model="spendForm.source" label="Fonte" required placeholder="google" :error="spendForm.errors.source" />
                     <UiInput id="spend-value" v-model="spendForm.value" label="Valor (R$)" type="number" min="0" step="0.01" required help="Zero apaga." :error="spendForm.errors.value" />
                 </form>
                 <dl v-if="spend.length" class="mt-5 space-y-3 text-sm">
                     <div v-for="m in spend" :key="m.month">
-                        <dt class="font-medium capitalize">{{ monthLabel(m.month) }}</dt>
+                        <dt class="font-medium">{{ monthLabel(m.month) }}</dt>
                         <dd class="text-on-surface-variant">
                             <span v-for="(s, i) in m.sources" :key="s.source">{{ i ? ' · ' : '' }}{{ s.source }} {{ money(s.value) }}</span>
                         </dd>
@@ -180,13 +187,13 @@ const monthLabel = (m: string) => {
                             <b class="font-medium">{{ DESTINATION[d.key] ?? d.key }}</b> · {{ d.enabled ? 'ligado' : 'desligado' }}
                             <span class="block text-xs text-on-surface-variant">{{ countsLabel(d.counts) }}</span>
                         </span>
-                        <UiButton size="sm" :href="route('superadmin.origin.feed', d.key)" external><Download :size="20" />Arquivo</UiButton>
+                        <UiButton size="sm" :href="route('superadmin.origin.feed', d.key)" external><Download :size="18" />Arquivo</UiButton>
                     </li>
                 </ul>
                 <p class="mt-4 text-xs text-on-surface-variant">Nomes das conversões e a senha do arquivo em Integrações › Anúncios e conversões.</p>
             </UiCard>
 
-            <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados).">
+            <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados)." :padded="!unfinished.length">
                 <div v-if="unfinished.length" class="relative overflow-x-auto">
                     <table class="ods-table">
                         <thead><tr><th class="w-full max-w-0">Quem</th><th class="hidden sm:table-cell">Parou em</th><th class="hidden md:table-cell">Quando</th></tr></thead>

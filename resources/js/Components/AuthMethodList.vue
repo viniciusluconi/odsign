@@ -22,20 +22,19 @@ const groups = computed(() => [
     <div role="group" :aria-labelledby="labelledby" class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         <div v-for="g in groups" :key="g.key" class="min-w-0" role="group" :aria-labelledby="`${name}-${g.key}`">
             <p :id="`${name}-${g.key}`" class="mb-2 text-sm font-medium text-on-surface">{{ g.title }}</p>
-            <ul class="space-y-2.5">
+            <ul class="space-y-3">
                 <li v-for="o in g.items" :key="o.value">
-                    <label class="flex items-start gap-2.5 text-sm" :class="o.disabled ? 'text-on-surface-variant' : 'text-on-surface'">
+                    <label class="ods-choice" :class="{ 'text-on-surface-variant': o.disabled }">
                         <input
                             type="checkbox"
                             :name="name"
                             :value="o.value"
                             :checked="selected.includes(o.value)"
                             :disabled="o.disabled"
-                            class="ods-checkbox-input mt-0.5 shrink-0"
+                            class="ods-checkbox-input"
                             @change="emit('toggle', o.value, ($event.target as HTMLInputElement).checked)"
                         />
-                        <component :is="o.icon" v-if="o.icon" :size="18" class="shrink-0" :class="o.disabled ? 'text-on-surface-variant/60' : 'text-on-surface-variant'" aria-hidden="true" />
-                        <span class="min-w-0">{{ o.label }}</span>
+                        <span class="flex min-w-0 gap-2"><component :is="o.icon" v-if="o.icon" :size="20" class="shrink-0" :class="o.disabled ? 'text-on-surface-variant/60' : 'text-on-surface-variant'" aria-hidden="true" /><span class="min-w-0">{{ o.label }}</span></span>
                     </label>
                 </li>
             </ul>

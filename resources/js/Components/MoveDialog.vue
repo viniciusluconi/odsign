@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { Folder } from '@/icons';
+import { Folder, FolderOpen } from '@/icons';
 import UiModal from '@/Components/ui/UiModal.vue';
 
 /**
@@ -24,13 +24,13 @@ function move(folderId: number | null) {
 
 <template>
     <UiModal v-model:open="open" title="Mover para pasta" size="sm">
-        <p v-if="!folders.length" class="mb-2 text-sm text-on-surface-variant">Você ainda não tem pastas. Crie uma no menu, em Envelopes › Pastas › Nova pasta.</p>
-        <div class="space-y-1">
-            <button v-for="f in folders" :key="f.id" type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left hover:bg-surface-container-high" @click="move(f.id)">
-                <Folder :size="20" class="shrink-0 text-on-surface-variant" />{{ f.name }}
+        <p v-if="!folders.length" class="mb-2 text-sm text-on-surface-variant">Você ainda não tem pastas. Crie uma no menu, em Envelopes › Nova pasta.</p>
+        <div class="ods-list--bleed">
+            <button v-for="f in folders" :key="f.id" type="button" class="ods-list-item" @click="move(f.id)">
+                <Folder :size="24" aria-hidden="true" /><span class="ods-list-text">{{ f.name }}</span>
             </button>
-            <div v-if="folders.length" class="my-1 border-t border-outline-variant" />
-            <button type="button" class="flex w-full items-center gap-3 rounded-row px-3 py-2.5 text-left text-on-surface-variant hover:bg-surface-container-high" @click="move(null)">Tirar da pasta</button>
+            <div v-if="folders.length" class="ods-menu-divider" />
+            <button type="button" class="ods-list-item" @click="move(null)"><FolderOpen :size="24" aria-hidden="true" /><span class="ods-list-text">Tirar da pasta</span></button>
         </div>
     </UiModal>
 </template>

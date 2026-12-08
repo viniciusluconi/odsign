@@ -204,14 +204,14 @@ const FEATURE_OPTS = [
 <template>
     <Head title="Planos" />
     <SuperadminLayout title="Planos">
-        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="18" />Novo plano</UiButton></template>
 
         <PageTabs model-value="plans" :tabs="planTabs()" label="Planos" />
 
         <StatGrid>
             <StatCard label="Planos à venda" :value="kpis.active" :detail="`${(counts.all - kpis.active).toLocaleString('pt-BR')} fora de venda`" />
             <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${count(kpis.without_plan, 'conta', 'contas')} sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
-            <StatCard label="Receita prevista" :value="money(kpis.forecast)" detail="por mês, preço de tabela (anuais ÷ 12)" tone="accent" />
+            <StatCard label="Receita prevista" :value="money(kpis.forecast)" detail="por mês, preço de tabela (anuais ÷ 12)" />
             <StatCard label="Ticket médio" :value="money(kpis.ticket)" detail="por conta com plano, ao mês" />
         </StatGrid>
 
@@ -244,9 +244,9 @@ const FEATURE_OPTS = [
                         <p class="text-xs text-on-surface-variant">por {{ days(p.free_days) }}</p>
                     </template>
                     <template v-else>
-                        <p><span class="text-2xl font-semibold tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-sm text-on-surface-variant">/{{ per(p.cycle) }}</span></p>
-                        <p v-if="p.discount_pct" class="text-xs text-on-surface-variant tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</p>
-                        <p v-if="p.cycle === 'yearly'" class="text-xs text-on-surface-variant tabular-nums">≈ {{ money(p.monthly) }}/mês</p>
+                        <p><span class="text-2xl font-semibold">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-sm text-on-surface-variant">/{{ per(p.cycle) }}</span></p>
+                        <p v-if="p.discount_pct" class="text-xs text-on-surface-variant"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</p>
+                        <p v-if="p.cycle === 'yearly'" class="text-xs text-on-surface-variant">≈ {{ money(p.monthly) }}/mês</p>
                         <p v-if="p.trial_days && Number(p.price) > 0" class="text-xs text-on-surface-variant">teste grátis de {{ days(p.trial_days) }}</p>
                     </template>
                 </div>
@@ -261,14 +261,14 @@ const FEATURE_OPTS = [
                 <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-outline-variant pt-3 text-xs text-on-surface-variant">
                     <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
                     <span v-if="siteNote(p)">{{ siteNote(p) }}</span>
-                    <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="relative z-10 ml-auto tabular-nums hover:underline">{{ count(p.accounts_count, 'conta', 'contas') }}</Link>
-                    <span v-else class="ml-auto tabular-nums">{{ count(p.accounts_count, 'conta', 'contas') }}</span>
+                    <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="relative z-10 ml-auto hover:underline">{{ count(p.accounts_count, 'conta', 'contas') }}</Link>
+                    <span v-else class="ml-auto">{{ count(p.accounts_count, 'conta', 'contas') }}</span>
                 </div>
             </li>
         </ul>
         <div v-else class="ods-panel mt-4">
             <UiEmptyState title="Nenhum plano aqui" description="Crie planos com preço, ciclo, limites e funcionalidades.">
-                <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
+                <UiButton variant="primary" @click="open()"><Plus :size="18" />Novo plano</UiButton>
             </UiEmptyState>
         </div>
         <p v-if="plans.length" class="mt-3 text-xs text-on-surface-variant">Planos fora de venda continuam valendo para as contas que já os usam.</p>
@@ -276,19 +276,19 @@ const FEATURE_OPTS = [
         <!-- Cadastro do plano em quatro seções: preço, limites, funcionalidades e venda/site (os textos do cartão só com "Exibir no site"). -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar plano · ${editing.name}` : 'Novo plano'" wide>
             <form id="p-form" class="space-y-6" @submit.prevent="submit">
-                <section class="space-y-5" aria-labelledby="plan-sec-price">
-                    <h3 id="plan-sec-price" class="text-base font-semibold">Preço</h3>
+                <section class="space-y-6" aria-labelledby="plan-sec-price">
+                    <h3 id="plan-sec-price" class="ods-section-title">Preço</h3>
                     <UiInput id="plan-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
-                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiInput id="plan-price" v-model="form.price" type="number" step="0.01" min="0" label="Preço (R$)" required :error="form.errors.price" />
                         <UiSelect id="plan-cycle" v-model="form.cycle" label="Ciclo" :options="[{ value: 'monthly', label: 'Mensal' }, { value: 'yearly', label: 'Anual' }]" :error="form.errors.cycle" />
                     </div>
-                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <div>
                             <UiInput id="plan-discount" v-model="form.discount_pct" type="number" step="1" min="0" max="99" label="Desconto (%)" :disabled="!paid" :error="form.errors.discount_pct" />
                             <p v-if="!form.errors.discount_pct" class="ods-help mt-1">
                                 <template v-if="!paid">Plano gratuito não tem desconto.</template>
-                                <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-on-surface tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
+                                <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-on-surface">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
                                 <template v-else>0 = sem desconto. Vale para quem contratar enquanto ele estiver no plano, em todas as renovações.</template>
                             </p>
                         </div>
@@ -300,18 +300,18 @@ const FEATURE_OPTS = [
                             </p>
                         </div>
                     </div>
-                    <p v-if="!paid" class="rounded-md bg-surface-container-high px-3 py-2.5 text-xs text-on-surface-variant">
+                    <p v-if="!paid" class="ods-detail-summary text-xs text-on-surface-variant">
                         Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é suspensa e só volta contratando outro plano. O
                         plano Interno, da operação, e as contas com cortesia ficam de fora.
                     </p>
                 </section>
 
-                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-limits">
+                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-limits">
                     <div>
-                        <h3 id="plan-sec-limits" class="text-base font-semibold">Limites</h3>
+                        <h3 id="plan-sec-limits" class="ods-section-title">Limites</h3>
                         <p class="text-sm text-on-surface-variant">Em branco, ilimitado. O armazenamento é ilimitado em todos os planos.</p>
                     </div>
-                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                         <UiInput id="plan-users" v-model.number="form.max_users" type="number" min="0" label="Usuários" placeholder="Ilimitado" :error="form.errors.max_users" />
                         <UiInput id="plan-envelopes" v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes por mês" placeholder="Ilimitado" :error="form.errors.max_envelopes_month" />
                         <UiInput id="plan-whatsapp" v-model.number="form.max_whatsapp_month" type="number" min="0" label="WhatsApp por mês" placeholder="Ilimitado" help="0 = não incluído." :error="form.errors.max_whatsapp_month" />
@@ -325,21 +325,21 @@ const FEATURE_OPTS = [
 
                 <section class="space-y-3 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-features">
                     <div>
-                        <h3 id="plan-sec-features" class="text-base font-semibold">Funcionalidades</h3>
+                        <h3 id="plan-sec-features" class="ods-section-title">Funcionalidades</h3>
                         <p class="text-sm text-on-surface-variant">Padrão segue o ajuste global de cada funcionalidade.</p>
                     </div>
-                    <ul class="divide-y divide-outline-variant rounded-lg border border-outline-variant">
-                        <li v-for="f in planFeatures" :key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2">
-                            <span class="min-w-[10rem] flex-1 text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-on-surface-variant">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
+                    <ul class="ods-panel divide-y divide-outline-variant">
+                        <li v-for="f in planFeatures" :key="f.key" class="ods-list-item flex-wrap gap-y-2">
+                            <span class="ods-list-text min-w-[10rem]">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ods-list-detail">{{ f.default_enabled ? 'Ligada' : 'Desligada' }} no global</span></span>
                             <UiSegmented v-model="form.features[f.key]" size="sm" :options="FEATURE_OPTS" :label="f.name" />
                         </li>
                     </ul>
                     <p v-if="baseFeatures.length" class="ods-help">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>
                 </section>
 
-                <section class="space-y-5 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-site">
+                <section class="space-y-6 border-t border-outline-variant pt-6" aria-labelledby="plan-sec-site">
                     <div>
-                        <h3 id="plan-sec-site" class="text-base font-semibold">Venda e site</h3>
+                        <h3 id="plan-sec-site" class="ods-section-title">Venda e site</h3>
                         <p class="text-sm text-on-surface-variant">
                             O cartão do plano em odsign.com.br/planos e em Configurações › Plano e cobrança do app. Preço, limites e funcionalidades entram sozinhos; a economia do anual sai dos preços.
                             <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">Ver no site</a>
@@ -358,7 +358,7 @@ const FEATURE_OPTS = [
                             :error="form.errors.monthly_plan_id"
                             help="Mensal e anual viram um cartão só, com o seletor Anual/Mensal. Os textos abaixo valem do plano mensal."
                         />
-                        <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                             <UiInput id="plan-order" v-model="form.sort_order" type="number" min="0" label="Ordem" help="Menor aparece primeiro." :error="form.errors.sort_order" />
                             <div>
                                 <UiInput id="plan-badge" v-model="form.badge" label="Selo" maxlength="40" list="plan-badges" placeholder="Ex.: Mais popular" :error="form.errors.badge" />

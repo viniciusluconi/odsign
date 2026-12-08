@@ -54,7 +54,7 @@ const submit = () => form.post(route('superadmin.billing.subscribe'), { preserve
 
 <template>
     <UiDrawer v-model:open="open" :title="title ?? (account ? `Assinatura · ${account.name}` : 'Nova assinatura')">
-        <form id="sub-form" class="space-y-5" @submit.prevent="submit">
+        <form id="sub-form" class="space-y-6" @submit.prevent="submit">
             <RemotePicker v-if="!account" id="sub-account" v-model:selected="chosen" variant="field" label="Conta" required search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :error="form.errors.account_id" />
             <UiSelect
                 id="sub-plan"
@@ -69,7 +69,7 @@ const submit = () => form.post(route('superadmin.billing.subscribe'), { preserve
             <div class="sm:w-1/2 sm:pr-1.5">
                 <UiInput id="sub-discount" v-model.number="form.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="chosenPct ? `Preenchido com o desconto do plano (${chosenPct}%).` : 'Por ciclo, sobre o preço do plano.'" :error="form.errors.discount" />
             </div>
-            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                 <UiSelect id="sub-type" v-model="form.billing_type" label="Forma de pagamento" :options="TYPES" :error="form.errors.billing_type" />
                 <UiDateInput id="sub-due" v-model="form.next_due_date" label="Primeiro vencimento" :error="form.errors.next_due_date" />
             </div>

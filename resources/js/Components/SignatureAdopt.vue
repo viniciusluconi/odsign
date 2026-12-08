@@ -132,7 +132,7 @@ defineExpose({ produce });
 <template>
     <div>
         <p class="mb-4 text-sm">{{ drawOnly ? 'Confirme seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
-        <div class="grid gap-4" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
+        <div class="grid gap-x-4 gap-y-6" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
             <UiInput id="sig-name" v-model="fullName" label="Nome completo" required maxlength="150" />
             <UiInput v-if="!drawOnly" id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
         </div>
@@ -150,9 +150,9 @@ defineExpose({ produce });
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
                 <!-- Celular: nome longo quebra a linha em vez de alargar a janela; as iniciais ficam à direita. -->
-                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex items-center gap-3 rounded-lg border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-primary bg-primary-container' : 'border-outline-variant hover:border-outline'">
-                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="shrink-0 accent-accent-600" />
-                    <span class="min-w-0 border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"
+                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="ods-choice-card flex items-center gap-3 sm:gap-4">
+                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="ods-radio-input" />
+                    <span class="min-w-0 border-t-[1.5px] border-l-[1.5px] border-on-surface pt-1 pl-3"
                         ><span class="block text-xs font-semibold text-on-surface-variant">Assinado eletronicamente</span
                         ><span :class="f.cls" class="block text-2xl leading-tight break-words sm:text-3xl">{{ fullName || 'Seu nome' }}</span></span
                     >
@@ -168,9 +168,12 @@ defineExpose({ produce });
                 <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
             </div>
             <div v-else>
-                <label class="relative flex h-48 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline bg-surface-container-low text-sm transition-colors hover:border-primary hover:bg-primary-container">
+                <label class="ods-dropzone ods-dropzone--center relative h-48">
                     <img v-if="uploaded" :src="uploaded" alt="Pré-visualização da assinatura" class="max-h-32" />
-                    <template v-else><Upload :size="24" />Carregar a sua assinatura<span class="text-xs text-on-surface-variant">GIF, JPG, PNG ou BMP · até 3 MB</span></template>
+                    <template v-else>
+                        <span class="ods-dropzone-icon"><Upload :size="24" aria-hidden="true" /></span>
+                        <span><span class="ods-dropzone-title">Carregar a sua assinatura</span><span class="ods-dropzone-detail">GIF, JPG, PNG ou BMP · até 3 MB</span></span>
+                    </template>
                     <input type="file" class="sr-only" accept="image/png,image/jpeg,image/gif,image/bmp" @change="onFile" />
                 </label>
             </div>

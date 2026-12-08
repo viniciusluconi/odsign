@@ -45,18 +45,18 @@ function reveal() {
     if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 24;
     else if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left - 24);
 }
-onMounted(() => {
+const sync = () => {
     reveal();
     update();
+};
+onMounted(() => {
+    sync();
+    // A fonte do app chega depois do primeiro desenho e muda a largura das abas.
+    document.fonts?.ready.then(sync);
     window.addEventListener('resize', update);
 });
 onBeforeUnmount(() => window.removeEventListener('resize', update));
-watch(model, () =>
-    nextTick(() => {
-        reveal();
-        update();
-    }),
-);
+watch(model, () => nextTick(sync));
 </script>
 
 <template>

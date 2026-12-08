@@ -70,8 +70,8 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
             <UiPageHeader title="Relatórios">
                 <UiButton variant="secondary" external :href="csv"><Download :size="18" />Exportar CSV</UiButton>
             </UiPageHeader>
-            <UiFilterBar class="mt-6">
-                <UiFilterMenu label="Período" :model-value="days" :options="periods" @update:model-value="setDays" />
+            <UiFilterBar>
+                <UiFilterMenu label="Período" :default-value="30" :model-value="days" :options="periods" @update:model-value="setDays" />
             </UiFilterBar>
 
             <div class="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
@@ -96,7 +96,7 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
                     </div>
                     <p v-if="!totals.sent" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-on-surface-variant">Nenhum envelope enviado no período.</p>
                 </div>
-                <div v-if="bars.length" class="mt-2 flex justify-between gap-4 text-xs text-on-surface-variant tabular-nums">
+                <div v-if="bars.length" class="mt-2 flex justify-between gap-4 text-xs text-on-surface-variant">
                     <span>{{ formatDate(bars[0].from) }}</span>
                     <span>{{ formatDate(bars[bars.length - 1].to) }}</span>
                 </div>

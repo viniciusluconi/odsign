@@ -76,6 +76,19 @@ class EnvelopeUxTest extends TestCase
         $this->get(route('signing.show', $token))->assertNotFound();
     }
 
+    public function test_history_shows_the_envelope_status_in_portuguese(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        AuditEvent::where('envelope_id', $env->id)->latest('id')->first()->forceFill(['envelope_status' => 'sent'])->saveQuietly();
+
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('audit', function ($rows) {
+            $labels = collect($rows)->whereNotNull('envelope_status')->mapWithKeys(fn ($r) => [$r['envelope_status'] => $r['envelope_status_label']]);
+
+            return $labels->get('sent') === 'Em curso' && $labels->every(fn ($label, $status) => $label === Envelope::STATUS_LABELS[$status]);
+        }));
+    }
+
     public function test_list_search_looks_at_any_date(): void
     {
         $sender = User::factory()->create();

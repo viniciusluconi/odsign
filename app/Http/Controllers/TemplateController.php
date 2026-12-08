@@ -58,7 +58,7 @@ class TemplateController extends Controller implements HasMiddleware
                     'created_at' => Presenter::date($t->created_at),
                     'updated_at' => Presenter::date($t->updated_at),
                 ])->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
             ],
             'filters' => ['view' => $view, 'q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $request->input('dir', 'desc')],
         ]);

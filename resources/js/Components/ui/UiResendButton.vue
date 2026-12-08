@@ -14,7 +14,7 @@ const clock = computed(() => `${Math.floor(props.wait / 60)}:${String(props.wait
 </script>
 
 <template>
-    <UiButton variant="ghost" class="-ml-3 min-h-11 tabular-nums" :disabled="wait > 0 || sending" @click="emit('resend')">
+    <UiButton variant="ghost" class="-ml-4 min-h-11 tabular-nums" :disabled="wait > 0 || sending" @click="emit('resend')">
         {{ sending ? 'Enviando…' : wait > 0 ? `Reenviar código em ${clock}` : sent ? 'Reenviar código' : 'Enviar código' }}
     </UiButton>
 </template>

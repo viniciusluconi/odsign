@@ -504,12 +504,13 @@ function toggleAuth(r: RecipientForm, m: AuthMethod, on: boolean) {
 const ROLE_KIND = Object.fromEntries(props.signAsOptions.map((o) => [o.value, o.kind]));
 const isAction = (v?: string) => !!v && ROLE_KIND[v] !== undefined && ROLE_KIND[v] !== 'sign';
 /**
- * Campo Papel: "Assinar" (sem papel, o placeholder), as qualificações, as ações e, no fim, quem não assina (recebe uma
+ * Campo Papel: "Assinar" (sem papel, o valor inicial), as qualificações, as ações e, no fim, quem não assina (recebe uma
  * cópia ou só visualiza), que antes era um campo Tipo à parte.
  */
 const AS_CC = 'type:cc';
 const AS_VIEWER = 'type:viewer';
 const firstRoleOptions = computed(() => [
+    { value: null, label: 'Assinar' },
     ...props.signAsOptions.map((o) => ({ value: o.value, label: o.label })),
     { value: AS_CC, label: 'Só recebe uma cópia' },
     { value: AS_VIEWER, label: 'Só visualiza' },
@@ -625,7 +626,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     </template>
                 </UiAlert>
 
-                <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 ods-panel p-6 md:grid-cols-2">
+                <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-x-4 gap-y-6 ods-panel p-6 md:grid-cols-2">
                     <UiInput id="tname" v-model="form.template_name" label="Nome do modelo" required maxlength="150" :error="errors.template_name" />
                     <UiInput id="tdesc" v-model="form.template_description" label="Descrição (opcional)" maxlength="1000" />
                 </section>
@@ -637,50 +638,47 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                         <div class="space-y-3">
                             <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou exclui -->
                             <ul v-if="documents.length" class="divide-y divide-outline-variant ods-panel">
-                                <li v-for="(d, i) in documents" :key="d.id" class="flex min-h-14 items-center gap-3 px-4 py-3 sm:px-6">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-container-high"><FileText :size="20" class="text-on-surface-variant" aria-hidden="true" /></span>
-                                    <div class="min-w-0 flex-1">
-                                        <a :href="d.url" target="_blank" rel="noopener" class="block font-medium [overflow-wrap:anywhere] hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
-                                        <p class="text-xs text-on-surface-variant">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
+                                <li v-for="(d, i) in documents" :key="d.id" class="ods-list-item sm:px-6">
+                                    <FileText :size="24" aria-hidden="true" />
+                                    <div class="ods-list-text">
+                                        <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
+                                        <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
                                     <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">
                                         <Lock :size="16" class="shrink-0 text-on-surface-variant" aria-hidden="true" />Assinado, não muda
                                         <UiInfoTip :label="`Por que ${d.name} não muda`" text="Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida." />
                                     </p>
-                                    <!-- gap-2: as áreas de toque de 40 px dos botões de 36 não se sobrepõem. -->
-                                    <div v-else class="flex shrink-0 items-center gap-2">
-                                        <!-- Botões só de ícone do kit (36 px, a área de toque de 40 e o foco): subir, descer e excluir. -->
+                                    <!-- Os botões de ícone de 40 do M3 no fim da linha: subir, descer e excluir. -->
+                                    <div v-else class="-mr-2 flex shrink-0 items-center">
                                         <template v-if="documents.length > 1">
-                                            <UiButton variant="ghost" icon size="sm" :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="20" /></UiButton>
-                                            <UiButton variant="ghost" icon size="sm" :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="20" /></UiButton>
+                                            <UiButton variant="ghost" icon :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="24" /></UiButton>
+                                            <UiButton variant="ghost" icon :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="24" /></UiButton>
                                         </template>
-                                        <UiButton variant="ghost" icon size="sm" class="text-danger-600" :aria-label="`Excluir ${d.name}`" v-tooltip="'Excluir'" @click="removeDoc(d)"><Trash2 :size="20" /></UiButton>
+                                        <UiButton variant="ghost" icon :aria-label="`Excluir ${d.name}`" v-tooltip="'Excluir'" @click="removeDoc(d)"><Trash2 :size="24" /></UiButton>
                                     </div>
                                 </li>
                             </ul>
                             <!-- Área de envio: grande enquanto não há documento; depois, uma faixa para carregar mais -->
                             <label
                                 v-if="!documentsLocked"
-                                class="flex items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors"
-                                :class="[
-                                    dragOver ? 'border-primary bg-primary-container' : 'border-outline bg-surface-container-low hover:border-on-surface-variant',
-                                    documents.length ? 'min-h-[72px] flex-wrap gap-x-3 gap-y-2 px-4 py-3' : 'min-h-[230px] flex-col gap-3 p-6',
-                                ]"
+                                class="ods-dropzone"
+                                :class="documents.length ? 'min-h-18 justify-center gap-x-3 gap-y-2 px-4 py-3 text-center' : 'ods-dropzone--center min-h-[230px]'"
+                                :data-dragging="dragOver"
                                 @dragover.prevent="dragOver = true"
                                 @dragleave.prevent="dragOver = false"
                                 @drop.prevent="upload($event.dataTransfer?.files ?? null)"
                             >
                                 <UiSpinner v-if="uploading" :size="documents.length ? 'md' : 'lg'" />
                                 <template v-else-if="documents.length">
-                                    <Upload :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                                    <Upload :size="24" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
                                     <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
                                     <!-- O visual do botão do kit (a área toda é o rótulo do campo de arquivo, por isso não é um <button>). -->
-                                    <span class="ods-button ods-button--primary ods-button--sm">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
+                                    <span class="ods-button ods-button--primary ods-button--sm"><span>Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span></span>
                                     <span class="hidden text-xs text-on-surface-variant md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <template v-else>
-                                    <span class="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container-highest"><Upload :size="24" /></span>
+                                    <span class="ods-dropzone-icon"><Upload :size="24" aria-hidden="true" /></span>
                                     <span>Arraste os arquivos aqui ou</span>
                                     <span class="ods-button ods-button--primary ods-button--md">Carregar</span>
                                     <span class="text-xs text-on-surface-variant">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
@@ -705,7 +703,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <!-- Só a borda do bloco, sem a faixa colorida à esquerda (28/11/2026). -->
                                 <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
                                 <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-6">
-                                    <span v-if="form.signing_order_enabled" v-tooltip="'Ordem de assinatura'" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground tabular-nums"><span class="sr-only">Ordem de assinatura: </span>{{ r.routing_order }}</span>
+                                    <span v-if="form.signing_order_enabled" v-tooltip="'Ordem de assinatura'" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground"><span class="sr-only">Ordem de assinatura: </span>{{ r.routing_order }}</span>
                                     <div class="min-w-[12rem] flex-1">
                                         <p class="truncate font-medium" v-tooltip.truncated="r.name">{{ r.name }}</p>
                                         <p class="truncate text-sm text-on-surface-variant" v-tooltip.truncated="lockedDetails(r)">{{ lockedDetails(r) }}</p>
@@ -729,10 +727,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 Duas colunas (28/11/2026): à esquerda nome, forma de envio com o e-mail ou o celular e papel; à direita a forma de
                                                 autenticação em lista. Quem não assina (cópia, visualização) usa a largura toda. No celular, uma coluna.
                                             -->
-                                            <div class="grid grid-cols-1 gap-x-8 gap-y-5" :class="{ '@min-[44rem]/recipient:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': signs(r) }">
+                                            <div class="grid grid-cols-1 gap-x-8 gap-y-6" :class="{ '@min-[44rem]/recipient:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': signs(r) }">
                                                 <div class="min-w-0 space-y-4">
                                                 <!-- No modelo: a função e, embaixo, o nome de quem já é conhecido (opcional) -->
-                                                <div v-if="isTemplate" class="space-y-4">
+                                                <div v-if="isTemplate" class="space-y-6">
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" />
                                                     <UiAutocomplete :id="`rname-${r.key}`" v-model="r.name" label="Nome (opcional)" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
                                                 </div>
@@ -795,15 +793,15 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 :model-value="ri === 0 ? firstRoleValue(r) : role || null"
                                                                 class="min-w-0 flex-1"
                                                                 :options="ri === 0 ? firstRoleOptions : moreRoleOptions(r, ri)"
-                                                                :placeholder="ri === 0 ? 'Assinar' : 'Escolha o papel'"
+                                                                :placeholder="ri === 0 ? undefined : 'Escolha o papel'"
                                                                 :aria-label="ri === 0 ? 'Papel' : `Papel ${ri + 1}`"
                                                                 :error="ri === 0 ? errors[`r${i}.sign_as`] : undefined"
                                                                 @update:model-value="(v) => setRole(r, ri, v)"
                                                             />
-                                                            <UiButton v-if="ri > 0" variant="ghost" icon size="sm" class="mt-1.5" :aria-label="`Tirar o papel ${ri + 1}`" v-tooltip="'Tirar o papel'" @click="removeRole(r, ri)"><X :size="20" /></UiButton>
+                                                            <UiButton v-if="ri > 0" variant="ghost" icon size="sm" class="mt-0.5" :aria-label="`Tirar o papel ${ri + 1}`" v-tooltip="'Tirar o papel'" @click="removeRole(r, ri)"><X :size="20" /></UiButton>
                                                         </div>
                                                         <UiInput v-if="signs(r) && r.sign_as.includes('other')" :id="`rrole-other-${r.key}`" v-model="r.sign_as_label" aria-label="Qual papel?" placeholder="Qual papel? Ex.: Síndico" maxlength="60" />
-                                                        <UiButton v-if="signs(r) && canAddRole(r)" variant="link" class="gap-1" @click="addRole(r)"><Plus :size="16" aria-hidden="true" />Adicionar papel</UiButton>
+                                                        <UiButton v-if="signs(r) && canAddRole(r)" variant="link" class="gap-1" @click="addRole(r)"><Plus :size="18" aria-hidden="true" />Adicionar papel</UiButton>
                                                     </div>
                                                 </div>
                                                 </div>
@@ -852,8 +850,8 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 </ul>
                                                     <PlanLock v-if="!showCode(r)" feature="access_code" inline v-slot="{ plan }">O código de acesso faz parte do plano {{ plan }}.</PlanLock>
                                                     <div v-if="showCode(r)" class="max-w-xs">
-                                                        <div class="mb-1 flex items-center gap-1.5">
-                                                            <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
+                                                        <div class="ods-label ods-label-row">
+                                                            <label :for="`rcode-${r.key}`">Código de acesso</label>
                                                             <UiInfoTip label="Sobre o código de acesso" text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele." />
                                                         </div>
                                                         <UiInput
@@ -870,7 +868,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     </div>
                                             </div>
                                         </div>
-                                        <UiButton v-if="form.recipients.length > 1" variant="ghost" icon size="sm" class="absolute top-2 right-2 sm:relative sm:inset-auto sm:mt-7" :aria-label="`Remover ${r.name || `destinatário ${i + 1}`}`" v-tooltip="'Remover destinatário'" @click="removeRecipient(i)"><X :size="20" /></UiButton>
+                                        <UiButton v-if="form.recipients.length > 1" variant="ghost" icon class="absolute top-2 right-2 sm:relative sm:inset-auto sm:mt-6.5 sm:-mr-2" :aria-label="`Remover ${r.name || `destinatário ${i + 1}`}`" v-tooltip="'Remover destinatário'" @click="removeRecipient(i)"><X :size="24" /></UiButton>
                                     </div>
                                 </div>
                             </div>
@@ -889,19 +887,19 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <section class="pb-10">
                     <UiCollapseHeading v-model:open="sections.message" title="Adicionar mensagem" controls="secao-message" />
                     <UiCollapse id="secao-message" :open="sections.message">
-                        <div class="space-y-4">
+                        <div class="space-y-6">
                             <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
                             <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
-                            <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                                <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="-- Selecione --" />
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 lg:grid-cols-2">
+                                <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="Selecione" />
                                 <!-- Lembretes e expiração: o resumo do que vale, e a janela para mudar -->
-                                <!-- ods-field-group: o mesmo rótulo dos outros campos (12 px, à esquerda com o recuo, cor de foco). -->
+                                <!-- ods-field-group: o mesmo rótulo dos outros campos (13 px, na cor de foco quando o campo está em uso). -->
                                 <div class="ods-field-group">
                                     <span class="ods-label" aria-hidden="true">Lembretes e expiração</span>
                                     <!-- ods-field: a altura, o raio e a borda dos campos, alinhado à Categoria ao lado. -->
                                     <button
                                         type="button"
-                                        class="ods-field flex w-full items-center gap-2 bg-surface px-3 text-left"
+                                        class="ods-field flex w-full items-center gap-2 bg-surface text-left"
                                         :aria-label="`Lembretes e expiração: ${remindersSummary}. Alterar`"
                                         @click="advanced = true"
                                     >
@@ -927,14 +925,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                         label="Lembretes automáticos"
                         :description="`Quem está na vez e ainda não assinou recebe até ${reminderMax} ${reminderMax === 1 ? 'lembrete' : 'lembretes'} pela forma de envio.`"
                     />
-                    <div v-if="form.reminder_enabled || errors.reminder_delay_days || errors.reminder_frequency_days" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
+                    <div v-if="form.reminder_enabled || errors.reminder_delay_days || errors.reminder_frequency_days" class="mt-3 grid grid-cols-2 gap-4 sm:pl-16.5">
                         <UiInput id="adv-reminder-delay" v-model.number="form.reminder_delay_days" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" :error="errors.reminder_delay_days" />
                         <UiInput id="adv-reminder-frequency" v-model.number="form.reminder_frequency_days" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" :error="errors.reminder_frequency_days" />
                     </div>
                 </div>
                 <div class="py-4">
                     <UiSwitch v-model="form.expire_enabled" label="Prazo de validade" description="Depois do prazo, os destinatários não conseguem ver nem assinar." />
-                    <div v-if="form.expire_enabled || errors.expire_after_days || errors.expire_warn_days" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
+                    <div v-if="form.expire_enabled || errors.expire_after_days || errors.expire_warn_days" class="mt-3 grid grid-cols-2 gap-4 sm:pl-16.5">
                         <UiInput id="adv-expire-days" v-model.number="form.expire_after_days" type="number" min="1" max="365" inputmode="numeric" label="Expira após (dias)" :error="errors.expire_after_days" />
                         <UiInput id="adv-expire-warn" v-model.number="form.expire_warn_days" type="number" min="0" max="60" inputmode="numeric" label="Avisar antes (dias)" help="0 desliga o aviso." :error="errors.expire_warn_days" />
                     </div>
@@ -952,7 +950,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <p class="text-sm font-medium">Sugestões</p>
                 <!-- Um clique em cada sugestão (o chip do kit, 32 px com a área de toque de 40; gap-2 entre as áreas). -->
                 <div class="mt-2 flex flex-wrap gap-2">
-                    <UiChip v-for="sg in unusedSuggestions" :key="sg" @click="addDocRequest(sg)"><Plus :size="16" aria-hidden="true" />{{ sg }}</UiChip>
+                    <UiChip v-for="sg in unusedSuggestions" :key="sg" @click="addDocRequest(sg)"><Plus :size="18" aria-hidden="true" />{{ sg }}</UiChip>
                 </div>
             </div>
             <ul v-if="docsDraft.length" class="mt-4 divide-y divide-outline-variant border-y border-outline-variant">
@@ -961,7 +959,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                         <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" :disabled="!attachmentsEnabled" /></div>
                         <UiCheckbox v-model="a.required" label="Obrigatório" :disabled="!attachmentsEnabled" />
-                        <UiButton variant="ghost" icon size="sm" class="ml-auto sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" v-tooltip="'Tirar documento'" @click="docsDraft.splice(ai, 1)"><Trash2 :size="20" /></UiButton>
+                        <UiButton variant="ghost" icon class="ml-auto sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" v-tooltip="'Tirar documento'" @click="docsDraft.splice(ai, 1)"><Trash2 :size="24" /></UiButton>
                     </div>
                     <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" :disabled="!attachmentsEnabled" /></div>
                     <UiButton v-else-if="attachmentsEnabled" variant="link" class="mt-1" :aria-label="`Adicionar instrução a ${a.name || 'este documento'}`" @click="a.showHelp = true">Adicionar instrução</UiButton>
@@ -980,7 +978,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <template v-if="pendingRecipients.length">
                     <p>Ao enviar, {{ willInvite.length === 1 ? 'esta pessoa recebe' : 'estas pessoas recebem' }} um novo convite agora (o link anterior deixa de valer):</p>
                     <ul class="list-disc space-y-1 pl-5">
-                        <li v-for="r in willInvite" :key="r.key"><b>{{ r.name || 'Sem nome' }}</b> · <span :class="{ 'tabular-nums': r.channel !== 'email' }">{{ r.channel === 'email' ? r.email : formatPhone(r.phone) }}</span></li>
+                        <li v-for="r in willInvite" :key="r.key"><b>{{ r.name || 'Sem nome' }}</b> · {{ r.channel === 'email' ? r.email : formatPhone(r.phone) }}</li>
                     </ul>
                     <p v-if="pendingRecipients.length > willInvite.length" class="text-on-surface-variant">Quem vem depois na ordem recebe o convite na sua vez.</p>
                 </template>

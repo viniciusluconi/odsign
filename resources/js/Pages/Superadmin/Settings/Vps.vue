@@ -164,33 +164,31 @@ watch(
 
             <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
                 <div class="space-y-6 xl:col-span-2">
-                    <UiCard title="Rede e identificação" :padded="false">
-                        <dl class="divide-y divide-outline-variant text-sm">
-                            <UiDetail divided label="Nome do host">
-                                <span class="truncate" v-tooltip.truncated="vps.hostname ?? undefined">{{ vps.hostname ?? '—' }}</span>
-                                <UiButton v-if="vps.hostname" icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o nome do host" v-tooltip="'Copiar'" @click="copyText(vps.hostname, 'Nome do host')"><Copy :size="18" /></UiButton>
+                    <UiCard title="Rede e identificação">
+                        <dl class="ods-properties">
+                            <UiDetail property label="Nome do host">
+                                <span class="min-w-0">{{ vps.hostname ?? '—' }}</span>
+                                <UiButton v-if="vps.hostname" icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o nome do host" v-tooltip="'Copiar'" @click="copyText(vps.hostname, 'Nome do host')"><Copy :size="20" /></UiButton>
                                 <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openHost"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
                             </UiDetail>
-                            <UiDetail divided label="DNS">
-                                <span v-if="vps.dns.length" class="flex min-w-0 flex-wrap justify-end gap-1">
-                                    <span v-for="s in vps.dns" :key="s" class="rounded-sm bg-surface-container-high px-1.5 py-0.5 font-medium tabular-nums text-xs">{{ s }}</span>
-                                </span>
+                            <UiDetail property label="DNS">
+                                <span v-if="vps.dns.length" class="min-w-0">{{ vps.dns.join(', ') }}</span>
                                 <span v-else class="text-on-surface-variant" v-tooltip="agent.installed ? undefined : 'O agente de configuração informa o DNS do host'">indisponível</span>
                                 <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openDns"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
                             </UiDetail>
-                            <UiDetail v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" divided :label="ip.k">
-                                <span class="truncate font-medium tabular-nums" v-tooltip.truncated="ip.v!">{{ ip.v }}</span>
-                                <UiButton icon size="sm" variant="ghost" class="shrink-0" :aria-label="`Copiar o ${ip.k}`" v-tooltip="'Copiar'" @click="copyText(ip.v!, ip.k)"><Copy :size="18" /></UiButton>
-                                <span class="inline-flex w-[76px] items-center justify-center gap-1 text-xs text-on-surface-variant" v-tooltip="'Atribuído pelo provedor da VPS; alterar derrubaria o acesso ao servidor'"><Lock :size="16" /> Provedor</span>
+                            <UiDetail v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" property :label="ip.k">
+                                <span class="min-w-0">{{ ip.v }}</span>
+                                <UiButton icon size="sm" variant="ghost" class="shrink-0" :aria-label="`Copiar o ${ip.k}`" v-tooltip="'Copiar'" @click="copyText(ip.v!, ip.k)"><Copy :size="20" /></UiButton>
+                                <span class="inline-flex items-center gap-1 text-xs text-on-surface-variant" v-tooltip="'Atribuído pelo provedor da VPS; alterar derrubaria o acesso ao servidor'"><Lock :size="16" /> Provedor</span>
                             </UiDetail>
                         </dl>
                     </UiCard>
 
-                    <UiCard title="Sistema" :padded="false">
+                    <UiCard title="Sistema">
                         <template #actions><span class="inline-flex items-center gap-1 text-xs text-on-surface-variant"><Lock :size="16" /> Somente leitura</span></template>
-                        <dl class="divide-y divide-outline-variant text-sm">
-                            <UiDetail v-for="r in systemRows" :key="r.label" divided :label="r.label" v-tooltip="r.hint">
-                                <span class="truncate">{{ r.value }}</span>
+                        <dl class="ods-properties">
+                            <UiDetail v-for="r in systemRows" :key="r.label" property :label="r.label">
+                                <span class="min-w-0" v-tooltip="r.hint">{{ r.value }}</span>
                             </UiDetail>
                         </dl>
                     </UiCard>
@@ -199,25 +197,25 @@ watch(
                 <UiCard title="Histórico de alterações" :padded="false">
                     <ul v-if="requests.length" class="divide-y divide-outline-variant text-sm">
                         <li v-for="r in requests" :key="r.id">
-                            <button type="button" class="flex min-h-14 w-full items-start gap-2 rounded-row px-4 py-3 text-left hover:bg-surface-container-high sm:px-6" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
-                                <span class="min-w-0 flex-1">
+                            <button type="button" class="ods-list-item" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
+                                <span class="ods-list-text">
                                     <span class="block font-medium">{{ r.label }}</span>
-                                    <span class="block truncate font-medium tabular-nums text-xs text-on-surface-variant">{{ r.value }}</span>
-                                    <span class="block text-xs text-on-surface-variant" v-tooltip="r.at ? formatDate(r.at) : undefined">{{ r.at ? relativeTime(r.at) : '' }}<template v-if="r.user"> · {{ r.user }}</template></span>
+                                    <span class="ods-list-detail truncate">{{ r.value }}</span>
+                                    <span class="ods-list-detail" v-tooltip="r.at ? formatDate(r.at) : undefined">{{ r.at ? relativeTime(r.at) : '' }}<template v-if="r.user"> · {{ r.user }}</template></span>
                                 </span>
                                 <UiBadge :tone="tone[r.status]">{{ r.status_label }}</UiBadge>
-                                <ChevronDown v-if="r.log" :size="16" class="mt-0.5 shrink-0 text-on-surface-variant transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
+                                <ChevronDown v-if="r.log" :size="24" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" aria-hidden="true" />
                             </button>
-                            <UiCollapse v-if="r.log" :open="expanded === r.id"><LogOutput :text="r.log" :label="`Registro: ${r.label}`" tall class="mx-4 mb-3 sm:mx-5" /></UiCollapse>
+                            <UiCollapse v-if="r.log" :open="expanded === r.id"><LogOutput :text="r.log" :label="`Registro: ${r.label}`" tall class="mx-4 mb-3 sm:mx-6" /></UiCollapse>
                         </li>
                     </ul>
-                    <p v-else class="p-4 text-sm text-on-surface-variant sm:p-6">Nenhuma alteração feita pelo painel.</p>
+                    <p v-else class="ods-card-note">Nenhuma alteração feita pelo painel.</p>
                 </UiCard>
             </div>
         </div>
 
         <UiModal v-model:open="hostOpen" title="Nome do host">
-            <form id="host-form" class="space-y-4" @submit.prevent="submitHost">
+            <form id="host-form" class="space-y-6" @submit.prevent="submitHost">
                 <UiInput v-model="hostForm.hostname" label="Nome do host" required :error="hostForm.errors.hostname" help="Nome simples (srv01) ou completo (srv01.suaempresa.com.br). Letras minúsculas, números, hífens e pontos." />
                 <UiAlert tone="info"
                     >Vale na hora e continua após reiniciar (o cloud-init deixa de sobrescrevê-lo). Não muda o endereço do ODSign nem o DNS público do domínio: para o nome completo resolver na internet, crie o

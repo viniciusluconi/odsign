@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { RotateCcw } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiChip from '@/Components/ui/UiChip.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
@@ -36,6 +37,8 @@ watch(
     { immediate: true },
 );
 
+/** O que falta para a ação enviar; a ação desligada já aparece no interruptor. */
+const issues = computed(() => (props.action?.issues ?? []).filter((i) => i !== 'Ação desligada.'));
 const offered = computed(() => props.variables.filter((v) => props.action?.variables.includes(v.key)));
 const preview = computed(() => {
     const text = renderSms(form.body || props.action?.default || '', props.examples);
@@ -81,9 +84,10 @@ function sendTest() {
     <UiDrawer v-model:open="open" :title="action ? `SMS · ${action.label}` : 'SMS'" wide>
         <div v-if="action" class="space-y-6">
             <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
-            <UiAlert v-if="action.issues.filter((i) => i !== 'Ação desligada.').length" tone="warning">
-                <ul class="list-disc space-y-0.5 pl-4">
-                    <li v-for="i in action.issues.filter((x) => x !== 'Ação desligada.')" :key="i">{{ i }}</li>
+            <UiAlert v-if="issues.length" tone="warning">
+                <template v-if="issues.length === 1">{{ issues[0] }}</template>
+                <ul v-else class="list-disc space-y-0.5 pl-4">
+                    <li v-for="i in issues" :key="i">{{ i }}</li>
                 </ul>
             </UiAlert>
             <UiSwitch v-model="form.active" label="Ação ligada" :description="action.fallback ? `Desligada, usa o texto de &quot;${action.fallback}&quot;.` : 'Desligada, nada é enviado por SMS nesta ação.'" />
@@ -91,19 +95,9 @@ function sendTest() {
 
             <div>
                 <UiTextarea id="sms-body" v-model="form.body" label="Texto" :rows="5" :counter="640" :error="form.errors.body" />
-                <!-- Variáveis em pílulas de 24 px: a área de toque de 40 (.ods-hit), a 8 px uma da outra. -->
+                <!-- As variáveis em chips: o clique põe no texto, e as que já estão nele ficam no contêiner do primary. -->
                 <div class="mt-2 flex flex-wrap gap-2">
-                    <button
-                        v-for="v in offered"
-                        :key="v.key"
-                        type="button"
-                        class="ods-hit rounded-full border px-2.5 py-1 text-xs"
-                        :class="used.includes(v.key) ? 'border-accent-300 bg-accent-100 text-accent-600' : 'border-outline-variant text-on-surface-variant hover:bg-surface-container-high'"
-                        v-tooltip="v.label"
-                        @click="insert(v.key)"
-                    >
-                        {{ tag(v.key) }}
-                    </button>
+                    <UiChip v-for="v in offered" :key="v.key" v-tooltip="v.label" :selected="used.includes(v.key)" @click="insert(v.key)">{{ tag(v.key) }}</UiChip>
                 </div>
                 <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
                 <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>

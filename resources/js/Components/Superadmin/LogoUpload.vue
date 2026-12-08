@@ -56,11 +56,11 @@ function clear() {
                 <span
                     class="absolute inset-0 flex items-center justify-center gap-1.5 bg-inverse-surface/75 text-xs font-medium text-inverse-on-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                 >
-                    <ImageUp :size="16" /><span v-if="!favicon">Trocar</span>
+                    <ImageUp :size="18" /><span v-if="!favicon">Trocar</span>
                 </span>
             </template>
             <span v-else class="flex items-center gap-1.5 text-xs" :class="dark ? 'text-inverse-on-surface/70 group-hover:text-inverse-on-surface' : 'text-on-surface-variant group-hover:text-on-surface'">
-                <ImageUp :size="16" /><span v-if="!favicon">Enviar imagem</span>
+                <ImageUp :size="18" /><span v-if="!favicon">Enviar imagem</span>
             </span>
         </button>
         <input ref="input" type="file" :accept="accept" class="hidden" tabindex="-1" aria-hidden="true" @change="pick" />

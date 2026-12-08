@@ -15,11 +15,11 @@ const categoryOptions = computed(() => [{ value: '', label: 'Todas' }, ...(props
 </script>
 
 <template>
-    <UiSearchInput v-model="draft.q" caption="Pesquisa" class="ods-envelope-search" placeholder="Pesquisar envelopes" />
+    <UiSearchInput v-model="draft.q" caption="Pesquisa" placeholder="Pesquisar envelopes" />
     <EnvelopePeriodFilter v-model="draft.period" :fallback="draft.q.trim() ? 'all' : '6m'" :error="periodError" />
     <UiFilterMenu label="Situação" multiple placeholder="Todas" :model-value="draft.status" :options="statusOptions"
         @update:model-value="draft.status = Array.isArray($event) ? $event.map(String) : []" />
-    <UiFilterMenu v-if="advanced && showSender" label="Remetente" :model-value="draft.sender || senderDefault"
+    <UiFilterMenu v-if="advanced && showSender" label="Remetente" :default-value="senderDefault" :model-value="draft.sender || senderDefault"
         :options="[{ value: 'me', label: 'Enviados por mim' }, { value: 'all', label: 'Todos os remetentes' }]" @update:model-value="draft.sender = String($event || '')" />
     <UiFilterMenu v-if="advanced && categories?.length" label="Categoria" :model-value="draft.category" :options="categoryOptions" @update:model-value="draft.category = String($event || '')" />
 </template>

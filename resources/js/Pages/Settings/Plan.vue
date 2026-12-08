@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock, CreditCard, ExternalLink } from '@/icons';
+import { Check, Clock, ExternalLink } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -188,14 +188,12 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
     <SettingsLayout title="Plano e cobrança">
         <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
-                <p>
-                    Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
-                    seu plano atual continua valendo.
-                </p>
-                <div class="mt-3 flex flex-wrap gap-2">
-                    <UiButton variant="primary" size="sm" :href="route('settings.plan.payment')"><CreditCard :size="18" />Pagar agora</UiButton>
-                    <UiButton variant="ghost" size="sm" :loading="cancelingPending" @click="cancelPending">Cancelar pedido</UiButton>
-                </div>
+                Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
+                seu plano atual continua valendo.
+                <template #action>
+                    <UiButton variant="ghost" :loading="cancelingPending" @click="cancelPending">Cancelar pedido</UiButton>
+                    <UiButton variant="ghost" :href="route('settings.plan.payment')">Pagar agora</UiButton>
+                </template>
             </UiAlert>
 
             <UiAlert v-if="canceled" tone="warning" title="Plano cancelado">
@@ -204,9 +202,9 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     nenhuma nova cobrança será feita.
                     {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, a conta fica suspensa até contratar um plano; seus envelopes, documentos e modelos continuam guardados.' }}
                 </p>
-                <template v-if="canceled.resumable && !impersonating">
-                    <p class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
-                    <div class="mt-3"><UiButton variant="primary" size="sm" @click="resumeOpen = true">Desfazer cancelamento</UiButton></div>
+                <p v-if="canceled.resumable && !impersonating" class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
+                <template v-if="canceled.resumable && !impersonating" #action>
+                    <UiButton variant="ghost" @click="resumeOpen = true">Desfazer cancelamento</UiButton>
                 </template>
             </UiAlert>
 
@@ -217,9 +215,9 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     Assine para continuar com o plano sem interrupção; sem assinatura, a conta
                     {{ trial.fallback ? `volta ao plano ${trial.fallback}` : 'para de enviar envelopes' }} no fim do teste. Ao assinar, a cobrança começa no dia e o teste termina.
                 </p>
-                <div v-if="checkoutAvailable" class="mt-3">
-                    <UiButton variant="primary" size="sm" :href="route('settings.plan.payment', { plano: trial.plan_id })"><CreditCard :size="18" />Assinar agora</UiButton>
-                </div>
+                <template v-if="checkoutAvailable" #action>
+                    <UiButton variant="ghost" :href="route('settings.plan.payment', { plano: trial.plan_id })">Assinar agora</UiButton>
+                </template>
             </UiAlert>
             <UiAlert v-else-if="awaitingPlan" tone="danger" title="Conta suspensa">
                 <p>
@@ -253,7 +251,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <UiCard title="Plano atual">
-                    <p class="text-2xl font-semibold">{{ plan?.name ?? 'Sem plano' }}</p>
+                    <p class="ods-metric-value">{{ plan?.name ?? 'Sem plano' }}</p>
                     <p v-if="plan" class="mt-1 text-sm text-on-surface-variant">
                         <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
                         <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
@@ -266,9 +264,9 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             <UiBadge v-if="canceled" tone="warning">Cancelada</UiBadge>
                             <UiBadge v-else :tone="subscriptionTone">{{ subscription.status_label }}</UiBadge>
                         </UiDetail>
-                        <UiDetail v-if="trial" label="Teste grátis até"><span class="font-medium tabular-nums">{{ formatDate(trial.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="canceled" label="Acesso até"><span class="font-medium tabular-nums">{{ formatDate(canceled.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" label="Próximo vencimento"><span class="font-medium tabular-nums">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-if="trial" label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="canceled" label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" label="Próximo vencimento"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
                         <UiDetail v-if="subscription.coupon && !trial" label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>
@@ -279,7 +277,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         <UiButton variant="ghost" size="sm" class="-ml-3" @click="cancelOpen = true">Cancelar plano</UiButton>
                     </div>
                 </UiCard>
-                <div class="grid grid-cols-2 content-start gap-3 sm:gap-4 lg:col-span-2">
+                <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2">
                     <UsageMeter label="Envelopes neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
                     <UsageMeter label="Usuários" :value="usage.users.used" :max="usage.users.limit" />
                     <UsageMeter label="WhatsApp neste mês" :value="usage.whatsapp.used" :max="usage.whatsapp.limit === 0 ? 0 : usage.whatsapp.limit" />
@@ -306,7 +304,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                                     <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:whitespace-normal">{{ p.description ?? '—' }}</p>
                                     <!-- Celular e tablet: vencimento e situação abaixo da descrição (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant md:hidden">
-                                        <span class="tabular-nums sm:hidden">Vence em {{ formatDate(p.due_date) }}</span>
+                                        <span class="sm:hidden">Vence em {{ formatDate(p.due_date) }}</span>
                                         <UiBadge :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge>
                                     </p>
                                 </td>
@@ -316,7 +314,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                                 <td class="text-right whitespace-nowrap">
                                     <UiButton v-if="p.checkout" variant="link" :href="route('settings.plan.payment')">Pagar<span class="sr-only"> {{ p.description ?? '' }}</span></UiButton>
                                     <UiButton v-else-if="p.invoice_url" variant="link" external :href="p.invoice_url" target="_blank" rel="noopener"
-                                        >Pagar<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> {{ p.description ?? '' }} (abre em outra aba)</span></UiButton
+                                        >Pagar<ExternalLink :size="18" aria-hidden="true" /><span class="sr-only"> {{ p.description ?? '' }} (abre em outra aba)</span></UiButton
                                     >
                                 </td>
                             </tr>
@@ -324,7 +322,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     </table>
                 </div>
                 <template v-if="morePayments" #footer>
-                    <UiButton variant="ghost" size="sm" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length} cobranças` }}</UiButton>
+                    <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length} cobranças` }}</UiButton>
                 </template>
             </UiCard>
 
@@ -344,7 +342,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
                 <UiAlert v-if="!checkoutAvailable" tone="info" class="mb-4">
                     A contratação online está indisponível no momento.
-                    <template v-if="supportUrl"><a :href="supportUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Fale com o suporte<span class="sr-only"> (abre em outra aba)</span></a> para mudar de plano.</template>
+                    <template v-if="supportUrl"><a :href="supportUrl" target="_blank" rel="noopener">Fale com o suporte<span class="sr-only"> (abre em outra aba)</span></a> para mudar de plano.</template>
                     <template v-else>Fale com o suporte para mudar de plano.</template>
                 </UiAlert>
 
@@ -353,7 +351,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         v-for="o in offers"
                         :key="o.key"
                         class="relative flex flex-col rounded-lg border bg-surface p-5"
-                        :class="o.badge || isSelected(o) ? 'border-2 border-primary' : 'border-outline-variant'"
+                        :class="o.badge || isSelected(o) ? 'border-accent-600 ring-1 ring-accent-600' : 'border-outline-variant'"
                     >
                         <span v-if="o.badge" class="absolute -top-3 left-5 rounded-full bg-primary px-3 py-0.5 text-xs font-semibold text-primary-foreground">{{ o.badge }}</span>
                         <div class="flex items-start justify-between gap-2">
@@ -371,7 +369,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                                 <p v-if="o.yearly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.yearly.discount_pct }}% de desconto</UiBadge></p>
                                 <p v-if="o.monthly" class="text-sm text-on-surface-variant"><s>{{ money(o.monthly.price) }}/mês</s> no mensal</p>
                                 <p class="flex flex-wrap items-baseline gap-x-1">
-                                    <span class="text-2xl font-semibold tabular-nums xl:text-3xl">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-on-surface-variant">/mês</span>
+                                    <span class="text-2xl font-semibold xl:text-3xl">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-on-surface-variant">/mês</span>
                                 </p>
                                 <p class="text-xs text-on-surface-variant">
                                     {{ money(o.yearly.price) }} cobrados por ano<template v-if="o.yearly.discount_pct"> (de <s>{{ money(o.yearly.list_price) }}</s>)</template>
@@ -382,13 +380,13 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             </template>
                             <template v-else-if="o.monthly">
                                 <p v-if="o.monthly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.monthly.discount_pct }}% de desconto</UiBadge></p>
-                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold tabular-nums xl:text-3xl">{{ money(o.monthly.price) }}</span><span class="text-sm text-on-surface-variant">/mês</span></p>
+                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold xl:text-3xl">{{ money(o.monthly.price) }}</span><span class="text-sm text-on-surface-variant">/mês</span></p>
                                 <p class="text-xs text-on-surface-variant"><template v-if="o.monthly.discount_pct"><s>{{ money(o.monthly.list_price) }}/mês</s> · </template>cobrança mensal</p>
                                 <p v-if="o.yearly?.savings_pct" class="mt-1 text-xs text-success-600">No anual: {{ money(o.yearly.per_month) }}/mês (economize {{ o.yearly.savings_pct }}%)</p>
                             </template>
                             <template v-else-if="o.yearly">
                                 <p v-if="o.yearly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.yearly.discount_pct }}% de desconto</UiBadge></p>
-                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold tabular-nums xl:text-3xl">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-on-surface-variant">/mês</span></p>
+                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold xl:text-3xl">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-on-surface-variant">/mês</span></p>
                                 <p class="text-xs text-on-surface-variant">
                                     {{ money(o.yearly.price) }} cobrados por ano<template v-if="o.yearly.discount_pct"> (de <s>{{ money(o.yearly.list_price) }}</s>)</template> · só anual
                                 </p>

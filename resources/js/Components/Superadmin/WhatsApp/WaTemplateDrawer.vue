@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { KeyRound, Link2, MessageSquareText } from '@/icons';
+import { KeyRound, Link2, MessageSquareText, Plus } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiChip from '@/Components/ui/UiChip.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
@@ -156,7 +157,7 @@ function categoryKey(e: KeyboardEvent, i: number) {
 
 <template>
     <UiDrawer v-model:open="open" :title="title" wide>
-        <form id="wa-template-form" class="space-y-5" @submit.prevent="submit">
+        <form id="wa-template-form" class="space-y-6" @submit.prevent="submit">
             <UiAlert v-if="metaError" tone="danger" title="A Meta recusou o modelo">{{ metaError }}</UiAlert>
             <UiAlert v-if="editing" tone="info">A edição volta para a análise da Meta. Modelos aprovados podem ser editados 1 vez por dia (10 vezes em 30 dias); o nome, o idioma e a categoria não mudam.</UiAlert>
 
@@ -172,18 +173,17 @@ function categoryKey(e: KeyboardEvent, i: number) {
                         :aria-checked="form.category === c.value"
                         :tabindex="form.category === c.value ? 0 : -1"
                         :disabled="editing"
-                        class="flex items-start gap-3 rounded-sm border p-3 text-left transition-colors disabled:opacity-60"
-                        :class="form.category === c.value ? 'border-accent-600 bg-accent-100' : 'border-outline-variant hover:border-outline'"
+                        class="ods-choice-card flex items-start gap-3 disabled:opacity-60"
                         @click="form.category = c.value"
                         @keydown="categoryKey($event, i)"
                     >
-                        <component :is="c.icon" :size="20" class="shrink-0 text-accent-600" />
-                        <span><span class="block text-sm font-medium">{{ c.label }}</span><span class="block text-xs text-on-surface-variant">{{ c.description }}</span></span>
+                        <component :is="c.icon" :size="20" class="shrink-0 text-on-surface-variant" />
+                        <span><span class="ods-choice-card-title block">{{ c.label }}</span><span class="ods-list-detail">{{ c.description }}</span></span>
                     </button>
                 </div>
             </fieldset>
 
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                 <div class="sm:col-span-2">
                     <UiInput id="wa-name" :model-value="form.name" label="Nome do modelo" required placeholder="lembrete_assinatura" :disabled="editing" :error="form.errors.name" help="Minúsculas, números e _. Não aparece para quem recebe." @update:model-value="slug" />
                 </div>
@@ -197,7 +197,7 @@ function categoryKey(e: KeyboardEvent, i: number) {
 
             <template v-if="auth">
                 <UiSwitch v-model="form.security_recommendation" label="Aviso de segurança" description="Acrescenta &quot;Para sua segurança, não o compartilhe.&quot;" />
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <UiInput v-model.number="form.code_expiration_minutes" type="number" min="1" max="90" label="Validade do código (min)" :error="form.errors.code_expiration_minutes" help="Os códigos do app valem 10 minutos." />
                     <UiInput v-model="form.button_text" label="Texto do botão" maxlength="25" :counter="25" :error="form.errors.button_text" />
                 </div>
@@ -207,9 +207,9 @@ function categoryKey(e: KeyboardEvent, i: number) {
             <template v-else>
                 <UiInput v-model="form.header" label="Cabeçalho (opcional)" maxlength="60" :counter="60" :error="form.errors.header" />
                 <div>
-                    <div class="mb-1 flex flex-wrap items-center gap-1.5">
-                        <span class="text-xs text-on-surface-variant">Inserir:</span>
-                        <button v-for="v in textVariables" :key="v.key" type="button" class="rounded-full border border-outline-variant px-2.5 py-0.5 text-xs hover:border-accent-600 hover:text-accent-600" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)">{{ v.label }}</button>
+                    <p id="wa-variables" class="ods-label">Inserir no texto</p>
+                    <div class="mb-4 flex flex-wrap gap-2" role="group" aria-labelledby="wa-variables">
+                        <UiChip v-for="v in textVariables" :key="v.key" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)"><Plus :size="18" aria-hidden="true" />{{ v.label }}</UiChip>
                     </div>
                     <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="6" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
                 </div>

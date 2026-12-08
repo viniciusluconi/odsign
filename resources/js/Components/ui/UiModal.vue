@@ -4,10 +4,10 @@ import { X } from '@/icons';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 
 /**
- * Janela do Material 3 (dialog: raio 28, surface, elevação 3, 24 px de respiro, título 24/32 400, sobre o scrim sem
- * desfoque, com a entrada enfatizada) com título, conteúdo que rola e as ações à direita, sempre [Cancelar] [Principal]
- * (Cancelar de texto, `variant="ghost"`; a principal preenchida, a última do slot `footer`; no celular os botões
- * empilham na largura toda, a principal em cima). `size`: sm (confirmações), md
+ * Janela do Firebase (raio 16, surface, elevação 4, 24 px de respiro, título 20/28 500 e o X de 40 no canto, sobre o véu de
+ * 40%, com a entrada enfatizada) com título, conteúdo que rola e as ações à direita, sempre [Cancelar] [Principal]
+ * (Cancelar de texto, `variant="ghost"`, que no pé sai em on-surface-variant; a principal preenchida, a última do slot
+ * `footer`; no celular os botões empilham na largura toda, a principal em cima). `size`: sm (confirmações), md
  * (padrão), lg e full (histórico, sem a folha do celular). No celular, sm/md/lg sobem da base da tela como folha.
  * `dismissible` false: sem o X, o Esc e o clique fora (enquanto algo é gravado). Slot `header` no lugar do título.
  * O foco entra na janela ao abrir, gira dentro dela e volta para quem abriu (useDialogFocus).
@@ -86,7 +86,7 @@ function onKey(e: KeyboardEvent) {
                 >
                     <header v-if="title || $slots.header">
                         <slot name="header"><h2 class="ods-modal-title">{{ title }}</h2></slot>
-                        <div v-if="$slots.actions || dismissible" class="ml-auto flex shrink-0 items-center gap-2">
+                        <div v-if="$slots.actions || dismissible" class="ods-modal-tools">
                             <slot name="actions" />
                             <button v-if="dismissible" type="button" class="ods-icon-button ods-modal-close" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
                         </div>

@@ -19,7 +19,7 @@ const cfError = computed(() => (form.password_confirmation ? confirmError(form.p
         <UiAlert v-if="props.database.ok" tone="success" class="mb-5">Banco de dados conectado ({{ props.database.driver }}).</UiAlert>
         <UiAlert v-else tone="danger" class="mb-5" title="Banco indisponível">{{ props.database.error }}</UiAlert>
         <!-- Duas colunas no computador (empresa e nome; senha e confirmação), uma no celular -->
-        <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="form.post(route('install.store'))">
+        <form class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2" @submit.prevent="form.post(route('install.store'))">
             <UiInput id="company" v-model="form.company" label="Nome da empresa" autocomplete="organization" required :error="form.errors.company" />
             <UiInput id="name" v-model="form.name" label="Seu nome" autocomplete="name" required :error="form.errors.name" />
             <div class="sm:col-span-2"><UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :error="form.errors.email" /></div>

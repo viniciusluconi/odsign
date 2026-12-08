@@ -29,10 +29,10 @@ const submit = () => form.post(route('superadmin.billing.one-off'), { preserveSc
 
 <template>
     <UiDrawer v-model:open="open" :title="account ? `Cobrança avulsa · ${account.name}` : 'Cobrança avulsa'">
-        <form id="pay-form" class="space-y-5" @submit.prevent="submit">
+        <form id="pay-form" class="space-y-6" @submit.prevent="submit">
             <RemotePicker v-if="!account" id="pay-account" v-model:selected="chosen" variant="field" label="Conta" required search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :error="form.errors.account_id" />
             <UiInput id="pay-description" v-model="form.description" label="Descrição" required placeholder="Ex.: Implantação e treinamento" :error="form.errors.description" />
-            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                 <UiInput id="pay-value" v-model="form.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="form.errors.value" />
                 <UiDateInput id="pay-due" v-model="form.due_date" label="Vencimento" required :error="form.errors.due_date" />
             </div>

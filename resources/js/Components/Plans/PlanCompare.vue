@@ -26,7 +26,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
             <tbody v-for="(rows, group) in comparison" :key="group">
                 <tr>
                     <th scope="colgroup" :colspan="plans.length + 1" class="bg-surface-container-high text-sm font-semibold text-on-surface-variant">
-                        <span class="sticky left-2.5 inline-block sm:left-4">{{ group }}</span>
+                        <span class="sticky left-4 inline-block sm:left-6">{{ group }}</span>
                     </th>
                 </tr>
                 <tr v-for="row in rows" :key="row.label">
@@ -38,7 +38,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
                         <template v-if="v === true"><Check :size="20" class="mx-auto text-accent-600" /><span class="sr-only">Incluído</span></template>
                         <template v-else-if="v === false"><Minus :size="20" class="mx-auto text-on-surface-variant" /><span class="sr-only">Não incluído</span></template>
                         <span v-else-if="v === 'Ilimitado'" class="font-semibold text-accent-600">Ilimitado</span>
-                        <span v-else class="font-medium tabular-nums">{{ v }}</span>
+                        <span v-else class="font-medium">{{ v }}</span>
                     </td>
                 </tr>
             </tbody>

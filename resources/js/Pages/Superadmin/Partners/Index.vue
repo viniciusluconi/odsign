@@ -101,19 +101,21 @@ const menu = (p: Partner) => [
 <template>
     <Head title="Planos · Parceiros" />
     <SuperadminLayout title="Planos">
-        <template #actions><UiButton variant="primary" @click="edit()"><Plus :size="20" />Novo parceiro</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="edit()"><Plus :size="18" />Novo parceiro</UiButton></template>
 
         <PageTabs model-value="partners" :tabs="planTabs()" label="Planos" />
 
         <StatGrid :columns="3">
             <StatCard label="Contas indicadas" :value="totals.accounts" detail="por todos os parceiros" />
             <StatCard label="Receita no mês" :value="money(totals.revenue)" :detail="`pagamentos confirmados em ${monthLabel(month)}`" />
-            <StatCard label="Comissão do mês" :value="money(totals.commission)" detail="pagamento manual" tone="accent" />
+            <StatCard label="Comissão do mês" :value="money(totals.commission)" detail="pagamento manual" />
         </StatGrid>
 
         <UiFilterBar>
-            <UiFilterMenu label="Mês" :model-value="month" :options="monthOptions" @update:model-value="(v) => pickMonth(String(v))" />
-            <UiButton size="sm" :href="route('superadmin.partners.export', { mes: month })" external><Download :size="18" />Comissão em CSV</UiButton>
+            <UiFilterMenu label="Mês" :default-value="month" :model-value="month" :options="monthOptions" @update:model-value="(v) => pickMonth(String(v))" />
+            <div class="ods-filter-actions">
+                <UiButton :href="route('superadmin.partners.export', { mes: month })" external><Download :size="18" />Comissão em CSV</UiButton>
+            </div>
         </UiFilterBar>
 
         <UiDataTable>
@@ -136,10 +138,10 @@ const menu = (p: Partner) => [
                                 <UiAvatar :name="p.name" :color-index="p.id" size="md" />
                                 <div class="min-w-0">
                                     <p class="flex min-w-0 items-center gap-2">
-                                        <button type="button" class="truncate text-left font-medium hover:underline" @click="edit(p)">{{ p.name }}</button>
+                                        <button type="button" class="ods-row-link truncate text-left font-medium" @click="edit(p)">{{ p.name }}</button>
                                         <UiBadge v-if="p.status !== 'active'" tone="neutral">Inativo</UiBadge>
                                     </p>
-                                    <p class="truncate text-xs text-on-surface-variant tabular-nums">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} {{ (p.report?.accounts ?? 0) === 1 ? 'conta' : 'contas' }}</span></p>
+                                    <p class="truncate text-xs text-on-surface-variant">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} {{ (p.report?.accounts ?? 0) === 1 ? 'conta' : 'contas' }}</span></p>
                                 </div>
                             </div>
                         </td>
@@ -153,20 +155,20 @@ const menu = (p: Partner) => [
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nenhum parceiro ainda" description="Cadastre o primeiro contador ou parceiro que vai indicar clientes.">
-                <template #icon><Users :size="28" /></template>
-                <UiButton variant="primary" @click="edit()"><Plus :size="20" />Novo parceiro</UiButton>
+                <template #icon><Users :size="48" /></template>
+                <UiButton variant="primary" @click="edit()"><Plus :size="18" />Novo parceiro</UiButton>
             </UiEmptyState>
         </UiDataTable>
 
         <UiDrawer v-model:open="open" :title="editing ? 'Editar parceiro' : 'Novo parceiro'">
-            <form id="partner-form" class="space-y-4" @submit.prevent="save">
+            <form id="partner-form" class="space-y-6" @submit.prevent="save">
                 <UiInput id="partner-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <UiInput id="partner-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
                     <UiInput id="partner-phone" v-model="form.phone" label="Celular" :error="form.errors.phone" />
                 </div>
                 <UiInput id="partner-email" v-model="form.email" label="E-mail" type="email" :error="form.errors.email" />
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <UiInput id="partner-code" v-model="form.code" label="Código do link" required help="Vai no link e na origem do cadastro." :error="form.errors.code" />
                     <UiInput id="partner-commission" v-model="form.commission_pct" label="Comissão (%)" type="number" min="0" max="100" step="0.01" required help="Sobre os pagamentos confirmados." :error="form.errors.commission_pct" />
                 </div>

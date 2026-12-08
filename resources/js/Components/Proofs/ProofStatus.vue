@@ -8,8 +8,9 @@ import { TONE_TEXT } from '@/lib/tones';
 import type { EnvelopeProofInfo } from '@/types';
 
 /**
- * Estado real de uma prova (carimbo do tempo ou selo ICP-Brasil), com horários e o motivo da falha quando houver. O ícone
- * da situação fica numa coluna própria e o resto (título, selo da situação, detalhes e o slot) alinhado ao título.
+ * Estado real de uma prova (carimbo do tempo ou selo ICP-Brasil), com horários e o motivo da falha quando houver: uma linha
+ * de lista (`<li>`, dentro de uma `<ul>`), com o ícone da situação na frente, o selo da situação ao lado do título e os
+ * detalhes e o slot embaixo dele.
  */
 const props = defineProps<{ kind: 'timestamp' | 'seal'; proof: EnvelopeProofInfo | null; showReason?: boolean; compact?: boolean }>();
 
@@ -34,25 +35,25 @@ const attemptsText = computed(() => {
 </script>
 
 <template>
-    <div class="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface p-3">
-        <component :is="state.icon" :size="18" class="mt-px shrink-0" :class="TONE_TEXT[state.tone]" />
-        <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <p class="min-w-[10rem] flex-1 text-sm font-medium">{{ titles[kind] }}</p>
+    <li class="ods-list-item ods-list-item--top">
+        <component :is="state.icon" :size="24" :class="TONE_TEXT[state.tone]" aria-hidden="true" />
+        <div class="ods-list-text">
+            <div class="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p class="min-w-[10rem] flex-1 font-medium">{{ titles[kind] }}</p>
                 <UiBadge :tone="state.tone" class="shrink-0">{{ state.label }}</UiBadge>
             </div>
             <template v-if="proof?.issued">
-                <p class="mt-2 text-sm text-on-surface-variant">{{ TEXTS[kind] }}</p>
+                <p class="mt-1 text-on-surface-variant">{{ TEXTS[kind] }}</p>
                 <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm" :class="{ 'sm:grid-cols-2': !compact }">
                     <template v-if="kind === 'timestamp'">
-                        <div><dt class="inline text-on-surface-variant">Emitido pela {{ proof.provider }} em </dt><dd class="inline font-medium tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
-                        <div><dt class="inline text-on-surface-variant">Série: </dt><dd class="inline text-xs font-medium break-all tabular-nums">{{ proof.serial?.toUpperCase() }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Emitido pela {{ proof.provider }} em </dt><dd class="inline font-medium">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Série: </dt><dd class="inline font-medium break-all">{{ proof.serial?.toUpperCase() }}</dd></div>
                         <div class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Autoridade independente da ICP-Brasil. Data e hora (genTime) informadas por ela na emissão.</div>
                     </template>
                     <template v-else>
                         <div><dt class="inline text-on-surface-variant">Emitente: </dt><dd class="inline font-medium">{{ proof.authority }}</dd></div>
-                        <div><dt class="inline text-on-surface-variant">CNPJ: </dt><dd class="inline tabular-nums">{{ formatCnpj(proof.cnpj) }}</dd></div>
-                        <div><dt class="inline text-on-surface-variant">Selado em </dt><dd class="inline tabular-nums">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">CNPJ: </dt><dd class="inline">{{ formatCnpj(proof.cnpj) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Selado em </dt><dd class="inline">{{ formatDateTime(proof.issued_at) }}</dd></div>
                         <div><dt class="inline text-on-surface-variant">AC emissora: </dt><dd class="inline">{{ proof.issuer_name }}</dd></div>
                         <div v-if="proof.policy" class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Assinatura PAdES · {{ proof.policy }}</div>
                     </template>
@@ -70,5 +71,5 @@ const attemptsText = computed(() => {
             </div>
             <slot />
         </div>
-    </div>
+    </li>
 </template>

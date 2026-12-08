@@ -158,23 +158,20 @@ function removePhoto() {
                         </div>
                         <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Escolher foto de perfil" @change="pickPhoto" />
                     </div>
-                    <form id="profile-form" class="grid grid-cols-1 content-start gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
+                    <form id="profile-form" class="grid grid-cols-1 content-start gap-x-4 gap-y-6 sm:grid-cols-2" @submit.prevent="saveProfile">
                         <UiInput id="profile-name" v-model="form.name" label="Nome" required autocomplete="name" :error="form.errors.name" />
                         <div>
-                            <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" disabled :help="impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
+                            <UiInput id="profile-email" :model-value="profile.email" label="E-mail" type="email" readonly :help="impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : 'Também é o seu login.'" />
                             <UiButton v-if="!impersonating" size="sm" class="mt-2" @click="openEmail()">Alterar e-mail</UiButton>
                         </div>
                         <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" :error="form.errors.timezone" />
                         <div v-if="emailChange.pending" class="sm:col-span-2">
                             <UiAlert tone="info">
-                                <p>
-                                    Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você digitar o código enviado a ele.
-                                    <template v-if="!impersonating">
-                                        <UiButton variant="link" @click="openEmail('code')">Digitar código</UiButton>
-                                        ·
-                                        <UiButton variant="link" :loading="cancelingEmail" @click="cancelEmailChange">Cancelar troca</UiButton>
-                                    </template>
-                                </p>
+                                Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você digitar o código enviado a ele.
+                                <template v-if="!impersonating" #action>
+                                    <UiButton variant="ghost" :loading="cancelingEmail" @click="cancelEmailChange">Cancelar troca</UiButton>
+                                    <UiButton variant="ghost" @click="openEmail('code')">Digitar código</UiButton>
+                                </template>
                             </UiAlert>
                         </div>
                     </form>
@@ -187,7 +184,7 @@ function removePhoto() {
             <UiCard title="Celular (WhatsApp)" class="h-full" description="Para os códigos de verificação e para recuperar a senha.">
                 <div v-if="phone.whatsapp" class="flex flex-wrap items-center gap-x-4 gap-y-3">
                     <div class="min-w-[12rem] flex-1">
-                        <p v-if="phone.number" class="flex flex-wrap items-center gap-2 text-sm font-medium tabular-nums">
+                        <p v-if="phone.number" class="flex flex-wrap items-center gap-2 text-sm font-medium">
                             {{ phone.formatted }}
                             <UiBadge :tone="phone.verified ? 'success' : 'warning'">{{ phone.verified ? 'Confirmado' : 'Não confirmado' }}</UiBadge>
                         </p>
@@ -227,12 +224,12 @@ function removePhoto() {
             </div>
         </div>
         <UiModal v-model:open="emailOpen" title="Alterar e-mail" size="sm">
-            <form v-if="emailStep === 'request'" id="email-change-form" class="space-y-4" @submit.prevent="requestEmail">
+            <form v-if="emailStep === 'request'" id="email-change-form" class="space-y-6" @submit.prevent="requestEmail">
                 <p class="text-sm text-on-surface-variant">Enviaremos um código para o novo e-mail. O login só muda depois que você digitar o código.</p>
                 <UiInput id="email-change-email" v-model="emailForm.email" label="Novo e-mail" type="email" required autocomplete="email" :error="emailForm.errors.email" />
                 <UiInput id="email-change-password" v-model="emailForm.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="emailForm.errors.current_password" />
             </form>
-            <form v-else id="email-change-code" class="space-y-4" @submit.prevent="confirmEmail">
+            <form v-else id="email-change-code" class="space-y-6" @submit.prevent="confirmEmail">
                 <p class="text-sm text-on-surface-variant">
                     Digite o código enviado para <b class="break-all text-on-surface">{{ emailForm.email || emailChange.pending }}</b>.
                 </p>

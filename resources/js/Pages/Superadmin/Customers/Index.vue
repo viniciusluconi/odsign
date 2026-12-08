@@ -31,8 +31,8 @@ const usersTab = ref<InstanceType<typeof UsersTab> | null>(null);
     <Head :title="tab === 'accounts' ? 'Clientes · Contas' : 'Clientes · Usuários'" />
     <SuperadminLayout title="Contas e usuários">
         <template #actions>
-            <UiButton v-if="tab === 'accounts'" variant="primary" @click="accountsTab?.create()"><Plus :size="20" />Nova conta</UiButton>
-            <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="20" />Novo usuário</UiButton>
+            <UiButton v-if="tab === 'accounts'" variant="primary" @click="accountsTab?.create()"><Plus :size="18" />Nova conta</UiButton>
+            <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="18" />Novo usuário</UiButton>
         </template>
         <CustomersHeader :kpis="kpis" :can="can" :tab="tab" />
         <AccountsTab v-if="tab === 'accounts'" ref="accountsTab" :accounts="accounts!" :plans="plans ?? []" :filters="filters" :counts="counts" :signal-views="signalViews ?? {}" :can-users="can.users" />

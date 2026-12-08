@@ -3,9 +3,10 @@ import { ref } from 'vue';
 import { Search } from '@/icons';
 
 /**
- * Campo de pesquisa padrão (listas e cabeçalho), a busca do Firebase: pílula de 40 px com o fundo
- * surface-container-high, a lupa à esquerda e sem contorno até o foco (2 px no primary). Atributos extras vão para o
- * <input>; a largura vem de `class`. `caption`: rótulo de 13 px acima (nos filtros).
+ * Campo de pesquisa padrão, a busca das listas do Firebase: 36 px, raio 12, fundo on-surface a 8%, a lupa de 24 à esquerda
+ * e sem contorno até o foco (2 px no primary); na barra superior, a pílula de 40. Atributos extras vão para o <input>. No
+ * UiFilterBar ela já tem os 340 px do Firebase (a linha toda no celular); fora dele, a largura vem de `class`. `caption`: o
+ * rótulo de 13 px em cima, que só aparece nos formulários de filtros (a janela Mais filtros).
  */
 defineOptions({ inheritAttrs: false });
 defineProps<{ placeholder?: string; label?: string; caption?: string }>();
@@ -15,10 +16,10 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
 </script>
 
 <template>
-    <label class="relative block" :class="$attrs.class">
+    <label class="ods-search-field relative block" :class="$attrs.class">
         <span v-if="caption" class="ods-filter-label">{{ caption }}</span>
         <span class="ods-search">
-            <Search :size="20" class="ods-search-icon" aria-hidden="true" />
+            <Search :size="24" class="ods-search-icon" aria-hidden="true" />
             <input
                 ref="input"
                 v-model="model"

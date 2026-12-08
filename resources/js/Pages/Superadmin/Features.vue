@@ -97,14 +97,14 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
     <SuperadminLayout title="Planos">
         <PageTabs model-value="features" :tabs="planTabs()" label="Planos" />
         <StatGrid :columns="3">
-            <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
+            <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
             <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
         </StatGrid>
 
         <UiFilterBar :clearable="filtered" @clear="clearFilters">
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" />
             <ViewPills v-model="tab" :views="tabs" label="Área" />
-            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>
 
@@ -124,11 +124,10 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
                     </UiTooltip>
                 </div>
                 <div class="mt-auto flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-                    <span>{{ f.enabled ? 'Ligada' : 'Desligada' }} no padrão global</span>
+                    <span>{{ f.enabled ? 'Ligada' : 'Desligada' }} no padrão global{{ Object.keys(f.overrides ?? {}).length ? '' : ' · sem ajustes próprios' }}</span>
                     <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="flex flex-wrap gap-1 text-left" :aria-label="`Ver os ajustes próprios de ${label(f)}`" v-tooltip="'Ver quem tem ajuste próprio'" @click="overridesOf = f">
                         <UiBadge v-for="(n, sc) in f.overrides" :key="sc" tone="info">{{ n }} por {{ SCOPE[sc] ?? sc }}</UiBadge>
                     </button>
-                    <span v-else class="text-on-surface-variant">· sem ajustes próprios</span>
                 </div>
             </li>
         </ul>

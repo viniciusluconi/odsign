@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, Plus, Building2, History, LayoutDashboard, Receipt, ToggleRight, Users } from '@/icons';
+import { ArrowDropDown, Plus, Building2, History, LayoutDashboard, Receipt, ToggleRight, Users } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -149,18 +149,18 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-on-surface-variant'">
                 {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
             </p>
-            <p class="mt-1 text-sm break-words text-on-surface-variant">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · {{ account.document }}</template></p>
-            <p class="mt-0.5 text-xs text-on-surface-variant">Cliente desde {{ formatDate(account.created_at, false) }} · ID <span class="tabular-nums">{{ account.id }}</span></p>
+            <p class="mt-1 text-sm break-words text-on-surface-variant">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · <span class="whitespace-nowrap">{{ account.document }}</span></template></p>
+            <p class="mt-0.5 text-xs text-on-surface-variant">Cliente desde {{ formatDate(account.created_at, false) }} · ID {{ account.id }}</p>
             <template #actions>
                 <UiDropdown :items="actions" label="Ações da conta" class="max-sm:w-full">
-                    <UiButton variant="primary" class="max-sm:w-full">Ações <ChevronDown :size="20" /></UiButton>
+                    <UiButton variant="primary" class="max-sm:w-full">Ações<ArrowDropDown :size="18" aria-hidden="true" /></UiButton>
                 </UiDropdown>
             </template>
             <template #footer>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                     <div v-for="f in facts" :key="f.label" class="min-w-0">
                         <dt class="text-xs text-on-surface-variant">{{ f.label }}</dt>
-                        <dd class="truncate text-lg font-semibold tabular-nums" v-tooltip.truncated="f.value">{{ f.value }}</dd>
+                        <dd class="truncate text-lg font-semibold" v-tooltip.truncated="f.value">{{ f.value }}</dd>
                         <dd v-if="f.detail" class="truncate text-xs text-on-surface-variant">{{ f.detail }}</dd>
                     </div>
                 </dl>
@@ -181,7 +181,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">
-                    <template v-if="can.billing" #actions><UiButton variant="ghost" size="sm" @click="openSubscription(false)">Trocar plano</UiButton></template>
+                    <template v-if="can.billing" #actions><UiButton variant="ghost" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
                         <UiDetail label="Plano"><span class="font-medium">{{ account.plan ?? 'Sem plano' }}</span></UiDetail>
                         <UiDetail v-if="customLimits" label="Limites"><UiBadge tone="accent">personalizados</UiBadge></UiDetail>
@@ -193,22 +193,22 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <UiDetail label="Plano até" :value="formatDate(account.subscription.ends_at, false)" />
                         </template>
                         <template v-else-if="account.subscription">
-                            <UiDetail label="Valor"><span class="tabular-nums">{{ money(account.subscription.value) }}</span><span v-if="account.subscription.cycle" class="text-on-surface-variant">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></UiDetail>
+                            <UiDetail label="Valor">{{ money(account.subscription.value) }}<span v-if="account.subscription.cycle" class="text-on-surface-variant">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></UiDetail>
                             <UiDetail label="Próximo vencimento" :value="formatDate(account.subscription.next_due_date, false)" />
                         </template>
-                        <UiDetail label="Envelopes enviados"><span class="tabular-nums">{{ usage.envelopes_total }} no total</span></UiDetail>
+                        <UiDetail label="Envelopes enviados">{{ usage.envelopes_total }} no total</UiDetail>
                         <UiDetail v-if="account.signup_origin" label="Origem do cadastro"><span v-tooltip.truncated="account.signup_origin" class="block truncate">{{ account.signup_origin }}</span></UiDetail>
                     </dl>
                     <UiAlert v-if="planNote" :tone="planNote.tone" class="mt-4">{{ planNote.text }}</UiAlert>
                 </UiCard>
                 <UiCard title="Pessoas">
-                    <template v-if="users.length" #actions><UiButton variant="ghost" size="sm" @click="tab = 'users'">Ver todos</UiButton></template>
+                    <template v-if="users.length" #actions><UiButton variant="ghost" @click="tab = 'users'">Ver todos</UiButton></template>
                     <ul v-if="users.length" class="space-y-3">
                         <li v-for="u in users.slice(0, 5)" :key="u.id" class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0 flex-1">
                                 <p class="flex min-w-0 items-center gap-1.5 text-sm">
-                                    <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="truncate font-medium hover:underline">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                    <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                     <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                 </p>
                                 <p class="truncate text-xs text-on-surface-variant">{{ roles[u.role] }} · {{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca acessou' }}</p>
@@ -221,14 +221,14 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     </template>
                 </UiCard>
                 <UiCard title="Atividade recente" class="md:col-span-2 lg:col-span-1">
-                    <template v-if="timeline.length" #actions><UiButton variant="ghost" size="sm" @click="tab = 'activity'">Ver tudo</UiButton></template>
+                    <template v-if="timeline.length" #actions><UiButton variant="ghost" @click="tab = 'activity'">Ver tudo</UiButton></template>
                     <AccountTimeline :items="timeline.slice(0, 5)" />
                 </UiCard>
             </div>
         </template>
 
         <template v-else-if="tab === 'users'">
-            <div v-if="can.users && users.length" class="flex justify-end"><UiButton variant="primary" @click="openUser()"><Plus :size="20" />Adicionar usuário</UiButton></div>
+            <div v-if="can.users && users.length" class="flex justify-end"><UiButton variant="primary" @click="openUser()"><Plus :size="18" />Adicionar usuário</UiButton></div>
             <UiDataTable>
                 <table v-if="users.length" class="ods-table">
                     <thead><tr><th>Usuário</th><th class="hidden md:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
@@ -239,7 +239,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                                     <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                                     <div class="min-w-0">
                                         <p class="flex min-w-0 items-center gap-1.5">
-                                            <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="truncate font-medium hover:underline">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                            <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                             <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                         </p>
                                         <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
@@ -260,7 +260,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     </tbody>
                 </table>
                 <UiEmptyState v-else title="Nenhum usuário nesta conta" :description="can.users ? 'Adicione quem vai usar o ODSign nesta conta.' : undefined">
-                    <UiButton v-if="can.users" variant="primary" @click="openUser()"><Plus :size="20" />Adicionar usuário</UiButton>
+                    <UiButton v-if="can.users" variant="primary" @click="openUser()"><Plus :size="18" />Adicionar usuário</UiButton>
                 </UiEmptyState>
             </UiDataTable>
         </template>
@@ -270,7 +270,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
         <template v-else-if="tab === 'billing'">
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">
                 <UiButton :href="route('superadmin.billing.index', { account: account.id })">Ver em Cobranças</UiButton>
-                <UiButton variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                <UiButton variant="primary" @click="payOpen = true"><Plus :size="18" />Cobrança avulsa</UiButton>
             </div>
             <UiDataTable>
                 <table v-if="payments.length" class="ods-table">
@@ -295,14 +295,14 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiEmptyState v-else title="Nenhuma cobrança" description="As faturas desta conta aparecem aqui.">
                     <div v-if="can.billing" class="flex flex-wrap justify-center gap-2">
                         <UiButton :href="route('superadmin.billing.index', { account: account.id })">Ver em Cobranças</UiButton>
-                        <UiButton variant="primary" @click="payOpen = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                        <UiButton variant="primary" @click="payOpen = true"><Plus :size="18" />Cobrança avulsa</UiButton>
                     </div>
                 </UiEmptyState>
             </UiDataTable>
         </template>
 
         <UiCard v-else title="Atividade da conta" description="O log e as cobranças, do mais novo para o mais antigo.">
-            <template #actions><UiButton variant="ghost" size="sm" :href="logUrl">Ver tudo no Log</UiButton></template>
+            <template #actions><UiButton variant="ghost" :href="logUrl">Ver tudo no Log</UiButton></template>
             <AccountTimeline :items="timeline" />
         </UiCard>
 

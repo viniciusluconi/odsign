@@ -369,7 +369,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     <h2 class="pr-10 text-xl font-semibold">Selfie aceita</h2>
                     <p class="mt-1 text-sm text-on-surface-variant">Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 flex justify-center">
-                        <img v-if="taken?.preview" :src="taken.preview" alt="Sua selfie com o documento" class="max-h-72 w-auto rounded-md border border-outline-variant" />
+                        <img v-if="taken?.preview" :src="taken.preview" alt="Sua selfie com o documento" class="max-h-72 w-auto rounded-md border border-outline-control" />
                         <div v-else class="flex h-40 w-32 items-center justify-center rounded-md bg-surface-container-high"><ScanFace :size="40" class="text-ink-500" /></div>
                     </div>
                     <p v-if="taken?.recognized" class="mt-2 text-center text-xs text-on-surface-variant">{{ taken.recognized }}</p>

@@ -144,7 +144,7 @@ const alertEvent = computed(() => {
                         <tbody>
                             <tr v-for="n in numbers" :key="n.id">
                                 <td class="w-full max-w-0">
-                                    <p class="font-medium tabular-nums">{{ n.display_phone_number || n.id }}</p>
+                                    <p class="font-medium">{{ n.display_phone_number || n.id }}</p>
                                     <p class="truncate text-xs text-on-surface-variant">{{ n.verified_name || '—' }}<span v-if="n.account_mode === 'SANDBOX'"> · teste</span><span v-if="n.is_official_business_account"> · conta oficial</span></p>
                                     <!-- Celular: situação sob o número; até o 2xl, também a qualidade e o limite. -->
                                     <span class="mt-1 flex flex-wrap items-center gap-1 sm:hidden"><UiBadge :tone="NUMBER_STATUS[n.status ?? '']?.tone ?? 'neutral'">{{ NUMBER_STATUS[n.status ?? '']?.label ?? n.status ?? '—' }}</UiBadge></span>
@@ -167,7 +167,7 @@ const alertEvent = computed(() => {
                         </tbody>
                     </table>
                 </div>
-                <p v-else class="px-4 py-8 text-center text-sm text-on-surface-variant sm:px-6">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
+                <p v-else class="ods-card-note">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
                 <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-outline-variant px-4 py-3 text-xs text-danger-600 sm:px-6"><CircleAlert :size="16" class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
             </UiCard>
 
@@ -175,7 +175,7 @@ const alertEvent = computed(() => {
                 <UiCard title="Conta WhatsApp Business">
                     <dl v-if="snap.waba" class="space-y-2 text-sm">
                         <UiDetail label="Nome"><span class="font-medium">{{ snap.waba.name }}</span></UiDetail>
-                        <UiDetail label="ID"><span class="text-xs font-medium tabular-nums">{{ snap.waba.id }}</span></UiDetail>
+                        <UiDetail label="ID"><span class="text-xs font-medium">{{ snap.waba.id }}</span></UiDetail>
                         <UiDetail v-if="snap.waba.business_verification_status" label="Verificação da empresa" :value="verification[String(snap.waba.business_verification_status).toUpperCase()] ?? snap.waba.business_verification_status" />
                         <UiDetail v-if="snap.waba.account_review_status" label="Revisão da conta" :value="review[snap.waba.account_review_status] ?? snap.waba.account_review_status" />
                         <UiDetail v-if="snap.waba.health_status?.can_send_message" label="Saúde"><UiBadge :tone="health[snap.waba.health_status.can_send_message]?.tone ?? 'neutral'">{{ health[snap.waba.health_status.can_send_message]?.label ?? snap.waba.health_status.can_send_message }}</UiBadge></UiDetail>
@@ -193,7 +193,7 @@ const alertEvent = computed(() => {
         <ConfirmDialog v-model:request="confirmRequest" />
 
         <UiModal v-model:open="registerOpen" :title="`Registrar ${registering?.display_phone_number ?? ''}`" size="sm">
-            <form id="wa-pin" class="space-y-3" @submit.prevent="register">
+            <form id="wa-pin" class="space-y-6" @submit.prevent="register">
                 <p class="text-sm text-on-surface-variant">Registra o número na Cloud API. Informe o PIN de 6 dígitos da confirmação em duas etapas do número (se ainda não tiver, este será o novo PIN). Limite da Meta: 10 tentativas a cada 72 h.</p>
                 <UiInput v-model="pinForm.pin" label="PIN" inputmode="numeric" maxlength="6" autocomplete="off" :error="pinForm.errors.pin" />
             </form>

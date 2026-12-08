@@ -119,28 +119,28 @@ defineExpose({ focus: () => field.value?.focus() });
             @keydown="onKey"
             @focus="open = true"
         />
-        <div v-if="showPanel" id="busca-superadmin" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
-            <div v-if="loading && !results" role="status" class="flex items-center gap-2 px-3 py-3 text-sm text-on-surface-variant"><UiSpinner size="sm" decorative />Pesquisando…</div>
+        <div v-if="showPanel" id="busca-superadmin" role="listbox" class="ods-menu absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto md:right-auto md:w-[480px]">
+            <div v-if="loading && !results" role="status" class="ods-menu-note"><UiSpinner size="sm" decorative />Pesquisando…</div>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="!groups.length && !loading" role="status" class="px-3 py-3 text-sm text-on-surface-variant">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
-            <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
-                <p class="px-3 pt-1 pb-1 text-sm font-medium text-on-surface-variant">{{ g.label }}</p>
+            <p v-else-if="!groups.length && !loading" role="status" class="ods-menu-note">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
+            <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label">
+                <p class="ods-menu-label">{{ g.label }}</p>
                 <div
                     v-for="h in g.hits"
                     :id="`busca-superadmin-${indexOf(h)}`"
                     :key="`${g.key}-${h.id}`"
                     role="option"
                     :aria-selected="indexOf(h) === active"
-                    class="ods-menu-item hover:bg-surface-container-high"
-                    :class="{ 'bg-surface-container-high': indexOf(h) === active }"
+                    class="ods-menu-item ods-menu-item--double"
+                    :data-active="indexOf(h) === active ? 'true' : undefined"
                     @mousedown.prevent
                     @click="go(h.url)"
                     @mousemove="active = indexOf(h)"
                 >
-                    <component :is="g.icon" :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                    <component :is="g.icon" :size="24" aria-hidden="true" />
                     <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm text-on-surface">{{ h.title }}</span>
-                        <span v-if="h.subtitle" class="block truncate text-xs text-on-surface-variant">{{ h.subtitle }}</span>
+                        <span class="block truncate">{{ h.title }}</span>
+                        <span v-if="h.subtitle" class="ods-list-detail truncate">{{ h.subtitle }}</span>
                     </span>
                 </div>
             </div>

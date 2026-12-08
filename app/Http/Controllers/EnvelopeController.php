@@ -248,7 +248,7 @@ class EnvelopeController extends Controller
 
         return Inertia::render('Envelopes/Show', [
             'envelope' => $presented,
-            'audit' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))->values(),
+            'audit' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a) + ['envelope_status_label' => Envelope::STATUS_LABELS[$a->envelope_status] ?? null])->values(),
             'can' => [
                 'manage' => $manage,
                 'sign_now' => (bool) $myRecipient,

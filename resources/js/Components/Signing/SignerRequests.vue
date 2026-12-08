@@ -95,7 +95,7 @@ async function remove(f: SignerFileInfo) {
             <ul v-if="q.files.length" class="mt-2 space-y-1">
                 <li v-for="f in q.files" :key="f.id" class="flex min-w-0 items-center gap-2 rounded-md bg-surface-container-high py-1 pr-1 pl-3 text-sm">
                     <span class="min-w-0 truncate" v-tooltip.truncated="f.name">{{ f.name }}</span>
-                    <span class="shrink-0 text-xs text-on-surface-variant tabular-nums">{{ bytes(f.size) }}</span>
+                    <span class="shrink-0 text-xs text-on-surface-variant">{{ bytes(f.size) }}</span>
                     <UiButton
                         variant="ghost"
                         icon

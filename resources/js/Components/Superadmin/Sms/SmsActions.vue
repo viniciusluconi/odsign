@@ -45,7 +45,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
             <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">
                 No SMS não há modelo para aprovar: cada ação usa o texto abaixo (o padrão foi adaptado das mensagens do WhatsApp). Clique numa ação para editar o texto, ver a prévia com o número de partes e enviar um teste.
             </p>
-            <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="20" />Ligar todas ({{ off }})</UiButton>
+            <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="18" />Ligar todas ({{ off }})</UiButton>
         </div>
         <!-- Uma tabela só, com o título de cada grupo numa linha: as colunas ficam alinhadas entre os grupos. -->
         <UiDataTable class="!mt-0">
@@ -88,7 +88,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                             <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-on-surface-variant">não conta na cota</span>
                         </td>
-                        <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>
+                        <td class="hidden xl:table-cell">{{ a.sent_month }}</td>
                         <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
                     </tr>
                 </tbody>

@@ -38,7 +38,7 @@ const count = computed(() => (props.totalCount && props.totalCount > 1 ? `${prop
     <div v-if="inProgress && progress !== undefined" class="flex min-w-44 flex-col items-start gap-1.5">
         <div class="flex w-full items-center gap-2">
             <UiProgress class="min-w-0 flex-1" size="sm" :value="Math.max(progress, 4)" />
-            <span v-if="count" class="shrink-0 text-xs font-medium text-on-surface-variant tabular-nums">{{ count }}</span>
+            <span v-if="count" class="shrink-0 text-xs font-medium text-on-surface-variant">{{ count }}</span>
         </div>
         <UiBadge tone="accent" class="max-w-full">
             <!-- Mais de uma pessoa na vez: a dica mostra todos os nomes (só com o mouse); o leitor de tela lê a lista inteira. -->

@@ -110,7 +110,7 @@ function onKey(e: KeyboardEvent) {
                 @focus="focused = true"
                 @blur="onBlur"
             />
-            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu ods-choice-menu absolute z-30 mt-1 w-full overflow-hidden">
+            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 w-full overflow-hidden">
                 <li
                     v-for="(s, i) in items"
                     :id="`${listId}-${i}`"

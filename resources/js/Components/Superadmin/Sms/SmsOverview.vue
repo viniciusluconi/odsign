@@ -68,7 +68,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                 <th v-if="providers.length > 1" class="w-28">Ordem</th>
                                 <th>Provedor</th>
                                 <th class="hidden sm:table-cell">Situação</th>
-                                <th>Usar</th>
+                                <th class="max-sm:pr-4">Usar</th>
                                 <th class="hidden w-12 sm:table-cell"><span class="sr-only">Configurar</span></th>
                             </tr>
                         </thead>
@@ -78,14 +78,14 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                     <!-- Os botões só de ícone da linha densa (UiButton ghost icon sm, com a área de toque de 40) e 8 px entre
                                          eles; no topo ou no fim, o foco passa ao vizinho (UiButton). -->
                                     <div class="flex items-center gap-2">
-                                        <span class="w-5 text-center font-semibold tabular-nums">{{ p.position }}</span>
+                                        <span class="w-5 text-center font-semibold">{{ p.position }}</span>
                                         <UiButton variant="ghost" icon size="sm" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="20" /></UiButton>
                                         <UiButton variant="ghost" icon size="sm" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="20" /></UiButton>
                                     </div>
                                 </td>
                                 <td class="w-full max-w-0">
                                     <span class="flex flex-wrap items-center gap-1.5">
-                                        <button type="button" class="font-medium hover:underline" :aria-label="`Configurar ${p.label}`" @click="emit('configure', p)">{{ p.label }}</button>
+                                        <button type="button" class="ods-hit font-medium hover:underline" :aria-label="`Configurar ${p.label}`" @click="emit('configure', p)">{{ p.label }}</button>
                                         <UiBadge v-if="providers.length > 1" :tone="i === 0 ? 'accent' : 'neutral'">{{ i === 0 ? 'Principal' : 'Reserva' }}</UiBadge>
                                         <UiBadge v-if="p.sandbox" tone="warning">Homologação</UiBadge>
                                     </span>
@@ -96,7 +96,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                         até {{ formatTime(p.paused.until) }} ·
                                         <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
-                                    <span class="mt-0.5 block text-xs text-on-surface-variant tabular-nums">
+                                    <span class="mt-0.5 block text-xs text-on-surface-variant">
                                         Saldo {{ providerBalance(p) }}<template v-if="p.snapshot.sms !== null && p.snapshot.sms !== undefined"> (≈ {{ p.snapshot.sms.toLocaleString('pt-BR') }} SMS)</template> · {{ p.month }} no mês
                                     </span>
                                 </td>
@@ -109,9 +109,9 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                         <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
                                 </td>
-                                <td><UiSwitch :model-value="p.enabled" :disabled="saving" :aria-label="`Usar ${p.label} no envio`" @update:model-value="(v) => toggle(p, !!v)" /></td>
+                                <td class="max-sm:pr-4"><UiSwitch :model-value="p.enabled" :disabled="saving" :aria-label="`Usar ${p.label} no envio`" @update:model-value="(v) => toggle(p, !!v)" /></td>
                                 <td class="hidden text-right sm:table-cell">
-                                    <UiButton icon size="sm" variant="ghost" :aria-label="`Configurar ${p.label}`" v-tooltip="'Configurar'" @click="emit('configure', p)"><Settings2 :size="18" /></UiButton>
+                                    <UiButton icon size="sm" variant="ghost" :aria-label="`Configurar ${p.label}`" v-tooltip="'Configurar'" @click="emit('configure', p)"><Settings2 :size="20" /></UiButton>
                                 </td>
                             </tr>
                         </tbody>
@@ -147,13 +147,13 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
         <div class="space-y-6">
             <UiCard v-for="p in providers.filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
                 <dl class="space-y-3 text-sm">
-                    <UiDetail label="Saldo"><span class="tabular-nums">{{ providerBalance(p) }}</span></UiDetail>
-                    <UiDetail v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" label="Preço do SMS"><span class="tabular-nums">{{ money(p.snapshot.price) }}</span></UiDetail>
+                    <UiDetail label="Saldo">{{ providerBalance(p) }}</UiDetail>
+                    <UiDetail v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" label="Preço do SMS">{{ money(p.snapshot.price) }}</UiDetail>
                     <UiDetail label="Atualizado" :value="p.snapshot.fetched_at ? relativeTime(p.snapshot.fetched_at) : 'nunca'" />
                     <UiDetail label="Webhook" :value="p.webhook.last_event_at ? `último aviso ${relativeTime(p.webhook.last_event_at)}` : 'nenhum aviso ainda'" />
                 </dl>
                 <p v-if="p.snapshot.error" class="mt-3 text-xs break-words text-danger-600">{{ p.snapshot.error }}</p>
-                <UiButton class="mt-4 w-full" variant="secondary" @click="emit('configure', p)">Credenciais e webhook na Conexão</UiButton>
+                <UiButton variant="ghost" size="sm" class="mt-4 -ml-3" @click="emit('configure', p)">Credenciais e webhook na aba Conexão</UiButton>
             </UiCard>
 
             <UiCard title="Como funciona">

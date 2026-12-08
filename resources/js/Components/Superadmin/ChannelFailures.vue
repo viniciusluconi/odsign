@@ -63,7 +63,7 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
     <div>
         <UiFilterBar>
             <ViewPills v-model="failure" :views="views" />
-            <UiFilterMenu label="Período" :model-value="filters.period" :options="PERIODS" @update:model-value="(v) => apply({ period: v, page: 1 })" />
+            <UiFilterMenu label="Período" default-value="30d" :model-value="filters.period" :options="PERIODS" @update:model-value="(v) => apply({ period: v, page: 1 })" />
         </UiFilterBar>
         <!-- A paginação pelo `meta` do UiDataTable, em cima da tabela, como nas outras listagens. -->
         <UiDataTable :meta="rows.data.length ? rows.meta : null" @page="(n) => apply({ page: n })">
@@ -71,7 +71,7 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                 <thead>
                     <tr>
                         <th class="hidden md:table-cell">Data</th>
-                        <th>Mensagem</th>
+                        <th class="max-md:px-6 max-sm:px-4">Mensagem</th>
                         <th class="hidden xl:table-cell">Destino</th>
                         <th class="hidden xl:table-cell">Conta</th>
                         <th class="hidden md:table-cell">{{ filters.failure === 'skipped' ? 'Motivo' : `Erro ${provider === 'Meta' ? 'da Meta' : 'do provedor'}` }}</th>
@@ -80,28 +80,28 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                 <tbody>
                     <tr v-for="r in rows.data" :key="r.id">
                         <td class="hidden align-top whitespace-nowrap text-on-surface-variant md:table-cell">{{ formatDate(r.at) }}</td>
-                        <td class="w-full max-w-0 align-top">
+                        <td class="w-full max-w-0 align-top max-md:px-6 max-sm:px-4">
                             <span class="block truncate font-medium" v-tooltip.truncated="r.action_label">{{ r.action_label }}</span>
                             <span v-if="r.template || r.provider" class="block truncate text-xs text-on-surface-variant">{{ r.template ? `Modelo ${r.template}` : `via ${r.provider}` }}</span>
                             <!-- O que as colunas escondidas mostrariam: a data (celular), o destino e a conta (até o xl) e o erro (celular). -->
-                            <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(r.at) }} · </span><span class="tabular-nums">{{ r.to || '—' }}</span><template v-if="r.account"> · {{ r.account.name }}</template></span>
+                            <span class="block truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ formatDate(r.at) }} · </span>{{ r.to || '—' }}<template v-if="r.account"> · {{ r.account.name }}</template></span>
                             <span v-if="r.error || r.code" class="mt-1 block text-xs break-words text-danger-600 md:hidden"><template v-if="codeLabel(r)">{{ codeLabel(r) }}: </template>{{ r.error }}</span>
                         </td>
-                        <td class="hidden align-top whitespace-nowrap tabular-nums xl:table-cell">{{ r.to || '—' }}</td>
+                        <td class="hidden align-top whitespace-nowrap xl:table-cell">{{ r.to || '—' }}</td>
                         <td class="hidden align-top xl:table-cell">
                             <Link v-if="r.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', r.account.id)" class="hover:underline">{{ r.account.name }}</Link>
                             <span v-else-if="r.account">{{ r.account.name }}</span>
                             <span v-else class="text-xs text-on-surface-variant">Plataforma</span>
                         </td>
                         <td class="hidden align-top md:table-cell">
-                            <span v-if="codeLabel(r)" class="block text-xs font-medium whitespace-nowrap text-danger-600 tabular-nums">{{ codeLabel(r) }}</span>
+                            <span v-if="codeLabel(r)" class="block text-xs font-medium whitespace-nowrap text-danger-600">{{ codeLabel(r) }}</span>
                             <span class="line-clamp-3 max-w-sm text-sm break-words text-on-surface" v-tooltip.truncated="r.error ?? ''">{{ r.error || '—' }}</span>
                         </td>
                     </tr>
                 </tbody>
             </table>
             <UiEmptyState v-else :title="filters.failure === 'skipped' ? 'Nenhum envio deixou de sair' : 'Nenhum envio com falha'" :description="emptyText">
-                <template #icon><CircleCheck :size="28" /></template>
+                <template #icon><CircleCheck :size="48" /></template>
             </UiEmptyState>
         </UiDataTable>
     </div>

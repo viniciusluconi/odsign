@@ -76,7 +76,7 @@ defineExpose({ openCreate });
             </UiAlert>
             <UiDataTable class="mt-0">
                 <UiEmptyState v-if="!tokens.length" title="Nenhum token" description="Crie um token para cada sistema que vai usar a API, como o ERP ou o portal do cliente.">
-                    <template #icon><KeyRound :size="28" /></template>
+                    <template #icon><KeyRound :size="48" /></template>
                     <UiButton variant="secondary" @click="openCreate"><Plus :size="18" />Novo token</UiButton>
                 </UiEmptyState>
                 <div v-else class="relative overflow-x-auto">
@@ -117,7 +117,7 @@ defineExpose({ openCreate });
                 <div>
                     <p class="ods-label">Autenticação</p>
                     <p class="text-on-surface-variant">Envie o token em todas as chamadas, no cabeçalho:</p>
-                    <code class="mt-2 block rounded-md bg-surface-container px-3 py-2 font-mono text-xs break-all">Authorization: Bearer ods_...</code>
+                    <code class="mt-2 block rounded-sm bg-surface-container px-3 py-2 font-mono text-xs break-all">Authorization: Bearer ods_...</code>
                 </div>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>
