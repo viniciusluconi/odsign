@@ -15,7 +15,7 @@ import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 import { useWorkspaceAppearance } from '@/composables/useWorkspaceAppearance';
 import { useSidebar } from '@/composables/useSidebar';
-import { openSupportChat } from '@/lib/supportChat';
+import { chatOpen, openSupportChat } from '@/lib/supportChat';
 
 const props = defineProps<{ superadmin?: boolean; home: string }>();
 const page = usePage();
@@ -53,11 +53,25 @@ const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.val
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
 // Ajuda (08/12/2026): a central e, com o Chatwoot ligado, o chat com a equipe, que só carrega ao abrir.
+const chat = computed(() => page.props.help?.chat ?? null);
+const chatButton = ref<HTMLButtonElement | null>(null);
+const chatLoading = ref(false);
+async function openChat() {
+    if (!chat.value || !user.value || chatLoading.value) return;
+    chatLoading.value = true;
+    await openSupportChat(chat.value, user.value.id, dark.value);
+    chatLoading.value = false;
+}
+watch(chatOpen, async (open) => {
+    if (open) return;
+    await nextTick();
+    chatButton.value?.focus({ preventScroll: true });
+});
 const help = computed(() => {
-    const { url, chat } = page.props.help ?? { url: null, chat: null };
+    const url = page.props.help?.url;
     return [
         ...(url ? [{ label: 'Central de ajuda', icon: CircleHelp, action: () => window.open(url, '_blank', 'noopener') }] : []),
-        ...(chat ? [{ label: 'Falar com a equipe', icon: MessageCircle, action: () => openSupportChat(chat, user.value!.id, dark.value) }] : []),
+        ...(chat.value ? [{ label: 'Falar com a equipe', icon: MessageCircle, action: openChat }] : []),
     ];
 });
 // Menu do avatar: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na ordem das
@@ -164,7 +178,12 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
             </div>
         </div>
         <!-- Com o menu do celular aberto, o que flutua fica atrás dele: fora do Tab e do leitor de tela. -->
-        <div :inert="mobileOpen"><slot name="overlays" /></div>
+        <div :inert="mobileOpen">
+            <button v-if="chat" v-show="!chatOpen" ref="chatButton" type="button" class="ods-chat-fab" aria-label="Falar com a equipe" :aria-busy="chatLoading" v-tooltip.left="'Falar com a equipe'" @click="openChat">
+                <MessageCircle :size="24" aria-hidden="true" />
+            </button>
+            <slot name="overlays" />
+        </div>
         <UiToaster />
     </div>
 </template>

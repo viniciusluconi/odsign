@@ -184,6 +184,27 @@
     }
     .ods-workspace-footer a { color: var(--primary); }
     .ods-workspace-footer a:hover { text-decoration: underline; }
+    /* Chat com a equipe: botão flutuante (FAB) do M3, acima da barra de ações em lote; o rodapé deixa o canto livre. */
+    .ods-chat-fab {
+        position: fixed;
+        z-index: 18;
+        right: max(1rem, env(safe-area-inset-right));
+        bottom: max(1rem + var(--ods-selection-height, 0px), env(safe-area-inset-bottom));
+        display: inline-flex;
+        width: 3.5rem;
+        height: 3.5rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--shape-lg);
+        background: var(--primary);
+        color: var(--primary-foreground);
+        box-shadow: var(--elevation-3);
+        transition: background-color var(--motion-standard), opacity var(--motion-standard);
+    }
+    .ods-chat-fab:hover { background: color-mix(in oklab, var(--primary-foreground) var(--state-hover), var(--primary)); }
+    .ods-chat-fab[aria-busy='true'] { opacity: .7; }
+    .ods-workspace:has(.ods-chat-fab) .ods-workspace-footer { min-height: 5.5rem; padding-right: 4.5rem; }
+    @media print { .ods-chat-fab { display: none; } }
     .ods-impersonation {
         display: flex;
         flex-wrap: wrap;

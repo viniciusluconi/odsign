@@ -3,6 +3,7 @@
  * pessoa abre o chat. O widget informa à equipe o endereço da página em que ela está; como os de assinatura levam o token
  * da pessoa, ele é descarregado antes de qualquer página sem o chat.
  */
+import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { toast } from '@/lib/toast';
 import type { SupportChat } from '@/types';
@@ -25,6 +26,12 @@ const OWNER_KEY = 'odsign.chat';
 let script: Promise<void> | null = null;
 let ready = false;
 let opening = false;
+/** Com o chat aberto, o botão flutuante sai de trás dele. */
+export const chatOpen = ref(false);
+if (typeof window !== 'undefined') {
+    window.addEventListener('chatwoot:opened', () => { chatOpen.value = true; });
+    window.addEventListener('chatwoot:closed', () => { chatOpen.value = false; });
+}
 
 const frame = () => document.getElementById('chatwoot_live_chat_widget') as HTMLIFrameElement | null;
 
@@ -83,6 +90,7 @@ function unload() {
     window.$chatwoot?.toggle('close');
     el.src = 'about:blank';
     ready = false;
+    chatOpen.value = false;
 }
 
 // Antes de trocar de página: sem o chat na próxima (assinatura, entrada, Superadmin), o widget sai primeiro.

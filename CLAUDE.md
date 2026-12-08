@@ -89,7 +89,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 07/12/2026 | Fim do painel Super Administrador no app do iPhone e da API dele (`/api/app/superadmin`): o Superadmin é só no site | `docs/modulos/app-ios.md` |
 | 07/12/2026 | iPhone: barra de abas sempre inteira (não recolhe ao rolar), ícones em contorno em todo o app e Envelopes e Notificações no mesmo cartão dos Últimos envelopes do Início | `docs/modulos/app-ios.md`, `docs/design-system.md` |
 | 08/12/2026 | Atendimento pelo WhatsApp no Chatwoot da equipe: o ODSign segue dono do webhook da Meta e repassa só as mensagens recebidas e a situação das respostas da equipe, sem ler nem guardar; revê, só para o atendimento, a decisão de 07/12/2026; ligada no mesmo dia pelo dono, com a revisão da Política de privacidade pendente | `docs/integracoes/whatsapp.md` |
-| 08/12/2026 | Central de ajuda só no Chatwoot, em `ajuda.odsign.com.br`, com os endereços antigos redirecionados e a referência da API mantida no site; chat com a equipe no app (botão Ajuda) e no site; Google Analytics só na central e com aceite, desligado até a Política de privacidade 2.15 | `docs/site-e-ajuda.md`, `docs/integracoes/chatwoot.md`, `docs/legal/privacidade-2.15.md` |
+| 08/12/2026 | Central de ajuda só no Chatwoot, em `ajuda.odsign.com.br`, com os endereços antigos redirecionados e a referência da API mantida no site; chat com a equipe no app (botão flutuante e Ajuda) e no site, sem o botão flutuante do WhatsApp no site; Google Analytics só na central e com aceite, desligado até a Política de privacidade 2.15 | `docs/site-e-ajuda.md`, `docs/integracoes/chatwoot.md`, `docs/legal/privacidade-2.15.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

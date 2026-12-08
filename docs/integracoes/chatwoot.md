@@ -12,8 +12,9 @@ pagamento.
 
 ## Chat no app
 
-- **Onde**: botão **Ajuda** da barra superior (Central de ajuda e Falar com a equipe); no celular, os dois itens ficam no menu
-  do perfil. Nunca no Superadmin, no "acessar como", no login, na assinatura nem nas páginas públicas.
+- **Onde**: botão flutuante no canto inferior direito (`.ods-chat-fab`, no computador e no celular) e botão **Ajuda** da barra
+  superior (Central de ajuda e Falar com a equipe), cujos itens, no celular, ficam no menu do perfil. Fora do Preparar, que é em
+  tela cheia. Nunca no Superadmin, no "acessar como", no login, na assinatura nem nas páginas públicas.
 - **Ligar**: Superadmin › Integrações › **Chatwoot**, com o endereço e o **código do widget** (`websiteToken` da caixa do site,
   público). Sem o código, aparece só a Central de ajuda. Desligar a integração tira o chat e para o repasse do WhatsApp.
 - **Chave de identidade** (opcional e secreta, na caixa do site em Configuração): com ela, a pessoa entra no chat já com nome e
@@ -27,7 +28,7 @@ pagamento.
 
 ## Chat no site
 
-Botão acima do botão do WhatsApp, no componente `resources/views/components/site/chat.blade.php` do site (fora deste
+Botão no canto inferior direito, no lugar do botão do WhatsApp (retirado em 08/12/2026), no componente `resources/views/components/site/chat.blade.php` do site (fora deste
 repositório), com o endereço e o código em `config/site.php` › `chat` de lá. O script carrega ao abrir o chat ou quando já há
 uma conversa no navegador (cookie `cw_conversation`, na lista de cookies do site). Na central de ajuda, o chat é o do próprio
 portal.
