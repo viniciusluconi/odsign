@@ -22,8 +22,7 @@ export interface MenuItem {
  * do usuário, filtros. O slot padrão é o gatilho (um botão); `label` é o nome do
  * menu. Vai para o <body> com posição fixa (não é cortado por tabelas) e fica dentro da tela. Teclado: Enter ou ↓ no
  * gatilho abre com o foco no primeiro item, ↑ ↓ Home End andam entre os itens, Esc e Tab fecham e devolvem o foco ao
- * gatilho, que recebe aria-haspopup e aria-expanded sozinho. Slot `header`: topo informativo (nome e e-mail no menu do
- * usuário). Para o ⋮ de mais ações, use o UiRowMenu.
+ * gatilho, que recebe aria-haspopup e aria-expanded sozinho. Para o ⋮ de mais ações, use o UiRowMenu.
  */
 const props = withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; label?: string; kind?: 'actions' | 'single' | 'multiple'; matchWidth?: boolean }>(), { align: 'right', kind: 'actions' });
 const open = ref(false);
@@ -165,8 +164,6 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                 :style="pos"
                 @keydown="onMenuKey"
             >
-                <!-- Topo informativo opcional (ex.: nome e e-mail no menu do usuário), fora dos itens clicáveis. -->
-                <div v-if="$slots.header" class="ods-menu-header"><slot name="header" /></div>
                 <template v-for="(i, idx) in items" :key="idx">
                     <div v-if="i.divider && !i.hidden" class="ods-menu-divider" role="separator" />
                     <button

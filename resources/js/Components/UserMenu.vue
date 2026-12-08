@@ -3,7 +3,7 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
 import type { AuthUser } from '@/types';
 
-/** Perfil (avatar redondo de 32 no botão de 40, como o do console do Firebase) com o cartão da pessoa no topo do menu. */
+/** Perfil (avatar redondo de 32 no botão de 40, como o do console do Firebase) com o menu padrão do kit, só com os itens. */
 defineProps<{ user: AuthUser; items: MenuItem[] }>();
 </script>
 
@@ -20,13 +20,6 @@ defineProps<{ user: AuthUser; items: MenuItem[] }>();
             >
                 <UiAvatar :name="user.name" :text="user.initials" :src="user.avatar_url" branded size="sm" />
             </button>
-        </template>
-        <template #header>
-            <div class="ods-profile-card">
-                <UiAvatar :name="user.name" :text="user.initials" :src="user.avatar_url" branded size="lg" />
-                <strong>Olá, {{ user.name.split(' ')[0] }}!</strong>
-                <span v-if="user.email">{{ user.email }}</span>
-            </div>
         </template>
     </UiDropdown>
 </template>

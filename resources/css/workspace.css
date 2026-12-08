@@ -175,10 +175,6 @@
     /* Perfil: avatar de 32 no botão redondo de 40. */
     .ods-profile-trigger { display: inline-grid; flex: none; place-items: center; width: var(--icon-button); height: var(--icon-button); border-radius: var(--shape-full); }
     .ods-profile-trigger:hover, .ods-profile-trigger[aria-expanded='true'] { background: color-mix(in oklab, var(--on-surface) var(--state-hover), transparent); }
-    .ods-profile-card { display: grid; justify-items: center; gap: .25rem; width: min(18rem, calc(100vw - 4rem)); padding: 1rem 1rem .75rem; text-align: center; overflow-wrap: anywhere; }
-    .ods-profile-card > :first-child { width: 4.5rem; height: 4.5rem; margin-bottom: .25rem; font-size: 1.75rem; }
-    .ods-profile-card strong { color: var(--on-surface); font: var(--type-title-large); font-weight: 400; }
-    .ods-profile-card span:last-child { color: var(--on-surface-variant); font: var(--type-body-medium); }
 
     /* Aparência: tamanho do texto e tema. */
     .ods-appearance, .ods-appearance-group { display: flex; align-items: center; gap: .25rem; }

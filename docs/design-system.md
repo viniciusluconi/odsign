@@ -119,7 +119,7 @@ Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem bord
 barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
 o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
 Configurações, o tamanho do texto e o tema claro/escuro entre divisórias de 1 px, notificações e, no fim, o avatar com o
-menu do perfil; no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular
+menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular
 ficam no menu do perfil, e o botão flutuante do chat (`.ods-chat-fab`: igual ao do Chatwoot, círculo de 64 com o balão
 cheio de 24, primary, a 20 px do canto inferior direito, acima das ações em lote e fora do Preparar); botões de ícone de
 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). As notificações abrem numa folha encaixada à direita,
