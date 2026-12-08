@@ -137,7 +137,7 @@ class ApiReferenceTest extends TestCase
             ->assertForbidden()->assertJsonPath('message', fn ($m) => str_contains($m, 'não pode enviar envelopes'));
 
         // CORS: qualquer origem, sem cookies, com os cabeçalhos de limite legíveis pelo navegador (console da ajuda).
-        $res = $this->withHeaders($h + ['Origin' => 'https://docs.odsign.com.br'])->getJson('/api/v1/envelopes')->assertOk();
+        $res = $this->withHeaders($h + ['Origin' => 'https://odsign.com.br'])->getJson('/api/v1/envelopes')->assertOk();
         $this->assertSame('*', $res->headers->get('Access-Control-Allow-Origin'));
         $this->assertStringContainsString('X-RateLimit-Remaining', (string) $res->headers->get('Access-Control-Expose-Headers'));
         $this->assertStringContainsString('Content-Disposition', (string) $res->headers->get('Access-Control-Expose-Headers'));

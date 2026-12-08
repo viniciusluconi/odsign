@@ -56,8 +56,9 @@ class IntegrationController extends Controller
         'github' => ['token'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
-        // Atendimento: repasse ao Chatwoot do que as pessoas escrevem ao número da plataforma (ChatwootForwarder).
-        'chatwoot' => ['url'],
+        // Atendimento no Chatwoot: repasse do que as pessoas escrevem ao número da plataforma (ChatwootForwarder) e, com o
+        // código do widget, o chat dentro do app (SupportChat).
+        'chatwoot' => ['url', 'widget_code', 'identity_key'],
         // SMS da plataforma (exclusivo do Superadmin): SMS Mais; liga/desliga em Superadmin › SMS.
         'smsmais' => ['token', 'long_sms', 'webhook_token'],
         // Firebase nos códigos por SMS do site (FirebasePhoneAuth): a configuração pública do app Web; desligado, sai pela SMS Mais.
@@ -79,13 +80,13 @@ class IntegrationController extends Controller
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
-    public const SECRETS = ['api_key', 'api_token', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
+    public const SECRETS = ['api_key', 'api_token', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key', 'identity_key'];
 
     /**
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
      * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
      */
-    public const COMPACT = ['api_key', 'api_token', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id'];
+    public const COMPACT = ['api_key', 'api_token', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'ios_client_id', 'team_id', 'key_id', 'widget_code', 'identity_key'];
 
     /**
      * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
@@ -233,7 +234,11 @@ class IntegrationController extends Controller
                 'credentials.verify_token' => ['nullable', 'string', 'max:100'],
                 'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
             ],
-            'chatwoot' => ['credentials.url' => ['nullable', 'string', 'max:150', 'url:https']],
+            'chatwoot' => [
+                'credentials.url' => ['nullable', 'string', 'max:150', 'url:https'],
+                'credentials.widget_code' => ['nullable', 'string', 'max:60', 'regex:/^\s*[A-Za-z0-9]*\s*$/'],
+                'credentials.identity_key' => ['nullable', 'string', 'max:255'],
+            ],
             'smsmais' => [
                 'credentials.token' => ['nullable', 'string', 'max:255'],
                 'credentials.long_sms' => ['nullable', 'boolean'],
@@ -261,7 +266,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.url.url' => 'Informe o endereço completo, com https:// (ex.: https://atendimento.suaempresa.com.br).', 'credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8']);
+        }, ['credentials.url.url' => 'Informe o endereço completo, com https:// (ex.: https://atendimento.suaempresa.com.br).', 'credentials.widget_code.regex' => 'Cole só o código (websiteToken), sem o resto do script.', 'credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => $type === 'firebase_sms' ? 'Cole o ID do app Web como o Firebase mostra (1:...:web:...).' : 'Use só os números do ID.', 'credentials.api_key.regex' => 'Cole a chave da API Web como o Firebase mostra (começa com AIza).', 'credentials.project_id.regex' => 'Use o ID do projeto como o Firebase mostra (letras minúsculas, números e hífens).', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8', 'credentials.widget_code' => 'código do widget', 'credentials.identity_key' => 'chave de identidade']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {

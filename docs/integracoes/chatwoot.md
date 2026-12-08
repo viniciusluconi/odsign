@@ -1,0 +1,43 @@
+# Chatwoot: atendimento, chat e central de ajuda (08/12/2026)
+
+O atendimento da equipe fica no Chatwoot da Orvya Digital (`helpdesk.orvyadigital.com.br`, conta 1, em outro servidor). O
+ODSign usa três partes dele, todas opcionais para o app: nenhuma falha do Chatwoot interrompe cadastro, envio, assinatura ou
+pagamento.
+
+| Parte | Onde |
+|---|---|
+| WhatsApp do atendimento | o ODSign repassa as mensagens recebidas: `docs/integracoes/whatsapp.md` › Atendimento pelo Chatwoot |
+| Chat com a equipe | no app e no site, nesta página |
+| Central de ajuda | `https://ajuda.odsign.com.br`: `docs/site-e-ajuda.md` |
+
+## Chat no app
+
+- **Onde**: botão **Ajuda** da barra superior (Central de ajuda e Falar com a equipe); no celular, os dois itens ficam no menu
+  do perfil. Nunca no Superadmin, no "acessar como", no login, na assinatura nem nas páginas públicas.
+- **Ligar**: Superadmin › Integrações › **Chatwoot**, com o endereço e o **código do widget** (`websiteToken` da caixa do site,
+  público). Sem o código, aparece só a Central de ajuda. Desligar a integração tira o chat e para o repasse do WhatsApp.
+- **Chave de identidade** (opcional e secreta, na caixa do site em Configuração): com ela, a pessoa entra no chat já com nome e
+  e-mail, e o identificador vai assinado (HMAC). Sem ela, o chat pergunta os dados, porque um identificador sem assinatura
+  deixaria qualquer um abrir a conversa de outra pessoa.
+- **Carregamento** (`resources/js/lib/supportChat.ts`): o script só é baixado quando a pessoa abre o chat. O widget informa à
+  equipe o endereço da página, e os de assinatura levam token: por isso ele é descarregado antes de qualquer página sem chat.
+  Outra pessoa que entre no mesmo navegador começa uma conversa nova.
+- **Código**: `App\Services\Support\SupportChat`, propriedade `help` de `HandleInertiaRequests`. Teste:
+  `tests/Feature/SupportChatTest.php`.
+
+## Chat no site
+
+Botão acima do botão do WhatsApp, no componente `resources/views/components/site/chat.blade.php` do site (fora deste
+repositório), com o endereço e o código em `config/site.php` › `chat` de lá. O script carrega ao abrir o chat ou quando já há
+uma conversa no navegador (cookie `cw_conversation`, na lista de cookies do site). Na central de ajuda, o chat é o do próprio
+portal.
+
+O quadro do chat só abre em páginas HTTPS de `odsign.com.br` e dos subdomínios (domínios permitidos da caixa no Chatwoot).
+
+## Organização do atendimento
+
+Configurada no painel do Chatwoot, sem código aqui: equipe **atendimento odsign**, etiquetas por assunto, respostas prontas,
+macros, automações (equipe e etiqueta por palavra-chave, só nas caixas do ODSign), o campo `codigo_envelope`, pesquisa de
+satisfação no chat e encerramento depois de 14 dias sem atividade, exceto nas conversas que esperam resposta da equipe.
+
+Desligados por regra do produto: o Captain (sem IA no produto) e as campanhas (nenhuma mensagem promocional).

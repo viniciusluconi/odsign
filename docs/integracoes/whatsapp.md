@@ -85,7 +85,7 @@ O número da plataforma também é o divulgado no site para falar com a equipe. 
 - **O webhook da Meta fica no ODSign.** `WhatsAppWebhookController` confere a assinatura, processa a situação dos envios e entrega o evento ao `App\Services\WhatsApp\ChatwootForwarder`.
 - **O que é repassado**: lotes do número configurado com mensagem recebida ou com a situação de uma mensagem que o ODSign não enviou (resposta da equipe). A situação dos envios do ODSign (pelo `wamid` ou pela marca `odsign:`), os eventos dos modelos e os de outro número não saem. O corpo vai inteiro e igual, porque a assinatura da Meta cobre tudo e o Chatwoot a confere com o segredo do app; por isso, um lote misto leva também a situação de envios do ODSign.
 - **Conteúdo**: o ODSign não lê nem guarda. O job `ForwardWhatsAppWebhook` é cifrado na fila, tenta 6 vezes em cerca de 1h40 e depois descarta; o motivo da falha, sem o conteúdo, fica no log e em Integrações › Chatwoot.
-- **Credenciais**: só o endereço (https, público). O token e o segredo do app da Meta ficam na caixa do WhatsApp, no Chatwoot.
+- **Credenciais**: para o repasse, só o endereço (https, público); o código do widget e a chave de identidade são do chat do app (`docs/integracoes/chatwoot.md`). O token e o segredo do app da Meta ficam na caixa do WhatsApp, no Chatwoot.
 
 Na produção, a integração foi ligada em 08/12/2026, por decisão do dono, com a revisão da Política de privacidade pendente. Para ligar numa instalação nova, nesta ordem:
 

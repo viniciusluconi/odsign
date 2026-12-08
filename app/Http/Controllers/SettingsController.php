@@ -17,6 +17,7 @@ use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\TwoFactor;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Erasure;
+use App\Services\Help\HelpCenter;
 use App\Services\Marketing\ConversionDestinations;
 use App\Services\Notifier;
 use App\Services\OAuth\OAuthConnections;
@@ -437,7 +438,6 @@ class SettingsController extends Controller
         $user = $request->user();
         $accountId = $this->apiAccountId($request);
         $webhooks = feature('webhooks', $user);
-        $docs = 'https://'.config('site.docs_domain');
 
         $tab = $request->query('tab');
 
@@ -469,10 +469,10 @@ class SettingsController extends Controller
                 'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
             ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
-            // Central de ajuda e referência da API (no site, fora deste app; sem DOCS_DOMAIN, sem os links).
+            // Central de ajuda (Chatwoot) e referência da API (no site); sem DOCS_DOMAIN, sem os links.
             'docs' => filled(config('site.docs_domain')) ? [
-                'reference' => "{$docs}/api", 'quickstart' => "{$docs}/integracoes/inicio-rapido-da-api", 'token' => "{$docs}/integracoes/token-de-api",
-                'webhooks' => "{$docs}/integracoes/webhooks", 'signature' => "{$docs}/integracoes/validar-webhooks", 'events' => "{$docs}/api#eventos",
+                'reference' => HelpCenter::apiReference(), 'quickstart' => HelpCenter::article('inicio-rapido-da-api'), 'token' => HelpCenter::article('token-de-api'),
+                'webhooks' => HelpCenter::article('webhooks'), 'signature' => HelpCenter::article('validar-webhooks'), 'events' => HelpCenter::apiReference('eventos'),
             ] : null,
         ]);
     }

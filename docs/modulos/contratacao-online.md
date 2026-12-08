@@ -64,7 +64,7 @@ programa da plataforma, não um diferencial de plano: com ela desligada, o item 
 - **Log**: `referral_signup`, `referral_blocked`, `referral_qualified`, `referral_revoked` e `referral_reward_applied`
   nas atividades das contas.
 - **Ligado para todos em 02/12/2026** (decisão do dono, padrão global em Superadmin › Recursos), antes do teste no sandbox do Asaas.
-  Artigo da central: `odsign.com.br/ajuda/planos-e-cobranca/indique-e-ganhe`.
+  Artigo da central: `ajuda.odsign.com.br/hc/odsign/articles/indique-e-ganhe`.
 - **Ainda pendente (o programa já está ligado)**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
   novo (a documentação diz que não) e que o `PUT /payments/{id}` aceita o valor menor na anuidade já gerada.
 - **Testes**: `tests/Feature/ReferralTest.php`.

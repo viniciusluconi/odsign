@@ -2,8 +2,8 @@
 
 Assinatura eletrônica: app (`app.`, com o login), verificação pública (`verificar.`, `routes/verify.php`), links
 curtos no próprio app (`/s/{token}`; sem domínio curto desde 04/12/2026) e os apps do iPhone (`ios/`) e do Android (`android/`). Roda na VPS (Docker Compose e PostgreSQL 19) ou na hospedagem compartilhada da Hostinger
-(`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
-repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
+(`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) fica fora deste
+repositório, na Hostinger, e só consome a API pública (`/api/public/site*`, `/api/openapi.*`); a central de ajuda (`ajuda.`) é o portal do Chatwoot da equipe (08/12/2026), servido pelo nginx deste servidor. Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.
 
 ## Stack e portões
@@ -29,7 +29,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Textos legais ficam no site (fora deste repositório; os dados do prestador vêm de `App\Support\LegalInfo` pela API pública) e só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
 - Origem da visita só pela URL (`SignupOrigin`), sem cookie nem armazenamento no navegador (sem tag do Google nem pixel: o Google Ads recebe as conversões só pelo arquivo de importação de cliques, `ConversionFeeds`, com a oposição em Meu perfil, e só depois da Política de privacidade 2.12, 05/12/2026); somas do site (pela API pública, com a chave do site) sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
 - ODSign e Orvya (01/12/2026): produtos independentes da mesma empresa, a Orvya Digital, sem regra de separação entre eles; podem dividir servidor, infraestrutura e contas (Google Ads, Google Play, Codemagic). A marca continua só **ODSign**. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
-- O app leva `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`. Site e central de ajuda: nada deles volta para este repositório; o contrato com eles é só a API pública (`PublicSiteController`, chave `SITE_API_KEY`); da central, o app só monta os links (`App\Services\Help\HelpCenter::url`).
+- O app leva `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`. Site e central de ajuda: nada deles volta para este repositório; o contrato com eles é só a API pública (`PublicSiteController`, chave `SITE_API_KEY`); da central (portal do Chatwoot, 08/12/2026), o app só monta os links (`App\Services\Help\HelpCenter`), e aqui ficam só o nginx do domínio e o aviso de cookies dela (`docker/nginx/odsign-ajuda*`); Google Analytics só na central, com aceite e só depois da Política de privacidade 2.15. Chat com a equipe (Chatwoot) no app só pelo `SupportChat`, carregado só ao abrir e nunca na assinatura, no Superadmin ou no "acessar como" (`docs/integracoes/chatwoot.md`).
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 - Hospedagem compartilhada (18/11/2026, `docs/hostinger.md`): nada que dependa de processo permanente, Docker ou root
   sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
@@ -89,6 +89,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 07/12/2026 | Fim do painel Super Administrador no app do iPhone e da API dele (`/api/app/superadmin`): o Superadmin é só no site | `docs/modulos/app-ios.md` |
 | 07/12/2026 | iPhone: barra de abas sempre inteira (não recolhe ao rolar), ícones em contorno em todo o app e Envelopes e Notificações no mesmo cartão dos Últimos envelopes do Início | `docs/modulos/app-ios.md`, `docs/design-system.md` |
 | 08/12/2026 | Atendimento pelo WhatsApp no Chatwoot da equipe: o ODSign segue dono do webhook da Meta e repassa só as mensagens recebidas e a situação das respostas da equipe, sem ler nem guardar; revê, só para o atendimento, a decisão de 07/12/2026; ligada no mesmo dia pelo dono, com a revisão da Política de privacidade pendente | `docs/integracoes/whatsapp.md` |
+| 08/12/2026 | Central de ajuda só no Chatwoot, em `ajuda.odsign.com.br`, com os endereços antigos redirecionados e a referência da API mantida no site; chat com a equipe no app (botão Ajuda) e no site; Google Analytics só na central e com aceite, desligado até a Política de privacidade 2.15 | `docs/site-e-ajuda.md`, `docs/integracoes/chatwoot.md`, `docs/legal/privacidade-2.15.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
@@ -101,7 +102,8 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Contatos e central de notificações | `docs/modulos/contacts.md`, `central-de-notificacoes.md` |
 | WhatsApp e SMS da plataforma | `docs/integracoes/whatsapp.md`, `docs/integracoes/sms.md` |
 | API v1, webhooks e aplicativos conectados | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
-| API pública do site e da central de ajuda (que ficam fora daqui) | `docs/site-e-ajuda.md` |
+| API pública do site e central de ajuda (que ficam fora daqui) | `docs/site-e-ajuda.md` |
+| Chatwoot: chat no app e no site, atendimento | `docs/integracoes/chatwoot.md` |
 | Medição e atribuição: origem, visitas, funil e relatório Origem | `docs/modulos/medicao-e-atribuicao.md` |
 | Cores, marca, tipografia, ícones, e-mails, celular e componentes | `docs/design-system.md`, `docs/interface/README.md`, `docs/identidade-visual` |
 | Superadmin | `docs/superadmin.md` |

@@ -8,8 +8,10 @@ use App\Models\Folder;
 use App\Models\User;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
+use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\PhoneVerification;
+use App\Services\Support\SupportChat;
 use App\Support\Branding;
 use App\Support\PlanLocks;
 use Illuminate\Http\Request;
@@ -57,6 +59,8 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn () => $user ? $this->notifications($user) : null,
             // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
             'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
+            // Ajuda da barra superior: a central e o chat com a equipe (fora do Superadmin e do "acessar como").
+            'help' => fn () => $user && ! $request->routeIs('superadmin.*') ? ['url' => HelpCenter::url(), 'chat' => $impersonatorId ? null : SupportChat::for($user)] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

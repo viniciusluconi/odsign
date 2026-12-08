@@ -20,8 +20,8 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 
 | Domínio | O que serve |
 |---|---|
-| `odsign.com.br` | site público hospedado separadamente |
-| `docs.odsign.com.br` | central de ajuda e referência da API, hospedadas separadamente |
+| `odsign.com.br` | site público e referência da API (`/ajuda/api`), hospedados separadamente |
+| `ajuda.odsign.com.br` | central de ajuda (portal do Chatwoot, pelo nginx deste servidor) |
 | `app.odsign.com.br` | app, login, assinatura, verificação e API |
 
 ## Serviços (docker-compose.yml)

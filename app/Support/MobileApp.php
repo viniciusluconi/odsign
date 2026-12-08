@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Services\Help\HelpCenter;
+
 /**
  * Regras do app do celular (docs/modulos/app-ios.md) que valem para a API do app e para o push.
  *
@@ -68,7 +70,7 @@ class MobileApp
 
         return [
             'web' => rtrim((string) config('app.url'), '/'),
-            'help' => $site.'/ajuda',
+            'help' => HelpCenter::url() ?? $site,
             'terms' => $site.'/termos-de-uso',
             'privacy' => $site.'/privacidade',
         ];

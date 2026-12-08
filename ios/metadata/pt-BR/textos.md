@@ -81,7 +81,7 @@ Visual novo, mais limpo e fácil de usar.
 
 ## Endereços
 
-- Suporte: https://odsign.com.br/ajuda
+- Suporte: https://ajuda.odsign.com.br
 - Marketing: https://odsign.com.br
 - Política de privacidade: https://odsign.com.br/privacidade
 

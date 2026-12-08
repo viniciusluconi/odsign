@@ -96,7 +96,8 @@ Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem bord
 barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta,
 como o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
 Configurações, o tamanho do texto e o tema claro/escuro entre divisórias de 1 px, notificações e, no fim, o avatar com o
-menu do perfil; botões de ícone de 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). O painel das
+menu do perfil; no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular ficam
+no menu do perfil; botões de ícone de 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). O painel das
 notificações abre abaixo da barra, encostado à direita com 8 px de folga até o pé, com raio 16 e elevação 3. O menu
 lateral tem, de cima para baixo: logotipo, **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,

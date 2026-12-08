@@ -7,7 +7,10 @@
  */
 return [
     'domain' => env('SITE_DOMAIN', 'odsign.com.br'),
-    'docs_domain' => env('DOCS_DOMAIN', 'docs.odsign.com.br'),
+
+    // Central de ajuda: o portal do Chatwoot (HelpCenter), com o domínio próprio e o slug dele.
+    'docs_domain' => env('DOCS_DOMAIN', 'ajuda.odsign.com.br'),
+    'docs_portal' => env('DOCS_PORTAL', 'odsign'),
 
     // Verificação pública (routes/verify.php): verificar.odsign.com.br/{sha256}, no QR e no texto dos PDFs, no rodapé da
     // assinatura e nos links do app; os endereços antigos (APP_URL/verificar/{sha256}) redirecionam para lá. Vazio: a

@@ -2,7 +2,7 @@
 
 /*
  * CORS da API (/api/*). Autenticação só por token Bearer, sem cookies (supports_credentials = false): qualquer origem
- * pode chamar, como em outras APIs públicas, e a referência interativa da central de ajuda (docs.odsign.com.br/api)
+ * pode chamar, como em outras APIs públicas, e a referência interativa da API no site (odsign.com.br/ajuda/api)
  * testa as chamadas direto do navegador. Os cabeçalhos expostos deixam o navegador ler o limite de uso e o nome do
  * arquivo baixado.
  */

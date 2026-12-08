@@ -11,6 +11,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Billing\AccountUsage;
+use App\Services\Help\HelpCenter;
 use App\Services\OAuth\OAuthServer;
 use App\Services\SignerAttachments;
 use App\Support\Brand;
@@ -50,7 +51,7 @@ class OpenApiSpec
     {
         $name = Brand::name();
         $site = 'https://'.config('site.domain');
-        $docs = 'https://'.config('site.docs_domain');
+        $guides = HelpCenter::category('integracoes') ?? HelpCenter::apiReference();
 
         return [
             'openapi' => '3.1.0',
@@ -75,7 +76,7 @@ class OpenApiSpec
                       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
                       mensal de envelopes.
 
-                    Guias, exemplos completos e boas práticas: {$docs}/integracoes.
+                    Guias, exemplos completos e boas práticas: {$guides}.
                     MD),
                 'termsOfService' => $site.'/termos-de-uso',
                 'contact' => ['name' => "Suporte {$name}", 'url' => $site.'/contato'],
@@ -1170,7 +1171,7 @@ class OpenApiSpec
     }
 
     /** Endereços e marca do produto oficial: docs/openapi.yaml do repositório não depende do ambiente que o gerou. */
-    public const CANONICAL = ['app.name' => 'ODSign', 'app.url' => 'https://app.odsign.com.br', 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'docs.odsign.com.br'];
+    public const CANONICAL = ['app.name' => 'ODSign', 'app.url' => 'https://app.odsign.com.br', 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'ajuda.odsign.com.br', 'site.docs_portal' => 'odsign'];
 
     /** Conteúdo de docs/openapi.yaml (php artisan api:spec grava; o teste confere se está em dia). */
     public static function repositoryYaml(): string
