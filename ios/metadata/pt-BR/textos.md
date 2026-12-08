@@ -55,7 +55,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.3.1:
+Versão 1.3.1 (build 130, enviada para a revisão em 08/12/2026):
 
 • Envelopes e notificações mais fáceis de ler, no mesmo visual do Início
 • Barra inferior sempre visível ao rolar a tela
