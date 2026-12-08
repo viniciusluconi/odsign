@@ -1,39 +1,39 @@
 /*
- * Central de ajuda (ajuda.odsign.com.br): aviso de cookies do Google Analytics, ligado no portal do Chatwoot. O nginx troca a
- * tag do Google por um marcador (data-odsign-analytics) e só este arquivo a carrega, depois do aceite. Sem aceite, nada vai
- * ao Google. A escolha fica no cookie odsign_ajuda_analytics (180 dias) e muda em "Preferências de cookies".
+ * Central de ajuda (ajuda.odsign.com.br): o chat, que só carrega quando a pessoa o abre ou já tem uma conversa, e o aviso de
+ * cookies do Google Analytics, como diz a Política de privacidade (3.4 e 8.2). O nginx guarda a carga do widget em
+ * window.odsignChat, e só este arquivo carrega os dois: o chat ao abrir e o Analytics depois do aceite. O código do Analytics
+ * fica aqui, e não no portal do Chatwoot, que o carregaria sem perguntar. Sem aceite, nada vai ao Google.
+ * A escolha fica no cookie odsign_ajuda_analytics (180 dias) e muda em "Preferências de cookies".
  */
 (function () {
   'use strict';
   var NAME = 'odsign_ajuda_analytics';
+  var ID = 'G-GQTSHR7KHY'; // propriedade ODSign do GA4
   var PRIVACY = 'https://odsign.com.br/privacidade';
 
   function choice() {
     var m = document.cookie.match(new RegExp('(?:^|; )' + NAME + '=(sim|nao)'));
     return m ? m[1] : null;
   }
-  function tag() {
-    return document.querySelector('script[data-odsign-analytics]');
-  }
-  function measurementId() {
-    var t = tag();
-    var m = t && t.getAttribute('data-odsign-analytics').match(/[?&]id=(G-[A-Z0-9]+)/);
-    return m ? m[1] : null;
-  }
   function load() {
-    var t = tag();
-    var id = measurementId();
-    if (!id || window.odsignAnalytics) return;
+    if (window.odsignAnalytics) return;
     window.odsignAnalytics = true;
-    window['ga-disable-' + id] = false;
+    window['ga-disable-' + ID] = false;
+    // Cookies só deste endereço (e não do site e do app) e nenhum uso para publicidade: pelo 'set', antes do 'config' (nas
+    // opções do 'config', o Google não os aplicou).
+    window.dataLayer = [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    window.gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    window.gtag('set', { cookie_domain: 'ajuda.odsign.com.br', allow_google_signals: false, allow_ad_personalization_signals: false });
+    window.gtag('js', new Date());
+    window.gtag('config', ID);
     var s = document.createElement('script');
     s.async = true;
-    s.src = t.getAttribute('data-odsign-analytics');
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     document.head.appendChild(s);
   }
   function unload() {
-    var id = measurementId();
-    if (id) window['ga-disable-' + id] = true;
+    window['ga-disable-' + ID] = true;
     document.cookie.split('; ').forEach(function (c) {
       var n = c.split('=')[0];
       if (!/^_ga(_|$)/.test(n)) return;
@@ -71,7 +71,7 @@
     return b;
   }
   function ask() {
-    if (!tag() || document.getElementById('odsign-cookies')) return;
+    if (document.getElementById('odsign-cookies')) return;
     var box = document.createElement('section');
     box.id = 'odsign-cookies';
     box.setAttribute('aria-label', 'Aviso de cookies');
@@ -97,12 +97,13 @@
       '.odsign-cookies-b{min-height:40px;padding:0 20px;border-radius:20px;border:1px solid #2f4be3;background:transparent;color:#2f4be3;font-weight:500;cursor:pointer}.odsign-cookies-p{background:#2f4be3;color:#fff}' +
       '.dark #odsign-cookies{background:#1f1f25;color:#e4e1e9;border-color:#46464f}.dark #odsign-cookies a,.dark .odsign-cookies-b:not(.odsign-cookies-p){color:#bbc3ff;border-color:#bbc3ff}' +
       '#odsign-cookies-link{background:none;border:0;padding:8px;font-size:13px;text-decoration:underline;cursor:pointer;color:inherit;opacity:.8}' +
+      '#odsign-chat{position:fixed;right:20px;bottom:20px;z-index:2147481000;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border:0;border-radius:50%;background:#2f4be3;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.16);cursor:pointer}#odsign-chat[aria-busy=true]{opacity:.7}' +
       '@media (max-width:668px){#odsign-cookies{bottom:88px}}';
     document.head.appendChild(s);
   }
   function link() {
     var footer = document.querySelector('footer');
-    if (!footer || !tag() || document.getElementById('odsign-cookies-link')) return;
+    if (!footer || document.getElementById('odsign-cookies-link')) return;
     var b = document.createElement('button');
     b.type = 'button';
     b.id = 'odsign-cookies-link';
@@ -110,9 +111,31 @@
     b.addEventListener('click', ask);
     footer.appendChild(b);
   }
+  // Chat: botão próprio até a pessoa abrir; depois, o do Chatwoot toma o lugar dele.
+  function chat() {
+    if (typeof window.odsignChat !== 'function' || window.$chatwoot || document.getElementById('odsign-chat')) return;
+    if (/(?:^|; )cw_conversation=/.test(document.cookie)) return window.odsignChat();
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'odsign-chat';
+    b.setAttribute('aria-label', 'Abrir o chat com a equipe do ODSign');
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H8l-4 4z"/></svg>';
+    b.addEventListener('click', function () {
+      if (b.getAttribute('aria-busy') === 'true') return;
+      b.setAttribute('aria-busy', 'true');
+      var timer = setTimeout(function () { b.removeAttribute('aria-busy'); }, 15000);
+      window.addEventListener('chatwoot:ready', function () {
+        clearTimeout(timer);
+        b.remove();
+        window.$chatwoot.toggle('open');
+      }, { once: true });
+      if (window.odsignChat) window.odsignChat();
+    });
+    document.body.appendChild(b);
+  }
   function start() {
-    if (!tag()) return;
     style();
+    chat();
     link();
     var c = choice();
     if (c === 'sim') load();

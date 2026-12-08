@@ -20,13 +20,14 @@ precisa pela API pública e aponta para os dois nos links.
   a busca e o chat, não.
 - **Buscadores**: `robots.txt` e `sitemap.xml` no próprio domínio, o sitemap enviado ao Search Console. O nginx completa o que o
   Chatwoot não oferece (descrição da página inicial e imagem das prévias).
-- **Google Analytics**: pronto e **desligado** até a Política de privacidade 2.15, porque a 2.14 (8.2) promete atualizar o texto
-  antes de qualquer cookie de medição (`docs/legal/privacidade-2.15.md`). Só na central (propriedade ODSign do GA4, ligada ao
-  Search Console e à conta do Google Ads, sem publicidade personalizada) e só depois do aceite no aviso de cookies. O aviso fica
-  em `docker/nginx/odsign-ajuda/central.js`, servido de `/var/www/odsign-ajuda/`. Para ligar, ponha o script de volta no último
-  `sub_filter` do conf, como diz o comentário de lá; ao mudar o arquivo, suba o `?v=`. O site e o app seguem sem tag do Google.
-- **Limite conhecido**: aberto por `helpdesk.orvyadigital.com.br/hc/odsign`, o mesmo portal não passa pelo nginx daqui, e o
-  Analytics configurado no Chatwoot carrega sem o aviso. Corrigir pede um redirecionamento no servidor do Chatwoot.
+- **Google Analytics**: ligado em 08/12/2026, com a Política de privacidade 2.15 (`docs/legal/privacidade-2.15.md`). Só na
+  central e só depois do aceite (propriedade ODSign do GA4, ligada ao Search Console e à conta do Google Ads; eventos por 2
+  meses e usuários por 14; sem os Indicadores do Google). O código de medição e o aviso ficam em
+  `docker/nginx/odsign-ajuda/central.js`, servido de `/var/www/odsign-ajuda/`: cookies só de `ajuda.odsign.com.br` e o
+  consentimento de anúncios sempre negado. Nunca ponha o código nas Integrações do portal do Chatwoot: lá ele carrega sem
+  perguntar, inclusive em `helpdesk.orvyadigital.com.br/hc/odsign`. O site e o app seguem sem tag do Google.
+- **Chat**: o nginx segura a carga do widget do portal, e o `central.js` mostra o botão e só a solta quando a pessoa abre o chat
+  ou já tem uma conversa, como diz a Política (3.4). Ao mudar o `central.js`, suba o `?v=` no conf.
 
 ## O que o site consome deste app
 
@@ -48,14 +49,6 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 - **Links**: termos e privacidade do cadastro (`SiteLinks`), Fale conosco da privacidade (`LegalInfo`), site nos e-mails,
   na assinatura e na verificação, central nos links do app e do OAuth (`HelpCenter::url`).
-
-## Botão do WhatsApp (02/12/2026)
-
-O site tem um botão flutuante do WhatsApp no canto inferior direito (pedido do dono): o logotipo
-oficial em branco sobre o verde do WhatsApp (#25D366), 60 px (56 no celular), com "Fale com a gente" ao passar o mouse.
-Abre `wa.me/554531890029` — **(45) 3189-0029** — com a mensagem "Olá! Vim pelo site do ODSign e quero saber mais.".
-Fica no componente `resources/views/components/site/whatsapp.blade.php` do site (fora deste repositório), incluído nos
-layouts `layout` e `docs-layout`; para trocar o número, edite `$number` lá e limpe `storage/framework/views`.
 
 ## Configuração
 

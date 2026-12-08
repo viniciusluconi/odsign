@@ -31,7 +31,7 @@ pagamento.
 Botão no canto inferior direito, no lugar do botão do WhatsApp (retirado em 08/12/2026), no componente `resources/views/components/site/chat.blade.php` do site (fora deste
 repositório), com o endereço e o código em `config/site.php` › `chat` de lá. O script carrega ao abrir o chat ou quando já há
 uma conversa no navegador (cookie `cw_conversation`, na lista de cookies do site). Na central de ajuda, o chat é o do próprio
-portal.
+portal, que também só carrega ao abrir (`docker/nginx/odsign-ajuda/central.js`).
 
 O quadro do chat só abre em páginas HTTPS de `odsign.com.br` e dos subdomínios (domínios permitidos da caixa no Chatwoot).
 
