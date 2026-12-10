@@ -26,6 +26,7 @@ use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -93,6 +94,30 @@ class WhatsAppIntegrationTest extends TestCase
     }
 
     // ---------------------------------------------------------------- celular e cliente
+
+    public function test_changing_credentials_or_switch_restarts_the_queue_worker(): void
+    {
+        // O worker da fila lê as credenciais só ao subir: trocar o número no painel sem reiniciar seguia enviando pelo
+        // ID antigo (erro 100 da Meta, 10/12/2026).
+        $restarted = fn () => Cache::pull('illuminate:queue:restart') !== null;
+        $sa = User::factory()->superadmin()->create();
+        $this->actingAs($sa)->put(route('superadmin.integrations.update', 'whatsapp'), ['active' => false, 'credentials' => ['token' => 'EAAG-TOKEN', 'waba_id' => '111', 'phone_number_id' => '222']])->assertSessionHas('success');
+        $this->assertTrue($restarted(), 'integração nova');
+
+        $i = Integration::where('type', 'whatsapp')->first();
+        $i->update(['last_tested_at' => now(), 'last_test_ok' => true, 'last_error' => null]);
+        $this->assertFalse($restarted(), 'resultado do teste não reinicia');
+        $this->put(route('superadmin.integrations.update', 'whatsapp'), ['active' => false, 'credentials' => ['phone_number_id' => '222']])->assertSessionHas('success');
+        $this->assertFalse($restarted(), 'salvar sem mudar nada não reinicia');
+
+        Setting::put('whatsapp.snapshot', json_encode(['numbers' => [['id' => '222'], ['id' => '333']]]));
+        $this->post(route('superadmin.whatsapp.numbers.use', '333'));
+        $this->assertSame('333', $i->fresh()->credential('phone_number_id'));
+        $this->assertTrue($restarted(), 'número trocado em WhatsApp › Conexão');
+
+        $this->put(route('superadmin.integrations.update', 'whatsapp'), ['active' => true, 'credentials' => []])->assertSessionHas('success');
+        $this->assertTrue($restarted(), 'integração ligada');
+    }
 
     public function test_phone_normalization_formatting_and_masking(): void
     {
