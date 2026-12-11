@@ -18,6 +18,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\IntegrationConfigurator;
+use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -227,7 +228,9 @@ class WhatsAppSigningTest extends TestCase
 
         // 1. O pedido: o PDF subiu para a Meta e foi no cabeçalho do modelo, com os dois botões e o código do PDF.
         $signing = WhatsappSigning::sole();
-        $sha = hash('sha256', file_get_contents(base_path('tests/Fixtures/contrato-teste.pdf')));
+        // O PDF guardado no envelope (o upload pode normalizá-lo com o qpdf), que é o que vai na conversa.
+        $sha = hash('sha256', app(DocumentStorage::class)->get($env->documents[0]->pdf_path));
+        $this->assertSame($env->documents[0]->sha256, $sha);
         $this->assertSame([$sha, 'MIDIA1', 'sent'], [$signing->pdf_sha256, $signing->media_id, $signing->status]);
         $request = $this->lastSent();
         $this->assertSame(['odsign_assinar', '+551187654321'], [$request['template']['name'], $request['to']]);
