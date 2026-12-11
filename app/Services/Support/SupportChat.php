@@ -19,7 +19,9 @@ class SupportChat
     public static function for(User $user): ?array
     {
         $widget = SupportAtende::enabled() ? SupportAtende::widget() : null;
-        if (! $widget || $user->is_superadmin || ! $user->account_id) {
+        // O Superadmin também vê o chat (para falar com a equipe e conferir o atendimento), mas as ferramentas nunca agem
+        // como ele (AtendeIdentity::eligible).
+        if (! $widget || ! $user->account_id) {
             return null;
         }
 

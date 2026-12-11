@@ -213,7 +213,10 @@ class AtendeToolsTest extends TestCase
         [, $payload] = explode('.', $chat['userJWT']);
         $claims = json_decode(base64_decode(strtr($payload, '-_', '+/')), true);
         $this->assertSame(AtendeIdentity::externalIdFor($user), $claims['external_user_id']);
-        $this->assertNull(SupportChat::for(User::factory()->superadmin()->create()));
+        // O Superadmin vê o chat, mas as ferramentas da conta não agem como ele.
+        $superadmin = User::factory()->superadmin()->create();
+        $this->assertNotNull(SupportChat::for($superadmin));
+        $this->tool('odsign_resumo_da_conta', contact: $this->appContact($superadmin))->assertJsonPath('identificacao_necessaria', true);
 
         $this->actingAs($user)->get(route('home'))->assertOk();
     }

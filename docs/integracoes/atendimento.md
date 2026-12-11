@@ -42,7 +42,8 @@ cartão, a senha em si, link de assinatura, documentos, fotos e códigos. Esses 
   pessoa recebe o código no e-mail de login (assunto "Código para o atendimento do ODSign"), com até 3 tentativas por código
   e limite de envios por contato e por e-mail. A resposta é a mesma com ou sem conta.
 - **Recusados pelo código**: Superadmin e quem usa a verificação em duas etapas, porque o código por e-mail não pode valer
-  mais que o segundo fator. Eles usam o chat logados no app. O Superadmin e o "acessar como" não têm o chat.
+  mais que o segundo fator. Quem usa as duas etapas abre o chat logado no app. O Superadmin vê o chat no app, mas as
+  ferramentas nunca agem como ele, nem pelo login. O "acessar como" não tem o chat.
 - **Duas etapas**: mudar, cancelar ou desfazer o cancelamento do plano só com o `codigo_da_previa` que a primeira chamada
   devolveu, para a mesma conversa, a mesma pessoa e os mesmos dados, em até 10 minutos.
 - **Token**: no ODSign fica só o hash SHA-256 (integração `support_atende`, cifrada). O token fica no Libredesk (cabeçalho
