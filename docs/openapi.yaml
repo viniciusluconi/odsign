@@ -2300,7 +2300,8 @@ components:
         - "whatsapp"
         - "document"
         - "selfie"
-      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)."
+        - "whatsapp_sign"
+      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano); `whatsapp_sign` = o PDF vai na conversa do WhatsApp com os botões Assinar e Recusar, e a pessoa confirma com o CPF no próprio WhatsApp (exige `channel=whatsapp`, um documento só e nada a preencher; vale sozinha e quando liberada para a conta)."
     Channel:
       type: "string"
       enum:
@@ -2646,7 +2647,7 @@ components:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:
           type: "array"
-          maxItems: 7
+          maxItems: 8
           items:
             "$ref": "#/components/schemas/AuthMethod"
           description: "Várias formas de autenticação, no lugar de `auth_method`. O link pessoal vale só sozinho e há um código por pessoa."
@@ -2801,7 +2802,7 @@ components:
           type:
             - "string"
             - "null"
-          description: "Nome da forma de autenticação (Link pessoal, Assinatura na tela, Código por e-mail, Código por SMS, Código pelo WhatsApp, Documento pessoal, Selfie com documento)."
+          description: "Nome da forma de autenticação (Link pessoal, Assinatura na tela, Código por e-mail, Código por SMS, Código pelo WhatsApp, Documento pessoal, Selfie com documento, Assinatura pelo WhatsApp)."
         require_tax_id:
           type:
             - "boolean"
@@ -3221,7 +3222,7 @@ components:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:
           type: "array"
-          maxItems: 7
+          maxItems: 8
           items:
             "$ref": "#/components/schemas/AuthMethod"
           description: "Várias formas de autenticação, no lugar de `auth_method` (ex.: `recipients[0][auth_methods][]=signature`). O link pessoal vale só sozinho e há um código por pessoa."

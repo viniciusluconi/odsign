@@ -31,6 +31,10 @@ final class TemplateSchema
         $auth = $t->category === 'AUTHENTICATION';
         foreach ($t->components ?? [] as $c) {
             $type = strtoupper((string) ($c['type'] ?? ''));
+            if ($type === 'HEADER' && strtoupper((string) ($c['format'] ?? 'TEXT')) === 'DOCUMENT') {
+                // O PDF de cada envio, preenchido pelo app (assinatura pelo WhatsApp): não se associa a uma variável.
+                $params[] = ['key' => 'header.document', 'component' => 'header', 'name' => 'document', 'label' => 'Cabeçalho (documento PDF)', 'kind' => 'document'];
+            }
             if ($type === 'HEADER' && strtoupper((string) ($c['format'] ?? 'TEXT')) === 'TEXT') {
                 foreach (self::placeholders($c['text'] ?? '') as $p) {
                     $params[] = ['key' => "header.{$p}", 'component' => 'header', 'name' => $p, 'label' => 'Cabeçalho {{'.$p.'}}'];
@@ -53,10 +57,15 @@ final class TemplateSchema
                         $bt === 'URL' && str_contains((string) ($b['url'] ?? ''), '{{') => 'url',
                         $bt === 'OTP' => 'url', // autenticação na criação: a Meta guarda como botão URL
                         $bt === 'COPY_CODE' => 'copy_code',
+                        $bt === 'QUICK_REPLY' => 'quick_reply',
                         default => null,
                     };
                     if ($kind) {
-                        $params[] = ['key' => "button.{$i}", 'component' => 'button', 'name' => (string) $i, 'index' => $i, 'kind' => $kind, 'label' => 'Botão "'.($b['text'] ?? ($kind === 'copy_code' ? 'Copiar código' : 'Link')).'"', 'url' => (string) ($b['url'] ?? '')];
+                        $params[] = ['key' => "button.{$i}", 'component' => 'button', 'name' => (string) $i, 'index' => $i, 'kind' => $kind, 'label' => 'Botão "'.($b['text'] ?? match ($kind) {
+                            'copy_code' => 'Copiar código',
+                            'quick_reply' => 'Resposta',
+                            default => 'Link',
+                        }).'"', 'url' => (string) ($b['url'] ?? '')];
                     }
                 }
             }
@@ -75,6 +84,9 @@ final class TemplateSchema
     {
         $map = [];
         foreach (self::parameters($t) as $p) {
+            if (self::filledByApp($p)) {
+                continue;
+            }
             if ($t->category === 'AUTHENTICATION') {
                 $map[$p['key']] = 'codigo';
 
@@ -140,25 +152,50 @@ final class TemplateSchema
         return $map;
     }
 
+    /** Parâmetro que o app preenche sozinho (o PDF do cabeçalho e os botões de resposta), sem associação a uma variável. */
+    public static function filledByApp(array $p): bool
+    {
+        return in_array($p['kind'] ?? null, ['document', 'quick_reply'], true);
+    }
+
     /**
      * Problemas que impedem usar o modelo numa ação (vazio = pode usar).
      *
      * @param  list<string>  $variables
      * @param  array<string, string>  $mapping
+     * @param  array<string, mixed>  $def  definição da ação (WhatsAppActions::ACTIONS): document e replies
      * @return list<string>
      */
-    public static function issues(WhatsappTemplate $t, string $category, array $variables, array $mapping): array
+    public static function issues(WhatsappTemplate $t, string $category, array $variables, array $mapping, array $def = []): array
     {
         $issues = [];
         $codeAction = $category === 'AUTHENTICATION';
         if (! $codeAction && $t->category === 'AUTHENTICATION') {
             $issues[] = 'Modelos de autenticação só enviam códigos.';
         }
-        if (! in_array(strtoupper((string) ($t->component('HEADER')['format'] ?? 'TEXT')), ['', 'TEXT'], true)) {
+        $format = strtoupper((string) ($t->component('HEADER')['format'] ?? 'TEXT'));
+        if (! empty($def['document'])) {
+            if ($format !== 'DOCUMENT') {
+                $issues[] = 'O modelo precisa ter o documento (PDF) no cabeçalho.';
+            }
+        } elseif (! in_array($format, ['', 'TEXT'], true)) {
             $issues[] = 'O cabeçalho do modelo precisa ser de texto.';
         }
         $params = self::parameters($t);
+        $quick = array_values(array_filter($params, fn ($p) => ($p['kind'] ?? null) === 'quick_reply'));
+        $replies = $def['replies'] ?? [];
+        if ($replies) {
+            $buttons = $t->component('BUTTONS')['buttons'] ?? [];
+            if (count($quick) !== count($replies) || count($buttons) !== count($replies)) {
+                $issues[] = 'O modelo precisa de '.count($replies).' botões de resposta rápida, nesta ordem: Assinar e Recusar (sem botão de link).';
+            }
+        } elseif ($quick) {
+            $issues[] = 'Botões de resposta rápida só servem para a assinatura pelo WhatsApp.';
+        }
         foreach ($params as $p) {
+            if (self::filledByApp($p)) {
+                continue;
+            }
             $var = $mapping[$p['key']] ?? null;
             $isButtonVar = $var && ! empty(WhatsAppActions::VARIABLES[$var]['button']);
             if (! $var) {
@@ -213,14 +250,32 @@ final class TemplateSchema
      *
      * @param  array<string, string>  $mapping
      * @param  array<string, string|null>  $values  valores das variáveis da ação
+     * @param  array{document?: array{id: string, filename: string}, replies?: list<string>}  $extras  o PDF do cabeçalho
+     *                                                                                                 (ID da mídia) e o payload de cada botão de resposta
      * @return list<array<string, mixed>>
      */
-    public static function components(WhatsappTemplate $t, array $mapping, array $values): array
+    public static function components(WhatsappTemplate $t, array $mapping, array $values, array $extras = []): array
     {
         $named = strtoupper((string) $t->parameter_format) === 'NAMED';
         $groups = ['header' => [], 'body' => []];
         $buttons = [];
         foreach (self::parameters($t) as $p) {
+            if (($p['kind'] ?? null) === 'document') {
+                $doc = $extras['document'] ?? null;
+                if ($doc) {
+                    $groups['header'][] = ['type' => 'document', 'document' => ['id' => $doc['id'], 'filename' => mb_substr($doc['filename'], 0, 240)]];
+                }
+
+                continue;
+            }
+            if (($p['kind'] ?? null) === 'quick_reply') {
+                $payload = $extras['replies'][$p['index']] ?? null;
+                if ($payload !== null) {
+                    $buttons[] = ['type' => 'button', 'sub_type' => 'quick_reply', 'index' => (string) $p['index'], 'parameters' => [['type' => 'payload', 'payload' => $payload]]];
+                }
+
+                continue;
+            }
             $variable = $mapping[$p['key']] ?? '';
             $value = self::clean($values[$variable] ?? null, $p['component'] === 'button' ? 2000 : 500);
             if ($p['component'] === 'button') {

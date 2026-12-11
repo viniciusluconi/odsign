@@ -25,7 +25,20 @@ final class WhatsAppActions
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
         'link' => ['label' => 'Link pessoal (botão)', 'example' => 'k3J9xQ2mWv', 'button' => true],
+        'verificacao' => ['label' => 'Código de verificação do documento', 'example' => '4F2A9C1E7B3D'],
     ];
+
+    /**
+     * Mensagens de sessão da assinatura pelo WhatsApp (fora de modelo, dentro da janela de 24 h aberta pelo clique):
+     * não têm modelo nem configuração, só dão nome às mensagens do histórico.
+     */
+    public const SESSION = [
+        'signing_whatsapp_flow' => 'Confirmação da assinatura (CPF e aceite)',
+        'signing_whatsapp_reply' => 'Resposta à assinatura pelo WhatsApp',
+    ];
+
+    /** Botões de resposta rápida da assinatura pelo WhatsApp, na ordem do modelo, com o payload que a Meta devolve no clique. */
+    public const SIGNING_REPLIES = ['sign' => 'odsign_assinar', 'decline' => 'odsign_recusar'];
 
     public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento'];
 
@@ -55,8 +68,10 @@ final class WhatsAppActions
      * force: sai mesmo com a cota esgotada (o código do signatário de um envelope já enviado não pode travar a assinatura).
      * fallback: ação usada quando esta não está pronta (nenhuma usa hoje; o mecanismo fica para ações futuras).
      * keywords: trechos do nome do modelo usados na associação automática; avoid: trechos que descartam o modelo.
+     * document: o modelo leva o PDF no cabeçalho (preenchido pelo app, sem associação); replies: os botões de resposta
+     * rápida, na ordem do modelo (SIGNING_REPLIES).
      *
-     * @var array<string, array{group: string, label: string, description: string, category: string, variables: list<string>, quota: bool, force?: bool, recommended?: string, fallback?: string, keywords: list<string>, avoid?: list<string>}>
+     * @var array<string, array{group: string, label: string, description: string, category: string, variables: list<string>, quota: bool, force?: bool, recommended?: string, fallback?: string, keywords: list<string>, avoid?: list<string>, document?: bool, replies?: list<string>}>
      */
     public const ACTIONS = [
         'phone_verification' => [
@@ -121,6 +136,31 @@ final class WhatsAppActions
             'keywords' => ['concluido', 'completed'],
             'avoid' => ['sender', 'remetente'],
         ],
+        // Assinatura feita toda pelo WhatsApp (11/12/2026): o PDF na conversa, Assinar abre a confirmação com o CPF (Flow
+        // publicado na Meta, ID nas opções da ação) e o documento assinado volta na conversa.
+        'signing_whatsapp' => [
+            'group' => 'signing',
+            'label' => 'Assinatura pelo WhatsApp',
+            'description' => 'Pedido de assinatura com o PDF anexado e os botões Assinar e Recusar (forma de autenticação "Assinatura pelo WhatsApp"), também no lembrete e no reenvio. Assinar abre a confirmação com o CPF: informe o ID do Flow publicado na Meta.',
+            'category' => 'UTILITY',
+            'variables' => ['nome', 'remetente', 'empresa', 'documento', 'prazo', 'verificacao'],
+            'quota' => true,
+            'document' => true,
+            'replies' => ['sign', 'decline'],
+            'recommended' => 'odsign_assinar',
+            'keywords' => ['assinar'],
+        ],
+        'signing_whatsapp_signed' => [
+            'group' => 'signing',
+            'label' => 'Documento assinado pelo WhatsApp',
+            'description' => 'O documento assinado, em PDF, na conversa de quem assinou pelo WhatsApp, quando todos concluírem (sem a ação, vai o aviso de documento concluído com o link).',
+            'category' => 'UTILITY',
+            'variables' => ['nome', 'remetente', 'empresa', 'documento', 'verificacao'],
+            'quota' => true,
+            'document' => true,
+            'recommended' => 'odsign_assinado',
+            'keywords' => ['assinado'],
+        ],
     ];
 
     /** @return array<string, mixed>|null */
@@ -132,7 +172,7 @@ final class WhatsAppActions
     /** Nome da ação, inclusive das retiradas (histórico antigo). */
     public static function label(string $action): string
     {
-        return self::ACTIONS[$action]['label'] ?? self::RETIRED[$action] ?? $action;
+        return self::ACTIONS[$action]['label'] ?? self::SESSION[$action] ?? self::RETIRED[$action] ?? $action;
     }
 
     /** Link pessoal de assinatura nos modelos criados pelo app: o token entra no lugar de {{1}}. */
@@ -201,6 +241,23 @@ final class WhatsAppActions
                 'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no *{$app}*. Toque no botão abaixo para baixar a via assinada e o certificado de conclusão.",
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
+            ],
+            // Assinatura pelo WhatsApp: texto seco e específico do envelope (a Meta reclassifica como marketing o que parece
+            // promoção). O clique é a assinatura, por isso o texto diz isso e cita a MP 2.200-2/2001.
+            'odsign_assinar' => [
+                'label' => 'Assinatura pelo WhatsApp',
+                'category' => 'UTILITY',
+                'header_type' => 'document',
+                'body' => 'Olá, {{nome}}. {{remetente}} enviou o documento *{{documento}}* para você assinar. Código de verificação: {{verificacao}}. Ao tocar em Assinar e confirmar com o seu CPF, você assina este documento eletronicamente, nos termos da MP 2.200-2/2001. Prazo: {{prazo}}. A confirmação abre no celular.',
+                'footer' => "{$app} · verificar.odsign.com.br",
+                'quick_replies' => ['Assinar', 'Recusar'],
+            ],
+            'odsign_assinado' => [
+                'label' => 'Documento assinado pelo WhatsApp',
+                'category' => 'UTILITY',
+                'header_type' => 'document',
+                'body' => 'Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes. Segue a via assinada, com a trilha de assinaturas. Código de verificação: {{verificacao}}. Confira a autenticidade em verificar.odsign.com.br.',
+                'footer' => $app,
             ],
         ];
     }

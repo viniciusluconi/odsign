@@ -1,0 +1,51 @@
+{
+    "version": "7.1",
+    "screens": [
+        {
+            "id": "CONFIRMAR",
+            "title": "Confirmar assinatura",
+            "terminal": true,
+            "success": true,
+            "data": {
+                "documento": { "type": "string", "__example__": "Contrato de locação" },
+                "codigo": { "type": "string", "__example__": "4F2A9C1E7B3D" }
+            },
+            "layout": {
+                "type": "SingleColumnLayout",
+                "children": [
+                    { "type": "TextHeading", "text": "${data.documento}" },
+                    { "type": "TextCaption", "text": "Código de verificação do documento" },
+                    { "type": "TextBody", "text": "${data.codigo}" },
+                    {
+                        "type": "TextInput",
+                        "name": "cpf",
+                        "label": "Seu CPF",
+                        "input-type": "number",
+                        "required": true,
+                        "min-chars": 11,
+                        "max-chars": 11,
+                        "helper-text": "Só os 11 números"
+                    },
+                    {
+                        "type": "OptIn",
+                        "name": "aceite",
+                        "label": "Li o documento e concordo em assiná-lo",
+                        "required": true
+                    },
+                    {
+                        "type": "TextCaption",
+                        "text": "Ao tocar em Assinar, você assina o documento eletronicamente, nos termos da MP 2.200-2/2001. O ODSign registra o CPF, a hora e o seu número na trilha de assinaturas."
+                    },
+                    {
+                        "type": "Footer",
+                        "label": "Assinar",
+                        "on-click-action": {
+                            "name": "complete",
+                            "payload": { "cpf": "${form.cpf}", "aceite": "${form.aceite}" }
+                        }
+                    }
+                ]
+            }
+        }
+    ]
+}

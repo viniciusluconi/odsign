@@ -99,7 +99,7 @@ export interface RecipientInfo {
     decline_reason: string | null;
 }
 
-export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document' | 'selfie';
+export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document' | 'selfie' | 'whatsapp_sign';
 
 export interface AttachmentRequestInfo {
     id: string;

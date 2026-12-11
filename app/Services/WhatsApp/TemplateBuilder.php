@@ -13,6 +13,9 @@ use Illuminate\Validation\Rule;
  *   (APP_URL/assinar/{{1}}). No editor as variáveis têm nome ({{nome}}); na Meta viram parâmetros numerados ({{1}},
  *   {{2}}...), o formato padrão e o único documentado junto com botão de link. A correspondência número => variável fica
  *   guardada no modelo (coluna variables) e associa os parâmetros nas ações.
+ * - Utilidade com documento (assinatura pelo WhatsApp, 11/12/2026): o PDF no cabeçalho (o exemplo da aprovação sobe pela
+ *   Resumable Upload API e entra como header_handle) e botões de resposta rápida (até 3), sem botão de link: misturar os
+ *   dois faz o modelo não abrir no WhatsApp Desktop.
  * - Autenticação: texto padrão da Meta ("{{1}} é seu código de verificação."), aviso de segurança opcional,
  *   validade do código no rodapé e botão "Copiar código" (o único que funciona sem app Android).
  */
@@ -33,6 +36,9 @@ final class TemplateBuilder
             'body' => ['nullable', 'string', 'max:1024'],
             'footer' => ['nullable', 'string', 'max:60'],
             'button_text' => ['nullable', 'string', 'max:25'],
+            'header_type' => ['nullable', Rule::in(['text', 'document'])],
+            'quick_replies' => ['nullable', 'array', 'max:3'],
+            'quick_replies.*' => ['string', 'max:25'],
             'security_recommendation' => ['boolean'],
             'code_expiration_minutes' => ['nullable', 'integer', 'min:1', 'max:90'],
         ];
@@ -90,6 +96,12 @@ final class TemplateBuilder
         if (str_contains((string) ($data['footer'] ?? ''), '{{')) {
             $errors['footer'] = 'O rodapé não aceita variáveis.';
         }
+        if (self::quickReplies($data) && trim((string) ($data['button_text'] ?? '')) !== '') {
+            $errors['button_text'] = 'Use botões de resposta ou o botão de link, não os dois: misturados, o modelo não abre no WhatsApp Desktop.';
+        }
+        if (self::isDocument($data) && trim((string) ($data['header'] ?? '')) !== '') {
+            $errors['header'] = 'Com o documento no cabeçalho, o cabeçalho não tem texto.';
+        }
 
         return $errors;
     }
@@ -100,9 +112,9 @@ final class TemplateBuilder
      * @param  array<string, mixed>  $data  validado por rules()
      * @return array{payload: array<string, mixed>, variables: array<string, string>}
      */
-    public static function build(array $data): array
+    public static function build(array $data, ?string $documentExample = null): array
     {
-        $components = self::components($data);
+        $components = self::components($data, $documentExample);
 
         return [
             'payload' => ['name' => $data['name'], 'language' => $data['language'], 'category' => $data['category']]
@@ -127,7 +139,7 @@ final class TemplateBuilder
      * @param  array<string, mixed>  $data
      * @return array{components: list<array<string, mixed>>, variables: array<string, string>}
      */
-    public static function components(array $data): array
+    public static function components(array $data, ?string $documentExample = null): array
     {
         if (($data['category'] ?? '') === 'AUTHENTICATION') {
             return ['variables' => ['body.1' => 'codigo', 'button.0' => 'codigo'], 'components' => [
@@ -139,7 +151,10 @@ final class TemplateBuilder
 
         $components = [];
         $variables = [];
-        if ($header = trim((string) ($data['header'] ?? ''))) {
+        if (self::isDocument($data)) {
+            // O PDF de cada envio entra no envio (TemplateSchema::components); aqui, só o exemplo da aprovação.
+            $components[] = ['type' => 'HEADER', 'format' => 'DOCUMENT'] + ($documentExample ? ['example' => ['header_handle' => [$documentExample]]] : []);
+        } elseif ($header = trim((string) ($data['header'] ?? ''))) {
             [$text, $vars] = self::positional($header);
             $c = ['type' => 'HEADER', 'format' => 'TEXT', 'text' => $text];
             if ($vars) {
@@ -162,13 +177,27 @@ final class TemplateBuilder
         if ($footer = trim((string) ($data['footer'] ?? ''))) {
             $components[] = ['type' => 'FOOTER', 'text' => $footer];
         }
-        if ($button = trim((string) ($data['button_text'] ?? ''))) {
+        if ($replies = self::quickReplies($data)) {
+            $components[] = ['type' => 'BUTTONS', 'buttons' => array_map(fn ($text) => ['type' => 'QUICK_REPLY', 'text' => $text], $replies)];
+        } elseif ($button = trim((string) ($data['button_text'] ?? ''))) {
             // Variável só no fim da URL; o exemplo é o sufixo (como nos exemplos da Meta).
             $components[] = ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => $button, 'url' => WhatsAppActions::linkBase().'{{1}}', 'example' => [self::example('link')]]]];
             $variables['button.0'] = 'link';
         }
 
         return ['components' => $components, 'variables' => $variables];
+    }
+
+    /** O modelo leva o documento (PDF) no cabeçalho. */
+    public static function isDocument(array $data): bool
+    {
+        return ($data['header_type'] ?? 'text') === 'document';
+    }
+
+    /** @return list<string> textos dos botões de resposta rápida, sem os vazios */
+    public static function quickReplies(array $data): array
+    {
+        return array_values(array_filter(array_map(fn ($t) => trim((string) $t), (array) ($data['quick_replies'] ?? [])), fn ($t) => $t !== ''));
     }
 
     /**

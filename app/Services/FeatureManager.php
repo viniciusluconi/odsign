@@ -50,6 +50,9 @@ class FeatureManager
         ['key' => 'envelopes.ai_recipients', 'name' => 'Envio com IA', 'area' => 'app', 'default_enabled' => false],
         // Programa de indicação (02/12/2026): nasce desligado (recurso novo), ligado no padrão global quando o dono decidir.
         ['key' => 'referral', 'name' => 'Indique e ganhe', 'area' => 'app', 'default_enabled' => false],
+        // Assinatura feita toda pelo WhatsApp (11/12/2026): integração nova, nasce desligada; depende das ações
+        // signing_whatsapp prontas em Superadmin › WhatsApp (modelo aprovado e o ID do Flow).
+        ['key' => 'whatsapp_signing', 'name' => 'Assinatura pelo WhatsApp', 'area' => 'app', 'default_enabled' => false],
         // Formas de entrar no login (conferidas depois que a pessoa é identificada; valem também para o Superadmin).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.

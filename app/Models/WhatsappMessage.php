@@ -22,7 +22,7 @@ class WhatsappMessage extends Model
     /** Ordem de avanço: um status antigo que chega atrasado pelo webhook não faz a mensagem "voltar". */
     public const PROGRESS = ['queued' => 0, 'accepted' => 1, 'sent' => 2, 'delivered' => 3, 'read' => 4];
 
-    protected $fillable = ['account_id', 'user_id', 'recipient_id', 'envelope_id', 'action', 'template_name', 'language', 'to', 'wa_id', 'wamid', 'status', 'counts_quota', 'error_code', 'error', 'pricing_category', 'pricing_type', 'billable', 'sent_at', 'delivered_at', 'read_at', 'failed_at'];
+    protected $fillable = ['account_id', 'user_id', 'recipient_id', 'envelope_id', 'whatsapp_signing_id', 'action', 'template_name', 'language', 'to', 'wa_id', 'wamid', 'status', 'counts_quota', 'error_code', 'error', 'pricing_category', 'pricing_type', 'billable', 'sent_at', 'delivered_at', 'read_at', 'failed_at'];
 
     protected $casts = ['counts_quota' => 'boolean', 'billable' => 'boolean', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'read_at' => 'datetime', 'failed_at' => 'datetime'];
 
@@ -39,6 +39,12 @@ class WhatsappMessage extends Model
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(Recipient::class);
+    }
+
+    /** Assinatura pelo WhatsApp a que a mensagem pertence (pedido com o PDF, Flow de confirmação ou botões de motivo). */
+    public function signing(): BelongsTo
+    {
+        return $this->belongsTo(WhatsappSigning::class, 'whatsapp_signing_id');
     }
 
     /** Mensagens que contam na cota mensal do plano da conta (as que falharam ou não saíram não contam). */

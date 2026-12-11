@@ -121,7 +121,11 @@ class WhatsAppService
             if (! $template->isApproved()) {
                 $issues[] = 'O modelo "'.$template->name.'" ainda não está aprovado pela Meta ('.(WhatsappTemplate::STATUS_LABELS[$template->status] ?? $template->status).').';
             }
-            array_push($issues, ...TemplateSchema::issues($template, $def['category'], $def['variables'], $action->mapping ?? []));
+            array_push($issues, ...TemplateSchema::issues($template, $def['category'], $def['variables'], $action->mapping ?? [], $def));
+        }
+        // Assinatura pelo WhatsApp: o Assinar abre o Flow de confirmação (CPF e aceite), publicado na Meta.
+        if (! empty($def['replies']) && ! preg_match('/^\d{5,30}$/', (string) $action?->option('flow_id'))) {
+            $issues[] = 'Informe o ID do Flow de confirmação (CPF e aceite), publicado na Meta.';
         }
         if ($action && ! $action->active && ! $issues) {
             $issues[] = 'Ação desligada.';
@@ -186,7 +190,7 @@ class WhatsAppService
      * @param  array<string, string|null>  $values  variáveis da ação
      * @param  array{account_id?: int|null, user_id?: int|null, recipient_id?: int|null, envelope_id?: string|null}  $context
      */
-    public function sendNow(string $action, string $to, array $values, array $context = [], bool $test = false): WhatsappMessage
+    public function sendNow(string $action, string $to, array $values, array $context = [], bool $test = false, array $extras = []): WhatsappMessage
     {
         $def = WhatsAppActions::get($action) ?? throw new RuntimeException('Ação desconhecida.');
         $status = $this->status($action);
@@ -199,7 +203,7 @@ class WhatsAppService
         if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
             throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
         }
-        [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
+        [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'], $extras);
         if ($error = $this->deliver($message, $components)) {
             throw new RuntimeException($error->publicMessage());
         }
@@ -291,7 +295,7 @@ class WhatsAppService
             if (! $hit || collect($def['avoid'] ?? [])->contains(fn ($w) => str_contains($name, $w)) || (! $code && $t->category === 'AUTHENTICATION')) {
                 continue;
             }
-            if (TemplateSchema::issues($t, $def['category'], $def['variables'], TemplateSchema::autoMapping($t, $def['variables']))) {
+            if (TemplateSchema::issues($t, $def['category'], $def['variables'], TemplateSchema::autoMapping($t, $def['variables']), $def)) {
                 continue;
             }
             $score = ($t->isApproved() ? 100 : ($t->status === 'PENDING' ? 50 : 0))
@@ -318,7 +322,7 @@ class WhatsAppService
         foreach (WhatsAppActions::ACTIONS as $key => $def) {
             $a = WhatsappAction::with('template')->firstOrNew(['action' => $key]);
             $current = $a->template;
-            $currentOk = $current && ! TemplateSchema::issues($current, $def['category'], $def['variables'], $a->mapping ?? []);
+            $currentOk = $current && ! TemplateSchema::issues($current, $def['category'], $def['variables'], $a->mapping ?? [], $def);
             if ($currentOk && $current->isApproved()) {
                 $out['kept'][$key] = $current->name;
 
@@ -354,14 +358,15 @@ class WhatsAppService
 
     /**
      * Cria o registro (conta na cota na hora, para dois envios simultâneos não passarem do limite) e os components.
+     * $extras: o PDF do cabeçalho e o payload dos botões de resposta (TemplateSchema::components).
      *
      * @return array{0: WhatsappMessage, 1: list<array<string, mixed>>}
      */
-    protected function prepare(string $action, string $to, array $values, array $context, bool $countsQuota): array
+    public function prepare(string $action, string $to, array $values, array $context, bool $countsQuota, array $extras = []): array
     {
         $a = $this->action($action);
         $template = $a->template;
-        $components = TemplateSchema::components($template, $a->mapping ?? [], $values);
+        $components = TemplateSchema::components($template, $a->mapping ?? [], $values, $extras);
         $message = WhatsappMessage::create($this->base($action, $to, $context) + [
             'template_name' => $template->name,
             'language' => $template->language,
@@ -370,6 +375,28 @@ class WhatsAppService
         ]);
 
         return [$message, $components];
+    }
+
+    /**
+     * Mensagem de sessão (fora de modelo), dentro da janela de 24 h aberta pela pessoa: só a assinatura pelo WhatsApp
+     * (WhatsAppActions::SESSION). Fica no histórico sem o texto e não conta na cota (a cota conta os modelos).
+     *
+     * @param  array<string, mixed>  $content  {type: interactive|text, ...}
+     */
+    public function sendSession(string $action, string $to, array $content, array $context = [], ?string $replyTo = null): ?WhatsappMessage
+    {
+        $message = WhatsappMessage::create($this->base($action, $to, $context) + ['status' => 'queued', 'counts_quota' => false]);
+        try {
+            $res = $this->client()->sendMessage($message->to, $content, self::CALLBACK_PREFIX.$message->id, $replyTo);
+            $message->update(['status' => 'accepted', 'wamid' => $res['messages'][0]['id'] ?? null, 'wa_id' => $res['contacts'][0]['wa_id'] ?? null]);
+
+            return $message;
+        } catch (MetaApiException $e) {
+            $message->update(['status' => 'failed', 'failed_at' => now(), 'error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
+            Log::warning('Falha no envio pelo WhatsApp', ['message_id' => $message->id, 'action' => $action, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /** @return array<string, mixed> */
@@ -385,6 +412,39 @@ class WhatsAppService
         ];
     }
 
+    /** Nome do Flow de confirmação da assinatura pelo WhatsApp na conta da Meta. */
+    public const SIGNING_FLOW = 'odsign_confirmar';
+
+    /**
+     * Flow de confirmação da assinatura pelo WhatsApp (CPF e aceite, resources/whatsapp/flows/odsign_confirmar.json):
+     * cria e publica na Meta pela integração, ou reaproveita o que já existe com o mesmo nome (o rascunho é publicado), e
+     * grava o ID nas opções da ação. Nada a fazer quando a ação já tem o ID. Devolve o ID.
+     */
+    public function ensureSigningFlow(): string
+    {
+        $action = WhatsappAction::firstOrNew(['action' => 'signing_whatsapp']);
+        if ($id = (string) $action->option('flow_id')) {
+            return $id;
+        }
+        $client = $this->client();
+        $existing = collect($client->flows())->first(fn ($f) => ($f['name'] ?? null) === self::SIGNING_FLOW && in_array($f['status'] ?? null, ['DRAFT', 'PUBLISHED'], true));
+        if ($existing) {
+            $id = (string) $existing['id'];
+            if ($existing['status'] === 'DRAFT') {
+                $client->publishFlow($id);
+            }
+        } else {
+            $json = (string) file_get_contents(resource_path('whatsapp/flows/'.self::SIGNING_FLOW.'.json'));
+            $id = $client->createFlow(self::SIGNING_FLOW, ['OTHER'], (string) json_encode(json_decode($json, true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
+        $action->options = ['flow_id' => $id] + ($action->options ?? []);
+        $action->active ??= false;
+        $action->save();
+        $this->forget();
+
+        return $id;
+    }
+
     /**
      * Cria o modelo a partir do formulário (editor ou recomendado).
      *
@@ -392,7 +452,9 @@ class WhatsAppService
      */
     public function createFromForm(array $data, ?User $by = null): WhatsappTemplate
     {
-        $built = TemplateBuilder::build($data);
+        // Documento no cabeçalho: a Meta pede um PDF de exemplo na aprovação (Resumable Upload API).
+        $example = TemplateBuilder::isDocument($data) ? $this->client()->uploadExample(ExamplePdf::make(), 'application/pdf', 'exemplo.pdf') : null;
+        $built = TemplateBuilder::build($data, $example);
 
         return $this->createTemplate($built['payload'], $by, $built['variables']);
     }
@@ -617,13 +679,31 @@ class WhatsAppService
             foreach ($entry['changes'] ?? [] as $change) {
                 $value = is_array($change['value'] ?? null) ? $change['value'] : [];
                 match ($change['field'] ?? null) {
-                    'messages' => $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []),
+                    'messages' => $this->messages($value),
                     'message_template_status_update' => $this->templateStatus($value),
                     'message_template_quality_update' => $this->templateChange($value, ['quality' => strtoupper((string) ($value['new_quality_score'] ?? 'UNKNOWN'))]),
                     'template_category_update' => $this->categoryChange($value),
                     'phone_number_quality_update', 'phone_number_name_update', 'account_update', 'account_review_update', 'business_capability_update' => $this->snapshotChanged($change['field'], $value),
                     default => null,
                 };
+            }
+        }
+    }
+
+    /**
+     * Campo "messages": a situação das enviadas e, das mensagens que chegam, só o clique nos botões e a resposta do Flow
+     * da assinatura pelo WhatsApp, casados com uma mensagem nossa (WhatsAppSigning::incoming). O resto (texto, mídia,
+     * reações, outros cliques) é descartado sem ser lido nem guardado.
+     */
+    protected function messages(array $value): void
+    {
+        $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []);
+        if (is_array($value['messages'] ?? null) && $value['messages']) {
+            try {
+                app(WhatsAppSigning::class)->incoming($value);
+            } catch (\Throwable $e) {
+                // O webhook responde 200 de qualquer jeito: a Meta não reenvia, e a pessoa recebe a resposta de erro ao tocar de novo.
+                Log::warning('Falha ao tratar resposta da assinatura pelo WhatsApp', ['error' => $e->getMessage()]);
             }
         }
     }
@@ -676,6 +756,10 @@ class WhatsAppService
             }
             if ($data) {
                 $message->update($data);
+                // Assinatura pelo WhatsApp: "lida" entra na trilha (Documento visualizado no WhatsApp), sem valer para assinar.
+                if ($message->action === 'signing_whatsapp' && isset($data['read_at'])) {
+                    app(WhatsAppSigning::class)->read($message);
+                }
             }
         }
     }
