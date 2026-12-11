@@ -8,8 +8,9 @@ precisa pela API pública e aponta para os dois nos links.
 ## Central de ajuda
 
 - **Artigos**: editados no painel do Libredesk (`atende.orvya.net`, Central de ajuda › ODSign; 11 coleções e 93 artigos na
-  importação, vindos dos arquivos Markdown da antiga central do site). Todos com a IA desligada (`ai_enabled`): o ODSign não
-  tem IA no produto. As capturas de tela continuam no site, em `odsign.com.br/media/docs/`: não apague essa pasta.
+  importação, vindos dos arquivos Markdown da antiga central do site). Desde 11/12/2026, com a IA ligada (`ai_enabled`): são a
+  base do assistente do chat (`docs/integracoes/atendimento.md`), que só busca nos artigos desta central. Artigo novo nasce
+  com a IA desligada no Libredesk: ligue para o assistente usá-lo. As capturas de tela continuam no site, em `odsign.com.br/media/docs/`: não apague essa pasta.
 - **Endereços**: `/pt-BR/articles/{slug}` e `/pt-BR/collections/{slug}`, com os slugs da central antiga. No app, só por
   `App\Services\Help\HelpCenter`. O Libredesk gera o slug pelo título ao criar um artigo pela API ou pelo painel: artigo novo
   citado pelo app precisa ter o slug conferido (ou acertado no banco do Libredesk, `help_articles.slug`).
@@ -20,7 +21,8 @@ precisa pela API pública e aponta para os dois nos links.
   certificado `odsign-ajuda`, webroot `/var/www/html`). O painel e a API do Libredesk não abrem por esse domínio. O registro
   `ajuda` da zona na Hostinger aponta para a VPS.
 - **Buscadores**: `robots.txt` e `sitemap.xml` do próprio Libredesk.
-- Sem chat com a equipe e sem medição de audiência na central.
+- Chat do atendimento na central (caixa Site e app ODSign do Libredesk, `livechat_inbox_id` da central) e no site; sem
+  medição de audiência na central.
 
 ## O que o site consome deste app
 

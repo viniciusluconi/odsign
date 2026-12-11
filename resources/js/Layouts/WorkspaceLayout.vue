@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowDropDown, ChevronLeft, ChevronRight, CircleHelp, History, Menu, Search, Settings, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -15,6 +15,7 @@ import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 import { useWorkspaceAppearance } from '@/composables/useWorkspaceAppearance';
 import { useSidebar } from '@/composables/useSidebar';
+import { loadSupportChat, logoutSupportChat, openSupportChat } from '@/lib/supportChat';
 
 const props = defineProps<{ superadmin?: boolean; home: string }>();
 const page = usePage();
@@ -51,11 +52,15 @@ const superadminItem = { label: 'Superadmin', action: () => router.visit(route(h
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
-// Ajuda: a central de ajuda, no site.
+// Ajuda: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget no canto.
+const chat = computed(() => page.props.help?.chat ?? null);
+onMounted(() => { if (chat.value) loadSupportChat(chat.value); });
+watch(chat, (value) => { if (value) loadSupportChat(value); });
 const help = computed(() => {
     const url = page.props.help?.url;
     return [
         ...(url ? [{ label: 'Central de ajuda', action: () => window.open(url, '_blank', 'noopener') }] : []),
+        ...(chat.value ? [{ label: 'Falar com o atendimento', action: openSupportChat }] : []),
     ];
 });
 // Menus da barra superior só com o texto, como o submenu de Configurações (08/12/2026).
@@ -73,7 +78,7 @@ const menu = computed(() => [
     // No celular, a ajuda fica aqui; no computador, no botão da barra superior.
     ...(!desktop.value && help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
     { divider: true, label: '' },
-    { label: 'Sair', action: () => router.post(route('logout')) },
+    { label: 'Sair', action: () => { logoutSupportChat(); router.post(route('logout')); } },
 ]);
 // Seletor da conta na barra superior (como o seletor do projeto do console do Firebase).
 const accountMenu = computed(() => {

@@ -401,6 +401,36 @@ class Notifier
     }
 
     /**
+     * Código do chat do atendimento (Libredesk), para a pessoa confirmar que a conta é dela (AtendeIdentity). Sai na hora:
+     * a resposta no chat é sempre a mesma, então a falha só fica no log.
+     *
+     * @param  array<string, string|null>  $values  codigo, nome, minutos
+     */
+    public function supportCode(string $to, array $values): void
+    {
+        $app = config('app.name');
+        $mail = new EnvelopeNotification(
+            'Código para o atendimento do '.$app.': '.$values['codigo'],
+            'Confirme que é você',
+            array_filter([
+                ($values['nome'] ?? null) ? "Olá, {$values['nome']}." : null,
+                'Para o atendimento do '.$app.' consultar e resolver o que você pediu na sua conta, informe este código na conversa.',
+                'Se você não pediu atendimento, ignore este e-mail: sem o código, nada é feito na sua conta.',
+            ]),
+            note: 'Informe este código só na conversa que você mesmo abriu no chat do site ou do app do '.$app.'. A equipe do '.$app.' nunca pede este código por telefone e nunca pede a sua senha.',
+            icon: 'codigo',
+            lead: 'O código vale por '.($values['minutos'] ?? '10').' minutos.',
+            code: (string) $values['codigo'],
+            noteTitle: 'Não compartilhe este código',
+        );
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enviar o código do atendimento por e-mail', ['error' => self::safeError($e)]);
+        }
+    }
+
+    /**
      * Código do cadastro público, para confirmar o e-mail (na hora, fora da fila). Sem o nome digitado no formulário: até o
      * código certo, quem preencheu pode não ser o dono do endereço.
      *

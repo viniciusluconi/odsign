@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountApiController;
+use App\Http\Controllers\Api\AtendeToolsController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Api\TemplateApiController;
@@ -41,6 +42,12 @@ Route::get('/openapi.yaml', [PublicSiteController::class, 'openApi'])->defaults(
 Route::prefix('public/site')->middleware(SiteApiKey::class)->name('api.public.site.')->group(function () {
     Route::post('/contact', [PublicSiteController::class, 'contact'])->middleware('throttle:site-api-contact')->name('contact');
     Route::post('/metrics', [PublicSiteController::class, 'metrics'])->name('metrics');
+});
+
+// Ferramentas do assistente de IA do atendimento no Libredesk (docs/integracoes/atendimento.md): nascem desligadas (404).
+Route::prefix('atende/ferramentas')->middleware('throttle:240,1')->name('support.atende.')->group(function () {
+    Route::get('/', [AtendeToolsController::class, 'index'])->name('tools');
+    Route::post('/{name}', [AtendeToolsController::class, 'call'])->where('name', '[a-z_]{1,60}')->name('call');
 });
 
 // App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login, o

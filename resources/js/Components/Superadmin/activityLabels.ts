@@ -23,6 +23,8 @@ export const ACTION_LABELS: Record<string, string> = {
     two_factor_recovery_used: 'entrou com um código de recuperação:',
     user_invited: 'enviou o convite para o',
     password_link_sent: 'enviou o link para criar nova senha ao',
+    support_identity: 'confirmou a identidade no chat do atendimento:',
+    support_action: 'fez pelo chat do atendimento:',
     email_change_requested: 'pediu a troca do e-mail de login de',
     email_changed: 'confirmou a troca do e-mail de login de',
     email_change_canceled: 'cancelou a troca do e-mail de login de',

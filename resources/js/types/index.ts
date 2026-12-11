@@ -9,6 +9,13 @@ export interface AuthUser {
     account: { id: number; name: string } | null;
 }
 
+/** Widget do Libredesk: endereço, caixa e o JWT da pessoa (sem ele, o chat abre como visitante). */
+export interface SupportChat {
+    baseURL: string;
+    inboxID: string;
+    userJWT: string | null;
+}
+
 export interface SharedProps {
     app: { name: string; env: string; logo_url: string | null; superadmin_logo_url?: string | null; favicon_url: string; superadmin_favicon_url?: string; version: string };
     auth: { user: AuthUser | null; impersonating: { by: string | null; since?: string | null; until?: string | null } | null };
@@ -23,8 +30,8 @@ export interface SharedProps {
     notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
-    /** Central de ajuda (no site); null no Superadmin e sem login. */
-    help: { url: string | null } | null;
+    /** Central de ajuda e chat do atendimento (Libredesk); null no Superadmin e sem login, e o chat também no "acessar como". */
+    help: { url: string | null; chat: SupportChat | null } | null;
     flash: {
         success: string | null;
         error: string | null;
