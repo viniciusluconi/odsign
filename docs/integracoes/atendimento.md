@@ -53,7 +53,8 @@ cartão, a senha em si, link de assinatura, documentos, fotos e códigos. Esses 
 A Política de privacidade, o Acordo e os Termos 2.17 (publicados em 11/12/2026, `docs/legal/textos-2.17.md`) registram o
 **fim** do chat, do assistente virtual e da consulta da conta pelo assistente. O chat deste documento foi ligado no mesmo
 dia, depois da 2.17: até uma versão nova dos textos voltar a prevê-los (finalidade, a Anthropic como suboperadora no
-atendimento e o cookie do widget, `libredesk-*`), o chat fica em desacordo com os textos publicados. Decisão do dono.
+atendimento e o cookie do widget, `libredesk-*`), o chat fica em desacordo com os textos publicados. **Risco aceito pelo
+dono em 11/12/2026**: o chat fica no ar até a versão nova; não desligue por causa disso.
 
 Os dados dos envelopes são Dados do Cliente, e o Acordo (7.2) pede 30 dias de aviso antes de um suboperador novo. O aviso
 de 08/12/2026 (textos 2.16) para o assistente foi encerrado pela 2.17. Por isso as quatro ferramentas de envelope ficam

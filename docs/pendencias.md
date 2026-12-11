@@ -149,8 +149,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Cadastro sem celular (07/12/2026, `docs/modulos/cadastro-publico.md`): publicar as versões novas dos apps (as publicadas ainda mostram o campo, que é ignorado, e pedem o código também no Google e na Apple, agora por e-mail); rever, fora daqui, o site e os Termos de uso (4.1) onde citam o celular no cadastro (a Política 2.14 e a central de ajuda foram corrigidas em 08/12/2026); e excluir na Meta o modelo `confirmacao_cadastro`.
 - Chat e assistente do atendimento no Libredesk (11/12/2026, `docs/integracoes/atendimento.md`), ligado depois da publicação
   dos textos 2.17, que registram o fim do chat e do assistente. Falta, com o dono: (1) textos legais novos com o chat, o
-  assistente (Anthropic no atendimento), a consulta e as ações na conta e o cookie do widget, ou desligar o chat
-  (`support:atende --off` e o componente `atendimento` dos layouts do site) até lá; (2) ferramentas de envelope fechadas
+  assistente (Anthropic no atendimento), a consulta e as ações na conta e o cookie do widget; até lá, o chat fica no ar
+  por decisão do dono (risco aceito em 11/12/2026); (2) ferramentas de envelope fechadas
   (`--envelopes-from=nunca`) até um aviso novo de 30 dias; (3) o chat nos apps do iPhone e do Android (hoje só no app web,
   no site e na central); (4) pôr agentes na equipe Suporte ODSign do Libredesk se outras pessoas forem atender.
 - Fim do atendimento pelo WhatsApp e do chat no app (11/12/2026), com a central de ajuda no Libredesk deste servidor (`docs/site-e-ajuda.md`). Política de privacidade e Acordo 2.17 publicados e chat retirado do site em 11/12/2026. Falta, com o dono: (3) tirar o número do WhatsApp do sistema de atendimento da equipe, se ainda estiver ligado lá; (4) rever os artigos da central contra o app atual (vieram da central do site, revisados até 08/12/2026).
