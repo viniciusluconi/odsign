@@ -10,6 +10,7 @@ use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\WhatsApp\ExamplePdf;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\TemplateBuilder;
@@ -164,6 +165,8 @@ class WhatsAppController extends Controller
             'active' => (bool) $a?->active,
             'mapping' => (object) ($a?->mapping ?? []),
             'required' => $key === 'phone_verification' ? (bool) ($a?->option('required', true) ?? true) : null,
+            'flow_id' => ! empty($def['replies']) ? (string) $a?->option('flow_id', '') : null,
+            'document' => ! empty($def['document']),
             'ready' => $status['ready'],
             'issues' => $status['issues'],
             'warnings' => $a?->template ? TemplateSchema::warnings($a->template, $def['category']) : [],
@@ -343,7 +346,8 @@ class WhatsAppController extends Controller
             'mapping' => ['nullable', 'array'],
             'mapping.*' => ['nullable', 'string', 'max:40'],
             'required' => ['nullable', 'boolean'],
-        ]);
+            'flow_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
+        ], ['flow_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.']);
         $a = WhatsappAction::firstOrNew(['action' => $action]);
         $template = isset($data['template_id']) ? WhatsappTemplate::find($data['template_id']) : null;
         $mapping = array_filter($data['mapping'] ?? [], fn ($v) => $v !== null && $v !== '');
@@ -352,7 +356,7 @@ class WhatsAppController extends Controller
         }
         $active = $request->has('active') ? (bool) $data['active'] : $a->active;
         if ($active && $template) {
-            $problems = TemplateSchema::issues($template, $def['category'], $def['variables'], $mapping);
+            $problems = TemplateSchema::issues($template, $def['category'], $def['variables'], $mapping, $def);
             if ($problems) {
                 throw ValidationException::withMessages(['mapping' => $problems[0]]);
             }
@@ -364,7 +368,11 @@ class WhatsAppController extends Controller
             'whatsapp_template_id' => $template?->id,
             'active' => $active,
             'mapping' => $template ? $mapping : null,
-            'options' => $action === 'phone_verification' ? ['required' => (bool) ($data['required'] ?? $a->option('required', true))] : $a->options,
+            'options' => match (true) {
+                $action === 'phone_verification' => ['required' => (bool) ($data['required'] ?? $a->option('required', true))],
+                ! empty($def['replies']) && $request->has('flow_id') => array_filter(['flow_id' => $data['flow_id'] ?? null]) ?: null,
+                default => $a->options,
+            },
         ]);
         $a->save();
         $this->whatsapp->forget();
@@ -401,7 +409,13 @@ class WhatsAppController extends Controller
         // Detalhe da Meta só do envio deste teste (sem pegar o erro de um teste anterior quando nem chegou a enviar).
         $before = (int) WhatsappMessage::max('id');
         try {
-            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true);
+            // Modelos com documento: o PDF de exemplo; botões de resposta com um payload que não casa com nenhuma assinatura.
+            $extras = array_filter([
+                'document' => ! empty($def['document']) && $this->whatsapp->action($action)?->template
+                    ? ['id' => $this->whatsapp->client()->uploadMedia(ExamplePdf::make(), 'application/pdf', 'exemplo.pdf'), 'filename' => 'exemplo.pdf'] : null,
+                'replies' => ! empty($def['replies']) ? array_map(fn () => 'odsign_teste', $def['replies']) : null,
+            ]);
+            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true, extras: $extras);
         } catch (RuntimeException $e) {
             $detail = WhatsappMessage::where('id', '>', $before)->where('action', $action)->where('user_id', $request->user()->id)->latest('id')->value('error');
 

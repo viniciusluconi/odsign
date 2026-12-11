@@ -11,6 +11,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Dates;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -180,9 +181,12 @@ class Notifier
             return;
         }
         try {
-            $channel === 'sms'
-                ? app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $audit)
-                : app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $audit);
+            match (true) {
+                $channel === 'sms' => app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $audit),
+                // Assinatura pelo WhatsApp: o pedido com o PDF e os botões, no lugar do convite e do lembrete com link.
+                $channel === 'whatsapp' && $token && $r->hasAuth('whatsapp_sign') && in_array($action, ['signing_invite', 'signing_reminder'], true) => app(WhatsAppSigning::class)->request($e, $r, $token, $audit),
+                default => app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $audit),
+            };
         } catch (\Throwable $ex) {
             Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'recipient' => $r->id, 'error' => $ex->getMessage()]);
         }
@@ -191,6 +195,14 @@ class Notifier
     /** Documento concluído pelo celular só para quem não tem e-mail (com e-mail, o aviso por e-mail já leva o link). */
     protected function mobileCompleted(Envelope $e, Recipient $r, ?string $token): void
     {
+        // Quem assinou pelo WhatsApp recebe o PDF assinado na conversa (mesmo com e-mail); sem a ação, o aviso com link.
+        try {
+            if (app(WhatsAppSigning::class)->completed($e, $r)) {
+                return;
+            }
+        } catch (\Throwable $ex) {
+            Log::warning('Falha ao preparar o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+        }
         if (! $r->email) {
             $this->mobile('envelope_completed', $e, $r, $token);
         }

@@ -19,6 +19,20 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ## Pendências abertas
 
+### Assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/whatsapp.md`)
+
+- Código pronto e testado só com a Meta simulada; nada foi criado na conta da Meta nem ligado em produção. Antes de ligar
+  a funcionalidade `whatsapp_signing` (desligada): verificação da empresa e nome do número aprovados na Meta; criar os
+  modelos `odsign_assinar` e `odsign_assinado` (Superadmin › WhatsApp › Modelos › Criar recomendados); publicar o Flow
+  `resources/whatsapp/flows/odsign_confirmar.json` no WhatsApp Manager e colar o ID em Mensagens › Assinatura pelo
+  WhatsApp; um teste de ponta a ponta com um celular de verdade (o limite real de tamanho do PDF no cabeçalho é para
+  conferir).
+- Textos legais (no site, com a revisão do dono): cláusula nos Termos aceitando a assinatura pelo WhatsApp e a Política
+  de privacidade com a Meta como operadora do PDF e do CPF digitado no Flow e a leitura dos cliques (exceção à regra
+  dos canais).
+- Fica para depois: a forma nos apps do iPhone e do Android (hoje os apps não a oferecem) e o "identity change check" da
+  Meta (número reciclado).
+
 ### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
 
 - Pronto e testado aqui (suíte completa e `SharedHostingTest`): `HOSTING=shared` (filas, troca de versão e backup pelo

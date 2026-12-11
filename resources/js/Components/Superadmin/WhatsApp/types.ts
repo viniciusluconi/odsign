@@ -13,8 +13,8 @@ export interface WaParameter {
     label: string;
     index?: number;
     url?: string;
-    /** Botão: "url" (link) ou "copy_code" (copiar código). */
-    kind?: 'url' | 'copy_code';
+    /** Botão: "url" (link), "copy_code" (copiar código) ou "quick_reply" (resposta); cabeçalho: "document" (o PDF). */
+    kind?: 'url' | 'copy_code' | 'quick_reply' | 'document';
 }
 
 export type WaCategory = 'UTILITY' | 'AUTHENTICATION';
@@ -68,6 +68,10 @@ export interface WaAction {
     active: boolean;
     mapping: Record<string, string>;
     required: boolean | null;
+    /** Assinatura pelo WhatsApp: ID do Flow de confirmação (CPF e aceite) publicado na Meta; null nas demais ações. */
+    flow_id: string | null;
+    /** O modelo leva o PDF no cabeçalho, preenchido pelo app. */
+    document: boolean;
     ready: boolean;
     issues: string[];
     warnings: string[];
