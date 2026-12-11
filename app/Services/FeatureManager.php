@@ -45,14 +45,14 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
-        // Envio com IA (11/12/2026): de base (grátis em todos os planos, dentro do limite de leituras de AiReadings) e
-        // nascida desligada no padrão global, ligada pelo dono depois do teste com documentos reais e do Acordo novo.
-        ['key' => 'envelopes.ai_recipients', 'name' => 'Envio com IA', 'area' => 'app', 'default_enabled' => false],
+        // Envio com IA (11/12/2026): de base (grátis em todos os planos, dentro do limite de leituras de AiReadings), ligada
+        // pelo dono no mesmo dia com a Política 2.17; só aparece com a integração Anthropic ligada e com a chave.
+        ['key' => 'envelopes.ai_recipients', 'name' => 'Envio com IA', 'area' => 'app'],
         // Programa de indicação (02/12/2026): nasce desligado (recurso novo), ligado no padrão global quando o dono decidir.
         ['key' => 'referral', 'name' => 'Indique e ganhe', 'area' => 'app', 'default_enabled' => false],
-        // Assinatura feita toda pelo WhatsApp (11/12/2026): integração nova, nasce desligada; depende das ações
-        // signing_whatsapp prontas em Superadmin › WhatsApp (modelo aprovado e o ID do Flow).
-        ['key' => 'whatsapp_signing', 'name' => 'Assinatura pelo WhatsApp', 'area' => 'app', 'default_enabled' => false],
+        // Assinatura feita toda pelo WhatsApp (11/12/2026): ligada pelo dono no mesmo dia com a Política 2.17; só aparece
+        // com as ações signing_whatsapp prontas em Superadmin › WhatsApp (modelo aprovado e o ID do Flow).
+        ['key' => 'whatsapp_signing', 'name' => 'Assinatura pelo WhatsApp', 'area' => 'app'],
         // Formas de entrar no login (conferidas depois que a pessoa é identificada; valem também para o Superadmin).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.

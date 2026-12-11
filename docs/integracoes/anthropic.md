@@ -5,9 +5,10 @@ Decisão do dono de 11/12/2026, na proposta "Envio com leitura do documento pela
 destinatários (Anthropic), por escolha de quem envia; o envio sem IA continua o padrão e o administrador pode desligar a
 IA da conta.**
 
-**Situação (11/12/2026):** código pronto e desligado. Nada vai à Anthropic até o dono ligar a integração e a
-funcionalidade, o que depende de: (1) o teste com documentos reais (abaixo) aprovado; (2) a Política de privacidade e o
-Acordo de tratamento de dados 2.17 publicados (`docs/legal/textos-2.17.md`), com os 30 dias do aviso do Acordo.
+**Situação (11/12/2026):** a Política de privacidade, o Acordo de tratamento de dados e os Termos 2.17 foram publicados
+e a funcionalidade `envelopes.ai_recipients` foi ligada no mesmo dia, por decisão do dono, sem esperar os 30 dias do
+aviso de suboperador (`docs/legal/textos-2.17.md`). A IA só aparece com a integração `anthropic` ligada e com a chave
+da API (Superadmin › Integrações), que o dono cola; o teste com documentos reais (abaixo) roda com essa chave.
 
 ## O que a pessoa vê
 

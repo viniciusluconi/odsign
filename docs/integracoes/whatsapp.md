@@ -30,7 +30,7 @@ Retirados (vão só por e-mail ou não existem mais): reenvio com modelo própri
 
 ## Assinatura pelo WhatsApp (11/12/2026)
 
-A pessoa assina sem sair do WhatsApp. Forma de autenticação **Assinatura pelo WhatsApp** (`whatsapp_sign`, vale sozinha), escolhida em Preparar ao lado da forma de envio WhatsApp. Integração nova: nasce desligada (funcionalidade `whatsapp_signing`, Superadmin › Planos › Funcionalidades) e só aparece em Preparar com a ação **Assinatura pelo WhatsApp** pronta (modelo aprovado e o ID do Flow). Serviço: `App\Services\WhatsApp\WhatsAppSigning`; tabela `whatsapp_signings` (um registro por destinatário e por PDF enviado) e `whatsapp_messages.whatsapp_signing_id`.
+A pessoa assina sem sair do WhatsApp. Forma de autenticação **Assinatura pelo WhatsApp** (`whatsapp_sign`, vale sozinha), escolhida em Preparar ao lado da forma de envio WhatsApp. Funcionalidade `whatsapp_signing` (Superadmin › Planos › Funcionalidades), ligada em 11/12/2026 com a Política 2.17; só aparece em Preparar com a ação **Assinatura pelo WhatsApp** pronta (modelo aprovado e o ID do Flow). Serviço: `App\Services\WhatsApp\WhatsAppSigning`; tabela `whatsapp_signings` (um registro por destinatário e por PDF enviado) e `whatsapp_messages.whatsapp_signing_id`.
 
 | Etapa | O que acontece |
 |---|---|

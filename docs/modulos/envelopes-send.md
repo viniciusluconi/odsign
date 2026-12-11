@@ -68,8 +68,8 @@ com o CPF lido no cartão), com os campos dela destacados para conferir antes de
 (ao lado do Enviar documento, que segue sem IA) e **Preencher com IA** em Preparar, com um documento anexado. Só no
 rascunho (nem no modelo nem na correção); nunca apaga nem troca quem já está na lista; a forma de envio sai das regras
 do preenchimento manual. Falhou, a tela segue como sempre. Grátis em todos os planos, com até 1,5 vez o limite de
-envelopes em leituras por mês; o administrador desliga para a conta em Configurações › Dados da empresa. Desligado até
-o teste com documentos reais e a Política 2.17. Detalhes: [`docs/integracoes/anthropic.md`](../integracoes/anthropic.md).
+envelopes em leituras por mês; o administrador desliga para a conta em Configurações › Dados da empresa. Ligado em
+11/12/2026 com a Política 2.17; aparece com a chave da Anthropic na integração. Detalhes: [`docs/integracoes/anthropic.md`](../integracoes/anthropic.md).
 
 ## Modelos
 

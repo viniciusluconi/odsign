@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Catálogo à venda (o mesmo da produção em 30/11/2026; pesquisa e estratégia em docs/estrategia-comercial.md): Starter
- * grátis por um ano (Plan::freeDays), com 10 envelopes por mês, só envio por e-mail (WhatsApp e SMS fora) e autenticação
+ * grátis por um ano (Plan::freeDays), com 5 envelopes por mês (11/12/2026; eram 10), só envio por e-mail (WhatsApp e SMS fora) e autenticação
  * só por link pessoal, assinatura na tela e código por e-mail; e Team, Business, Corporate e Enterprise, só mensais,
  * com 16% de desconto sobre o preço de tabela. Nos pagos, usuários e WhatsApp ilimitados; armazenamento ilimitado em
  * todos; o que muda é o volume de envelopes e os recursos. As migrations 2026_11_23_120000_expand_plan_catalog e
@@ -56,7 +56,7 @@ class PlanCatalogSeeder extends Seeder
         $tiers = [
             // nome, preço de tabela, desconto %, dias grátis, envelopes/mês, WhatsApp/mês (null = ilimitado), SMS/mês
             // (usuários: ilimitados). O Starter só envia por e-mail: WhatsApp e SMS 0.
-            ['Starter', 0.00, 0, 365, 10, 0, 0],
+            ['Starter', 0.00, 0, 365, 5, 0, 0],
             ['Team', 34.52, 16, 0, 50, null, 0],
             ['Business', 82.14, 16, 0, 150, null, 0],
             ['Corporate', 177.38, 16, 0, 400, null, 0],
