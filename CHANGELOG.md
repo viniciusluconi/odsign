@@ -1,5 +1,21 @@
 # Histórico de versões
 
+## [1.3.0] — 09/12/2026
+
+### Notas da revisão
+
+Esta versão deixa um aplicativo conectado criar a conta no ODSign junto com o cadastro dele, para quem assina o Orvya
+começar com as assinaturas eletrônicas prontas, sem um segundo cadastro.
+
+O caminho é só esse: quem se cadastra direto no ODSign continua só no ODSign.
+
+### Alterações realizadas
+
+- Aplicativos conectados: `POST /oauth/provision` cria a conta com os dados do cadastro do aplicativo e devolve os tokens da conexão, sem a tela de consentimento
+- Aplicativos conectados: a permissão de criar contas é por aplicativo (`php artisan oauth:client --provision`, `--allow-provision`, `--deny-provision`) e nasce desligada
+- Aplicativos conectados: a conta que ninguém usou (um usuário, nenhum envelope) é vinculada sozinha; e-mail com conta em uso recusa com o motivo, para o aplicativo pedir o consentimento
+- Aplicativos conectados: a mesma criação pedida de novo devolve a mesma conexão, nunca uma segunda conta
+
 ## [1.2.0] — 01/12/2026
 
 ### Notas da revisão

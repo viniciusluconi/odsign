@@ -16,7 +16,7 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 | `GET /login/codigo` → `LoginController::codeForm` (`login.code`) | Tela `Pages/Auth/LoginCode.vue` só com pedido recente (até `TTL_MINUTES + 5` min); sem ele, volta ao login. O texto não revela se o e-mail existe. |
 | `POST /login/codigo` → `LoginController::verifyCode` (`login.code.verify`, `throttle:10,1`) | Confere de novo `smsAllowed`, o código (`VerificationCodes::verify`) e se o celular atual da pessoa é o que recebeu o código; erro sempre "Código incorreto ou expirado. Confira o código ou peça um novo."; certo, limpa a sessão do pedido e segue para `LoginHandoffs::complete`. |
 | `LoginController::smsAllowed` | Regra única: não é Superadmin, `canSignIn()`, celular preenchido e confirmado, `feature('login.sms', $user)` e ação pronta. Usada também por `SettingsController` (cartão Formas de entrar). |
-| `App\Services\Sms\SmsCodes` (finalidade `login`, ação `login_code`) | Código só como HMAC, 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora por pessoa; SMS termina com `@host #código` do app (`SmsCodes::origin`), mascarado no histórico; fora da cota do plano. |
+| `App\Services\Sms\SmsCodes` (finalidade `login`, ação `login_code`) | Código só como HMAC, 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora por pessoa; SMS sem o endereço do app (08/12/2026), com o código mascarado no histórico; fora da cota do plano. |
 | `routes/auth.php` | As rotas do login, no app. |
 
 ## Regras importantes

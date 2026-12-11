@@ -547,15 +547,12 @@ const appName = computed(() => usePage().props.app.name);
 
                     <UiCard title="Forma de pagamento">
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
-                            <label
-                                v-for="m in METHODS"
-                                :key="m.value"
-                                class="ods-choice-card flex items-start gap-3"
-                            >
+                            <label v-for="m in METHODS" :key="m.value" class="ods-choice-card">
                                 <input v-model="method" type="radio" name="method" :value="m.value" class="ods-radio-input" />
-                                <span class="min-w-0">
-                                    <span class="ods-choice-card-title flex items-center gap-1.5"><component :is="m.icon" :size="18" />{{ m.label }}</span>
-                                    <span class="ods-list-detail">{{ m.hint }}</span>
+                                <span class="ods-choice-card-icon" aria-hidden="true"><component :is="m.icon" :size="20" /></span>
+                                <span class="ods-choice-card-text">
+                                    <span class="ods-choice-card-title">{{ m.label }}</span>
+                                    <span class="ods-choice-card-detail">{{ m.hint }}</span>
                                 </span>
                             </label>
                         </div>

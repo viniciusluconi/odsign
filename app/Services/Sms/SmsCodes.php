@@ -65,13 +65,7 @@ class SmsCodes extends VerificationCodes
     {
         // SMS é curto: a pessoa é chamada pelo primeiro nome.
         $values['nome'] = SmsService::firstName($values['nome'] ?? '');
-        $this->sms->sendNow($action, $phone, $values + ['minutos' => (string) self::TTL_MINUTES], $context + ['origin' => self::origin()]);
-    }
-
-    /** Endereço onde o código é digitado, para a linha "@host #código" do SMS (SmsService::compose). */
-    public static function origin(): ?string
-    {
-        return parse_url((string) config('app.url'), PHP_URL_HOST) ?: null;
+        $this->sms->sendNow($action, $phone, $values + ['minutos' => (string) self::TTL_MINUTES], $context);
     }
 
     public function send(string $purpose, Model $subject, string $phone, array $context = [], array $values = []): Model

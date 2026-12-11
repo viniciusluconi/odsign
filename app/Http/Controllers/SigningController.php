@@ -13,6 +13,7 @@ use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\SignupService;
+use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -73,6 +74,8 @@ class SigningController extends Controller
                 'resend_in' => $smsCodes->cooldown('signing', $r),
                 'ttl' => SmsCodes::TTL_MINUTES,
             ] : null,
+            // A tela só abre conexões com o Google antes do código quando o Firebase pode enviá-lo (FirebasePhoneAuth).
+            'smsFirebase' => app(FirebasePhoneAuth::class)->available('signing'),
             'needsConsent' => ! $r->consent_at,
             // Termo de uso de assinatura: links dos Termos e da Política de privacidade (LGPD, art. 9º).
             'legal' => ['terms_url' => app(SignupService::class)->termsUrl(), 'privacy_url' => app(SignupService::class)->privacyUrl()],

@@ -4,9 +4,14 @@ namespace Tests\Feature;
 
 use App\Jobs\ForwardWhatsAppWebhook;
 use App\Models\Integration;
+use App\Models\Setting;
 use App\Models\User;
+use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
+use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\WhatsApp\ChatwootForwarder;
+use App\Services\WhatsApp\WhatsAppService;
 use App\Support\OutboundUrl;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -16,8 +21,8 @@ use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
- * Atendimento pelo Chatwoot: o webhook da Meta continua no ODSign, que repassa só o que é do atendimento, com o corpo e a
- * assinatura intactos. Nunca chama a Meta nem o Chatwoot de verdade (Http::fake).
+ * Atendimento pelo Chatwoot: o webhook da Meta continua no ODSign, que repassa as mensagens recebidas e a situação das
+ * enviadas, com o corpo e a assinatura intactos, e mostra lá os modelos que envia. Nunca chama a Meta nem o Chatwoot de verdade (Http::fake).
  */
 class ChatwootForwardTest extends TestCase
 {
@@ -88,24 +93,121 @@ class ChatwootForwardTest extends TestCase
         $this->assertContains(ShouldBeEncrypted::class, class_implements(ForwardWhatsAppWebhook::class));
     }
 
-    public function test_only_support_events_of_the_platform_number_are_forwarded(): void
+    public function test_only_messages_and_statuses_of_the_platform_number_are_forwarded(): void
     {
         Queue::fake();
         $this->chatwoot();
         $message = WhatsappMessage::create(['action' => 'envelope_invite', 'to' => '5511987654321', 'status' => 'sent', 'wamid' => 'wamid.CONVITE']);
         $status = fn (string $id, array $extra = []) => ['statuses' => [['id' => $id, 'status' => 'delivered', 'timestamp' => (string) now()->timestamp] + $extra]];
 
-        $this->receive($this->body($status('wamid.CONVITE')))->assertOk();
-        // Situação que chega antes de o ODSign gravar o ID da mensagem: a marca do envio basta.
-        $this->receive($this->body($status('wamid.AINDA_SEM_ID', ['biz_opaque_callback_data' => 'odsign:99'])))->assertOk();
         $this->receive($this->body($this->reply(), '999'))->assertOk();
         $this->receive($this->body(['event' => 'APPROVED'], '222', 'message_template_status_update'))->assertOk();
         $this->receive($this->body($this->reply()), 'sha256=errada')->assertUnauthorized();
         Queue::assertNothingPushed();
-        $this->assertSame('delivered', $message->fresh()->status, 'o ODSign segue recebendo a situação dos envios');
 
+        // A situação dos envios do ODSign espera a cópia do modelo chegar antes; a das respostas da equipe sai na hora.
+        $this->receive($this->body($status('wamid.CONVITE')))->assertOk();
+        // Situação que chega antes de o ODSign gravar o ID da mensagem: a marca do envio basta.
+        $this->receive($this->body($status('wamid.AINDA_SEM_ID', ['biz_opaque_callback_data' => 'odsign:99'])))->assertOk();
         $this->receive($this->body($status('wamid.RESPOSTA_DA_EQUIPE')))->assertOk();
-        Queue::assertPushed(ForwardWhatsAppWebhook::class, 1);
+        $this->assertSame('delivered', $message->fresh()->status, 'o ODSign segue recebendo a situação dos envios');
+        $this->assertSame([ChatwootForwarder::STATUS_DELAY, ChatwootForwarder::STATUS_DELAY, null], Queue::pushed(ForwardWhatsAppWebhook::class)->map(fn ($job) => $job->delay)->all());
+    }
+
+    protected function template(string $action, string $name, string $category, array $components, array $mapping): void
+    {
+        Setting::put('whatsapp.snapshot', json_encode(['numbers' => [['id' => '999', 'display_phone_number' => '+1 555 000'], ['id' => '222', 'display_phone_number' => '+55 45 3000-0000']]]));
+        $t = WhatsappTemplate::create(['name' => $name, 'language' => 'pt_BR', 'category' => $category, 'status' => 'APPROVED', 'components' => $components]);
+        WhatsappAction::updateOrCreate(['action' => $action], ['whatsapp_template_id' => $t->id, 'active' => true, 'mapping' => $mapping]);
+        app(WhatsAppService::class)->forget();
+    }
+
+    protected function inviteTemplate(): void
+    {
+        $this->template('signing_invite', 'odsign_convite', 'UTILITY', [
+            ['type' => 'BODY', 'text' => 'Olá, {{1}}. Você recebeu o documento *{{2}}*, enviado por {{3}}.'],
+            ['type' => 'FOOTER', 'text' => 'Link pessoal: não encaminhe esta mensagem.'],
+            ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Revisar e assinar', 'url' => rtrim((string) config('app.url'), '/').'/assinar/{{1}}']]],
+        ], ['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'empresa', 'button.0' => 'link']);
+    }
+
+    protected const INVITE = ['nome' => 'Maria', 'documento' => 'Contrato 2026', 'empresa' => 'Imobiliária', 'link' => 'k3J9xQ2mWvZ'];
+
+    protected function fakeSend(int $chatwoot = 200, string $waId = '551187654321'): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => fn () => Http::response(['contacts' => [['wa_id' => $waId]], 'messages' => [['id' => 'wamid.ENVIADA'.WhatsappMessage::whereNotNull('wamid')->count()]]]),
+            'atendimento.exemplo.com.br/*' => Http::response('', $chatwoot),
+        ]);
+    }
+
+    public function test_sent_template_is_shown_in_chatwoot_without_the_personal_link(): void
+    {
+        $this->chatwoot();
+        $this->inviteTemplate();
+        $this->fakeSend();
+        app(WhatsAppService::class)->queue('signing_invite', '5511987654321', self::INVITE);
+
+        $sent = collect(Http::recorded())->map(fn ($p) => $p[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), 'atendimento'))->values();
+        $this->assertCount(1, $sent);
+        $this->assertSame(self::TARGET, $sent[0]->url());
+        $this->assertTrue($sent[0]->hasHeader('X-Hub-Signature-256', $this->signature($sent[0]->body())));
+        $this->assertStringNotContainsString(self::INVITE['link'], $sent[0]->body());
+        $this->assertStringNotContainsString('/assinar/', $sent[0]->body());
+        $change = $sent[0]->data()['entry'][0]['changes'][0];
+        $this->assertSame('smb_message_echoes', $change['field']);
+        $this->assertSame(['display_phone_number' => '554530000000', 'phone_number_id' => '222'], $change['value']['metadata']);
+        $echo = $change['value']['message_echoes'][0];
+        $this->assertSame(['551187654321', 'wamid.ENVIADA0', 'text'], [$echo['to'], $echo['id'], $echo['type']]);
+        $this->assertSame(['name' => 'odsign_convite', 'sender_name' => config('app.name')], $echo['app_template']);
+        $this->assertSame("Olá, Maria. Você recebeu o documento *Contrato 2026*, enviado por Imobiliária.\n\nLink pessoal: não encaminhe esta mensagem.\n\n[Revisar e assinar]", $echo['text']['body']);
+    }
+
+    public function test_copy_carries_the_number_when_meta_returns_only_the_user_identifier(): void
+    {
+        $this->chatwoot();
+        $this->inviteTemplate();
+        $this->fakeSend(waId: 'BR.13491208655302741918');
+        app(WhatsAppService::class)->queue('signing_invite', '5511987654321', self::INVITE);
+
+        Http::assertSent(function (HttpRequest $r) {
+            $echo = $r->data()['entry'][0]['changes'][0]['value']['message_echoes'][0] ?? [];
+
+            return str_contains($r->url(), 'atendimento') && $echo['to'] === '551187654321' && $echo['to_user_id'] === 'BR.13491208655302741918';
+        });
+    }
+
+    public function test_verification_code_is_hidden_in_chatwoot(): void
+    {
+        $this->chatwoot();
+        $this->template('signing_code', 'odsign_codigo', 'AUTHENTICATION', [
+            ['type' => 'BODY', 'text' => 'Seu código de verificação é *{{1}}*.'],
+            ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Copiar código', 'url' => 'https://www.whatsapp.com/otp/code/?code=otp{{1}}']]],
+        ], ['body.1' => 'codigo', 'button.0' => 'codigo']);
+        $this->fakeSend();
+        app(WhatsAppService::class)->sendNow('signing_code', '5511987654321', ['codigo' => '483920']);
+
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'atendimento') && ! str_contains($r->body(), '483920')
+            && $r->data()['entry'][0]['changes'][0]['value']['message_echoes'][0]['text']['body'] === "Seu código de verificação é *••••••*.\n\n[Copiar código]");
+    }
+
+    public function test_template_is_sent_once_whatever_happens_to_the_copy(): void
+    {
+        $this->inviteTemplate();
+        $this->fakeSend(500);
+        $send = fn () => app(WhatsAppService::class)->queue('signing_invite', '5511987654321', self::INVITE)->fresh();
+        $count = fn (string $host) => collect(Http::recorded())->filter(fn ($p) => str_contains($p[0]->url(), $host))->count();
+
+        $this->assertSame('accepted', $send()->status);
+        $this->assertSame([1, 0], [$count('graph.facebook.com'), $count('atendimento')], 'integração desligada: nenhuma cópia');
+
+        $this->chatwoot();
+        $this->assertSame('accepted', $send()->status);
+        $this->assertSame(2, $count('graph.facebook.com'));
+
+        $this->mock(ChatwootForwarder::class)->shouldReceive('mirror')->once()->andThrow(new \RuntimeException('fila fora do ar'));
+        $this->assertSame('accepted', $send()->status);
+        $this->assertSame(3, $count('graph.facebook.com'));
     }
 
     public function test_failure_is_retried_then_dropped_without_logging_the_content(): void

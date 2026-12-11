@@ -155,10 +155,10 @@
     }
 
     /* ---------------------------------------------------------------- Botões (UiButton) */
-    /* 36 px, pílula, 0 16px, 14/20 500, o ícone de 18 a 8 px do texto; nos botões de texto, o ícone começa a 12 px da
+    /* 38 px, pílula, 0 16px, 14/20 500, o ícone de 18 a 8 px do texto; nos botões de texto, o ícone começa a 12 px da
        borda. */
     .ods-button {
-        --button-height: 2.25rem;
+        --button-height: 2.375rem;
         position: relative;
         display: inline-flex;
         align-items: center;
@@ -1336,11 +1336,17 @@
     }
 
     /* ---------------------------------------------------------------- Cartão de escolha (.ods-choice-card) */
-    /* O seletor grande do Firebase: cartão de raio 8 com o contorno de 1 px; escolhido, o contorno no primary, o fundo no
-       primary a 8% e o título 14/20 500 no primary. O estado vem de aria-checked, aria-pressed ou da opção marcada dentro. */
+    /* O cartão de escolha do Firebase (09/12/2026): raio 8, contorno de 1 px, `16px 20px`, o ícone de 20 no primary a 16 px
+       do texto, o título 14/20 500 e a descrição 12/16 em on-surface-variant, em grade de duas colunas nas telas largas.
+       Escolhido, o contorno no primary, o fundo no primary a 8% e o título no primary; desativado, o fundo em
+       surface-container, tudo em on-surface-variant e sem contorno. O estado vem de aria-checked, aria-pressed ou da opção
+       marcada dentro. */
     .ods-choice-card {
         --hover: var(--state-row);
-        padding: .75rem 1rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 1rem 1.25rem;
         border-radius: var(--shape-sm);
         background-color: var(--surface);
         color: var(--on-surface);
@@ -1351,11 +1357,47 @@
         background-color: color-mix(in oklab, var(--accent-600) 8%, var(--surface));
         box-shadow: inset 0 0 0 1px var(--accent-600);
     }
+    .ods-choice-card-icon {
+        display: inline-flex;
+        flex: none;
+        color: var(--accent-600);
+    }
+    .ods-choice-card-text {
+        min-width: 0;
+    }
     .ods-choice-card-title {
+        display: block;
         font: var(--type-title-small);
+    }
+    .ods-choice-card-detail {
+        display: block;
+        margin-top: .125rem;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
     }
     .ods-choice-card:is([aria-checked='true'], [aria-pressed='true'], :has(:checked)) .ods-choice-card-title {
         color: var(--accent-600);
+    }
+    /* Indisponível: sem contorno, no contêiner neutro e com o ícone e o título no texto apagado. */
+    .ods-choice-card:is(:disabled, [aria-disabled='true']),
+    .ods-choice-card:has(input:disabled) {
+        --hover: 0%;
+        background-color: var(--surface-container);
+        box-shadow: none;
+        color: var(--on-surface-variant);
+    }
+    .ods-choice-card:is(:disabled, [aria-disabled='true']) .ods-choice-card-icon,
+    .ods-choice-card:has(input:disabled) .ods-choice-card-icon {
+        color: var(--on-surface-variant);
+    }
+    /* Grade dos cartões: dois por linha a partir de 40rem, um no celular. */
+    .ods-choice-grid {
+        display: grid;
+        gap: .75rem;
+        grid-template-columns: 1fr;
+    }
+    @media (min-width: 40rem) {
+        .ods-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     /* ---------------------------------------------------------------- Área de soltar arquivos (.ods-dropzone) */
@@ -2317,6 +2359,124 @@
     .ods-metric-value--text {
         font: var(--type-title-large);
         line-height: 2rem;
+    }
+
+    /* Cartão de métricas do Firebase (09/12/2026, Relatórios): no cabeçalho, o ícone de 20, o título "Seção | Métrica" (a
+       seção em on-surface-variant, o nome 14/20 500) e a legenda à direita em 12/16; embaixo, os números à esquerda
+       (rótulo 14/20 em on-surface-variant com o período 12/16 e o valor 26/32) e o gráfico à direita, com os valores do
+       eixo, as linhas de referência e as datas das pontas. No celular, o gráfico desce para baixo dos números. */
+    .ods-metric-panel {
+        padding: 1rem 1.25rem 1.25rem;
+    }
+    .ods-metric-panel-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem .75rem;
+    }
+    .ods-metric-panel-icon {
+        display: inline-flex;
+        flex: none;
+        color: var(--on-surface-variant);
+    }
+    .ods-metric-panel-title {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        color: var(--on-surface);
+        font: var(--type-title-small);
+    }
+    .ods-metric-panel-section {
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+    }
+    .ods-metric-panel-sep {
+        color: var(--outline-variant);
+    }
+    .ods-metric-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem 1rem;
+        margin-left: auto;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    .ods-metric-legend > span {
+        display: inline-flex;
+        align-items: center;
+        gap: .375rem;
+    }
+    .ods-metric-legend-swatch {
+        display: block;
+        width: .75rem;
+        height: .75rem;
+        flex: none;
+        border-radius: var(--shape-xs);
+    }
+    .ods-metric-panel-body {
+        display: grid;
+        margin-top: 1.25rem;
+        gap: 1.25rem 2.5rem;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ods-metric-figures {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem 2.5rem;
+    }
+    .ods-metric-figure-label {
+        color: var(--on-surface-variant);
+        font: var(--type-body-medium);
+    }
+    .ods-metric-figure-note {
+        font: var(--type-body-small);
+    }
+    .ods-metric-chart {
+        display: grid;
+        gap: 0 .5rem;
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+    /* As marcas do eixo centram nas linhas de referência: a coluna sobra meia linha em cima e embaixo. */
+    .ods-metric-chart-axis {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: space-between;
+        margin: -.5rem 0;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+        font-variant-numeric: tabular-nums;
+    }
+    .ods-metric-chart-plot {
+        position: relative;
+        height: 8.5rem;
+    }
+    .ods-metric-chart-grid {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .ods-metric-chart-grid > span {
+        display: block;
+        height: 1px;
+        background: var(--outline-variant);
+    }
+    .ods-metric-chart-dates {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: .375rem;
+        grid-column: 2;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    @media (min-width: 64rem) {
+        .ods-metric-panel-body { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
     }
 
     /* ---------------------------------------------------------------- Estado vazio, cabeçalho, voltar, passos */

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Download } from '@/icons';
+import { BarChart3, Download } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
@@ -38,6 +37,7 @@ const cards = computed(() => [
     { label: 'Expirados', value: props.totals.expired, href: list(['expired']) },
 ]);
 const periods = [7, 30, 90, 365].map((d) => ({ value: d, label: `Últimos ${d} dias` }));
+const periodLabel = computed(() => `últimos ${props.days} dias`);
 const setDays = (d?: string | number | null | (string | number)[]) => router.get(route('reports.index'), { days: d }, { preserveState: true });
 // Exatamente os envelopes contados na tela (o mesmo período e o mesmo recorte de remetente).
 const csv = computed(() => route('reports.export', { days: props.days }));
@@ -78,29 +78,53 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
                 <StatCard v-for="c in cards" :key="c.label" :label="c.label" :value="c.value" :href="c.href" />
             </div>
 
-            <UiCard title="Utilização de envelopes" class="mt-6">
-                <template #actions>
-                    <div class="flex gap-4 text-xs text-on-surface-variant">
-                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-300" aria-hidden="true" />Enviados</span>
-                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-600" aria-hidden="true" />Concluídos</span>
-                    </div>
-                </template>
-                <div class="relative">
-                    <!-- Cada coluna ocupa a altura toda (a área da dica); a barra de enviados sobe da base e os concluídos ficam dentro dela, também a partir da base. -->
-                    <div class="flex h-56 items-stretch gap-0.5 border-b border-outline-variant" role="img" :aria-label="chartLabel">
-                        <div v-for="b in bars" :key="b.from" class="flex min-w-0 flex-1 flex-col justify-end" v-tooltip="barTip(b)">
-                            <div class="mx-auto flex w-full max-w-10 flex-col justify-end overflow-hidden rounded-t-sm bg-accent-300" :style="{ height: `${(b.sent / max) * 100}%` }">
-                                <div class="w-full bg-accent-600" :style="{ height: b.sent ? `${(b.completed / b.sent) * 100}%` : '0' }" />
-                            </div>
+            <!-- Cartão de métricas do console do Firebase: título "Envelopes | Utilização", legenda à direita, os totais do
+                 período como números grandes e o gráfico ao lado, com os valores do eixo e as datas das pontas. -->
+            <section class="ods-panel ods-metric-panel mt-6" aria-labelledby="uso-envelopes">
+                <header class="ods-metric-panel-head">
+                    <span class="ods-metric-panel-icon" aria-hidden="true"><BarChart3 :size="20" /></span>
+                    <h2 id="uso-envelopes" class="ods-metric-panel-title">
+                        <span class="ods-metric-panel-section">Envelopes</span><span class="ods-metric-panel-sep" aria-hidden="true">|</span>Utilização
+                    </h2>
+                    <p class="ods-metric-legend">
+                        <span><span class="ods-metric-legend-swatch bg-accent-300" aria-hidden="true" />Enviados</span>
+                        <span><span class="ods-metric-legend-swatch bg-accent-600" aria-hidden="true" />Concluídos</span>
+                    </p>
+                </header>
+                <div class="ods-metric-panel-body">
+                    <div class="ods-metric-figures">
+                        <div>
+                            <p class="ods-metric-figure-label">Enviados <span class="ods-metric-figure-note">({{ periodLabel }})</span></p>
+                            <p class="ods-metric-value">{{ totals.sent.toLocaleString('pt-BR') }}</p>
+                        </div>
+                        <div>
+                            <p class="ods-metric-figure-label">Concluídos <span class="ods-metric-figure-note">({{ periodLabel }})</span></p>
+                            <p class="ods-metric-value">{{ totals.completed.toLocaleString('pt-BR') }}</p>
                         </div>
                     </div>
-                    <p v-if="!totals.sent" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-on-surface-variant">Nenhum envelope enviado no período.</p>
+                    <div class="ods-metric-chart">
+                        <div class="ods-metric-chart-axis" aria-hidden="true">
+                            <span>{{ decimal(max) }}</span><span>{{ decimal(max / 2) }}</span><span>0</span>
+                        </div>
+                        <div class="ods-metric-chart-plot">
+                            <div class="ods-metric-chart-grid" aria-hidden="true"><span /><span /><span /></div>
+                            <!-- Cada coluna ocupa a altura toda (a área da dica); a barra de enviados sobe da base e os concluídos ficam dentro dela, também a partir da base. -->
+                            <div class="relative flex h-full items-stretch gap-0.5" role="img" :aria-label="chartLabel">
+                                <div v-for="b in bars" :key="b.from" class="flex min-w-0 flex-1 flex-col justify-end" v-tooltip="barTip(b)">
+                                    <div class="mx-auto flex w-full max-w-10 flex-col justify-end overflow-hidden rounded-t-sm bg-accent-300" :style="{ height: `${(b.sent / max) * 100}%` }">
+                                        <div class="w-full bg-accent-600" :style="{ height: b.sent ? `${(b.completed / b.sent) * 100}%` : '0' }" />
+                                    </div>
+                                </div>
+                            </div>
+                            <p v-if="!totals.sent" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-on-surface-variant">Nenhum envelope enviado no período.</p>
+                        </div>
+                        <div v-if="bars.length" class="ods-metric-chart-dates">
+                            <span>{{ formatDate(bars[0].from) }}</span>
+                            <span>{{ formatDate(bars[bars.length - 1].to) }}</span>
+                        </div>
+                    </div>
                 </div>
-                <div v-if="bars.length" class="mt-2 flex justify-between gap-4 text-xs text-on-surface-variant">
-                    <span>{{ formatDate(bars[0].from) }}</span>
-                    <span>{{ formatDate(bars[bars.length - 1].to) }}</span>
-                </div>
-            </UiCard>
+            </section>
         </div>
     </AppLayout>
 </template>

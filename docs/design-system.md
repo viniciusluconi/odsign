@@ -24,9 +24,9 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 |---|---|---|
 | Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
-| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 32, raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1; divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 32 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
-| Barra superior | 48 px, `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
-| Título da página | 32/38 500, com 24 px até a barra superior (16 no celular, 08/12/2026; no Firebase, 4) e 8 até as abas; 24 px de respiro lateral | `UiPageHeader`, `.ods-page-title` |
+| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 38 (38 px desde 09/12/2026, medida do dono), raio 16, `6px 14px`, ícone 20 + 16 de espaço, 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 38 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 38 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
+| Barra superior | 54 px (desde 09/12/2026, medida do dono; 48 no Firebase), `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
+| Título da página | 32/38 500, com 24 px até a barra superior (16 no celular, 08/12/2026; no Firebase, 4) e 8 até as abas; 32 px de respiro lateral (24 até 08/12/2026; 16 no celular) | `UiPageHeader`, `.ods-page-title` |
 | Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px (`--outline-control`) embaixo de toda a faixa, a partir do texto da primeira aba; só o texto, sem ícone, e com o mouse só a cor dele (08/12/2026); conteúdo 40 px abaixo; as da página sempre na linha toda do conteúdo, acima das colunas (08/12/2026) | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
 | Cartão | branco, contorno de 1 px em preto a 10%, raio 12, sem sombra; seções com 24 px; tabela dentro do cartão sem a segunda moldura; barra de ações de 56 px (`0 8px 0 16px`) com a busca de 340 × 36 (raio 12, preto a 8%, lupa de 24) | `UiCard`, `.ods-panel`, `UiFilterBar`, `UiSearchInput` |
 | Rótulo acima do cartão | 14/24 500 ink-2 | `.ods-section-label` |
@@ -34,11 +34,12 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 | Paginação | 56 px, 12/20 ink-2, à direita: "Itens por página", "1–25 de 120" e os botões ‹ › de 48 | `UiPagination` |
 | Lista | linhas de 56 px, ícone ou círculo a 16 px do texto, título 14/20, detalhe 12/16; escolhida no primary-container | `.ods-list-item` |
 | Propriedades | linhas de 40 px com 8 entre elas; rótulo 13/20 ink-2 numa coluna de 200 px e o valor 14/20 ao lado | `UiDetail property`, `.ods-properties` |
-| Botão | 36 px, pílula, `0 16px`, 14/20 500, ícone de 18; preenchido, contornado (1 px por dentro) e de texto; Cancelar em ink-2; desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
+| Botão | 38 px (desde 09/12/2026, medida do dono; 36 no Firebase), pílula, `0 16px`, 14/20 500, ícone de 18; preenchido, contornado (1 px por dentro) e de texto; Cancelar em ink-2; desativado com fundo neutro a 6% e texto a 30% | `UiButton` |
 | Botão de ícone | 40 × 40, redondo, ícone 24 em ink-2; aberto (o sino), no primary-container | `UiButton variant="icon"` |
 | Campo | rótulo em cima 13/20 ink-2, a 8 px; caixa de 36 px, raio 4, `0 8px`, texto 16/20, contorno de 1 px por dentro; foco com 2 px no primary; erro 12/16 com o ícone `error` de 16; seletor com `arrow_drop_down` de 24; 24 px entre campos | `UiField`, `UiInput`, `UiSelect`… |
 | Caixa e opção | caixa de 18 (raio 2) e opção de 20 (ponto de 10), texto a 14 px, camada de estado de 40 | `UiCheckbox`, `UiRadio` |
-| Cartão de escolha | raio 8, 1 px; escolhido com 1 px no primary, fundo a 8% e o título 14/20 500 no primary | `.ods-choice-card` |
+| Cartão de escolha | raio 8, 1 px, `16px 20px`, ícone de 20 no primary a 16 px do texto, título 14/20 500 e descrição 12/16 em on-surface-variant, dois por linha a partir de 640 px (09/12/2026); escolhido com 1 px no primary, fundo a 8% e o título no primary; indisponível em surface-container, sem contorno e tudo em on-surface-variant | `.ods-choice-card`, `.ods-choice-grid` |
+| Cartão de métricas | cabeçalho com o ícone de 20, "Seção \| Métrica" (seção 14/20 400 em on-surface-variant) e a legenda 12/16 à direita; embaixo, os números (rótulo 14/20 com o período 12/16, valor 26/32) e o gráfico com os valores do eixo, as linhas de referência e as datas das pontas (09/12/2026, Relatórios) | `.ods-metric-panel` |
 | Aviso (callout) | raio 12, o contêiner da cor e tudo na tinta dele: ícone de 24, texto 14/20 500, ações em botão de texto à direita | `UiAlert` |
 | Janela | raio 16, elevação 4, respiro de 24, título 20/28 500, o X de 40 no canto, véu de 40%; ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
 | Menu | raio 8, `8px 0`; itens de 36 px, `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4%. No ODSign, o desenho do submenu do menu lateral (08/12/2026): raio 16, `12px 4px`, itens de 32 px em pílula, `6px 14px`, 14/20 500 | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
@@ -111,14 +112,14 @@ secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
 
 **Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
-continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 48 px.
+continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 54 px (`--topbar-h`); botões 38 px e itens do menu lateral 38 px (09/12/2026, medidas do dono).
 
 ## Layout (WorkspaceLayout)
 
 Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem borda, `.ods-nav`), conteúdo no `--canvas`,
-barra superior de 48 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
+barra superior de 54 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
 o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
-Configurações, o tamanho do texto e o tema claro/escuro entre divisórias de 1 px, notificações e, no fim, o avatar com o
+Configurações, notificações e, no fim, o avatar com o
 menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular
 ficam no menu do perfil, e o botão flutuante do chat (`.ods-chat-fab`: igual ao do Chatwoot, círculo de 64 com o balão
 cheio de 24, primary, a 20 px do canto inferior direito, acima das ações em lote e fora do Preparar); botões de ícone de
@@ -128,16 +129,16 @@ janela; o botão do chat e a barra de seleção acompanham), que continua com a 
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
 aberto fica no primary-container. O chat com a equipe abre no mesmo canto: abrir um fecha o outro (`PANEL_EVENT`). O menu
 lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
-(Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 32 px, raio 16, `6px 14px`, ícone de 20,
+(Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 38 px, raio 16, `6px 14px`, ícone de 20,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
 (no app, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Os grupos (Envelopes, com as pastas, e
 Configurações) abrem o submenu ao lado do menu (`UiNavGroup`, `.ods-nav-flyout`) ao passar o mouse e o
 fecham ao sair, sem ação no clique (08/12/2026); no toque, o botão abre e fecha, e pelo teclado também (→ abre e entra nele, ↑ ↓ Home e End andam, ← e Esc fecham e devolvem o foco ao botão); na gaveta do celular, abrem na própria
 lista. Recolhido: 68 px, só os ícones, com as dicas à direita. Abaixo de 1024 px: barra superior de 56 px com o botão
 Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o sino e o avatar; o menu lateral abre como gaveta modal (até
-360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé. Toda página usa
-o `UiPageHeader` (título, a descrição embaixo, as ações na altura do título e, 8 px abaixo, as abas) e o conteúdo com 24
-px de respiro (16 no celular); no Superadmin, ele vem do `SuperadminLayout` (`title`, `description`, `back`). Preparar
+360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé (o tamanho do texto e o tema saíram da barra superior do computador em 09/12/2026 e ficam só aqui). Toda página usa
+o `UiPageHeader` (título, a descrição embaixo, as ações na altura do título e, 8 px abaixo, as abas) e o conteúdo com 32
+px de respiro (`--page-gutter`, 09/12/2026, no lugar de 24; 16 no celular); no Superadmin, ele vem do `SuperadminLayout` (`title`, `description`, `back`). Preparar
 (`FocusLayout`): barra de 64 px na superfície com os botões de ícone de fechar e voltar e o título 22/28; no celular, a
 barra de ações embaixo.
 
@@ -155,13 +156,14 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 
 | Componente | Desenho M3/Firebase |
 |---|---|
-| `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `link` dentro de frases; `icon` 40 × 40 redondo. 36 px (32 no `sm`, só em linhas de lista e tabela; 40 no `lg`), pílula, ícone de 18. No pé de janelas, painéis e cartões, Cancelar em on-surface-variant. O botão ocupa só a largura do texto (`block` nas páginas públicas e nos cartões de plano) |
+| `UiButton` | `primary` preenchido; `secondary` contornado (texto primary); `tonal` (primary-container); `ghost`/`text` de texto; `danger` preenchido no destructive; `link` dentro de frases; `icon` 40 × 40 redondo. 38 px (32 no `sm`, só em linhas de lista e tabela; 40 no `lg`), pílula, ícone de 18. No pé de janelas, painéis e cartões, Cancelar em on-surface-variant. O botão ocupa só a largura do texto (`block` nas páginas públicas e nos cartões de plano) |
 | `UiInput`, `UiTextarea`, `UiSelect`, `UiAutocomplete`, `UiDateInput`, `UiPhoneInput` | campo do Firebase: rótulo 13/20 em cima, caixa de 36 com raio 4 e texto 16/20, contorno `--outline` de 1 px por dentro, hover no `--on-surface`, foco 2 px primary por dentro; erro no destructive com o ícone e a mensagem 12/16; só leitura com o contorno leve. `+55` como prefixo dentro da caixa; seletor com **Selecione** quando vazio (nunca "-- Selecione --") e o valor em vigor sempre como valor, nunca como texto de exemplo; data e hora nos campos do kit, nunca nos seletores do navegador |
 | `UiSearchInput` | a busca das listas do Firebase: 36 px, raio 12, on-surface a 8%, lupa de 20; a da barra superior é a pílula de 40 |
 | `UiDateInput` | calendário do M3 (raio 16, elevação 3): os dias e, pelo botão do mês, os anos e os meses, tudo pelo teclado |
 | `UiCodeInput` | seis caixas de 48 × 56, raio 8 (o M3 dos códigos de verificação), dígito 24/32, foco 2 px primary; `UiCodeSubmit` e `UiResendButton` (botão de texto com a contagem) logo abaixo |
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
-| `.ods-choice-card` | cartão de escolha do Firebase (raio 8; escolhido no primary com o fundo a 8%): categoria, forma de pagamento, imagem ou desenho |
+| `.ods-choice-card` | cartão de escolha do Firebase (raio 8, `16px 20px`, com ícone e descrição desde 09/12/2026; escolhido no primary com o fundo a 8%; indisponível esmaecido): categoria, forma de pagamento, imagem ou desenho. Em grade, `.ods-choice-grid` |
+| `.ods-metric-panel` | cartão de métricas do Firebase: cabeçalho com a legenda, os números do período e o gráfico com eixo e datas (Relatórios › Utilização) |
 | `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px, sem sombra), respiro de 24 (16 no celular); cabeçalho com título 16/24 500, a descrição e as ações (`.ods-card-actions`, botões de 36, sem aumentar a altura do cabeçalho); rodapé com as ações à direita. Botão de texto na ponta: o texto, e não a área dele, alinha com a borda do conteúdo. Frase no lugar da lista: `.ods-card-note` |
 | `.ods-section-title` | título de seção dentro de cartão, janela ou painel (16/24 500), a seção separada por uma divisória com 24 px |
 | `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 20 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |

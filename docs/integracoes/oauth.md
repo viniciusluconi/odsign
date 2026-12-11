@@ -33,6 +33,7 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 | `POST /oauth/authorize` (`decide`, `auth`, CSRF) | Permitir (código de 48 caracteres, só o SHA-256, 60 s) ou Cancelar; o pedido é da própria pessoa, sem código e dentro de 15 min |
 | `POST /oauth/authorize/outra-conta` (`switchAccount`) | sai do app guardando o pedido e volta ao login |
 | `POST /oauth/token` (`OAuth\TokenController`, sem sessão nem CSRF, `throttle:oauth-token` 60/min por aplicativo e IP, `no-store`) | `authorization_code` e `refresh_token`; autenticação do cliente por HTTP Basic (`client_secret_basic`, form-urlencoded, RFC 6749 §2.3.1) ou no corpo (`client_secret_post`), nunca os dois |
+| `POST /oauth/provision` (`OAuth\TokenController::provision`, `App\Services\OAuth\OAuthProvisioning`, sem sessão nem CSRF, `throttle:oauth-token`, `no-store`) | só o aplicativo com `can_provision`: cria a conta com os dados do cadastro dele e devolve os tokens da conexão, sem consentimento (ver "Provisão pelo aplicativo") |
 | `POST /oauth/revoke` (RFC 7009) | access ou refresh token da conexão desfaz a conexão inteira; token desconhecido responde 200; token de outro aplicativo, 400 |
 | `GET /.well-known/oauth-authorization-server` (RFC 8414) | `issuer` (= `APP_URL`), endpoints, `code_challenge_methods_supported: [S256]`, `authorization_response_iss_parameter_supported: true` |
 | `App\Services\OAuth\OAuthServer` | regras do pedido, do código, da troca, da rotação, da revogação e os escopos (`SCOPES`) |
@@ -85,6 +86,40 @@ primeira conexão de um aplicativo em produção (16/11/2026).
 | Remetente e Visualizador | "Só um administrador pode conectar", com o perfil e a orientação de pedir a um administrador |
 | Conta aguardando plano | a recusa com **Ir para Plano e cobrança** (`oauth.*` está em `SetTenant::AWAITING_PLAN_ROUTES`) |
 | Conta suspensa ou usuário bloqueado | saem antes, pelo `SetTenant`; na troca do código, a mesma regra recusa com `invalid_grant` |
+
+## Provisão pelo aplicativo (`POST /oauth/provision`)
+
+Decisão de 09/12/2026, para o Orvya: quem se cadastra no Orvya já começa com a conta do ODSign pronta e a área de
+Assinaturas eletrônicas liberada, sem uma segunda tela de cadastro e sem a janela de consentimento — é o próprio
+cadastro da pessoa, feito lá, com os mesmos dados e com o e-mail já confirmado pelo aplicativo. **O caminho é só este:**
+quem se cadastra direto no ODSign continua só no ODSign; o ODSign nunca cria conta em aplicativo nenhum.
+
+- **Quem pode:** o aplicativo com `oauth_clients.can_provision` (nasce desligado; liga e desliga por
+  `php artisan oauth:client --provision`, `--allow-provision=<client_id>` e `--deny-provision=<client_id>`). Hoje só o
+  Orvya. Sem a permissão, `403 unauthorized_client`.
+- **Autenticação:** a mesma do `/oauth/token` (`client_secret_basic` ou `client_secret_post`).
+- **Corpo:** `email`, `name`, `company` (nome da conta; sem ela, o nome da pessoa), `external_id` (a conta no
+  aplicativo — no Orvya, o escritório) e `scope` (opcional; sem ele, os escopos do aplicativo).
+- **Resposta 200:** a mesma do `/oauth/token` mais `provisioned`:
+  - `created`: o e-mail estava livre. Conta e usuário administrador nascem pelo `SignupService::provision`, no plano do
+    cadastro (`signup.plan_id`, hoje o Starter grátis), com `settings.signup.origin` apontando o aplicativo e o
+    `external_id`. Não passa pelo `signup.enabled` (o cadastro público do site é outra porta), mas exige um plano para
+    as contas novas. A senha nasce aleatória e **nenhum e-mail sai**: a pessoa usa o ODSign pelo aplicativo e, para
+    entrar direto aqui, pede uma senha pelo "Esqueci minha senha".
+  - `linked`: o e-mail já era de uma conta que ninguém usou — um único usuário, administrador, e nenhum envelope.
+    Vincula sem consentimento, porque não há envelope de terceiro para o aplicativo alcançar.
+  - `existing`: a mesma chamada de novo (a fila do aplicativo tentou outra vez). A conexão é achada pelo `external_id`,
+    único por aplicativo, e sai um par de tokens novo — nunca uma segunda conta.
+- **Resposta 409 `account_exists`:** o e-mail já é de uma conta em uso, ou de alguém que não pode autorizar. Nada é
+  criado nem vinculado, e o `reason` diz ao aplicativo o que mostrar: `consent` (conta em uso: a pessoa conecta pelo
+  consentimento, com um clique), `role`, `plano`, `suspensa`, `bloqueado`, `celular` ou `conta` — os mesmos motivos do
+  `OAuthServer::refusal()`. Não existe segunda conta com o mesmo e-mail: `users.email` é único e cada usuário pertence a
+  uma conta só.
+- **Concorrência:** trava por aplicativo e `external_id` (60 s) e a conferência do e-mail de novo dentro da transação,
+  para dois cadastros ao mesmo tempo não criarem duas contas.
+- **Registro:** `oauth_connected` no log de atividades da conta, o sino dos administradores e a conta na aba
+  Aplicativos conectados, como em qualquer conexão; a conta criada entra no funil (`ConversionTracker`) e no sino do
+  Superadmin, como no cadastro público.
 
 ## Eventos do aplicativo
 
@@ -139,8 +174,10 @@ consentimento define `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Conten
 ## Cadastro do Orvya (na publicação)
 
 ```bash
-php artisan oauth:client "Orvya" --redirect=https://app.orvya.net/api/v1/odsign/oauth/callback --events-url=https://app.orvya.net/api/v1/webhooks/odsign --homepage=https://orvya.net --privacy=https://orvya.net/privacidade --terms=https://orvya.net/termos
+php artisan oauth:client "Orvya" --provision --redirect=https://app.orvya.net/api/v1/odsign/oauth/callback --events-url=https://app.orvya.net/api/v1/webhooks/odsign --homepage=https://orvya.net --privacy=https://orvya.net/privacidade --terms=https://orvya.net/termos
 ```
+
+O aplicativo já cadastrado passa a criar contas com `php artisan oauth:client --allow-provision=<client_id>`.
 
 O `client_id`, o `client_secret` e o segredo dos eventos vão para o Orvya (`ODSIGN_OAUTH_CLIENT_ID`,
 `ODSIGN_OAUTH_CLIENT_SECRET` e `ODSIGN_EVENTS_SECRET`, ou Super Admin › Integrações › ODSign).
@@ -168,4 +205,4 @@ em fixtures pelo `OAuthFixturesTest` (`OAUTH_FIXTURES_OUT=<pasta>`).
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Aplicativos conectados (OAuth 2.0, 16/11/2026, `docs/integracoes/oauth.md`): servidor de autorização próprio (`App\Services\OAuth\OAuthServer`, sem pacote, no desenho do `AppLogins`), Authorization Code com PKCE S256 obrigatório, `state` e `iss` na volta, código de 60 s, access token `odat_` de 1 h em `api_tokens.kind = oauth` (`auth.token:personal,oauth` e `scope:<escopo>` em cada rota da API v1; o pessoal vale por todos) e refresh `odrt_` rotativo de 180 dias sem uso com detecção de reuso (`oauth_refresh_tokens`, tolerância de 60 s). Só o Administrador autoriza (D4) e o consentimento é sempre exibido (`Pages/OAuth/Authorize.vue`, sem moldura nem cache); sem sessão, o pedido fica em `OAuthServer::PENDING` e vence o destino do cadastro, do Google e do código por SMS. Aplicativos em `oauth_clients` (cadastro e troca do segredo só por `php artisan oauth:client`; liga e desliga em Superadmin › Integrações), conexões em `oauth_connections` (aba Aplicativos conectados de Configurações › API, em qualquer plano; conectar e desconectar no log e no sino dos administradores). Eventos do aplicativo (URL e segredo do cliente) saem pelo mesmo `WebhookDispatcher`/`DeliverWebhook`, em qualquer plano (D3), com `connection`, `X-Delivery` e `X-Timestamp`, mais `connection.revoked` e `account.plan_changed`. `GET /api/v1/account` (plano, uso e formas disponíveis) usa `AccountUsage` e `SendingCapabilities`, os mesmos de Plano e cobrança e do app do iPhone.
+Aplicativos conectados (OAuth 2.0, 16/11/2026, `docs/integracoes/oauth.md`): servidor de autorização próprio (`App\Services\OAuth\OAuthServer`, sem pacote, no desenho do `AppLogins`), Authorization Code com PKCE S256 obrigatório, `state` e `iss` na volta, código de 60 s, access token `odat_` de 1 h em `api_tokens.kind = oauth` (`auth.token:personal,oauth` e `scope:<escopo>` em cada rota da API v1; o pessoal vale por todos) e refresh `odrt_` rotativo de 180 dias sem uso com detecção de reuso (`oauth_refresh_tokens`, tolerância de 60 s). Só o Administrador autoriza (D4) e o consentimento é sempre exibido (`Pages/OAuth/Authorize.vue`, sem moldura nem cache); sem sessão, o pedido fica em `OAuthServer::PENDING` e vence o destino do cadastro, do Google e do código por SMS. Aplicativos em `oauth_clients` (cadastro e troca do segredo só por `php artisan oauth:client`; liga e desliga em Superadmin › Integrações), conexões em `oauth_connections` (aba Aplicativos conectados de Configurações › API, em qualquer plano; conectar e desconectar no log e no sino dos administradores). Eventos do aplicativo (URL e segredo do cliente) saem pelo mesmo `WebhookDispatcher`/`DeliverWebhook`, em qualquer plano (D3), com `connection`, `X-Delivery` e `X-Timestamp`, mais `connection.revoked` e `account.plan_changed`. `GET /api/v1/account` (plano, uso e formas disponíveis) usa `AccountUsage` e `SendingCapabilities`, os mesmos de Plano e cobrança e do app do iPhone. Provisão pelo aplicativo (09/12/2026, `POST /oauth/provision`, `App\Services\OAuth\OAuthProvisioning`): só com `oauth_clients.can_provision` (hoje o Orvya), cria a conta pelo `SignupService::provision` no plano do cadastro, sem consentimento e sem e-mail, vincula sozinho a conta que ninguém usou e recusa com `409 account_exists` + `reason` quando o e-mail já tem conta em uso; idempotente pelo `oauth_connections.external_id`. O ODSign nunca cria conta no aplicativo.

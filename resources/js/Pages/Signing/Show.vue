@@ -46,6 +46,8 @@ const props = defineProps<{
     whatsapp?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     /** Remetente exigiu código por SMS (forma de envio SMS). */
     needsSms?: boolean;
+    /** O código por SMS pode sair pelo Firebase (Google): só então a tela prepara as conexões com ele. */
+    smsFirebase?: boolean;
     sms?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
     /** Termos de uso e Política de privacidade (links no termo e no rodapé). */
@@ -156,7 +158,7 @@ function pollFinalizing() {
 onMounted(pollFinalizing);
 // Código por SMS (pedido pelo Firebase): o SDK e as conexões com o Google ficam prontos antes do pedido.
 onMounted(() => {
-    if (props.needsSms || props.auth?.token?.channel === 'sms') preloadFirebaseSms();
+    if (props.smsFirebase && (props.needsSms || props.auth?.token?.channel === 'sms')) preloadFirebaseSms();
 });
 watch(() => props.state, pollFinalizing);
 onBeforeUnmount(() => clearTimeout(finalizeTimer));

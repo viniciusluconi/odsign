@@ -28,10 +28,13 @@ use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Dates;
+use App\Support\LegalInfo;
 use App\Support\Trail;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -443,8 +446,38 @@ class AuthMethodTest extends TestCase
         $this->assertStringContainsString('token enviado por SMS', $r->fresh()->methodLabel());
     }
 
+    public function test_sms_token_goes_only_by_sms_mais_until_google_is_a_subprocessor(): void
+    {
+        $this->travelTo(Carbon::parse(LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz())->subSecond());
+        $this->smsReady();
+        Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => ['api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => 'odsign-teste', 'app_id' => '1:1234567890:web:abc123']]);
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'sms', 'phone' => '(11) 99234-5678'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('smsFirebase', false));
+        $this->post(route('signing.consent', $t));
+
+        // Mesmo com o navegador pronto para o Firebase, o código sai pela SMS Mais e nada do desafio vai à tela.
+        $this->postJson(route('signing.token.send', $t), [], [FirebasePhoneAuth::HEADER => '1'])->assertOk()->assertJsonPath('sent', true)->assertJsonMissingPath('firebase');
+        $this->assertSame('smsmais', SmsMessage::where('action', 'signing_code')->sole()->provider);
+        // A confirmação do celular (dado do próprio usuário) segue pelo Firebase.
+        $this->assertSame([true, false], [app(FirebasePhoneAuth::class)->available('phone'), app(FirebasePhoneAuth::class)->available('signing')]);
+
+        // À meia-noite de Brasília do dia publicado, o Firebase volta a valer para quem assina.
+        $this->travelTo(Carbon::parse(LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
+        $this->assertTrue(app(FirebasePhoneAuth::class)->available('signing'));
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('smsFirebase', true));
+    }
+
     public function test_sms_token_goes_by_firebase_on_the_web_and_the_firebase_token_signs(): void
     {
+        $this->travelTo(Carbon::parse(LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM.' 12:00:00', Dates::tz()));
+        // A biblioteca do JWT usa o relógio real: acompanha a data simulada só neste teste.
+        JWT::$timestamp = now()->getTimestamp();
+        $this->beforeApplicationDestroyed(fn () => JWT::$timestamp = null);
         $this->smsReady();
         // Firebase ligado e as chaves do Google simuladas com uma chave RSA de teste.
         Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => ['api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => 'odsign-teste', 'app_id' => '1:1234567890:web:abc123']]);
@@ -467,7 +500,7 @@ class AuthMethodTest extends TestCase
         $this->assertCount(count($sent), Http::recorded(), 'nada sai pela SMS Mais');
         $this->assertSame(['firebase', true], [SmsMessage::where('action', 'signing_code')->sole()->provider, SmsMessage::where('action', 'signing_code')->sole()->counts_quota]);
 
-        $token = JWT::encode(['iss' => 'https://securetoken.google.com/odsign-teste', 'aud' => 'odsign-teste', 'sub' => 'uidSignatario', 'phone_number' => '+5511992345678', 'auth_time' => time(), 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'phone']], $pem, 'RS256', 'fb');
+        $token = JWT::encode(['iss' => 'https://securetoken.google.com/odsign-teste', 'aud' => 'odsign-teste', 'sub' => 'uidSignatario', 'phone_number' => '+5511992345678', 'auth_time' => now()->getTimestamp(), 'iat' => now()->getTimestamp(), 'exp' => now()->getTimestamp() + 3600, 'firebase' => ['sign_in_provider' => 'phone']], $pem, 'RS256', 'fb');
         $this->post(route('signing.finish', $t), ['code' => '123456'])->assertSessionHasErrors('code');
         $this->post(route('signing.finish', $t), ['code' => $token])->assertRedirect(route('signing.show', $t));
         $this->assertSame('completed', $env->fresh()->status);

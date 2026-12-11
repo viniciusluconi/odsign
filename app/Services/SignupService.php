@@ -18,7 +18,9 @@ use App\Support\SignupOrigin;
 use App\Support\SiteLinks;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -163,6 +165,49 @@ class SignupService
         }
         // Sino da equipe do Superadmin (módulo Contas): nova conta pelo cadastro público.
         if ($user->account) {
+            app(PlatformAlerts::class)->signup($user->account, $user, $plan);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Conta criada por um aplicativo conectado com permissão de provisão (hoje o Orvya, pelo /oauth/provision): os mesmos
+     * dados que a pessoa informou lá, com o e-mail já confirmado por ele, no mesmo plano do cadastro público. Não passa
+     * pelo `signup.enabled` (o cadastro público do site é outra porta; quem liga e desliga a provisão é a permissão do
+     * aplicativo), mas exige um plano para as contas novas.
+     *
+     * A senha nasce aleatória e não é informada a ninguém: a pessoa usa o ODSign pelo aplicativo e, se quiser entrar
+     * direto aqui, pede uma senha pelo "Esqueci minha senha". Nenhum e-mail sai daqui (decisão de 09/12/2026).
+     *
+     * @param  array{email: string, name: string, company?: ?string, origin?: array<string, mixed>}  $data
+     */
+    public function provision(array $data): User
+    {
+        $plan = $this->plan() ?? throw new RuntimeException('Nenhum plano à venda para as contas novas.');
+        $email = mb_strtolower(trim($data['email']));
+        $name = trim($data['name']) !== '' ? trim($data['name']) : $email;
+
+        $user = DB::transaction(function () use ($data, $email, $name, $plan) {
+            if (User::query()->where('email', $email)->exists()) {
+                throw new RuntimeException('Este e-mail já tem uma conta.');
+            }
+            $account = Account::create([
+                'name' => trim((string) ($data['company'] ?? '')) ?: $name,
+                'email' => $email,
+                'plan_id' => $plan->id,
+                'status' => 'active',
+                'settings' => ['signup' => ['at' => now()->toIso8601String()] + array_filter(['origin' => $data['origin'] ?? null])],
+            ]);
+            $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $email, 'role' => 'admin', 'status' => 'active']);
+            $user->forceFill(['password' => Hash::make(Str::random(64)), 'email_verified_at' => now()])->save();
+            ActivityLog::record('signup', $account, ['plan' => $plan->name, 'origin' => $data['origin'] ?? null], 'Conta criada pelo aplicativo: '.$account->name);
+
+            return $user;
+        });
+        // Funil (relatório Origem e conversões) e sino da equipe do Superadmin, como no cadastro público.
+        if ($user->account) {
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($user->account, 'cadastro'));
             app(PlatformAlerts::class)->signup($user->account, $user, $plan);
         }
 

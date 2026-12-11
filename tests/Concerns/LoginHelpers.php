@@ -21,7 +21,7 @@ use Illuminate\Testing\TestResponse;
  */
 trait LoginHelpers
 {
-    /** Host do app (APP_URL), o da linha "@host #código" dos SMS. */
+    /** Host do app (APP_URL). */
     protected function appHost(): string
     {
         return (string) parse_url((string) config('app.url'), PHP_URL_HOST);

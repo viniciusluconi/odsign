@@ -40,7 +40,7 @@ class LoginMethodsTest extends TestCase
 
         $this->post(route('login.sms'), ['email' => $user->email])->assertRedirect(route('login.code'));
         preg_match('/\b(\d{6})\b/', (string) end($sent), $m);
-        $this->assertStringEndsWith("\n@".parse_url((string) config('app.url'), PHP_URL_HOST).' #'.$m[1], (string) end($sent));
+        $this->assertStringNotContainsString('@', (string) end($sent));
         $this->post(route('login.code.verify'), ['code' => $m[1]])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
         $this->post(route('logout'))->assertRedirect(route('login'));

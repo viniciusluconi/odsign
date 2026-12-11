@@ -164,7 +164,6 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                                 <button type="button" class="ods-icon-button" aria-label="Ajuda" v-tooltip.bottom="'Ajuda'"><CircleHelp :size="24" /></button>
                             </UiDropdown>
                             <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="24" /></Link>
-                            <WorkspaceAppearance v-model:dark="dark" v-model:scale="scale" compact />
                         </template>
                         <button v-else ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
                             <component :is="searchOpen ? X : Search" :size="24" />

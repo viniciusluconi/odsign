@@ -5,6 +5,7 @@ namespace App\Services\Sms;
 use App\Jobs\DeleteFirebaseUser;
 use App\Models\Integration;
 use App\Services\Auth\IdTokens;
+use App\Support\LegalInfo;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -20,6 +21,8 @@ use Throwable;
  * - Só nas finalidades em que a pessoa já sabe o número (é o dela ou recebeu o link pessoal): confirmação do
  *   celular e token do signatário. Código para entrar e recuperação de senha são pedidos só com o e-mail e mandariam
  *   o celular da conta ao navegador: seguem pela SMS Mais.
+ * - Token do signatário (Dado do Cliente) só a partir de LegalInfo::GOOGLE_SMS_SUBPROCESSOR_FROM, o aviso de 30 dias do
+ *   Acordo de tratamento de dados; antes disso, só pela SMS Mais.
  * - Só quando o navegador avisa que sabe usar o Firebase (cabeçalho HEADER, posto pelo app web): os apps do celular e
  *   telas antigas em cache seguem pela SMS Mais.
  * - Configuração pública do app Web do Firebase na integração `firebase_sms` (Superadmin › SMS › Conexão), lida na hora.
@@ -89,12 +92,18 @@ class FirebasePhoneAuth
         return $this->config() !== null;
     }
 
+    /** O Firebase está pronto e pode ser usado nesta finalidade (a do signatário espera o aviso de 30 dias do Acordo). */
+    public function available(string $purpose): bool
+    {
+        return in_array($purpose, self::PURPOSES, true)
+            && ($purpose !== 'signing' || LegalInfo::googleSmsSubprocessor())
+            && $this->ready();
+    }
+
     /** O código desta finalidade sai pelo Firebase nesta requisição. */
     public function wanted(string $purpose): bool
     {
-        $request = request();
-
-        return in_array($purpose, self::PURPOSES, true) && $request->header(self::HEADER) === '1' && $this->ready();
+        return request()->header(self::HEADER) === '1' && $this->available($purpose);
     }
 
     /** O que o navegador recebe para pedir o SMS ao Firebase. @return array<string, mixed> */

@@ -6,7 +6,7 @@ pagamento.
 
 | Parte | Onde |
 |---|---|
-| WhatsApp do atendimento | o ODSign repassa as mensagens recebidas: `docs/integracoes/whatsapp.md` › Atendimento pelo Chatwoot |
+| WhatsApp do atendimento | o ODSign repassa as mensagens recebidas e mostra os modelos que envia: `docs/integracoes/whatsapp.md` › Atendimento pelo Chatwoot |
 | Chat com a equipe | no app e no site, nesta página |
 | Central de ajuda | `https://ajuda.odsign.com.br`: `docs/site-e-ajuda.md` |
 

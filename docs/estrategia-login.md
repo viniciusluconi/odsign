@@ -7,7 +7,7 @@
 > continua levando ao `/login` (links salvos e o site). Toda entrada ainda passa por `LoginHandoffs::complete`, que abre
 > a sessão do app, devolve o login aberto pelo app do iPhone (`AppLogins`) e volta ao consentimento do OAuth. As fases
 > 2 (Google) e 3 (código por SMS) seguem no app: o retorno do Google é `https://app.odsign.com.br/google/retorno` e os
-> SMS de código terminam com `@app.odsign.com.br #código`. O resto deste documento é o plano de 13/11/2026, mantido como
+> SMS de código vão sem o endereço do app desde 08/12/2026. O resto deste documento é o plano de 13/11/2026, mantido como
 > histórico.
 
 Estudo e plano para tirar o login de dentro do `app.odsign.com.br` e levá-lo para `secure.odsign.com.br`, com duas

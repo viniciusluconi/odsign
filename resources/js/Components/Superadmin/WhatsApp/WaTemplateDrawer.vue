@@ -173,12 +173,12 @@ function categoryKey(e: KeyboardEvent, i: number) {
                         :aria-checked="form.category === c.value"
                         :tabindex="form.category === c.value ? 0 : -1"
                         :disabled="editing"
-                        class="ods-choice-card flex items-start gap-3 disabled:opacity-60"
+                        class="ods-choice-card"
                         @click="form.category = c.value"
                         @keydown="categoryKey($event, i)"
                     >
-                        <component :is="c.icon" :size="20" class="shrink-0 text-on-surface-variant" />
-                        <span><span class="ods-choice-card-title block">{{ c.label }}</span><span class="ods-list-detail">{{ c.description }}</span></span>
+                        <span class="ods-choice-card-icon" aria-hidden="true"><component :is="c.icon" :size="20" /></span>
+                        <span class="ods-choice-card-text"><span class="ods-choice-card-title">{{ c.label }}</span><span class="ods-choice-card-detail">{{ c.description }}</span></span>
                     </button>
                 </div>
             </fieldset>

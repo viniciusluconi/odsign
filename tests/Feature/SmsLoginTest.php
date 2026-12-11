@@ -41,8 +41,9 @@ class SmsLoginTest extends TestCase
         $code = $this->lastSmsCode();
         $text = (string) collect($this->smsTexts())->last();
         $this->assertStringContainsString('para entrar', $text);
-        // Código ligado ao endereço do app (o celular só oferece preencher lá); no histórico, mascarado.
-        $this->assertStringEndsWith("\n@".$this->appHost()." #{$code}", $text);
+        // O código aparece uma vez só, sem a linha "@endereço #código"; no histórico, mascarado.
+        $this->assertSame(1, substr_count($text, $code));
+        $this->assertStringNotContainsString('@', $text);
         $sms = SmsMessage::where('action', 'login_code')->sole();
         $this->assertStringNotContainsString($code, (string) $sms->body);
         $this->assertSame([false, $user->id], [$sms->counts_quota, $sms->user_id]);
@@ -186,22 +187,21 @@ class SmsLoginTest extends TestCase
         $this->post(route('password.sms'), ['email' => $sa->email])->assertRedirect(route('password.code'));
         $this->assertSame([], $this->smsTexts());
 
-        // Quem não é Superadmin continua recebendo, e o código da senha também leva a linha do endereço do app.
+        // Quem não é Superadmin continua recebendo, e o SMS da senha também vai sem o endereço do app.
         $user = $this->person();
         $this->post(route('password.sms'), ['email' => $user->email]);
-        $this->assertStringEndsWith("\n@".$this->appHost().' #'.$this->lastSmsCode(), (string) collect($this->smsTexts())->last());
+        $text = (string) collect($this->smsTexts())->last();
+        $this->assertSame(1, substr_count($text, $this->lastSmsCode()));
+        $this->assertStringNotContainsString('@', $text);
     }
 
-    public function test_the_domain_line_only_goes_when_the_sms_still_fits(): void
+    public function test_no_code_sms_carries_the_app_address(): void
     {
-        $sms = app(SmsService::class);
-        [$text, $stored] = $sms->compose('login_code', ['codigo' => '123456'], null, 'app.odsign.com.br');
-        $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text);
-        $this->assertStringEndsWith("\n@app.odsign.com.br #••••••", $stored);
-
-        [$long] = $sms->compose('login_code', ['codigo' => '123456'], str_repeat('a', 140).' {{codigo}}', 'app.odsign.com.br');
-        $this->assertStringNotContainsString('@app', $long, 'passaria de 160 caracteres');
-        // Login, senha, assinatura e celular: todos digitados no app.
-        $this->assertSame($this->appHost(), SmsCodes::origin());
+        foreach (SmsCodes::PURPOSES as $action) {
+            [$text, $stored] = app(SmsService::class)->compose($action, ['codigo' => '123456']);
+            $this->assertSame(1, substr_count($text, '123456'), $action);
+            $this->assertDoesNotMatchRegularExpression('/[@#\n]/', $text, $action);
+            $this->assertStringNotContainsString('123456', $stored, $action);
+        }
     }
 }

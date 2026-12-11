@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
  * - page: cliente ou endereço de retorno inválidos no /oauth/authorize, mostrados numa página do ODSign, sem
  *   redirecionar (RFC 6749 §4.1.2.1);
  * - redirect: os demais erros da autorização, devolvidos ao aplicativo com error, error_description, state e iss;
- * - token: erros do /oauth/token e do /oauth/revoke em JSON (RFC 6749 §5.2), com no-store.
+ * - token: erros do /oauth/token, do /oauth/revoke e do /oauth/provision em JSON (RFC 6749 §5.2), com no-store.
  *
  * As descrições ficam em português e sem nomes internos; nunca levam código, token ou verificador.
  */
@@ -23,6 +23,8 @@ class OAuthError extends \RuntimeException
         public readonly ?string $state = null,
         public readonly int $status = 400,
         public readonly bool $basic = false,
+        /** Campos extras da resposta JSON (o motivo da recusa, para o aplicativo escolher o texto). */
+        public readonly array $extra = [],
     ) {
         parent::__construct($description);
     }
@@ -40,6 +42,17 @@ class OAuthError extends \RuntimeException
     public static function token(string $error, string $description, int $status = 400): self
     {
         return new self('token', $error, $description, status: $status);
+    }
+
+    /**
+     * Recusa do /oauth/provision que não é erro do pedido: o e-mail já tem conta no ODSign. 409 com o `reason`, para o
+     * aplicativo mandar a pessoa conectar pelo consentimento.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public static function conflict(string $error, string $description, array $extra = []): self
+    {
+        return new self('token', $error, $description, status: 409, extra: $extra);
     }
 
     /** Cliente sem autenticação ou com segredo errado: 401 e, se veio pelo HTTP Basic, o WWW-Authenticate do Basic. */
@@ -61,6 +74,6 @@ class OAuthError extends \RuntimeException
             $headers['WWW-Authenticate'] = 'Basic realm="'.config('app.name').'", charset="UTF-8"';
         }
 
-        return response()->json(['error' => $this->error, 'error_description' => $this->getMessage()], $this->status, $headers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return response()->json(['error' => $this->error, 'error_description' => $this->getMessage()] + $this->extra, $this->status, $headers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

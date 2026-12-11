@@ -1,7 +1,7 @@
 /*
  * Área autenticada (app e Superadmin) no layout do console do Firebase (Material 3, 04/12/2026, nas medidas conferidas em
  * 08/12/2026; docs/design-system.md › Layout): menu lateral de 256 px na superfície (68 recolhido), conteúdo no canvas com a
- * barra superior de 48 px, que leva à direita o perfil, as notificações, as configurações e a aparência, e a folha das
+ * barra superior de 54 px, que leva à direita o perfil, as notificações e as configurações, e a folha das
  * notificações encaixada à direita do conteúdo. Abaixo de 1024 px, barra superior de 56 px e o menu como gaveta modal.
  * Também as páginas públicas de um cartão (.ods-auth) e os blocos do Início. As cores vêm dos papéis de palette.css.
  */
@@ -10,7 +10,7 @@
     /* --nav-now e --sheet-now: a largura que o menu lateral e a folha das notificações ocupam agora (as barras fixas do
        conteúdo param nelas). */
     .ods-workspace {
-        --page-gutter: 1.5rem;
+        --page-gutter: 2rem;
         --nav-now: var(--nav-w);
         --sheet-w: min(28rem, 100vw);
         --sheet-now: 0px;
@@ -32,7 +32,7 @@
     .ods-frame--focus { width: min(calc(100% - 2rem), calc(100dvh * 4 / 3)); }
 
     /* ------------------------------------------------------------------ menu lateral (navigation drawer) */
-    /* O menu do Firebase: 0 8px, itens de 32 px (6px 14px, raio 16, ícone de 20 a 16 px do texto 14/20 500) com 1 px entre
+    /* O menu do Firebase: 0 8px, itens de 38 px (6px 14px, raio 16, ícone de 20 a 16 px do texto 14/20 500) com 1 px entre
        eles; hover e página atual em on-surface a 4%, a atual com o texto e o ícone em on-surface. O grupo (UiNavGroup) tem
        o `chevron_right` à direita e abre o submenu ao lado do menu. */
     .ods-nav {
@@ -48,7 +48,7 @@
         background: var(--surface);
         color: var(--on-surface);
     }
-    /* Logotipo e barra superior (com o perfil) na mesma linha: a faixa da altura da barra (48 px). */
+    /* Logotipo e barra superior (com o perfil) na mesma linha: a faixa da altura da barra (54 px). */
     .ods-nav-brand { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; height: var(--topbar-h); padding: 0 .375rem 0 .875rem; }
     .ods-nav-logo { display: inline-flex; min-width: 0; align-items: center; border-radius: var(--shape-xs); }
     .ods-nav-logo img { max-width: 100%; }
@@ -61,7 +61,7 @@
         width: 100%;
         align-items: center;
         gap: 1rem;
-        min-height: 2rem;
+        min-height: 2.375rem;
         padding: .375rem .875rem;
         border-radius: var(--shape-lg);
         color: var(--on-surface-variant);
@@ -79,7 +79,7 @@
     .ods-nav-divider { margin: .5rem .375rem; border: 0; border-top: 1px solid var(--outline-variant); }
     .ods-nav-dot { position: absolute; top: .25rem; left: calc(50% + .375rem); width: .375rem; height: .375rem; border-radius: 50%; background: var(--destructive); }
     /* Submenu do grupo, o do Firebase: encostado ao menu, 236 px, raio 16, surface, elevação 1, 12px 4px e os mesmos itens
-       de 32 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
+       de 38 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
     .ods-nav-flyout {
         position: fixed;
         left: var(--nav-now);
@@ -125,7 +125,7 @@
         font: var(--type-label-small);
         line-height: 1;
     }
-    /* Recolhido (68 px): só os ícones, centrados nos itens de 52 × 32. */
+    /* Recolhido (68 px): só os ícones, centrados nos itens de 52 × 38. */
     .ods-workspace--mini .ods-nav-brand { justify-content: center; padding: 0; }
     .ods-workspace--mini .ods-rail-send { display: flex; justify-content: center; padding-inline: 0; }
     .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout > *) { justify-content: center; padding-inline: 0; }
@@ -170,13 +170,6 @@
     .ods-topbar-logo { display: inline-flex; flex: 0 1 auto; min-width: 1.5rem; align-items: center; min-height: 2.5rem; }
     .ods-topbar-logo :is(span, img) { min-width: 0; max-width: 100%; }
     .ods-topbar-actions { display: flex; flex: none; align-items: center; gap: .25rem; margin-left: auto; }
-
-    /* Ferramentas do computador na barra superior: divisória vertical de 24 px antes e depois da aparência. */
-    .ods-topbar-actions > .ods-appearance--compact { gap: 0; margin-inline: .25rem; }
-    .ods-topbar-actions > .ods-appearance--compact::before,
-    .ods-topbar-actions > .ods-appearance--compact::after { content: ''; flex: none; width: 1px; height: 1.5rem; margin-right: .25rem; background: var(--outline-variant); }
-    .ods-topbar-actions > .ods-appearance--compact::after { margin: 0 0 0 .25rem; }
-    .ods-appearance--compact .ods-appearance-group { gap: 0; }
 
     /* Perfil: avatar de 32 no botão redondo de 40. */
     .ods-profile-trigger { display: inline-grid; flex: none; place-items: center; width: var(--icon-button); height: var(--icon-button); border-radius: var(--shape-full); }

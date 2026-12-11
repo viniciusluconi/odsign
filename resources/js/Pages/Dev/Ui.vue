@@ -249,11 +249,22 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                 </UiCard>
                 <!-- Cartão de escolha (.ods-choice-card) e área de soltar arquivos (.ods-dropzone). -->
                 <UiCard title="Cartão de escolha (.ods-choice-card)">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Forma de pagamento de exemplo">
-                        <label v-for="m in ['Pix', 'Boleto']" :key="m" class="ods-choice-card flex items-start gap-3">
+                    <div class="ods-choice-grid" role="radiogroup" aria-label="Forma de pagamento de exemplo">
+                        <label v-for="m in ['Pix', 'Boleto']" :key="m" class="ods-choice-card">
                             <input v-model="method" type="radio" name="catalogo-pagamento" :value="m" class="ods-radio-input" />
-                            <span class="min-w-0"><span class="ods-choice-card-title block">{{ m }}</span><span class="ods-list-detail">Aprovação {{ m === 'Pix' ? 'na hora' : 'em até 2 dias úteis' }}</span></span>
+                            <span class="ods-choice-card-text"><span class="ods-choice-card-title">{{ m }}</span><span class="ods-choice-card-detail">Aprovação {{ m === 'Pix' ? 'na hora' : 'em até 2 dias úteis' }}</span></span>
                         </label>
+                    </div>
+                    <!-- Com ícone, e o indisponível esmaecido: o mesmo cartão sem a escolha por rádio. -->
+                    <div class="ods-choice-grid mt-3">
+                        <button type="button" class="ods-choice-card">
+                            <span class="ods-choice-card-icon" aria-hidden="true"><Star :size="20" /></span>
+                            <span class="ods-choice-card-text"><span class="ods-choice-card-title">Modelo pronto</span><span class="ods-choice-card-detail">Comece de um modelo da conta e ajuste os destinatários.</span></span>
+                        </button>
+                        <button type="button" class="ods-choice-card" disabled>
+                            <span class="ods-choice-card-icon" aria-hidden="true"><Package :size="20" /></span>
+                            <span class="ods-choice-card-text"><span class="ods-choice-card-title">Envio em massa</span><span class="ods-choice-card-detail">Disponível nos planos com envio em massa.</span></span>
+                        </button>
                     </div>
                 </UiCard>
                 <label class="ods-dropzone ods-dropzone--center">

@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * detecção de reuso de um token. Cada autorização é uma conexão: a mesma conta pode conectar o mesmo aplicativo mais de
  * uma vez (por exemplo, dois escritórios no mesmo aplicativo conectado).
  *
+ * `external_id`: a conta do aplicativo que pediu a provisão da conta (no Orvya, o escritório), única por aplicativo, para
+ * a chamada repetida devolver a mesma conexão (App\Services\OAuth\OAuthProvisioning).
+ *
  * Conectar e desconectar entram no log de atividades com ações próprias (oauth_connected e oauth_disconnected, gravadas
  * pelo App\Services\OAuth\OAuthConnections), em vez do LogsActivity: a conexão nasce na troca do código, sem sessão, e o
  * uso (last_used_at) é silencioso.
@@ -23,7 +26,7 @@ class OauthConnection extends Model
 
     public const REVOKE_REASONS = ['admin', 'client', 'reuse', 'code_reuse', 'user'];
 
-    protected $fillable = ['oauth_client_id', 'account_id', 'user_id', 'scopes', 'last_used_at', 'revoked_at', 'revoked_by', 'revoke_reason'];
+    protected $fillable = ['oauth_client_id', 'account_id', 'user_id', 'external_id', 'scopes', 'last_used_at', 'revoked_at', 'revoked_by', 'revoke_reason'];
 
     protected $casts = ['scopes' => 'array', 'last_used_at' => 'datetime', 'revoked_at' => 'datetime'];
 

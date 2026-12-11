@@ -162,14 +162,32 @@ Artisan::command('oauth:client {name? : Nome do aplicativo, como aparece na tela
     {--redirect=* : Endereço de retorno exato (repita a opção para mais de um)}
     {--scopes= : Escopos separados por vírgula (padrão: todos)}
     {--events-url= : URL dos eventos do aplicativo (opcional; gera o segredo dos eventos)}
+    {--provision : Permite ao aplicativo criar contas pelo /oauth/provision (hoje só o Orvya)}
     {--logo= : URL https do logotipo} {--homepage= : Página do aplicativo} {--privacy= : Política de privacidade} {--terms= : Termos de uso}
     {--list : Lista os aplicativos cadastrados}
-    {--rotate= : client_id do aplicativo cujo segredo será trocado}', function () {
+    {--rotate= : client_id do aplicativo cujo segredo será trocado}
+    {--allow-provision= : client_id do aplicativo que passa a criar contas pelo /oauth/provision}
+    {--deny-provision= : client_id do aplicativo que deixa de criar contas}', function () {
     if ($this->option('list')) {
         $clients = OauthClient::withCount(['connections' => fn ($q) => $q->whereNull('revoked_at')])->orderBy('name')->get();
-        $this->table(['Aplicativo', 'client_id', 'Ativo', 'Conexões', 'Retorno', 'Eventos'], $clients->map(fn (OauthClient $c) => [
-            $c->name, $c->client_id, $c->active ? 'sim' : 'não', $c->connections_count, implode("\n", $c->redirect_uris ?? []), $c->events_url ?? '—',
+        $this->table(['Aplicativo', 'client_id', 'Ativo', 'Cria contas', 'Conexões', 'Retorno', 'Eventos'], $clients->map(fn (OauthClient $c) => [
+            $c->name, $c->client_id, $c->active ? 'sim' : 'não', $c->can_provision ? 'sim' : 'não', $c->connections_count, implode("\n", $c->redirect_uris ?? []), $c->events_url ?? '—',
         ]));
+
+        return 0;
+    }
+    foreach (['allow-provision' => true, 'deny-provision' => false] as $option => $allowed) {
+        if (! ($id = $this->option($option))) {
+            continue;
+        }
+        $client = OauthClient::where('client_id', $id)->first();
+        if (! $client) {
+            $this->error('Aplicativo não encontrado.');
+
+            return 1;
+        }
+        $client->update(['can_provision' => $allowed]);
+        $this->info("Aplicativo {$client->name} ".($allowed ? 'passa a criar' : 'deixa de criar').' contas pelo /oauth/provision.');
 
         return 0;
     }
@@ -214,6 +232,7 @@ Artisan::command('oauth:client {name? : Nome do aplicativo, como aparece na tela
     }
     [$client, $secret, $eventsSecret] = OauthClient::register([
         'name' => $name, 'redirect_uris' => $redirects, 'scopes' => $scopes, 'events_url' => $this->option('events-url') ?: null,
+        'can_provision' => (bool) $this->option('provision'),
         'logo_url' => $this->option('logo') ?: null, 'homepage_url' => $this->option('homepage') ?: null,
         'privacy_url' => $this->option('privacy') ?: null, 'terms_url' => $this->option('terms') ?: null,
     ]);

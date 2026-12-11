@@ -13,16 +13,19 @@ use Illuminate\Support\Str;
  * conectado como qualquer outro. Cadastrado pela equipe com `php artisan oauth:client` (o segredo aparece uma única vez e fica só em SHA-256)
  * e listado, com o liga e desliga, em Superadmin › Integrações. Desligado, o aplicativo não abre a tela de
  * consentimento, não troca código nem renova token, e os tokens dele deixam de valer na API.
+ *
+ * `can_provision` (nasce desligado): o aplicativo também cria contas pelo /oauth/provision, sem a tela de consentimento
+ * (docs/integracoes/oauth.md, "Provisão pelo aplicativo"). Hoje só o Orvya, cadastrado com --provision.
  */
 class OauthClient extends Model
 {
     use LogsActivity;
 
-    protected $fillable = ['client_id', 'secret_hash', 'name', 'logo_url', 'homepage_url', 'privacy_url', 'terms_url', 'redirect_uris', 'scopes', 'events_url', 'events_secret', 'active', 'created_by'];
+    protected $fillable = ['client_id', 'secret_hash', 'name', 'logo_url', 'homepage_url', 'privacy_url', 'terms_url', 'redirect_uris', 'scopes', 'events_url', 'events_secret', 'active', 'can_provision', 'created_by'];
 
     protected $hidden = ['secret_hash', 'events_secret'];
 
-    protected $casts = ['redirect_uris' => 'array', 'scopes' => 'array', 'events_secret' => 'encrypted', 'active' => 'boolean'];
+    protected $casts = ['redirect_uris' => 'array', 'scopes' => 'array', 'events_secret' => 'encrypted', 'active' => 'boolean', 'can_provision' => 'boolean'];
 
     public function connections(): HasMany
     {
@@ -37,7 +40,7 @@ class OauthClient extends Model
     /**
      * Cadastra o aplicativo e devolve o segredo do cliente e o segredo dos eventos em texto, para mostrar uma única vez.
      *
-     * @param  array{name: string, redirect_uris: list<string>, scopes: list<string>, events_url?: string|null, logo_url?: string|null, homepage_url?: string|null, privacy_url?: string|null, terms_url?: string|null}  $data
+     * @param  array{name: string, redirect_uris: list<string>, scopes: list<string>, events_url?: string|null, can_provision?: bool, logo_url?: string|null, homepage_url?: string|null, privacy_url?: string|null, terms_url?: string|null}  $data
      * @return array{0: self, 1: string, 2: string|null}
      */
     public static function register(array $data, ?User $by = null): array
@@ -57,6 +60,7 @@ class OauthClient extends Model
             'events_url' => $data['events_url'] ?? null,
             'events_secret' => $eventsSecret,
             'active' => true,
+            'can_provision' => (bool) ($data['can_provision'] ?? false),
             'created_by' => $by?->id,
         ]);
 

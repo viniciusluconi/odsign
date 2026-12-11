@@ -15,8 +15,8 @@ mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue
   na Trilha completa (`verificacao/digicert-cacert.pem` e o comando próprio), na verificação pública e na API
   (`proofs.timestamp.provider`). Carimbo já emitido nunca é refeito.
 - A DigiCert não publica limite, garantia nem condição de uso desse servidor para quem não é cliente: serve de reserva,
-  no máximo 1 requisição por segundo. A Política de privacidade e os Termos de uso do site citam só a FreeTSA e
-  precisam citar a DigiCert.
+  no máximo 1 requisição por segundo. A Política de privacidade e o Acordo de
+  tratamento de dados citam a DigiCert desde a 2.14 (08/12/2026); os Termos de uso (9.2) ainda citam só a FreeTSA.
 
 ## Fluxo
 1. `CompletionService` grava o contrato final em `envelopes/{conta}/{envelope}/final-{sha256[0..16]}.pdf` (caminho
