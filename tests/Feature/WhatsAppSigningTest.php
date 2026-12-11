@@ -19,6 +19,7 @@ use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\IntegrationConfigurator;
 use App\Services\Storage\DocumentStorage;
+use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -197,6 +198,35 @@ class WhatsAppSigningTest extends TestCase
         $this->actingAs($sa)->put(route('superadmin.whatsapp.actions.update', 'signing_whatsapp'), ['template_id' => $a->whatsapp_template_id, 'active' => true, 'flow_id' => 'abc'])->assertSessionHasErrors('flow_id');
         $this->put(route('superadmin.whatsapp.actions.update', 'signing_whatsapp'), ['template_id' => $a->whatsapp_template_id, 'active' => true, 'flow_id' => self::FLOW_ID])->assertSessionHas('success', 'Ação salva e pronta para enviar.');
         $this->assertSame(self::FLOW_ID, $a->fresh()->option('flow_id'));
+    }
+
+    public function test_existing_draft_flow_is_published_and_reused(): void
+    {
+        $this->ready(flow: false);
+        Http::fake([
+            'graph.facebook.com/v27.0/111/flows*' => Http::response(['data' => [['id' => '555', 'name' => 'outro', 'status' => 'PUBLISHED'], ['id' => '888000', 'name' => 'odsign_confirmar', 'status' => 'DRAFT']]]),
+            'graph.facebook.com/v27.0/888000/publish*' => Http::response(['success' => true]),
+        ]);
+        $this->assertSame('888000', app(WhatsAppService::class)->ensureSigningFlow());
+        $this->assertSame('888000', WhatsappAction::find('signing_whatsapp')->option('flow_id'));
+        Http::assertSentCount(2);
+        // Com o ID gravado, não chama a Meta de novo.
+        app(WhatsAppService::class)->ensureSigningFlow();
+        Http::assertSentCount(2);
+    }
+
+    public function test_flow_with_validation_errors_is_reported_and_not_saved(): void
+    {
+        $this->ready(flow: false);
+        Http::fake(['graph.facebook.com/v27.0/111/flows*' => fn (HttpRequest $r) => $r->method() === 'GET' ? Http::response(['data' => []])
+            : Http::response(['id' => '999', 'success' => true, 'validation_errors' => [['error' => 'INVALID_PROPERTY', 'message' => 'Propriedade inválida']]])]);
+        try {
+            app(WhatsAppService::class)->ensureSigningFlow();
+            $this->fail('deveria recusar');
+        } catch (MetaApiException $e) {
+            $this->assertStringContainsString('Propriedade inválida', $e->getMessage());
+        }
+        $this->assertNull(WhatsappAction::find('signing_whatsapp')->option('flow_id'));
     }
 
     // ---------------------------------------------------------------- envio

@@ -315,6 +315,39 @@ class MetaClient
         $this->call('delete', $this->waba().'/message_templates', [], array_filter(['name' => $name, 'hsm_id' => $id]));
     }
 
+    // ---------------------------------------------------------------- Flows
+
+    /** @return list<array<string, mixed>> Flows da conta (id, name, status: DRAFT, PUBLISHED, DEPRECATED, BLOCKED, THROTTLED) */
+    public function flows(): array
+    {
+        return array_values($this->call('get', $this->waba().'/flows', ['fields' => 'id,name,status', 'limit' => 100])['data'] ?? []);
+    }
+
+    /**
+     * Cria um Flow com o JSON e, com $publish, já o publica (POST /{waba}/flows). Erros de validação do JSON viram
+     * MetaApiException com a primeira mensagem da Meta.
+     *
+     * @param  list<string>  $categories
+     * @return string ID do Flow
+     */
+    public function createFlow(string $name, array $categories, string $flowJson, bool $publish = true): string
+    {
+        $res = $this->call('post', $this->waba().'/flows', ['name' => $name, 'categories' => $categories, 'flow_json' => $flowJson, 'publish' => $publish]);
+        $errors = array_values(array_filter((array) ($res['validation_errors'] ?? []), 'is_array'));
+        if ($errors) {
+            throw new MetaApiException('Meta: o Flow não passou na validação ('.mb_substr((string) ($errors[0]['message'] ?? $errors[0]['error'] ?? 'erro no JSON'), 0, 300).').');
+        }
+        $id = (string) ($res['id'] ?? '');
+
+        return $id !== '' ? $id : throw new MetaApiException('Meta: a criação do Flow não devolveu o ID.');
+    }
+
+    /** Publica um Flow em rascunho (depois de publicado, o JSON não muda mais). */
+    public function publishFlow(string $id): void
+    {
+        $this->call('post', $id.'/publish');
+    }
+
     // ---------------------------------------------------------------- envio
 
     /**

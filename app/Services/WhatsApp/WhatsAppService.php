@@ -412,6 +412,39 @@ class WhatsAppService
         ];
     }
 
+    /** Nome do Flow de confirmação da assinatura pelo WhatsApp na conta da Meta. */
+    public const SIGNING_FLOW = 'odsign_confirmar';
+
+    /**
+     * Flow de confirmação da assinatura pelo WhatsApp (CPF e aceite, resources/whatsapp/flows/odsign_confirmar.json):
+     * cria e publica na Meta pela integração, ou reaproveita o que já existe com o mesmo nome (o rascunho é publicado), e
+     * grava o ID nas opções da ação. Nada a fazer quando a ação já tem o ID. Devolve o ID.
+     */
+    public function ensureSigningFlow(): string
+    {
+        $action = WhatsappAction::firstOrNew(['action' => 'signing_whatsapp']);
+        if ($id = (string) $action->option('flow_id')) {
+            return $id;
+        }
+        $client = $this->client();
+        $existing = collect($client->flows())->first(fn ($f) => ($f['name'] ?? null) === self::SIGNING_FLOW && in_array($f['status'] ?? null, ['DRAFT', 'PUBLISHED'], true));
+        if ($existing) {
+            $id = (string) $existing['id'];
+            if ($existing['status'] === 'DRAFT') {
+                $client->publishFlow($id);
+            }
+        } else {
+            $json = (string) file_get_contents(resource_path('whatsapp/flows/'.self::SIGNING_FLOW.'.json'));
+            $id = $client->createFlow(self::SIGNING_FLOW, ['OTHER'], (string) json_encode(json_decode($json, true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
+        $action->options = ['flow_id' => $id] + ($action->options ?? []);
+        $action->active ??= false;
+        $action->save();
+        $this->forget();
+
+        return $id;
+    }
+
     /**
      * Cria o modelo a partir do formulário (editor ou recomendado).
      *

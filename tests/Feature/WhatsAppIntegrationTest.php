@@ -212,6 +212,8 @@ class WhatsAppIntegrationTest extends TestCase
             // Modelos com o PDF no cabeçalho: o exemplo sobe pela Resumable Upload API (sessão no app e o arquivo).
             'graph.facebook.com/v27.0/333/uploads*' => Http::response(['id' => 'upload:EXEMPLO']),
             'graph.facebook.com/v27.0/upload:EXEMPLO*' => Http::response(['h' => '4::aGFuZGxl']),
+            // Flow da assinatura pelo WhatsApp: nenhum na conta, então é criado e publicado com o JSON do repositório.
+            'graph.facebook.com/v27.0/111/flows*' => fn (HttpRequest $r) => $r->method() === 'GET' ? Http::response(['data' => []]) : Http::response(['id' => '777000111222', 'success' => true, 'validation_errors' => []]),
             'graph.facebook.com/v27.0/1*' => Http::response(['error' => ['message' => 'indisponível', 'code' => 1]], 500),
         ]);
 
@@ -221,6 +223,9 @@ class WhatsAppIntegrationTest extends TestCase
         $sign = WhatsappTemplate::where('name', 'odsign_assinar')->first();
         $this->assertSame(['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => ['4::aGFuZGxl']]], $sign->components[0]);
         $this->assertSame([['type' => 'QUICK_REPLY', 'text' => 'Assinar'], ['type' => 'QUICK_REPLY', 'text' => 'Recusar']], $sign->component('BUTTONS')['buttons']);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/111/flows') && $r['name'] === 'odsign_confirmar' && $r['publish'] === true
+            && json_decode($r['flow_json'], true)['screens'][0]['id'] === 'CONFIRMAR');
+        $this->assertSame('777000111222', WhatsappAction::find('signing_whatsapp')->option('flow_id'));
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite')->first()->variables);
         $invite = WhatsappAction::find('signing_invite');
         $this->assertTrue($invite->active);

@@ -85,7 +85,8 @@ class WhatsAppController extends Controller
             ],
             'variables' => collect(WhatsAppActions::VARIABLES)->map(fn ($v, $key) => ['key' => $key] + $v)->values(),
             'languages' => collect(TemplateBuilder::LANGUAGES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
-            'recommended' => collect(WhatsAppActions::recommended())->map(fn ($r, $name) => ['name' => $name, 'label' => $r['label'], 'category' => $r['category'], 'exists' => $templates->contains(fn ($t) => $t->name === $name && $t->status !== 'DELETED')])->values(),
+            'recommended' => collect(WhatsAppActions::recommended())->map(fn ($r, $name) => ['name' => $name, 'label' => $r['label'], 'category' => $r['category'], 'exists' => $templates->contains(fn ($t) => $t->name === $name && $t->status !== 'DELETED')])->values()
+                ->push(['name' => WhatsAppService::SIGNING_FLOW, 'label' => 'Confirmação da assinatura pelo WhatsApp (Flow)', 'category' => 'FLOW', 'exists' => (bool) $this->whatsapp->action('signing_whatsapp')?->option('flow_id')]),
             'linkBase' => WhatsAppActions::linkBase(),
             'failures' => fn () => $this->failures($request),
             'failureFilters' => $this->failureFilters($request),
@@ -316,7 +317,18 @@ class WhatsAppController extends Controller
             }
         }
         $linked = count($this->whatsapp->autoLink()['linked']);
-        $msg = ($created ? count($created).' modelo(s) enviado(s) para análise' : 'Nenhum modelo novo').($linked ? " · {$linked} ação(ões) configurada(s)" : '').'.';
+        // Assinatura pelo WhatsApp: o Flow de confirmação (CPF e aceite) também vai pela integração, publicado na hora.
+        $flow = null;
+        if (! WhatsappAction::find('signing_whatsapp')?->option('flow_id')) {
+            try {
+                $this->whatsapp->ensureSigningFlow();
+                $flow = ' · Flow de confirmação publicado';
+            } catch (MetaApiException $e) {
+                $errors[] = WhatsAppService::SIGNING_FLOW.': '.$e->getMessage();
+                Log::warning('Meta recusou o Flow de confirmação da assinatura pelo WhatsApp', ['error' => $e->getMessage()]);
+            }
+        }
+        $msg = ($created ? count($created).' modelo(s) enviado(s) para análise' : 'Nenhum modelo novo').($linked ? " · {$linked} ação(ões) configurada(s)" : '').$flow.'.';
 
         return back()->with($errors ? 'error' : 'success', $errors ? $msg.' Falhas: '.Str::limit(implode(' | ', $errors), 600) : $msg);
     }

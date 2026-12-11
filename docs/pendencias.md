@@ -23,9 +23,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 - Código pronto e testado só com a Meta simulada; nada foi criado na conta da Meta nem ligado em produção. Antes de ligar
   a funcionalidade `whatsapp_signing` (desligada): verificação da empresa e nome do número aprovados na Meta; criar os
-  modelos `odsign_assinar` e `odsign_assinado` (Superadmin › WhatsApp › Modelos › Criar recomendados); publicar o Flow
-  `resources/whatsapp/flows/odsign_confirmar.json` no WhatsApp Manager e colar o ID em Mensagens › Assinatura pelo
-  WhatsApp; um teste de ponta a ponta com um celular de verdade (o limite real de tamanho do PDF no cabeçalho é para
+  modelos `odsign_assinar` e `odsign_assinado` e o Flow `odsign_confirmar`, num clique só pela integração (Superadmin ›
+  WhatsApp › Modelos › Criar recomendados, depois de publicar esta versão); um teste de ponta a ponta com um celular de verdade (o limite real de tamanho do PDF no cabeçalho é para
   conferir).
 - Textos legais (no site, com a revisão do dono): cláusula nos Termos aceitando a assinatura pelo WhatsApp e a Política
   de privacidade com a Meta como operadora do PDF e do CPF digitado no Flow e a leitura dos cliques (exceção à regra
