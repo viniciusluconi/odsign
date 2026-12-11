@@ -193,7 +193,6 @@ class AccountAlerts
             $this->center->send($others, 'billing.plan_resumed', ['plan' => $plan?->name, 'due' => $due, 'by' => $by->name, 'via_link' => $viaLink], 'subscription', $sub->id, 'plan-resumed:'.$sub->id.':'.now()->getTimestamp(), once: true);
             $this->mail($admins, 'billing.plan_resumed', 'Renovação do plano '.$plan?->name.' de volta: próxima cobrança em '.Dates::date($due), 'O cancelamento foi desfeito', [
                 'icon' => 'concluido',
-                'illustration' => 'confirmacao',
                 'lead' => $by->name.' desfez o cancelamento do plano '.$plan?->name.' da conta '.$account->name.'. A renovação automática voltou como antes: a próxima cobrança, de '.self::money($sub->effectiveValue()).', vence em '.Dates::date($due).'.'
                     .($viaLink ? ' Ela chega com um link para pagar, por cartão, Pix ou boleto.' : ''),
                 'details' => [

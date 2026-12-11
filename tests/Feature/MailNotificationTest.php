@@ -379,7 +379,7 @@ class MailNotificationTest extends TestCase
         $this->get(route('signing.show', $t))->assertOk();
         $viewed = $this->mailsTo('remetente@teste.test', 'Um visualizou');
         $this->assertCount(1, $viewed);
-        $viewed[0]->assertSeeInHtml(self::APP_URL.'/email/icone-visualizar.png', false);
+        $viewed[0]->assertDontSeeInHtml('/email/icone-', false);
         $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $viewed[0]->actionUrl);
 
         $own = $this->tokenFrom($this->mailsTo('Remetente@Teste.test', 'Contrato')[0]);
@@ -509,11 +509,14 @@ class MailNotificationTest extends TestCase
         $mail->assertSeeInHtml('Rita &lt;Remetente&gt;', false);
         $mail->assertDontSeeInHtml('<script>x</script>', false);
         $mail->assertSeeInHtml('Esta mensagem foi enviada por Rita &lt;Remetente&gt; por meio do', false);
-        // Logotipo enviado (PNG) substitui o do cabeçalho; o rodapé é fixo.
+        // Logotipo enviado (PNG) substitui o do cabeçalho; o resto do layout é só texto (v2, 11/12/2026: sem ícones nem
+        // fundos escuros).
         $mail->assertSeeInHtml(self::APP_URL.'/marca/logo?v=logo-abc123', false);
         $mail->assertDontSeeInHtml('/email/logo.png', false);
-        $mail->assertSeeInHtml(self::APP_URL.'/email/simbolo.png', false);
-        $mail->assertSeeInHtml(self::APP_URL.'/email/icone-concluido.png', false);
+        $mail->assertDontSeeInHtml('/email/simbolo.png', false);
+        $mail->assertDontSeeInHtml('/email/icone-', false);
+        $mail->assertDontSeeInHtml('background:#0E132F', false);
+        $this->assertSame(1, substr_count($mail->render(), '<img'), 'a única imagem é o logotipo');
         $mail->assertSeeInHtml('href="'.self::APP_URL.'/assinar/abc"', false);
         $mail->assertSeeInText('Revisar documento: '.self::APP_URL.'/assinar/abc');
         $mail->assertSeeInText('Mensagem do remetente: <script>x</script>');
@@ -522,8 +525,8 @@ class MailNotificationTest extends TestCase
         Setting::put('app.logo_path', null);
         $default = new EnvelopeNotification('Assunto', 'Título', icon: 'inexistente');
         $default->assertSeeInHtml(self::APP_URL.'/email/logo.png', false);
-        $default->assertSeeInHtml(self::APP_URL.'/email/simbolo.png', false);
-        $default->assertSeeInHtml(self::APP_URL.'/email/icone-assinar.png', false);
+        $default->assertDontSeeInHtml('/email/icone-', false);
+        $this->assertSame('assinar', $default->icon, 'modelo desconhecido vira o convite');
         $default->assertSeeInHtml('Esta mensagem foi enviada automaticamente pelo', false);
     }
 

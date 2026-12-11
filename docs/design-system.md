@@ -14,7 +14,7 @@ Arquivos: papéis de cor do M3 em `resources/css/palette.css`, os demais tokens 
 `resources/css/tokens.css`, tema do Tailwind em `resources/css/theme.css`, componentes em `resources/css/components.css`
 e `resources/css/workspace.css`, fonte em `resources/css/fonts.css`; componentes Vue em `resources/js/Components/ui`
 (catálogo em `/dev/ui`, só local). E-mails e PDFs ficam fora do redesenho (seguem a paleta de `tokens.json`, Arial nos
-PDFs e Bootstrap Icons nos e-mails).
+PDFs; os e-mails, desde 11/12/2026, no layout corporativo próprio, sem ícones: seção E-mails).
 
 ## Referência medida no console do Firebase (04/12/2026, refeita em 08/12/2026)
 
@@ -205,7 +205,7 @@ Material Symbols Outlined (FILL 0, wght 400, GRAD 0), os do console do Firebase,
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
 `scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
 escolhe o tamanho óptico pelo `size`), os vetores de 24 dp do Android e, no iPhone, só a marca do WhatsApp. Marcas (WhatsApp, Apple)
-seguem no Bootstrap Icons, e os e-mails e PDFs também. Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 ao
+seguem no Bootstrap Icons, e os PDFs também (os e-mails não têm ícones desde 11/12/2026). Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 ao
 lado do texto 14/20 (menu lateral, menus, listas, avisos, busca e resultados) e no botão só de ícone das linhas densas
 (32 px); 24 só nos botões de ícone de 40, nas barras e na seta dos seletores. Nos menus, listas, avisos e busca o Firebase
 usa 24: aqui são 20, o mesmo do menu lateral, porque 24 pesava ao lado do texto de 14. 16 só ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
@@ -279,7 +279,7 @@ Links usam `primary`.
 
 ## E-mails
 
-E-mails: um único layout (template v1.1, `docs/identidade-visual/08-email`, Museo Sans em tudo, sem fonte monoespaçada) em `resources/views/mail/envelope.blade.php` + versão texto, montado por `App\Mail\EnvelopeNotification` (modelo = `icon`, `heading`, `lead`, botão, `fromName`, `messages`, `details`, `note`); imagens PNG 2x em `public/email/` (logo, símbolo e 6 ícones, estes gerados por `scripts/icons/mail.mjs`). Novos e-mails passam por `Notifier` (ou `Notifier::plain(..., options)`), nunca outro layout. Tabelas e estilos inline com hex da paleta (exceção à regra de tokens, e-mail não lê CSS do app).
+E-mails: um único layout em `resources/views/mail/envelope.blade.php` + versão texto, montado por `App\Mail\EnvelopeNotification` (modelo = `icon`, só para a campanha do link do site, `heading`, `lead`, botão ou `code`, `fromName`, `messages`, `details`, `note`). Desde 11/12/2026 (template v2, no lugar do v1.1 de `docs/identidade-visual/08-email`), corporativo e minimalista: fundo cinza bem claro (`#F7F7F8`, `apoio.fundoEmail` de `tokens.json`, só no e-mail), logotipo de 120 px à esquerda, um cartão branco com borda de 1 px na linha (`#E4E3E4`, raio 8, respiro 40) com o título 22/30 em nanquim, a frase de apoio em grafite e o botão no ultramar com texto branco (raio 6), o único elemento em cor; abaixo de uma divisória, o remetente, o texto, as mensagens em caixa cinza (`#F7F7F8` com borda, raio 6) e os detalhes em linhas separadas pela linha de tabela; código numa caixa cinza com algarismos tabulares; segurança e rodapé só em texto (sem o símbolo), em grafite 12/18. Sem fundos escuros e sem ícones: a única imagem é o logotipo (ou o PNG enviado no Superadmin). Os PNG antigos de `public/email/icone-*.png` e `simbolo.png` ficam no servidor só para os e-mails já enviados. Inter com a Arial de reserva. Novos e-mails passam por `Notifier` (ou `Notifier::plain(..., options)`), nunca outro layout. Tabelas e estilos inline com hex da paleta (exceção à regra de tokens, e-mail não lê CSS do app).
 
 ## Marca
 
@@ -290,9 +290,8 @@ a negativa nos escuros, só o símbolo onde `name=""` (menu recolhido e barra su
 horizontal oficial com selo no Superadmin, com a versão negativa no escuro. O site usa `<x-site.logo>`. Favicon SVG,
 ícones instaláveis e manifesto ficam em `public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin
 › Configurações gerais substituem os oficiais. As formas das telas são as do Material 3 (seção Tokens); nos e-mails, todo
-objeto arredondado tem o mesmo raio nos quatro cantos (destaque e cartão 16, botão e caixa de mensagem 10, ícones 12 em
-`scripts/icons/mail.mjs`, com `?v=` do conteúdo no endereço por `EnvelopeNotification::image`); a trilha em PDF não tem
-caixas nem cartões desde 02/12/2026.
+objeto arredondado tem o mesmo raio nos quatro cantos (cartão 8, botão e caixas 6, desde 11/12/2026; o logotipo leva
+`?v=` do conteúdo no endereço por `EnvelopeNotification::image`); a trilha em PDF não tem caixas nem cartões desde 02/12/2026.
 
 
 ## Avatares
@@ -314,7 +313,7 @@ PDFs com Arial (`App\Services\Pdf\PdfFont`); manuscritas só na assinatura digit
 ## Ícones (resumo)
 
 Material Symbols Outlined nas telas e no app do Android (SF Symbols no iPhone desde 05/12/2026; seção Ícones: mapa, tamanhos ópticos e o comando de geração), sempre
-pelos componentes de `@/icons`; marcas no Bootstrap Icons; e-mails e PDFs no Bootstrap Icons em contorno.
+pelos componentes de `@/icons`; marcas no Bootstrap Icons; PDFs no Bootstrap Icons em contorno; e-mails sem ícones (11/12/2026).
 
 
 ## Foco, cursor e tooltips

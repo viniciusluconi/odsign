@@ -244,7 +244,6 @@ class BillingController extends Controller
         }
         $notifier->plain($to, 'Sua cobrança '.config('app.name'), 'Cobrança disponível', [], 'Pagar agora', $payment->invoice_url, null, [
             'icon' => 'lembrete',
-            'illustration' => 'cobranca',
             'lead' => 'Sua cobrança do '.config('app.name').' está disponível para pagamento.',
             'details' => [
                 ['label' => 'Valor', 'value' => 'R$ '.number_format((float) $payment->value, 2, ',', '.')],

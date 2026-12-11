@@ -15,10 +15,11 @@ use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * E-mail transacional único (Identidade visual · 09 — Template de e-mail), parametrizado por modelo: convite, lembrete,
- * concluído, recusado, anulado, código... Um só layout (resources/views/mail/envelope.blade.php): cabeçalho com logo,
- * destaque em nanquim (ícone do modelo, título, frase de apoio e botão), cartão da mensagem (remetente, texto, mensagens
- * opcionais e detalhes do documento), segurança e rodapé fixo. Cada modelo troca só o ícone, os textos e o botão.
+ * E-mail transacional único, parametrizado por modelo: convite, lembrete, concluído, recusado, anulado, código... Um só
+ * layout (resources/views/mail/envelope.blade.php, v2 de 11/12/2026, corporativo e minimalista, sem fundos escuros nem
+ * ícones): logotipo, cartão branco sobre o cinza bem claro (título, frase de apoio, botão ou código e, abaixo da divisória,
+ * remetente, texto, mensagens opcionais e detalhes do documento), segurança e rodapé fixo. Cada modelo troca só os textos
+ * e o botão.
  *
  * Na fila vai cifrado (ShouldBeEncrypted): o e-mail leva o link pessoal de assinatura ou o token de redefinição de
  * senha, que no banco só existem como hash; em texto puro em jobs/failed_jobs, eles valeriam como credencial.
@@ -27,21 +28,11 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
 {
     use Queueable, SerializesModels;
 
-    /** Ícones dos modelos (PNG 2x em public/email): chave => arquivo. */
-    public const ICONS = [
-        'assinar' => 'icone-assinar.png',
-        'lembrete' => 'icone-lembrete.png',
-        'concluido' => 'icone-concluido.png',
-        'recusado' => 'icone-recusado.png',
-        'cancelado' => 'icone-cancelado.png',
-        'visualizar' => 'icone-visualizar.png',
-        'copia' => 'icone-copia.png',
-        'entrega' => 'icone-entrega.png',
-        'cobranca' => 'icone-cobranca.png',
-        'confirmacao' => 'icone-confirmacao.png',
-        'solicitacao' => 'icone-solicitacao.png',
-        'codigo' => 'icone-codigo.png',
-    ];
+    /**
+     * Modelos do aviso. Só identificam o e-mail (a campanha do link do site); o layout é o mesmo em todos, sem ícone. Os
+     * PNG de public/email/icone-*.png ficam no servidor apenas para os e-mails já enviados, que ainda os pedem.
+     */
+    public const MODELS = ['assinar', 'lembrete', 'concluido', 'recusado', 'cancelado', 'visualizar', 'copia', 'entrega', 'cobranca', 'confirmacao', 'solicitacao', 'codigo'];
 
     /** Campanha (utm_campaign) do link do site no e-mail, pelo modelo: convite, lembrete, concluído ou aviso. */
     public const SITE_CAMPAIGNS = ['assinar' => 'convite', 'lembrete' => 'lembrete', 'concluido' => 'concluido'];
@@ -91,8 +82,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     /**
      * @param  array<int,string>  $lines  texto do modelo, um parágrafo por item (no cartão da mensagem)
      * @param  ?string  $note  aviso de segurança abaixo do cartão (título em $noteTitle)
-     * @param  string  $icon  modelo do aviso, também usado na atribuição do link do site
-     * @param  string|null  $illustration  desenho específico quando o modelo atende a mais de uma ação
+     * @param  string  $icon  modelo do aviso (MODELS), usado na atribuição do link do site
      * @param  ?string  $lead  frase de apoio no destaque, abaixo do título
      * @param  ?string  $fromName  pessoa em destaque no topo do cartão ("Enviado por", "Recusado por"...)
      * @param  array<int,array{label:string,text:string}>  $messages  caixas opcionais (mensagem do remetente, mensagem para você, motivo)
@@ -116,12 +106,11 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public array $details = [],
         public ?string $code = null,
         public string $noteTitle = self::NOTE_TITLE,
-        public ?string $illustration = null,
         /** Descadastro em um clique do aviso ao remetente (rodapé e List-Unsubscribe). */
         public ?string $unsubscribeUrl = null,
     ) {
         $this->locale = 'pt_BR';
-        if (! isset(self::ICONS[$this->icon])) {
+        if (! in_array($this->icon, self::MODELS, true)) {
             $this->icon = 'assinar';
         }
     }
@@ -192,10 +181,8 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
             with: [
                 'appName' => (string) config('app.name'),
                 'appUrl' => rtrim((string) config('app.url'), '/'),
-                // Logotipo enviado no Superadmin (PNG) substitui o do cabeçalho; o rodapé é fixo (símbolo e copyright).
+                // Logotipo enviado no Superadmin (PNG) substitui o do cabeçalho; o rodapé é fixo, só texto.
                 'logoUrl' => Branding::emailLogoUrl() ?? self::image('logo.png'),
-                'symbolUrl' => self::image('simbolo.png'),
-                'iconUrl' => self::image(self::ICONS[$this->illustration ?? ''] ?? self::ICONS[$this->icon]),
                 'preheader' => $this->lead ?? ($this->lines[0] ?? $this->heading),
                 'year' => now()->year,
                 'company' => self::company(),
