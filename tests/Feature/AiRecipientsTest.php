@@ -261,4 +261,23 @@ class AiRecipientsTest extends TestCase
             rmdir($dir);
         }
     }
+
+    public function test_a_stuck_reading_fails_and_stops_counting_against_the_limit(): void
+    {
+        $this->enableAi();
+        $plan = Plan::factory()->create(['max_envelopes_month' => 1]);
+        $user = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draftWithDocument($user);
+        // A fila caiu no meio: a leitura ficou "pendente" e o envelope, "lendo", há mais tempo que o limite.
+        $reading = AiReading::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'envelope_id' => $env->id, 'status' => 'pending', 'model' => 'claude-haiku-5-5']);
+        $env->forceFill(['ai_extraction' => ['status' => 'reading', 'reading_id' => $reading->id, 'started_at' => now()->subMinutes(10)->toIso8601String()]])->save();
+        AiReading::whereKey($reading->id)->update(['created_at' => now()->subMinutes(10)]);
+        $this->assertSame(0, app(AiReadings::class)->usedThisMonth($user->account_id), 'a pendente sem resposta não conta');
+
+        $this->getJson(route('envelopes.ai.status', $env))->assertJsonPath('ai.status', 'failed');
+        $this->assertSame('failed', $reading->fresh()->status);
+        $this->assertSame('failed', $env->fresh()->ai_extraction['status']);
+        // O limite (2 leituras) segue inteiro: a próxima leitura sai.
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+    }
 }

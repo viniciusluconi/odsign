@@ -55,11 +55,17 @@ class AiReadings
         return $envelopes === null ? null : (int) ceil($envelopes * (float) config('ai.readings_per_envelope', 1.5));
     }
 
-    /** Leituras que contam no mês: todas, menos as que falharam antes de a IA ler (sem tokens). */
+    /**
+     * Leituras que contam no mês: as concluídas, as que a IA chegou a ler (com tokens) e as em curso; as que falharam
+     * antes de a IA ler e as que ficaram sem resposta além de ai.stale_minutes (o worker caiu no meio) não contam.
+     */
     public function usedThisMonth(int $accountId): int
     {
+        $stale = now()->subMinutes((int) config('ai.stale_minutes', 5));
+
         return AiReading::where('account_id', $accountId)->where('created_at', '>=', now()->startOfMonth())
-            ->where(fn ($q) => $q->where('status', '!=', 'failed')->orWhereNotNull('input_tokens'))
+            ->where(fn ($q) => $q->where('status', 'done')->orWhereNotNull('input_tokens')
+                ->orWhere(fn ($p) => $p->where('status', 'pending')->where('created_at', '>=', $stale)))
             ->count();
     }
 
@@ -149,7 +155,11 @@ class AiReadings
             return null;
         }
         if ($x['status'] === 'reading' && isset($x['started_at']) && now()->diffInMinutes($x['started_at'], true) >= (int) config('ai.stale_minutes', 5)) {
-            $x = ['status' => 'failed', 'error' => RecipientExtractor::GENERIC_ERROR];
+            // Fica gravado: a leitura sem resposta deixa de contar no limite e a tela não espera de novo. Se a fila ainda
+            // terminar depois, o resultado dela vale (ExtractRecipients só grava com o envelope esperando esta leitura).
+            AiReading::whereKey($x['reading_id'] ?? 0)->where('status', 'pending')->update(['status' => 'failed', 'error' => 'Sem resposta da fila no tempo esperado.']);
+            $x = ['status' => 'failed', 'reading_id' => $x['reading_id'] ?? null, 'error' => RecipientExtractor::GENERIC_ERROR];
+            $envelope->forceFill(['ai_extraction' => $x])->save();
         }
 
         return [

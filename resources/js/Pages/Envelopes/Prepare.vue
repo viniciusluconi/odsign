@@ -404,14 +404,19 @@ async function applyAi(x: AiExtraction) {
             reason: s.represents && !s.reason.includes(s.represents) ? `${s.reason} · Representa ${s.represents}` : s.reason,
             excerpt: s.excerpt, page: s.page, taxId: s.tax_id_formatted, represents: s.represents, check: s.check, open: false,
         };
-        const existing = form.recipients.find(
-            (r) => sameText(r.name, s.name) || (!!s.email && r.email.trim().toLowerCase() === s.email) || (!!s.phone && normalizePhone(r.phone) === s.phone),
-        );
+        // A mesma pessoa só pelo nome e sem e-mail ou celular diferente; sem nome no cartão, pelo e-mail ou pelo celular.
+        // Duas pessoas que dividem o e-mail ou o celular (o do escritório, por exemplo) continuam sendo duas.
+        const conflicts = (r: RecipientForm) =>
+            (!!s.email && !!r.email.trim() && r.email.trim().toLowerCase() !== s.email) || (!!s.phone && !!r.phone.trim() && normalizePhone(r.phone) !== s.phone);
+        const existing =
+            form.recipients.find((r) => sameText(r.name, s.name) && !conflicts(r)) ??
+            form.recipients.find((r) => !r.name.trim() && ((!!s.email && r.email.trim().toLowerCase() === s.email) || (!!s.phone && normalizePhone(r.phone) === s.phone)));
         if (existing) {
             existing.ai = { ...meta, fields: [], values: { name: '', email: '', phone: '', roles: '' } };
             continue;
         }
-        const self = !!me && ((!!s.email && s.email === me.email.toLowerCase()) || sameText(s.name, me.name));
+        // Você mesmo: pelo e-mail ou, sem e-mail nem celular no documento, pelo nome. Com outro contato, é outra pessoa.
+        const self = !!me && ((!!s.email && s.email === me.email.toLowerCase()) || (sameText(s.name, me.name) && !s.email && !s.phone));
         const r = blank(form.signing_order_enabled ? ++order : 1);
         if (self && me) {
             Object.assign(r, { name: me.name, email: me.email, channel: 'email', save_contact: false });
