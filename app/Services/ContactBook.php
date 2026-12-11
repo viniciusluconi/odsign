@@ -99,6 +99,20 @@ class ContactBook
     }
 
     /**
+     * Contato da conta com o CPF ou CNPJ (Envio com IA: a IA acha o CPF no documento, a agenda completa e-mail e
+     * celular). Só com o número válido e um contato só com ele; com mais de um, nenhum (não dá para saber qual).
+     */
+    public function byTaxId(int $accountId, ?string $taxId): ?Contact
+    {
+        if (! TaxId::valid($taxId)) {
+            return null;
+        }
+        $found = Contact::query()->where('account_id', $accountId)->where('tax_id', TaxId::normalize($taxId))->limit(2)->get();
+
+        return $found->count() === 1 ? $found->first() : null;
+    }
+
+    /**
      * O contato é a pessoa do destinatário: o mesmo nome (nameKey) e nenhum e-mail ou celular diferente do dele (o que
      * falta de um lado não conta). A mesma regra do "linked" de Preparar. O celular chega como os dois guardam (dígitos
      * com o DDI): normalizar de novo perderia os números de outros países.

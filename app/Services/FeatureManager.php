@@ -21,7 +21,7 @@ class FeatureManager
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
      * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura na tela e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'envelopes.ai_recipients'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
@@ -45,6 +45,9 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
+        // Envio com IA (11/12/2026): de base (grátis em todos os planos, dentro do limite de leituras de AiReadings) e
+        // nascida desligada no padrão global, ligada pelo dono depois do teste com documentos reais e do Acordo novo.
+        ['key' => 'envelopes.ai_recipients', 'name' => 'Envio com IA', 'area' => 'app', 'default_enabled' => false],
         // Programa de indicação (02/12/2026): nasce desligado (recurso novo), ligado no padrão global quando o dono decidir.
         ['key' => 'referral', 'name' => 'Indique e ganhe', 'area' => 'app', 'default_enabled' => false],
         // Formas de entrar no login (conferidas depois que a pessoa é identificada; valem também para o Superadmin).

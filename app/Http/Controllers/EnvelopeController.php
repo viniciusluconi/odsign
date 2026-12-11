@@ -9,6 +9,7 @@ use App\Models\Folder;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Services\Ai\AiReadings;
 use App\Services\AuditLogger;
 use App\Services\ContactBook;
 use App\Services\EnvelopeService;
@@ -27,6 +28,7 @@ use App\Support\Phone;
 use App\Support\Presenter;
 use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -201,7 +203,44 @@ class EnvelopeController extends Controller
             }
         }
 
+        // Início › Enviar com IA: o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
+        // desligada, leituras do mês acabadas) nunca impede o envio: Preparar abre como sempre, com o motivo.
+        if ($request->boolean('ai') && $files) {
+            try {
+                app(AiReadings::class)->start($envelope, $request->user());
+            } catch (ValidationException $e) {
+                return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
+            }
+        }
+
         return redirect()->route('envelopes.prepare', $envelope);
+    }
+
+    /** Preparar › Preencher com IA (e o Enviar com IA do Início): começa a leitura do documento pela IA. */
+    public function aiStart(Request $request, Envelope $envelope, AiReadings $ai): JsonResponse
+    {
+        $this->authorizeManage($envelope);
+
+        return response()->json(['ai' => $ai->start($envelope, $request->user())]);
+    }
+
+    /** A leitura em curso ou a última, que Preparar consulta a cada 1,5 s enquanto a IA lê. */
+    public function aiStatus(Envelope $envelope, AiReadings $ai): JsonResponse
+    {
+        $this->authorizeManage($envelope);
+
+        return response()->json(['ai' => $ai->present($envelope)]);
+    }
+
+    /** "Preencher manualmente" ou as sugestões já aplicadas: a leitura sai do envelope (nada do que a IA leu fica). */
+    public function aiDiscard(Envelope $envelope): JsonResponse
+    {
+        $this->authorizeManage($envelope);
+        if ($envelope->isDraft()) {
+            $envelope->forceFill(['ai_extraction' => null])->save();
+        }
+
+        return response()->json(['ai' => null]);
     }
 
     public function show(Envelope $envelope): Response
@@ -312,6 +351,8 @@ class EnvelopeController extends Controller
             // Envelopes que ainda dá para enviar neste mês (null = sem limite; a correção não conta de novo): o aviso
             // aparece só quando faltam poucos.
             'remaining' => $envelope->is_template || $envelope->status === 'correct' ? null : $this->service->remainingThisMonth($envelope->account),
+            // Envio com IA: se aparece, se dá para ler agora (e o motivo), e a leitura em curso ou a última.
+            'ai' => $envelope->is_template || ! $envelope->isDraft() ? null : app(AiReadings::class)->state(auth()->user()) + ['extraction' => app(AiReadings::class)->present($envelope)],
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
     }

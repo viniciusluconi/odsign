@@ -58,7 +58,7 @@ O menu **Clientes** expande **Contas** e **Usuários** conforme os módulos libe
 
 ## Revisões de IA
 
-Saíram em 01/12/2026, por decisão do dono: a página `/superadmin/revisoes`, a fila, os catálogos (Interface, Funcionalidades, Superadmin, Outros módulos e Integrações), o Histórico, Revisões de IA › Configurações, os comandos `odsign:review-module` e `odsign:review-mcp`, o agente de verificações do host e a tabela `module_reviews`. Os registros de integridade que as revisões deixaram nos documentos ficam como histórico.
+A integração da Anthropic voltou em 11/12/2026 com outra finalidade, o Envio com IA (ler o documento do envelope e sugerir quem assina; Integrações › Anthropic, `docs/integracoes/anthropic.md`), sem nada das revisões. Saíram em 01/12/2026, por decisão do dono: a página `/superadmin/revisoes`, a fila, os catálogos (Interface, Funcionalidades, Superadmin, Outros módulos e Integrações), o Histórico, Revisões de IA › Configurações, os comandos `odsign:review-module` e `odsign:review-mcp`, o agente de verificações do host e a tabela `module_reviews`. Os registros de integridade que as revisões deixaram nos documentos ficam como histórico.
 
 ## Troca de versão e redeploy
 

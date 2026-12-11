@@ -11,6 +11,7 @@ use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Models\Webhook;
+use App\Services\Ai\AiReadings;
 use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
@@ -286,7 +287,11 @@ class SettingsController extends Controller
                 'plan' => $a->plan?->name,
                 'reminders' => ['enabled' => (bool) $a->setting('reminders.enabled', true), 'delay' => (int) $a->setting('reminders.delay', 1), 'frequency' => (int) $a->setting('reminders.frequency', 2)],
                 'expiration' => ['enabled' => (bool) $a->setting('expiration.enabled', true), 'days' => (int) $a->setting('expiration.days', 120), 'warn' => (int) $a->setting('expiration.warn', 3)],
+                // Envio com IA: o administrador desliga as opções com IA para a conta inteira (quem não aceita mandar
+                // documentos à Anthropic). A opção só aparece com a IA disponível na plataforma.
+                'ai' => ['enabled' => (bool) $a->setting(AiReadings::ACCOUNT_SETTING, true)],
             ],
+            'aiAvailable' => feature(AiReadings::FEATURE) && AiReadings::integration() !== null,
         ]);
     }
 
@@ -302,6 +307,7 @@ class SettingsController extends Controller
             'expiration.enabled' => ['boolean'],
             'expiration.days' => ['integer', 'min:1', 'max:365'],
             'expiration.warn' => ['integer', 'min:0', 'max:60'],
+            'ai.enabled' => ['boolean'],
         ]);
         $a = $request->user()->account;
         $a->update([
@@ -310,6 +316,7 @@ class SettingsController extends Controller
             'settings' => array_merge($a->settings ?? [], [
                 'reminders' => $data['reminders'] ?? [],
                 'expiration' => $data['expiration'] ?? [],
+                'ai' => ['enabled' => (bool) ($data['ai']['enabled'] ?? $a->setting(AiReadings::ACCOUNT_SETTING, true))],
             ]),
         ]);
 

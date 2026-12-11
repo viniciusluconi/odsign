@@ -51,6 +51,9 @@ return [
      */
     'included' => [
         'highlights' => [
+            // Envio com IA (11/12/2026): só aparece quando a funcionalidade estiver ligada em todos os planos (de base:
+            // segue o padrão global), no mesmo dia em que a IA for ligada.
+            ['feature' => 'envelopes.ai_recipients', 'label' => 'Envio com IA', 'help' => 'Anexe o documento e a IA preenche quem assina, com nome, CPF, celular e e-mail. Você confere tudo antes de enviar.', 'icon' => 'sparkles'],
             ['limit' => 'users', 'label' => 'Usuários ilimitados', 'help' => 'Toda a equipe na mesma conta, sem pagar por usuário.', 'icon' => 'users'],
             ['limit' => 'whatsapp', 'label' => 'WhatsApp ilimitado', 'help' => 'Convites, lembretes e códigos de assinatura pelo WhatsApp da plataforma, sem cota mensal.', 'icon' => 'message-circle'],
             ['limit' => 'envelopes', 'label' => 'Envelopes ilimitados', 'help' => 'Envie quantos documentos precisar, todo mês.', 'icon' => 'send'],

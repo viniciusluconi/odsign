@@ -41,7 +41,7 @@ class DashboardController extends Controller
      * confere); "prefixo*" vale para os códigos montados com uma parte variável ('system_'.$action).
      */
     public const ACTIVITY_TYPES = [
-        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated'],
+        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated', 'ai_requested', 'ai_suggested'],
         'deletes' => ['deleted', 'account_deletion_requested'],
         'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled'],
         'commercial' => [

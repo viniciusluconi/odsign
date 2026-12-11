@@ -157,6 +157,10 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->name('envelopes.show');
     Route::post('/envelopes/{envelope}/assinar-agora', [EnvelopeController::class, 'signNow'])->name('envelopes.sign-now');
     Route::get('/envelopes/{envelope}/preparar', [EnvelopeController::class, 'prepare'])->name('envelopes.prepare');
+    // Envio com IA (docs/integracoes/anthropic.md): começar a leitura, consultar e descartar.
+    Route::post('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStart'])->middleware(['can:send', 'throttle:10,1'])->name('envelopes.ai.start');
+    Route::get('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiStatus'])->middleware('throttle:120,1')->name('envelopes.ai.status');
+    Route::delete('/envelopes/{envelope}/ia', [EnvelopeController::class, 'aiDiscard'])->name('envelopes.ai.discard');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
     Route::get('/envelopes/{envelope}/campos', [EnvelopeController::class, 'editor'])->name('envelopes.editor');
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');

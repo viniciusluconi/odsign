@@ -19,6 +19,28 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ## Pendências abertas
 
+### Envio com IA (11/12/2026, `docs/integracoes/anthropic.md`)
+
+- Pronto e desligado (integração `anthropic` e funcionalidade `envelopes.ai_recipients`), com a suíte passando. Nada foi
+  ligado nem publicado. Esperando o dono, nesta ordem:
+  1. Política de privacidade e Acordo 2.17 (rascunho em `docs/legal/textos-2.17.md`, que junta o item de 11/12/2026 do
+     fim do atendimento), com o jurídico; publicar na Hostinger e mandar o aviso aos administradores; ligar só depois
+     dos 30 dias do Acordo.
+  2. Chave da API (organização do Console ligada ao plano do Claude, para o crédito mensal; espaço de trabalho próprio
+     com teto de gasto e recarga automática com teto) em Superadmin › Integrações › Anthropic, e a autorização para o
+     teste com uns 30 documentos reais (`php artisan ai:test-recipients`). Haiku se passar; Sonnet se não passar.
+  3. Ligar a integração e a funcionalidade (Planos › Funcionalidades, padrão global); o destaque "Envio com IA" entra
+     sozinho na página de planos do site (`config/plans.php`, pela API pública).
+  4. Publicar o artigo do blog no mesmo dia (rascunho em `docs/relatorios/2026-12-blog-envio-com-ia.md`) e um artigo na
+     central de ajuda; rever no site os textos de 02/12/2026 que dizem "sem IA".
+- Plano gratuito com **5 envelopes** (confirmado pelo dono em 11/12/2026; o limite de leituras pela IA segue o do plano:
+  8). O catálogo do código (`PlanCatalogSeeder`, as migrations do catálogo, `FreePlanEmailOnlyTest`, `PlanCatalogTest`,
+  `docs/estrategia-comercial.md`) ainda diz 10. Não foi mudado aqui porque a migration mudaria o Starter da produção:
+  conferir o Starter em Superadmin › Planos (a nota da revisão do site, acima, já fala em 5 na produção) e, com a
+  confirmação do dono, alinhar o código e os documentos.
+- Fase 2: apps do iPhone e do Android, opção na API v1 e o preenchimento em tempo real (streaming). Segunda tentativa
+  no Sonnet nos documentos em que o Haiku vier com pouca confiança, se o teste pedir.
+
 ### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
 
 - Pronto e testado aqui (suíte completa e `SharedHostingTest`): `HOSTING=shared` (filas, troca de versão e backup pelo

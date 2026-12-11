@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, Send, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, Send, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -20,6 +20,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
@@ -57,7 +58,42 @@ const props = defineProps<{
     documentsLocked: boolean;
     /** Envelopes que ainda dá para enviar neste mês (null = sem limite, modelo ou correção). */
     remaining?: number | null;
+    /**
+     * Envio com IA (null no modelo e na correção): se aparece, se dá para ler agora (o motivo quando não dá), as leituras
+     * que restam no mês e a leitura em curso ou a última (a do Enviar com IA do Início chega aqui já lendo).
+     */
+    ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null; extraction: AiExtraction | null } | null;
 }>();
+
+/** Pessoa sugerida pela IA (RecipientExtractor::normalize): os dados lidos e conferidos, o motivo e o trecho. */
+interface AiSuggestion {
+    name: string | null;
+    tax_id: string | null;
+    tax_id_formatted: string | null;
+    email: string | null;
+    phone: string | null;
+    roles: string[];
+    role_label: string | null;
+    represents: string | null;
+    reason: string;
+    page: number | null;
+    excerpt: string | null;
+    /** Campos preenchidos pela IA (destacados), os que vieram da agenda e os que pedem conferência. */
+    ai: string[];
+    contact: string[];
+    check: string[];
+    contact_id: number | null;
+    contact_name: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+}
+interface AiExtraction {
+    status: 'reading' | 'done' | 'failed';
+    document_type: string | null;
+    recipients: AiSuggestion[];
+    mentioned: { name: string; reason: string }[];
+    error: string | null;
+}
 
 const page = usePage();
 const { has, locked } = useFeature();
@@ -110,6 +146,8 @@ interface RecipientForm {
     initials: boolean;
     /** Documentos pedidos a quem assina, enviados antes de assinar. */
     attachment_requests: AttachmentRequest[];
+    /** Sugerido pela IA: o motivo, o trecho, o CPF lido e os valores que ela preencheu (o destaque some quando a pessoa muda o campo). */
+    ai?: { reason: string; excerpt: string | null; page: number | null; taxId: string | null; represents: string | null; fields: string[]; check: string[]; values: { name: string; email: string; phone: string; roles: string }; open: boolean };
 }
 interface AttachmentRequest {
     id?: string;
@@ -145,8 +183,8 @@ const form = reactive({
     expire_after_days: props.envelope.expire_after_days,
     expire_warn_days: props.envelope.expire_warn_days,
     allow_reassign: props.envelope.allow_reassign,
-    recipients: props.envelope.recipients.length
-        ? props.envelope.recipients.map((r) => ({
+    recipients: (props.envelope.recipients.length
+        ? props.envelope.recipients.map((r): RecipientForm => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code,
               channel: savedChannel(r), phone: phoneFieldValue(r.phone),
@@ -161,7 +199,7 @@ const form = reactive({
               sign_as: [...(r.sign_as ?? [])], sign_as_label: r.sign_as_label ?? '', initials: !!r.initials,
               attachment_requests: (r.attachment_requests ?? []).map((a) => ({ id: a.id, name: a.name, help: a.help ?? '', required: a.required })),
           }))
-        : [blank(1)],
+        : [blank(1)]) as RecipientForm[],
 });
 
 const onlySigner = computed({
@@ -272,6 +310,162 @@ async function autoLink(r: RecipientForm) {
         setChannel(r, 'email');
     }
 }
+
+// ---------------------------------------------------------------- envio com IA
+/**
+ * Envio com IA (11/12/2026, docs/modulos/envelopes-send.md): a IA lê o documento e sugere só quem assina. Enquanto lê, o
+ * cartão de destinatários mostra as etapas e os esqueletos; o resto da tela segue usável. Ao terminar, as pessoas entram
+ * uma a uma, com os campos preenchidos pela IA destacados, e nada sai sem a pessoa conferir e enviar. Falhou ou demorou
+ * demais, a tela segue como o envio manual. A forma de envio sai das regras de sempre (pickContact).
+ */
+const aiShown = computed(() => !isTemplate && !!props.ai?.shown);
+const aiStatus = ref<'idle' | 'reading' | 'done' | 'failed'>('idle');
+const aiError = ref<string | null>(null);
+const aiDocumentType = ref<string | null>(null);
+const aiMentioned = ref<{ name: string; reason: string }[]>([]);
+const aiMentionedOpen = ref(false);
+const aiStarting = ref(false);
+const AI_STEPS = ['Abrindo o documento', 'Entendendo o tipo de documento', 'Encontrando quem assina', 'Preenchendo nome, CPF e contato', 'Escolhendo a forma de envio'];
+const aiStep = ref(0);
+/** Quanto a tela espera a IA antes de cair no manual (o servidor desiste em 60 s). */
+const AI_TIMEOUT_MS = 75_000;
+let aiPoll: ReturnType<typeof setInterval> | null = null;
+let aiSteps: ReturnType<typeof setInterval> | null = null;
+let aiStartedAt = 0;
+function stopAiTimers() {
+    if (aiPoll) clearInterval(aiPoll);
+    if (aiSteps) clearInterval(aiSteps);
+    aiPoll = aiSteps = null;
+}
+onBeforeUnmount(stopAiTimers);
+const AI_FAILED = 'Não consegui ler os destinatários deste documento. Preencha abaixo.';
+function aiFail(message?: string | null) {
+    stopAiTimers();
+    aiStatus.value = 'failed';
+    aiError.value = message || AI_FAILED;
+}
+/** Etapas por tempo; a última espera o resultado real, para nunca parecer pronto antes da hora. */
+function watchAi() {
+    stopAiTimers();
+    aiStatus.value = 'reading';
+    aiError.value = null;
+    aiStep.value = 0;
+    aiStartedAt = Date.now();
+    aiSteps = setInterval(() => (aiStep.value = Math.min(AI_STEPS.length - 1, aiStep.value + 1)), 2500);
+    aiPoll = setInterval(async () => {
+        if (Date.now() - aiStartedAt > AI_TIMEOUT_MS) return aiFail();
+        try {
+            const res = await http<{ ai: AiExtraction | null }>(route('envelopes.ai.status', props.envelope.id));
+            if (!res.ai || res.ai.status === 'failed') return aiFail(res.ai?.error);
+            if (res.ai.status === 'done') void applyAi(res.ai);
+        } catch {
+            // Falha de rede passageira: tenta de novo no próximo intervalo (o tempo máximo ainda vale).
+        }
+    }, 1500);
+}
+async function startAi() {
+    if (aiStarting.value || aiStatus.value === 'reading') return;
+    if (!documents.value.length) return toast('Adicione o documento antes de pedir para a IA preencher.', 'error');
+    aiStarting.value = true;
+    try {
+        const res = await http<{ ai: AiExtraction | null }>(route('envelopes.ai.start', props.envelope.id), 'POST');
+        if (res.ai?.status === 'done') void applyAi(res.ai);
+        else watchAi();
+    } catch (e) {
+        toast((e as Error).message, 'error');
+    } finally {
+        aiStarting.value = false;
+    }
+}
+/** Preencher manualmente: para de esperar e a leitura sai do envelope (o resultado que chegar depois é descartado). */
+function cancelAi() {
+    stopAiTimers();
+    aiStatus.value = 'idle';
+    void http(route('envelopes.ai.discard', props.envelope.id), 'DELETE').catch(() => undefined);
+}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sameText = (a?: string | null, b?: string | null) => !!a && !!b && nameKey(a) === nameKey(b);
+/** Recipient vazio (o cartão em branco do começo): é trocado pelas sugestões. */
+const emptyCard = (r: RecipientForm) => !r.locked && !r.name.trim() && !r.email.trim() && !r.phone.trim();
+/**
+ * Aplica as sugestões: quem já está na lista (mesmo nome, e-mail ou celular) ganha só o motivo; você mesmo vira o
+ * Incluir-me; os demais entram um a um (cerca de 150 ms entre eles). Nunca apaga nem troca o que a pessoa digitou.
+ */
+async function applyAi(x: AiExtraction) {
+    stopAiTimers();
+    aiStatus.value = 'done';
+    aiDocumentType.value = x.document_type;
+    aiMentioned.value = x.mentioned ?? [];
+    form.recipients = form.recipients.filter((r) => !emptyCard(r));
+    const me = page.props.auth.user;
+    let order = Math.max(0, ...form.recipients.map((r) => r.routing_order));
+    for (const s of x.recipients) {
+        const meta = {
+            reason: s.represents && !s.reason.includes(s.represents) ? `${s.reason} · Representa ${s.represents}` : s.reason,
+            excerpt: s.excerpt, page: s.page, taxId: s.tax_id_formatted, represents: s.represents, check: s.check, open: false,
+        };
+        const existing = form.recipients.find(
+            (r) => sameText(r.name, s.name) || (!!s.email && r.email.trim().toLowerCase() === s.email) || (!!s.phone && normalizePhone(r.phone) === s.phone),
+        );
+        if (existing) {
+            existing.ai = { ...meta, fields: [], values: { name: '', email: '', phone: '', roles: '' } };
+            continue;
+        }
+        const self = !!me && ((!!s.email && s.email === me.email.toLowerCase()) || sameText(s.name, me.name));
+        const r = blank(form.signing_order_enabled ? ++order : 1);
+        if (self && me) {
+            Object.assign(r, { name: me.name, email: me.email, channel: 'email', save_contact: false });
+        } else {
+            r.name = s.name ?? '';
+            r.email = s.email ?? '';
+            r.phone = phoneFieldValue(s.phone);
+            if (s.contact_id) linkContact(r, { contact_id: s.contact_id, name: s.contact_name ?? '', email: s.contact_email, phone: s.contact_phone } as Suggestion);
+            // As regras do preenchimento manual: com celular, a forma padrão pelo celular (WhatsApp, quando disponível);
+            // só com e-mail, ou com a forma padrão por e-mail, o e-mail; só com celular e sem WhatsApp, SMS.
+            const keepEmail = !!s.email && (defaultChannel === 'email' || !s.phone);
+            const byPhone = s.phone && !keepEmail ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
+            setChannel(r, byPhone ?? 'email');
+        }
+        r.sign_as = s.roles.filter((v) => !isAction(v)).slice(0, 3);
+        r.sign_as_label = s.role_label ?? '';
+        if (r.sign_as.includes('witness') || s.tax_id) r.require_tax_id = true;
+        r.ai = { ...meta, fields: self ? [] : s.ai, values: { name: r.name, email: r.email, phone: r.phone, roles: r.sign_as.join(',') } };
+        form.recipients.push(r);
+        await sleep(150);
+    }
+    if (!form.recipients.length) form.recipients.push(blank(1));
+    if (!x.recipients.length) aiError.value = 'A IA não encontrou quem assina neste documento. Preencha abaixo.';
+    // As sugestões já estão na tela: nada do que a IA leu fica guardado no envelope.
+    void http(route('envelopes.ai.discard', props.envelope.id), 'DELETE').catch(() => undefined);
+}
+/** O campo ainda tem o valor que a IA preencheu (editou, o destaque some). */
+function aiFilled(r: RecipientForm, field: 'name' | 'email' | 'phone' | 'roles' | 'contact'): boolean {
+    if (!r.ai) return false;
+    if (field === 'contact') return r.channel === 'email' ? aiFilled(r, 'email') : aiFilled(r, 'phone');
+    if (!r.ai.fields.includes(field)) return false;
+    if (field === 'roles') return r.sign_as.join(',') === r.ai.values.roles;
+    return r[field] === r.ai.values[field];
+}
+const aiCheck = (r: RecipientForm, field: 'name' | 'email' | 'phone' | 'roles' | 'contact') =>
+    !!r.ai && (field === 'contact' ? r.ai.check.includes(r.channel === 'email' ? 'email' : 'phone') : r.ai.check.includes(field)) && (field === 'roles' || field === 'contact' || aiFilled(r, field));
+/** Sem e-mail nem celular (o documento não traz e não há contato com o CPF): o envio segue barrado até preencher. */
+const aiMissingContact = (r: RecipientForm) => !!r.ai && !r.email.trim() && !r.phone.trim();
+/** Citado que a IA deixou de fora: Adicionar traz a pessoa para a lista com um toque. */
+function addMentioned(m: { name: string }) {
+    const r = blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((x) => x.routing_order)) + 1 : 1);
+    r.name = m.name;
+    const empty = form.recipients.findIndex((x) => emptyCard(x));
+    if (empty >= 0) form.recipients.splice(empty, 1, r);
+    else form.recipients.push(r);
+    aiMentioned.value = aiMentioned.value.filter((x) => x !== m);
+}
+onMounted(() => {
+    const x = props.ai?.extraction;
+    if (!x) return;
+    if (x.status === 'reading') watchAi();
+    else if (x.status === 'done') void applyAi(x);
+    else aiFail(x.error);
+});
 
 // ---------------------------------------------------------------- documentos
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -726,6 +920,34 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <UiCheckbox v-if="!isTemplate" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
                             </div>
+                            <!-- Envio com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
+                            <div v-if="aiShown && aiStatus !== 'reading'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                <span v-tooltip="!documents.length ? 'Adicione o documento primeiro.' : !ai?.available ? ai?.reason : null" class="inline-flex">
+                                    <UiButton variant="secondary" :loading="aiStarting" :disabled="!documents.length || !ai?.available" @click="startAi"><Sparkles :size="18" aria-hidden="true" />Preencher com IA</UiButton>
+                                </span>
+                                <span class="text-xs text-on-surface-variant">A IA lê o documento e sugere quem assina. Você confere antes de enviar.</span>
+                            </div>
+                            <UiAlert v-if="aiStatus === 'failed' || (aiStatus === 'done' && aiError)" tone="warning" :title="aiError ?? undefined" />
+                            <UiAlert v-else-if="aiStatus === 'done'" tone="accent" :icon="Sparkles" title="Preenchido pela IA a partir do documento">
+                                <template v-if="aiDocumentType">{{ aiDocumentType }}. </template>Confira nome, contato e papel de cada pessoa antes de enviar.
+                            </UiAlert>
+                            <!-- Enquanto a IA lê: o ícone, o indicador contínuo, as etapas e os esqueletos no formato da lista. -->
+                            <div v-if="aiStatus === 'reading'" class="space-y-4 ods-panel p-4 sm:p-6" role="status" aria-live="polite">
+                                <div class="flex items-center gap-4">
+                                    <span class="ods-ai-icon" aria-hidden="true"><Sparkles :size="24" /></span>
+                                    <div class="min-w-0 flex-1 space-y-2">
+                                        <p class="font-medium">{{ AI_STEPS[aiStep] }}…</p>
+                                        <UiProgress indeterminate label="Lendo o documento" />
+                                    </div>
+                                </div>
+                                <div v-for="n in 2" :key="n" class="space-y-3 rounded-[var(--shape-md)] border border-outline-variant p-4" aria-hidden="true">
+                                    <div class="ods-ai-skeleton h-4 w-1/3" />
+                                    <div class="ods-ai-skeleton h-10 w-full" />
+                                    <div class="ods-ai-skeleton h-10 w-2/3" />
+                                </div>
+                                <UiButton variant="link" @click="cancelAi">Preencher manualmente</UiButton>
+                            </div>
+                            <template v-if="aiStatus !== 'reading'">
                             <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex ods-panel" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <!-- Só a borda do bloco, sem a faixa colorida à esquerda (28/11/2026). -->
                                 <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
@@ -746,6 +968,16 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         <div class="@container/recipient min-w-0 flex-1 space-y-4">
                                             <!-- Envelope de um modelo: a função de cada pessoa (Locatário, Fiador) no topo do cartão. -->
                                             <p v-if="!isTemplate && r.role_name" class="-mb-1 text-xs font-semibold text-on-surface-variant">{{ r.role_name }}</p>
+                                            <!-- Sugerido pela IA: o motivo (tocar mostra o trecho lido), o CPF do documento e o que falta. -->
+                                            <div v-if="r.ai" class="ods-ai-enter space-y-1 pb-1 text-sm text-on-surface-variant">
+                                                <button type="button" class="flex items-start gap-1.5 text-left hover:underline" :aria-expanded="r.ai.open" :disabled="!r.ai.excerpt" @click="r.ai.open = !r.ai.open">
+                                                    <Sparkles :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" /><span>{{ r.ai.reason }}</span>
+                                                </button>
+                                                <blockquote v-if="r.ai.open && r.ai.excerpt" class="ml-6 border-l-2 border-outline-variant pl-3 text-xs italic">“{{ r.ai.excerpt }}”<template v-if="r.ai.page"> (pág. {{ r.ai.page }})</template></blockquote>
+                                                <p v-if="r.ai.taxId" class="ml-6 text-xs">CPF/CNPJ no documento: <span class="font-mono">{{ r.ai.taxId }}</span></p>
+                                                <p v-else-if="r.ai.check.includes('tax_id')" class="ml-6 text-xs text-warning-700">O CPF/CNPJ do documento não confere: quem assina informa o número antes de assinar.</p>
+                                                <UiBadge v-if="aiMissingContact(r)" tone="rascunho" class="ml-6">Falta o contato</UiBadge>
+                                            </div>
                                             <!--
                                                 Uma coluna, na ordem de 28/11/2026: nome; forma de envio com o e-mail ou o celular; forma de autenticação;
                                                 papel; e as opções numa linha, sempre visíveis (sem "Mais opções").
@@ -761,7 +993,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" />
                                                     <UiAutocomplete :id="`rname-${r.key}`" v-model="r.name" label="Nome (opcional)" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
                                                 </div>
-                                                <div v-else @focusout="autoLink(r)">
+                                                <div v-else :class="{ 'ods-ai-filled': aiFilled(r, 'name'), 'ods-ai-check': aiCheck(r, 'name') }" @focusout="autoLink(r)">
                                                     <UiAutocomplete
                                                         :id="`rname-${r.key}`"
                                                         v-model="r.name"
@@ -771,6 +1003,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
                                                         @select="(s) => pickContact(r, s)"
                                                     />
+                                                    <p v-if="aiCheck(r, 'name')" class="mt-1 text-xs text-warning-600">Confira este campo</p>
                                                 </div>
                                                 <div class="ods-field-group min-w-0" role="group" :aria-labelledby="`rsend-${r.key}`">
                                                     <label :id="`rsend-${r.key}`" :for="`rsend-${r.key}-control`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></label>
@@ -786,7 +1019,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                             :disabled="channelOptions(r).length < 2"
                                                             @update:model-value="(v) => setChannel(r, v)"
                                                         />
-                                                        <div class="min-w-0 flex-1">
+                                                        <div class="min-w-0 flex-1" :class="{ 'ods-ai-filled': aiFilled(r, 'contact'), 'ods-ai-check': aiCheck(r, 'contact') }">
                                                             <UiPhoneInput
                                                                 v-if="r.channel === 'whatsapp' || r.channel === 'sms'"
                                                                 v-model="r.phone"
@@ -813,7 +1046,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                             text="Como a pessoa participa. O papel aparece para quem assina e na trilha de assinaturas (ex.: assinou como testemunha); Aprovar, Homologar e Acusar recebimento trocam o botão de assinar pela ação. Testemunhas informam o CPF; pela Lei 14.620/2023, elas são dispensáveis no título executivo eletrônico, mas continuam aceitas."
                                                         />
                                                     </div>
-                                                    <div class="space-y-2">
+                                                    <div class="space-y-2" :class="{ 'ods-ai-filled': aiFilled(r, 'roles'), 'ods-ai-check': aiCheck(r, 'roles') }">
                                                         <div v-for="(role, ri) in (signs(r) && r.sign_as.length ? r.sign_as : [''])" :key="`${r.key}-role-${ri}`" class="flex items-start gap-1.5">
                                                             <UiSelect
                                                                 :id="`rrole-${r.key}-${ri}`"
@@ -899,6 +1132,23 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     </div>
                                 </div>
                             </div>
+                            </template>
+                            <!-- Quem a IA deixou de fora, com o motivo: Adicionar traz para a lista. -->
+                            <div v-if="aiMentioned.length && aiStatus === 'done'" class="ods-panel">
+                                <button type="button" class="flex w-full items-center gap-2 p-4 text-left text-sm font-medium sm:px-6" :aria-expanded="aiMentionedOpen" aria-controls="ai-mentioned" @click="aiMentionedOpen = !aiMentionedOpen">
+                                    <span class="flex-1">Também citados no documento (não incluídos)</span>
+                                    <ChevronDown :size="20" aria-hidden="true" class="transition-transform" :class="{ 'rotate-180': aiMentionedOpen }" />
+                                </button>
+                                <ul v-show="aiMentionedOpen" id="ai-mentioned" class="divide-y divide-outline-variant border-t border-outline-variant">
+                                    <li v-for="m in aiMentioned" :key="m.name" class="ods-list-item sm:px-6">
+                                        <div class="ods-list-text">
+                                            <p class="font-medium">{{ m.name }}</p>
+                                            <p class="ods-list-detail">{{ m.reason }}</p>
+                                        </div>
+                                        <UiButton variant="ghost" size="sm" :aria-label="`Adicionar ${m.name}`" @click="addMentioned(m)"><Plus :size="18" aria-hidden="true" />Adicionar</UiButton>
+                                    </li>
+                                </ul>
+                            </div>
                             <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
                             <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-on-surface-variant">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
                             <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-on-surface-variant">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
@@ -981,14 +1231,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 </div>
             </div>
             <ul v-if="docsDraft.length" class="mt-4 divide-y divide-outline-variant border-y border-outline-variant">
-                <li v-for="(a, ai) in docsDraft" :key="ai" class="py-3">
+                <li v-for="(a, di) in docsDraft" :key="di" class="py-3">
                     <!-- No celular, o nome na largura toda e, embaixo, Obrigatório e a lixeira -->
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" :disabled="!attachmentsEnabled" /></div>
+                        <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${di}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" :disabled="!attachmentsEnabled" /></div>
                         <UiCheckbox v-model="a.required" label="Obrigatório" :disabled="!attachmentsEnabled" />
-                        <UiButton variant="ghost" icon class="ml-auto sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" v-tooltip="'Tirar documento'" @click="docsDraft.splice(ai, 1)"><Trash2 :size="24" /></UiButton>
+                        <UiButton variant="ghost" icon class="ml-auto sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" v-tooltip="'Tirar documento'" @click="docsDraft.splice(di, 1)"><Trash2 :size="24" /></UiButton>
                     </div>
-                    <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" :disabled="!attachmentsEnabled" /></div>
+                    <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${di}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" :disabled="!attachmentsEnabled" /></div>
                     <UiButton v-else-if="attachmentsEnabled" variant="link" class="mt-1" :aria-label="`Adicionar instrução a ${a.name || 'este documento'}`" @click="a.showHelp = true">Adicionar instrução</UiButton>
                 </li>
             </ul>

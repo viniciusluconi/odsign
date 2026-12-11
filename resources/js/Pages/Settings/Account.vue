@@ -16,9 +16,11 @@ const { has } = useFeature();
 // Padrões dos envelopes: cada opção numa linha; os prazos aparecem só com a opção ligada (ou com erro neles) e continuam no
 // envio do formulário, como antes. Os dois cartões são um formulário só: o Salvar do rodapé de cada um grava tudo.
 const props = defineProps<{
-    account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number } };
+    account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number }; ai: { enabled: boolean } };
+    /** Envio com IA disponível na plataforma (funcionalidade e integração): só então a opção da conta aparece. */
+    aiAvailable?: boolean;
 }>();
-const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration } });
+const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration }, ai: { ...props.account.ai } });
 </script>
 
 <template>
@@ -47,6 +49,10 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                             <UiInput id="reminders-delay" v-model.number="form.reminders.delay" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" :error="form.errors['reminders.delay']" />
                             <UiInput id="reminders-frequency" v-model.number="form.reminders.frequency" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" :error="form.errors['reminders.frequency']" />
                         </div>
+                    </div>
+                    <!-- Envio com IA: desligada, nenhum documento da conta vai para a IA (as opções com IA somem para todos). -->
+                    <div v-if="aiAvailable" class="py-4">
+                        <UiSwitch v-model="form.ai.enabled" label="Envio com IA" description="Mostra Enviar com IA e Preencher com IA: a IA da Anthropic lê o documento escolhido e sugere quem assina. Desligado, nenhum documento da conta vai para a IA." />
                     </div>
                     <div class="py-4">
                         <UiSwitch v-model="form.expiration.enabled" label="Prazo de validade" description="Os envelopes novos têm prazo para serem concluídos." />

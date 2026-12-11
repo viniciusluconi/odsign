@@ -2306,6 +2306,66 @@
     .ods-progress[data-tone='success'] { --progress: var(--success-600); --progress-track: var(--success-100); }
     .ods-progress[data-tone='warning'] { --progress: var(--warning-600); --progress-track: var(--warning-100); }
     .ods-progress[data-tone='danger'] { --progress: var(--danger-600); --progress-track: var(--danger-100); }
+    /* Contínuo (sem medida, enquanto algo carrega): o trecho da barra corre pelo trilho. Com o movimento reduzido, para. */
+    .ods-progress--indeterminate > span {
+        width: 40%;
+        animation: ods-progress-run 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
+    }
+    @keyframes ods-progress-run {
+        from { transform: translateX(-100%); }
+        to { transform: translateX(250%); }
+    }
+    /*
+     * Envio com IA (11/12/2026): o ícone da IA com um brilho suave enquanto lê, os cartões esqueleto com o brilho passando
+     * e os campos preenchidos pela IA no tom claro do primary, com a faísca ao lado do rótulo (somem quando a pessoa edita).
+     * Com o movimento reduzido, sem brilho: fica só o texto das etapas.
+     */
+    .ods-ai-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        flex: none;
+        border-radius: var(--shape-full);
+        background: var(--primary-container);
+        color: var(--accent-600);
+        animation: ods-ai-glow 2s ease-in-out infinite;
+    }
+    @keyframes ods-ai-glow {
+        0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-600) 0%, transparent); }
+        50% { box-shadow: 0 0 0 .5rem color-mix(in srgb, var(--accent-600) 14%, transparent); }
+    }
+    .ods-ai-skeleton {
+        position: relative;
+        overflow: hidden;
+        border-radius: var(--shape-sm);
+        background: var(--surface-container-high);
+    }
+    .ods-ai-skeleton::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        transform: translateX(-100%);
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+        animation: ods-ai-shimmer 1.6s ease-in-out infinite;
+    }
+    @keyframes ods-ai-shimmer {
+        to { transform: translateX(100%); }
+    }
+    .ods-ai-filled .ods-field {
+        background-color: var(--primary-container);
+    }
+    /* O contorno do campo é um box-shadow (sem borda): o de atenção troca a cor dele, com 2 px. */
+    .ods-ai-check .ods-field:not(:focus) {
+        box-shadow: inset 0 0 0 2px var(--warning-600);
+    }
+    .ods-ai-enter {
+        animation: ods-ai-enter 300ms cubic-bezier(.2, 0, 0, 1) both;
+    }
+    @keyframes ods-ai-enter {
+        from { opacity: 0; transform: translateY(.5rem); }
+    }
     /* Circular do M3: traço no primary (dentro do botão, na cor do texto), o arco cresce e encolhe enquanto gira. */
     .ods-spinner {
         display: inline-block;

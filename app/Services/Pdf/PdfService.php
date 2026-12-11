@@ -411,6 +411,36 @@ class PdfService
         }
     }
 
+    /**
+     * Só algumas páginas de um PDF (números a partir de 1, na ordem dada), num PDF novo. Usado no Envio com IA, que lê
+     * só o começo e o fim dos documentos longos.
+     *
+     * @param  list<int>  $pages
+     * @return array{pdf: string, total: int} o PDF com as páginas e o total de páginas do original
+     */
+    public function selectPages(string $content, ?array $pages = null): array
+    {
+        $pdf = $this->newPdf();
+        $t = $this->tempFile('ods');
+        file_put_contents($t, $content);
+        try {
+            $total = $pdf->setSourceFile($t);
+            foreach ($pages ?? range(1, $total) as $i) {
+                if ($i < 1 || $i > $total) {
+                    continue;
+                }
+                $tpl = $pdf->importPage($i);
+                $s = $pdf->getTemplateSize($tpl);
+                $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
+                $pdf->useTemplate($tpl);
+            }
+
+            return ['pdf' => $pdf->Output('', 'S'), 'total' => $total];
+        } finally {
+            @unlink($t);
+        }
+    }
+
     protected function newPdf(): OdsFpdi
     {
         $pdf = new OdsFpdi('P', 'pt');

@@ -31,6 +31,8 @@ export const ACTION_LABELS: Record<string, string> = {
     ad_tracking_changed: 'mudou a medição de anúncios de',
     site_page_published: 'mudou a publicação da página do site',
     feature_toggled: 'alterou a funcionalidade',
+    ai_requested: 'pediu a leitura pela IA do',
+    ai_suggested: 'recebeu da IA os destinatários sugeridos para o',
     feature_override: 'ajustou funcionalidades de',
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
