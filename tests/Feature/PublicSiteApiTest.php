@@ -26,7 +26,7 @@ class PublicSiteApiTest extends TestCase
         parent::setUp();
         Http::preventStrayRequests();
         Mail::fake();
-        config(['site.key' => self::KEY, 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'ajuda.odsign.com.br']);
+        config(['site.key' => self::KEY, 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'odsign.com.br/ajuda']);
         $this->travelTo(Carbon::parse('2026-11-20 10:00', 'America/Sao_Paulo'));
     }
 

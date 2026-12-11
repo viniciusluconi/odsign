@@ -1,6 +1,6 @@
 # Integração WhatsApp (Cloud API da Meta)
 
-WhatsApp **da plataforma**, exclusivo do Superadmin: uma única conta WhatsApp Business (WABA) da Meta envia, por modelos aprovados, só o essencial para destinatários: códigos de verificação, convite com link pessoal, lembrete e documento concluído (para quem não tem e-mail). Contas e usuários **não** conectam o próprio WhatsApp; a quantidade de envios de cada conta segue o plano (`max_whatsapp_month`). Nada de mensagem promocional, e o que a pessoa responde não é lido nem guardado: do webhook, o app usa só a situação das mensagens enviadas e os eventos dos modelos, do número e da conta. Com a integração Chatwoot ligada, as mensagens recebidas e o texto dos modelos enviados aparecem para a equipe (seção Atendimento pelo Chatwoot).
+WhatsApp **da plataforma**, exclusivo do Superadmin: uma única conta WhatsApp Business (WABA) da Meta envia, por modelos aprovados, só o essencial para destinatários: códigos de verificação, convite com link pessoal, lembrete e documento concluído (para quem não tem e-mail). Contas e usuários **não** conectam o próprio WhatsApp; a quantidade de envios de cada conta segue o plano (`max_whatsapp_month`). Nada de mensagem promocional, e o que a pessoa responde não é lido nem guardado: do webhook, o app usa só a situação das mensagens enviadas e os eventos dos modelos, do número e da conta. Nada do que chega ao número é repassado a outro sistema.
 
 Documentação da Meta conferida em 10/11/2026 (árvore nova `developers.facebook.com/documentation/business-messaging/whatsapp/`): Graph API **v27.0** (04/11/2026) é a padrão; v21.0 é a mais antiga aceita (até 21/01/2027).
 
@@ -78,26 +78,9 @@ Analisada pelo app em 10/11/2026 17:24–17:35 (somente leitura na Meta):
 - **Associação automática** (só aprovados): convite → `odsign_envelope_invite`, reenvio → `odsign_envelope_resend`, lembrete → `odsign_envelope_reminder`, concluído → `odsign_envelope_completed`, cópia → `odsign_envelope_copy`, recusado → `odsign_envelope_declined`, anulado → `odsign_envelope_voided`, expirado → `odsign_envelope_expired`, remetente: participante assinou → `odsign_recipient_signed`, concluído → `odsign_envelope_completed_sender`, recusado → `odsign_envelope_declined_sender`, expirado → `odsign_envelope_expired_sender`. `odsign_envelope_delegated` fica sem ação (o app não tem delegação). Desde 11/11/2026 só convite, lembrete e concluído continuam associados; os demais modelos ficam sem ação e podem ser excluídos na Meta.
 - **Sem modelo**: confirmação do celular, recuperação de senha e código para abrir o documento (nenhum modelo da conta tem parâmetro de código) e "expira em breve" (o `odsign_expiracao` ainda está em análise; "Associar automaticamente" liga quando aprovar).
 
-## Atendimento pelo Chatwoot (08/12/2026)
+## Desvio do webhook no número
 
-O número da plataforma também é o divulgado no site para falar com a equipe. Com a integração **Chatwoot** (Superadmin › Integrações, desligada por padrão), o que as pessoas escrevem a ele chega ao Chatwoot, e a equipe responde por lá.
-
-- **O webhook da Meta fica no ODSign.** `WhatsAppWebhookController` confere a assinatura, processa a situação dos envios e entrega o evento ao `App\Services\WhatsApp\ChatwootForwarder`.
-- **O que é repassado**: lotes do número configurado com mensagem recebida ou com a situação de uma enviada, pela equipe ou pelo ODSign. Os eventos dos modelos e os de outro número não saem. O corpo vai inteiro e igual, porque a assinatura da Meta cobre tudo e o Chatwoot a confere com o segredo do app.
-- **Modelos enviados pelo ODSign** (decisão do dono, 08/12/2026): quando a Meta aceita um modelo, `ChatwootForwarder::mirror` manda uma cópia do texto à conversa da pessoa, no formato `smb_message_echoes` da Meta, assinada com o segredo do app e com a marca `app_template`. O link pessoal nunca vai (do botão, só o nome), e os números dos códigos viram `•`. A situação (entregue, lida, falhou) sai 15 s depois, para a cópia chegar antes. O que a Meta recusa na hora não aparece lá: fica em Envios com falha. Falha na cópia não interrompe nem repete o envio.
-- **No Chatwoot** (alteração nossa, imagem `v4.20.3-orvya.5` ou mais nova; antes dela, a cópia conta como resposta da equipe ou atribui a conversa a um atendente): a cópia é uma mensagem do tipo modelo, com o nome ODSign. O assistente virtual e as ferramentas de IA da equipe não leem esse tipo, o que mantém os dados de envelopes fora da Anthropic. Conversa nova nasce resolvida e só volta à fila quando a pessoa responde.
-- **Conteúdo das recebidas**: o ODSign não lê nem guarda. O job `ForwardWhatsAppWebhook` é cifrado na fila, tenta 6 vezes em cerca de 1h40 e depois descarta; o motivo da falha, sem o conteúdo, fica no log e em Integrações › Chatwoot.
-- **Credenciais**: para o repasse, só o endereço (https, público); o código do widget e a chave de identidade são do chat do app (`docs/integracoes/chatwoot.md`). O token e o segredo do app da Meta ficam na caixa do WhatsApp, no Chatwoot.
-
-Na produção, a integração foi ligada em 08/12/2026, por decisão do dono, com a revisão da Política de privacidade pendente. Para ligar numa instalação nova, nesta ordem:
-
-1. Revisar a Política de privacidade (mensagens do atendimento guardadas no Chatwoot).
-2. Integrações › Chatwoot: informar o endereço, testar e ligar.
-3. No Chatwoot, criar a caixa do WhatsApp Cloud pela configuração manual, com o número, o ID do número, o ID da conta, o token e o segredo do app.
-4. Logo depois, WhatsApp › Conexão › **Configurar automaticamente**. Ao criar a caixa, o Chatwoot põe o endereço dele no número (`webhook_configuration.override_callback_uri`), e a situação dos envios deixa de chegar ao ODSign até este passo, que tira o desvio (`MetaClient::clearNumberOverride`).
-5. Escrever ao número de outro celular, responder pelo Chatwoot e conferir que um convite do ODSign passa a Entregue.
-
-Reconfigurar o webhook pela tela do Chatwoot ou ligar as chamadas na caixa põe o desvio de novo: a aba Conexão avisa, na leitura seguinte dos números (de hora em hora), e o passo 4 resolve.
+Outro sistema ligado ao mesmo número pode pôr o endereço dele no número (`webhook_configuration.override_callback_uri`), e a situação dos envios deixa de chegar ao ODSign. A aba Conexão avisa, na leitura seguinte dos números (de hora em hora), e WhatsApp › Conexão › **Configurar automaticamente** tira o desvio (`MetaClient::clearNumberOverride`).
 
 ## Testes
 

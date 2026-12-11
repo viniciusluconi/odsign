@@ -531,7 +531,7 @@ class OAuthServer
             'revocation_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post'],
             'scopes_supported' => array_keys(self::SCOPES),
             'authorization_response_iss_parameter_supported' => true,
-            'service_documentation' => HelpCenter::article('aplicativos-conectados'),
+            'service_documentation' => HelpCenter::url('integracoes/aplicativos-conectados'),
         ];
     }
 

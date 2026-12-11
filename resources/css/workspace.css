@@ -279,53 +279,6 @@
     .ods-page > .ods-page-header { margin-bottom: 1.5rem; }
     .ods-page > .ods-page-header:has(+ .ods-page-tabs) { margin-bottom: .5rem; }
     .ods-page-description { max-width: 48rem; margin-top: .5rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
-    /* Chat com a equipe: o botão do próprio Chatwoot (app/javascript/sdk/sdk.css de lá, com as medidas em px dele), no primary.
-       Com o chat aberto, vira o X de fechar, com a janela acima dele; no celular a janela ocupa a tela, e ele sai. Sobe com a
-       barra de ações em lote, e o fim da página fica acima dele. */
-    .ods-chat-fab {
-        position: fixed;
-        z-index: 18;
-        right: calc(var(--sheet-now) + max(20px, env(safe-area-inset-right)));
-        bottom: max(20px + var(--ods-selection-height, 0px), env(safe-area-inset-bottom));
-        display: block;
-        width: 64px;
-        height: 64px;
-        padding: 0;
-        border-radius: 100px;
-        background: var(--primary);
-        color: var(--primary-foreground);
-        box-shadow: 0 8px 24px rgb(0 0 0 / .16);
-        user-select: none;
-    }
-    .ods-chat-fab:hover { box-shadow: 0 8px 32px rgb(0 0 0 / .4); }
-    .ods-chat-fab[aria-busy='true'] { opacity: .7; }
-    .ods-chat-fab svg { width: 24px; height: 24px; margin: 20px; transition: transform 300ms ease, opacity 100ms ease; }
-    .ods-chat-fab::before,
-    .ods-chat-fab::after {
-        content: '';
-        position: absolute;
-        top: 20px;
-        left: 32px;
-        width: 2px;
-        height: 24px;
-        background: currentColor;
-        opacity: 0;
-        transition: transform 300ms ease, opacity 200ms ease;
-    }
-    .ods-chat-fab::before { transform: rotate(90deg) scale(.75); }
-    .ods-chat-fab::after { transform: rotate(0deg) scale(.75); }
-    .ods-chat-fab--open svg { opacity: 0; transform: rotate(-30deg) scale(.75); }
-    .ods-chat-fab--open::before { opacity: 1; transform: rotate(45deg); }
-    .ods-chat-fab--open::after { opacity: 1; transform: rotate(-45deg); }
-    @media (max-width: 667px) { .ods-chat-fab--open { display: none; } }
-    @media (min-width: 668px) {
-        .woot-widget-holder.woot-widget--without-bubble {
-            bottom: calc(104px + var(--ods-selection-height, 0px)) !important;
-            max-height: min(640px, calc(100dvh - 124px - var(--ods-selection-height, 0px))) !important;
-        }
-    }
-    .ods-workspace:has(.ods-chat-fab) .ods-workspace-body { padding-bottom: calc(72px + var(--ods-selection-height, 0px)); }
-    @media print { .ods-chat-fab { display: none; } }
     .ods-impersonation {
         display: flex;
         flex-wrap: wrap;

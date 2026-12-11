@@ -416,7 +416,6 @@ class WhatsAppService
                 // Ritmo de envio do portfólio em avaliação: a Meta segura a mensagem e pode descartá-la (135000).
                 'error' => $held ? 'Retida pela Meta para avaliação de qualidade: pode atrasar ou não ser entregue.' : null,
             ]);
-            $this->mirrorToSupport($message, $components);
 
             return null;
         } catch (MetaApiException $e) {
@@ -429,17 +428,6 @@ class WhatsAppService
             Log::warning('Falha no envio pelo WhatsApp', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
 
             return $e;
-        }
-    }
-
-    /** Cópia do modelo na conversa do Chatwoot; uma falha aqui nunca interrompe nem repete o envio. */
-    protected function mirrorToSupport(WhatsappMessage $message, array $components): void
-    {
-        try {
-            app(ChatwootForwarder::class)->mirror($message, $components);
-        } catch (\Throwable $e) {
-            // Só a classe: a mensagem de um erro de banco traria o conteúdo do job.
-            Log::error('Falha ao pôr na fila a cópia do modelo para o Chatwoot', ['message_id' => $message->id, 'error' => $e::class]);
         }
     }
 

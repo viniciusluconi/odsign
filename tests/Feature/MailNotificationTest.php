@@ -536,16 +536,16 @@ class MailNotificationTest extends TestCase
         $base = ['app_name' => 'ODSign'];
         $this->actingAs($sa)->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => 'javascript:alert(1)', 'mail_report_url' => 'nao-e-link'])
             ->assertSessionHasErrors(['mail_contact_url', 'mail_report_url']);
-        $this->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => ' contato@odsign.test ', 'mail_support_url' => 'https://ajuda.odsign.test', 'mail_report_url' => null])
+        $this->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => ' contato@odsign.test ', 'mail_support_url' => 'https://odsign.test/ajuda', 'mail_report_url' => null])
             ->assertSessionHas('success');
         $this->assertSame('contato@odsign.test', Setting::get('mail.contact_url'));
         Setting::put('signup.terms_url', 'https://odsign.test/termos');
 
-        $this->assertSame(['Fale conosco' => 'mailto:contato@odsign.test', 'Termos de uso' => 'https://odsign.test/termos', 'Suporte' => 'https://ajuda.odsign.test'], EnvelopeNotification::footerLinks());
+        $this->assertSame(['Fale conosco' => 'mailto:contato@odsign.test', 'Termos de uso' => 'https://odsign.test/termos', 'Suporte' => 'https://odsign.test/ajuda'], EnvelopeNotification::footerLinks());
         $mail = new EnvelopeNotification('Assunto', 'Título');
-        $mail->assertSeeInOrderInHtml(['href="mailto:contato@odsign.test"', 'Fale conosco', 'Termos de uso', 'href="https://ajuda.odsign.test"', 'Suporte'], false);
+        $mail->assertSeeInOrderInHtml(['href="mailto:contato@odsign.test"', 'Fale conosco', 'Termos de uso', 'href="https://odsign.test/ajuda"', 'Suporte'], false);
         $mail->assertDontSeeInHtml('Denunciar e-mail');
-        $mail->assertSeeInText('Suporte: https://ajuda.odsign.test');
+        $mail->assertSeeInText('Suporte: https://odsign.test/ajuda');
     }
 
     public function test_password_reset_mail_is_portuguese_with_app_url_link_and_does_not_reveal_accounts(): void

@@ -61,7 +61,7 @@ const test = () => router.post(route('superadmin.integrations.test', 'whatsapp')
 
 // ---------------------------------------------------------------- webhook
 const webhookOk = computed(() => !!props.connection.webhook.last_event_at);
-/** Endereço de outro sistema posto no número (ex.: o Chatwoot, ao criar a caixa): a situação dos envios não chega aqui. */
+/** Endereço de outro sistema posto no número: a situação dos envios não chega aqui. */
 const overriddenBy = computed(() => {
     const url = props.connection.snapshot.numbers?.find((n) => n.id === props.connection.phone_number_id)?.webhook_configuration?.phone_number;
     return url && url !== props.connection.webhook.url ? url : null;

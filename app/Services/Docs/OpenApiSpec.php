@@ -51,7 +51,7 @@ class OpenApiSpec
     {
         $name = Brand::name();
         $site = 'https://'.config('site.domain');
-        $guides = HelpCenter::category('integracoes') ?? HelpCenter::apiReference();
+        $guides = HelpCenter::url('integracoes') ?? $site.'/ajuda/integracoes';
 
         return [
             'openapi' => '3.1.0',
@@ -1171,7 +1171,7 @@ class OpenApiSpec
     }
 
     /** Endereços e marca do produto oficial: docs/openapi.yaml do repositório não depende do ambiente que o gerou. */
-    public const CANONICAL = ['app.name' => 'ODSign', 'app.url' => 'https://app.odsign.com.br', 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'ajuda.odsign.com.br', 'site.docs_portal' => 'odsign'];
+    public const CANONICAL = ['app.name' => 'ODSign', 'app.url' => 'https://app.odsign.com.br', 'site.domain' => 'odsign.com.br', 'site.docs_domain' => 'odsign.com.br/ajuda'];
 
     /** Conteúdo de docs/openapi.yaml (php artisan api:spec grava; o teste confere se está em dia). */
     public static function repositoryYaml(): string

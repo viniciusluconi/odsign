@@ -818,4 +818,35 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame('222', config('services.whatsapp.phone_number_id'));
         $this->assertSame('444', Integration::where('type', 'whatsapp')->first()->credential('phone_number_id'));
     }
+
+    public function test_configuring_the_webhook_takes_the_number_back_from_another_system(): void
+    {
+        Integration::create(['type' => 'whatsapp', 'active' => true, 'credentials' => [
+            'token' => self::TOKEN, 'waba_id' => '111', 'phone_number_id' => '222', 'app_id' => '333', 'app_secret' => self::SECRET, 'verify_token' => 'verifica-123', 'api_version' => 'v27.0',
+        ]]);
+        app(IntegrationConfigurator::class)->apply();
+        $this->actingAs(User::factory()->superadmin()->create());
+        $override = 'https://outro.exemplo.com.br/webhooks/whatsapp';
+        Http::fake(function (HttpRequest $r) use (&$override) {
+            $path = (string) parse_url($r->url(), PHP_URL_PATH);
+            if ($path === '/v27.0/222') {
+                if ($r->method() === 'POST') {
+                    $override = $r->data()['webhook_configuration']['override_callback_uri'];
+
+                    return Http::response(['success' => true]);
+                }
+
+                return Http::response(['id' => '222', 'webhook_configuration' => array_filter(['phone_number' => $override, 'application' => route('webhooks.whatsapp')])]);
+            }
+
+            return Http::response(['success' => true, 'data' => []]);
+        });
+        $this->post(route('superadmin.whatsapp.subscribe'))->assertSessionHas('success', fn ($m) => str_contains($m, 'outro.exemplo.com.br'));
+        $this->assertSame('', $override);
+        $posts = fn () => collect(Http::recorded())->filter(fn ($p) => $p[0]->method() === 'POST' && parse_url($p[0]->url(), PHP_URL_PATH) === '/v27.0/222')->count();
+        $this->assertSame(1, $posts());
+        // Sem desvio, o número não é alterado.
+        $this->post(route('superadmin.whatsapp.subscribe'))->assertSessionHas('success');
+        $this->assertSame(1, $posts());
+    }
 }

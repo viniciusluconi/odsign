@@ -697,12 +697,12 @@ class NotificationCenterTest extends TestCase
         $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
         $alerts = app(AccountAlerts::class);
 
-        $alerts->legalChanged($admin->account, '2.16', 'O atendimento começa por um assistente virtual.');
-        $alerts->legalChanged($admin->account, '2.16', 'O atendimento começa por um assistente virtual.');
+        $alerts->legalChanged($admin->account, '2.16', 'Novo prazo de guarda dos registros.');
+        $alerts->legalChanged($admin->account, '2.16', 'Novo prazo de guarda dos registros.');
 
         $notice = $this->presented($admin, 'account.legal_changed');
         $this->assertSame('Mudança na Política de privacidade', $notice['title']);
-        $this->assertSame('O atendimento começa por um assistente virtual.', $notice['body']);
+        $this->assertSame('Novo prazo de guarda dos registros.', $notice['body']);
         $this->assertStringContainsString('privacidade', $notice['url']);
         $this->assertFalse($notice['read'], 'obrigatório: chega mesmo desligado nas preferências');
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->count(), 'um aviso por versão');

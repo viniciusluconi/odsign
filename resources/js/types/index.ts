@@ -9,13 +9,6 @@ export interface AuthUser {
     account: { id: number; name: string } | null;
 }
 
-export interface SupportChat {
-    url: string;
-    code: string;
-    /** Só com a chave de identidade da caixa; sem ela, o chat pergunta nome e e-mail. */
-    user: { id: string; hash: string; name: string; email: string } | null;
-}
-
 export interface SharedProps {
     app: { name: string; env: string; logo_url: string | null; superadmin_logo_url?: string | null; favicon_url: string; superadmin_favicon_url?: string; version: string };
     auth: { user: AuthUser | null; impersonating: { by: string | null; since?: string | null; until?: string | null } | null };
@@ -30,8 +23,8 @@ export interface SharedProps {
     notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
-    /** Central de ajuda e chat com a equipe (Chatwoot); null no Superadmin e sem login, e o chat também no "acessar como". */
-    help: { url: string | null; chat: SupportChat | null } | null;
+    /** Central de ajuda (no site); null no Superadmin e sem login. */
+    help: { url: string | null } | null;
     flash: {
         success: string | null;
         error: string | null;

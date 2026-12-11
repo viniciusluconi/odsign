@@ -254,31 +254,6 @@ final class TemplateSchema
         return $v === '' ? '-' : mb_substr($v, 0, $max);
     }
 
-    /**
-     * Texto do modelo como a pessoa o recebeu, para quem só acompanha o envio: os botões vão só com o nome, porque o endereço
-     * leva o link pessoal.
-     *
-     * @param  list<array<string, mixed>>  $components  components do envio
-     * @param  bool  $hideDigits  oculta os números dos parâmetros (mensagens com código de verificação)
-     */
-    public static function text(WhatsappTemplate $t, array $components, bool $hideDigits = false): string
-    {
-        $fill = function (string $type) use ($t, $components, $hideDigits): string {
-            $text = (string) ($t->component(strtoupper($type))['text'] ?? '');
-            $sent = collect($components)->firstWhere('type', $type)['parameters'] ?? [];
-            $values = [];
-            foreach (self::placeholders($text) as $i => $name) {
-                $value = (string) ($sent[$i]['text'] ?? '');
-                $values[$name] = $hideDigits ? (string) preg_replace('/\d/', '•', $value) : $value;
-            }
-
-            return (string) preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/i', fn ($m) => $values[$m[1]], $text);
-        };
-        $buttons = collect($t->component('BUTTONS')['buttons'] ?? [])->map(fn ($b) => '['.($b['text'] ?? 'Botão').']')->implode(' ');
-
-        return collect([$fill('header'), $fill('body'), (string) ($t->component('FOOTER')['text'] ?? ''), $buttons])->filter(fn ($part) => $part !== '')->implode("\n\n");
-    }
-
     /** Texto de exemplo do modelo com as variáveis trocadas pelos exemplos (prévia nas telas). */
     public static function preview(WhatsappTemplate $t): array
     {

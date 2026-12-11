@@ -469,10 +469,10 @@ class SettingsController extends Controller
                 'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
             ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
-            // Central de ajuda (Chatwoot) e referência da API (no site); sem DOCS_DOMAIN, sem os links.
+            // Central de ajuda e referência da API (no site, fora deste app; sem DOCS_DOMAIN, sem os links).
             'docs' => filled(config('site.docs_domain')) ? [
-                'reference' => HelpCenter::apiReference(), 'quickstart' => HelpCenter::article('inicio-rapido-da-api'), 'token' => HelpCenter::article('token-de-api'),
-                'webhooks' => HelpCenter::article('webhooks'), 'signature' => HelpCenter::article('validar-webhooks'), 'events' => HelpCenter::apiReference('eventos'),
+                'reference' => HelpCenter::url('api'), 'quickstart' => HelpCenter::url('integracoes/inicio-rapido-da-api'), 'token' => HelpCenter::url('integracoes/token-de-api'),
+                'webhooks' => HelpCenter::url('integracoes/webhooks'), 'signature' => HelpCenter::url('integracoes/validar-webhooks'), 'events' => HelpCenter::url('api#eventos'),
             ] : null,
         ]);
     }

@@ -186,7 +186,7 @@ class MetaClient
 
     /**
      * Tira o desvio do webhook do número escolhido, que volta a usar o endereço do app. Outro sistema ligado ao mesmo
-     * número (o Chatwoot, ao criar a caixa) põe o endereço dele no número, e a situação dos envios deixa de chegar aqui.
+     * número pode pôr o endereço dele no número, e a situação dos envios deixa de chegar aqui.
      * Devolve o endereço que foi tirado, ou null quando não havia desvio.
      */
     public function clearNumberOverride(string $ownUrl): ?string

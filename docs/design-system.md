@@ -53,7 +53,7 @@ o de lá fica em 1,5:1 e o campo se confunde com o cartão); a busca do topo em 
 ainda é o do Material 2); a dica 12/16 e o texto de exemplo a 62% (lá, 10/16 e 54%, difíceis de ler); selos com fundo, em
 vez de contornados; as ações da linha sempre à vista, e não só com o mouse; os avisos das notificações contornados e a
 folha deles por cima do conteúdo abaixo de 1696 px (lá empurra antes, e as tabelas ficam espremidas); a folha inferior do
-celular com raio 28; o botão do chat, igual ao do Chatwoot. Documento pessoal e selfie seguem com as telas de 02/12/2026.
+celular com raio 28. Documento pessoal e selfie seguem com as telas de 02/12/2026.
 
 ## Tokens (resources/css/tokens.css)
 
@@ -120,14 +120,13 @@ Como o console do Firebase: menu lateral fixo à esquerda (`--surface`, sem bord
 barra superior de 54 px no conteúdo (`.ods-topbar`: o nome da empresa ou "Superadmin" à esquerda com o menu da conta, como
 o seletor do projeto, a busca em pílula e, à direita, as ferramentas: no computador, Atividades no Superadmin,
 Configurações, notificações e, no fim, o avatar com o
-menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); no app, também o botão Ajuda, com a Central de ajuda e Falar com a equipe, 08/12/2026, que no celular
-ficam no menu do perfil, e o botão flutuante do chat (`.ods-chat-fab`: igual ao do Chatwoot, círculo de 64 com o balão
-cheio de 24, primary, a 20 px do canto inferior direito, acima das ações em lote e fora do Preparar); botões de ícone de
+menu do perfil, só com os itens, sem nome nem e-mail no topo (08/12/2026); no app, também o botão Ajuda, com a Central de ajuda, que no celular
+fica no menu do perfil; botões de ícone de
 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). As notificações abrem numa folha encaixada à direita,
 abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurra o conteúdo (416 a 544 px, conforme a
-janela; o botão do chat e a barra de seleção acompanham), que continua com a largura de computador das tabelas; entre 640
+janela; a barra de seleção acompanha), que continua com a largura de computador das tabelas; entre 640
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
-aberto fica no primary-container. O chat com a equipe abre no mesmo canto: abrir um fecha o outro (`PANEL_EVENT`). O menu
+aberto fica no primary-container. O menu
 lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 38 px, raio 16, `6px 14px`, ícone de 20,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
