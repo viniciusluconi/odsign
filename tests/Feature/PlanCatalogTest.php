@@ -31,7 +31,7 @@ class PlanCatalogTest extends TestCase
 
         // Mais envelopes a cada degrau, com o preço por envelope caindo (R$ 0,58, 0,46, 0,37 e 0,35).
         $plans = Plan::whereIn('name', $names)->orderBy('sort_order')->get()->keyBy('name');
-        $this->assertSame([10, 50, 150, 400, 1000], $plans->pluck('max_envelopes_month')->values()->all());
+        $this->assertSame([5, 50, 150, 400, 1000], $plans->pluck('max_envelopes_month')->values()->all());
         $this->assertSame([0.0, 29.0, 69.0, 149.0, 349.0], $plans->map(fn (Plan $p) => $p->effectivePrice())->values()->all());
         $this->assertSame([null], $plans->pluck('max_users')->unique()->values()->all());
         // O gratuito só envia por e-mail (30/11/2026): WhatsApp 0 nele e ilimitado nos pagos.
@@ -77,7 +77,7 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(['Corporate', ['Volume sob medida acima de 1.000 envelopes'], 349.0, true], [$offers['Enterprise']['previous'], $offers['Enterprise']['benefits'], $offers['Enterprise']['monthly']['price'], $offers['Enterprise']['purchasable']]);
         $this->assertSame(365, $offers['Starter']['free_days']);
 
-        $this->assertSame(['10', '50', '150', '400', '1.000'], $catalog['comparison']['Uso'][0]['values']);
+        $this->assertSame(['5', '50', '150', '400', '1.000'], $catalog['comparison']['Uso'][0]['values']);
         // O gratuito sem WhatsApp (30/11/2026): sai o destaque "WhatsApp ilimitado" e entra a linha do comparativo.
         $this->assertSame(['users' => true, 'whatsapp' => false], array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]));
         $whatsapp = collect($catalog['comparison']['Uso'])->firstWhere('limit', 'whatsapp');

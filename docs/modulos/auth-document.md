@@ -32,7 +32,7 @@ a assinatura:
 | `whatsapp` | Token pelo WhatsApp | o mesmo, pelo WhatsApp |
 | `document` | Documento pessoal | fotografa frente e verso de um documento oficial com foto pela câmera do navegador |
 | `selfie` | Selfie com documento | tira uma selfie segurando um documento oficial com foto ao lado do rosto, pela câmera frontal (módulo próprio: `docs/modulos/auth-selfie.md`, chave `auth_selfie`) |
-| `whatsapp_sign` (11/12/2026) | Assinatura pelo WhatsApp | recebe o PDF na conversa, toca em Assinar e confirma com o CPF (obrigatório) e o aceite num Flow do próprio WhatsApp; vale sozinha, só com a forma de envio WhatsApp, um documento e nada a preencher; funcionalidade `whatsapp_signing`, desligada até o dono ligar (`docs/integracoes/whatsapp.md` › Assinatura pelo WhatsApp). Pela página (link pessoal de reserva), vale como o link pessoal |
+| `whatsapp_sign` (11/12/2026) | Assinatura pelo WhatsApp | recebe o PDF na conversa, toca em Assinar e confirma com o CPF (obrigatório) e o aceite num Flow do próprio WhatsApp; vale sozinha, só com a forma de envio WhatsApp, um documento e nada a preencher; funcionalidade `whatsapp_signing`, ligada em 11/12/2026 (`docs/integracoes/whatsapp.md` › Assinatura pelo WhatsApp). Pela página (link pessoal de reserva), vale como o link pessoal |
 
 Não há mais etapa de campos: a assinatura vai para a **trilha de assinaturas** (modelo da identidade visual v2) anexada ao
 fim do PDF final, antes do SHA-256, do carimbo FreeTSA e da verificação pública (que, portanto, a cobrem). Só `document` depende de chave de

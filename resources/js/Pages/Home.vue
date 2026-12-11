@@ -29,6 +29,8 @@ const props = defineProps<{
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
+    /** Envio com IA: aparece ao lado do Enviar documento quando a IA está disponível para a conta. */
+    ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
 }>();
 const page = usePage();
 const { has } = useFeature();
@@ -54,7 +56,9 @@ const touch = typeof window !== 'undefined' && window.matchMedia?.('(hover: none
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-function upload(files: FileList | File[] | null | undefined) {
+/** Enviar com IA: escolhe o arquivo, cria o envelope com ele e abre Preparar já lendo (soltar o arquivo continua sem IA). */
+const aiInput = ref<HTMLInputElement | null>(null);
+function upload(files: FileList | File[] | null | undefined, ai = false) {
     const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
     if (list.length > 10) {
@@ -69,13 +73,14 @@ function upload(files: FileList | File[] | null | undefined) {
         if (fileInput.value) fileInput.value.value = '';
         return;
     }
-    router.post(route('envelopes.store'), { files: list }, {
+    router.post(route('envelopes.store'), ai ? { files: list, ai: 1 } : { files: list }, {
         forceFormData: true,
         onStart: () => (uploading.value = true),
         // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
         onFinish: () => {
             uploading.value = false;
             if (fileInput.value) fileInput.value.value = '';
+            if (aiInput.value) aiInput.value.value = '';
         },
         onError: (e) => toast((Object.values(e)[0] as string) ?? 'Não foi possível enviar o arquivo.', 'error'),
     });
@@ -203,7 +208,13 @@ const planBanner = computed(() => {
                                 <button type="button" class="ods-dropzone-pick ods-hit" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
                             </p>
                         </div>
-                        <UiButton variant="primary" class="ods-dropzone-action" :disabled="uploading" @click="start">Enviar documento</UiButton>
+                        <div class="ods-dropzone-action flex flex-wrap gap-2">
+                            <UiButton variant="primary" :disabled="uploading" @click="start">Enviar documento</UiButton>
+                            <span v-if="ai?.shown" v-tooltip="ai.available ? null : ai.reason" class="inline-flex">
+                                <UiButton variant="secondary" :disabled="uploading || !ai.available" @click="aiInput?.click()"><Sparkles :size="18" aria-hidden="true" />Enviar com IA</UiButton>
+                            </span>
+                        </div>
+                        <input v-if="ai?.shown" ref="aiInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files, true)" />
                         <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                     </section>
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">

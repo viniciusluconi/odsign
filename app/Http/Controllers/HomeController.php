@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Models\User;
+use App\Services\Ai\AiReadings;
 use App\Services\Billing\AccountUsage;
 use App\Support\AccountProfile;
 use App\Support\Presenter;
@@ -44,6 +45,8 @@ class HomeController extends Controller
             ],
             'onboarding' => $this->onboarding($u),
             'plan' => $this->plan($u),
+            // Envio com IA: o botão Enviar com IA ao lado do Enviar documento (com o motivo quando as leituras acabaram).
+            'ai' => app(AiReadings::class)->state($u),
         ]);
     }
 

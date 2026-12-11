@@ -1,0 +1,283 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\AiReading;
+use App\Models\Contact;
+use App\Models\Envelope;
+use App\Models\Feature;
+use App\Models\Integration;
+use App\Models\Plan;
+use App\Models\User;
+use App\Services\Ai\AiReadingFailed;
+use App\Services\Ai\AiReadings;
+use App\Services\Ai\DocumentReader;
+use App\Services\FeatureManager;
+use Tests\TestCase;
+
+/**
+ * Envio com IA (11/12/2026, docs/integracoes/anthropic.md): a IA lê o documento e sugere só quem assina; a tela confere
+ * e envia. Aqui a Anthropic é trocada por um leitor falso (nenhuma chamada sai do teste).
+ */
+class AiRecipientsTest extends TestCase
+{
+    /** Resposta do leitor falso, no esquema de RecipientExtractor::schema. */
+    protected array $answer = [];
+
+    protected ?\Throwable $failure = null;
+
+    /** @var list<array{model: string, pdf: string}> */
+    protected array $calls = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $test = $this;
+        $this->app->instance(DocumentReader::class, new class($test) implements DocumentReader
+        {
+            public function __construct(protected AiRecipientsTest $test) {}
+
+            public function read(string $apiKey, string $model, string $system, string $pdf, string $instruction, array $schema, int $timeout): array
+            {
+                return $this->test->fakeRead($model, $pdf);
+            }
+        });
+        $this->answer = [
+            'document_type' => 'Contrato de locação residencial',
+            'signers' => [
+                ['name' => 'Maria da Silva', 'tax_id' => '529.982.247-25', 'email' => 'MARIA@EXEMPLO.COM.BR', 'phone' => '(11) 99876-5432', 'roles' => ['lessor', 'approve'], 'role_label' => null, 'represents' => null, 'reason' => 'Locadora na qualificação (pág. 1) e assina na pág. 3', 'page' => 1, 'excerpt' => 'MARIA DA SILVA, brasileira, CPF 529.982.247-25', 'low_confidence' => []],
+                ['name' => 'João Souza', 'tax_id' => '111.111.111-12', 'email' => null, 'phone' => null, 'roles' => ['lessee'], 'role_label' => null, 'represents' => null, 'reason' => 'Locatário', 'page' => 1, 'excerpt' => null, 'low_confidence' => ['name']],
+                ['name' => null, 'tax_id' => null, 'email' => null, 'phone' => null, 'roles' => ['witness'], 'role_label' => null, 'represents' => null, 'reason' => 'Testemunha 1 sem nome no documento', 'page' => 3, 'excerpt' => null, 'low_confidence' => []],
+            ],
+            'mentioned' => [['name' => 'Dr. Carlos Lima', 'reason' => 'Advogado da locadora, não assina']],
+        ];
+    }
+
+    /** Chamado pelo leitor falso. */
+    public function fakeRead(string $model, string $pdf): array
+    {
+        $this->calls[] = ['model' => $model, 'pdf' => $pdf];
+        if ($this->failure) {
+            throw $this->failure;
+        }
+
+        return ['data' => $this->answer, 'model' => $model, 'input_tokens' => 4000, 'output_tokens' => 600];
+    }
+
+    protected function enableAi(): void
+    {
+        Feature::where('key', 'envelopes.ai_recipients')->update(['default_enabled' => true]);
+        app(FeatureManager::class)->flush();
+        Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['api_key' => 'sk-ant-teste', 'model' => '']]);
+    }
+
+    protected function draftWithDocument(User $user): Envelope
+    {
+        $response = $this->actingAs($user)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+
+        return $env->fresh();
+    }
+
+    public function test_hidden_until_the_feature_and_the_integration_are_on(): void
+    {
+        $user = User::factory()->create();
+        $env = $this->draftWithDocument($user);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.shown', false));
+        $this->postJson(route('envelopes.ai.start', $env))->assertStatus(422);
+
+        // Funcionalidade ligada, sem a integração: continua escondida.
+        Feature::where('key', 'envelopes.ai_recipients')->update(['default_enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.shown', false));
+
+        Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['api_key' => 'sk-ant-teste']]);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.shown', true)->where('ai.available', true));
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_reads_the_document_and_suggests_only_who_signs(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        // Contato da conta com o CPF do locatário: completa o celular que o documento não traz.
+        Contact::create(['account_id' => $user->account_id, 'name' => 'João Souza', 'email' => null, 'phone' => '5521988887777', 'tax_id' => '11144477735']);
+        $this->answer['signers'][1]['tax_id'] = '111.444.777-35';
+        $env = $this->draftWithDocument($user);
+
+        $res = $this->postJson(route('envelopes.ai.start', $env))->assertOk();
+        $res->assertJsonPath('ai.status', 'done')->assertJsonPath('ai.document_type', 'Contrato de locação residencial');
+        $this->assertSame('claude-haiku-5-5', $this->calls[0]['model'], 'o Haiku é o modelo padrão');
+        $this->assertStringStartsWith('%PDF', $this->calls[0]['pdf']);
+
+        [$maria, $joao, $witness] = $res->json('ai.recipients');
+        $this->assertSame('maria@exemplo.com.br', $maria['email']);
+        $this->assertSame('5511998765432', $maria['phone']);
+        $this->assertSame('52998224725', $maria['tax_id']);
+        $this->assertSame(['lessor'], $maria['roles'], 'ação (approve) e códigos fora da lista não entram como qualificação');
+        $this->assertEqualsCanonicalizing(['name', 'email', 'phone', 'roles', 'tax_id'], $maria['ai']);
+
+        $this->assertSame('5521988887777', $joao['phone']);
+        $this->assertSame(['phone'], $joao['contact'], 'o celular veio da agenda, não da IA');
+        $this->assertNotContains('phone', $joao['ai']);
+        $this->assertSame(['name'], $joao['check']);
+
+        $this->assertNull($witness['name']);
+        $this->assertSame(['witness'], $witness['roles']);
+        $this->assertSame([['name' => 'Dr. Carlos Lima', 'reason' => 'Advogado da locadora, não assina']], $res->json('ai.mentioned'));
+
+        $reading = AiReading::sole();
+        $this->assertSame('done', $reading->status);
+        $this->assertSame(3, $reading->suggested);
+        $this->assertSame(4000, $reading->input_tokens);
+        $this->assertEqualsWithDelta((4000 * 0.10 + 600 * 0.50) / 1_000_000, $reading->cost_usd, 0.000001);
+        $this->getJson(route('envelopes.ai.status', $env))->assertJsonCount(3, 'ai.recipients');
+    }
+
+    public function test_tax_id_with_a_wrong_check_digit_is_dropped_and_flagged(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $env = $this->draftWithDocument($user);
+        $joao = $this->postJson(route('envelopes.ai.start', $env))->json('ai.recipients.1');
+        $this->assertNull($joao['tax_id']);
+        $this->assertContains('tax_id', $joao['check']);
+        $this->assertNotContains('tax_id', $joao['ai']);
+    }
+
+    public function test_failure_falls_back_to_manual_without_blocking(): void
+    {
+        $this->enableAi();
+        $this->failure = new AiReadingFailed('A Anthropic recusou a chave da API.');
+        $user = User::factory()->create();
+        $env = $this->draftWithDocument($user);
+
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()
+            ->assertJsonPath('ai.status', 'failed')
+            ->assertJsonPath('ai.error', 'Não consegui ler os destinatários deste documento. Preencha abaixo.');
+        $reading = AiReading::sole();
+        $this->assertSame('failed', $reading->status);
+        $this->assertStringContainsString('recusou a chave', $reading->error);
+        // Falha antes de a IA ler não conta no limite do mês.
+        $this->assertSame(0, app(AiReadings::class)->usedThisMonth($user->account_id));
+    }
+
+    public function test_monthly_limit_is_one_and_a_half_times_the_envelopes(): void
+    {
+        $this->enableAi();
+        $plan = Plan::factory()->create(['max_envelopes_month' => 2]);
+        $user = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draftWithDocument($user);
+
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.remaining', 3));
+        foreach (range(1, 3) as $_) {
+            $this->postJson(route('envelopes.ai.start', $env))->assertOk();
+        }
+        $this->postJson(route('envelopes.ai.start', $env))->assertStatus(422)->assertJsonValidationErrors('ai');
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.available', false)->where('ai.remaining', 0));
+        $this->assertCount(3, $this->calls);
+    }
+
+    public function test_account_admin_can_turn_ai_off_for_the_account(): void
+    {
+        $this->enableAi();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $env = $this->draftWithDocument($admin);
+        $this->put(route('settings.account.update'), ['name' => 'Empresa', 'ai' => ['enabled' => false]])->assertSessionHasNoErrors();
+        $this->assertFalse($admin->account->fresh()->setting('ai.enabled'));
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.shown', false));
+        $this->postJson(route('envelopes.ai.start', $env))->assertStatus(422);
+    }
+
+    public function test_home_send_with_ai_creates_the_envelope_already_reading(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $response = $this->actingAs($user)->post(route('envelopes.store'), ['ai' => 1, 'files' => [$this->fixturePdf()]])->assertRedirect();
+        $env = Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
+        $this->assertSame('done', $env->ai_extraction['status']);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('ai.extraction.status', 'done')->has('ai.extraction.recipients', 3));
+    }
+
+    public function test_suggestions_are_erased_on_discard_and_on_send(): void
+    {
+        $this->enableAi();
+        $user = User::factory()->create();
+        $env = $this->draftWithDocument($user);
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk();
+        $this->deleteJson(route('envelopes.ai.discard', $env))->assertOk();
+        $this->assertNull($env->fresh()->ai_extraction);
+
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk();
+        $this->put(route('envelopes.update', $env), [
+            'subject' => 'Contrato', 'send' => true,
+            'recipients' => [['type' => 'signer', 'name' => 'Maria da Silva', 'email' => 'maria@exemplo.com.br', 'routing_order' => 1, 'auth_methods' => ['link']]],
+        ])->assertSessionHasNoErrors();
+        $env->refresh();
+        $this->assertSame('sent', $env->status);
+        $this->assertNull($env->ai_extraction);
+        // A leitura de um envelope enviado não começa.
+        $this->postJson(route('envelopes.ai.start', $env))->assertStatus(422);
+    }
+
+    public function test_long_documents_send_only_the_first_and_last_pages(): void
+    {
+        $this->enableAi();
+        config(['ai.max_pages' => 1, 'ai.head_pages' => 1, 'ai.tail_pages' => 0]);
+        $user = User::factory()->create();
+        $env = $this->draftWithDocument($user); // 2 páginas
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk();
+        $reading = AiReading::sole();
+        $this->assertSame(2, $reading->pages);
+        $this->assertSame(1, $reading->pages_sent);
+    }
+
+    public function test_real_document_test_command_scores_against_the_answer_key(): void
+    {
+        $this->enableAi();
+        $dir = sys_get_temp_dir().'/ai-test-'.uniqid();
+        mkdir($dir);
+        copy(base_path('tests/Fixtures/contrato-teste.pdf'), "{$dir}/locacao.pdf");
+        $key = ['locacao.pdf' => ['signers' => [
+            ['name' => 'Maria da Silva', 'tax_id' => '529.982.247-25', 'email' => 'maria@exemplo.com.br', 'phone' => '11998765432', 'roles' => ['lessor']],
+            ['name' => 'João Souza', 'tax_id' => null, 'email' => null, 'phone' => null, 'roles' => ['lessee']],
+            ['name' => null, 'roles' => ['witness']],
+        ]]];
+        file_put_contents("{$dir}/gabarito.json", json_encode($key));
+        try {
+            $this->artisan('ai:test-recipients', ['dir' => $dir, '--out' => "{$dir}/r.json"])->expectsOutputToContain('Resultado: passou.')->assertSuccessful();
+            $report = json_decode((string) file_get_contents("{$dir}/r.json"), true);
+            $this->assertSame(1, $report['totals']['list_ok']);
+            $this->assertSame(0, $report['totals']['invented']);
+
+            // O gabarito diz que a Maria não tem e-mail no documento: a IA trouxe um, e isso é inventar (tolerância zero).
+            $key['locacao.pdf']['signers'][0]['email'] = null;
+            file_put_contents("{$dir}/gabarito.json", json_encode($key));
+            $this->artisan('ai:test-recipients', ['dir' => $dir])->expectsOutputToContain('[falha] Nenhum dado inventado')->assertFailed();
+        } finally {
+            array_map('unlink', glob("{$dir}/*"));
+            rmdir($dir);
+        }
+    }
+
+    public function test_a_stuck_reading_fails_and_stops_counting_against_the_limit(): void
+    {
+        $this->enableAi();
+        $plan = Plan::factory()->create(['max_envelopes_month' => 1]);
+        $user = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draftWithDocument($user);
+        // A fila caiu no meio: a leitura ficou "pendente" e o envelope, "lendo", há mais tempo que o limite.
+        $reading = AiReading::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'envelope_id' => $env->id, 'status' => 'pending', 'model' => 'claude-haiku-5-5']);
+        $env->forceFill(['ai_extraction' => ['status' => 'reading', 'reading_id' => $reading->id, 'started_at' => now()->subMinutes(10)->toIso8601String()]])->save();
+        AiReading::whereKey($reading->id)->update(['created_at' => now()->subMinutes(10)]);
+        $this->assertSame(0, app(AiReadings::class)->usedThisMonth($user->account_id), 'a pendente sem resposta não conta');
+
+        $this->getJson(route('envelopes.ai.status', $env))->assertJsonPath('ai.status', 'failed');
+        $this->assertSame('failed', $reading->fresh()->status);
+        $this->assertSame('failed', $env->fresh()->ai_extraction['status']);
+        // O limite (2 leituras) segue inteiro: a próxima leitura sai.
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+    }
+}

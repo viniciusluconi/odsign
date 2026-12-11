@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Stamp, Webhook } from '@/icons';
+import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -28,7 +28,7 @@ import IntegrationHealth, { integrationSituation, type IntegrationState } from '
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 interface TsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; mailAddress: string | null; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; tsa: Record<'freetsa' | 'digicert', TsaInfo>; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; mailAddress: string | null; webhookUrl: string; webhookTestUrl: string; conversionFeed: { user: string; url: string; counts: Record<string, number> }; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; tsa: Record<'freetsa' | 'digicert', TsaInfo>; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[]; ai: { default_model: string; month: { readings: number; failed: number; cost_usd: number; avg_ms: number } | null } }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -36,6 +36,7 @@ const GROUPS = [
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
     { key: 'dev', label: 'API e código' },
+    { key: 'ai', label: 'Inteligência artificial' },
     { key: 'ads', label: 'Anúncios e conversões' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
@@ -59,6 +60,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Enviar com IA ou Preencher com IA. Desligada até o teste com documentos reais e o Acordo novo.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -147,6 +149,7 @@ const OFF_IMPACT: Record<string, string> = {
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
+    anthropic: 'as opções Enviar com IA e Preencher com IA somem; o envio segue como sempre, sem IA.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
@@ -299,6 +302,22 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
+                        </template>
+                        <template v-else-if="current.type === 'anthropic'">
+                            <p class="text-sm text-on-surface-variant">
+                                Vai à Anthropic só o PDF do envelope (nos documentos longos, as primeiras e as últimas páginas), quando quem envia pede. Volta só a sugestão de quem assina, guardada até o envio; o texto do documento nunca fica no ODSign.
+                                Para usar o crédito mensal do plano do Claude, a chave precisa ser da organização do Console ligada ao plano.
+                            </p>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+                                <UiInput v-model="forms.anthropic.credentials.api_key" label="Chave da API" placeholder="sk-ant-..." autocomplete="off" :error="credError('api_key')" help="Console da Anthropic › API keys. Fica cifrada; a tela mostra só os 4 últimos caracteres." />
+                                <UiInput v-model="forms.anthropic.credentials.model" label="Modelo" :placeholder="ai.default_model" autocomplete="off" :error="credError('model')" :help="`Vazio: ${ai.default_model} (Haiku). O Sonnet (claude-sonnet-5-5) só se o Haiku não passar no teste com documentos reais.`" />
+                            </div>
+                            <dl v-if="ai.month" class="ods-detail-summary grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                                <UiDetail stacked label="Leituras neste mês">{{ ai.month.readings }}<template v-if="ai.month.failed"> ({{ ai.month.failed }} com falha)</template></UiDetail>
+                                <UiDetail stacked label="Custo estimado no mês">US$ {{ Number(ai.month.cost_usd).toFixed(2) }}</UiDetail>
+                                <UiDetail stacked label="Tempo médio">{{ (Number(ai.month.avg_ms) / 1000).toFixed(1) }} s</UiDetail>
+                            </dl>
+                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Envio com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">

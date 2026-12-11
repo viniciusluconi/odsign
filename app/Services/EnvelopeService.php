@@ -568,6 +568,8 @@ class EnvelopeService
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
                 'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
+                // Sugestões da IA (Envio com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
+                'ai_extraction' => null,
             ])->save();
         });
 

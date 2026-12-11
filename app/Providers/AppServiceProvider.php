@@ -7,6 +7,8 @@ use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\User;
+use App\Services\Ai\AnthropicReader;
+use App\Services\Ai\DocumentReader;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
@@ -39,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
+        // Envio com IA: quem lê o documento (os testes trocam por um leitor falso).
+        $this->app->bind(DocumentReader::class, AnthropicReader::class);
     }
 
     public function boot(): void

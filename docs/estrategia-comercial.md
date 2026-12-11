@@ -81,7 +81,7 @@ lembretes, modelos e webhooks; só o Corporate com tudo.
   R$ 500), Clicksign Avançado e D4Sign Personalizado (sob medida), Assinafy Enterprise (sob consulta) e Autentique
   Corporativo (a partir de R$ 2.000). O do ODSign é contratável online, com preço publicado e 1.000 envelopes; acima
   disso, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças).
-- **Starter grátis por 1 ano** (decisão de 30/11/2026; antes, porta de entrada de 30 dias, de 13/11/2026): 10 envelopes
+- **Starter grátis por 1 ano** (decisão de 30/11/2026; antes, porta de entrada de 30 dias, de 13/11/2026): 5 envelopes (10 até 11/12/2026)
   por mês, só envio por e-mail (WhatsApp e SMS 0) e autenticação só por link pessoal, assinatura na tela e código
   por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com cadeado). A migration
   `2026_11_30_120000_free_plan_one_year` ajusta o Starter e estende as contas ainda nos dias grátis; no fim do ano, sem

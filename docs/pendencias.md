@@ -19,18 +19,23 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ## Pendências abertas
 
-### Assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/whatsapp.md`)
+### Envio com IA e assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/anthropic.md`, `docs/integracoes/whatsapp.md`)
 
-- Código pronto e testado só com a Meta simulada; nada foi criado na conta da Meta nem ligado em produção. Antes de ligar
-  a funcionalidade `whatsapp_signing` (desligada): verificação da empresa e nome do número aprovados na Meta; criar os
-  modelos `odsign_assinar` e `odsign_assinado` e o Flow `odsign_confirmar`, num clique só pela integração (Superadmin ›
-  WhatsApp › Modelos › Criar recomendados, depois de publicar esta versão); um teste de ponta a ponta com um celular de verdade (o limite real de tamanho do PDF no cabeçalho é para
-  conferir).
-- Textos legais (no site, com a revisão do dono): cláusula nos Termos aceitando a assinatura pelo WhatsApp e a Política
-  de privacidade com a Meta como operadora do PDF e do CPF digitado no Flow e a leitura dos cliques (exceção à regra
-  dos canais).
-- Fica para depois: a forma nos apps do iPhone e do Android (hoje os apps não a oferecem) e o "identity change check" da
-  Meta (número reciclado).
+- Feito em 11/12/2026, por decisão do dono: Política de privacidade, Acordo de tratamento de dados e Termos 2.17
+  publicados no site (`docs/legal/textos-2.17.md`, cópias dos de antes em `*.bak-20261211` na Hostinger), sem esperar os
+  30 dias do aviso de suboperador; chat retirado do site; e, na publicação desta versão do app, a migração
+  `2026_12_11_140000_go_live_ai_whatsapp_signing` liga `envelopes.ai_recipients` e `whatsapp_signing`, põe o Starter em 5
+  envelopes (onde ainda estava em 10) e manda o aviso da 2.17 aos administradores (`php artisan legal:notify`, e-mail e
+  sino, uma vez por pessoa).
+- Falta, e só o dono pode fazer: (1) publicar esta versão no servidor (a migração roda nela); (2) colar a chave da API da
+  Anthropic em Superadmin › Integrações › Anthropic e ligar a integração (sem ela a IA não aparece) e rodar
+  `php artisan ai:test-recipients` com uns 30 documentos reais (Haiku se passar; senão, o modelo `claude-sonnet-5-5` na
+  integração); (3) na Meta, a verificação da empresa e o nome do número, e Superadmin › WhatsApp › Modelos › Criar
+  recomendados (sem os modelos aprovados e o Flow, a assinatura pelo WhatsApp não aparece) e um teste com um celular de
+  verdade; (4) com a chave colada, publicar o artigo do blog (`docs/relatorios/2026-12-blog-envio-com-ia.md`) e um artigo
+  na central de ajuda.
+- Fase 2: apps do iPhone e do Android (envio com IA e assinatura pelo WhatsApp), opção na API v1, preenchimento em tempo
+  real (streaming), segunda tentativa no Sonnet se o teste pedir e o "identity change check" da Meta (número reciclado).
 
 ### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
 
@@ -142,7 +147,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Planos (23/11/2026, `docs/estrategia-comercial.md`, "Catálogo à venda"): em produção, Starter (grátis no cadastro, 10 envelopes), Team (50), Business (150), Corporate (400) e Enterprise (1.000, novo), só mensais e com 16% de desconto, nos mesmos preços de 18/11 (R$ 29, R$ 69 e R$ 149) e R$ 349 no Enterprise; lembretes, Word → PDF e pastas em todos os planos e modelos desde o Team. Os nomes de lançamento (Rubrica, Firma, Selo e Chancela) e os anuais saíram de venda. A migration `2026_11_23_120000_expand_plan_catalog` aplicou o catálogo na produção em 23/11/2026 e leva o de 18/11 a ele nas instalações novas; o `PlanCatalogSeeder` repete esse catálogo e um `db:seed` na produção não cria nem muda nada. Armazenamento é ilimitado. Falta: (1) pacote de envelopes extras; (2) o build do Vite com a grade de cinco cartões em Plano e cobrança (até lá, o Enterprise fica sozinho numa segunda linha nas telas largas); (3) no site e na central de ajuda (fora deste repositório), conferir os cartões com cinco planos e o artigo "Planos disponíveis", que cita lembretes e pastas como exemplos do que muda de um plano para outro.
 - SMS (10/11/2026): cota de SMS do catálogo de lançamento aplicada (Firma 10, Selo 50, Chancela 150, Rubrica 0; no catálogo à venda de 18/11/2026, 0 em todos); o plano Interno ficou com SMS em 0 (padrão da coluna, sem alteração comercial): libere em Superadmin › Planos se a equipe for usar a forma de envio SMS. O cadastro público, os lembretes de cobrança e a forma de envio SMS dependem da SMS Mais pronta e das ações ligadas em Superadmin › SMS › Mensagens (a Comtele saiu em 04/12/2026).
 - Cadastro sem celular (07/12/2026, `docs/modulos/cadastro-publico.md`): publicar as versões novas dos apps (as publicadas ainda mostram o campo, que é ignorado, e pedem o código também no Google e na Apple, agora por e-mail); rever, fora daqui, o site e os Termos de uso (4.1) onde citam o celular no cadastro (a Política 2.14 e a central de ajuda foram corrigidas em 08/12/2026); e excluir na Meta o modelo `confirmacao_cadastro`.
-- Fim do atendimento pelo WhatsApp e do chat no app (11/12/2026), com a central de ajuda no Libredesk deste servidor (`docs/site-e-ajuda.md`). Falta, com o dono: (1) Política de privacidade e Acordo novos, sem o chat, o assistente virtual (Anthropic), o atendimento pelo WhatsApp e o Google Analytics da central, e com o Libredesk no lugar do sistema de atendimento; (2) tirar do site o chat, se ainda estiver lá; (3) tirar o número do WhatsApp do sistema de atendimento da equipe, se ainda estiver ligado lá; (4) rever os artigos da central contra o app atual (vieram da central do site, revisados até 08/12/2026).
+- Fim do atendimento pelo WhatsApp e do chat no app (11/12/2026), com a central de ajuda no Libredesk deste servidor (`docs/site-e-ajuda.md`). Política de privacidade e Acordo 2.17 publicados e chat retirado do site em 11/12/2026. Falta, com o dono: (3) tirar o número do WhatsApp do sistema de atendimento da equipe, se ainda estiver ligado lá; (4) rever os artigos da central contra o app atual (vieram da central do site, revisados até 08/12/2026).
 - Carimbo do tempo (07/12/2026, `docs/integracoes/freetsa.md`): incluir a DigiCert na cláusula do carimbo dos Termos de uso (9.2), no site, com a revisão do dono (a Política e o Acordo 2.14, de 08/12/2026, já a citam).
 - SMS pelo Firebase (04/12/2026, `docs/integracoes/sms.md`): Firebase ligado como principal dos códigos do site, com a SMS Mais de reserva; duas etapas conferida com celular de verdade e a chave da API Web restrita aos referenciadores do app. A Política e o Acordo 2.14 (08/12/2026, `docs/legal/textos-2.14.md`) citam o Google; no token do signatário, ele vale como suboperador a partir de 07/01/2027. até lá, o token sai só pela SMS Mais (`LegalInfo::googleSmsSubprocessor`). Falta: (1) conferir com celular a confirmação do celular e, depois dessa data, o token do signatário pelo Firebase; (2) conferir com celular os SMS de código da SMS Mais sem a linha `@endereço #código` (08/12/2026); (3) conferir a URL do webhook de entrega no painel da SMS Mais (último aviso em 12/11/2026).
 - Revisões de IA e OpenAI saíram em 01/12/2026. Feito na VPS no mesmo dia: o agente de verificações do host desinstalado (`odsign-checks.path`/`.service` e a cópia em `/usr/local/lib/odsign`), os restos em `storage` (`app/review`, `app/reviews`, `codex-accounts`, `codex-bin`) apagados e a migração `2026_12_01_120000_remove_ai_modules` aplicada (com backup local antes).

@@ -48,6 +48,8 @@ class Envelope extends Model
         'expires_at' => 'datetime',
         'last_reminder_at' => 'datetime',
         'template_last_used_at' => 'datetime',
+        // Envio com IA: a leitura em curso ou a última (só as sugestões; App\Services\Ai\AiReadings), apagada no envio.
+        'ai_extraction' => 'array',
     ];
 
     public function sender(): BelongsTo

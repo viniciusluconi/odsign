@@ -16,6 +16,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | DigiCert (reserva do carimbo do tempo) | nenhum (só ativar; age só quando a FreeTSA falha) | o mesmo teste, na própria DigiCert |
 | Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web (e, para o app do iPhone, o Client ID de um cliente do tipo iOS); a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
 | Apple (Iniciar sessão com a Apple no app do iPhone; tipo `apple`) | Team ID (vazio = `IOS_TEAM_ID`), Key ID e a chave .p8 com o serviço Sign in with Apple ([`modulos/app-login.md`](modulos/app-login.md)) | troca um código inválido em `appleid.apple.com/auth/token` com o client_secret assinado: `invalid_grant` = chave aceita, `invalid_client` = recusada |
+| Anthropic (Envio com IA; tipo `anthropic`, desligada por padrão) | chave da API (`sk-ant-`, cifrada) e modelo (vazio = `claude-haiku-5-5`) ([`integracoes/anthropic.md`](integracoes/anthropic.md)) | consulta o modelo na API com a chave salva (`models.retrieve`), sem ler documento |
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas

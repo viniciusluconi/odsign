@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.16';
+    public const VERSION = '2.17';
 
-    public const EFFECTIVE = '08/12/2026';
+    public const EFFECTIVE = '11/12/2026';
 
     /**
      * Suboperador novo, com o mesmo aviso de 30 dias: a Apple, pelo serviço de notificações (APNs) do app para iPhone,
