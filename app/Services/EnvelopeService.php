@@ -19,6 +19,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
@@ -437,9 +438,13 @@ class EnvelopeService
         foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('email') && ($r->channel() !== 'email' || ! $r->email)) as $r) {
             $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
-        $methods = $pending->toBase()->flatMap(fn (Recipient $r) => $r->authMethods())->intersect(['sms', 'whatsapp', 'document', 'selfie'])->unique();
+        // Assinatura pelo WhatsApp: só o caso simples (um documento, nada a preencher, WhatsApp como forma de envio).
+        foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('whatsapp_sign')) as $r) {
+            array_push($errors, ...app(WhatsAppSigning::class)->errors($envelope, $r));
+        }
+        $methods = $pending->toBase()->flatMap(fn (Recipient $r) => $r->authMethods())->intersect(['sms', 'whatsapp', 'document', 'selfie', 'whatsapp_sign'])->unique();
         $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
-        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento'] as $method => $name) {
+        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento', 'whatsapp_sign' => 'A assinatura pelo WhatsApp'] as $method => $name) {
             if ($methods->contains($method) && ! $auth[$method]['available']) {
                 $errors[] = "{$name} está indisponível: {$auth[$method]['reason']} Escolha outra forma de autenticação.";
             }
@@ -526,6 +531,7 @@ class EnvelopeService
             'whatsapp' => $mobile($whatsapp->ready('signing_code'), $waQuota, 'pelo WhatsApp'),
             'document' => $document,
             'selfie' => $selfie,
+            'whatsapp_sign' => app(WhatsAppSigning::class)->availability($account),
         ];
     }
 

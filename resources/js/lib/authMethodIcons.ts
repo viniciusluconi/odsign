@@ -10,4 +10,5 @@ export const AUTH_ICONS: Record<AuthMethod, Component> = {
     whatsapp: WhatsApp,
     document: IdCard,
     selfie: ScanFace,
+    whatsapp_sign: WhatsApp,
 };

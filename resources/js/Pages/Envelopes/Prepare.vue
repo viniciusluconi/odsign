@@ -358,6 +358,7 @@ function validate(): boolean {
         if (signs(r) && !r.auth_methods.length) e[`r${i}.auth`] = 'Escolha pelo menos uma forma de autenticação.';
         else if (off) e[`r${i}.auth`] = `${off.label} está indisponível: ${off.reason ?? 'escolha outra forma.'}`;
         else if (signs(r) && hasAuth(r, 'email') && emailTokenBlocked(r)) e[`r${i}.auth`] = 'O código por e-mail exige o e-mail como forma de envio.';
+        else if (signs(r) && hasAuth(r, 'whatsapp_sign') && waSignBlocked(r)) e[`r${i}.auth`] = 'A assinatura pelo WhatsApp exige o WhatsApp como forma de envio.';
         if (signs(r) && r.sign_as.includes('other') && !r.sign_as_label.trim()) e[`r${i}.sign_as`] = 'Escreva o papel desta pessoa.';
     });
     if (!form.recipients.length) e.recipients = 'Adicione pelo menos um destinatário.';
@@ -477,6 +478,10 @@ function setChannel(r: RecipientForm, v?: string | number | null) {
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
 /** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
 const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
+/** Assinatura pelo WhatsApp (11/12/2026): o PDF e os botões vão na conversa, então só com o WhatsApp como forma de envio. */
+const waSignBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'whatsapp';
+/** Forma que a forma de envio impede (o código por e-mail sem e-mail; a assinatura pelo WhatsApp sem WhatsApp). */
+const channelBlocked = (r: RecipientForm, k: AuthMethod) => (k === 'email' && emailTokenBlocked(r)) || (k === 'whatsapp_sign' && waSignBlocked(r));
 /** Formas que dependem do plano: fora dele, o nome do plano mais barato que tem (cadeado, nunca escondida). */
 const AUTH_FEATURES: Partial<Record<AuthMethod, string>> = { document: 'auth_document', selfie: 'auth_selfie' };
 const authLockedPlan = (k: AuthMethod) => (AUTH_FEATURES[k] ? locked(AUTH_FEATURES[k]) : null);
@@ -486,16 +491,24 @@ const authLockedPlan = (k: AuthMethod) => (AUTH_FEATURES[k] ? locked(AUTH_FEATUR
  * para desmarcar.
  */
 const authVisible = (r: RecipientForm, k: AuthMethod) =>
-    hasAuth(r, k) || (props.authMethods[k].available ? !(k === 'email' && emailTokenBlocked(r)) : !!authLockedPlan(k));
+    hasAuth(r, k) || (props.authMethods[k].available ? !channelBlocked(r, k) : !!authLockedPlan(k));
 const authOptions = (r: RecipientForm) =>
     (Object.keys(props.authMethods) as AuthMethod[]).filter((k) => authVisible(r, k)).map((k) => {
-        const off = !props.authMethods[k].available || (k === 'email' && emailTokenBlocked(r));
+        const off = !props.authMethods[k].available || channelBlocked(r, k);
         const plan = authLockedPlan(k);
         return {
             value: k,
             label:
                 props.authMethods[k].label +
-                (!props.authMethods[k].available ? (plan ? ` (no plano ${plan})` : ' (indisponível)') : k === 'email' && emailTokenBlocked(r) ? ' (só com envio por e-mail)' : ''),
+                (!props.authMethods[k].available
+                    ? plan
+                        ? ` (no plano ${plan})`
+                        : ' (indisponível)'
+                    : channelBlocked(r, k)
+                      ? k === 'email'
+                          ? ' (só com envio por e-mail)'
+                          : ' (só com envio pelo WhatsApp)'
+                      : ''),
             icon: AUTH_ICONS[k],
             disabled: off && !hasAuth(r, k),
         };
@@ -515,13 +528,15 @@ const needsAuthPhone = (r: RecipientForm) => signs(r) && (hasAuth(r, 'sms') || h
  * etapas; o link pessoal só sozinho (marcá-lo desmarca as outras, e marcar outra o desmarca); um código por pessoa
  * (marcar outro troca o anterior).
  */
-const AUTH_ORDER: AuthMethod[] = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link'];
+const AUTH_ORDER: AuthMethod[] = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link', 'whatsapp_sign'];
 const TOKEN_AUTH: AuthMethod[] = ['email', 'sms', 'whatsapp'];
+/** Formas que valem sozinhas: o link pessoal e a assinatura pelo WhatsApp. */
+const SOLO_AUTH: AuthMethod[] = ['link', 'whatsapp_sign'];
 const hasAuth = (r: RecipientForm, m: AuthMethod) => r.auth_methods.includes(m);
 function toggleAuth(r: RecipientForm, m: AuthMethod, on: boolean) {
     let list = r.auth_methods.filter((x) => x !== m);
     if (on) {
-        list = m === 'link' ? [] : list.filter((x) => x !== 'link');
+        list = SOLO_AUTH.includes(m) ? [] : list.filter((x) => !SOLO_AUTH.includes(x));
         if (TOKEN_AUTH.includes(m)) list = list.filter((x) => !TOKEN_AUTH.includes(x));
         list.push(m);
     }
@@ -860,8 +875,13 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     </template>
                                                     <template v-if="signs(r)">
                                                         <!-- CPF ou CNPJ antes de assinar: marcado por padrão; desmarque para quem não tem CPF (estrangeiro, por exemplo). Testemunha sempre informa. -->
-                                                        <span v-tooltip="isWitness(r) ? 'Sempre pedido para testemunhas.' : null" class="inline-flex">
-                                                            <UiCheckbox :model-value="r.require_tax_id || isWitness(r)" label="Pedir CPF/CNPJ" :disabled="isWitness(r)" @update:model-value="(v?: boolean) => (r.require_tax_id = !!v)" />
+                                                        <span v-tooltip="isWitness(r) ? 'Sempre pedido para testemunhas.' : hasAuth(r, 'whatsapp_sign') ? 'Sempre pedido na assinatura pelo WhatsApp: o CPF confirma a assinatura.' : null" class="inline-flex">
+                                                            <UiCheckbox
+                                                                :model-value="r.require_tax_id || isWitness(r) || hasAuth(r, 'whatsapp_sign')"
+                                                                label="Pedir CPF/CNPJ"
+                                                                :disabled="isWitness(r) || hasAuth(r, 'whatsapp_sign')"
+                                                                @update:model-value="(v?: boolean) => (r.require_tax_id = !!v)"
+                                                            />
                                                         </span>
                                                         <!-- Rubrica: confirmada junto com a assinatura; as iniciais saem no canto de cada página do documento assinado -->
                                                         <UiCheckbox v-model="r.initials" label="Rubricar todas as páginas" />

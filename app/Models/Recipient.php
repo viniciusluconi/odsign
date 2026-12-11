@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Notifier;
+use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -164,13 +165,20 @@ class Recipient extends Model
         'whatsapp' => 'Código pelo WhatsApp',
         'document' => 'Documento pessoal',
         'selfie' => 'Selfie com documento',
+        'whatsapp_sign' => 'Assinatura pelo WhatsApp',
     ];
 
     /**
      * Ordem das etapas na assinatura quando há várias formas (28/11/2026): desenhar, fotografar o documento, a selfie e,
      * por último, o código (que conclui). O link pessoal vale sozinho.
      */
-    public const AUTH_ORDER = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link'];
+    public const AUTH_ORDER = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link', 'whatsapp_sign'];
+
+    /**
+     * Formas que valem sozinhas: o link pessoal e a assinatura pelo WhatsApp (11/12/2026: o PDF na conversa, o toque em
+     * Assinar e a confirmação com o CPF no próprio WhatsApp; sem o celular, o link pessoal de reserva).
+     */
+    public const SOLO_AUTH = ['whatsapp_sign', 'link'];
 
     /** Formas que guardam fotos (identity_documents): frente e verso do documento, ou a selfie com o documento. */
     public const PHOTO_METHODS = ['document', 'selfie'];
@@ -216,9 +224,11 @@ class Recipient extends Model
      */
     public function methodLabel(): string
     {
-        $via = match ($this->channel()) {
-            'whatsapp' => 'Link pessoal enviado por WhatsApp',
-            'sms' => 'Link pessoal enviado por SMS',
+        $byWhatsApp = $this->hasAuth('whatsapp_sign') && $this->signedByWhatsApp();
+        $via = match (true) {
+            $byWhatsApp => 'Documento enviado pelo WhatsApp',
+            $this->channel() === 'whatsapp' => 'Link pessoal enviado por WhatsApp',
+            $this->channel() === 'sms' => 'Link pessoal enviado por SMS',
             default => 'Link pessoal enviado por e-mail',
         };
         $confirm = array_filter([
@@ -234,6 +244,7 @@ class Recipient extends Model
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
             'document' => 'documento pessoal (frente e verso) fotografado pela câmera',
             'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
+            'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
         }, $this->authMethods())) ?: null;
         if ($this->requiresTaxId() && $this->tax_id) {
             $auth = ($auth ? $auth.'; ' : '').TaxId::label($this->tax_id).' informado antes de assinar';
@@ -285,6 +296,9 @@ class Recipient extends Model
     public static function normalizeAuth(array $methods): array
     {
         $picked = array_values(array_filter(self::AUTH_ORDER, fn ($m) => in_array($m, $methods, true)));
+        if (in_array('whatsapp_sign', $picked, true)) {
+            return ['whatsapp_sign'];
+        }
         if (count($picked) > 1) {
             $picked = array_values(array_diff($picked, ['link']));
         }
@@ -337,8 +351,9 @@ class Recipient extends Model
      */
     public function requiresTaxId(): bool
     {
-        // Testemunha sempre informa o CPF (a trilha identifica quem testemunhou).
-        return $this->signs() && ($this->require_tax_id === true || $this->isWitness());
+        // Testemunha sempre informa o CPF (a trilha identifica quem testemunhou); na assinatura pelo WhatsApp, o CPF é a
+        // confirmação (obrigatório, 11/12/2026).
+        return $this->signs() && ($this->require_tax_id === true || $this->isWitness() || $this->hasAuth('whatsapp_sign'));
     }
 
     /**
@@ -502,8 +517,34 @@ class Recipient extends Model
             'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'document' => $this->documentEvidence(),
             'selfie' => $this->selfieEvidence(),
+            'whatsapp_sign' => $this->whatsappSignEvidence(),
             default => null,
         };
+    }
+
+    /** Confirmou a assinatura pelo WhatsApp (toque em Assinar e o Flow com o CPF), e não pelo link pessoal de reserva. */
+    public function signedByWhatsApp(): bool
+    {
+        return $this->whatsappSignings()->whereNotNull('confirmed_at')->exists();
+    }
+
+    public function whatsappSignings(): HasMany
+    {
+        return $this->hasMany(WhatsappSigning::class);
+    }
+
+    protected function whatsappSignEvidence(): string
+    {
+        $s = $this->whatsappSignings()->whereNotNull('confirmed_at')->latest('confirmed_at')->first();
+        if (! $s) {
+            return 'Acesso pelo link pessoal enviado por WhatsApp e assinatura confirmada na tela';
+        }
+        $tz = $this->envelope?->sender?->timezone ?: Dates::tz();
+        $at = fn ($t) => $t?->copy()->timezone($tz)->format('d/m/Y H:i:s');
+
+        return 'Documento (SHA-256 '.$s->pdf_sha256.') enviado pelo WhatsApp para '.Phone::mask($this->phone)
+            .($s->clicked_at ? '; toque em Assinar em '.$at($s->clicked_at) : '')
+            .'; CPF e aceite do termo confirmados no WhatsApp em '.$at($s->confirmed_at);
     }
 
     protected function documentEvidence(): string

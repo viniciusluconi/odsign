@@ -334,9 +334,10 @@ class SigningService
      * Conclui a parte do destinatário. Com forma de autenticação: link pessoal, só o acesso pelo link (e o aceite do
      * termo); assinatura na tela exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
      * ao celular; documento pessoal, a frente e o verso aceitos; selfie com documento, a selfie aceita. Antes de tudo,
-     * o CPF ou CNPJ, quando o remetente pediu.
+     * o CPF ou CNPJ, quando o remetente pediu. Assinatura pelo WhatsApp: $origin ['channel' => 'whatsapp', 'user_agent'
+     * => ...] vem da confirmação no WhatsApp (WhatsAppSigning), sem IP da pessoa; pela página, vale como o link pessoal.
      */
-    public function finish(Recipient $r, ?string $code = null, bool $initials = false): void
+    public function finish(Recipient $r, ?string $code = null, bool $initials = false, ?array $origin = null): void
     {
         $this->assertCanAct($r);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
@@ -359,11 +360,11 @@ class SigningService
         if ($rubricate && ! $r->consent_at) {
             throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de assinar.']);
         }
-        $this->authenticate($r, $code);
+        $this->authenticate($r, $code, $origin);
         $e = $r->envelope;
         $tz = $e->sender?->timezone ?: Dates::tz();
 
-        DB::transaction(function () use ($r, $tz, $rubricate) {
+        DB::transaction(function () use ($r, $tz, $rubricate, $origin) {
             if ($rubricate) {
                 $r->update(['initialed_at' => now()]);
             }
@@ -377,8 +378,9 @@ class SigningService
             $r->update([
                 'status' => 'signed',
                 'signed_at' => now(),
-                'signed_ip' => request()->ip(),
-                'signed_user_agent' => substr((string) request()->userAgent(), 0, 1000),
+                // Pelo WhatsApp, a requisição é o webhook da Meta: nada de IP ou navegador dela como se fossem da pessoa.
+                'signed_ip' => $origin ? null : request()->ip(),
+                'signed_user_agent' => substr((string) ($origin ? ($origin['user_agent'] ?? 'WhatsApp') : request()->userAgent()), 0, 1000),
                 // Código da assinatura na trilha de assinaturas (o desenho já recebe o seu na adoção).
                 'signature_hash' => $r->signature_hash ?: ($r->signs() ? strtoupper(substr(hash('sha256', $r->id.'|'.$r->envelope_id.'|'.Str::random(32)), 0, 12)) : null),
             ]);
@@ -432,17 +434,24 @@ class SigningService
      *
      * @throws ValidationException
      */
-    protected function authenticate(Recipient $r, ?string $code): void
+    protected function authenticate(Recipient $r, ?string $code, ?array $origin = null): void
     {
         foreach ($r->authMethods() as $method) {
-            $this->authenticateOne($r, $method, $code);
+            $this->authenticateOne($r, $method, $code, $origin);
         }
     }
 
     /** @throws ValidationException */
-    protected function authenticateOne(Recipient $r, string $method, ?string $code): void
+    protected function authenticateOne(Recipient $r, string $method, ?string $code, ?array $origin = null): void
     {
         switch ($method) {
+            case 'whatsapp_sign':
+                // Pelo WhatsApp: o toque em Assinar e o Flow com o CPF e o aceite já conferidos (WhatsAppSigning). Pela
+                // página (o link pessoal de reserva, quando o WhatsApp falha), vale como o link pessoal.
+                if (($origin['channel'] ?? null) === 'whatsapp' && ! $r->whatsappSignings()->where('status', 'confirming')->whereNotNull('confirmed_at')->exists()) {
+                    throw ValidationException::withMessages(['whatsapp' => 'Confirme a assinatura no WhatsApp.']);
+                }
+                break;
             case 'signature':
                 if (! $r->signature_path || $r->signature_type !== 'draw') {
                     throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura para concluir.']);
@@ -529,6 +538,10 @@ class SigningService
         $method = $r->authMethod();
         if (! $method) {
             return null;
+        }
+        // Assinatura pelo WhatsApp aberta pela página (link pessoal de reserva): a tela segue como o link pessoal.
+        if ($method === 'whatsapp_sign') {
+            return ['method' => 'link', 'methods' => ['link'], 'label' => Recipient::AUTH_METHODS['link']];
         }
         // method: a principal (a primeira etapa); methods: todas, na ordem das etapas (várias formas, 28/11/2026).
         $state = ['method' => $method, 'methods' => $r->authMethods(), 'label' => $r->authLabel()];

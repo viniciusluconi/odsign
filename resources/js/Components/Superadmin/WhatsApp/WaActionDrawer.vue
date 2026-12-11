@@ -5,6 +5,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
@@ -21,6 +22,7 @@ const templateId = ref<number | null>(null);
 const mapping = ref<Record<string, string>>({});
 const active = ref(false);
 const required = ref(true);
+const flowId = ref('');
 const saving = ref(false);
 const errors = ref<Record<string, string>>({});
 const test = useForm({ phone: '' });
@@ -31,6 +33,7 @@ watch(open, (v) => {
     mapping.value = { ...props.action.mapping };
     active.value = props.action.active || !props.action.template_id;
     required.value = props.action.required ?? true;
+    flowId.value = props.action.flow_id ?? '';
     errors.value = {};
     test.clearErrors();
 });
@@ -68,7 +71,10 @@ function choices(p: WaParameter) {
 const suggested = computed(() => (props.action?.suggested && props.action.suggested !== templateId.value ? props.templates.find((t) => t.id === props.action!.suggested) ?? null : null));
 /** Aviso (sem bloquear) quando uma ação de código usa modelo que não é de autenticação. */
 const categoryWarning = computed(() => (props.action?.category === 'AUTHENTICATION' && template.value && template.value.category !== 'AUTHENTICATION' ? template.value.category_label : null));
-const missing = computed(() => (template.value?.parameters ?? []).filter((p) => !mapping.value[p.key]));
+/** O PDF do cabeçalho e os botões de resposta são preenchidos pelo app (assinatura pelo WhatsApp): sem associação. */
+const byApp = (p: WaParameter) => p.kind === 'document' || p.kind === 'quick_reply';
+const mappable = computed(() => (template.value?.parameters ?? []).filter((p) => !byApp(p)));
+const missing = computed(() => mappable.value.filter((p) => !mapping.value[p.key]));
 const pendingApproval = computed(() => !!template.value && template.value.status !== 'APPROVED');
 
 function save() {
@@ -76,7 +82,13 @@ function save() {
     saving.value = true;
     router.put(
         route('superadmin.whatsapp.actions.update', props.action.key),
-        { template_id: templateId.value, mapping: mapping.value, active: active.value && !!templateId.value, required: required.value },
+        {
+            template_id: templateId.value,
+            mapping: mapping.value,
+            active: active.value && !!templateId.value,
+            required: required.value,
+            ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null } : {}),
+        },
         {
             preserveScroll: true,
             onSuccess: () => (open.value = false),
@@ -128,10 +140,11 @@ function sendTest() {
                 <UiAlert v-if="template.category === 'MARKETING' && action.category === 'UTILITY'" tone="warning">A Meta classificou este modelo como Marketing: custa mais, pode não ser entregue a quem não aceita promoções e deixa de funcionar pela Cloud API em 2027. Prefira um modelo de Utilidade.</UiAlert>
                 <WaPreview :preview="template.preview" :auth="template.category === 'AUTHENTICATION'" compact />
 
-                <fieldset v-if="template.parameters.length">
+                <p v-if="action.document" class="ods-help">O PDF do cabeçalho{{ action.flow_id !== null ? ' e os botões Assinar e Recusar' : '' }} são preenchidos pelo ODSign em cada envio.</p>
+                <fieldset v-if="mappable.length">
                     <legend class="ods-section-title mb-4">Informação em cada parâmetro</legend>
                     <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
-                        <UiSelect v-for="p in template.parameters" :key="p.key" :model-value="mapping[p.key] ?? null" :label="p.label" placeholder="Selecione" :options="choices(p)" @update:model-value="(v) => (mapping = { ...mapping, [p.key]: String(v ?? '') })" />
+                        <UiSelect v-for="p in mappable" :key="p.key" :model-value="mapping[p.key] ?? null" :label="p.label" placeholder="Selecione" :options="choices(p)" @update:model-value="(v) => (mapping = { ...mapping, [p.key]: String(v ?? '') })" />
                     </div>
                     <p v-if="missing.length" class="ods-error">Associe todos os parâmetros antes de ligar a ação.</p>
                 </fieldset>
@@ -141,6 +154,14 @@ function sendTest() {
                 <UiTooltip :text="templateId ? null : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
                     <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
                 </UiTooltip>
+                <UiInput
+                    v-if="action.flow_id !== null"
+                    v-model="flowId"
+                    label="ID do Flow de confirmação"
+                    inputmode="numeric"
+                    :error="errors.flow_id"
+                    help="O Flow com o CPF e o aceite (resources/whatsapp/flows/odsign_confirmar.json), publicado no WhatsApp Manager. O botão Assinar abre este Flow."
+                />
                 <UiSwitch
                     v-if="action.key === 'phone_verification'"
                     v-model="required"

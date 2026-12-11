@@ -27,7 +27,8 @@ class MetaClient
 
     /**
      * Campos do webhook que o app assina (configuração automática em Superadmin › WhatsApp); "messages" traz a situação
-     * das mensagens enviadas.
+     * das mensagens enviadas e, da assinatura pelo WhatsApp, só o clique nos botões e a resposta do Flow (o resto é
+     * descartado sem ser lido).
      */
     public const WEBHOOK_FIELDS = ['messages', 'message_template_status_update', 'message_template_quality_update', 'template_category_update', 'phone_number_quality_update', 'phone_number_name_update', 'account_update', 'account_review_update', 'business_capability_update'];
 
@@ -314,6 +315,39 @@ class MetaClient
         $this->call('delete', $this->waba().'/message_templates', [], array_filter(['name' => $name, 'hsm_id' => $id]));
     }
 
+    // ---------------------------------------------------------------- Flows
+
+    /** @return list<array<string, mixed>> Flows da conta (id, name, status: DRAFT, PUBLISHED, DEPRECATED, BLOCKED, THROTTLED) */
+    public function flows(): array
+    {
+        return array_values($this->call('get', $this->waba().'/flows', ['fields' => 'id,name,status', 'limit' => 100])['data'] ?? []);
+    }
+
+    /**
+     * Cria um Flow com o JSON e, com $publish, já o publica (POST /{waba}/flows). Erros de validação do JSON viram
+     * MetaApiException com a primeira mensagem da Meta.
+     *
+     * @param  list<string>  $categories
+     * @return string ID do Flow
+     */
+    public function createFlow(string $name, array $categories, string $flowJson, bool $publish = true): string
+    {
+        $res = $this->call('post', $this->waba().'/flows', ['name' => $name, 'categories' => $categories, 'flow_json' => $flowJson, 'publish' => $publish]);
+        $errors = array_values(array_filter((array) ($res['validation_errors'] ?? []), 'is_array'));
+        if ($errors) {
+            throw new MetaApiException('Meta: o Flow não passou na validação ('.mb_substr((string) ($errors[0]['message'] ?? $errors[0]['error'] ?? 'erro no JSON'), 0, 300).').');
+        }
+        $id = (string) ($res['id'] ?? '');
+
+        return $id !== '' ? $id : throw new MetaApiException('Meta: a criação do Flow não devolveu o ID.');
+    }
+
+    /** Publica um Flow em rascunho (depois de publicado, o JSON não muda mais). */
+    public function publishFlow(string $id): void
+    {
+        $this->call('post', $id.'/publish');
+    }
+
     // ---------------------------------------------------------------- envio
 
     /**
@@ -339,6 +373,78 @@ class MetaClient
             'template' => $template,
             'biz_opaque_callback_data' => $callbackData, // devolvido nos webhooks de status (até 512 caracteres)
         ], fn ($v) => $v !== null));
+    }
+
+    /**
+     * Mensagem de sessão (fora de modelo), só dentro da janela de 24 h aberta por uma mensagem da pessoa: hoje, a
+     * assinatura pelo WhatsApp (Flow de confirmação, botões de motivo da recusa e respostas curtas). $message traz o tipo e
+     * o conteúdo ({type: interactive, interactive: {...}} ou {type: text, text: {body}}); $replyTo cita a mensagem dela.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    public function sendMessage(string $to, array $message, ?string $callbackData = null, ?string $replyTo = null): array
+    {
+        return $this->call('post', $this->phone().'/messages', array_filter([
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => '+'.Phone::whatsapp($to),
+            'context' => $replyTo ? ['message_id' => $replyTo] : null,
+            'biz_opaque_callback_data' => $callbackData,
+        ], fn ($v) => $v !== null) + $message);
+    }
+
+    // ---------------------------------------------------------------- mídia
+
+    /**
+     * Sobe um arquivo para o número (POST /{phone-number-id}/media) e devolve o ID da mídia, usado no cabeçalho de
+     * documento do modelo. A Meta guarda o arquivo por 30 dias; documentos vão até 100 MB.
+     */
+    public function uploadMedia(string $bytes, string $mime, string $filename): string
+    {
+        try {
+            $res = $this->http()->asMultipart()->timeout(120)
+                ->attach('file', $bytes, $filename, ['Content-Type' => $mime])
+                ->post($this->phone().'/media', ['messaging_product' => 'whatsapp', 'type' => $mime]);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful()) {
+            throw $this->error($res);
+        }
+        $id = $res->json('id');
+
+        return is_string($id) && $id !== '' ? $id : throw new MetaApiException('Meta: o envio do arquivo não devolveu o ID da mídia.');
+    }
+
+    /**
+     * Exemplo de arquivo para a aprovação de um modelo com documento no cabeçalho (Resumable Upload API): abre a sessão
+     * no app (POST /{app-id}/uploads) e envia o arquivo; devolve o identificador (header_handle) do exemplo.
+     */
+    public function uploadExample(string $bytes, string $mime, string $filename): string
+    {
+        if (! $this->appId) {
+            throw new MetaApiException('Informe o ID do app da Meta para enviar o exemplo do documento do modelo.');
+        }
+        $session = $this->call('post', $this->appId.'/uploads', [], ['file_name' => $filename, 'file_length' => strlen($bytes), 'file_type' => $mime]);
+        $id = (string) ($session['id'] ?? '');
+        if ($id === '') {
+            throw new MetaApiException('Meta: a sessão de envio do exemplo não foi aberta.');
+        }
+        try {
+            // O envio do arquivo usa "OAuth", não "Bearer" (documentação da Resumable Upload API).
+            $res = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()->connectTimeout(10)->timeout(120)
+                ->withHeaders(['Authorization' => 'OAuth '.$this->token, 'file_offset' => '0', 'User-Agent' => 'ODSign'])
+                ->withBody($bytes, $mime)->post($id);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful()) {
+            throw $this->error($res);
+        }
+        $handle = $res->json('h');
+
+        return is_string($handle) && $handle !== '' ? $handle : throw new MetaApiException('Meta: o envio do exemplo não devolveu o identificador do arquivo.');
     }
 
     // ---------------------------------------------------------------- webhook

@@ -87,8 +87,8 @@ function confirmRecommended() {
     if (!missingRecommended.value) return;
     ask({
         title: 'Criar modelos recomendados?',
-        body: 'Os modelos abaixo vão para a análise da Meta (de minutos a 24 h) e cada ação já fica configurada com o seu. Elas começam a enviar quando a Meta aprovar.',
-        confirm: `Criar ${plural(missingRecommended.value, 'modelo', 'modelos')}`,
+        body: 'Os modelos abaixo vão para a análise da Meta (de minutos a 24 h) e cada ação já fica configurada com o seu. Elas começam a enviar quando a Meta aprovar. O Flow da assinatura pelo WhatsApp é publicado na hora e não muda depois.',
+        confirm: `Enviar ${plural(missingRecommended.value, 'item', 'itens')} à Meta`,
         run: (done) => router.post(route('superadmin.whatsapp.templates.recommended'), {}, { preserveScroll: true, onFinish: done }),
     });
 }
@@ -170,7 +170,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             <ul class="ods-list--bleed mt-4 divide-y divide-outline-variant border-y border-outline-variant">
                 <li v-for="r in recommended" :key="r.name" class="ods-list-item">
                     <span class="ods-list-text">{{ r.label }}<span class="ods-list-detail">{{ r.name }}</span></span>
-                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }}</span>
+                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-on-surface-variant'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'FLOW' ? 'Flow, publicado na hora' : 'utilidade' }}</span>
                 </li>
             </ul>
             <UiAlert tone="warning" class="mt-4">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>
