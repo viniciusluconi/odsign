@@ -8,8 +8,8 @@
 return [
     'domain' => env('SITE_DOMAIN', 'odsign.com.br'),
 
-    // Central de ajuda, no site, com o caminho (HelpCenter).
-    'docs_domain' => env('DOCS_DOMAIN', 'odsign.com.br/ajuda'),
+    // Central de ajuda: a central do Libredesk em domínio próprio (HelpCenter).
+    'docs_domain' => env('DOCS_DOMAIN', 'ajuda.odsign.com.br'),
 
     // Verificação pública (routes/verify.php): verificar.odsign.com.br/{sha256}, no QR e no texto dos PDFs, no rodapé da
     // assinatura e nos links do app; os endereços antigos (APP_URL/verificar/{sha256}) redirecionam para lá. Vazio: a

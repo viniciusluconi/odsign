@@ -11,7 +11,7 @@ O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api
 
 `SiteApiKey` compara `X-Site-Key` com `SITE_API_KEY` usando `hash_equals`. Chave ausente ou incorreta recebe 401. Integração sem chave configurada recebe 503. As respostas protegidas usam `no-store`. O site repassa o visitante em `X-Visitor-Ip` e `X-Visitor-Agent` para os limites e o registro do aceite.
 
-`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` só monta o endereço da central (`HelpCenter::url`, nos links do app e do OAuth).
+`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` só monta os endereços da central (nos links do app, da API e do OAuth).
 
 ## Integridade
 

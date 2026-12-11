@@ -82,10 +82,10 @@ class ApiTokenSettingsTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->get(route('settings.account'))->assertInertia(fn ($p) => $p->component('Settings/Account')->missing('tokens')->missing('newToken'));
 
-        config(['site.domain' => 'odsign.com.br', 'site.docs_domain' => 'odsign.com.br/ajuda']);
+        config(['site.domain' => 'odsign.com.br', 'site.docs_domain' => 'ajuda.odsign.com.br']);
         $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs.reference', 'https://odsign.com.br/ajuda/api')
             ->where('docs.events', 'https://odsign.com.br/ajuda/api#eventos')
-            ->where('docs.token', 'https://odsign.com.br/ajuda/integracoes/token-de-api')->where('docs.signature', 'https://odsign.com.br/ajuda/integracoes/validar-webhooks'));
+            ->where('docs.token', 'https://ajuda.odsign.com.br/pt-BR/articles/token-de-api')->where('docs.signature', 'https://ajuda.odsign.com.br/pt-BR/articles/validar-webhooks'));
         config(['site.docs_domain' => '']);
         $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs', null));
     }

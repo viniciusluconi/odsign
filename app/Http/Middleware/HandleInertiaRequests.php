@@ -60,7 +60,7 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn () => $user ? $this->notifications($user) : null,
             // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
             'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
-            // Ajuda da barra superior: a central de ajuda, no site (fora do Superadmin).
+            // Ajuda da barra superior: a central de ajuda (fora do Superadmin).
             'help' => fn () => $user && ! $request->routeIs('superadmin.*') ? ['url' => HelpCenter::url()] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
