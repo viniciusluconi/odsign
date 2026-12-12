@@ -590,6 +590,26 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame($count, Envelope::count());
     }
 
+    public function test_whatsapp_accept_page_receives_the_document_and_opens_prepare(): void
+    {
+        // A página do item do menu lateral abre com o limite do WhatsApp; o documento enviado nela cria o envelope no modo
+        // WhatsApp e vai para Preparar.
+        $this->ready();
+        $sender = $this->sender();
+        $this->actingAs($sender)->get(route('whatsapp-accept'))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Envelopes/WhatsApp')->where('maxMb', 16)->where('sendModes.modes.1.available', true));
+        $res = $this->post(route('envelopes.store'), ['mode' => 'whatsapp', 'files' => [$this->fixturePdf()]]);
+        $env = Envelope::latest('created_at')->latest('id')->first();
+        $res->assertRedirect(route('envelopes.prepare', $env));
+        $this->assertSame('whatsapp', $env->sign_mode);
+        $this->assertSame(1, $env->documents()->count());
+
+        // Quem só visualiza não envia: a página não abre.
+        $viewer = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'viewer']);
+        $this->actingAs($viewer)->get(route('whatsapp-accept'))->assertForbidden();
+    }
+
     public function test_envelope_of_the_whatsapp_card_only_sends_with_the_whatsapp_signature(): void
     {
         $this->ready();

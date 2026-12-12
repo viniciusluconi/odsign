@@ -60,9 +60,11 @@
         display: flex;
         width: 100%;
         align-items: center;
-        gap: 1rem;
-        min-height: 2.375rem;
-        padding: .375rem .875rem;
+        /* Ícone a 8 px do texto em todos os itens (12/12/2026, no lugar dos 16). */
+        gap: .5rem;
+        /* 32 px no computador (12/12/2026, no lugar dos 38 de 09/12/2026); 56 na gaveta do celular e 48 no toque. */
+        min-height: 2rem;
+        padding: .25rem .875rem;
         border-radius: var(--shape-lg);
         color: var(--on-surface-variant);
         font: var(--type-label-large);
@@ -70,16 +72,24 @@
         transition: background-color var(--motion-fast), color var(--motion-fast);
     }
     .ods-nav-item > svg { flex: none; }
+    /* O texto ao lado do ícone de 24 desce 1 px (12/12/2026): na Google Sans Flex, as maiúsculas ficam acima do centro da
+       linha de 20 e o nome parecia mais alto que o ícone; assim o centro das letras fica no do ícone (medido no Chrome). */
+    .ods-nav-item > svg + span:not(.ods-nav-dot) { padding-top: 2px; }
+    /* Envelopes: o envelope dos Material Symbols é mais largo (19 px contra 15 a 17 dos outros) e parecia maior; o desenho de
+       24 vai com 1 px de folga de cada lado na mesma caixa, com uns 17 px de largura, como o de Modelos (12/12/2026). */
+    .ods-nav-item > svg.ods-nav-icon-small { box-sizing: border-box; padding: 1px; }
     /* Ícone de marca no menu (Aceite via WhatsApp, 12/12/2026): o desenho do Bootstrap ocupa a caixa toda, então fica em
-       14 px dentro da mesma caixa de 20, do tamanho e na cor dos Material Symbols dos outros itens. */
-    .ods-nav-item > svg.ods-nav-mark { box-sizing: border-box; padding: 3px; }
+       17 px dentro da mesma caixa de 24 (14 em 20 até 12/12/2026), do tamanho e na cor dos Material Symbols dos outros itens. */
+    .ods-nav-item > svg.ods-nav-mark { box-sizing: border-box; padding: 3.5px; }
     .ods-nav-item:is(:hover, [aria-expanded='true'], [aria-current='page'], [data-section-active='true']) {
         background: color-mix(in oklab, var(--on-surface) var(--state-row), transparent);
         color: var(--on-surface);
     }
     .ods-nav-item:is([aria-current='page'], [data-section-active='true']):hover { background: color-mix(in oklab, var(--on-surface) var(--state-hover), transparent); }
+    /* Grupo aberto no próprio menu (Envelopes, 12/12/2026): sem o fundo enquanto a lista está aberta (o subitem da página é
+       que fica marcado); fechado, marca a seção como os outros itens. */
+    .ods-nav-item[data-inline][aria-expanded='true']:not(:hover) { background: transparent; }
     .ods-nav-chevron { margin-left: auto; margin-right: -.375rem; transition: transform var(--motion-standard); }
-    .ods-nav-divider { margin: .5rem .375rem; border: 0; border-top: 1px solid var(--outline-variant); }
     .ods-nav-dot { position: absolute; top: .25rem; left: calc(50% + .375rem); width: .375rem; height: .375rem; border-radius: 50%; background: var(--destructive); }
     /* Submenu do grupo, o do Firebase: encostado ao menu, 236 px, raio 16, surface, elevação 1, 12px 4px e os mesmos itens
        de 38 px a 2 px um do outro. O topo vem do UiNavGroup, que o mantém dentro da janela. */
@@ -100,7 +110,7 @@
     }
     .ods-nav-flyout > * { flex: none; }
     /* Na gaveta do celular, os subitens abrem na própria lista, com o texto na coluna do rótulo do grupo. */
-    .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2.25rem; }
+    .ods-subnav { display: grid; gap: 1px; padding: 1px 0 .25rem 2rem; }
     .ods-subnav-action, .ods-nav-item.ods-subnav-action:hover { color: var(--accent-600); }
     .ods-rail-footer { flex: none; padding: .5rem 0; border-top: 1px solid var(--outline-variant); }
     /* Plano da conta no pé do menu, o do Firebase: o nome 14/20 500, o limite do mês 12/16 e Alterar à direita. */
@@ -163,8 +173,8 @@
     .ods-context-trigger:is(:hover, [aria-expanded='true']) { color: var(--on-surface-variant); }
     /* Busca do topo: a pílula de 40 px em surface-container-high. */
     .ods-topbar-search { flex: 1 1 auto; min-width: 0; max-width: 45rem; }
-    .ods-topbar-search .ods-search-icon { left: 1rem; }
-    .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 1rem 0 3rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
+    .ods-topbar-search .ods-search-icon { right: 1rem; }
+    .ods-topbar-search .ods-search-input { min-height: 2.5rem; padding: 0 3rem 0 1.25rem; border-radius: var(--shape-full); background: var(--surface-container-high); }
     .ods-topbar-search .ods-search-input:focus { background: var(--surface); }
     @media (hover: hover) {
         .ods-topbar-search .ods-search-input:hover:not(:focus) { background: var(--surface-container-highest); }
@@ -173,6 +183,8 @@
     .ods-topbar-logo { display: inline-flex; flex: 0 1 auto; min-width: 1.5rem; align-items: center; min-height: 2.5rem; }
     .ods-topbar-logo :is(span, img) { min-width: 0; max-width: 100%; }
     .ods-topbar-actions { display: flex; flex: none; align-items: center; gap: .25rem; margin-left: auto; }
+    /* Indique e ganhe (tonal, 12/12/2026) com 8 px a mais antes dos botões de ícone. */
+    .ods-topbar-actions > .ods-button { margin-right: .5rem; }
 
     /* Perfil: avatar de 32 no botão redondo de 40. */
     .ods-profile-trigger { display: inline-grid; flex: none; place-items: center; width: var(--icon-button); height: var(--icon-button); border-radius: var(--shape-full); }
@@ -320,15 +332,62 @@
     .ods-bottom-actions > :last-child { flex: 1; }
 
     /* ------------------------------------------------------------------ Início */
+    /* Área de envio, Visão geral e Acesso rápido numa linha só, em 3 colunas da mesma altura (12/12/2026); no tablet, a área de
+       envio na linha toda e os dois cartões lado a lado; no celular, um embaixo do outro. */
+    .ods-home-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-bottom: 1.5rem; }
     .ods-home-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
     .ods-home-column { display: grid; gap: 1.5rem; min-width: 0; }
+    /* Visão geral e Acesso rápido (12/12/2026): o título 20/28 com o ícone de 24, sem cartão, e cada item num bloco de 56 px,
+       raio 8, no primary a 10% sobre a superfície (14% com o mouse; 6 e 10 até 12/12/2026), com o ícone de 20 e o nome 16/24 500 no primary. */
+    .ods-home-links { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+    .ods-home-links-title { display: flex; align-items: center; gap: .5rem; color: var(--on-surface); font: var(--type-title-large); }
+    .ods-home-links-title > svg { flex: none; }
+    .ods-home-links-list { display: grid; gap: .5rem; }
+    .ods-home-link {
+        display: flex;
+        min-height: 3.5rem;
+        align-items: center;
+        gap: .75rem;
+        padding: .75rem 1rem;
+        border-radius: var(--shape-sm);
+        background: color-mix(in oklab, var(--primary) 10%, var(--surface));
+        color: var(--accent-600);
+        font: var(--type-title-medium);
+        text-decoration: none;
+        transition: background-color var(--motion-fast);
+    }
+    .ods-home-link:hover { background: color-mix(in oklab, var(--primary) 14%, var(--surface)); }
+    .ods-home-link > svg { flex: none; }
+    .ods-home-link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ods-home-link-value { flex: none; font-variant-numeric: tabular-nums; }
+
+    /* Página de apresentação de uma forma de envio (Aceite via WhatsApp, 12/12/2026): no cartão, o texto à esquerda (título
+       20/28, a frase 14/20 em on-surface-variant e a lista com o `check_circle` de 20 no primary) e a área de envio à direita,
+       na mesma altura; no celular, um embaixo do outro. Abaixo, o "Como funciona": três passos em blocos do primary a 10%
+       (raio 12, 24 px), com o ícone de 24 num círculo cheio, o título 16/24 e o texto 14/20, centrados. */
+    .ods-feature-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .ods-feature-title { color: var(--on-surface); font: var(--type-title-large); }
+    .ods-feature-lead { margin-top: .5rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
+    .ods-feature-list { display: grid; gap: .75rem; margin-top: 1.25rem; font: var(--type-body-medium); }
+    .ods-feature-list > li { display: flex; align-items: flex-start; gap: .75rem; }
+    .ods-feature-list > li > svg { flex: none; color: var(--accent-600); }
+    .ods-feature-intro > .ods-dropzone { min-height: 13rem; }
+    .ods-howto-title { margin-bottom: 1rem; color: var(--on-surface); font: var(--type-title-large); }
+    .ods-howto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .ods-howto-step { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.5rem; border-radius: var(--shape-md); background: color-mix(in oklab, var(--primary) 10%, var(--surface)); text-align: center; }
+    .ods-howto-icon { display: inline-grid; width: 3rem; height: 3rem; place-items: center; margin-bottom: .25rem; border-radius: var(--shape-full); background: var(--primary); color: var(--primary-foreground); }
+    .ods-howto-step-title { color: var(--on-surface); font: var(--type-title-medium); }
+    .ods-howto-step-text { color: var(--on-surface-variant); font: var(--type-body-medium); }
+    /* Números de Relatórios (12/12/2026): blocos do primary a 10% (raio 12, 24 px; 16 no celular), alinhados à esquerda,
+       com o ícone de 28 no primary, sem fundo, na linha do número 26/32 em on-surface, e o nome 14/20 embaixo; o que abre a
+       lista escurece a 14% com o mouse. */
+    .ods-stat-tile { display: flex; flex-direction: column; gap: .5rem; padding: 1.5rem; border-radius: var(--shape-md); background: color-mix(in oklab, var(--primary) 10%, var(--surface)); color: inherit; text-decoration: none; transition: background-color var(--motion-fast); }
+    a.ods-stat-tile:hover { background: color-mix(in oklab, var(--primary) 14%, var(--surface)); }
+    .ods-stat-tile-value { display: flex; align-items: center; gap: .75rem; color: var(--on-surface); font: var(--type-headline-medium); font-variant-numeric: tabular-nums; }
+    .ods-stat-tile-value > svg { flex: none; color: var(--primary); }
+    .ods-stat-tile-label { color: var(--on-surface-variant); font: var(--type-body-medium); }
     /* Área de envio do Início (04/12/2026, no lugar dos atalhos): a `.ods-dropzone` do kit (components.css). */
     .ods-action-band { min-width: 0; }
-    .ods-activity-row { display: flex; align-items: center; gap: 1rem; padding: .75rem 1.5rem; }
-    .ods-activity-row:hover { background: color-mix(in oklab, var(--on-surface) var(--state-row), transparent); }
-    .ods-date-badge { display: grid; flex: none; min-width: 3rem; justify-items: center; padding: .375rem; border-radius: var(--shape-sm); background: var(--surface-container-high); line-height: 1.15; }
-    .ods-date-badge strong { font: var(--type-title-medium); }
-    .ods-date-badge span { color: var(--on-surface-variant); font: var(--type-label-small); }
 
     /* Faixa do plano no Início: o aviso do kit (contêiner, raio 12, texto na tinta do contêiner) com o ícone num círculo na
        cor cheia, os dias que faltam num selo e a barra do uso do mês (indicador linear do M3); no celular, o botão desce. */
@@ -472,8 +531,24 @@
         .ods-auth-below { max-width: 65rem; text-align: right; }
         .ods-auth:has(.ods-auth-card--wide) .ods-auth-below { max-width: 45rem; text-align: center; }
     }
+    @media (min-width: 840px) {
+        .ods-howto { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1024px) {
+        .ods-feature-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 2rem; }
+    }
+    @media (min-width: 640px) {
+        .ods-home-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ods-home-top > .ods-dropzone { grid-column: 1 / -1; }
+    }
     @media (min-width: 1200px) {
-        .ods-home-grid { grid-template-columns: minmax(0, 1fr) minmax(16rem, min(25%, 20rem)); }
+        .ods-home-grid:has(> .ods-home-column):has(> .ods-home-side) { grid-template-columns: minmax(0, 1fr) minmax(16rem, min(25%, 20rem)); }
+        .ods-home-top:has(> .ods-dropzone) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        /* Na coluna estreita, a área de envio empilha o ícone, o texto e o botão, centrados. */
+        .ods-home-top > .ods-dropzone { grid-column: auto; flex-direction: column; flex-wrap: nowrap; justify-content: center; gap: .75rem; text-align: center; }
+        .ods-home-top > .ods-dropzone .ods-dropzone-text { flex: none; }
+        /* A área de envio começa na altura dos blocos, abaixo dos títulos da Visão geral e do Acesso rápido (28 + 16). */
+        .ods-home-top > .ods-dropzone:has(~ .ods-home-links) { margin-top: 2.75rem; }
     }
     /* Folha das notificações encaixada: de 416 a 544 px, o que sobra de uma janela de 1280, para o conteúdo continuar com a
        largura que as tabelas e as grades de computador (xl) esperam. */
@@ -509,6 +584,8 @@
         .ods-subnav > .ods-nav-item { min-height: 3rem; }
     }
     @media (max-width: 639px) {
+        /* Nos blocos de duas colunas do celular (Relatórios), 16 px de respiro. */
+        .ods-stat-tile { padding: 1rem; }
         .ods-workspace { --sheet-w: 100vw; }
         .ods-page { padding-top: 1rem; }
         .ods-notifications { border-radius: 0; box-shadow: none; }
@@ -518,10 +595,6 @@
         .ods-notice:not(.ods-notice--card) .ods-notice-meta { justify-items: start; }
         .ods-notice:not(.ods-notice--card) .ods-notice-text { padding-right: .5rem; }
         .ods-notice-day { padding-inline: 1rem; }
-        .ods-activity-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .375rem .75rem; }
-        .ods-activity-row > time { grid-row: span 2; }
-        .ods-activity-row > :last-child { grid-column: 2; justify-self: start; }
-        .ods-activity-row { padding-inline: 1rem; }
     }
     @media (pointer: coarse) {
         .ods-profile-trigger { min-width: 48px; min-height: 48px; }

@@ -4,7 +4,7 @@ Uso (fora do build; o resultado fica no repositório em resources/icons/material
     python3 -I scripts/icons/material/extract.py <MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf> <codepoints>
 
 Instancia a fonte variável oficial (google/material-design-icons, pasta variablefont) nos eixos do console do Firebase
-(FILL 0, GRAD 0, wght 400; os nomes terminados em _fill com FILL 1, do mesmo glifo) em três tamanhos ópticos (opsz 20, 24 e 48) e grava um SVG por nome com o viewBox padrão
+(FILL 0, GRAD 0 e o peso de WGHT, 300 desde 12/12/2026 (400 antes, o do Firebase); os nomes terminados em _fill com FILL 1, do mesmo glifo) em três tamanhos ópticos (opsz 20, 24 e 48) e grava um SVG por nome com o viewBox padrão
 dos Material Symbols (0 -960 960 960). Os nomes saem de scripts/icons/map.json (material e materialExtras).
 Depende do fontTools (pip install fonttools).
 """
@@ -21,6 +21,8 @@ from fontTools.varLib import instancer
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 OUT = ROOT / 'resources/icons/material-symbols'
 SIZES = (20, 24, 48)
+# Peso dos traços (eixo wght): 300 em todo o app desde 12/12/2026, no lugar dos 400 do console do Firebase.
+WGHT = 300
 
 
 def names():
@@ -40,7 +42,7 @@ def main(ttf, codepoints):
     if missing:
         raise SystemExit(f'nomes inexistentes nos Material Symbols: {missing}')
     for size in SIZES:
-        fonts = {fill: instancer.instantiateVariableFont(TTFont(ttf), {'FILL': fill, 'GRAD': 0, 'opsz': size, 'wght': 400}) for fill in (0, 1)}
+        fonts = {fill: instancer.instantiateVariableFont(TTFont(ttf), {'FILL': fill, 'GRAD': 0, 'opsz': size, 'wght': WGHT}) for fill in (0, 1)}
         target = OUT / str(size)
         target.mkdir(parents=True, exist_ok=True)
         for old in target.glob('*.svg'):

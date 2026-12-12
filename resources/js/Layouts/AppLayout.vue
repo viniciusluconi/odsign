@@ -4,7 +4,6 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
     FolderPlus,
-    Wand,
     House,
     LayoutTemplate,
     Lock,
@@ -23,7 +22,6 @@ import { useFeature } from '@/composables/useFeature';
 import { useSidebar } from '@/composables/useSidebar';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
-import { toast } from '@/lib/toast';
 
 interface NavChild {
     key: string;
@@ -44,14 +42,12 @@ interface NavItem {
     hidden?: boolean;
     /** Contador ao lado do nome (Envelopes: aguardando você). */
     count?: number;
-    /** Linha divisória acima do item. */
-    divider?: boolean;
     /** Fora do plano da conta: o nome do plano mais barato que tem o recurso (o item aparece com cadeado). */
     locked?: string | null;
-    /** Item que faz uma ação em vez de abrir uma página (Aceite via WhatsApp cria o envelope). */
-    action?: () => void;
     /** Classe do ícone (o de marca, do WhatsApp, menor dentro da mesma caixa). */
     iconClass?: string;
+    /** Ícone um pouco menor dentro da caixa de 24 (o envelope do Material Symbols é mais largo que os outros, 12/12/2026). */
+    iconSmall?: boolean;
 }
 
 const page = usePage();
@@ -63,15 +59,11 @@ const { has, locked, openLocked } = useFeature();
 const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
-// Aceite via WhatsApp (12/12/2026): item próprio do menu lateral, no lugar da janela de escolha. Cria o envelope no modo
-// WhatsApp e abre Preparar só com o aceite e o documento pessoal (o Preencher com IA fica lá); os botões Enviar documento
-// seguem no envio padrão. Desligado ou não ativado na plataforma, o item some; fora do plano, cadeado; mês esgotado, avisa.
+// Aceite via WhatsApp (12/12/2026): item próprio do menu lateral, que abre a página da forma (apresentação, área de envio e
+// "Como funciona"); o documento enviado nela cria o envelope no modo WhatsApp e abre Preparar só com o aceite e o documento
+// pessoal. Os botões Enviar documento seguem no envio padrão. Desligado ou não ativado na plataforma, o item some; fora do
+// plano, cadeado; mês esgotado, a página diz o motivo.
 const waMode = computed(() => page.props.sendModes?.modes.find((m) => m.key === 'whatsapp') ?? null);
-const startWhatsApp = () => {
-    const m = waMode.value;
-    if (m && !m.available) return toast(`O aceite via WhatsApp ${m.reason ?? 'não está disponível agora.'}`, 'error');
-    run('start-whatsapp', route('envelopes.store'), { mode: 'whatsapp' });
-};
 /** Preparar aberto num envelope do Aceite via WhatsApp: o item fica marcado no lugar de Envelopes. */
 const onWhatsAppPrepare = computed(() => page.component === 'Envelopes/Prepare' && (page.props as { envelope?: { sign_mode?: string | null } }).envelope?.sign_mode === 'whatsapp');
 const pathname = computed(() => page.url.split('?')[0]);
@@ -89,7 +81,8 @@ const items = computed<NavItem[]>(() => {
     const onEnvelopes = isRoute('envelopes.index');
     const folder = query.value.get('folder') ?? 'all';
     // As situações no submenu de Envelopes (12/12/2026, no lugar das abas no topo da lista), com os contadores; as pastas
-    // vêm depois, abaixo de uma linha.
+    // vêm logo depois, sem linha (12/12/2026). Sem Aguardando você e Expiram em breve no menu (12/12/2026): as duas seguem pela URL
+    // (o Início e a Visão geral abrem nelas) e no contador de Envelopes.
     const situation = (key: string, label: string, count?: number): NavChild => ({
         key,
         label,
@@ -99,13 +92,10 @@ const items = computed<NavItem[]>(() => {
     });
     const envelopeItems: NavChild[] = [
         situation('all', 'Todos'),
-        situation('action', 'Aguardando você', counts.value?.action),
         situation('drafts', 'Rascunhos', counts.value?.drafts),
         situation('inprogress', 'Em curso'),
         situation('completed', 'Concluídos'),
-        situation('expiring', 'Expiram em breve'),
     ];
-    const settings = (r: string, label: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r) });
     const lock = (key: string) => (has(key) ? null : locked(key));
 
     return (
@@ -113,9 +103,9 @@ const items = computed<NavItem[]>(() => {
             { key: 'home', label: 'Início', icon: House, href: route('home'), active: pathname.value === '/' },
             {
                 key: 'envelopes',
+                iconSmall: true,
                 label: 'Envelopes',
                 icon: Mail,
-                href: route('envelopes.index'),
                 active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa') && !onWhatsAppPrepare.value,
                 count: counts.value?.action || undefined,
                 children: envelopeItems,
@@ -125,10 +115,10 @@ const items = computed<NavItem[]>(() => {
                 label: 'Aceite via WhatsApp',
                 icon: WhatsApp,
                 iconClass: 'ods-nav-mark',
-                action: startWhatsApp,
-                active: onWhatsAppPrepare.value,
+                href: route('whatsapp-accept'),
+                active: onWhatsAppPrepare.value || page.component === 'Envelopes/WhatsApp',
                 hidden: !canSend.value || (!lock('whatsapp_signing') && (!waMode.value || waMode.value.code === 'off' || waMode.value.code === 'not_ready')),
-                // Fora do plano (a funcionalidade): cadeado; sem mensagens de WhatsApp no plano ou mês esgotado: o clique explica.
+                // Fora do plano (a funcionalidade): cadeado; sem mensagens de WhatsApp no plano ou mês esgotado: a página explica.
                 locked: lock('whatsapp_signing'),
             },
             {
@@ -142,40 +132,44 @@ const items = computed<NavItem[]>(() => {
             },
             { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
             { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') && !lock('reports'), locked: lock('reports') },
-            {
-                key: 'settings',
-                label: 'Configurações',
-                icon: Settings,
-                active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral'),
-                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança (de volta a Configurações em 08/12/2026), Usuários e API e automações (idem, em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
-                children: [
-                    settings('settings.profile', 'Meu perfil'),
-                    settings('settings.signature', 'Assinatura'),
-                    settings('settings.security', 'Segurança'),
-                    ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
-                    settings('settings.notifications', 'Notificações'),
-                    ...(admin.value ? [{ key: 'settings.plan', label: 'Plano e cobrança', href: route('settings.plan'), active: onPlan.value }, settings('settings.users', 'Usuários'), { key: 'settings.api', label: 'API e automações', href: route('settings.api'), active: onApi.value }] : []),
-                ],
-            },
-            // Indique e ganhe (02/12/2026; item próprio abaixo de uma linha divisória em 03/12/2026): programa da plataforma, não do plano; só com a funcionalidade ligada.
-            {
-                key: 'referral',
-                label: 'Indique e ganhe',
-                icon: Wand,
-                href: route('settings.referral'),
-                active: isRoute('settings.referral'),
-                hidden: !(admin.value && has('referral')),
-                divider: true,
-            },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });
 
-// Um submenu aberto por vez: no computador, ao passar o mouse, ao lado do menu; na gaveta do celular, o da página já vem aberto.
-const { desktop } = useSidebar();
-const initialGroup = () => (desktop.value ? null : (items.value.find((i) => i.children && i.active)?.key ?? null));
+// Configurações no pé do menu, acima do plano (12/12/2026), fora da lista principal; abre o submenu ao lado como os outros grupos.
+const settingsItem = computed<NavItem>(() => {
+    const settings = (r: string, label: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r) });
+    return {
+        key: 'settings',
+        label: 'Configurações',
+        icon: Settings,
+        active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral'),
+        // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança (de volta a Configurações em 08/12/2026), Usuários e API e automações (idem, em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
+        children: [
+            settings('settings.profile', 'Meu perfil'),
+            settings('settings.signature', 'Assinatura'),
+            settings('settings.security', 'Segurança'),
+            ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
+            settings('settings.notifications', 'Notificações'),
+            ...(admin.value ? [{ key: 'settings.plan', label: 'Plano e cobrança', href: route('settings.plan'), active: onPlan.value }, settings('settings.users', 'Usuários'), { key: 'settings.api', label: 'API e automações', href: route('settings.api'), active: onApi.value }] : []),
+        ],
+    };
+});
+
+const sidebar = useSidebar();
+const desktop = sidebar.desktop;
+// Configurações: o painel ao lado no computador; na gaveta do celular, aberta na página dela.
+const initialGroup = () => (desktop.value || !settingsItem.value.active ? null : settingsItem.value.key);
 const expanded = ref<string | null>(initialGroup());
-watch([() => page.url, desktop], () => (expanded.value = initialGroup()));
+// Envelopes (12/12/2026): abre no próprio menu, também no computador (`inline`), já aberto nas páginas dele; com estado
+// próprio, para Configurações abrir o painel sem fechar a lista.
+// Com o menu recolhido, ela volta a ser o painel ao lado e começa fechada.
+const activeGroup = () => (desktop.value && sidebar.mini.value ? null : (items.value.find((i) => i.children && i.active)?.key ?? null));
+const navOpen = ref<string | null>(activeGroup());
+watch([() => page.url, desktop, sidebar.mini], () => {
+    expanded.value = initialGroup();
+    navOpen.value = activeGroup();
+});
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
 /** O nome com o contador, para o leitor de tela no menu recolhido (só o ícone e um ponto). */
 const named = (i: NavItem) => (i.count ? `${i.label} (${i.count} aguardando você)` : i.label);
@@ -201,7 +195,6 @@ const folderModal = ref(false);
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Principal">
                 <template v-for="i in items" :key="i.key">
-                    <hr v-if="i.divider" class="ods-nav-divider" aria-hidden="true" />
                     <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
                     <button
                         v-if="i.locked"
@@ -211,36 +204,23 @@ const folderModal = ref(false);
                         v-tooltip.right="`No plano ${i.locked}`"
                         @click="openLocked(i.key, i.label)"
                     >
-                        <component :is="i.icon" :size="20" :class="i.iconClass" />
+                        <component :is="i.icon" :size="24" :class="i.iconClass" />
                         <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="18" aria-hidden="true" /></template>
-                    </button>
-                    <button
-                        v-else-if="i.action"
-                        type="button"
-                        class="ods-nav-item"
-                        :aria-label="mini ? i.label : undefined"
-                        :aria-current="i.active ? 'page' : undefined"
-                        v-tooltip.right="mini ? i.label : null"
-                        @click="i.action"
-                    >
-                        <component :is="i.icon" :size="20" :class="i.iconClass" />
-                        <span v-if="!mini" class="flex-1">{{ i.label }}</span>
                     </button>
                     <!-- Recolhido: só o ícone, com a dica à direita. -->
                     <Link v-else-if="!i.children" :href="i.href!" class="ods-nav-item" :aria-label="mini ? named(i) : undefined" :aria-current="i.active ? 'page' : undefined" v-tooltip.right="mini ? i.label : null">
-                        <component :is="i.icon" :size="20" />
+                        <component :is="i.icon" :size="24" :class="i.iconClass" />
                         <span v-if="mini && i.count" class="ods-nav-dot" aria-hidden="true" />
                         <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></template>
                     </Link>
-                    <UiNavGroup v-else :label="i.label" :name="named(i)" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
-                        <template #icon><component :is="i.icon" :size="20" /></template>
-                        <template v-if="i.count" #badge><UiCount v-tooltip.right="expanded === i.key ? null : 'Aguardando você'" :value="i.count" label="aguardando você" /></template>
+                    <UiNavGroup v-else inline :label="i.label" :name="named(i)" :active="i.active" :open="navOpen === i.key" @update:open="navOpen = $event ? i.key : null">
+                        <template #icon><component :is="i.icon" :size="24" :class="{ 'ods-nav-icon-small': i.iconSmall }" /></template>
+                        <template v-if="i.count" #badge><UiCount v-tooltip.right="navOpen === i.key ? null : 'Aguardando você'" :value="i.count" label="aguardando você" /></template>
                         <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"
                             ><span class="flex-1 truncate">{{ c.label }}</span><UiCount v-if="c.count" :value="c.count" :label="c.key === 'drafts' ? 'rascunhos' : 'aguardando você'"
                         /></Link>
-                        <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
+                        <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações, sem linha entre elas (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
-                            <hr class="ods-nav-divider" aria-hidden="true" />
                             <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
                                 :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
                             <button type="button" class="ods-nav-item ods-subnav-action" @click="folderModal = true"><FolderPlus :size="20" />Nova pasta</button>
@@ -263,6 +243,14 @@ const folderModal = ref(false);
             </div>
         </template>
         <template #rail-footer="{ mini }">
+            <div class="ods-rail-footer">
+                <UiNavGroup :label="settingsItem.label" :active="settingsItem.active" :open="expanded === settingsItem.key" @update:open="expanded = $event ? settingsItem.key : null">
+                    <template #icon><component :is="settingsItem.icon" :size="24" /></template>
+                    <Link v-for="c in settingsItem.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"
+                        ><span class="flex-1 truncate">{{ c.label }}</span></Link
+                    >
+                </UiNavGroup>
+            </div>
             <div v-if="plan && !mini" class="ods-rail-plan">
                 <p class="min-w-0 flex-1">
                     <span class="ods-rail-plan-name" v-tooltip.truncated="plan.name"><span class="sr-only">Plano </span>{{ plan.name }}</span>

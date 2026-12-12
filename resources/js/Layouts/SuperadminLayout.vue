@@ -43,7 +43,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                 <template v-for="i in items" :key="i.route">
                     <Link :href="route(i.route)" class="ods-nav-item"
                         :aria-current="isActive(i) ? 'page' : undefined" v-tooltip.right="mini ? i.label : null">
-                        <component :is="i.icon" :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span>
+                        <component :is="i.icon" :size="24" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span>
                     </Link>
                 </template>
             </nav>
@@ -56,7 +56,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                     class="ods-nav-item"
                     v-tooltip.right="mini ? 'Voltar ao app' : null"
                 >
-                    <ArrowLeft :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">Voltar ao app</span>
+                    <ArrowLeft :size="24" class="shrink-0" /><span :class="{ 'sr-only': mini }">Voltar ao app</span>
                 </Link>
             </div>
             <p v-if="!mini" class="ods-rail-version">Versão {{ page.props.app.version }}</p>

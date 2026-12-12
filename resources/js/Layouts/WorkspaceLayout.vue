@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowDropDown, ChevronLeft, ChevronRight, CircleHelp, History, Menu, Search, Settings, X } from '@/icons';
+import { ArrowDropDown, ChevronLeft, ChevronRight, History, Menu, Search, Settings, Wand, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import UserMenu from '@/Components/UserMenu.vue';
 import WorkspaceAppearance from '@/Components/WorkspaceAppearance.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiSkipLink from '@/Components/ui/UiSkipLink.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
@@ -52,7 +53,8 @@ const superadminItem = { label: 'Superadmin', action: () => router.visit(route(h
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
-// Ajuda: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget no canto.
+// Ajuda: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget no canto; no
+// menu do avatar (sem o botão Ajuda na barra superior desde 12/12/2026).
 const chat = computed(() => page.props.help?.chat ?? null);
 onMounted(() => { if (chat.value) loadSupportChat(chat.value); });
 watch(chat, (value) => { if (value) loadSupportChat(value); });
@@ -63,6 +65,10 @@ const help = computed(() => {
         ...(chat.value ? [{ label: 'Falar com o atendimento', action: openSupportChat }] : []),
     ];
 });
+// Indique e ganhe na barra superior (12/12/2026, no lugar do item do menu lateral): só no app, para o administrador da conta
+// e com a funcionalidade ligada; no celular, no menu do avatar.
+const referral = computed(() => !props.superadmin && isAccountAdmin.value && has('referral'));
+const referralItem = { label: 'Indique e ganhe', action: () => router.visit(route('settings.referral')) };
 // Menus da barra superior só com o texto, como o submenu de Configurações (08/12/2026).
 // Menu do avatar: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na ordem das
 // Configurações; os da empresa só para o administrador da conta e, no Superadmin, o Voltar ao app no fim.
@@ -75,8 +81,8 @@ const menu = computed(() => [
     ...(!props.superadmin && isAccountAdmin.value ? [planItem] : []),
     ...(props.superadmin ? [backItem] : []),
     ...(!props.superadmin && user.value?.is_superadmin && !page.props.auth.impersonating ? [superadminItem] : []),
-    // No celular, a ajuda fica aqui; no computador, no botão da barra superior.
-    ...(!desktop.value && help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
+    ...(!desktop.value && referral.value ? [referralItem] : []),
+    ...(help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
     { divider: true, label: '' },
     { label: 'Sair', action: () => { logoutSupportChat(); router.post(route('logout')); } },
 ]);
@@ -98,7 +104,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
 <template>
     <!-- Layout do console do Firebase (Material 3, 04/12/2026): menu lateral fixo à esquerda (superfície), com o recolher
          no pé, e o conteúdo no canvas com a barra superior (seletor da conta, busca e, à direita, as ferramentas: no
-         computador, Atividades no Superadmin, a ajuda, Configurações, a aparência, as notificações e o perfil). A folha das
+         computador, Atividades no Superadmin, Indique e ganhe no app, Configurações, a aparência, as notificações e o perfil). A folha das
          notificações (NotificationBell) entra na #area-conteudo, à direita do conteúdo. Abaixo de 1024 px, barra superior
          com o botão Menu, a busca pelo ícone, o sino e o perfil, e o menu como gaveta modal com a aparência no pé. -->
     <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini, 'ods-workspace--superadmin': superadmin }">
@@ -148,9 +154,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
                     <div v-if="user" class="ods-topbar-actions" role="group" aria-label="Ferramentas">
                         <template v-if="desktop">
                             <Link v-if="superadmin" :href="route('superadmin.activity')" class="ods-icon-button" aria-label="Atividades" v-tooltip.bottom="'Atividades'"><History :size="24" /></Link>
-                            <UiDropdown v-if="help.length" :items="help" label="Ajuda">
-                                <button type="button" class="ods-icon-button" aria-label="Ajuda" v-tooltip.bottom="'Ajuda'"><CircleHelp :size="24" /></button>
-                            </UiDropdown>
+                            <UiButton v-if="referral" variant="tonal" :href="route('settings.referral')"><Wand :size="18" aria-hidden="true" />Indique e ganhe</UiButton>
                             <Link :href="settingsUrl" class="ods-icon-button" aria-label="Configurações" v-tooltip.bottom="'Configurações'"><Settings :size="24" /></Link>
                         </template>
                         <button v-else ref="searchToggle" type="button" class="ods-icon-button" :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'" aria-controls="busca-workspace" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">

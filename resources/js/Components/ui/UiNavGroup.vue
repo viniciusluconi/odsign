@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { ChevronDown, ChevronRight } from '@/icons';
 import { useSidebar } from '@/composables/useSidebar';
 import UiCollapse from './UiCollapse.vue';
@@ -14,10 +14,15 @@ import UiCollapse from './UiCollapse.vue';
  * Sem o mouse (toque, gaveta do celular, Enter, Espaço e leitor de tela), o botão abre e fecha.
  * Teclado: → abre e entra no painel, ↑ ↓ Home End andam nele, ← e Esc fecham e devolvem o foco ao botão; sair dele com o
  * Tab, clicar fora ou escolher um subitem também fecha.
+ * `inline` (12/12/2026, Envelopes): no computador com o menu aberto, os subitens abrem na própria lista, como na gaveta do
+ * celular, sem o painel ao lado e sem abrir ao passar o mouse; o clique só abre e fecha a lista, sem levar a uma página
+ * (12/12/2026). Com o menu recolhido, segue o painel ao lado.
  */
-const props = defineProps<{ label: string; name?: string; active?: boolean }>();
+const props = defineProps<{ label: string; name?: string; active?: boolean; inline?: boolean }>();
 const open = defineModel<boolean>('open', { default: false });
 const { desktop, mini } = useSidebar();
+/** Painel ao lado (computador, fora do `inline` com o menu aberto) ou a lista que abre no próprio menu. */
+const flyout = computed(() => desktop.value && !(props.inline && !mini.value));
 const id = useId();
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -45,12 +50,12 @@ const CLOSE_DELAY = 250;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pointer = '';
 function onEnter(e: PointerEvent) {
-    if (!desktop.value || e.pointerType !== 'mouse') return;
+    if (!flyout.value || e.pointerType !== 'mouse') return;
     clearTimeout(timer);
     if (!open.value) timer = setTimeout(() => (open.value = true), OPEN_DELAY);
 }
 function onLeave(e: PointerEvent) {
-    if (!desktop.value || e.pointerType !== 'mouse') return;
+    if (!flyout.value || e.pointerType !== 'mouse') return;
     clearTimeout(timer);
     timer = setTimeout(() => {
         // Quem está no painel pelo teclado continua nele.
@@ -59,11 +64,15 @@ function onLeave(e: PointerEvent) {
 }
 /** `detail` 0: clique do teclado ou do leitor de tela. */
 function onTriggerClick(e: MouseEvent) {
+    if (desktop.value && !flyout.value) {
+        open.value = !open.value;
+        return;
+    }
     if (desktop.value && e.detail > 0 && pointer === 'mouse') return;
     open.value = !open.value;
 }
 async function onTriggerKey(e: KeyboardEvent) {
-    if (!desktop.value || e.key !== 'ArrowRight') return;
+    if (!flyout.value || e.key !== 'ArrowRight') return;
     e.preventDefault();
     open.value = true;
     await nextTick();
@@ -79,22 +88,22 @@ function onPanelKey(e: KeyboardEvent) {
     e.preventDefault();
 }
 function onEsc(e: KeyboardEvent) {
-    if (!desktop.value || !open.value) return;
+    if (!flyout.value || !open.value) return;
     e.stopPropagation();
     close(true);
 }
 /** Um subitem escolhido: o foco volta ao botão antes da ação (a janela que ela abrir devolve o foco a ele). */
 function onChoose(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest('a, button')) close(true);
+    if (flyout.value && (e.target as HTMLElement).closest('a, button')) close(true);
 }
 function onFocusOut(e: FocusEvent) {
-    if (desktop.value && e.relatedTarget && !root.value?.contains(e.relatedTarget as Node)) close();
+    if (flyout.value && e.relatedTarget && !root.value?.contains(e.relatedTarget as Node)) close();
 }
 function onDoc(e: MouseEvent) {
-    if (desktop.value && open.value && !root.value?.contains(e.target as Node)) close();
+    if (flyout.value && open.value && !root.value?.contains(e.target as Node)) close();
 }
 
-watch(open, (v) => { if (v) void nextTick(place); });
+watch(open, (v) => { if (v && flyout.value) void nextTick(place); });
 onMounted(() => {
     document.addEventListener('mousedown', onDoc);
     window.addEventListener('resize', place);
@@ -118,6 +127,7 @@ onBeforeUnmount(() => {
             :aria-controls="id"
             :aria-label="mini ? (name ?? label) : undefined"
             :data-section-active="active"
+            :data-inline="!flyout || undefined"
             v-tooltip.right="mini && !open ? label : null"
             @pointerdown="pointer = $event.pointerType"
             @click="onTriggerClick"
@@ -127,10 +137,10 @@ onBeforeUnmount(() => {
             <span v-if="mini && $slots.badge" class="ods-nav-dot" aria-hidden="true" />
             <template v-if="!mini">
                 <span class="min-w-0 flex-1 truncate">{{ props.label }}</span><slot name="badge" />
-                <component :is="desktop ? ChevronRight : ChevronDown" :size="20" class="ods-nav-chevron" :class="{ 'rotate-180': open && !desktop }" aria-hidden="true" />
+                <component :is="flyout ? ChevronRight : ChevronDown" :size="20" class="ods-nav-chevron" :class="{ 'rotate-180': open && !flyout }" aria-hidden="true" />
             </template>
         </button>
-        <div v-if="desktop && open" :id="id" ref="panel" role="group" :aria-label="label" class="ods-nav-flyout" :style="{ top }" @click="onChoose" @keydown="onPanelKey"><slot /></div>
-        <UiCollapse v-else-if="!desktop" :id="id" :open="open"><div class="ods-subnav"><slot /></div></UiCollapse>
+        <div v-if="flyout && open" :id="id" ref="panel" role="group" :aria-label="label" class="ods-nav-flyout" :style="{ top }" @click="onChoose" @keydown="onPanelKey"><slot /></div>
+        <UiCollapse v-else-if="!flyout" :id="id" :open="open"><div class="ods-subnav"><slot /></div></UiCollapse>
     </div>
 </template>

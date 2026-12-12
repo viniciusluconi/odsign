@@ -33,7 +33,9 @@ usuário pertence a uma conta só, então o contador não alterna entre as conta
 Programa de indicação (`App\Services\Billing\Referrals`, decisão do dono de 02/12/2026; regras comerciais em
 `docs/estrategia-comercial.md`, seção 6, item 9). Funcionalidade **`referral`**, nasce **desligada** (migração
 `2026_12_02_200000_create_referrals_tables`): ligar em Superadmin › Recursos (padrão global, ou por conta/plano). É um
-programa da plataforma, não um diferencial de plano: com ela desligada, o item some do menu (não leva cadeado).
+programa da plataforma, não um diferencial de plano: com ela desligada, o botão some (não leva cadeado). Desde 12/12/2026
+o acesso é o botão tonal **Indique e ganhe** na barra superior, antes de Configurações (no celular, no menu do avatar), só
+para o administrador da conta, no lugar do item do menu lateral.
 
 - **Código e link**: `accounts.referral_code` (8 letras e algarismos sem os que se confundem, `Referrals::ALPHABET`),
   criado na primeira vez que o administrador abre **Configurações › Indique e ganhe** (`/configuracoes/indique-e-ganhe`,

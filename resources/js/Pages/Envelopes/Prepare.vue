@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
+import { WhatsApp as WhatsAppIcon, CloudUpload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import AiSparkIcon from '@/Components/AiSparkIcon.vue';
@@ -918,6 +918,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <UiInput id="tdesc" v-model="form.template_description" label="Descrição (opcional)" maxlength="1000" />
                 </section>
 
+                <!-- Aceite via WhatsApp: o aviso abre a tela, acima dos documentos e em destaque (12/12/2026; antes, em Destinatários). -->
+                <UiAlert v-if="waMode" tone="accent" prominent class="mb-6" :icon="WhatsAppIcon" title="Aceite via WhatsApp">
+                    Cada pessoa recebe o PDF no WhatsApp e <strong class="font-semibold text-accent-600">assina na própria conversa</strong>, confirmando com o CPF. Para pedir também a foto do documento, marque Documento pessoal na autenticação.
+                </UiAlert>
                 <!-- Documentos -->
                 <section class="border-b border-outline-variant pb-6">
                     <UiCollapseHeading v-model:open="sections.docs" title="Adicionar documentos" controls="secao-docs" />
@@ -946,31 +950,30 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     </div>
                                 </li>
                             </ul>
-                            <!-- Área de envio: grande enquanto não há documento; depois, uma faixa para carregar mais -->
+                            <!-- Área de envio no desenho da do Início (12/12/2026): o bloco inteiro abre a escolha dos arquivos, com o título,
+                                 "Clique aqui ou arraste os documentos" e o ícone animado com o mouse, o foco e ao arrastar; grande enquanto
+                                 não há documento, depois uma faixa para adicionar mais. Sem os formatos e o limite; o Word fora do plano
+                                 segue avisado com o plano. -->
                             <label
                                 v-if="!documentsLocked && !(waMode && documents.length)"
-                                class="ods-dropzone"
-                                :class="documents.length ? 'min-h-18 justify-center gap-x-3 gap-y-2 px-4 py-3 text-center' : 'ods-dropzone--center min-h-[230px]'"
+                                class="ods-dropzone ods-dropzone--button"
+                                :class="documents.length ? 'ods-dropzone--compact' : 'ods-dropzone--center min-h-[180px]'"
                                 :data-dragging="dragOver"
+                                :aria-busy="uploading || undefined"
                                 @dragover.prevent="dragOver = true"
                                 @dragleave.prevent="dragOver = false"
                                 @drop.prevent="upload($event.dataTransfer?.files ?? null)"
                             >
-                                <UiSpinner v-if="uploading" :size="documents.length ? 'md' : 'lg'" />
-                                <template v-else-if="documents.length">
-                                    <Upload :size="20" class="shrink-0 text-on-surface-variant" aria-hidden="true" />
-                                    <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
-                                    <!-- O visual do botão do kit (a área toda é o rótulo do campo de arquivo, por isso não é um <button>). -->
-                                    <span class="ods-button ods-button--primary ods-button--sm"><span>Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span></span>
-                                    <span class="hidden text-xs text-on-surface-variant md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
-                                </template>
-                                <template v-else>
-                                    <span class="ods-dropzone-icon"><Upload :size="24" aria-hidden="true" /></span>
-                                    <span>Arraste os arquivos aqui ou</span>
-                                    <span class="ods-button ods-button--primary ods-button--md">Carregar</span>
-                                    <span class="text-xs text-on-surface-variant">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
-                                </template>
-                                <input type="file" class="sr-only" :multiple="!waMode" :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
+                                <span class="ods-dropzone-icon" aria-hidden="true"><UiSpinner v-if="uploading" size="md" /><CloudUpload v-else :size="24" /></span>
+                                <span class="ods-dropzone-text">
+                                    <span class="ods-dropzone-title">{{ uploading ? 'Enviando arquivo…' : documents.length ? 'Adicionar mais documentos' : waMode ? 'Enviar documento' : 'Enviar documentos' }}</span>
+                                    <span class="ods-dropzone-detail">
+                                        <template v-if="dragOver">Solte os documentos aqui</template>
+                                        <template v-else><span class="[@media(hover:none)]:hidden">Clique aqui ou arraste {{ waMode ? 'o documento' : 'os documentos' }}</span><span class="hidden [@media(hover:none)]:inline">Toque para escolher {{ waMode ? 'o documento' : 'os documentos' }}</span></template>
+                                        <template v-if="!docxEnabled && locked('docx_conversion')"> · Word no plano {{ locked('docx_conversion') }}</template>
+                                    </span>
+                                </span>
+                                <input type="file" class="sr-only" :multiple="!waMode" :accept="accept" :disabled="uploading" @change="upload(($event.target as HTMLInputElement).files)" />
                             </label>
                             <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
                         </div>
@@ -982,9 +985,6 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <UiCollapseHeading v-model:open="sections.recipients" title="Adicionar destinatários" controls="secao-recipients" />
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
-                            <UiAlert v-if="waMode" tone="accent" :icon="WhatsAppIcon" title="Aceite via WhatsApp">
-                                Cada pessoa recebe o PDF no WhatsApp e assina no próprio chat, confirmando com o CPF. Para pedir também a foto do documento, marque Documento pessoal na autenticação.
-                            </UiAlert>
                             <div class="flex flex-wrap gap-6">
                                 <UiCheckbox v-if="!isTemplate && !waMode" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />

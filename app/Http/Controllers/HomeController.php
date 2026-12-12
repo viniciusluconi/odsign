@@ -30,12 +30,6 @@ class HomeController extends Controller
 
         return Inertia::render('Home', [
             'tasks' => $tasks->map(fn ($e) => Presenter::envelopeRow($e) + Presenter::waiting($e))->values(),
-            // Últimos envelopes (02/12/2026): os 5 mais recentes que a pessoa enviou ou assinou (o que só recebeu e ainda não
-            // assinou fica em "Aguardando você").
-            'activity' => Envelope::envelopes()->with(['recipients', 'sender'])->where('status', '!=', 'created')
-                ->where(fn ($w) => $w->where('sender_id', $u->id)
-                    ->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['signed', 'completed'])))
-                ->latest('updated_at')->limit(5)->get()->map(fn ($e) => Presenter::envelopeRow($e) + Presenter::waiting($e))->values(),
             // Os números da Visão geral abrem a lista com o mesmo filtro (enviados por você; concluídos dos últimos 6 meses).
             'overview' => [
                 'waiting' => (clone $mine)->where('sender_id', $u->id)->whereIn('status', ['sent', 'delivered'])->count(),

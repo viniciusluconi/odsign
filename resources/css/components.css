@@ -162,10 +162,10 @@
     }
 
     /* ---------------------------------------------------------------- Botões (UiButton) */
-    /* 38 px, pílula, 0 16px, 14/20 500, o ícone de 18 a 8 px do texto; nos botões de texto, o ícone começa a 12 px da
-       borda. */
+    /* 40 px (38 até 12/12/2026), pílula, 0 16px, 15/20 500 (14 até 12/12/2026; o `sm`, o link e os das tabelas seguem em
+       14), o ícone de 18 a 8 px do texto; nos botões de texto, o ícone começa a 12 px da borda. */
     .ods-button {
-        --button-height: 2.375rem;
+        --button-height: 2.5rem;
         position: relative;
         display: inline-flex;
         align-items: center;
@@ -178,6 +178,7 @@
         background-color: transparent;
         color: var(--accent-600);
         font: var(--type-label-large);
+        font-size: .9375rem;
         letter-spacing: .00625rem;
         text-align: center;
         text-decoration: none;
@@ -193,9 +194,10 @@
     .ods-button--sm {
         --button-height: 2rem;
         padding-inline: .75rem;
+        font-size: .875rem;
     }
     .ods-button--lg {
-        --button-height: 2.5rem;
+        --button-height: 2.625rem;
         padding-inline: 1.5rem;
     }
     .ods-button--lg:not(.ods-button--icon):has(> svg:first-child, > .ods-spinner:first-child) {
@@ -251,6 +253,7 @@
         padding: .125rem 0;
         border-radius: var(--shape-xs);
         color: var(--accent-600);
+        font-size: .875rem;
         text-underline-offset: .2em;
         white-space: normal;
     }
@@ -501,8 +504,8 @@
         transform: rotate(180deg);
     }
 
-    /* Busca (UiSearchInput), a das listas do Firebase: 36 px, raio 12, on-surface a 8%, a lupa de 20 a 12 px da borda e
-       sem contorno até o foco. Na barra superior, a pílula de 40 (workspace.css). */
+    /* Busca (UiSearchInput), a das listas do Firebase: 36 px, raio 12, on-surface a 8%, a lupa de 24 (20 até 12/12/2026)
+       à direita, a 12 px da borda (à esquerda até 12/12/2026), o texto a partir de 12 px e sem contorno até o foco. Na barra superior, a pílula de 40 (workspace.css). */
     .ods-search {
         position: relative;
         display: block;
@@ -510,7 +513,7 @@
     .ods-search-icon {
         position: absolute;
         top: 50%;
-        left: .75rem;
+        right: .75rem;
         color: var(--on-surface-variant);
         pointer-events: none;
         transform: translateY(-50%);
@@ -519,7 +522,7 @@
         display: block;
         width: 100%;
         min-height: 2.25rem;
-        padding: 0 .5rem 0 2.5rem;
+        padding: 0 2.75rem 0 .75rem;
         border: 0;
         border-radius: var(--shape-md);
         background: color-mix(in oklab, var(--on-surface) 8%, transparent);
@@ -545,7 +548,7 @@
     .ods-search-input::-webkit-search-cancel-button {
         width: 1.25rem;
         height: 1.25rem;
-        margin-left: .25rem;
+        margin-left: .5rem;
         background: var(--on-surface-variant);
         cursor: pointer;
         mask: url('../icons/material-symbols/20/close.svg') center / 100% no-repeat;
@@ -1148,6 +1151,31 @@
     .ods-alert--warning { background: var(--warning-100); color: var(--warning-ink); }
     .ods-alert--danger { background: var(--danger-100); color: var(--danger-ink); }
     .ods-alert--accent { background: var(--primary-container); color: var(--on-primary-container); }
+    /* Em destaque (`prominent`, 12/12/2026): 16px 24px, contorno de 1 px na tinta a 24%, o ícone de 24 num círculo de 40 cheio
+       na tinta (o ícone no contêiner) e o título 16/24. */
+    .ods-alert--prominent {
+        align-items: center;
+        padding: 1rem 1.5rem;
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 24%, transparent);
+    }
+    .ods-alert--prominent .ods-alert-main {
+        align-items: center;
+        gap: 1rem;
+    }
+    .ods-alert-badge {
+        display: inline-grid;
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        place-items: center;
+        border-radius: var(--shape-full);
+        background: currentColor;
+    }
+    .ods-alert--accent .ods-alert-badge { background: var(--primary); }
+    .ods-alert-badge > svg { color: var(--primary-foreground); }
+    .ods-alert--prominent .ods-alert-title {
+        font: var(--type-title-medium);
+    }
 
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
     /* O mesmo desenho do submenu do menu lateral (.ods-nav-flyout, 08/12/2026): raio 16, surface, elevação 1, 12px 4px;
@@ -1472,14 +1500,93 @@
         color: var(--on-surface-variant);
         font: var(--type-body-medium);
     }
-    .ods-dropzone-pick {
-        color: var(--accent-600);
-        font-weight: 500;
-        text-decoration: underline;
-        text-underline-offset: 2px;
+    /* A área de envio inteira como botão (Início e Preparar, 12/12/2026; em Preparar, o rótulo do campo de arquivo): o clique em qualquer ponto abre a escolha dos arquivos. Com o
+       mouse, no foco do teclado e ao arrastar, o traço vai ao primary (o fundo segue branco com o mouse) e o ícone cresce,
+       passa ao primary preenchido, ganha um halo e um anel que se expande e some, e pulsa. Movimento reduzido: o app.css zera as animações. */
+    .ods-dropzone--button {
+        width: 100%;
     }
-    .ods-dropzone-pick:hover {
-        text-decoration-thickness: 2px;
+    .ods-dropzone--button:not(.ods-dropzone--center) {
+        text-align: left;
+    }
+    .ods-dropzone--center .ods-dropzone-text {
+        flex: none;
+    }
+    /* Desativada (a forma de envio indisponível): esmaecida, sem a animação. */
+    .ods-dropzone--button:disabled:not([aria-busy='true']) {
+        opacity: .5;
+    }
+    /* O título "Enviar documentos" 24/32 e a frase de arrastar embaixo (12/12/2026). */
+    .ods-dropzone--button .ods-dropzone-title {
+        font: var(--type-headline-small);
+    }
+    /* A faixa de Preparar depois do primeiro documento (Adicionar mais documentos): o ícone, o título 16/24 e a frase numa
+       linha, com 12 px 16px de respiro. */
+    .ods-dropzone--compact {
+        min-height: 0;
+        flex-wrap: nowrap;
+        gap: 1rem;
+        padding: .75rem 1rem;
+    }
+    .ods-dropzone--compact .ods-dropzone-title {
+        font: var(--type-title-medium);
+    }
+    .ods-dropzone--compact .ods-dropzone-detail {
+        margin-top: 0;
+    }
+    .ods-dropzone--button .ods-dropzone-icon {
+        position: relative;
+        transition: transform var(--motion-emphasized), background-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-emphasized);
+    }
+    .ods-dropzone--button .ods-dropzone-icon::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border: 2px solid var(--primary);
+        border-radius: inherit;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) {
+        border-color: var(--accent-600);
+    }
+    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon {
+        transform: scale(1.18);
+        background: var(--primary);
+        color: var(--primary-foreground);
+        box-shadow: 0 0 0 .5rem color-mix(in oklab, var(--primary) 12%, transparent);
+    }
+    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon::after {
+        animation: ods-upload-halo 1.6s cubic-bezier(.2, 0, 0, 1) .2s infinite;
+    }
+    .ods-dropzone--button:is(:focus-visible, :has(:focus-visible), [data-dragging='true']) .ods-dropzone-icon > svg {
+        animation: ods-upload-pulse 1.6s cubic-bezier(.45, 0, .55, 1) .2s infinite;
+    }
+    @media (hover: hover) {
+        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) {
+            border-color: var(--accent-600);
+            background: var(--surface);
+        }
+        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon {
+            transform: scale(1.18);
+            background: var(--primary);
+            color: var(--primary-foreground);
+            box-shadow: 0 0 0 .5rem color-mix(in oklab, var(--primary) 12%, transparent);
+        }
+        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon::after {
+            animation: ods-upload-halo 1.6s cubic-bezier(.2, 0, 0, 1) .2s infinite;
+        }
+        .ods-dropzone--button:hover:not(:disabled, [aria-busy='true']) .ods-dropzone-icon > svg {
+            animation: ods-upload-pulse 1.6s cubic-bezier(.45, 0, .55, 1) .2s infinite;
+        }
+    }
+    @keyframes ods-upload-halo {
+        0% { opacity: .55; transform: scale(1); }
+        100% { opacity: 0; transform: scale(1.9); }
+    }
+    @keyframes ods-upload-pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.18); }
     }
 
     /* ---------------------------------------------------------------- Abas (UiPageTabs e UiTabs, o desenho do Firebase) */
@@ -1572,9 +1679,9 @@
     }
 
     /* ---------------------------------------------------------------- Tabela (.ods-table, UiDataTable, UiSortHeader) */
-    /* A tabela do Firebase: cabeçalho de 32 px em 12/16 500 com 0,3 px entre as letras, em on-surface-variant, sem fundo e
-       com a divisória de 1 px; linhas de 48 px (57 com duas linhas de texto) em 14/20; 0 8px nas células e 24 px nas
-       pontas; hover a 4%, escolhida no contêiner do primary a 50% (cheio, os selos azuis sumiriam nele). Algarismos
+    /* A tabela do Firebase: cabeçalho em 12/16 500 com 0,3 px entre as letras, em on-surface-variant, sem fundo e com a
+       divisória de 1 px, com os mesmos 10 px em cima e embaixo das linhas (12/12/2026, no lugar da faixa de 32 px); linhas
+       de 48 px (57 com duas linhas de texto) em 14/20; 8 px dos lados nas células e 24 px nas pontas; hover a 4%, escolhida no contêiner do primary a 50% (cheio, os selos azuis sumiriam nele). Algarismos
        tabulares só nas colunas de números (à direita). Na camada components: as classes utilitárias das células
        (text-right, whitespace-nowrap...) valem por cima. */
     .ods-table {
@@ -1584,8 +1691,7 @@
         font: var(--type-body-medium);
     }
     .ods-table th {
-        height: 2rem;
-        padding: 0 .5rem;
+        padding: .625rem .5rem;
         border-bottom: 1px solid var(--outline-variant);
         background: transparent;
         color: var(--on-surface-variant);
@@ -1679,6 +1785,7 @@
     /* Botões dentro das linhas: os compactos de 32. */
     .ods-table .ods-button:not(.ods-button--icon, .ods-button--link) {
         --button-height: 2rem;
+        font-size: .875rem;
     }
     /* Botão de coluna ordenável (UiSortHeader): a coluna ordenada em on-surface com a seta; nas outras, a seta só aparece
        com o mouse ou o foco. */
@@ -1812,6 +1919,12 @@
     }
     .ods-filter-bar > .ods-button--link {
         margin-inline: .5rem;
+    }
+    /* Botões das barras de filtro e de lote (Filtrar, Mais filtros, Mover, Excluir): os compactos de 32 com o texto de 14,
+       como os das linhas da lista (12/12/2026), e não os de 40 do resto. */
+    :is(.ods-filter-bar, .ods-bulk-bar) .ods-button:not(.ods-button--icon, .ods-button--link) {
+        --button-height: 2rem;
+        font-size: .875rem;
     }
     /* A barra de seleção (UiBulkBar) fica fixa, fora do fluxo, mas no DOM entre os filtros e a lista. */
     .ods-filter-bar:has(+ .ods-list-panel, + .ods-bulk-bar + .ods-list-panel) {
@@ -2929,7 +3042,6 @@
         .ods-page-total { margin-inline: auto 1rem; }
         .ods-bulk-bar { right: .5rem; left: .5rem; padding-right: .5rem; }
         .ods-dropzone { padding: 1.25rem; }
-        .ods-dropzone-action { width: 100%; }
         .ods-selection-actions { margin-left: 0; }
         .ods-selection-actions .ods-button { padding-inline: .75rem; }
     }

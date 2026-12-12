@@ -1,29 +1,25 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
+import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import UiStatus from '@/Components/ui/UiStatus.vue';
-import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
+import { formatDate, relativeTime } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
 import { useBusyAction } from '@/composables/useBusyAction';
 import type { EnvelopeRow } from '@/types';
 
-const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: TZ });
 const props = defineProps<{
     tasks: EnvelopeRow[];
-    activity: EnvelopeRow[];
     overview: { waiting: number; expiring: number; drafts: number; completed: number };
     /** Primeiros passos (some ao concluir tudo ou ao dispensar). */
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
@@ -51,9 +47,6 @@ const overviewRows = computed(() => [
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
 const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
-const formats = computed(() => (has('docx_conversion') ? 'PDF, Word ou imagem' : 'PDF ou imagem'));
-// Celular e tablet (sem mouse): "escolher no celular", sem a frase de arrastar.
-const touch = typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches;
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -190,29 +183,59 @@ const planBanner = computed(() => {
             </section>
             <!-- Saudação; desde 01/12/2026 sem o "Enviar documento" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <UiPageHeader :title="firstName ? `Boas-vindas, ${firstName}` : 'Boas-vindas'" />
+            <!-- Área de envio, Visão geral e Acesso rápido na mesma linha, em 3 colunas (12/12/2026; 2 colunas no tablet, com a área
+                 de envio na linha toda, e uma no celular). -->
+            <div class="ods-home-top">
+                <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela já começa o envelope com eles.
+                     Desde 12/12/2026 o bloco inteiro é o botão que abre a escolha dos arquivos, sem o Enviar documento dentro (ele
+                     fica no menu lateral); o ícone cresce, com um halo, ao passar o mouse, no foco e ao arrastar. -->
+                <button
+                    v-if="canSend"
+                    type="button"
+                    class="ods-dropzone ods-dropzone--button"
+                    :data-dragging="dragging"
+                    :aria-busy="uploading"
+                    :disabled="uploading"
+                    aria-describedby="enviar-documentos-detalhe"
+                    @click="fileInput?.click()"
+                >
+                    <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
+                    <span class="ods-dropzone-text">
+                        <!-- Título "Enviar documentos" e a frase "Clique aqui ou arraste os documentos" (12/12/2026, sem os formatos, o limite e o "escolher no
+                             computador"); no toque, a frase pede o toque, e enviando ou arrastando, ela diz o que acontece. -->
+                        <span class="ods-dropzone-title">Enviar documentos</span>
+                        <span id="enviar-documentos-detalhe" class="ods-dropzone-detail">
+                            <template v-if="uploading">Enviando arquivo…</template>
+                            <template v-else-if="dragging">Solte os documentos aqui</template>
+                            <template v-else><span class="[@media(hover:none)]:hidden">Clique aqui ou arraste os documentos</span><span class="hidden [@media(hover:none)]:inline">Toque para escolher os documentos</span></template>
+                        </span>
+                    </span>
+                </button>
+                <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
+                <!-- Visão geral e Acesso rápido (12/12/2026): o título com o ícone fora de cartão e cada item num bloco claro do
+                     primary, com o ícone e o nome no primary (e o número à direita, na Visão geral). -->
+                <section class="ods-home-links" aria-labelledby="visao-geral">
+                    <h2 id="visao-geral" class="ods-home-links-title"><BarChart3 :size="24" aria-hidden="true" />Visão geral</h2>
+                    <ul class="ods-home-links-list">
+                        <li v-for="o in overviewRows" :key="o.label">
+                            <Link :href="o.href" class="ods-home-link"
+                                ><component :is="o.icon" :size="20" aria-hidden="true" /><span class="ods-home-link-text">{{ o.label }}</span><strong class="ods-home-link-value">{{ o.value }}</strong></Link
+                            >
+                        </li>
+                    </ul>
+                </section>
+                <section class="ods-home-links" aria-labelledby="acesso-rapido">
+                    <h2 id="acesso-rapido" class="ods-home-links-title"><LayoutGrid :size="24" aria-hidden="true" />Acesso rápido</h2>
+                    <ul class="ods-home-links-list">
+                        <li><Link :href="route('settings.signature')" class="ods-home-link"><PenLine :size="20" aria-hidden="true" /><span class="ods-home-link-text">Minha assinatura</span></Link></li>
+                        <li><Link :href="route('notifications.index')" class="ods-home-link"><Bell :size="20" aria-hidden="true" /><span class="ods-home-link-text">Notificações</span></Link></li>
+                        <li><a :href="route('verify.show')" class="ods-home-link"><ShieldCheck :size="20" aria-hidden="true" /><span class="ods-home-link-text">Verificar autenticidade</span></a></li>
+                    </ul>
+                </section>
+            </div>
+            <!-- Aguardando você e Primeiros passos (Últimos envelopes saiu do Início em 12/12/2026); um só ocupa a largura toda. -->
             <div class="ods-home-grid">
-                <div class="ods-home-column">
-                    <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela (ou escolher no computador)
-                         já começa o envelope com eles; Enviar documento cria o envelope e abre Preparar (envio padrão, sem o Enviar com IA;
-                         o Preencher com IA fica em Preparar e o Aceite via WhatsApp no menu lateral, 12/12/2026). -->
-                    <section v-if="canSend" class="ods-dropzone" :data-dragging="dragging" :aria-busy="uploading" aria-labelledby="enviar-documentos">
-                        <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
-                        <div class="ods-dropzone-text">
-                            <h2 id="enviar-documentos" class="ods-dropzone-title">
-                                <template v-if="uploading">Enviando arquivo…</template>
-                                <template v-else-if="dragging">Solte os documentos aqui</template>
-                                <template v-else><span class="[@media(hover:none)]:hidden">Arraste os documentos até aqui</span><span class="hidden [@media(hover:none)]:inline">Envie os seus documentos</span></template>
-                            </h2>
-                            <p class="ods-dropzone-detail">
-                                {{ formats }}, até 25 MB ·
-                                <button type="button" class="ods-dropzone-pick ods-hit" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
-                            </p>
-                        </div>
-                        <div class="ods-dropzone-action">
-                            <UiButton variant="primary" :disabled="uploading" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
-                        </div>
-                        <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
-                    </section>
+                <div v-if="tasks.length" class="ods-home-column">
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
                         <template v-if="tasks.length >= 5" #actions>
                             <UiButton variant="ghost" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
@@ -228,73 +251,33 @@ const planBanner = computed(() => {
                             </li>
                         </ul>
                     </UiCard>
-                    <UiCard title="Últimos envelopes" :padded="false" class="min-w-0">
-                        <template v-if="activity.length" #actions>
-                            <UiButton variant="ghost" :href="route('envelopes.index')">Ver todos</UiButton>
-                        </template>
-                        <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes que você enviar ou assinar aparecem aqui.'">
-                            <template #icon><Mail :size="48" /></template>
-                        </UiEmptyState>
-                        <ul v-else class="divide-y divide-outline-variant">
-                            <li v-for="a in activity" :key="a.id">
-                                <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
-                                <Link :href="route('envelopes.show', a.id)" class="ods-activity-row">
-                                    <time v-if="a.updated_at" :datetime="a.updated_at" class="ods-date-badge" :aria-label="formatDateTime(a.updated_at)">
-                                        <strong>{{ formatDate(a.updated_at, false).slice(0, 2) }}</strong>
-                                        <span>{{ monthLabel.format(new Date(a.updated_at)).replace('.', '') }}</span>
-                                    </time>
-                                    <div class="min-w-0 flex-1">
-                                        <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
-                                        <p class="ods-list-detail truncate">{{ a.sender }} · {{ relativeTime(a.updated_at) }}</p>
-                                    </div>
-                                    <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" :signed-count="a.signed_count" :total-count="a.total_count" :waiting-names="a.waiting_names" />
-                                </Link>
-                            </li>
-                        </ul>
-                    </UiCard>
                 </div>
-                <aside class="ods-home-column" aria-label="Resumo e atalhos">
-                    <UiCard title="Visão geral" :padded="false">
-                        <ul class="divide-y divide-outline-variant">
-                            <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-list-item">
-                                <component :is="o.icon" :size="20" /><span class="ods-list-text">{{ o.label }}</span><strong class="ods-list-value">{{ o.value }}</strong><ChevronRight :size="20" />
-                            </Link></li>
-                        </ul>
-                    </UiCard>
-                    <!-- Acesso rápido no layout da Visão geral (03/12/2026): linhas com ícone, nome e seta. -->
-                    <UiCard title="Acesso rápido" :padded="false">
-                        <ul class="divide-y divide-outline-variant">
-                            <li><Link :href="route('settings.signature')" class="ods-list-item"><PenLine :size="20" /><span class="ods-list-text">Minha assinatura</span><ChevronRight :size="20" /></Link></li>
-                            <li><Link :href="route('notifications.index')" class="ods-list-item"><Bell :size="20" /><span class="ods-list-text">Notificações</span><ChevronRight :size="20" /></Link></li>
-                            <li><a :href="route('verify.show')" class="ods-list-item"><ShieldCheck :size="20" /><span class="ods-list-text">Verificar autenticidade</span><ChevronRight :size="20" /></a></li>
-                        </ul>
-                    </UiCard>
-                    <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
-                        <template v-if="onboarding?.dismissible" #actions>
-                            <UiButton variant="ghost" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
-                        </template>
-                        <ul class="divide-y divide-outline-variant">
-                            <li v-for="(s, i) in steps" :key="s.key" class="ods-list-item items-start py-3">
-                                <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
-                                <!-- Marcador numerado: o passo do M3 (círculo de 24 no primary). -->
-                                <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">{{ i + 1 }}</span>
-                                <!-- O botão embaixo do texto: a coluna é estreita no computador e no celular. -->
-                                <div class="ods-list-text pt-0.5">
-                                    <p class="font-medium" :class="{ 'text-on-surface-variant line-through': s.done }">{{ s.title }}</p>
-                                    <template v-if="!s.done">
-                                        <p class="mb-2 text-on-surface-variant">{{ s.text }}</p>
-                                        <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start"><SendFilled :size="18" aria-hidden="true" />{{ s.action }}</UiButton>
-                                        <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
-                                        <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
-                                            <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
-                                        </UiTooltip>
-                                        <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
-                                    </template>
-                                </div>
-                            </li>
-                        </ul>
-                    </UiCard>
-                </aside>
+                <!-- Primeiros passos à direita dos envelopes, só enquanto houver passos. -->
+                <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="ods-home-side min-w-0">
+                    <template v-if="onboarding?.dismissible" #actions>
+                        <UiButton variant="ghost" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
+                    </template>
+                    <ul class="divide-y divide-outline-variant">
+                        <li v-for="(s, i) in steps" :key="s.key" class="ods-list-item items-start py-3">
+                            <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
+                            <!-- Marcador numerado: o passo do M3 (círculo de 24 no primary). -->
+                            <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">{{ i + 1 }}</span>
+                            <!-- O botão embaixo do texto: a coluna é estreita no computador e no celular. -->
+                            <div class="ods-list-text pt-0.5">
+                                <p class="font-medium" :class="{ 'text-on-surface-variant line-through': s.done }">{{ s.title }}</p>
+                                <template v-if="!s.done">
+                                    <p class="mb-2 text-on-surface-variant">{{ s.text }}</p>
+                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start"><SendFilled :size="18" aria-hidden="true" />{{ s.action }}</UiButton>
+                                    <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
+                                    <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
+                                        <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
+                                    </UiTooltip>
+                                    <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
+                                </template>
+                            </div>
+                        </li>
+                    </ul>
+                </UiCard>
             </div>
         </div>
         <UiModal v-model:open="aboutOpen" title="Conte sobre você">

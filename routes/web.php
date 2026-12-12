@@ -33,6 +33,7 @@ use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\WebhookTestController;
+use App\Http\Controllers\WhatsAppAcceptController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use App\Services\Marketing\ConversionDestinations;
 use App\Services\Notifier;
@@ -152,6 +153,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     // Envelopes
     Route::get('/envelopes', [EnvelopeController::class, 'index'])->name('envelopes.index');
     Route::post('/envelopes', [EnvelopeController::class, 'store'])->middleware('can:send')->name('envelopes.store');
+    // Aceite via WhatsApp (12/12/2026): a página do item do menu lateral; o documento enviado nela abre Preparar no modo WhatsApp.
+    Route::get('/aceite-via-whatsapp', WhatsAppAcceptController::class)->middleware('can:send')->name('whatsapp-accept');
     Route::post('/envelopes/lote', [EnvelopeController::class, 'bulk'])->middleware('feature:bulk_actions')->name('envelopes.bulk');
     Route::get('/envelopes/exportar', [EnvelopeController::class, 'export'])->name('envelopes.export');
     Route::get('/envelopes/{envelope}', [EnvelopeController::class, 'show'])->name('envelopes.show');
