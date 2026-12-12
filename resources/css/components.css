@@ -2456,9 +2456,8 @@
     }
 
     /*
-     * Janela do Enviar documento do menu lateral (SendChoiceDialog, 12/12/2026): os dois cartões de escolha em pé (ícone
-     * em cima), o da IA com o contorno em degradê girando, o selo Grátis e a sombra no primary com o mouse. Indisponível
-     * (as leituras do mês acabaram), o cartão de escolha desativado de sempre, sem o contorno nem o giro.
+     * Janela do Enviar documento do menu lateral (SendChoiceDialog, 12/12/2026): um cartão de escolha em pé por canal de
+     * assinatura (ícone em cima), com o interruptor Preencher com IA embaixo.
      */
     .ods-send-choice {
         flex-direction: column;
@@ -2468,6 +2467,59 @@
     }
     .ods-send-choice .ods-choice-card-detail {
         margin-top: .25rem;
+        font: var(--type-body-medium);
+    }
+    /*
+     * Cartões de como a pessoa assina (12/12/2026): o cartão inteiro escolhe (o botão de rádio é o ícone e o título), o
+     * interruptor Preencher com IA embaixo, separado por uma linha, e a linha das regras e o motivo do indisponível.
+     */
+    .ods-send-choice {
+        cursor: default;
+    }
+    .ods-send-choice[data-selected='true'] {
+        background-color: color-mix(in oklab, var(--accent-600) 8%, var(--surface));
+        box-shadow: inset 0 0 0 2px var(--accent-600);
+    }
+    .ods-send-choice[data-selected='true'] .ods-choice-card-title {
+        color: var(--accent-600);
+    }
+    .ods-send-choice[data-disabled='true'] {
+        background-color: var(--surface-container);
+        box-shadow: none;
+        color: var(--on-surface-variant);
+    }
+    .ods-send-choice-pick {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .75rem;
+        text-align: left;
+    }
+    .ods-send-choice-pick[aria-disabled='true'] .ods-send-choice-icon {
+        background: var(--surface-container-high);
+        color: var(--on-surface-variant);
+    }
+    .ods-send-choice-rules,
+    .ods-send-choice-off {
+        display: block;
+        margin-top: .5rem;
+        font: var(--type-body-small);
+    }
+    .ods-send-choice-off {
+        color: var(--on-surface);
+    }
+    .ods-send-choice-ai {
+        margin-top: auto;
+        padding-top: .75rem;
+        border-top: 1px solid var(--outline-variant);
+        width: 100%;
+    }
+    .ods-send-choice-status {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        margin-right: auto;
+        color: var(--on-surface-variant);
         font: var(--type-body-medium);
     }
     .ods-send-choice-icon {
@@ -2486,50 +2538,6 @@
         align-items: center;
         gap: .5rem;
     }
-    .ods-send-choice-note {
-        display: flex;
-        align-items: center;
-        gap: .375rem;
-        margin-top: .5rem;
-        color: var(--accent-600);
-        font: var(--type-label-medium);
-    }
-    .ods-send-choice--ai {
-        position: relative;
-        isolation: isolate;
-        box-shadow: none;
-        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
-    }
-    .ods-send-choice--ai::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        padding: 1.5px;
-        border-radius: inherit;
-        background: conic-gradient(from var(--ods-ai-angle), var(--primary), var(--accent-300), var(--info-600), var(--primary));
-        mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
-        animation: ods-ai-spin 4s linear infinite;
-        pointer-events: none;
-    }
-    @media (hover: hover) {
-        .ods-send-choice--ai:hover:not([aria-disabled='true']) {
-            box-shadow: 0 8px 24px -10px color-mix(in oklab, var(--primary) 55%, transparent);
-        }
-    }
-    @media (hover: hover) {
-        .ods-send-choice--ai:hover:not([aria-disabled='true']) .ods-ai-spark-aurora { opacity: .3; animation-duration: 2.5s; }
-        .ods-send-choice--ai:hover:not([aria-disabled='true']) .ods-ai-spark-main { animation-duration: 1.2s; }
-        .ods-send-choice--ai:hover:not([aria-disabled='true'])::before { animation-duration: 1.6s; }
-    }
-    .ods-send-choice--ai[aria-disabled='true']::before {
-        display: none;
-    }
-    .ods-send-choice--ai[aria-disabled='true'] .ods-ai-spark {
-        filter: grayscale(1);
-        opacity: .6;
-    }
-
     /*
      * Botões da IA (Enviar com IA no Início e Preencher com IA em Preparar, 12/12/2026): o contornado com o visual do
      * cartão da IA da janela do Enviar documento, o contorno em degradê girando, as faíscas do ícone da IA (AiSparkIcon de

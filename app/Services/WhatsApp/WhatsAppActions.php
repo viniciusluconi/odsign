@@ -35,6 +35,7 @@ final class WhatsAppActions
     public const SESSION = [
         'signing_whatsapp_flow' => 'Confirmação da assinatura (CPF e aceite)',
         'signing_whatsapp_reply' => 'Resposta à assinatura pelo WhatsApp',
+        'signing_whatsapp_document' => 'Documento assinado (na conversa aberta)',
     ];
 
     /** Botões de resposta rápida da assinatura pelo WhatsApp, na ordem do modelo, com o payload que a Meta devolve no clique. */
@@ -252,11 +253,13 @@ final class WhatsAppActions
                 'footer' => "{$app} · verificar.odsign.com.br",
                 'quick_replies' => ['Assinar', 'Recusar'],
             ],
+            // Sem "código" no texto: a Meta recusou este modelo como Utilidade (INCORRECT_CATEGORY, 11/12/2026) por ler o
+            // código de verificação do documento como código de acesso (categoria Autenticação). O código segue no PDF.
             'odsign_assinado' => [
                 'label' => 'Documento assinado pelo WhatsApp',
                 'category' => 'UTILITY',
                 'header_type' => 'document',
-                'body' => 'Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes. Segue a via assinada, com a trilha de assinaturas. Código de verificação: {{verificacao}}. Confira a autenticidade em verificar.odsign.com.br.',
+                'body' => "Olá, {{nome}}. O documento *{{documento}}*, enviado por {{remetente}}, foi assinado por todos os participantes no *{$app}*. Segue em anexo a via assinada, com a trilha de assinaturas. Para conferir a autenticidade, acesse verificar.odsign.com.br.",
                 'footer' => $app,
             ],
         ];

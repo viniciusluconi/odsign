@@ -118,6 +118,8 @@ final class TemplateSchema
                 (bool) preg_match('/(empresa|conta)$/', $before) => 'empresa',
                 (bool) preg_match('/\b(codigo|code|token|senha|otp)\b[^.!?]{0,60}$/', $before) => 'codigo',
                 (bool) preg_match('/\bpor$/', $before) => 'remetente',
+                // Pelo texto logo depois: "{{2}} enviou o documento" (o remetente abre a frase).
+                (bool) preg_match('/^[\s*_~]*(enviou|te enviou|enviou para|solicitou|pediu)\b/', Str::lower(Str::ascii(Str::after($text, '{{'.$p['name'].'}}')))) => 'remetente',
                 default => null,
             };
             if ($var) {
@@ -138,10 +140,14 @@ final class TemplateSchema
     public static function autoMapping(WhatsappTemplate $t, array $variables): array
     {
         $map = [];
-        $hint = $t->variables ?? [];
+        $hint = self::hint($t);
         $guess = self::guess($t);
         foreach (self::parameters($t) as $p) {
             foreach ([$hint[$p['key']] ?? null, $guess[$p['key']] ?? null] as $candidate) {
+                // "Código de verificação" numa ação sem código de acesso é o código do documento (assinatura pelo WhatsApp).
+                if ($candidate === 'codigo' && ! in_array('codigo', $variables, true) && in_array('verificacao', $variables, true)) {
+                    $candidate = 'verificacao';
+                }
                 if ($candidate && in_array($candidate, $variables, true)) {
                     $map[$p['key']] = $candidate;
                     break;
@@ -150,6 +156,27 @@ final class TemplateSchema
         }
 
         return $map;
+    }
+
+    /**
+     * Correspondência parâmetro => variável guardada ao criar o modelo pelo app. Sem ela (modelo criado de novo na Meta,
+     * sincronizado antes de o app gravar), a do modelo recomendado de mesmo nome, desde que o texto seja o mesmo.
+     *
+     * @return array<string, string>
+     */
+    public static function hint(WhatsappTemplate $t): array
+    {
+        if ($t->variables) {
+            return $t->variables;
+        }
+        $data = WhatsAppActions::recommended()[$t->name] ?? null;
+        if (! $data || ($data['category'] ?? null) !== $t->category || $t->category === 'AUTHENTICATION') {
+            return [];
+        }
+        $built = TemplateBuilder::components(['name' => $t->name, 'language' => $t->language] + $data);
+        $body = collect($built['components'])->firstWhere('type', 'BODY')['text'] ?? null;
+
+        return $body !== null && $body === ($t->component('BODY')['text'] ?? null) ? $built['variables'] : [];
     }
 
     /** Parâmetro que o app preenche sozinho (o PDF do cabeçalho e os botões de resposta), sem associação a uma variável. */
@@ -313,7 +340,7 @@ final class TemplateSchema
     public static function preview(WhatsappTemplate $t): array
     {
         $examples = collect(WhatsAppActions::VARIABLES)->map(fn ($v) => $v['example'])->all();
-        $hint = ($t->variables ?? []) + self::guess($t);
+        $hint = self::hint($t) + self::guess($t);
         $fill = fn (?string $text, string $prefix) => preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/i', function ($m) use ($examples, $hint, $prefix, $t) {
             $var = $hint["{$prefix}.{$m[1]}"] ?? $m[1];
 

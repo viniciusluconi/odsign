@@ -44,6 +44,7 @@ class User extends Authenticatable
             // Oposição ao envio das conversões ao Google Ads (ConversionTracker).
             'ad_tracking_opt_out_at' => 'datetime',
             'notification_preferences' => 'array',
+            'send_choice' => 'array',
             'onboarding_dismissed_at' => 'datetime',
             // Verificação em duas etapas (App\Services\Auth\TwoFactor): segredo cifrado e só os hashes dos códigos de recuperação.
             'two_factor_secret' => 'encrypted',

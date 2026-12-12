@@ -86,7 +86,8 @@ class WhatsAppController extends Controller
             'variables' => collect(WhatsAppActions::VARIABLES)->map(fn ($v, $key) => ['key' => $key] + $v)->values(),
             'languages' => collect(TemplateBuilder::LANGUAGES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'recommended' => collect(WhatsAppActions::recommended())->map(fn ($r, $name) => ['name' => $name, 'label' => $r['label'], 'category' => $r['category'], 'exists' => $templates->contains(fn ($t) => $t->name === $name && $t->status !== 'DELETED')])->values()
-                ->push(['name' => WhatsAppService::SIGNING_FLOW, 'label' => 'Confirmação da assinatura pelo WhatsApp (Flow)', 'category' => 'FLOW', 'exists' => (bool) $this->whatsapp->action('signing_whatsapp')?->option('flow_id')]),
+                ->push(['name' => WhatsAppService::SIGNING_FLOW, 'label' => 'Confirmação da assinatura pelo WhatsApp (Flow)', 'category' => 'FLOW', 'exists' => (bool) $this->whatsapp->action('signing_whatsapp')?->option('flow_id')])
+                ->push(['name' => WhatsAppService::SIGNING_FLOW_DOCUMENT, 'label' => 'Confirmação com a foto do documento pessoal (Flow)', 'category' => 'FLOW', 'exists' => (bool) $this->whatsapp->action('signing_whatsapp')?->option('flow_document_id')]),
             'linkBase' => WhatsAppActions::linkBase(),
             'failures' => fn () => $this->failures($request),
             'failureFilters' => $this->failureFilters($request),
@@ -167,6 +168,7 @@ class WhatsAppController extends Controller
             'mapping' => (object) ($a?->mapping ?? []),
             'required' => $key === 'phone_verification' ? (bool) ($a?->option('required', true) ?? true) : null,
             'flow_id' => ! empty($def['replies']) ? (string) $a?->option('flow_id', '') : null,
+            'flow_document_id' => ! empty($def['replies']) ? (string) $a?->option('flow_document_id', '') : null,
             'document' => ! empty($def['document']),
             'ready' => $status['ready'],
             'issues' => $status['issues'],
@@ -317,12 +319,14 @@ class WhatsAppController extends Controller
             }
         }
         $linked = count($this->whatsapp->autoLink()['linked']);
-        // Assinatura pelo WhatsApp: o Flow de confirmação (CPF e aceite) também vai pela integração, publicado na hora.
+        // Assinatura pelo WhatsApp: os Flows de confirmação (CPF e aceite; com a foto do documento) também vão pela
+        // integração, publicados na hora.
         $flow = null;
-        if (! WhatsappAction::find('signing_whatsapp')?->option('flow_id')) {
+        $signing = WhatsappAction::find('signing_whatsapp');
+        if (! $signing?->option('flow_id') || ! $signing->option('flow_document_id')) {
             try {
                 $this->whatsapp->ensureSigningFlow();
-                $flow = ' · Flow de confirmação publicado';
+                $flow = ' · Flows de confirmação publicados';
             } catch (MetaApiException $e) {
                 $errors[] = WhatsAppService::SIGNING_FLOW.': '.$e->getMessage();
                 Log::warning('Meta recusou o Flow de confirmação da assinatura pelo WhatsApp', ['error' => $e->getMessage()]);
@@ -359,7 +363,8 @@ class WhatsAppController extends Controller
             'mapping.*' => ['nullable', 'string', 'max:40'],
             'required' => ['nullable', 'boolean'],
             'flow_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
-        ], ['flow_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.']);
+            'flow_document_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
+        ], ['flow_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.', 'flow_document_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.']);
         $a = WhatsappAction::firstOrNew(['action' => $action]);
         $template = isset($data['template_id']) ? WhatsappTemplate::find($data['template_id']) : null;
         $mapping = array_filter($data['mapping'] ?? [], fn ($v) => $v !== null && $v !== '');
@@ -382,7 +387,10 @@ class WhatsAppController extends Controller
             'mapping' => $template ? $mapping : null,
             'options' => match (true) {
                 $action === 'phone_verification' => ['required' => (bool) ($data['required'] ?? $a->option('required', true))],
-                ! empty($def['replies']) && $request->has('flow_id') => array_filter(['flow_id' => $data['flow_id'] ?? null]) ?: null,
+                ! empty($def['replies']) && ($request->has('flow_id') || $request->has('flow_document_id')) => array_filter([
+                    'flow_id' => $request->has('flow_id') ? ($data['flow_id'] ?? null) : $a->option('flow_id'),
+                    'flow_document_id' => $request->has('flow_document_id') ? ($data['flow_document_id'] ?? null) : $a->option('flow_document_id'),
+                ]) ?: null,
                 default => $a->options,
             },
         ]);

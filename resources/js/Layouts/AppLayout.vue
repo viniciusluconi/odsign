@@ -58,7 +58,8 @@ const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
 // Com o Enviar com IA disponível para a pessoa (12/12/2026), o botão abre a janela com as duas formas; sem ele, cria o envelope direto.
 const sendChoice = ref(false);
-const send = () => (page.props.aiSend?.shown ? (sendChoice.value = true) : start());
+// Enviar documento do menu lateral: a janela com os cartões de como a pessoa assina e o Preencher com IA (12/12/2026).
+const send = () => (page.props.sendModes ? (sendChoice.value = true) : start());
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;

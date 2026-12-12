@@ -438,6 +438,13 @@ class EnvelopeService
         foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('email') && ($r->channel() !== 'email' || ! $r->email)) as $r) {
             $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
+        // Envelope do cartão Assinar pelo WhatsApp (12/12/2026): quem assina, assina pelo WhatsApp (com o documento pessoal,
+        // se marcado), nunca por outra forma.
+        if ($envelope->sign_mode === 'whatsapp') {
+            foreach ($pending->filter(fn (Recipient $r) => $r->signs() && ! $r->hasAuth('whatsapp_sign')) as $r) {
+                $errors[] = "No envio pelo WhatsApp, {$r->name} assina pelo WhatsApp: marque a Assinatura pelo WhatsApp.";
+            }
+        }
         // Assinatura pelo WhatsApp: só o caso simples (um documento, nada a preencher, WhatsApp como forma de envio).
         foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('whatsapp_sign')) as $r) {
             array_push($errors, ...app(WhatsAppSigning::class)->errors($envelope, $r));

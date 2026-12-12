@@ -71,6 +71,28 @@ do preenchimento manual. Falhou, a tela segue como sempre. Grátis em todos os p
 envelopes em leituras por mês; o administrador desliga para a conta em Configurações › Dados da empresa. Ligado em
 11/12/2026 com a Política 2.17; aparece com a chave da Anthropic na integração. Detalhes: [`docs/integracoes/anthropic.md`](../integracoes/anthropic.md).
 
+## Janela do Enviar documento (12/12/2026)
+
+O **Enviar documento** do menu lateral abre sempre a janela "Como a pessoa vai assinar?" (`SendChoiceDialog.vue`), com
+duas escolhas separadas:
+
+| Escolha | Como |
+|---|---|
+| Como a pessoa assina | Um cartão grande por canal, lado a lado (`App\Services\SendModes::MODES`, `CARDS` na janela): **Envio padrão** (link pessoal, como sempre) e **Assinar pelo WhatsApp** (tudo no chat, pelo Flow, sem abrir página; um documento só e CPF obrigatório, com ou sem IA). Funcionalidade `whatsapp_signing` desligada, sem cota ou fora do plano: o cartão fica desativado com o motivo curto (`WhatsAppSigning::availability`; fora do plano, "No plano X"). Um canal novo é mais uma entrada nas duas listas, com a IA já valendo. |
+| Quem preenche | Dentro de cada cartão, o interruptor **Preencher com IA** (o envio com IA de sempre, `docs/integracoes/anthropic.md`). Ligado, o Continuar vira "Escolher os documentos" (no WhatsApp, "Escolher o documento", um arquivo só) e o envelope nasce com o arquivo e Preparar já lendo; desligado, cria o envelope e abre Preparar para preencher à mão. Sem a IA para a pessoa, o interruptor não aparece; leituras do mês acabadas, desativado com o motivo. |
+| Memória | O último cartão e a posição do interruptor de cada cartão, por usuário (`users.send_choice`, gravado no `envelopes.store` com `mode`), voltam na próxima abertura; cartão que ficou indisponível volta ao Envio padrão. |
+
+`EnvelopeController::store` recebe `mode` (`link` ou `whatsapp`) e `ai`: barra o WhatsApp indisponível e mais de um
+arquivo nele, e grava `envelopes.sign_mode = whatsapp`. Cada cartão mostra em Preparar só as formas dele (ajuste do
+dono, 12/12/2026, para não confundir):
+
+| Cartão | Em Preparar |
+|---|---|
+| Assinar pelo WhatsApp (`sign_mode = whatsapp`) | Aviso "Assinatura pelo WhatsApp" e um documento só. Quem assina recebe só pelo WhatsApp e tem só a **Assinatura pelo WhatsApp** (sempre marcada) e o **Documento pessoal** (opcional: a foto da frente e do verso no Flow, `docs/integracoes/whatsapp.md`); também nas sugestões da IA e nos rascunhos salvos antes (`fitWaMode`). Sem "Sou o único signatário" nem "Incluir-me" (você assina pelo WhatsApp como os demais). Quem só recebe cópia ou visualiza segue com as formas de envio de sempre. No servidor, `EnvelopeService::sendErrors` barra quem assina sem a Assinatura pelo WhatsApp, e as regras dela continuam as de `WhatsAppSigning::errors`. |
+| Envio padrão | As formas de sempre, sem a Assinatura pelo WhatsApp (só aparece já marcada, num rascunho antigo, para dar para desmarcar). A API continua aceitando `whatsapp_sign`. |
+
+O Início, Envelopes e Contatos seguem com os botões de sempre.
+
 ## Modelos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

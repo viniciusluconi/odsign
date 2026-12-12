@@ -101,13 +101,26 @@ class IdDocumentService
      */
     public function capture(Recipient $r, string $side, string $type, UploadedFile $file, array $client = []): array
     {
+        return $this->captureBytes($r, $side, $type, (string) @file_get_contents($file->getRealPath()), $client);
+    }
+
+    /**
+     * O mesmo de capture(), com a foto em bytes: a da página e a que chega pelo Flow do WhatsApp (12/12/2026, câmera do
+     * WhatsApp, sem a moldura da página). $origin: de onde veio, quando não é a requisição (o WhatsApp não tem IP da
+     * pessoa): ['ip' => null, 'user_agent' => '...'].
+     *
+     * @param  array<string, mixed>  $client
+     * @param  array{ip?: string|null, user_agent?: string|null}|null  $origin
+     * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
+     */
+    public function captureBytes(Recipient $r, string $side, string $type, string $raw, array $client = [], ?array $origin = null): array
+    {
         $key = "identity-capture:{$r->id}";
         if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
             return $this->reject($r, $side, 'Muitas tentativas seguidas. Tente de novo em '.max(1, (int) ceil(RateLimiter::availableIn($key) / 60)).' min.', 'rate_limit', log: false);
         }
         RateLimiter::hit($key, 3600);
 
-        $raw = (string) @file_get_contents($file->getRealPath());
         $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
         if (! $img instanceof GdImage) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
@@ -136,7 +149,7 @@ class IdDocumentService
         }
         Cache::forget($strikes);
 
-        return $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client);
+        return $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client, origin: $origin);
     }
 
     /**
@@ -422,7 +435,7 @@ class IdDocumentService
      * @param  array<string, mixed>  $verdict
      * @param  array<string, mixed>  $client
      */
-    protected function store(Recipient $r, string $side, string $type, GdImage $img, array $quality, array $verdict, array $client, array $extra = []): array
+    protected function store(Recipient $r, string $side, string $type, GdImage $img, array $quality, array $verdict, array $client, array $extra = [], ?array $origin = null): array
     {
         // Reencodificada no servidor: nenhum metadado do arquivo enviado (EXIF, localização) é guardado.
         ob_start();
@@ -441,7 +454,7 @@ class IdDocumentService
 
         $old = null;
         try {
-            $doc = DB::transaction(function () use ($r, &$old, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request) {
+            $doc = DB::transaction(function () use ($r, &$old, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request, $origin) {
                 // Uma gravação por signatário de cada vez: duas fotos do mesmo lado ao mesmo tempo (o computador e o
                 // celular do "Continuar no celular", ou dois toques) esbarrariam no unique(recipient_id, side) e a
                 // segunda daria erro 500; com a trava, a segunda substitui a primeira, como uma foto nova.
@@ -460,8 +473,8 @@ class IdDocumentService
                     'height' => imagesy($img),
                     'bytes' => strlen($jpeg),
                     'analysis' => $analysis,
-                    'ip' => $request?->ip(),
-                    'user_agent' => substr((string) $request?->userAgent(), 0, 1000),
+                    'ip' => $origin ? ($origin['ip'] ?? null) : $request?->ip(),
+                    'user_agent' => substr((string) ($origin ? ($origin['user_agent'] ?? '') : $request?->userAgent()), 0, 1000),
                 ]);
             });
         } catch (\Throwable $ex) {
@@ -473,10 +486,11 @@ class IdDocumentService
             $this->storage->delete($old->path);
         }
 
+        $camera = ($client['source'] ?? null) === 'whatsapp' ? 'pela câmera do WhatsApp' : 'pela câmera do navegador';
         $what = match ($side) {
-            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado pela câmera do navegador',
+            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado '.$camera,
             'selfie' => 'Selfie de '.$r->name.' com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado',
-            default => 'Frente do documento pessoal de '.$r->name.' fotografada pela câmera do navegador',
+            default => 'Frente do documento pessoal de '.$r->name.' fotografada '.$camera,
         };
         $this->audit->log($e, 'identity_document_captured', "{$what} ({$doc->typeLabel()})", $r, [
             'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],

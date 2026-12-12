@@ -7,11 +7,13 @@ use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Field;
+use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning as SigningRecord;
 use App\Services\AuditLogger;
 use App\Services\FeatureManager;
+use App\Services\Identity\IdDocumentService;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
@@ -100,6 +102,9 @@ class WhatsAppSigning
         }
         if ($r->access_code || $r->whatsapp_auth || $r->sms_auth) {
             $errors[] = "Na assinatura pelo WhatsApp, {$name} confirma com o CPF: tire o código de acesso e os códigos pelo celular.";
+        }
+        if ($r->hasAuth('document') && ! $this->whatsapp->signingDocumentFlowReady()) {
+            $errors[] = "A foto do documento pessoal pelo WhatsApp ainda não foi ativada na plataforma: deixe só a Assinatura pelo WhatsApp para {$name} (com o CPF).";
         }
         if ($r->initialsAllPages() || SignerAttachments::requests($r)) {
             $errors[] = "A assinatura pelo WhatsApp não tem rubrica nem documentos pedidos ({$name}).";
@@ -249,9 +254,12 @@ class WhatsAppSigning
             if (! is_array($json)) {
                 return null;
             }
-            // Só os campos do nosso Flow: o token da sessão, o CPF e o aceite.
+            // Só os campos dos nossos Flows: o token da sessão, o CPF, o aceite e, no Flow com a foto, o tipo do documento e
+            // o ID das duas fotos na Meta (nada do arquivo vem no webhook).
+            $photos = collect(is_array($json['fotos'] ?? null) ? $json['fotos'] : [])->map(fn ($f) => is_array($f) && is_string($f['id'] ?? null) ? $f['id'] : null)->filter()->take(2)->values()->all();
             $value = ['flow_token' => is_string($json['flow_token'] ?? null) ? $json['flow_token'] : '', 'cpf' => is_scalar($json['cpf'] ?? null) ? (string) $json['cpf'] : '',
-                'aceite' => filter_var($json['aceite'] ?? false, FILTER_VALIDATE_BOOLEAN)];
+                'aceite' => filter_var($json['aceite'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'tipo' => is_string($json['tipo'] ?? null) && isset(IdentityDocument::TYPES[$json['tipo']]) ? $json['tipo'] : null, 'fotos' => $photos];
 
             return ['kind' => 'flow', 'value' => $value] + $base;
         }
@@ -336,10 +344,14 @@ class WhatsAppSigning
         $signing->update(['status' => 'confirming', 'clicked_at' => Carbon::createFromTimestamp($reply['at']), 'click_wamid' => $reply['wamid'], 'click_from' => $reply['from'], 'click_profile' => $reply['profile'],
             'flow_token_hash' => hash('sha256', $flowToken), 'confirmed_at' => null]);
         $this->audit->log($e, 'whatsapp_signing_clicked', "{$r->name} tocou em Assinar no WhatsApp".($reply['profile'] ? " (perfil {$reply['profile']})" : ''), $r, ['wamid' => $reply['wamid']]);
-        $flowId = (string) $this->whatsapp->action('signing_whatsapp')?->option('flow_id');
-        $sent = $this->whatsapp->sendSession('signing_whatsapp_flow', (string) $r->phone, ['type' => 'interactive', 'interactive' => [
+        // Com a forma Documento pessoal, o Flow com a foto da frente e do verso (12/12/2026); senão, o do CPF.
+        $photo = $r->hasAuth('document');
+        $flowId = (string) $this->whatsapp->action('signing_whatsapp')?->option($photo ? 'flow_document_id' : 'flow_id');
+        $sent = ! $flowId ? null : $this->whatsapp->sendSession('signing_whatsapp_flow', (string) $r->phone, ['type' => 'interactive', 'interactive' => [
             'type' => 'flow',
-            'body' => ['text' => mb_substr("Para assinar *{$e->subject}*, confirme o seu CPF e o aceite. Código de verificação do documento: {$signing->shortHash()}.", 0, 1024)],
+            'body' => ['text' => mb_substr($photo
+                ? "Para assinar *{$e->subject}*, confirme o seu CPF, fotografe a frente e o verso do seu documento com foto e confirme o aceite. Código de verificação do documento: {$signing->shortHash()}."
+                : "Para assinar *{$e->subject}*, confirme o seu CPF e o aceite. Código de verificação do documento: {$signing->shortHash()}.", 0, 1024)],
             'footer' => ['text' => 'A confirmação abre no celular.'],
             'action' => ['name' => 'flow', 'parameters' => [
                 'flow_message_version' => '3',
@@ -347,7 +359,7 @@ class WhatsAppSigning
                 'flow_id' => $flowId,
                 'flow_cta' => 'Confirmar assinatura',
                 'flow_action' => 'navigate',
-                'flow_action_payload' => ['screen' => 'CONFIRMAR', 'data' => ['documento' => mb_substr((string) $e->subject, 0, 200), 'codigo' => $signing->shortHash()]],
+                'flow_action_payload' => ['screen' => $photo ? 'DADOS' : 'CONFIRMAR', 'data' => ['documento' => mb_substr((string) $e->subject, 0, 200), 'codigo' => $signing->shortHash()]],
             ]],
         ]], $this->context($e, $r), $reply['wamid']);
         if (! $sent) {
@@ -408,6 +420,12 @@ class WhatsAppSigning
 
             return;
         }
+        if ($r->hasAuth('document') && ($problem = $this->photos($e, $r, $v, $reply['wamid']))) {
+            $this->audit->log($e, 'whatsapp_signing_failed', "Confirmação da assinatura de {$r->name} pelo WhatsApp não aceita: ".rtrim(strtok($problem, '.'), '.'), $r);
+            $this->say($e, $r, $problem, $reply['wamid'], $signing);
+
+            return;
+        }
         $at = Carbon::createFromTimestamp($reply['at']);
         if (! $r->consent_at) {
             $r->update(['consent_at' => $at]);
@@ -430,6 +448,48 @@ class WhatsAppSigning
         $this->say($e, $r, 'Assinado. Você recebe aqui o documento assinado quando todos assinarem.', $reply['wamid']);
     }
 
+    /**
+     * Fotos do documento do Flow (frente e depois verso): baixa da Meta e passa pela mesma conferência mínima da página
+     * (IdDocumentService: luz, a forma de um documento e a nitidez), guardadas cifradas. Devolve o que a pessoa precisa
+     * refazer (null: as duas aceitas).
+     *
+     * @param  array<string, mixed>  $v
+     */
+    protected function photos(Envelope $e, Recipient $r, array $v, string $wamid): ?string
+    {
+        $ids = (array) ($v['fotos'] ?? []);
+        if (count($ids) !== 2 || ! ($v['tipo'] ?? null)) {
+            return 'Para assinar, escolha o tipo do documento e tire as 2 fotos: a frente e o verso. Toque em Assinar de novo.';
+        }
+        $service = app(IdDocumentService::class);
+        $origin = ['ip' => null, 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$wamid];
+        foreach (['front' => $ids[0], 'back' => $ids[1]] as $side => $id) {
+            try {
+                $media = $this->whatsapp->client()->downloadMedia((string) $id);
+            } catch (MetaApiException $ex) {
+                Log::warning('Falha ao baixar a foto do documento da assinatura pelo WhatsApp', ['recipient' => $r->id, 'side' => $side, 'error' => $ex->getMessage()]);
+
+                return 'Não conseguimos receber as fotos agora. Toque em Assinar de novo e tire as fotos outra vez.';
+            }
+            $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
+            if (! $result['accepted']) {
+                // As mensagens da página falam da moldura, que o WhatsApp não tem.
+                $what = $side === 'front' ? 'A foto da frente' : 'A foto do verso';
+                $why = match ($result['reason'] ?? null) {
+                    'dark' => "{$what} ficou escura: procure um lugar mais iluminado.",
+                    'no_document' => "{$what} não mostra o documento inteiro: deixe o documento todo na foto, de perto.",
+                    'blur' => "{$what} ficou tremida ou fora de foco: apoie o documento e segure firme.",
+                    'rate_limit' => $result['message'],
+                    default => "{$what} não abriu.",
+                };
+
+                return $why.' Toque em Assinar de novo e tire as 2 fotos outra vez.';
+            }
+        }
+
+        return null;
+    }
+
     /** Resposta curta na conversa (dentro da janela aberta pelo clique), registrada sem o texto. */
     protected function say(Envelope $e, Recipient $r, string $text, ?string $replyTo = null, ?SigningRecord $signing = null): void
     {
@@ -445,7 +505,9 @@ class WhatsAppSigning
      */
     public function completed(Envelope $e, Recipient $r): bool
     {
-        if (! $r->phone || ! $r->hasAuth('whatsapp_sign') || ! $e->final_document_path || ! $this->whatsapp->ready('signing_whatsapp_signed') || ! $r->signedByWhatsApp()) {
+        // Sem o modelo, só com a conversa aberta (a mensagem comum não precisa de modelo); fechada, o aviso com o link.
+        $template = $this->whatsapp->ready('signing_whatsapp_signed');
+        if (! $r->phone || ! $r->hasAuth('whatsapp_sign') || ! $e->final_document_path || ! $r->signedByWhatsApp() || (! $template && ! ($this->windowOpenUntil($r)?->isFuture() ?? false))) {
             return false;
         }
         SendWhatsAppSigningDocument::dispatch('signed', $r->id);
@@ -453,11 +515,66 @@ class WhatsAppSigning
         return true;
     }
 
-    /** Sobe o PDF assinado e envia o modelo signing_whatsapp_signed (job). */
+    /**
+     * Janela de atendimento: a Meta não cobra a mensagem comum (fora de modelo) até 24 h depois da última mensagem da
+     * pessoa (aqui, a resposta do Flow ou o toque nos botões). Margem de 1 h para a fila e o relógio.
+     */
+    public const SESSION_WINDOW_HOURS = 23;
+
+    /** Até quando a conversa com quem assinou está aberta (null: fechada ou nunca aberta). */
+    public function windowOpenUntil(Recipient $r): ?Carbon
+    {
+        $last = $r->whatsappSignings()->get()->flatMap(fn (SigningRecord $s) => [$s->confirmed_at, $s->clicked_at])->filter()->max();
+
+        return $last ? Carbon::parse($last)->addHours(self::SESSION_WINDOW_HOURS) : null;
+    }
+
+    /**
+     * Sobe o PDF assinado e envia na conversa (job): com a conversa aberta (24 h da última mensagem da pessoa), como
+     * mensagem comum, que a Meta não cobra e não conta na cota (12/12/2026); fechada, ou se a mensagem comum falhar, pelo
+     * modelo signing_whatsapp_signed, como antes.
+     */
     public function deliverSigned(Recipient $r, bool $retry = false): void
     {
         $e = Envelope::withoutGlobalScopes()->with(['sender', 'account'])->find($r->envelope_id);
         if (! $e || ! $e->final_document_path) {
+            return;
+        }
+        $filename = Str::limit(Str::ascii((string) $e->subject) ?: 'documento', 110, '').' - assinado.pdf';
+        $open = $this->windowOpenUntil($r)?->isFuture() ?? false;
+        if ($open) {
+            try {
+                $media = $this->whatsapp->client()->uploadMedia(app(DocumentStorage::class)->get($e->final_document_path), 'application/pdf', $filename);
+            } catch (MetaApiException $ex) {
+                if ($retry && $ex->transient()) {
+                    throw $ex;
+                }
+                Log::warning('Falha ao subir o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+
+                return;
+            }
+            $caption = 'Documento *'.($e->subject ?: 'Documento').'* assinado por todos os participantes no *'.config('app.name').'*. Segue a via assinada, com a trilha de assinaturas. Para conferir a autenticidade, acesse verificar.odsign.com.br.';
+            $sent = $this->whatsapp->sendSession('signing_whatsapp_document', (string) $r->phone, ['type' => 'document', 'document' => ['id' => $media, 'filename' => $filename, 'caption' => mb_substr($caption, 0, 1024)]], $this->context($e, $r));
+            if ($sent) {
+                $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).'], na conversa aberta pela assinatura', $r);
+
+                return;
+            }
+            // A Meta recusou a mensagem comum (a conversa fechou antes do previsto): vai pelo modelo.
+            $this->sendSignedTemplate($e, $r, $media, $filename, $retry);
+
+            return;
+        }
+        $this->sendSignedTemplate($e, $r, null, $filename, $retry);
+    }
+
+    /** Documento assinado pelo modelo signing_whatsapp_signed (conversa fechada): conta na cota e a Meta cobra. */
+    protected function sendSignedTemplate(Envelope $e, Recipient $r, ?string $media, string $filename, bool $retry): void
+    {
+        if (! $this->whatsapp->ready('signing_whatsapp_signed')) {
+            // Sem o modelo, o aviso de documento concluído com o link (o que o Notifier faria).
+            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(30, keepCurrent: true), 'Documento concluído');
+
             return;
         }
         $account = $e->account;
@@ -467,9 +584,8 @@ class WhatsAppSigning
 
             return;
         }
-        $filename = Str::limit(Str::ascii((string) $e->subject) ?: 'documento', 110, '').' - assinado.pdf';
         try {
-            $media = $this->whatsapp->client()->uploadMedia(app(DocumentStorage::class)->get($e->final_document_path), 'application/pdf', $filename);
+            $media ??= $this->whatsapp->client()->uploadMedia(app(DocumentStorage::class)->get($e->final_document_path), 'application/pdf', $filename);
         } catch (MetaApiException $ex) {
             if ($retry && $ex->transient()) {
                 throw $ex;
