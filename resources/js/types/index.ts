@@ -26,6 +26,12 @@ export interface SharedProps {
     locked: Record<string, string>;
     /** Enviar documento do menu lateral: se o Enviar com IA aparece, se dá para ler agora (o motivo quando não) e as leituras que restam no mês. */
     aiSend: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
+    /** Janela do Enviar documento (12/12/2026): os cartões de como a pessoa assina, a IA e a última escolha do usuário. */
+    sendModes: {
+        modes: { key: SendMode; available: boolean; reason: string | null }[];
+        ai: { shown: boolean; available: boolean; reason: string | null; remaining: number | null };
+        last: { mode: SendMode; ai: Record<string, boolean> };
+    } | null;
     /** Contadores do menu: aguardando você (a sua vez de assinar) e os seus rascunhos. Null sem conta. */
     envelopeCounts: { action: number; drafts: number } | null;
     /** Sino do cabeçalho: novas desde a última abertura do painel (contador) e não lidas. */
@@ -108,6 +114,8 @@ export interface RecipientInfo {
     decline_reason: string | null;
 }
 
+/** Como a pessoa assina, escolhido no Enviar documento: pelo link pessoal (padrão) ou tudo no WhatsApp. */
+export type SendMode = 'link' | 'whatsapp';
 export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document' | 'selfie' | 'whatsapp_sign';
 
 export interface AttachmentRequestInfo {
@@ -184,6 +192,8 @@ export interface FieldInfo {
 export interface EnvelopeInfo {
     id: string;
     is_template: boolean;
+    /** Cartão escolhido no Enviar documento: 'whatsapp' começa cada pessoa na assinatura pelo WhatsApp (null = link). */
+    sign_mode?: SendMode | null;
     template_name: string | null;
     template_description: string | null;
     subject: string | null;

@@ -1,0 +1,101 @@
+{
+    "version": "7.1",
+    "screens": [
+        {
+            "id": "DADOS",
+            "title": "Confirmar assinatura",
+            "data": {
+                "documento": { "type": "string", "__example__": "Contrato de locação" },
+                "codigo": { "type": "string", "__example__": "4F2A9C1E7B3D" }
+            },
+            "layout": {
+                "type": "SingleColumnLayout",
+                "children": [
+                    { "type": "TextHeading", "text": "${data.documento}" },
+                    { "type": "TextCaption", "text": "Código de verificação do documento" },
+                    { "type": "TextBody", "text": "${data.codigo}" },
+                    {
+                        "type": "TextInput",
+                        "name": "cpf",
+                        "label": "Seu CPF",
+                        "input-type": "number",
+                        "required": true,
+                        "min-chars": 11,
+                        "max-chars": 11,
+                        "helper-text": "Só os 11 números"
+                    },
+                    {
+                        "type": "RadioButtonsGroup",
+                        "name": "tipo",
+                        "label": "Documento com foto",
+                        "required": true,
+                        "data-source": [
+                            { "id": "rg", "title": "RG ou CIN" },
+                            { "id": "cnh", "title": "CNH" },
+                            { "id": "other", "title": "Outro documento com foto" }
+                        ]
+                    },
+                    {
+                        "type": "Footer",
+                        "label": "Continuar",
+                        "on-click-action": {
+                            "name": "navigate",
+                            "next": { "type": "screen", "name": "FOTOS" },
+                            "payload": {
+                                "documento": "${data.documento}",
+                                "codigo": "${data.codigo}",
+                                "cpf": "${form.cpf}",
+                                "tipo": "${form.tipo}"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "id": "FOTOS",
+            "title": "Foto do documento",
+            "terminal": true,
+            "success": true,
+            "data": {
+                "documento": { "type": "string", "__example__": "Contrato de locação" },
+                "codigo": { "type": "string", "__example__": "4F2A9C1E7B3D" },
+                "cpf": { "type": "string", "__example__": "52998224725" },
+                "tipo": { "type": "string", "__example__": "rg" }
+            },
+            "layout": {
+                "type": "SingleColumnLayout",
+                "children": [
+                    {
+                        "type": "PhotoPicker",
+                        "name": "fotos",
+                        "label": "Frente e verso do documento",
+                        "description": "Tire 2 fotos pela câmera: primeiro a frente, depois o verso. O documento inteiro, nítido e com boa luz.",
+                        "photo-source": "camera",
+                        "min-uploaded-photos": 2,
+                        "max-uploaded-photos": 2,
+                        "max-file-size-kb": 10240
+                    },
+                    {
+                        "type": "OptIn",
+                        "name": "aceite",
+                        "label": "Li o documento e concordo em assiná-lo",
+                        "required": true
+                    },
+                    {
+                        "type": "TextCaption",
+                        "text": "Ao tocar em Assinar, você assina o documento eletronicamente, nos termos da MP 2.200-2/2001. O ODSign registra o CPF, as fotos do documento, a hora e o seu número na trilha de assinaturas."
+                    },
+                    {
+                        "type": "Footer",
+                        "label": "Assinar",
+                        "on-click-action": {
+                            "name": "complete",
+                            "payload": { "cpf": "${data.cpf}", "tipo": "${data.tipo}", "fotos": "${form.fotos}", "aceite": "${form.aceite}" }
+                        }
+                    }
+                ]
+            }
+        }
+    ]
+}

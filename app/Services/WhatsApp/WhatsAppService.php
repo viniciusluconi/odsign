@@ -412,37 +412,55 @@ class WhatsAppService
         ];
     }
 
-    /** Nome do Flow de confirmação da assinatura pelo WhatsApp na conta da Meta. */
+    /** Nome do Flow de confirmação da assinatura pelo WhatsApp na conta da Meta (CPF e aceite). */
     public const SIGNING_FLOW = 'odsign_confirmar';
 
+    /** Flow da assinatura pelo WhatsApp com a foto do documento pessoal (CPF, tipo, frente e verso pela câmera e aceite). */
+    public const SIGNING_FLOW_DOCUMENT = 'odsign_confirmar_documento';
+
+    /** Opção da ação signing_whatsapp => nome do Flow na Meta (resources/whatsapp/flows/<nome>.json). */
+    public const SIGNING_FLOWS = ['flow_id' => self::SIGNING_FLOW, 'flow_document_id' => self::SIGNING_FLOW_DOCUMENT];
+
     /**
-     * Flow de confirmação da assinatura pelo WhatsApp (CPF e aceite, resources/whatsapp/flows/odsign_confirmar.json):
-     * cria e publica na Meta pela integração, ou reaproveita o que já existe com o mesmo nome (o rascunho é publicado), e
-     * grava o ID nas opções da ação. Nada a fazer quando a ação já tem o ID. Devolve o ID.
+     * Flows da assinatura pelo WhatsApp: cria e publica na Meta pela integração, ou reaproveita o que já existe com o
+     * mesmo nome (o rascunho é publicado), e grava o ID nas opções da ação. Nada a fazer para o que já tem o ID. Devolve
+     * o ID do Flow do CPF (o de sempre).
      */
     public function ensureSigningFlow(): string
     {
         $action = WhatsappAction::firstOrNew(['action' => 'signing_whatsapp']);
-        if ($id = (string) $action->option('flow_id')) {
-            return $id;
-        }
         $client = $this->client();
-        $existing = collect($client->flows())->first(fn ($f) => ($f['name'] ?? null) === self::SIGNING_FLOW && in_array($f['status'] ?? null, ['DRAFT', 'PUBLISHED'], true));
-        if ($existing) {
-            $id = (string) $existing['id'];
-            if ($existing['status'] === 'DRAFT') {
-                $client->publishFlow($id);
+        $remote = null;
+        foreach (self::SIGNING_FLOWS as $option => $name) {
+            if ((string) $action->option($option)) {
+                continue;
             }
-        } else {
-            $json = (string) file_get_contents(resource_path('whatsapp/flows/'.self::SIGNING_FLOW.'.json'));
-            $id = $client->createFlow(self::SIGNING_FLOW, ['OTHER'], (string) json_encode(json_decode($json, true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $remote ??= $client->flows();
+            $existing = collect($remote)->first(fn ($f) => ($f['name'] ?? null) === $name && in_array($f['status'] ?? null, ['DRAFT', 'PUBLISHED'], true));
+            if ($existing) {
+                $id = (string) $existing['id'];
+                if ($existing['status'] === 'DRAFT') {
+                    $client->publishFlow($id);
+                }
+            } else {
+                $json = (string) file_get_contents(resource_path('whatsapp/flows/'.$name.'.json'));
+                $id = $client->createFlow($name, ['OTHER'], (string) json_encode(json_decode($json, true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            }
+            $action->options = [$option => $id] + ($action->options ?? []);
         }
-        $action->options = ['flow_id' => $id] + ($action->options ?? []);
-        $action->active ??= false;
-        $action->save();
-        $this->forget();
+        if ($action->isDirty()) {
+            $action->active ??= false;
+            $action->save();
+            $this->forget();
+        }
 
-        return $id;
+        return (string) $action->option('flow_id');
+    }
+
+    /** O Flow com a foto do documento está publicado e gravado na ação (a forma "Documento pessoal" pelo WhatsApp). */
+    public function signingDocumentFlowReady(): bool
+    {
+        return (bool) preg_match('/^\d{5,30}$/', (string) $this->action('signing_whatsapp')?->option('flow_document_id'));
     }
 
     /**
@@ -604,9 +622,43 @@ class WhatsAppService
         if ($by && ! $row->exists) {
             $row->created_by = $by->id;
         }
+        // Texto ou botões mudaram (edição no app ou no WhatsApp Manager): a correspondência antiga dos parâmetros não vale
+        // mais, e as ações que usam o modelo são associadas de novo. Só o texto conta: o link do PDF de exemplo muda a
+        // cada leitura.
+        $changed = $row->exists && self::shape($row->getOriginal('components')) !== self::shape($row->components);
+        if ($changed) {
+            $row->variables = null;
+        }
         $row->save();
+        if ($changed) {
+            $this->remapActions($row);
+        }
 
         return $row;
+    }
+
+    /** O que define os parâmetros de um modelo: textos, formato do cabeçalho e botões (sem os exemplos). */
+    protected static function shape(mixed $components): string
+    {
+        return (string) json_encode(collect(is_array($components) ? $components : [])->map(fn ($c) => [
+            strtoupper((string) ($c['type'] ?? '')), strtoupper((string) ($c['format'] ?? '')), (string) ($c['text'] ?? ''),
+            collect($c['buttons'] ?? [])->map(fn ($b) => [strtoupper((string) ($b['type'] ?? '')), (string) ($b['text'] ?? ''), (string) ($b['url'] ?? '')])->all(),
+        ])->values()->all());
+    }
+
+    /**
+     * Associa de novo os parâmetros das ações que usam o modelo (texto mudou). O que não der para associar fica em
+     * branco e a ação aparece com a pendência em Mensagens, em vez de sair com a informação no lugar errado.
+     */
+    public function remapActions(WhatsappTemplate $t): void
+    {
+        foreach (WhatsappAction::where('whatsapp_template_id', $t->id)->get() as $a) {
+            $def = WhatsAppActions::get($a->action);
+            if ($def) {
+                $a->update(['mapping' => TemplateSchema::autoMapping($t, $def['variables'])]);
+            }
+        }
+        $this->forget();
     }
 
     /**
@@ -651,7 +703,7 @@ class WhatsAppService
             $t->update(['components' => $payload['components'], 'status' => 'PENDING']);
         }
         $t->refresh()->update(['variables' => $variables ?: null]);
-        $this->forget();
+        $this->remapActions($t);
 
         return $t;
     }

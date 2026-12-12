@@ -296,8 +296,9 @@ class Recipient extends Model
     public static function normalizeAuth(array $methods): array
     {
         $picked = array_values(array_filter(self::AUTH_ORDER, fn ($m) => in_array($m, $methods, true)));
+        // Assinatura pelo WhatsApp vale sozinha ou com o documento pessoal (12/12/2026: a foto da frente e do verso no Flow).
         if (in_array('whatsapp_sign', $picked, true)) {
-            return ['whatsapp_sign'];
+            return in_array('document', $picked, true) ? ['document', 'whatsapp_sign'] : ['whatsapp_sign'];
         }
         if (count($picked) > 1) {
             $picked = array_values(array_diff($picked, ['link']));
@@ -554,7 +555,9 @@ class Recipient extends Model
         $type = $front?->typeLabel();
 
         // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
-        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador';
+        $camera = ($front?->analysis['capture']['source'] ?? null) === 'whatsapp' ? 'pela câmera do celular, no WhatsApp' : 'pela câmera do navegador';
+
+        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados '.$camera;
     }
 
     /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */

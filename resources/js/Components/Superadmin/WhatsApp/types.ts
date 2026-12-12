@@ -70,6 +70,7 @@ export interface WaAction {
     required: boolean | null;
     /** Assinatura pelo WhatsApp: ID do Flow de confirmação (CPF e aceite) publicado na Meta; null nas demais ações. */
     flow_id: string | null;
+    flow_document_id: string | null;
     /** O modelo leva o PDF no cabeçalho, preenchido pelo app. */
     document: boolean;
     ready: boolean;

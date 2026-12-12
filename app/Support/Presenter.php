@@ -75,6 +75,7 @@ class Presenter
         return [
             'id' => $e->id,
             'is_template' => $e->is_template,
+            'sign_mode' => $e->sign_mode,
             'template_name' => $e->template_name,
             'template_description' => $e->template_description,
             'subject' => $e->subject,

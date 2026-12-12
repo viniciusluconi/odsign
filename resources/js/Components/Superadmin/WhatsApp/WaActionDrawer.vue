@@ -23,6 +23,7 @@ const mapping = ref<Record<string, string>>({});
 const active = ref(false);
 const required = ref(true);
 const flowId = ref('');
+const flowDocumentId = ref('');
 const saving = ref(false);
 const errors = ref<Record<string, string>>({});
 const test = useForm({ phone: '' });
@@ -34,6 +35,7 @@ watch(open, (v) => {
     active.value = props.action.active || !props.action.template_id;
     required.value = props.action.required ?? true;
     flowId.value = props.action.flow_id ?? '';
+    flowDocumentId.value = props.action.flow_document_id ?? '';
     errors.value = {};
     test.clearErrors();
 });
@@ -87,7 +89,7 @@ function save() {
             mapping: mapping.value,
             active: active.value && !!templateId.value,
             required: required.value,
-            ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null } : {}),
+            ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null, flow_document_id: flowDocumentId.value.trim() || null } : {}),
         },
         {
             preserveScroll: true,
@@ -161,6 +163,14 @@ function sendTest() {
                     inputmode="numeric"
                     :error="errors.flow_id"
                     help="O Flow com o CPF e o aceite (resources/whatsapp/flows/odsign_confirmar.json), publicado no WhatsApp Manager. O botão Assinar abre este Flow."
+                />
+                <UiInput
+                    v-if="action.flow_id !== null"
+                    v-model="flowDocumentId"
+                    label="ID do Flow com a foto do documento"
+                    inputmode="numeric"
+                    :error="errors.flow_document_id"
+                    help="O Flow com o CPF, a frente e o verso do documento pessoal pela câmera e o aceite (odsign_confirmar_documento.json). Abre no lugar do outro para quem tem também a forma Documento pessoal."
                 />
                 <UiSwitch
                     v-if="action.key === 'phone_verification'"

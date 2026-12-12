@@ -544,7 +544,9 @@ class SigningService
             return ['method' => 'link', 'methods' => ['link'], 'label' => Recipient::AUTH_METHODS['link']];
         }
         // method: a principal (a primeira etapa); methods: todas, na ordem das etapas (várias formas, 28/11/2026).
-        $state = ['method' => $method, 'methods' => $r->authMethods(), 'label' => $r->authLabel()];
+        // Com o documento pessoal (12/12/2026), a assinatura pelo WhatsApp pela página vale como o link: fica só a etapa do
+        // documento.
+        $state = ['method' => $method, 'methods' => array_values(array_diff($r->authMethods(), ['whatsapp_sign'])), 'label' => $r->authLabel()];
         if ($r->usesToken()) {
             $codes = $this->tokenCodes($r);
             $state['token'] = [

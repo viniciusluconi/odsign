@@ -16,6 +16,7 @@ use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SendModes;
 use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -189,7 +190,25 @@ class EnvelopeController extends Controller
         // Contatos › Enviar documento: o contato da agenda da conta entra como primeiro destinatário.
         $request->validate(['contact_id' => ['nullable', 'integer']]);
         $contact = $request->filled('contact_id') ? Contact::query()->where('account_id', $request->user()->account_id)->find($request->integer('contact_id')) : null;
+        // Janela do Enviar documento (12/12/2026): o cartão de como a pessoa assina e o Preencher com IA, lembrados para a
+        // próxima vez. Assinar pelo WhatsApp só com a forma disponível na conta e com um documento.
+        $request->validate(['mode' => ['nullable', 'string', Rule::in(SendModes::MODES)]]);
+        $mode = $request->input('mode');
+        if ($mode) {
+            $modes = app(SendModes::class);
+            $state = $modes->availability($request->user(), $mode);
+            if (! $state['available']) {
+                return back()->with('error', 'A assinatura pelo WhatsApp '.$state['reason']);
+            }
+            if ($mode === 'whatsapp' && count($files) > 1) {
+                return back()->with('error', 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.');
+            }
+            $modes->remember($request->user(), $mode, $request->boolean('ai'));
+        }
         $envelope = $this->service->createDraft($request->user(), contact: $contact);
+        if ($mode === 'whatsapp') {
+            $envelope->forceFill(['sign_mode' => 'whatsapp'])->save();
+        }
         foreach ($files as $file) {
             // Conversão do Word que falhou ou PDF que não se lê (ValidationException de addDocument) e armazenamento fora do
             // ar: o rascunho já existe, então a pessoa segue para ele com o erro (e os arquivos que entraram), em vez de

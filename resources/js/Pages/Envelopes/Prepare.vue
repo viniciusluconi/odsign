@@ -102,6 +102,8 @@ const admin = computed(() => page.props.auth.user?.role === 'admin');
 /** Aviso do limite do mês só quando faltam poucos envelopes (ou nenhum). */
 const quota = computed(() => (props.remaining === null || props.remaining === undefined || props.remaining > 3 ? null : props.remaining));
 const isTemplate = props.envelope.is_template;
+/** Envelope criado pelo cartão Assinar pelo WhatsApp (12/12/2026): cada pessoa começa nele e vale um documento só. */
+const waMode = !isTemplate && props.envelope.sign_mode === 'whatsapp';
 const documents = ref<DocumentInfo[]>([...props.envelope.documents]);
 const uploading = ref(false);
 const dragOver = ref(false);
@@ -168,8 +170,15 @@ function savedChannel(r: EnvelopeInfo['recipients'][number]) {
     if (!r.email && !r.phone) return emailToken ? ('email' as const) : defaultChannel;
     return r.channel ?? (r.email ? ('email' as const) : ('whatsapp' as const));
 }
+/**
+ * Autenticação de quem entra agora: o link pessoal (08/12/2026); no envelope do cartão do WhatsApp (12/12/2026), a
+ * assinatura pelo WhatsApp, que nele é a única forma (com o documento pessoal opcional).
+ */
+const startAuth = (): AuthMethod[] => (waMode ? ['whatsapp_sign'] : ['link']);
+/** Forma de envio de quem entra agora: no envelope do cartão do WhatsApp, sempre o WhatsApp. */
+const startChannel = (): RecipientForm['channel'] => (waMode ? 'whatsapp' : defaultChannel);
 /** Quem entra agora: forma de envio padrão e autenticação pelo link pessoal (08/12/2026). */
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, channel: defaultChannel, phone: '', auth_methods: ['link'], require_tax_id: true, clearCode: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, channel: startChannel(), phone: '', auth_methods: startAuth(), require_tax_id: true, clearCode: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -417,7 +426,8 @@ async function applyAi(x: AiExtraction) {
             continue;
         }
         // Você mesmo: pelo e-mail ou, sem e-mail nem celular no documento, pelo nome. Com outro contato, é outra pessoa.
-        const self = !!me && ((!!s.email && s.email === me.email.toLowerCase()) || (sameText(s.name, me.name) && !s.email && !s.phone));
+        // No cartão do WhatsApp, você também assina pelo WhatsApp, como qualquer pessoa.
+        const self = !waMode && !!me && ((!!s.email && s.email === me.email.toLowerCase()) || (sameText(s.name, me.name) && !s.email && !s.phone));
         const r = blank(form.signing_order_enabled ? ++order : 1);
         if (self && me) {
             Object.assign(r, { name: me.name, email: me.email, channel: 'email', save_contact: false });
@@ -432,6 +442,7 @@ async function applyAi(x: AiExtraction) {
             const byPhone = s.phone && !keepEmail ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
             setChannel(r, byPhone ?? 'email');
         }
+        fitWaMode(r);
         r.sign_as = s.roles.filter((v) => !isAction(v)).slice(0, 3);
         r.sign_as_label = s.role_label ?? '';
         if (r.sign_as.includes('witness') || s.tax_id) r.require_tax_id = true;
@@ -480,7 +491,13 @@ const accept = computed(() => envelopeFileAccept(props.docxEnabled));
 async function upload(files: FileList | File[] | null) {
     if (!files || !files.length) return;
     // Um arquivo por requisição: juntos, vários arquivos passariam do limite do corpo (30 MB) e o proxy responde 413.
-    const list = Array.from(files);
+    let list = Array.from(files);
+    // Assinatura pelo WhatsApp: um documento só (o PDF vai na conversa).
+    if (waMode && documents.value.length + list.length > 1) {
+        toast('A assinatura pelo WhatsApp aceita um documento só.', 'error');
+        if (documents.value.length) return;
+        list = list.slice(0, 1);
+    }
     const tooBig = list.filter((f) => f.size > MAX_UPLOAD_BYTES);
     tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
     uploading.value = true;
@@ -666,13 +683,23 @@ const remindersSummary = computed(() =>
  * WhatsApp ou SMS como forma de envio só quando o convite por esse canal está pronto e incluído no plano (o
  * destinatário já salvo assim mantém a opção).
  */
-const channelOptions = (r: RecipientForm) => [
+const channelOptions = (r: RecipientForm) => waMode && signs(r) ? [{ value: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon }] : [
     { value: 'email', label: 'E-mail', icon: Mail },
     ...((whatsappOn.value && props.whatsapp?.invite) || r.channel === 'whatsapp' ? [{ value: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon }] : []),
     ...((smsOn.value && props.sms?.invite) || r.channel === 'sms' ? [{ value: 'sms', label: 'SMS', icon: MessageSquareText }] : []),
 ];
 function setChannel(r: RecipientForm, v?: string | number | null) {
     r.channel = v === 'whatsapp' || v === 'sms' ? v : 'email';
+    if (waMode) fitWaMode(r);
+}
+/**
+ * Envelope do cartão do WhatsApp: quem assina recebe pelo WhatsApp e assina pelo WhatsApp, com o documento pessoal se
+ * marcado; nada de outras formas (também em rascunhos salvos antes e nas sugestões da IA).
+ */
+function fitWaMode(r: RecipientForm) {
+    if (!waMode || !signs(r) || r.locked) return;
+    r.channel = 'whatsapp';
+    r.auth_methods = AUTH_ORDER.filter((m) => m === 'whatsapp_sign' || (m === 'document' && hasAuth(r, 'document')));
 }
 // ---------------------------------------------------------------- forma de autenticação
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
@@ -690,8 +717,13 @@ const authLockedPlan = (k: AuthMethod) => (AUTH_FEATURES[k] ? locked(AUTH_FEATUR
  * com o envio pelo celular. Ficam a que falta só no plano (desativada, com o nome do plano) e a já escolhida, para dar
  * para desmarcar.
  */
-const authVisible = (r: RecipientForm, k: AuthMethod) =>
-    hasAuth(r, k) || (props.authMethods[k].available ? !channelBlocked(r, k) : !!authLockedPlan(k));
+const authVisible = (r: RecipientForm, k: AuthMethod) => {
+    // Cartão do WhatsApp: só a assinatura pelo WhatsApp e o documento pessoal (a única forma que soma a ela). Envio padrão:
+    // a assinatura pelo WhatsApp não aparece (só a já escolhida, num rascunho antigo, para dar para desmarcar).
+    if (waMode) return k === 'whatsapp_sign' || (k === 'document' && (hasAuth(r, k) || props.authMethods[k].available || !!authLockedPlan(k)));
+    if (k === 'whatsapp_sign' && !isTemplate) return hasAuth(r, k);
+    return hasAuth(r, k) || (props.authMethods[k].available ? !channelBlocked(r, k) : !!authLockedPlan(k));
+};
 const authOptions = (r: RecipientForm) =>
     (Object.keys(props.authMethods) as AuthMethod[]).filter((k) => authVisible(r, k)).map((k) => {
         const off = !props.authMethods[k].available || channelBlocked(r, k);
@@ -710,7 +742,8 @@ const authOptions = (r: RecipientForm) =>
                           : ' (só com envio pelo WhatsApp)'
                       : ''),
             icon: AUTH_ICONS[k],
-            disabled: off && !hasAuth(r, k),
+            // No cartão do WhatsApp, a assinatura pelo WhatsApp fica sempre marcada.
+            disabled: (waMode && k === 'whatsapp_sign') || (off && !hasAuth(r, k)),
         };
     });
 /** Dica do título, com o motivo das indisponíveis que aparecem na lista. */
@@ -730,18 +763,27 @@ const needsAuthPhone = (r: RecipientForm) => signs(r) && (hasAuth(r, 'sms') || h
  */
 const AUTH_ORDER: AuthMethod[] = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link', 'whatsapp_sign'];
 const TOKEN_AUTH: AuthMethod[] = ['email', 'sms', 'whatsapp'];
-/** Formas que valem sozinhas: o link pessoal e a assinatura pelo WhatsApp. */
+/** Formas que valem sozinhas: o link pessoal e a assinatura pelo WhatsApp (esta, também com o documento pessoal, 12/12/2026). */
 const SOLO_AUTH: AuthMethod[] = ['link', 'whatsapp_sign'];
+/** Par aceito: a assinatura pelo WhatsApp com a foto do documento pessoal no Flow. */
+const WA_PAIR: AuthMethod[] = ['whatsapp_sign', 'document'];
 const hasAuth = (r: RecipientForm, m: AuthMethod) => r.auth_methods.includes(m);
 function toggleAuth(r: RecipientForm, m: AuthMethod, on: boolean) {
+    if (waMode && signs(r)) {
+        if (m === 'document') r.auth_methods = AUTH_ORDER.filter((x) => x === 'whatsapp_sign' || (x === 'document' && on));
+        return;
+    }
     let list = r.auth_methods.filter((x) => x !== m);
     if (on) {
-        list = SOLO_AUTH.includes(m) ? [] : list.filter((x) => !SOLO_AUTH.includes(x));
+        const pair = WA_PAIR.includes(m) ? list.filter((x) => WA_PAIR.includes(x) && x !== m && (m === 'whatsapp_sign' || x === 'whatsapp_sign')) : [];
+        list = SOLO_AUTH.includes(m) ? pair : [...list.filter((x) => !SOLO_AUTH.includes(x)), ...pair];
         if (TOKEN_AUTH.includes(m)) list = list.filter((x) => !TOKEN_AUTH.includes(x));
         list.push(m);
     }
     r.auth_methods = AUTH_ORDER.filter((x) => list.includes(x));
 }
+// Rascunho do cartão do WhatsApp salvo antes: cada pessoa que assina entra nas regras dele.
+if (waMode) form.recipients.forEach(fitWaMode);
 // ---------------------------------------------------------------- papel na assinatura ("assinar como")
 const ROLE_KIND = Object.fromEntries(props.signAsOptions.map((o) => [o.value, o.kind]));
 const isAction = (v?: string) => !!v && ROLE_KIND[v] !== undefined && ROLE_KIND[v] !== 'sign';
@@ -769,7 +811,10 @@ function setRole(r: RecipientForm, idx: number, v?: string | number | null) {
             r.sign_as = [];
             return;
         }
-        if (!signs(r)) r.type = 'signer';
+        if (!signs(r)) {
+            r.type = 'signer';
+            fitWaMode(r);
+        }
         // Ação (aprovar, homologar, acusar recebimento) fica sozinha; "Assinar" tira todos os papéis.
         r.sign_as = !value ? [] : isAction(value) ? [value] : [value, ...r.sign_as.slice(1).filter((x) => x && x !== value && !isAction(x))];
     } else {
@@ -903,7 +948,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             </ul>
                             <!-- Área de envio: grande enquanto não há documento; depois, uma faixa para carregar mais -->
                             <label
-                                v-if="!documentsLocked"
+                                v-if="!documentsLocked && !(waMode && documents.length)"
                                 class="ods-dropzone"
                                 :class="documents.length ? 'min-h-18 justify-center gap-x-3 gap-y-2 px-4 py-3 text-center' : 'ods-dropzone--center min-h-[230px]'"
                                 :data-dragging="dragOver"
@@ -925,7 +970,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     <span class="ods-button ods-button--primary ods-button--md">Carregar</span>
                                     <span class="text-xs text-on-surface-variant">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
-                                <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
+                                <input type="file" class="sr-only" :multiple="!waMode" :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
                             </label>
                             <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
                         </div>
@@ -937,8 +982,11 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <UiCollapseHeading v-model:open="sections.recipients" title="Adicionar destinatários" controls="secao-recipients" />
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
+                            <UiAlert v-if="waMode" tone="accent" :icon="WhatsAppIcon" title="Assinatura pelo WhatsApp">
+                                Cada pessoa recebe o PDF no WhatsApp e assina no próprio chat, confirmando com o CPF. Para pedir também a foto do documento, marque Documento pessoal na autenticação.
+                            </UiAlert>
                             <div class="flex flex-wrap gap-6">
-                                <UiCheckbox v-if="!isTemplate" v-model="onlySigner" label="Sou o único signatário" />
+                                <UiCheckbox v-if="!isTemplate && !waMode" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
                             </div>
                             <!-- Envio com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
@@ -1180,7 +1228,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-on-surface-variant">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
                             <div class="flex flex-wrap gap-2">
                                 <UiButton variant="primary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
-                                <UiButton v-if="!isTemplate && !meIncluded && !onlySigner" variant="secondary" @click="addMe">Incluir-me</UiButton>
+                                <UiButton v-if="!isTemplate && !waMode && !meIncluded && !onlySigner" variant="secondary" @click="addMe">Incluir-me</UiButton>
                             </div>
                         </div>
                     </UiCollapse>

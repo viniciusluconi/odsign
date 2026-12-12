@@ -12,6 +12,7 @@ use App\Services\FeatureManager;
 use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\PhoneVerification;
+use App\Services\SendModes;
 use App\Services\Support\SupportChat;
 use App\Support\Branding;
 use App\Support\PlanLocks;
@@ -58,6 +59,8 @@ class HandleInertiaRequests extends Middleware
             'locked' => fn () => $request->routeIs('superadmin.*') ? [] : PlanLocks::for($user),
             // Enviar documento do menu lateral (12/12/2026): a janela com Enviar com IA ao lado do envio normal, quando a IA aparece para a pessoa.
             'aiSend' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? app(AiReadings::class)->state($user) : null,
+            // Janela do Enviar documento: os cartões de como a pessoa assina, a IA e a última escolha do usuário.
+            'sendModes' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? app(SendModes::class)->state($user) : null,
             // Contadores do menu (Aguardando você e Rascunhos), em todas as páginas do app (o Superadmin não tem o menu).
             'envelopeCounts' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? $this->envelopeCounts($user) : null,
             // Sino do cabeçalho: novas (contador) e não lidas; depois o painel consulta /notificacoes/resumo a cada minuto.

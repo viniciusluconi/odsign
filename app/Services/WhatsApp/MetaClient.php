@@ -68,13 +68,15 @@ class MetaClient
         return $this->phoneNumberId;
     }
 
-    protected function http(): PendingRequest
+    /** $json: corpo em JSON (sem ele, o envio de arquivo escolhe o formato: o Content-Type do JSON estraga o multipart). */
+    protected function http(bool $json = true): PendingRequest
     {
         if (! $this->token) {
             throw new MetaApiException('Informe o token de acesso da Meta.');
         }
 
-        $http = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()->asJson()
+        $http = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson();
+        $http = ($json ? $http->asJson() : $http)
             ->connectTimeout(10)->timeout(20)->withToken($this->token)->withHeaders(['User-Agent' => 'ODSign']);
 
         // Com o segredo do app, toda chamada leva a prova do token (exigida quando o app ativa "Require App Secret").
@@ -403,7 +405,9 @@ class MetaClient
     public function uploadMedia(string $bytes, string $mime, string $filename): string
     {
         try {
-            $res = $this->http()->asMultipart()->timeout(120)
+            // Sem asJson(): o Content-Type "application/json" ficava no multipart e a Meta não lia os campos ("The
+            // parameter messaging_product is required", 11/12/2026), e o pedido com o PDF caía para o convite com link.
+            $res = $this->http(json: false)->asMultipart()->timeout(120)
                 ->attach('file', $bytes, $filename, ['Content-Type' => $mime])
                 ->post($this->phone().'/media', ['messaging_product' => 'whatsapp', 'type' => $mime]);
         } catch (ConnectionException) {
@@ -415,6 +419,35 @@ class MetaClient
         $id = $res->json('id');
 
         return is_string($id) && $id !== '' ? $id : throw new MetaApiException('Meta: o envio do arquivo não devolveu o ID da mídia.');
+    }
+
+    /**
+     * Baixa uma mídia recebida (a foto do documento enviada pelo Flow): GET /{media-id} dá o endereço temporário (5 min) e
+     * o arquivo vem dele, com o mesmo token. Devolve os bytes e o tipo; recusa acima de $maxBytes.
+     *
+     * @return array{bytes: string, mime: string}
+     */
+    public function downloadMedia(string $id, int $maxBytes = 20 * 1024 * 1024): array
+    {
+        if (! preg_match('/^\d{5,40}$/', $id)) {
+            throw new MetaApiException('Meta: identificador de mídia inválido.');
+        }
+        $info = $this->call('get', $id);
+        $url = (string) ($info['url'] ?? '');
+        if (! str_starts_with($url, 'https://') || (int) ($info['file_size'] ?? 0) > $maxBytes) {
+            throw new MetaApiException('Meta: a mídia não está disponível para download.');
+        }
+        try {
+            // Sem appsecret_proof: o endereço vem assinado pela Meta e não aceita parâmetros a mais.
+            $res = Http::withToken((string) $this->token)->withHeaders(['User-Agent' => 'ODSign'])->connectTimeout(10)->timeout(60)->get($url);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful() || strlen($res->body()) > $maxBytes) {
+            throw new MetaApiException('Meta: não foi possível baixar a mídia (HTTP '.$res->status().').');
+        }
+
+        return ['bytes' => $res->body(), 'mime' => (string) ($info['mime_type'] ?? $res->header('Content-Type'))];
     }
 
     /**

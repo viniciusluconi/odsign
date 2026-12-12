@@ -14,11 +14,13 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 
 - **Início:** ao lado de **Enviar documento** (igual a hoje, sem IA), **Enviar com IA**: escolhe o arquivo, cria o
   envelope com ele e abre Preparar já lendo. Soltar o arquivo na área do Início continua sem IA.
-- **Menu lateral (12/12/2026):** com o Enviar com IA disponível para a pessoa (`aiSend.shown`, compartilhado pelo
-  `HandleInertiaRequests`), **Enviar documento** abre a janela "Como você quer enviar?" (`SendChoiceDialog`) com dois
-  cartões: Enviar documento (como sempre) e Enviar com IA, com o selo Grátis e o ícone animado da IA (`AiSparkIcon`),
-  que pede o arquivo e segue como no Início. Leituras do mês acabadas: o cartão da IA desativado com o motivo. Sem a IA,
-  o botão cria o envelope direto, sem a janela.
+- **Menu lateral (12/12/2026, reorganizado no mesmo dia):** **Enviar documento** abre sempre a janela "Como a pessoa vai
+  assinar?" (`SendChoiceDialog`, prop `sendModes` do `HandleInertiaRequests`, `App\Services\SendModes`), que separa duas
+  escolhas: o cartão de como a pessoa assina (Envio padrão, pelo link pessoal; Assinar pelo WhatsApp) e, dentro de cada
+  cartão, o interruptor **Preencher com IA** (com o selo Grátis e o `AiSparkIcon`). O Enviar com IA deixou de ser um cartão:
+  ligado, o Continuar vira "Escolher os documentos" e segue como no Início (no WhatsApp, um arquivo só). Leituras do mês
+  acabadas: o interruptor desativado com o motivo; sem a IA para a pessoa, o interruptor não aparece. Detalhes em
+  `docs/modulos/envelopes-send.md` › Janela do Enviar documento.
 - **Botões da IA (12/12/2026):** Enviar com IA (Início) e Preencher com IA (Preparar) com o visual do cartão da IA
   da janela: contornado com o contorno em degradê azul girando, as faíscas do `AiSparkIcon` (20 px, em azul e sem o fundo, pulsando)
   no lugar da faísca e a sombra no primary com o mouse (`.ods-button--ai`); desativados, o contorno apagado e as faíscas
