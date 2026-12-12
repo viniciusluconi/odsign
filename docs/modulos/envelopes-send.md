@@ -74,7 +74,10 @@ envelopes em leituras por mês; o administrador desliga para a conta em Configur
 ## Janela do Enviar documento (12/12/2026)
 
 O **Enviar documento** do menu lateral abre sempre a janela "Como a pessoa vai assinar?" (`SendChoiceDialog.vue`), com
-duas escolhas separadas:
+duas escolhas separadas. Os botões Enviar documento do Início e de Envelopes abrem a mesma janela, e os arquivos
+arrastados ou escolhidos na área de envio do Início também (12/12/2026, prop `files`): a janela mostra os arquivos acima
+dos cartões, o cartão de um documento só fica indisponível com mais de um arquivo, e o Continuar cria o envelope com
+eles (`files`, `mode` e `ai`), sem pedir o arquivo de novo. Sem a janela (`sendModes` nulo), tudo segue direto (cria o envelope ou sobe os arquivos). As escolhas:
 
 | Escolha | Como |
 |---|---|

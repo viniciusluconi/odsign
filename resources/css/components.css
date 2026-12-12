@@ -2514,6 +2514,23 @@
         border-top: 1px solid var(--outline-variant);
         width: 100%;
     }
+    /* Arquivos já escolhidos no Início (12/12/2026): uma linha acima dos cartões, com o ícone e os nomes. */
+    .ods-send-choice-files {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        min-width: 0;
+        margin: 0 0 1rem;
+        padding: .625rem .875rem;
+        border-radius: var(--shape-sm);
+        background: var(--surface-container-low);
+        color: var(--on-surface);
+        font: var(--type-body-medium);
+    }
+    .ods-send-choice-files > svg {
+        flex: none;
+        color: var(--accent-600);
+    }
     .ods-send-choice-status {
         display: inline-flex;
         align-items: center;

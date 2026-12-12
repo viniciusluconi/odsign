@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import AiSparkIcon from '@/Components/AiSparkIcon.vue';
+import SendChoiceDialog from '@/Components/SendChoiceDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
@@ -30,14 +30,22 @@ const props = defineProps<{
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
-    /** Envio com IA: aparece ao lado do Enviar documento quando a IA está disponível para a conta. */
+    /** Envio com IA (estado da conta); desde 12/12/2026 a escolha fica na janela do Enviar documento, sem botão próprio aqui. */
     ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
 }>();
 const page = usePage();
 const { has } = useFeature();
 // Criar o envelope e Assinar: o carregamento no botão e um clique só (o duplo criava dois rascunhos).
 const { busy, run } = useBusyAction();
-const start = () => run('start', route('envelopes.store'));
+// Enviar documento (12/12/2026): abre a janela do menu lateral (como a pessoa assina e Preencher com IA); sem ela, cria o envelope direto.
+const choiceOpen = ref(false);
+/** Arquivos arrastados ou escolhidos na área de envio: vão para a janela, que cria o envelope com eles. */
+const choiceFiles = ref<File[] | null>(null);
+const start = () => {
+    if (!page.props.sendModes) return run('start', route('envelopes.store'));
+    choiceFiles.value = null;
+    choiceOpen.value = true;
+};
 const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
@@ -57,9 +65,8 @@ const touch = typeof window !== 'undefined' && window.matchMedia?.('(hover: none
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-/** Enviar com IA: escolhe o arquivo, cria o envelope com ele e abre Preparar já lendo (soltar o arquivo continua sem IA). */
-const aiInput = ref<HTMLInputElement | null>(null);
-function upload(files: FileList | File[] | null | undefined, ai = false) {
+/** Arquivos soltos ou escolhidos: conferidos aqui e levados à janela (12/12/2026); sem a janela, sobem direto. */
+function upload(files: FileList | File[] | null | undefined) {
     const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
     if (list.length > 10) {
@@ -74,14 +81,19 @@ function upload(files: FileList | File[] | null | undefined, ai = false) {
         if (fileInput.value) fileInput.value.value = '';
         return;
     }
-    router.post(route('envelopes.store'), ai ? { files: list, ai: 1 } : { files: list }, {
+    if (page.props.sendModes) {
+        choiceFiles.value = list;
+        choiceOpen.value = true;
+        if (fileInput.value) fileInput.value.value = '';
+        return;
+    }
+    router.post(route('envelopes.store'), { files: list }, {
         forceFormData: true,
         onStart: () => (uploading.value = true),
         // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
         onFinish: () => {
             uploading.value = false;
             if (fileInput.value) fileInput.value.value = '';
-            if (aiInput.value) aiInput.value.value = '';
         },
         onError: (e) => toast((Object.values(e)[0] as string) ?? 'Não foi possível enviar o arquivo.', 'error'),
     });
@@ -195,7 +207,8 @@ const planBanner = computed(() => {
             <div class="ods-home-grid">
                 <div class="ods-home-column">
                     <!-- Área de envio (04/12/2026, no lugar dos atalhos): arrastar os documentos até ela (ou escolher no computador)
-                         já começa o envelope com eles; Enviar documento cria o envelope e abre Preparar. -->
+                         abre a janela do Enviar documento com eles (12/12/2026; como a pessoa assina e Preencher com IA), que cria o
+                         envelope; Enviar documento abre a mesma janela, como no menu lateral (sem o botão Enviar com IA). -->
                     <section v-if="canSend" class="ods-dropzone" :data-dragging="dragging" :aria-busy="uploading" aria-labelledby="enviar-documentos">
                         <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
                         <div class="ods-dropzone-text">
@@ -209,13 +222,9 @@ const planBanner = computed(() => {
                                 <button type="button" class="ods-dropzone-pick ods-hit" :disabled="uploading" @click="fileInput?.click()">escolher no {{ touch ? 'celular' : 'computador' }}</button>
                             </p>
                         </div>
-                        <div class="ods-dropzone-action flex flex-wrap gap-2">
+                        <div class="ods-dropzone-action">
                             <UiButton variant="primary" :disabled="uploading" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
-                            <span v-if="ai?.shown" v-tooltip="ai.available ? null : ai.reason" class="inline-flex">
-                                <UiButton variant="secondary" class="ods-button--ai" :disabled="uploading || !ai.available" @click="aiInput?.click()"><AiSparkIcon :size="20" />Enviar com IA</UiButton>
-                            </span>
                         </div>
-                        <input v-if="ai?.shown" ref="aiInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files, true)" />
                         <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                     </section>
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
@@ -302,6 +311,7 @@ const planBanner = computed(() => {
                 </aside>
             </div>
         </div>
+        <SendChoiceDialog v-if="canSend" v-model:open="choiceOpen" :files="choiceFiles" />
         <UiModal v-model:open="aboutOpen" title="Conte sobre você">
             <form id="about-form" class="space-y-6" @submit.prevent="saveAbout">
                 <div>

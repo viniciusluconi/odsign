@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type Component } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { FilePlus2, WhatsApp } from '@/icons';
+import { FilePlus2, FileText, WhatsApp } from '@/icons';
 import AiSparkIcon from '@/Components/AiSparkIcon.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -21,8 +21,12 @@ import type { SendMode } from '@/types';
  * preenche os dados (interruptor Preencher com IA, o envio com IA de sempre: pede o arquivo, cria o envelope com ele e
  * abre Preparar já lendo). A janela abre no último cartão e com a última posição do interruptor de cada um (guardados no
  * servidor ao continuar, `SendModes`). Um canal novo é mais uma entrada em CARDS e em `SendModes::MODES`.
+ * `files` (12/12/2026): os arquivos já escolhidos no Início (arrastados ou pelo "escolher no computador"); com eles,
+ * Continuar cria o envelope com os arquivos, com ou sem a IA, sem pedir o arquivo de novo.
  */
 const open = defineModel<boolean>('open', { default: false });
+const props = defineProps<{ files?: File[] | null }>();
+const chosen = computed(() => props.files ?? []);
 
 const page = usePage();
 const { has, locked } = useFeature();
@@ -61,8 +65,11 @@ const cards = computed(() =>
     CARDS.map((c) => {
         const mode = state.value?.modes.find((m) => m.key === c.key);
         const plan = c.feature ? locked(c.feature) : null;
-        const available = !!mode?.available;
-        return { ...c, available, reason: available ? null : plan ? `No plano ${plan}.` : capitalize(mode?.reason ?? 'Indisponível no momento.') };
+        // Arquivos já escolhidos: o canal de um documento só não serve para mais de um.
+        const tooMany = !!c.single && chosen.value.length > 1;
+        const available = !!mode?.available && !tooMany;
+        const reason = tooMany && mode?.available ? `Um documento só: você escolheu ${chosen.value.length} arquivos.` : plan ? `No plano ${plan}.` : capitalize(mode?.reason ?? 'Indisponível no momento.');
+        return { ...c, available, reason: available ? null : reason };
     }),
 );
 
@@ -96,9 +103,10 @@ const uploading = ref(false);
 const busy = computed(() => uploading.value);
 const fileInput = ref<HTMLInputElement | null>(null);
 
-/** Continuar: sem IA, cria o envelope e abre Preparar; com IA, pede o arquivo antes. */
+/** Continuar: com os arquivos do Início, cria o envelope com eles; sem IA, cria o envelope e abre Preparar; com IA, pede o arquivo antes. */
 function proceed() {
     if (busy.value || !current.value.available) return;
+    if (chosen.value.length) return upload(chosen.value, useAi.value);
     if (useAi.value) return fileInput.value?.click();
     open.value = false;
     run('start', route('envelopes.store'), { mode: selected.value, ai: 0 });
@@ -107,7 +115,7 @@ function clearInput() {
     if (fileInput.value) fileInput.value.value = '';
 }
 // Os mesmos limites do Início e de Preparar, antes de subir (acima de 25 MB o proxy recusa o corpo com 413).
-function upload(files: FileList | null | undefined) {
+function upload(files: FileList | File[] | null | undefined, ai = true) {
     const list = Array.from(files ?? []);
     if (!list.length || busy.value) return;
     if (current.value.single && list.length > 1) {
@@ -123,7 +131,7 @@ function upload(files: FileList | null | undefined) {
         tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
         return clearInput();
     }
-    router.post(route('envelopes.store'), { files: list, ai: 1, mode: selected.value }, {
+    router.post(route('envelopes.store'), { files: list, ai: ai ? 1 : 0, mode: selected.value }, {
         forceFormData: true,
         onStart: () => (uploading.value = true),
         onSuccess: () => (open.value = false),
@@ -138,6 +146,10 @@ function upload(files: FileList | null | undefined) {
 
 <template>
     <UiModal v-model:open="open" title="Como a pessoa vai assinar?" size="lg" :dismissible="!busy">
+        <p v-if="chosen.length" class="ods-send-choice-files">
+            <FileText :size="20" aria-hidden="true" />
+            <span class="min-w-0 truncate" v-tooltip.truncated="chosen.map((f) => f.name).join(', ')">{{ chosen.length === 1 ? chosen[0].name : `${chosen.length} arquivos: ${chosen.map((f) => f.name).join(', ')}` }}</span>
+        </p>
         <div class="ods-choice-grid" role="radiogroup" aria-label="Como a pessoa vai assinar">
             <div
                 v-for="c in cards"
@@ -194,7 +206,7 @@ function upload(files: FileList | null | undefined) {
         <template #footer>
             <span v-if="uploading" class="ods-send-choice-status" role="status"><UiSpinner size="sm" decorative />Enviando arquivo…</span>
             <UiButton variant="ghost" :disabled="busy" @click="open = false">Cancelar</UiButton>
-            <UiButton :disabled="busy || !current.available" @click="proceed">{{ useAi ? (current.single ? 'Escolher o documento' : 'Escolher os documentos') : 'Continuar' }}</UiButton>
+            <UiButton :disabled="busy || !current.available" @click="proceed">{{ useAi && !chosen.length ? (current.single ? 'Escolher o documento' : 'Escolher os documentos') : 'Continuar' }}</UiButton>
         </template>
     </UiModal>
 </template>
