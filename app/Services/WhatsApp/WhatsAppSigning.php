@@ -70,12 +70,14 @@ class WhatsAppSigning
         $on = $user ? $fm->enabled('whatsapp_signing', $user) : $fm->enabledForAccount('whatsapp_signing', $account);
         $quota = $this->whatsapp->quota($account);
 
+        // code: off (funcionalidade desligada), plan (o plano não tem WhatsApp), not_ready (ação não pronta), quota (o mês
+        // acabou); o item Aceite via WhatsApp do menu lateral some em off e not_ready, tem cadeado em plan e avisa em quota.
         return match (true) {
-            ! $on => ['available' => false, 'reason' => 'não está liberada para a sua conta.'],
-            $quota['limit'] !== null && $quota['limit'] <= 0 => ['available' => false, 'reason' => 'o envio pelo WhatsApp não está incluído no seu plano.'],
-            ! $this->whatsapp->ready('signing_whatsapp') => ['available' => false, 'reason' => 'ainda não foi ativada na plataforma.'],
-            $quota['remaining'] === 0 => ['available' => false, 'reason' => 'o limite mensal pelo WhatsApp do seu plano foi atingido.'],
-            default => ['available' => true, 'reason' => null],
+            ! $on => ['available' => false, 'reason' => 'não está liberada para a sua conta.', 'code' => 'off'],
+            $quota['limit'] !== null && $quota['limit'] <= 0 => ['available' => false, 'reason' => 'o envio pelo WhatsApp não está incluído no seu plano.', 'code' => 'plan'],
+            ! $this->whatsapp->ready('signing_whatsapp') => ['available' => false, 'reason' => 'ainda não foi ativada na plataforma.', 'code' => 'not_ready'],
+            $quota['remaining'] === 0 => ['available' => false, 'reason' => 'o limite mensal pelo WhatsApp do seu plano foi atingido.', 'code' => 'quota'],
+            default => ['available' => true, 'reason' => null, 'code' => null],
         };
     }
 

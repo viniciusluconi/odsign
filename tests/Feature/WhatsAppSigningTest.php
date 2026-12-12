@@ -559,31 +559,34 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame($status, $env->fresh()->status);
     }
 
-    public function test_send_window_cards_remember_the_choice_and_respect_the_whatsapp_switch(): void
+    public function test_whatsapp_send_mode_follows_the_switch_and_takes_one_document(): void
     {
-        // Funcionalidade desligada: o cartão do WhatsApp vem desativado, com o motivo, e o envio por ele é barrado.
+        // Funcionalidade desligada: o modo WhatsApp vem indisponível com o código que esconde o item do menu lateral, e o
+        // envio por ele é barrado.
         $this->ready(feature: false);
         $sender = $this->sender();
         $modes = $this->actingAs($sender)->get(route('home'))->viewData('page')['props']['sendModes'];
         $this->assertSame(['link', 'whatsapp'], array_column($modes['modes'], 'key'));
         $this->assertSame([true, false], array_column($modes['modes'], 'available'));
-        $this->assertSame(['mode' => 'link', 'ai' => ['link' => false, 'whatsapp' => false]], $modes['last']);
+        $this->assertSame([null, 'off'], array_column($modes['modes'], 'code'));
+        $this->assertArrayNotHasKey('last', $modes);
         $count = Envelope::count();
         $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertSessionHas('error');
         $this->assertSame($count, Envelope::count());
 
-        // Ligada: o envelope nasce no modo WhatsApp e a escolha fica guardada (o interruptor de cada cartão à parte).
+        // Ligada: o item Aceite via WhatsApp cria o envelope no modo WhatsApp; o Enviar documento, no envio padrão.
         Feature::where('key', 'whatsapp_signing')->update(['default_enabled' => true]);
         app(FeatureManager::class)->flush();
-        $this->post(route('envelopes.store'), ['mode' => 'link', 'ai' => 1])->assertRedirect();
-        $this->post(route('envelopes.store'), ['mode' => 'whatsapp', 'ai' => 0])->assertRedirect();
+        $this->assertSame([true, true], array_column($this->get(route('home'))->viewData('page')['props']['sendModes']['modes'], 'available'));
+        $this->post(route('envelopes.store'))->assertRedirect();
+        $this->assertNull(Envelope::latest('created_at')->latest('id')->first()->sign_mode);
+        $this->post(route('envelopes.store'), ['mode' => 'whatsapp'])->assertRedirect();
         $this->assertSame('whatsapp', Envelope::latest('created_at')->latest('id')->first()->sign_mode);
-        $this->assertSame(['mode' => 'whatsapp', 'ai' => ['link' => true, 'whatsapp' => false]], $sender->fresh()->send_choice);
-        $this->assertSame('whatsapp', $this->get(route('home'))->viewData('page')['props']['sendModes']['last']['mode']);
+        $this->assertNull($sender->fresh()->send_choice, 'sem a janela, a escolha não é mais guardada');
 
         // Um documento só pelo WhatsApp.
         $count = Envelope::count();
-        $this->post(route('envelopes.store'), ['mode' => 'whatsapp', 'ai' => 1, 'files' => [$this->fixturePdf(), $this->fixturePdf()]])->assertSessionHas('error');
+        $this->post(route('envelopes.store'), ['mode' => 'whatsapp', 'files' => [$this->fixturePdf(), $this->fixturePdf()]])->assertSessionHas('error');
         $this->assertSame($count, Envelope::count());
     }
 

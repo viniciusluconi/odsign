@@ -18,7 +18,6 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
-import SendChoiceDialog from '@/Components/SendChoiceDialog.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
@@ -146,9 +145,8 @@ function primary(e: EnvelopeRow): { label: string; run: () => void; primary?: bo
     if (e.status === 'completed') return { label: 'Baixar', run: () => (window.location.href = route('envelopes.download', [e.id, 'signed'])) };
     return canSend.value ? { label: 'Duplicar', run: () => post(e.id, route('envelopes.duplicate', e.id)) } : open;
 }
-// Enviar documento (12/12/2026): a janela do menu lateral (como a pessoa assina e Preencher com IA); sem ela, cria o envelope direto.
-const choiceOpen = ref(false);
-const start = () => (page.props.sendModes ? (choiceOpen.value = true) : post('start', route('envelopes.store')));
+// Enviar documento: o envio padrão, direto para Preparar (o Aceite via WhatsApp tem item próprio no menu lateral, 12/12/2026).
+const start = () => post('start', route('envelopes.store'));
 function rowMenu(e: EnvelopeRow) {
     return envelopeMenu(e, {
         canManage: canManage(e),
@@ -299,7 +297,6 @@ const showSender = computed(() => user.value.role !== 'sender');
         <VoidDialog v-model:open="voidOpen" :envelope-id="voidId" />
         <CorrectDialog v-model:open="correctOpen" :envelope-id="correctId" />
         <MoveDialog v-model:open="moveOpen" :ids="moveIds" @done="selected = []" />
-        <SendChoiceDialog v-if="canSend" v-model:open="choiceOpen" />
         <FolderNameDialog v-if="currentFolder" v-model:open="renameOpen" :folder="currentFolder" />
         <ConfirmDialog v-model:request="confirmRequest" />
     </AppLayout>

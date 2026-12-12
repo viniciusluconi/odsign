@@ -12,18 +12,11 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 
 ## O que a pessoa vê
 
-- **Início (12/12/2026):** sem o botão Enviar com IA. **Enviar documento** abre a mesma janela do menu lateral (abaixo),
-  e os arquivos arrastados ou escolhidos na área de envio também: a janela abre com eles, e o Continuar cria o envelope
-  com esses arquivos, com ou sem o Preencher com IA (sem pedir o arquivo de novo). O mesmo em Envelopes.
-- **Menu lateral (12/12/2026, reorganizado no mesmo dia):** **Enviar documento** abre sempre a janela "Como a pessoa vai
-  assinar?" (`SendChoiceDialog`, prop `sendModes` do `HandleInertiaRequests`, `App\Services\SendModes`), que separa duas
-  escolhas: o cartão de como a pessoa assina (Envio padrão, pelo link pessoal; Assinar pelo WhatsApp) e, dentro de cada
-  cartão, o interruptor **Preencher com IA** (com o selo Grátis e o `AiSparkIcon`). O Enviar com IA deixou de ser um cartão:
-  ligado, o Continuar vira "Escolher os documentos" e segue como no Início (no WhatsApp, um arquivo só). Leituras do mês
-  acabadas: o interruptor desativado com o motivo; sem a IA para a pessoa, o interruptor não aparece. Detalhes em
-  `docs/modulos/envelopes-send.md` › Janela do Enviar documento.
-- **Botões da IA (12/12/2026):** Preencher com IA (Preparar; o Enviar com IA do Início saiu no mesmo dia) com o visual do cartão da IA
-  da janela: contornado com o contorno em degradê azul girando, as faíscas do `AiSparkIcon` (20 px, em azul e sem o fundo, pulsando)
+- **Sem janela nem botão próprio (12/12/2026):** o Enviar com IA do Início e a janela do Enviar documento (com o
+  interruptor Preencher com IA em cada cartão) saíram no mesmo dia. Os botões Enviar documento e o item Aceite via
+  WhatsApp do menu lateral abrem Preparar, e a IA fica no **Preencher com IA** de lá, nos dois modos
+  (`docs/modulos/envelopes-send.md` › Envio padrão e Aceite via WhatsApp).
+- **Botão da IA (12/12/2026):** Preencher com IA (Preparar): contornado com o contorno em degradê azul girando, as faíscas do `AiSparkIcon` (20 px, em azul e sem o fundo, pulsando)
   no lugar da faísca e a sombra no primary com o mouse (`.ods-button--ai`); desativados, o contorno apagado e as faíscas
   na cor do texto desativado, paradas.
 - **Preparar › Adicionar destinatários:** **Preencher com IA**, com um documento anexado (cobre todos os caminhos de

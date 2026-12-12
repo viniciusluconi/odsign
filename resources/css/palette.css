@@ -117,6 +117,7 @@
     --branco: #ffffff;
     --nanquim: #181c1f; /* neutral 10 */
     --selo: #098356; /* selo da marca */
+    --whatsapp: #25d366; /* verde da marca do WhatsApp, só no ícone do item Aceite via WhatsApp do menu lateral (12/12/2026) */
     --ultramar: var(--primary);
     --luz: #a1c9fd; /* primary 80 */
     --nevoa: var(--surface-container-high);

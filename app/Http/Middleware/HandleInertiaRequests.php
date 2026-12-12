@@ -6,7 +6,6 @@ use App\Http\Controllers\ImpersonationController;
 use App\Models\Envelope;
 use App\Models\Folder;
 use App\Models\User;
-use App\Services\Ai\AiReadings;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\Help\HelpCenter;
@@ -57,9 +56,7 @@ class HandleInertiaRequests extends Middleware
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
             // Recursos fora do plano da conta, com o plano mais barato que os tem: o app mostra cadeado em vez de esconder.
             'locked' => fn () => $request->routeIs('superadmin.*') ? [] : PlanLocks::for($user),
-            // Enviar documento do menu lateral (12/12/2026): a janela com Enviar com IA ao lado do envio normal, quando a IA aparece para a pessoa.
-            'aiSend' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? app(AiReadings::class)->state($user) : null,
-            // Janela do Enviar documento: os cartões de como a pessoa assina, a IA e a última escolha do usuário.
+            // Modos de envio (12/12/2026): a disponibilidade do Aceite via WhatsApp, para o item do menu lateral.
             'sendModes' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? app(SendModes::class)->state($user) : null,
             // Contadores do menu (Aguardando você e Rascunhos), em todas as páginas do app (o Superadmin não tem o menu).
             'envelopeCounts' => fn () => $user?->account_id && ! $request->routeIs('superadmin.*') ? $this->envelopeCounts($user) : null,

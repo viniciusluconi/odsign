@@ -102,7 +102,7 @@ const admin = computed(() => page.props.auth.user?.role === 'admin');
 /** Aviso do limite do mês só quando faltam poucos envelopes (ou nenhum). */
 const quota = computed(() => (props.remaining === null || props.remaining === undefined || props.remaining > 3 ? null : props.remaining));
 const isTemplate = props.envelope.is_template;
-/** Envelope criado pelo cartão Assinar pelo WhatsApp (12/12/2026): cada pessoa começa nele e vale um documento só. */
+/** Envelope do Aceite via WhatsApp (item do menu lateral, 12/12/2026): cada pessoa começa nele e vale um documento só. */
 const waMode = !isTemplate && props.envelope.sign_mode === 'whatsapp';
 const documents = ref<DocumentInfo[]>([...props.envelope.documents]);
 const uploading = ref(false);
@@ -171,11 +171,11 @@ function savedChannel(r: EnvelopeInfo['recipients'][number]) {
     return r.channel ?? (r.email ? ('email' as const) : ('whatsapp' as const));
 }
 /**
- * Autenticação de quem entra agora: o link pessoal (08/12/2026); no envelope do cartão do WhatsApp (12/12/2026), a
+ * Autenticação de quem entra agora: o link pessoal (08/12/2026); no envelope do Aceite via WhatsApp (12/12/2026), a
  * assinatura pelo WhatsApp, que nele é a única forma (com o documento pessoal opcional).
  */
 const startAuth = (): AuthMethod[] => (waMode ? ['whatsapp_sign'] : ['link']);
-/** Forma de envio de quem entra agora: no envelope do cartão do WhatsApp, sempre o WhatsApp. */
+/** Forma de envio de quem entra agora: no envelope do Aceite via WhatsApp, sempre o WhatsApp. */
 const startChannel = (): RecipientForm['channel'] => (waMode ? 'whatsapp' : defaultChannel);
 /** Quem entra agora: forma de envio padrão e autenticação pelo link pessoal (08/12/2026). */
 const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, channel: startChannel(), phone: '', auth_methods: startAuth(), require_tax_id: true, clearCode: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
@@ -426,7 +426,7 @@ async function applyAi(x: AiExtraction) {
             continue;
         }
         // Você mesmo: pelo e-mail ou, sem e-mail nem celular no documento, pelo nome. Com outro contato, é outra pessoa.
-        // No cartão do WhatsApp, você também assina pelo WhatsApp, como qualquer pessoa.
+        // No Aceite via WhatsApp, você também assina pelo WhatsApp, como qualquer pessoa.
         const self = !waMode && !!me && ((!!s.email && s.email === me.email.toLowerCase()) || (sameText(s.name, me.name) && !s.email && !s.phone));
         const r = blank(form.signing_order_enabled ? ++order : 1);
         if (self && me) {
@@ -693,7 +693,7 @@ function setChannel(r: RecipientForm, v?: string | number | null) {
     if (waMode) fitWaMode(r);
 }
 /**
- * Envelope do cartão do WhatsApp: quem assina recebe pelo WhatsApp e assina pelo WhatsApp, com o documento pessoal se
+ * Envelope do Aceite via WhatsApp: quem assina recebe pelo WhatsApp e assina pelo WhatsApp, com o documento pessoal se
  * marcado; nada de outras formas (também em rascunhos salvos antes e nas sugestões da IA).
  */
 function fitWaMode(r: RecipientForm) {
@@ -718,7 +718,7 @@ const authLockedPlan = (k: AuthMethod) => (AUTH_FEATURES[k] ? locked(AUTH_FEATUR
  * para desmarcar.
  */
 const authVisible = (r: RecipientForm, k: AuthMethod) => {
-    // Cartão do WhatsApp: só a assinatura pelo WhatsApp e o documento pessoal (a única forma que soma a ela). Envio padrão:
+    // Aceite via WhatsApp: só a assinatura pelo WhatsApp e o documento pessoal (a única forma que soma a ela). Envio padrão:
     // a assinatura pelo WhatsApp não aparece (só a já escolhida, num rascunho antigo, para dar para desmarcar).
     if (waMode) return k === 'whatsapp_sign' || (k === 'document' && (hasAuth(r, k) || props.authMethods[k].available || !!authLockedPlan(k)));
     if (k === 'whatsapp_sign' && !isTemplate) return hasAuth(r, k);
@@ -742,7 +742,7 @@ const authOptions = (r: RecipientForm) =>
                           : ' (só com envio pelo WhatsApp)'
                       : ''),
             icon: AUTH_ICONS[k],
-            // No cartão do WhatsApp, a assinatura pelo WhatsApp fica sempre marcada.
+            // No Aceite via WhatsApp, a assinatura pelo WhatsApp fica sempre marcada.
             disabled: (waMode && k === 'whatsapp_sign') || (off && !hasAuth(r, k)),
         };
     });
@@ -782,7 +782,7 @@ function toggleAuth(r: RecipientForm, m: AuthMethod, on: boolean) {
     }
     r.auth_methods = AUTH_ORDER.filter((x) => list.includes(x));
 }
-// Rascunho do cartão do WhatsApp salvo antes: cada pessoa que assina entra nas regras dele.
+// Rascunho do Aceite via WhatsApp salvo antes: cada pessoa que assina entra nas regras dele.
 if (waMode) form.recipients.forEach(fitWaMode);
 // ---------------------------------------------------------------- papel na assinatura ("assinar como")
 const ROLE_KIND = Object.fromEntries(props.signAsOptions.map((o) => [o.value, o.kind]));
@@ -982,7 +982,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <UiCollapseHeading v-model:open="sections.recipients" title="Adicionar destinatários" controls="secao-recipients" />
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
-                            <UiAlert v-if="waMode" tone="accent" :icon="WhatsAppIcon" title="Assinatura pelo WhatsApp">
+                            <UiAlert v-if="waMode" tone="accent" :icon="WhatsAppIcon" title="Aceite via WhatsApp">
                                 Cada pessoa recebe o PDF no WhatsApp e assina no próprio chat, confirmando com o CPF. Para pedir também a foto do documento, marque Documento pessoal na autenticação.
                             </UiAlert>
                             <div class="flex flex-wrap gap-6">

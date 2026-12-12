@@ -12,9 +12,9 @@ import {
     SendFilled,
     Settings,
     UserRound,
+    WhatsApp,
 } from '@/icons';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
-import SendChoiceDialog from '@/Components/SendChoiceDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
@@ -23,6 +23,7 @@ import { useFeature } from '@/composables/useFeature';
 import { useSidebar } from '@/composables/useSidebar';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
+import { toast } from '@/lib/toast';
 
 interface NavChild {
     key: string;
@@ -45,6 +46,10 @@ interface NavItem {
     divider?: boolean;
     /** Fora do plano da conta: o nome do plano mais barato que tem o recurso (o item aparece com cadeado). */
     locked?: string | null;
+    /** Item que faz uma ação em vez de abrir uma página (Aceite via WhatsApp cria o envelope). */
+    action?: () => void;
+    /** Classe do ícone (o WhatsApp no verde da marca). */
+    iconClass?: string;
 }
 
 const page = usePage();
@@ -56,10 +61,17 @@ const { has, locked, openLocked } = useFeature();
 const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
-// Com o Enviar com IA disponível para a pessoa (12/12/2026), o botão abre a janela com as duas formas; sem ele, cria o envelope direto.
-const sendChoice = ref(false);
-// Enviar documento do menu lateral: a janela com os cartões de como a pessoa assina e o Preencher com IA (12/12/2026).
-const send = () => (page.props.sendModes ? (sendChoice.value = true) : start());
+// Aceite via WhatsApp (12/12/2026): item próprio do menu lateral, no lugar da janela de escolha. Cria o envelope no modo
+// WhatsApp e abre Preparar só com o aceite e o documento pessoal (o Preencher com IA fica lá); os botões Enviar documento
+// seguem no envio padrão. Desligado ou não ativado na plataforma, o item some; fora do plano, cadeado; mês esgotado, avisa.
+const waMode = computed(() => page.props.sendModes?.modes.find((m) => m.key === 'whatsapp') ?? null);
+const startWhatsApp = () => {
+    const m = waMode.value;
+    if (m && !m.available) return toast(`O aceite via WhatsApp ${m.reason ?? 'não está disponível agora.'}`, 'error');
+    run('start-whatsapp', route('envelopes.store'), { mode: 'whatsapp' });
+};
+/** Preparar aberto num envelope do Aceite via WhatsApp: o item fica marcado no lugar de Envelopes. */
+const onWhatsAppPrepare = computed(() => page.component === 'Envelopes/Prepare' && (page.props as { envelope?: { sign_mode?: string | null } }).envelope?.sign_mode === 'whatsapp');
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
@@ -91,9 +103,20 @@ const items = computed<NavItem[]>(() => {
                 label: 'Envelopes',
                 icon: Mail,
                 href: route('envelopes.index'),
-                active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa'),
+                active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa') && !onWhatsAppPrepare.value,
                 count: counts.value?.action || undefined,
                 children: folderItems.length ? folderItems : undefined,
+            },
+            {
+                key: 'whatsapp_signing',
+                label: 'Aceite via WhatsApp',
+                icon: WhatsApp,
+                iconClass: 'ods-nav-whatsapp',
+                action: startWhatsApp,
+                active: onWhatsAppPrepare.value,
+                hidden: !canSend.value || (!lock('whatsapp_signing') && (!waMode.value || waMode.value.code === 'off' || waMode.value.code === 'not_ready')),
+                // Fora do plano (a funcionalidade): cadeado; sem mensagens de WhatsApp no plano ou mês esgotado: o clique explica.
+                locked: lock('whatsapp_signing'),
             },
             {
                 key: 'templates',
@@ -175,8 +198,20 @@ const folderModal = ref(false);
                         v-tooltip.right="`No plano ${i.locked}`"
                         @click="openLocked(i.key, i.label)"
                     >
-                        <component :is="i.icon" :size="20" />
+                        <component :is="i.icon" :size="20" :class="i.iconClass" />
                         <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="18" aria-hidden="true" /></template>
+                    </button>
+                    <button
+                        v-else-if="i.action"
+                        type="button"
+                        class="ods-nav-item"
+                        :aria-label="mini ? i.label : undefined"
+                        :aria-current="i.active ? 'page' : undefined"
+                        v-tooltip.right="mini ? i.label : null"
+                        @click="i.action"
+                    >
+                        <component :is="i.icon" :size="20" :class="i.iconClass" />
+                        <span v-if="!mini" class="flex-1">{{ i.label }}</span>
                     </button>
                     <!-- Recolhido: só o ícone, com a dica à direita. -->
                     <Link v-else-if="!i.children" :href="i.href!" class="ods-nav-item" :aria-label="mini ? named(i) : undefined" :aria-current="i.active ? 'page' : undefined" v-tooltip.right="mini ? i.label : null">
@@ -206,7 +241,7 @@ const folderModal = ref(false);
                     :icon="mini"
                     :aria-label="mini ? 'Enviar documento' : undefined"
                     v-tooltip.right="mini ? 'Enviar documento' : null"
-                    @click="send"
+                    @click="start"
                     ><SendFilled :size="18" aria-hidden="true" /><template v-if="!mini">Enviar documento</template></UiButton
                 >
             </div>
@@ -223,7 +258,6 @@ const folderModal = ref(false);
         <slot />
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
-            <SendChoiceDialog v-if="canSend" v-model:open="sendChoice" />
         </template>
     </WorkspaceLayout>
 </template>

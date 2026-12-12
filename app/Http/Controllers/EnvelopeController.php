@@ -190,8 +190,8 @@ class EnvelopeController extends Controller
         // Contatos › Enviar documento: o contato da agenda da conta entra como primeiro destinatário.
         $request->validate(['contact_id' => ['nullable', 'integer']]);
         $contact = $request->filled('contact_id') ? Contact::query()->where('account_id', $request->user()->account_id)->find($request->integer('contact_id')) : null;
-        // Janela do Enviar documento (12/12/2026): o cartão de como a pessoa assina e o Preencher com IA, lembrados para a
-        // próxima vez. Assinar pelo WhatsApp só com a forma disponível na conta e com um documento.
+        // Modo de assinatura (12/12/2026): o envio padrão dos botões Enviar documento ou o Aceite via WhatsApp do menu
+        // lateral (mode=whatsapp), só com a forma disponível na conta e com um documento.
         $request->validate(['mode' => ['nullable', 'string', Rule::in(SendModes::MODES)]]);
         $mode = $request->input('mode');
         if ($mode) {
@@ -203,7 +203,6 @@ class EnvelopeController extends Controller
             if ($mode === 'whatsapp' && count($files) > 1) {
                 return back()->with('error', 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.');
             }
-            $modes->remember($request->user(), $mode, $request->boolean('ai'));
         }
         $envelope = $this->service->createDraft($request->user(), contact: $contact);
         if ($mode === 'whatsapp') {
