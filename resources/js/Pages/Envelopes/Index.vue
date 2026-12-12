@@ -8,7 +8,6 @@ import { parseDay } from '@/lib/calendar';
 import UiChip from '@/Components/ui/UiChip.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
-import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -44,7 +43,6 @@ const props = defineProps<{
 
 const page = usePage();
 const user = computed(() => page.props.auth.user!);
-const counts = computed(() => page.props.envelopeCounts);
 const { has } = useFeature();
 const selected = ref<string[]>([]);
 const voidId = ref<string | null>(null);
@@ -58,19 +56,10 @@ const canSend = computed(() => has('envelopes.send') && user.value.role !== 'vie
 const bulkEnabled = computed(() => has('bulk_actions'));
 const canManage = (e: EnvelopeRow) => user.value.role === 'admin' || e.sender_id === user.value.id;
 
-/** Situações em abas no topo da lista (antes ficavam no menu lateral), com os contadores do menu, como em Modelos. */
-const views = computed(() =>
-    [
-        { key: 'all', label: 'Todos' },
-        { key: 'action', label: 'Aguardando você', count: counts.value?.action || undefined },
-        { key: 'drafts', label: 'Rascunhos', count: counts.value?.drafts || undefined },
-        { key: 'inprogress', label: 'Em curso' },
-        { key: 'completed', label: 'Concluídos' },
-        { key: 'expiring', label: 'Expiram em breve' },
-    ].map((v) => ({ ...v, href: route('envelopes.index', v.key === 'all' ? {} : { folder: v.key }) })),
-);
+/** Situações (12/12/2026): no submenu de Envelopes do menu lateral, no lugar das abas; o título diz a escolhida. */
+const SITUATIONS: Record<string, string> = { action: 'Aguardando você', drafts: 'Rascunhos', inprogress: 'Em curso', completed: 'Concluídos', expiring: 'Expiram em breve' };
 const currentFolder = computed(() => (props.filters.folder.startsWith('f') ? (props.folders.find((f) => `f${f.id}` === props.filters.folder) ?? null) : null));
-const title = computed(() => currentFolder.value?.name ?? 'Envelopes');
+const title = computed(() => currentFolder.value?.name ?? SITUATIONS[props.filters.folder] ?? 'Envelopes');
 
 // Uma escolha explícita de data ou remetente permanece na URL. Sem escolha, valem os padrões da busca e da aba.
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
@@ -218,8 +207,6 @@ const showSender = computed(() => user.value.role !== 'sender');
                     <UiButton v-if="canSend" variant="primary" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
                     <UiRowMenu :items="headerMenu" label="Mais ações da lista" />
                 </UiPageHeader>
-
-                <UiPageTabs :tabs="views" :model-value="filters.folder" label="Situações dos envelopes" />
 
                 <UiFilterBar as="form" :clearable="clearable" @clear="clearFilters" @submit.prevent="submit()">
                     <EnvelopeFilterFields v-model="draft" :show-sender="showSender" :sender-default="senderDefault" :period-error="periodError(draft)" />

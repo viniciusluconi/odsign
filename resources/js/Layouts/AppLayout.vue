@@ -30,6 +30,8 @@ interface NavChild {
     label: string;
     href: string;
     active: boolean;
+    /** Contador ao lado do nome (Aguardando você, Rascunhos). */
+    count?: number;
 }
 interface NavItem {
     key: string;
@@ -48,7 +50,7 @@ interface NavItem {
     locked?: string | null;
     /** Item que faz uma ação em vez de abrir uma página (Aceite via WhatsApp cria o envelope). */
     action?: () => void;
-    /** Classe do ícone (o WhatsApp no verde da marca). */
+    /** Classe do ícone (o de marca, do WhatsApp, menor dentro da mesma caixa). */
     iconClass?: string;
 }
 
@@ -86,12 +88,23 @@ const admin = computed(() => user.value?.role === 'admin');
 const items = computed<NavItem[]>(() => {
     const onEnvelopes = isRoute('envelopes.index');
     const folder = query.value.get('folder') ?? 'all';
-    // As situações (aguardando você, rascunhos, em curso...) ficam em abas no topo da lista; no menu, só as pastas.
-    const folderItems: NavChild[] = has('folders')
-        ? [
-              { key: 'all', label: 'Todos os envelopes', href: route('envelopes.index'), active: onEnvelopes && !folder.startsWith('f') },
-          ]
-        : [];
+    // As situações no submenu de Envelopes (12/12/2026, no lugar das abas no topo da lista), com os contadores; as pastas
+    // vêm depois, abaixo de uma linha.
+    const situation = (key: string, label: string, count?: number): NavChild => ({
+        key,
+        label,
+        href: route('envelopes.index', key === 'all' ? {} : { folder: key }),
+        active: onEnvelopes && folder === key,
+        count: count || undefined,
+    });
+    const envelopeItems: NavChild[] = [
+        situation('all', 'Todos'),
+        situation('action', 'Aguardando você', counts.value?.action),
+        situation('drafts', 'Rascunhos', counts.value?.drafts),
+        situation('inprogress', 'Em curso'),
+        situation('completed', 'Concluídos'),
+        situation('expiring', 'Expiram em breve'),
+    ];
     const settings = (r: string, label: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r) });
     const lock = (key: string) => (has(key) ? null : locked(key));
 
@@ -105,13 +118,13 @@ const items = computed<NavItem[]>(() => {
                 href: route('envelopes.index'),
                 active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa') && !onWhatsAppPrepare.value,
                 count: counts.value?.action || undefined,
-                children: folderItems.length ? folderItems : undefined,
+                children: envelopeItems,
             },
             {
                 key: 'whatsapp_signing',
                 label: 'Aceite via WhatsApp',
                 icon: WhatsApp,
-                iconClass: 'ods-nav-whatsapp',
+                iconClass: 'ods-nav-mark',
                 action: startWhatsApp,
                 active: onWhatsAppPrepare.value,
                 hidden: !canSend.value || (!lock('whatsapp_signing') && (!waMode.value || waMode.value.code === 'off' || waMode.value.code === 'not_ready')),
@@ -222,9 +235,12 @@ const folderModal = ref(false);
                     <UiNavGroup v-else :label="i.label" :name="named(i)" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
                         <template #icon><component :is="i.icon" :size="20" /></template>
                         <template v-if="i.count" #badge><UiCount v-tooltip.right="expanded === i.key ? null : 'Aguardando você'" :value="i.count" label="aguardando você" /></template>
-                        <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"><span class="truncate">{{ c.label }}</span></Link>
-                        <!-- Pastas direto sob Envelopes (30/11/2026): Todos os envelopes, as pastas e Nova pasta, sem o grupo Pastas. -->
+                        <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item" :aria-current="c.active ? 'page' : undefined"
+                            ><span class="flex-1 truncate">{{ c.label }}</span><UiCount v-if="c.count" :value="c.count" :label="c.key === 'drafts' ? 'rascunhos' : 'aguardando você'"
+                        /></Link>
+                        <!-- Pastas direto sob Envelopes (30/11/2026), abaixo das situações (12/12/2026), com Nova pasta, sem o grupo Pastas. -->
                         <template v-if="i.key === 'envelopes' && has('folders')">
+                            <hr class="ods-nav-divider" aria-hidden="true" />
                             <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item"
                                 :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
                             <button type="button" class="ods-nav-item ods-subnav-action" @click="folderModal = true"><FolderPlus :size="20" />Nova pasta</button>

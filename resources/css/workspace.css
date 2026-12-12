@@ -70,8 +70,9 @@
         transition: background-color var(--motion-fast), color var(--motion-fast);
     }
     .ods-nav-item > svg { flex: none; }
-    /* Aceite via WhatsApp (12/12/2026): o ícone oficial no verde da marca, também com o item marcado. */
-    .ods-nav-item > svg.ods-nav-whatsapp { color: var(--whatsapp); }
+    /* Ícone de marca no menu (Aceite via WhatsApp, 12/12/2026): o desenho do Bootstrap ocupa a caixa toda, então fica em
+       14 px dentro da mesma caixa de 20, do tamanho e na cor dos Material Symbols dos outros itens. */
+    .ods-nav-item > svg.ods-nav-mark { box-sizing: border-box; padding: 3px; }
     .ods-nav-item:is(:hover, [aria-expanded='true'], [aria-current='page'], [data-section-active='true']) {
         background: color-mix(in oklab, var(--on-surface) var(--state-row), transparent);
         color: var(--on-surface);
