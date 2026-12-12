@@ -95,6 +95,19 @@ final class WhatsAppActions
             'recommended' => 'odsign_codigo',
             'keywords' => ['senha', 'password', 'codigo', 'code', 'otp', 'verifica'],
         ],
+        // Verificação em duas etapas pelo WhatsApp (11/12/2026, App\Services\Auth\TwoFactor): o código do login de quem
+        // escolheu o WhatsApp no lugar do app autenticador. Nasce desligada (sem configuração) e só é oferecida com a
+        // funcionalidade two_factor.whatsapp.
+        'two_factor_code' => [
+            'group' => 'account',
+            'label' => 'Verificação em duas etapas',
+            'description' => 'Código para entrar de quem escolheu o WhatsApp na verificação em duas etapas (também para ativar, trocar a forma, desativar e gerar códigos de recuperação).',
+            'category' => 'AUTHENTICATION',
+            'variables' => ['codigo', 'nome'],
+            'quota' => false,
+            'recommended' => 'odsign_codigo',
+            'keywords' => ['codigo', 'code', 'otp', 'verifica'],
+        ],
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',

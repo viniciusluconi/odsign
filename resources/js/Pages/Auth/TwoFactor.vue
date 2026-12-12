@@ -1,21 +1,32 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
-import { ChevronRight, Password, ShieldLock } from '@/icons';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { ChevronRight, Password, ShieldLock, WhatsApp as WhatsAppIcon } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import { useCountdown } from '@/composables/useCountdown';
 
 /**
- * Entrar, segundo passo, no desenho da verificação das contas do Google (Material 3, 04/12/2026): o código do app
- * autenticador e, em "Tentar de outra forma", a outra forma: um código de recuperação (sem o celular).
+ * Entrar, segundo passo, no desenho da verificação das contas do Google (Material 3, 04/12/2026): o código da forma
+ * escolhida (app autenticador ou WhatsApp, que o servidor já enviou ao abrir a página, com Reenviar) e, em "Tentar de
+ * outra forma", um código de recuperação (sem o celular).
  */
 type Mode = 'app' | 'recovery';
-defineProps<{ email: string }>();
+const props = defineProps<{ email: string; method: 'totp' | 'whatsapp'; phone: string | null; resendIn: number; sendError: string | null }>();
 const form = useForm({ code: '' });
 const mode = ref<Mode>('app');
 const choosing = ref(false);
+const whatsapp = computed(() => props.method === 'whatsapp');
+
+// Reenviar o código pelo WhatsApp depois do intervalo (o servidor também confere).
+const { wait } = useCountdown(() => props.resendIn);
+const resending = ref(false);
+function resend() {
+    router.post(route('login.two-factor.whatsapp'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
+}
 
 function verify() {
     form.post(route('login.two-factor.verify'));
@@ -30,16 +41,21 @@ function use(next: Mode) {
 
 const options = computed(() =>
     [
-        { mode: 'app' as Mode, icon: ShieldLock, title: 'Usar o app autenticador', detail: 'O código de 6 dígitos do app' },
+        whatsapp.value
+            ? { mode: 'app' as Mode, icon: WhatsAppIcon, title: 'Usar o código pelo WhatsApp', detail: `O código de 6 dígitos enviado para ${props.phone ?? 'o seu celular'}` }
+            : { mode: 'app' as Mode, icon: ShieldLock, title: 'Usar o app autenticador', detail: 'O código de 6 dígitos do app' },
         { mode: 'recovery' as Mode, icon: Password, title: 'Usar um código de recuperação', detail: 'Um dos códigos que você guardou ao ligar a verificação' },
     ].filter((o) => o.mode !== mode.value),
 );
-const icon = computed(() => (!choosing.value && mode.value === 'recovery' ? Password : ShieldLock));
-const instruction = computed(() =>
-    mode.value === 'recovery'
-        ? 'Digite um dos códigos de recuperação que você guardou. Cada código vale uma vez.'
-        : 'Abra o app autenticador no celular e digite o código de 6 dígitos do ODSign.',
-);
+const icon = computed(() => (!choosing.value && mode.value === 'recovery' ? Password : !choosing.value && whatsapp.value ? WhatsAppIcon : ShieldLock));
+const instruction = computed(() => {
+    if (mode.value === 'recovery') {
+        return 'Digite um dos códigos de recuperação que você guardou. Cada código vale uma vez.';
+    }
+    return whatsapp.value
+        ? `Enviamos um código de 6 dígitos pelo WhatsApp para ${props.phone ?? 'o seu celular'}. Digite-o para entrar.`
+        : 'Abra o app autenticador no celular e digite o código de 6 dígitos do ODSign.';
+});
 </script>
 
 <template>
@@ -65,7 +81,10 @@ const instruction = computed(() =>
 
         <form v-else @submit.prevent="verify">
             <p class="ods-auth-text">{{ instruction }}</p>
-            <UiCodeInput v-if="mode === 'app'" id="code" v-model="form.code" label="Código" required autofocus :error="form.errors.code" />
+            <div v-if="mode === 'app'">
+                <UiCodeInput id="code" v-model="form.code" label="Código" required autofocus :error="form.errors.code || (whatsapp ? sendError : null)" />
+                <UiResendButton v-if="whatsapp" :wait="wait" :sending="resending" @resend="resend" />
+            </div>
             <UiInput
                 v-else
                 id="recovery-code"

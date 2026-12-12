@@ -70,21 +70,37 @@ public enum AuthResult: Decodable, Hashable, Sendable {
 }
 
 /// Desafio da verificação em duas etapas (`403` com `code: two_factor` no login com senha, Google, Apple ou nova senha;
-/// docs/modulos/app-login.md › Verificação em duas etapas). O código do app autenticador (ou um de recuperação) volta por
-/// `APIClient.verifyTwoFactor`.
+/// docs/modulos/app-login.md › Verificação em duas etapas). O código do app autenticador, o enviado pelo WhatsApp (que o
+/// servidor já mandou junto com o desafio) ou um de recuperação volta por `APIClient.verifyTwoFactor`.
 public struct TwoFactorChallenge: Decodable, Hashable, Sendable {
+    /// Como chega o código: o app autenticador ou o WhatsApp (11/12/2026).
+    public enum Method: String, Hashable, Sendable {
+        case totp, whatsapp
+    }
+
     public let message: String
     public let challenge: String
     public let expiresIn: Int
+    public let method: Method
+    /// Celular mascarado do WhatsApp.
+    public let phone: String?
+    /// Segundos até o Reenviar do WhatsApp.
+    public let resendIn: Int
+    /// O código do WhatsApp não saiu (a tela mostra o aviso e oferece o Reenviar e o código de recuperação).
+    public let sendError: String?
 
-    public init(message: String = "", challenge: String, expiresIn: Int = 600) {
+    public init(message: String = "", challenge: String, expiresIn: Int = 600, method: Method = .totp, phone: String? = nil, resendIn: Int = 0, sendError: String? = nil) {
         self.message = message
         self.challenge = challenge
         self.expiresIn = expiresIn
+        self.method = method
+        self.phone = phone
+        self.resendIn = resendIn
+        self.sendError = sendError
     }
 
     private enum Keys: String, CodingKey {
-        case message, challenge, expiresIn
+        case message, challenge, expiresIn, method, phone, resendIn, sendError
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +108,42 @@ public struct TwoFactorChallenge: Decodable, Hashable, Sendable {
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         challenge = try c.decode(String.self, forKey: .challenge)
         expiresIn = try c.decodeIfPresent(Int.self, forKey: .expiresIn) ?? 600
+        // Sem `method` ou com uma forma desconhecida: o app autenticador.
+        method = (try c.decodeIfPresent(String.self, forKey: .method)).flatMap(Method.init(rawValue:)) ?? .totp
+        phone = try c.decodeIfPresent(String.self, forKey: .phone)
+        resendIn = try c.decodeIfPresent(Int.self, forKey: .resendIn) ?? 0
+        sendError = try c.decodeIfPresent(String.self, forKey: .sendError)
+    }
+}
+
+/// Outro código da verificação em duas etapas pelo WhatsApp (`POST /api/app/auth/two-factor/whatsapp`).
+public struct TwoFactorCodeSent: Codable, Hashable, Sendable {
+    public let status: String
+    public let phone: String?
+    public let resendIn: Int
+
+    public init(status: String = "sent", phone: String? = nil, resendIn: Int = 60) {
+        self.status = status
+        self.phone = phone
+        self.resendIn = resendIn
+    }
+
+    private enum Keys: String, CodingKey {
+        case status, phone, resendIn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "sent"
+        phone = try c.decodeIfPresent(String.self, forKey: .phone)
+        resendIn = try c.decodeIfPresent(Int.self, forKey: .resendIn) ?? 60
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(phone, forKey: .phone)
+        try c.encode(resendIn, forKey: .resendIn)
     }
 }
 

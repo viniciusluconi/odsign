@@ -40,12 +40,31 @@ sealed class AuthResult {
     data class TwoFactor(val challenge: TwoFactorChallenge) : AuthResult()
 }
 
-/** Desafio da verificação em duas etapas (403 com `code: two_factor`): o código vem do app autenticador ou é um de recuperação. */
+/**
+ * Desafio da verificação em duas etapas (403 com `code: two_factor`): o código vem do app autenticador, do WhatsApp (já
+ * enviado com o desafio, 11/12/2026: `phone` mascarado, `resend_in` até o Reenviar e `send_error` quando não saiu) ou é
+ * um de recuperação. Sem `method`, ou com uma forma desconhecida, é o app autenticador.
+ */
 @Serializable
 data class TwoFactorChallenge(
     val challenge: String,
     val expiresIn: Int = 600,
     val message: String? = null,
+    val method: String = "totp",
+    val phone: String? = null,
+    val resendIn: Int = 0,
+    val sendError: String? = null,
+) {
+    /** O código vai pelo WhatsApp. */
+    val whatsapp: Boolean get() = method == "whatsapp"
+}
+
+/** Outro código da verificação em duas etapas pelo WhatsApp (`POST /api/app/auth/two-factor/whatsapp`). */
+@Serializable
+data class TwoFactorCodeSent(
+    val status: String = "sent",
+    val phone: String? = null,
+    val resendIn: Int = 60,
 )
 
 /** Forma crua das respostas com `status`, convertida em [AuthResult]. */

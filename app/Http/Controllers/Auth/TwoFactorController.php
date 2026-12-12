@@ -12,8 +12,9 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Entrar, segundo passo: o código do app autenticador (ou um código de recuperação) de quem ativou a verificação em duas
- * etapas. A entrada já conferida (senha, Google ou Apple) espera na sessão (TwoFactor::hold).
+ * Entrar, segundo passo: o código do app autenticador ou o enviado pelo WhatsApp (ou um código de recuperação) de quem
+ * ativou a verificação em duas etapas. A entrada já conferida (senha, Google ou Apple) espera na sessão
+ * (TwoFactor::hold). No WhatsApp, abrir a página envia o código, se ainda não há um valendo; Reenviar pede outro.
  */
 class TwoFactorController extends Controller
 {
@@ -24,7 +25,32 @@ class TwoFactorController extends Controller
             return redirect()->route('login');
         }
 
-        return Inertia::render('Auth/TwoFactor', ['email' => $held['user']->email]);
+        $user = $held['user'];
+        $whatsapp = TwoFactor::method($user) === TwoFactor::WHATSAPP;
+        $error = $whatsapp ? $twoFactor->sendWhatsAppIfNone($user) : null;
+
+        return Inertia::render('Auth/TwoFactor', [
+            'email' => $user->email,
+            'method' => TwoFactor::method($user) ?? TwoFactor::TOTP,
+            'phone' => TwoFactor::destination($user),
+            'resendIn' => $whatsapp ? $twoFactor->whatsappCooldown($user) : 0,
+            'sendError' => $error,
+        ]);
+    }
+
+    /** POST /login/verificacao/whatsapp: outro código pelo WhatsApp (depois do intervalo de reenvio). */
+    public function resend(Request $request, TwoFactor $twoFactor): RedirectResponse
+    {
+        $held = $twoFactor->held($request);
+        if (! $held) {
+            return redirect()->route('login');
+        }
+        if (TwoFactor::method($held['user']) !== TwoFactor::WHATSAPP) {
+            return back();
+        }
+        $error = $twoFactor->sendWhatsApp($held['user']);
+
+        return $error ? back()->withErrors(['code' => $error]) : back()->with('success', 'Enviamos um novo código pelo WhatsApp.');
     }
 
     public function verify(Request $request, TwoFactor $twoFactor, LoginHandoffs $handoffs): HttpResponse

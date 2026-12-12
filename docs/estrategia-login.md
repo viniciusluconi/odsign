@@ -326,36 +326,67 @@ por ela no fim.
 6. **Custo do SMS do login fora da cota do plano**, pago pela plataforma como os códigos de cadastro e de senha?
    Recomendo que sim.
 
-## 11. Verificação em duas etapas (03/12/2026; só pelo app autenticador desde 07/12/2026)
+## 11. Verificação em duas etapas (03/12/2026; app autenticador desde 07/12/2026; também pelo WhatsApp desde 11/12/2026)
 
-- **O que é:** depois da senha, do Google ou da Apple, quem ativou digita o código de 6 dígitos do app autenticador
-  (TOTP da RFC 6238, SHA-1, 30 s: Google Authenticator, Microsoft Authenticator, 1Password, Authy; `App\Services\Auth\Totp`)
-  ou um dos 8 códigos de recuperação (uso único). O código vale no intervalo atual e nos vizinhos (relógio do celular um
-  pouco fora) e nunca entra duas vezes (`two_factor_last_step`). 5 erros seguidos travam a pessoa por 5 minutos.
-- **Sem SMS (07/12/2026):** de 04 a 07/12/2026 a verificação foi só por SMS. Por decisão do dono, voltou a ser só pelo app
-  autenticador, para todos e para o Superadmin: saíram a ação `two_factor_code`, a finalidade `two_factor` de `SmsCodes`,
-  as rotas de envio e a coluna `two_factor_method`. Quem usava o SMS não tem o segredo do app, então a migração
-  `two_factor_authenticator_only` desativa a verificação e a pessoa ativa de novo com o QR Code (em 07/12/2026, só o
-  Superadmin, levado a Segurança antes de abrir a área dele).
-- **Onde:** Configurações › Segurança (Ativar, Novos códigos, Desativar). Ativar mostra o QR Code e a chave para digitar
-  ou copiar e pede o primeiro código; o segredo fica na sessão até esse código e depois cifrado pelo `APP_KEY` em
-  `users.two_factor_secret`. Não depende de celular confirmado. Desativar e gerar códigos novos pedem o código do app ou
-  um de recuperação, porque quem entrou pelo Google não sabe a senha aleatória. Nada disso vale no "acessar como". Os
-  códigos de recuperação aparecem uma vez só, logo depois de gerados; o banco guarda só o HMAC deles.
+- **O que é:** depois da senha, do Google ou da Apple, quem ativou digita o código de 6 dígitos da forma que escolheu,
+  ou um dos 8 códigos de recuperação (uso único). Duas formas, uma por pessoa (`users.two_factor_method`):
+  - **App autenticador** (TOTP da RFC 6238, SHA-1, 30 s: Google Authenticator, Microsoft Authenticator, 1Password, Authy;
+    `App\Services\Auth\Totp`). O código vale no intervalo atual e nos vizinhos (relógio do celular um pouco fora) e
+    nunca entra duas vezes (`two_factor_last_step`).
+  - **Código pelo WhatsApp** (11/12/2026): 6 dígitos no celular confirmado, pelo `WhatsAppService` com o modelo de
+    autenticação da Meta (ação `two_factor_code`, recomendada `odsign_codigo`, fora da cota do plano) e as regras de
+    `VerificationCodes` (`WhatsAppCodes`, finalidade `two_factor`: HMAC, 10 min, 5 tentativas, reenvio a cada 60 s e no
+    máximo 5 por hora). Só vale o código enviado ao celular confirmado de agora: trocado o número, o código anterior não
+    entra.
+
+  5 erros seguidos travam a pessoa por 5 minutos (nas duas formas e nos códigos de recuperação).
+- **Decisão de produto (11/12/2026):** o CLAUDE.md não deixava aviso novo pelo celular sem decisão e o código ia só pelo
+  app. O dono decidiu o WhatsApp **ao lado** do app (uma forma por vez, não substitui), **também para o Superadmin**, e no
+  site e nos apps. O app autenticador continua a forma mais segura (funciona sem sinal e não depende da conta do
+  WhatsApp); a tela diz isso ao escolher.
+- **Nasce desligado:** o WhatsApp só é oferecido com a funcionalidade `two_factor.whatsapp` (de base, o plano não decide;
+  desligada no padrão global) e a ação `two_factor_code` pronta em Superadmin › WhatsApp › Mensagens. Para ligar: associar
+  o modelo de autenticação aprovado à ação (ou **Associar automaticamente**) e ligar a funcionalidade em Superadmin ›
+  Planos › Funcionalidades. Quem já usa o WhatsApp segue recebendo enquanto a ação estiver pronta, mesmo com a
+  funcionalidade desligada depois; sem a ação, entra com um código de recuperação.
+- **Sem SMS (07/12/2026):** de 04 a 07/12/2026 a verificação foi só por SMS. Por decisão do dono, voltou ao app
+  autenticador: saíram a ação `two_factor_code` do SMS, a finalidade `two_factor` de `SmsCodes` e as rotas de envio. Quem
+  usava o SMS não tinha o segredo do app, então a migração `two_factor_authenticator_only` desativou a verificação e a
+  pessoa ativou de novo com o QR Code. A coluna `two_factor_method` voltou em 11/12/2026 (`two_factor_whatsapp`), com
+  `totp` para quem já usava a verificação.
+- **Onde:** Configurações › Segurança (Ativar, Alterar forma, Novos códigos, Desativar). Com o WhatsApp disponível, Ativar
+  pergunta a forma; sem ele, vai direto ao QR Code. O app mostra o QR Code e a chave para digitar ou copiar e pede o
+  primeiro código; o segredo fica na sessão até esse código e depois cifrado pelo `APP_KEY` em `users.two_factor_secret`.
+  O WhatsApp envia o primeiro código ao escolher (com Reenviar) e ativa com ele. Não depende de celular confirmado para o
+  app; para o WhatsApp, sim. **Alterar forma** (trocar entre o app e o WhatsApp, ou ler um QR Code novo noutro celular)
+  pede antes um código válido da forma em uso ou um de recuperação e mantém os códigos de recuperação. Desativar e gerar
+  códigos novos também pedem um código (no WhatsApp, a janela tem **Enviar código**), porque quem entrou pelo Google não
+  sabe a senha aleatória. Nada disso vale no "acessar como". Os códigos de recuperação aparecem uma vez só, logo depois de
+  gerados; o banco guarda só o HMAC deles.
 - **Login no site:** `LoginHandoffs::complete` guarda a entrada conferida na sessão (`TwoFactor::hold`, 10 min) e leva
-  a `/login/verificacao`, com o código de recuperação em "Tentar de outra forma". O código certo termina por
-  `LoginHandoffs::finish`. O cadastro nunca pede.
+  a `/login/verificacao`, com o código de recuperação em "Tentar de outra forma". No WhatsApp, abrir a página envia o
+  código se ainda não há um valendo (recarregar não gasta outra mensagem; logo depois de outro código já usado, sai sem
+  esperar os 60 s, só com o limite por hora) e **Reenviar código** (`POST /login/verificacao/whatsapp`) pede outro. O
+  código certo termina por `LoginHandoffs::finish`. O cadastro nunca pede.
 - **Apps do celular:** o login (`/api/app/auth/login`, `google`, `apple` e a nova senha) responde `403` com
-  `code: two_factor`, o `challenge` (48 caracteres, 10 min, uso único), `expires_in` e `method: totp`; o app manda
-  `POST /api/app/auth/two-factor {challenge, code, device}`. Os apps publicados (desde a 1.2.0) já pedem o código do app
-  autenticador; os mais antigos mostram a mensagem do servidor, que pede para atualizar (`docs/modulos/app-login.md`).
-- **Código por SMS no login:** quem usa a verificação não entra só com o código por SMS (`LoginController::smsAllowed`).
+  `code: two_factor`, o `challenge` (48 caracteres, 10 min, uso único), `expires_in` e `method` (`totp` ou `whatsapp`). No
+  WhatsApp, o código já sai com o desafio, que traz `phone` (mascarado), `resend_in` e `send_error` (quando não saiu); o
+  Reenviar é `POST /api/app/auth/two-factor/whatsapp {challenge}`. O app manda `POST /api/app/auth/two-factor {challenge,
+  code, device}`. Os apps publicados (1.2.0 e 1.3.x) tratam a forma desconhecida como o app autenticador e aceitam o
+  código do WhatsApp na mesma tela, porque ele já foi enviado; as versões novas mostram a tela do WhatsApp
+  (`docs/modulos/app-login.md`).
+- **Código por SMS no login:** quem usa a verificação (qualquer forma) não entra só com o código por SMS
+  (`LoginController::smsAllowed`).
 - **Superadmin:** obrigatória (`SUPERADMIN_TWO_FACTOR=true`, padrão): sem ela, a área do Superadmin leva a Segurança para
-  ativar (`TwoFactor::missing`), e ele não desativa (só gera códigos novos). `false` só numa emergência.
+  ativar (`TwoFactor::missing`), e ele não desativa (gera códigos novos e altera a forma). Pode usar o app ou o WhatsApp
+  (11/12/2026). `false` só numa emergência.
 - **Suporte:** quem perdeu o celular e os códigos fala com a equipe; depois de conferir a identidade por fora,
   `php artisan user:two-factor-off email@exemplo` desativa (fica no log de atividades como pelo suporte). Vale também
-  para trocar de celular sem o app antigo: desativar e ativar de novo.
-- **Log de atividades:** `two_factor_enabled`, `two_factor_disabled`, `two_factor_codes` e `two_factor_recovery_used`.
+  para trocar de celular sem o app antigo: desativar e ativar de novo. Com o WhatsApp, o número trocado por um
+  administrador perde a confirmação e o código deixa de sair até a pessoa confirmar o número de novo em Meu perfil (entra
+  antes com um código de recuperação).
+- **Log de atividades:** `two_factor_enabled` (com a forma e, na troca, `switched`), `two_factor_disabled`,
+  `two_factor_codes` e `two_factor_recovery_used`.
 
 ## 12. Depois (fora deste plano)
 
@@ -363,12 +394,13 @@ por ela no fim.
   de encerrar. A tabela `sessions` já guarda o IP e o navegador.
 - **Proteção entre contas do Google (RISC):** o Google avisa quando uma conta é invadida ou desativada, e o ODSign
   desvincula e encerra as sessões.
-- **Outras formas de vincular e entrar:** vincular o Google pelas Configurações e entrar pelo WhatsApp.
+- **Outras formas de vincular e entrar:** vincular o Google pelas Configurações e entrar só pelo WhatsApp (o WhatsApp
+  vale hoje como segundo fator, seção 11).
 
 ## Regras do login (resumo)
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Login no próprio app (desde 26/11/2026, sem o `secure.`; plano antigo em `docs/estrategia-login.md`; convite de usuário e "criar senha" desde 17/11/2026: o administrador nunca define a senha de ninguém, o ODSign manda o link assinado `password.create`, 7 dias e uso único, `App\Services\Auth\PasswordLinks`): entrar, cadastro e recuperação de senha em `routes/auth.php`, incluídas por `routes/web.php`; o `/entrar` leva ao `/login`. Toda entrada passa por `App\Services\Auth\LoginHandoffs::complete`, nunca `Auth::login` direto (ele também devolve o login do app do iPhone e o pedido de autorização OAuth guardado). Ida a outro host a partir do Inertia por `Inertia::location` (409); link para outro host com `<a>` ou `UiButton external`, nunca `<Link>`; nunca `SESSION_DOMAIN` compartilhado. Formas de entrar: senha, **Continuar com o Google** (`GoogleOAuth`/`GoogleLogin`, integração `google`, OAuth com PKCE sem script do Google e sem tokens guardados, vínculo pelo `sub` em `user_identities`, confirmação única em conta já usada, `docs/integracoes/google.md`) e **código por SMS** (ação `login_code`, e-mail primeiro, resposta sempre igual), com as funcionalidades `login.google` e `login.sms`. O Superadmin entra com a senha, o Google ou a Apple (desde 01/12/2026), sem o código por SMS e sem recuperar a senha pelo celular. Verificação em duas etapas (03/12/2026, seção 11): opcional para todos em Configurações › Segurança, obrigatória para o Superadmin (`SUPERADMIN_TWO_FACTOR`); o passo do código fica dentro do `LoginHandoffs::complete` (site) e do login dos apps (`code: two_factor`), nunca no cadastro nem no "acessar como". Trocar o e-mail de login ou o celular confirmado (os canais da recuperação) pede a senha atual (`App\Support\RecentPassword`, vale 15 min na sessão) e nunca vale no "acessar como"; o e-mail troca pela janela **Alterar e-mail** de Meu perfil (03/12/2026): novo e-mail e senha atual (pedida sempre), e o endereço novo só vale pelo código de 6 dígitos enviado a ele (`App\Services\Auth\EmailChanges`, `users.pending_email`, 30 min, 5 tentativas e uso único), sem aviso ao e-mail atual; os links de pedidos antigos valem até vencer. Os SMS de código terminam com `@host #código`, o host do app (`SmsCodes::origin`, fora do texto editável).
+Login no próprio app (desde 26/11/2026, sem o `secure.`; plano antigo em `docs/estrategia-login.md`; convite de usuário e "criar senha" desde 17/11/2026: o administrador nunca define a senha de ninguém, o ODSign manda o link assinado `password.create`, 7 dias e uso único, `App\Services\Auth\PasswordLinks`): entrar, cadastro e recuperação de senha em `routes/auth.php`, incluídas por `routes/web.php`; o `/entrar` leva ao `/login`. Toda entrada passa por `App\Services\Auth\LoginHandoffs::complete`, nunca `Auth::login` direto (ele também devolve o login do app do iPhone e o pedido de autorização OAuth guardado). Ida a outro host a partir do Inertia por `Inertia::location` (409); link para outro host com `<a>` ou `UiButton external`, nunca `<Link>`; nunca `SESSION_DOMAIN` compartilhado. Formas de entrar: senha, **Continuar com o Google** (`GoogleOAuth`/`GoogleLogin`, integração `google`, OAuth com PKCE sem script do Google e sem tokens guardados, vínculo pelo `sub` em `user_identities`, confirmação única em conta já usada, `docs/integracoes/google.md`) e **código por SMS** (ação `login_code`, e-mail primeiro, resposta sempre igual), com as funcionalidades `login.google` e `login.sms`. O Superadmin entra com a senha, o Google ou a Apple (desde 01/12/2026), sem o código por SMS e sem recuperar a senha pelo celular. Verificação em duas etapas (03/12/2026, seção 11): pelo app autenticador ou, desde 11/12/2026, pelo código no WhatsApp (uma forma por vez, funcionalidade `two_factor.whatsapp`), opcional para todos em Configurações › Segurança, obrigatória para o Superadmin (`SUPERADMIN_TWO_FACTOR`), que também pode usar o WhatsApp; o passo do código fica dentro do `LoginHandoffs::complete` (site) e do login dos apps (`code: two_factor`), nunca no cadastro nem no "acessar como". Trocar o e-mail de login ou o celular confirmado (os canais da recuperação) pede a senha atual (`App\Support\RecentPassword`, vale 15 min na sessão) e nunca vale no "acessar como"; o e-mail troca pela janela **Alterar e-mail** de Meu perfil (03/12/2026): novo e-mail e senha atual (pedida sempre), e o endereço novo só vale pelo código de 6 dígitos enviado a ele (`App\Services\Auth\EmailChanges`, `users.pending_email`, 30 min, 5 tentativas e uso único), sem aviso ao e-mail atual; os links de pedidos antigos valem até vencer. Os SMS de código terminam com `@host #código`, o host do app (`SmsCodes::origin`, fora do texto editável).
 
 Senha mínima 6 (decisão de produto): `Password::defaults()` e `resources/js/lib/validation.ts`.

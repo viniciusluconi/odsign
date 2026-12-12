@@ -1,0 +1,10 @@
+{
+    "message": "Enviamos um código pelo WhatsApp para +55 11 •••••-4321. Digite-o para entrar.",
+    "code": "two_factor",
+    "challenge": "I0BWu7aaAjA02dvV3UqoM3vwSLPXxbtU9dwSPx31FOaHi88G",
+    "expires_in": 600,
+    "method": "whatsapp",
+    "phone": "+55 11 •••••-4321",
+    "resend_in": 60,
+    "send_error": null
+}

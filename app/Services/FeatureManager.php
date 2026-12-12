@@ -21,7 +21,7 @@ class FeatureManager
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
      * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura na tela e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'envelopes.ai_recipients'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms', 'envelopes.ai_recipients', 'two_factor.whatsapp'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
@@ -58,6 +58,9 @@ class FeatureManager
         // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.
         ['key' => 'login.apple', 'name' => 'Iniciar sessão com a Apple', 'area' => 'app'],
         ['key' => 'login.sms', 'name' => 'Entrar com código por SMS', 'area' => 'app'],
+        // Verificação em duas etapas pelo WhatsApp (11/12/2026): de base (segurança não é diferença de plano) e nasce
+        // desligada; só é oferecida com a ação two_factor_code pronta em Superadmin › WhatsApp. Vale para o Superadmin.
+        ['key' => 'two_factor.whatsapp', 'name' => 'Verificação em duas etapas pelo WhatsApp', 'area' => 'app', 'default_enabled' => false],
         // área superadmin
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
         ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],

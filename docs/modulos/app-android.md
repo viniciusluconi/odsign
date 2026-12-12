@@ -64,7 +64,7 @@ Inter, Bootstrap Icons) ficam **só as cores**. O resto vem do `androidx.compose
   e **Tentar de outra forma** como lista do M3 (no cadastro, Usar outro e-mail; nas duas etapas, a outra
   forma). Componentes em `design/Verification.kt`: `VerificationHeader`, `CodeBoxes`, `ResendCodeButton` e
   `OtherWays`. A verificação em duas etapas (desde 04/12/2026) abre depois da senha, do Google e da senha nova, com o
-  app autenticador e o código de recuperação (sem SMS desde 07/12/2026); regras e contrato em `app-login.md` › Verificação em duas etapas.
+  app autenticador ou o WhatsApp (11/12/2026, com Reenviar) e o código de recuperação (sem SMS desde 07/12/2026); regras e contrato em `app-login.md` › Verificação em duas etapas.
 
 ## 2. O que muda por ser Android
 

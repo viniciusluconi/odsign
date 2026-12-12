@@ -104,7 +104,7 @@ class AuthModel(
 
     private var signup: String? = null
 
-    /** Verificação em duas etapas: o desafio do login e a forma da vez (app autenticador ou recuperação). */
+    /** Verificação em duas etapas: o desafio do login e a forma da vez (app autenticador, WhatsApp ou recuperação). */
     var twoFactor by mutableStateOf<TwoFactorFlow?>(null)
         private set
     var twoFactorMode by mutableStateOf(TwoFactorMode.AUTHENTICATOR)
@@ -334,7 +334,22 @@ class AuthModel(
         fieldErrors = emptyMap()
     }
 
-    /** O campo do código: só dígitos no app autenticador; o de recuperação como foi digitado. */
+    /** Outro código pelo WhatsApp (o primeiro saiu com o desafio; o servidor confere o intervalo e o limite por hora). */
+    suspend fun resendTwoFactor() {
+        val flow = twoFactor ?: return
+        if (!flow.challenge.whatsapp) return
+        perform(AuthBusy.RESEND) {
+            twoFactorCall {
+                val sent = api.twoFactorWhatsApp(flow.challenge.challenge)
+                resendIn = sent.resendIn
+                codeRound += 1
+                code = ""
+                fieldErrors = emptyMap()
+            }
+        }
+    }
+
+    /** O campo do código: só dígitos no app autenticador e no WhatsApp; o de recuperação como foi digitado. */
     fun updateTwoFactorCode(text: String) {
         code = twoFactor?.normalize(twoFactorMode, text) ?: text
         edited("code")
@@ -359,14 +374,22 @@ class AuthModel(
         }
     }
 
-    /** O login pediu o código: abre a tela no app autenticador. */
+    /**
+     * O login pediu o código: abre a tela na forma do desafio (app autenticador ou WhatsApp, cujo código o servidor já
+     * enviou: a contagem do Reenviar começa no `resend_in`, e o envio que falhou fica no aviso).
+     */
     private fun startTwoFactor(flow: TwoFactorFlow) {
         dismissConfirm()
         password = ""
         code = ""
         twoFactor = flow
-        twoFactorMode = TwoFactorMode.AUTHENTICATOR
+        twoFactorMode = flow.primary
         go(AuthStep.TWO_FACTOR)
+        if (flow.challenge.whatsapp) {
+            resendIn = flow.challenge.resendIn
+            codeRound += 1
+            error = flow.sendError
+        }
     }
 
     // Navegação

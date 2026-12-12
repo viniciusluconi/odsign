@@ -86,12 +86,53 @@ class TwoFactorTest {
     }
 
     @Test
-    fun onlyTheAuthenticatorAndTheRecoveryCode() {
+    fun theAuthenticatorChallengeOffersOnlyTheAppAndTheRecoveryCode() {
         val flow = TwoFactorFlow(TwoFactorChallenge("abc"))
-        assertEquals(listOf(TwoFactorMode.AUTHENTICATOR, TwoFactorMode.RECOVERY), TwoFactorMode.entries)
+        assertEquals(TwoFactorMode.AUTHENTICATOR, flow.primary)
         assertEquals(listOf(TwoFactorMode.RECOVERY), flow.otherWays(TwoFactorMode.AUTHENTICATOR))
         assertEquals(listOf(TwoFactorMode.AUTHENTICATOR), flow.otherWays(TwoFactorMode.RECOVERY))
         assertEquals("Digite o código de 6 dígitos do app autenticador.", flow.message(TwoFactorMode.AUTHENTICATOR))
+        assertNull(flow.sendError)
+        // Forma desconhecida (de um servidor mais novo): o app autenticador.
+        assertEquals(TwoFactorMode.AUTHENTICATOR, TwoFactorFlow(TwoFactorChallenge("abc", method = "outra")).primary)
+    }
+
+    @Test
+    fun theWhatsAppFixtureOpensInTheWhatsAppWithThePhone() {
+        val error = ApiClient.error(403, fixture("auth-two-factor-whatsapp").toByteArray()) as ApiError.TwoFactorRequired
+        val flow = TwoFactorFlow(error.challenge)
+        assertTrue(error.challenge.whatsapp)
+        assertEquals("+55 11 •••••-4321", error.challenge.phone)
+        assertEquals(60, error.challenge.resendIn)
+        assertNull(flow.sendError)
+        assertEquals(TwoFactorMode.WHATSAPP, flow.primary)
+        assertEquals(listOf(TwoFactorMode.RECOVERY), flow.otherWays(TwoFactorMode.WHATSAPP))
+        assertEquals(listOf(TwoFactorMode.WHATSAPP), flow.otherWays(TwoFactorMode.RECOVERY))
+        assertEquals("Enviamos um código de 6 dígitos pelo WhatsApp para +55 11 •••••-4321.", flow.message(TwoFactorMode.WHATSAPP))
+        assertEquals("123456", flow.normalize(TwoFactorMode.WHATSAPP, "123 456 7"))
+        assertNull(flow.problem(TwoFactorMode.WHATSAPP, "123456"))
+        val failed = TwoFactorFlow(TwoFactorChallenge("abc", method = "whatsapp", sendError = "Aguarde 60 s para pedir um novo código."))
+        assertEquals("Aguarde 60 s para pedir um novo código.", failed.sendError)
+    }
+
+    @Test
+    fun resendPostsTheChallengeAndReadsTheFixture() = runTest {
+        val transport = RecordingTransport(200, fixture("two-factor-whatsapp-sent"))
+        val sent = ApiClient(base, transport) { null }.twoFactorWhatsApp("abc")
+        assertEquals(60, sent.resendIn)
+        assertEquals("+55 11 •••••-4321", sent.phone)
+        assertEquals("https://app.odsign.com.br/api/app/auth/two-factor/whatsapp", transport.requests.first().url)
+        val json = JsonCoding.json.parseToJsonElement(transport.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("abc", json["challenge"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun theMockDemonstratesTheWhatsApp() = runTest {
+        val client = ApiClient(base, MockTransport(MockStore(), latencyMillis = 0)) { null }
+        val challenge = (client.login("carla@odsign.com.br", "duas-etapas-whatsapp", device) as AuthResult.TwoFactor).challenge
+        assertTrue(challenge.whatsapp)
+        assertEquals(60, client.twoFactorWhatsApp(challenge.challenge).resendIn)
+        assertTrue(client.twoFactor(challenge.challenge, "123456", device) is AuthResult.SignedIn)
     }
 
     @Test

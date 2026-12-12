@@ -140,6 +140,7 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
                 auth,
                 onSubmit = { scope.launch { auth.verifyTwoFactor() } },
                 onChoose = auth::chooseTwoFactor,
+                onResend = { scope.launch { auth.resendTwoFactor() } },
             )
         }
     }
@@ -445,11 +446,11 @@ private fun SignupCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -
 
 /**
  * O código da verificação em duas etapas, no desenho da verificação das contas do Google: o ícone da forma (app
- * autenticador ou recuperação), o título, a frase, as seis caixas (ou o campo livre do código de recuperação), Confirmar
- * e "Tentar de outra forma" com a outra forma.
+ * autenticador, WhatsApp ou recuperação), o título, a frase, as seis caixas (ou o campo livre do código de recuperação),
+ * Confirmar, o Reenviar do WhatsApp e "Tentar de outra forma" com a outra forma.
  */
 @Composable
-private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoFactorMode) -> Unit) {
+private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoFactorMode) -> Unit, onResend: () -> Unit) {
     val flow = auth.twoFactor ?: return
     val mode = auth.twoFactorMode
     val recovery = mode == TwoFactorMode.RECOVERY
@@ -471,6 +472,11 @@ private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoF
             "Confirmar", onSubmit, auth, filled = if (recovery) auth.code.isNotBlank() else auth.code.length == TwoFactorFlow.CODE_LENGTH,
             testTag = "two-factor-verify",
         )
+        if (mode == TwoFactorMode.WHATSAPP) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ResendCodeButton(auth.resendIn, auth.codeRound, busy = auth.busy == AuthBusy.RESEND, onResend = onResend, enabled = auth.busy == null)
+            }
+        }
         OtherWays(
             flow.otherWays(mode).map { other ->
                 OtherWay(twoFactorIcon(other), flow.wayTitle(other), flow.waySupporting(other), tag = "two-factor-way-${other.name.lowercase()}") { onChoose(other) }
@@ -482,6 +488,7 @@ private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoF
 
 private fun twoFactorIcon(mode: TwoFactorMode): String = when (mode) {
     TwoFactorMode.AUTHENTICATOR -> "ShieldLock"
+    TwoFactorMode.WHATSAPP -> "brand-whatsapp"
     TwoFactorMode.RECOVERY -> "Password"
 }
 

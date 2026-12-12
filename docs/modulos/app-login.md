@@ -75,38 +75,50 @@ O que a tela de login mostra:
 
 `{email, password, device}` → `signed_in`. Senha errada: `422` com `errors.email = ["E-mail ou senha incorretos."]`.
 
-### Verificação em duas etapas (03/12/2026; só pelo app autenticador desde 07/12/2026)
+### Verificação em duas etapas (03/12/2026; app autenticador desde 07/12/2026; também pelo WhatsApp desde 11/12/2026)
 
 Quem ativou a verificação em duas etapas (`docs/estrategia-login.md`, seção 11) não recebe o token no login (senha,
-Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in, method:
-"totp"}` (fixture `auth-two-factor.json`). O código de 6 dígitos do app autenticador (ou um código de recuperação, texto
-livre) volta por `POST /api/app/auth/two-factor {challenge, code, device}` → `signed_in`. Código errado: `422` com
-`errors.code`; 5 erros travam por 5 minutos; desafio vencido ou já usado: `403` com `code: refused` (volte ao login).
+Google, Apple ou nova senha): a resposta é `403` com `{message, code: "two_factor", challenge, expires_in, method}`.
+`method` é `totp` (app autenticador, fixture `auth-two-factor.json`) ou `whatsapp` (fixture
+`auth-two-factor-whatsapp.json`), que traz também `phone` (mascarado), `resend_in` e `send_error`: o servidor já mandou o
+código pelo WhatsApp junto com o desafio (`send_error` diz por que não saiu, e a `message` diz para onde foi). O código
+de 6 dígitos (ou um código de recuperação, texto livre) volta por `POST /api/app/auth/two-factor {challenge, code,
+device}` → `signed_in`. No WhatsApp, **Reenviar código** é `POST /api/app/auth/two-factor/whatsapp {challenge}` →
+`{status: "sent", phone, resend_in}` (fixture `two-factor-whatsapp-sent.json`; antes do intervalo ou acima do limite por
+hora, `422` com `errors.code`). Código errado: `422` com `errors.code`; 5 erros travam por 5 minutos; desafio vencido ou
+já usado: `403` com `code: refused` (volte ao login).
 
-Versões publicadas: a 1.2.0 (iPhone e Android) e a 1.3.0 (iPhone) conhecem o app autenticador e o SMS e escolhem pelo
-`method`; com `totp` e sem `sms_fallback`, abrem no app autenticador e nunca oferecem o SMS, sem precisar de versão nova.
-Por isso o `method` continua na resposta. As mais antigas mostram a `message`, que pede para atualizar. O código atual
-dos apps já não tem o SMS.
+Versões publicadas: a 1.2.0 (iPhone e Android) e a 1.3.x (iPhone) conhecem o app autenticador e o SMS e tratam uma forma
+desconhecida como o app autenticador. Com `whatsapp`, abrem a tela do app autenticador, e o código que chegou pelo
+WhatsApp entra nela, porque o servidor já o enviou (sem Reenviar: para outro código, entrar de novo depois de 60 s). As
+mais antigas mostram a `message`. As versões novas (código atual dos dois apps) abrem a tela do WhatsApp.
 
 **iPhone:** o núcleo traz o `403` como `AuthResult.twoFactor(TwoFactorChallenge)` nas quatro entradas (`login`, `google`,
-`apple`, `resetPassword`; `APIClient.verifyTwoFactor`, testes em `NativeAuthTests` com a fixture). A tela `TwoFactorView`
-(`ios/ODSign/Features/Login`) abre depois da senha e da nova senha (por cima do login; a seta volta ao login) e depois do
-Google, da Apple ou da senha que liga a conta (em tela cheia; o X volta às boas-vindas). Dois modos, no desenho das telas
-de código ([`app-ios.md`](app-ios.md) › Design): app autenticador (seis caixas) e código de recuperação (campo de texto
-livre), um na "Tentar de outra forma" do outro. Desafio vencido ou já usado (`403`) volta ao login com o texto do
-servidor. No modo de demonstração (`-ODSignMock`), a senha `duas-etapas` abre a tela, e qualquer código entra.
+`apple`, `resetPassword`), com `method` (`.totp`, `.whatsapp`; sem o campo ou desconhecido, `.totp`), `phone`, `resendIn`
+e `sendError`; `APIClient.verifyTwoFactor` manda o código e `resendTwoFactorWhatsApp` reenvia (`TwoFactorCodeSent`; testes
+em `NativeAuthTests` com as fixtures). A tela `TwoFactorView` (`ios/ODSign/Features/Login`) abre depois da senha e da
+nova senha (por cima do login; a seta volta ao login) e depois do Google, da Apple ou da senha que liga a conta (em tela
+cheia; o X volta às boas-vindas). Três modos, no desenho das telas de código ([`app-ios.md`](app-ios.md) › Design): app
+autenticador (seis caixas), WhatsApp (seis caixas, a frase com o celular, **Reenviar código** com a contagem do
+`resend_in` e o `send_error` no aviso) e código de recuperação (campo de texto livre); a forma do desafio e o código de
+recuperação ficam um na "Tentar de outra forma" do outro. Desafio vencido ou já usado (`403`) volta ao login com o texto
+do servidor. No modo de demonstração (`-ODSignMock`), a senha `duas-etapas` abre a tela do app autenticador e
+`duas-etapas-whatsapp` a do WhatsApp, e qualquer código entra.
 
 **Android:** o `ApiClient.error` lê o `403` com `code: two_factor` como `ApiError.TwoFactorRequired`, e as quatro entradas
 (`login`, `google`, com ou sem a senha que liga a conta, e `passwordReset`) o devolvem como
-`AuthResult.TwoFactor(TwoFactorChallenge)`; `ApiClient.twoFactor` manda o código. As regras da tela ficam no núcleo, em
-`TwoFactorFlow` (`core/.../auth/TwoFactor.kt`, testes em `TwoFactorTest` com a fixture): as duas formas (app autenticador
-e código de recuperação), as frases e a conferência do código antes do servidor (6 dígitos; o de recuperação em texto
-livre, até 20 caracteres). O `AuthModel` abre a etapa `TWO_FACTOR` depois de qualquer entrada e, com o desafio vencido ou
+`AuthResult.TwoFactor(TwoFactorChallenge)` (com `method`, `phone`, `resendIn` e `sendError`); `ApiClient.twoFactor` manda
+o código e `twoFactorWhatsApp` reenvia. As regras da tela ficam no núcleo, em `TwoFactorFlow` (`core/.../auth/TwoFactor.kt`,
+testes em `TwoFactorTest` com as fixtures): a forma do desafio (`primary`: app autenticador ou WhatsApp) e o código de
+recuperação, as frases e a conferência do código antes do servidor (6 dígitos; o de recuperação em texto livre, até 20
+caracteres). O `AuthModel` abre a etapa `TWO_FACTOR` na forma do desafio depois de qualquer entrada (no WhatsApp, com a
+contagem do Reenviar no `resend_in` e o `send_error` no aviso; `resendTwoFactor` pede outro) e, com o desafio vencido ou
 outra recusa (`403`), volta ao login com o texto do servidor; a seta também volta ao login. A tela segue o desenho de
 verificação das contas do Google ([`app-android.md`](app-android.md) › Design): ícone num círculo `primaryContainer`
-(`ShieldLock`, `Password`), título "Verificação em duas etapas", a frase, seis caixas de 48 × 56 (ou o campo contornado do
-código de recuperação), Confirmar preenchido e "Tentar de outra forma" como lista do M3. No servidor falso
-(`MockTransport`), a senha `duas-etapas` pede o código; vale `123456` ou o código de recuperação `abcd-efgh`.
+(`ShieldLock`, `brand-whatsapp`, `Password`), título "Verificação em duas etapas", a frase, seis caixas de 48 × 56 (ou o
+campo contornado do código de recuperação), Confirmar preenchido, **Reenviar código** no WhatsApp e "Tentar de outra
+forma" como lista do M3. No servidor falso (`MockTransport`), a senha `duas-etapas` pede o código do app e
+`duas-etapas-whatsapp` o do WhatsApp; vale `123456` ou o código de recuperação `abcd-efgh`.
 
 ### `POST /api/app/auth/google` e `POST /api/app/auth/apple`
 

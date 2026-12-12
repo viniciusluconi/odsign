@@ -177,6 +177,22 @@ class ScreensTest {
     }
 
     @Test
+    fun twoFactorByWhatsAppScreen() {
+        val app = launch(mock = false)
+        openLogin()
+        compose.onNodeWithTag("login-email").performTextInput("carla@odsign.com.br")
+        compose.onNodeWithTag("login-password").performTextInput("duas-etapas-whatsapp")
+        compose.onNodeWithTag("login-button").performClick()
+        waitFor("pelo WhatsApp para")
+        waitFor("Reenviar código em")
+        capture("00-duas-etapas-whatsapp")
+        compose.onNodeWithTag("two-factor-code").performTextInput("123456")
+        compose.onNodeWithTag("two-factor-verify").performClick()
+        waitFor("Olá, Carla")
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    @Test
     fun googleConfirmDialog() {
         val app = model(MainScope(), mock = false)
         compose.setContent {

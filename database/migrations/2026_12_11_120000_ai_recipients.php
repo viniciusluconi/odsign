@@ -27,7 +27,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('account_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('envelope_id')->nullable()->constrained()->nullOnDelete();
+            // envelopes.id é UUID: foreignId (bigint) quebra a chave estrangeira no PostgreSQL.
+            $table->foreignUuid('envelope_id')->nullable()->constrained()->nullOnDelete();
             // pending, done ou failed.
             $table->string('status', 20)->default('pending');
             $table->string('model', 60)->nullable();

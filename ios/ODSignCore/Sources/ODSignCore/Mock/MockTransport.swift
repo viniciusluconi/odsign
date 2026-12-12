@@ -41,6 +41,12 @@ public actor MockStore {
             return try ok(DataEnvelope(data: AuthOptions(signup: true, google: AuthOptions.Google(clientId: "000-exemplo.apps.googleusercontent.com"), apple: true, termsUrl: "https://odsign.com.br/termos", privacyUrl: "https://odsign.com.br/privacidade")))
         case ("POST", "auth", 3) where parts[1] == "password" && parts[2] == "code":
             return try ok(CodeSent(message: "Se o e-mail estiver cadastrado, enviamos para ele um código de 6 dígitos."))
+        case ("POST", "auth", 2) where parts[1] == "login" && Self.json("password", in: body) == "duas-etapas-whatsapp":
+            // Demonstração da verificação em duas etapas pelo WhatsApp: o código "já foi enviado"; qualquer código entra.
+            let challenge = #"{"message": "Enviamos um código pelo WhatsApp para +55 11 •••••-4321. Digite-o para entrar.", "code": "two_factor", "challenge": "desafio-de-exemplo", "expires_in": 600, "method": "whatsapp", "phone": "+55 11 •••••-4321", "resend_in": 60, "send_error": null}"#
+            return (403, Data(challenge.utf8), ["Content-Type": "application/json"])
+        case ("POST", "auth", 3) where parts[1] == "two-factor" && parts[2] == "whatsapp":
+            return try ok(TwoFactorCodeSent(phone: "+55 11 •••••-4321", resendIn: 60))
         case ("POST", "auth", 2) where parts[1] == "login" && Self.json("password", in: body) == "duas-etapas":
             // Demonstração da verificação em duas etapas: a senha "duas-etapas" pede o código do app
             // autenticador; qualquer código entra.

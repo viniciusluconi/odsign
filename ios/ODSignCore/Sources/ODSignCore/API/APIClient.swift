@@ -68,8 +68,8 @@ public final class APIClient: Sendable {
         return try await authenticate { try await send("POST", "auth/apple", json: Body(identityToken: identityToken, authorizationCode: authorizationCode, firstName: firstName, lastName: lastName, password: password, device: device)) }
     }
 
-    /// Código da verificação em duas etapas (app autenticador ou um código de recuperação) → `signed_in`. Código
-    /// errado: `422` com `errors.code`; desafio vencido ou já usado: `403` (volte ao login).
+    /// Código da verificação em duas etapas (app autenticador, WhatsApp ou um código de recuperação) → `signed_in`.
+    /// Código errado: `422` com `errors.code`; desafio vencido ou já usado: `403` (volte ao login).
     public func verifyTwoFactor(challenge: String, code: String, device: DeviceUpdate) async throws -> AuthResult {
         struct Body: Encodable {
             let challenge: String
@@ -77,6 +77,12 @@ public final class APIClient: Sendable {
             let device: DeviceUpdate
         }
         return try await send("POST", "auth/two-factor", json: Body(challenge: challenge, code: code, device: device))
+    }
+
+    /// Reenvia (depois do `resend_in`) o código da verificação em duas etapas pelo WhatsApp; o primeiro sai com o desafio.
+    public func resendTwoFactorWhatsApp(challenge: String) async throws -> TwoFactorCodeSent {
+        struct Body: Encodable { let challenge: String }
+        return try await send("POST", "auth/two-factor/whatsapp", json: Body(challenge: challenge))
     }
 
     /// As entradas que podem pedir a verificação em duas etapas devolvem o desafio como resultado, não como erro.

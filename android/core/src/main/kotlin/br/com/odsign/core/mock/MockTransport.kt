@@ -30,6 +30,7 @@ import br.com.odsign.core.models.Recipient
 import br.com.odsign.core.models.GoogleOptions
 import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.TwoFactorChallenge
+import br.com.odsign.core.models.TwoFactorCodeSent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,7 +96,9 @@ class MockStore(now: Instant = Instant.now()) {
             put("code", "two_factor")
             put("challenge", challenge.challenge)
             put("expires_in", challenge.expiresIn)
-            put("method", "totp")
+            put("method", challenge.method)
+            challenge.phone?.let { put("phone", it) }
+            if (challenge.whatsapp) put("resend_in", challenge.resendIn)
         }.toString().toByteArray(),
         mapOf("Content-Type" to "application/json"),
     )
@@ -190,10 +193,14 @@ class MockStore(now: Instant = Instant.now()) {
             method == "POST" && route == "auth/login" -> when (text("password")) {
                 null, "errada" -> invalid(mapOf("email" to "E-mail ou senha incorretos."))
                 "duas-etapas" -> twoFactor(TwoFactorChallenge(TWO_FACTOR))
+                // Pelo WhatsApp: o código "já foi enviado" com o desafio; vale o mesmo código de exemplo.
+                "duas-etapas-whatsapp" -> twoFactor(TwoFactorChallenge(TWO_FACTOR, method = "whatsapp", phone = "+55 11 •••••-4321", resendIn = 60))
                 else -> signedIn()
             }
             method == "POST" && parts.take(2) == listOf("auth", "two-factor") && text("challenge") != TWO_FACTOR ->
                 fail(403, "O tempo para digitar o código acabou. Entre de novo.", "refused")
+            method == "POST" && route == "auth/two-factor/whatsapp" ->
+                ok(TwoFactorCodeSent.serializer(), TwoFactorCodeSent(phone = "+55 11 •••••-4321", resendIn = 60))
             method == "POST" && route == "auth/two-factor" ->
                 if (text("code") == CODE || text("code") == RECOVERY) signedIn() else invalid(mapOf("code" to "Código inválido. Tente de novo."))
             method == "POST" && route == "auth/google" -> {

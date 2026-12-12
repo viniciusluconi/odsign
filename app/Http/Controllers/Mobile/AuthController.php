@@ -240,8 +240,8 @@ class AuthController extends Controller
     }
 
     /**
-     * POST /api/app/auth/two-factor: o código do app autenticador (ou de recuperação) com o `challenge` recebido no
-     * login de quem ativou a verificação em duas etapas.
+     * POST /api/app/auth/two-factor: o código do app autenticador ou do WhatsApp (ou de recuperação) com o `challenge`
+     * recebido no login de quem ativou a verificação em duas etapas.
      */
     public function twoFactor(Request $request, TwoFactor $twoFactor): JsonResponse
     {
@@ -257,10 +257,33 @@ class AuthController extends Controller
     }
 
     /**
+     * POST /api/app/auth/two-factor/whatsapp: outro código pelo WhatsApp de quem usa o WhatsApp na verificação em duas
+     * etapas, com o `challenge` do login (o primeiro já sai com o desafio; este é o Reenviar).
+     */
+    public function twoFactorWhatsApp(Request $request, TwoFactor $twoFactor): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:64']]);
+        $held = $twoFactor->challenged($data['challenge']);
+        if (! $held) {
+            return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
+        }
+        if (TwoFactor::method($held['user']) !== TwoFactor::WHATSAPP) {
+            return response()->json(['message' => 'Sua conta usa o código do app autenticador.', 'errors' => ['code' => ['Sua conta usa o código do app autenticador.']]], 422);
+        }
+        if ($error = $twoFactor->sendWhatsApp($held['user'])) {
+            return response()->json(['message' => $error, 'errors' => ['code' => [$error]]], 422);
+        }
+
+        return response()->json(['status' => 'sent', 'phone' => TwoFactor::destination($held['user']), 'resend_in' => $twoFactor->whatsappCooldown($held['user'])]);
+    }
+
+    /**
      * Pessoa conferida: as recusas do app (as mesmas do login antigo), o desafio da verificação em duas etapas ou o
      * token do aparelho. O desafio sai como 403 com `code: two_factor` e o `challenge`: os apps antigos mostram a
-     * mensagem (pedem para atualizar) e os novos pedem o código. `method` é sempre `totp` (app autenticador) desde
-     * 07/12/2026: segue na resposta para os apps 1.2 e 1.3, que também conhecem o SMS e leem o campo.
+     * mensagem (pedem para atualizar) e os novos pedem o código. `method` diz qual: `totp` (app autenticador) ou
+     * `whatsapp` (11/12/2026), com o celular mascarado em `phone` e o código já enviado (`resend_in` até o Reenviar,
+     * `send_error` quando não saiu). Os apps publicados até a 1.3 tratam a forma desconhecida como o app autenticador e
+     * aceitam o código do WhatsApp na mesma tela, porque ele já foi enviado.
      */
     protected function enter(User $user, string $method, array $device, bool $secondFactor = false): JsonResponse
     {
@@ -269,12 +292,28 @@ class AuthController extends Controller
             return $this->refused($refusal);
         }
         if (! $secondFactor && TwoFactor::enabled($user)) {
+            $twoFactor = app(TwoFactor::class);
+            if (TwoFactor::method($user) === TwoFactor::WHATSAPP) {
+                $error = $twoFactor->sendWhatsAppIfNone($user);
+
+                return response()->json([
+                    'message' => $error ?? 'Enviamos um código pelo WhatsApp para '.TwoFactor::destination($user).'. Digite-o para entrar.',
+                    'code' => 'two_factor',
+                    'challenge' => $twoFactor->challenge($user, $method, $device),
+                    'expires_in' => TwoFactor::TTL_MINUTES * 60,
+                    'method' => TwoFactor::WHATSAPP,
+                    'phone' => TwoFactor::destination($user),
+                    'resend_in' => $twoFactor->whatsappCooldown($user),
+                    'send_error' => $error,
+                ], 403);
+            }
+
             return response()->json([
                 'message' => 'Sua conta usa a verificação em duas etapas. Atualize o app para entrar com o código do app autenticador.',
                 'code' => 'two_factor',
-                'challenge' => app(TwoFactor::class)->challenge($user, $method, $device),
+                'challenge' => $twoFactor->challenge($user, $method, $device),
                 'expires_in' => TwoFactor::TTL_MINUTES * 60,
-                'method' => TwoFactor::METHOD,
+                'method' => TwoFactor::TOTP,
             ], 403);
         }
 

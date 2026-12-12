@@ -14,7 +14,7 @@ O cadastro permite criar uma conta sem convite. A pessoa informa o e-mail, preen
 
 ## O que muda sem o celular (07/12/2026)
 
-- Entrar com o código por SMS e recuperar a senha pelo celular dependem de confirmar o celular em Meu perfil. A verificação em duas etapas não: é só pelo app autenticador (07/12/2026).
+- Entrar com o código por SMS e recuperar a senha pelo celular dependem de confirmar o celular em Meu perfil. A verificação em duas etapas pelo app autenticador não (07/12/2026); a pelo WhatsApp (11/12/2026) usa o celular confirmado.
 - Um mesmo celular deixou de barrar um segundo cadastro gratuito; o e-mail continua único.
 - A verificação em duas etapas (`docs/estrategia-login.md`) vale em toda entrada, inclusive pelo Google e pela Apple.
 - Testes: `PublicSignupTest`, `GoogleLoginTest` e `MobileAppNativeAuthTest`.

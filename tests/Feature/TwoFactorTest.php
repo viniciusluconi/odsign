@@ -193,7 +193,7 @@ class TwoFactorTest extends TestCase
         $this->assertTrue(LoginController::smsAllowed($other, app(SmsService::class)));
         $this->post(route('login.sms'), ['email' => $user->email]);
         $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertRedirect(route('login.two-factor'));
-        $this->get(route('login.two-factor'))->assertOk()->assertInertia(fn ($page) => $page->missing('phone')->missing('smsError'));
+        $this->get(route('login.two-factor'))->assertOk()->assertInertia(fn ($page) => $page->where('method', 'totp')->where('phone', null)->missing('smsError'));
         $this->post(route('login.two-factor.verify'), ['code' => Totp::code($secret)])->assertRedirect(route('home'));
         $this->assertSame([0, 0], [SmsMessage::count(), SmsCode::count()]);
 
@@ -209,6 +209,9 @@ class TwoFactorTest extends TestCase
     {
         config(['auth.two_factor.superadmin' => true]);
         $migration = require database_path('migrations/2026_12_07_200000_two_factor_authenticator_only.php');
+        // A coluna two_factor_method voltou em 11/12/2026 (WhatsApp): sai antes de voltar ao 04/12 e entra de novo no fim.
+        $whatsapp = require database_path('migrations/2026_12_11_234000_two_factor_whatsapp.php');
+        $whatsapp->down();
         $migration->down();
         $admin = User::factory()->superadmin()->create(['phone' => '5511987654321', 'phone_verified_at' => now()]);
         DB::table('users')->where('id', $admin->id)->update(['two_factor_method' => 'sms', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => json_encode(['h1'])]);
@@ -222,6 +225,7 @@ class TwoFactorTest extends TestCase
         $this->assertFalse(TwoFactor::enabled($admin));
         $this->assertNull($admin->two_factor_recovery_codes);
         $this->assertSame([0, 0], [SmsAction::where('action', 'two_factor_code')->count(), SmsCode::count()]);
+        $whatsapp->up();
 
         // Ninguém fica de fora: entra com a senha e é levado a ativar o app antes de abrir o Superadmin.
         $this->post(route('login'), ['email' => $admin->email, 'password' => 'password']);

@@ -7,7 +7,10 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiRadio from '@/Components/ui/UiRadio.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import { Copy, KeyRound, MessageSquareText, ShieldCheck } from '@/icons';
+import { useCountdown } from '@/composables/useCountdown';
 import { toast } from '@/lib/toast';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import { passwordError, PASSWORD_MIN } from '@/lib/validation';
@@ -15,8 +18,10 @@ import { formatDate } from '@/lib/format';
 
 /**
  * Segurança: as formas de entrar (e-mail e senha, Google, código por SMS), a senha, trocada numa janela, e a verificação
- * em duas etapas (app autenticador, com códigos de recuperação mostrados uma vez só).
+ * em duas etapas (app autenticador ou código pelo WhatsApp, uma forma por vez, com códigos de recuperação mostrados uma
+ * vez só).
  */
+type Method = 'totp' | 'whatsapp';
 const props = defineProps<{
     email: string;
     impersonating: boolean;
@@ -24,12 +29,18 @@ const props = defineProps<{
     logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null };
     twoFactor: {
         enabled: boolean;
+        /** Forma em uso: app autenticador ou código pelo WhatsApp (null: desativada). */
+        method: Method | null;
+        /** Celular mascarado do WhatsApp (o em uso ou o confirmado, que pode ser escolhido). */
+        phone: string | null;
+        /** O WhatsApp pode ser escolhido (funcionalidade ligada, celular confirmado e o envio pronto). */
+        whatsapp_available: boolean;
         /** Obrigatória (Superadmin): não pode ser desativada. */
         required: boolean;
         confirmed_at: string | null;
         codes_left: number;
-        /** Ativação em andamento: o QR Code (SVG) e a chave para digitar à mão. */
-        setup: { secret: string; qr: string } | null;
+        /** Ativação em andamento: o QR Code (SVG) e a chave para digitar à mão, ou o celular do WhatsApp. */
+        setup: { method: 'totp'; secret: string; qr: string } | { method: 'whatsapp'; phone: string; resend_in: number } | null;
         /** Códigos de recuperação, só logo depois de gerados. */
         recovery_codes: string[] | null;
     };
@@ -46,19 +57,72 @@ function unlinkGoogle() {
     router.delete(route('settings.profile.google.destroy'), { preserveScroll: true, onSuccess: () => (unlinkOpen.value = false), onFinish: () => (unlinking.value = false) });
 }
 
-// Verificação em duas etapas (só pelo app autenticador): Ativar gera a chave (fica na sessão) e abre o QR Code; o primeiro
-// código ativa e mostra os códigos de recuperação. Desativar e gerar códigos novos pedem um código (do app ou de recuperação).
+// Verificação em duas etapas, uma forma por vez: o app autenticador (Ativar gera a chave, que fica na sessão, e abre o QR
+// Code) ou o código pelo WhatsApp (Ativar envia o primeiro código ao celular confirmado). O primeiro código ativa e mostra
+// os códigos de recuperação. Trocar a forma, desativar e gerar códigos novos pedem um código (da forma em uso ou de
+// recuperação); na troca, os códigos de recuperação continuam os mesmos.
+const whatsapp = computed(() => props.twoFactor.method === 'whatsapp');
 const setupOpen = ref(!!props.twoFactor.setup);
 const setupForm = useForm({ code: '' });
 watch(
     () => props.twoFactor.setup,
     (setup) => (setupOpen.value = !!setup),
 );
-const starting = ref(false);
+// Escolha da forma: ao ativar (com o WhatsApp disponível) e ao trocar a forma (com o código atual).
+const chooseOpen = ref(false);
+const chooseForm = useForm<{ method: Method; code: string }>({ method: 'totp', code: '' });
+const canChange = computed(() => props.twoFactor.enabled && (props.twoFactor.whatsapp_available || whatsapp.value));
+const methodOptions = computed(() => [
+    {
+        value: 'totp',
+        label: props.twoFactor.method === 'totp' ? 'App autenticador em outro celular' : 'App autenticador',
+        description: 'Google Authenticator, Microsoft Authenticator ou 1Password. Funciona sem sinal e é a forma mais segura.',
+    },
+    ...(props.twoFactor.whatsapp_available || whatsapp.value
+        ? [{ value: 'whatsapp', label: 'Código pelo WhatsApp', description: `A cada login, um código de 6 dígitos no WhatsApp de ${props.twoFactor.phone ?? 'seu celular confirmado'}.` }]
+        : []),
+]);
 function activate() {
     setupForm.reset();
     setupForm.clearErrors();
-    router.post(route('settings.two-factor.start'), {}, { preserveScroll: true, onStart: () => (starting.value = true), onFinish: () => (starting.value = false) });
+    if (props.twoFactor.whatsapp_available) {
+        openChoose();
+    } else {
+        start('totp');
+    }
+}
+function openChoose() {
+    chooseForm.reset();
+    chooseForm.clearErrors();
+    chooseForm.method = props.twoFactor.method === 'totp' && props.twoFactor.whatsapp_available ? 'whatsapp' : 'totp';
+    chooseOpen.value = true;
+}
+function start(method: Method) {
+    chooseForm.method = method;
+    chooseForm
+        .transform((data) => (props.twoFactor.enabled ? { code: data.code } : {}))
+        .post(route(method === 'whatsapp' ? 'settings.two-factor.whatsapp' : 'settings.two-factor.start'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                chooseOpen.value = false;
+                chooseForm.reset();
+                setupForm.reset();
+                setupForm.clearErrors();
+            },
+            // Sem a janela de escolha (só o app autenticador), o erro vai num aviso.
+            onError: (errors) => !chooseOpen.value && errors.code && toast(errors.code, 'error'),
+        });
+}
+// Reenviar o código da ativação pelo WhatsApp (o servidor confere o intervalo e o limite por hora).
+const setupWait = useCountdown(() => (props.twoFactor.setup?.method === 'whatsapp' ? props.twoFactor.setup.resend_in : 0));
+const resending = ref(false);
+function resendSetup() {
+    router.post(route('settings.two-factor.whatsapp'), {}, {
+        preserveScroll: true,
+        onStart: () => (resending.value = true),
+        onError: (errors) => errors.code && setupForm.setError('code', errors.code),
+        onFinish: () => (resending.value = false),
+    });
 }
 function confirmTwoFactor() {
     setupForm.post(route('settings.two-factor.confirm'), { preserveScroll: true, onSuccess: () => setupForm.reset() });
@@ -83,9 +147,25 @@ async function copy(text: string, done: string) {
 }
 const copyCodes = () => copy((props.twoFactor.recovery_codes ?? []).join('\n'), 'Códigos copiados.');
 // No próprio celular não dá para ler o QR Code: a chave copiada entra no app autenticador.
-const copySecret = () => copy((props.twoFactor.setup?.secret ?? '').replace(/\s/g, ''), 'Chave copiada.');
+const copySecret = () => copy((props.twoFactor.setup?.method === 'totp' ? props.twoFactor.setup.secret : '').replace(/\s/g, ''), 'Chave copiada.');
 const checkAction = ref<'disable' | 'codes' | null>(null);
 const checkForm = useForm({ code: '' });
+// Quem usa o WhatsApp pede o código para confirmar (trocar a forma, desativar ou gerar códigos novos).
+const sendingCode = ref(false);
+const codeSent = ref(false);
+const codeWait = useCountdown(() => 0);
+function sendCheckCode(target: 'check' | 'choose') {
+    router.post(route('settings.two-factor.whatsapp-code'), {}, {
+        preserveScroll: true,
+        onStart: () => (sendingCode.value = true),
+        onSuccess: () => ((codeSent.value = true), codeWait.restart(60)),
+        onError: (errors) => errors.code && (target === 'check' ? checkForm.setError('code', errors.code) : chooseForm.setError('code', errors.code)),
+        onFinish: () => (sendingCode.value = false),
+    });
+}
+const checkHint = computed(() =>
+    whatsapp.value ? 'digite o código enviado pelo WhatsApp ou um código de recuperação' : 'digite o código do app autenticador ou um código de recuperação',
+);
 function openCheck(action: 'disable' | 'codes') {
     checkForm.reset();
     checkForm.clearErrors();
@@ -152,27 +232,63 @@ function sendPasswordLink() {
                         <p class="font-medium">Verificação em duas etapas</p>
                         <p v-if="twoFactor.enabled" class="ods-list-detail">
                             Ativa{{ twoFactor.confirmed_at ? ` desde ${formatDate(twoFactor.confirmed_at, false)}` : '' }}: depois da senha ou do Google, o login
-                            pede o código do app autenticador.
+                            <template v-if="whatsapp">
+                                pede o código enviado pelo WhatsApp para <span class="tabular-nums">{{ twoFactor.phone }}</span>.
+                            </template>
+                            <template v-else>pede o código do app autenticador.</template>
                             {{ twoFactor.codes_left === 1 ? 'Resta 1 código de recuperação.' : `Restam ${twoFactor.codes_left} códigos de recuperação.` }}
                         </p>
                         <p v-else class="ods-list-detail">
                             {{ twoFactor.required ? 'Obrigatória para o Superadmin.' : 'Desativada.' }}
-                            Proteja a conta com o código de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password).
+                            {{
+                                twoFactor.whatsapp_available
+                                    ? 'Proteja a conta com o código de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password) ou enviado pelo WhatsApp.'
+                                    : 'Proteja a conta com o código de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, 1Password).'
+                            }}
                         </p>
                     </div>
                     <template v-if="!impersonating">
                         <template v-if="twoFactor.enabled">
+                            <UiButton v-if="canChange" size="sm" @click="openChoose">Alterar forma</UiButton>
                             <UiButton size="sm" @click="openCheck('codes')">Novos códigos</UiButton>
                             <UiButton v-if="!twoFactor.required" size="sm" @click="openCheck('disable')">Desativar</UiButton>
                         </template>
-                        <UiButton v-else size="sm" variant="primary" :loading="starting" @click="activate">Ativar</UiButton>
+                        <UiButton v-else size="sm" variant="primary" :loading="chooseForm.processing && !chooseOpen" @click="activate">Ativar</UiButton>
                     </template>
                 </li>
             </ul>
         </UiCard>
 
-        <UiModal v-model:open="setupOpen" title="Ativar a verificação em duas etapas" size="sm" @update:open="closeSetup">
-            <form v-if="twoFactor.setup" id="two-factor-setup" class="space-y-6 text-sm" @submit.prevent="confirmTwoFactor">
+        <UiModal v-model:open="chooseOpen" :title="twoFactor.enabled ? 'Alterar a forma da verificação' : 'Ativar a verificação em duas etapas'" size="sm">
+            <form id="two-factor-choose" class="space-y-6 text-sm" @submit.prevent="start(chooseForm.method)">
+                <p>Depois da senha ou do Google, o login vai pedir um código de 6 dígitos. Como você quer receber?</p>
+                <UiRadio v-model="chooseForm.method" name="two-factor-method" aria-label="Forma da verificação em duas etapas" :options="methodOptions" />
+                <template v-if="twoFactor.enabled">
+                    <p>Os códigos de recuperação continuam os mesmos. Para confirmar, {{ checkHint }}.</p>
+                    <div>
+                        <UiInput id="two-factor-choose-code" v-model="chooseForm.code" label="Código atual" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="chooseForm.errors.code" />
+                        <UiResendButton v-if="whatsapp" :wait="codeWait.wait.value" :sending="sendingCode" :sent="codeSent" @resend="sendCheckCode('choose')" />
+                    </div>
+                </template>
+                <p v-else-if="chooseForm.errors.code" class="ods-error" role="alert">{{ chooseForm.errors.code }}</p>
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="chooseOpen = false">Cancelar</UiButton>
+                <UiButton variant="primary" type="submit" form="two-factor-choose" :loading="chooseForm.processing">Continuar</UiButton>
+            </template>
+        </UiModal>
+        <UiModal v-model:open="setupOpen" :title="twoFactor.enabled ? 'Alterar a forma da verificação' : 'Ativar a verificação em duas etapas'" size="sm" @update:open="closeSetup">
+            <form v-if="twoFactor.setup?.method === 'whatsapp'" id="two-factor-setup" class="space-y-6 text-sm" @submit.prevent="confirmTwoFactor">
+                <p>
+                    Enviamos um código pelo WhatsApp para <span class="tabular-nums">{{ twoFactor.setup.phone }}</span>. Digite-o para
+                    {{ twoFactor.enabled ? 'confirmar a troca' : 'ativar' }}.
+                </p>
+                <div>
+                    <UiCodeInput id="two-factor-code" v-model="setupForm.code" required autocomplete="one-time-code" label="Código de 6 dígitos do WhatsApp" :error="setupForm.errors.code" />
+                    <UiResendButton :wait="setupWait.wait.value" :sending="resending" @resend="resendSetup" />
+                </div>
+            </form>
+            <form v-else-if="twoFactor.setup" id="two-factor-setup" class="space-y-6 text-sm" @submit.prevent="confirmTwoFactor">
                 <p>No app autenticador do celular, adicione uma conta e leia o QR Code. Depois, digite o código que o app mostrar.</p>
                 <img :src="twoFactor.setup.qr" alt="QR Code da verificação em duas etapas" class="mx-auto size-48 rounded-md bg-white p-2" />
                 <div class="text-on-surface-variant">
@@ -184,14 +300,14 @@ function sendPasswordLink() {
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="setupOpen = false">Cancelar</UiButton>
-                <UiButton variant="primary" type="submit" form="two-factor-setup" :loading="setupForm.processing" :disabled="setupForm.code.length < 6">Ativar</UiButton>
+                <UiButton variant="primary" type="submit" form="two-factor-setup" :loading="setupForm.processing" :disabled="setupForm.code.length < 6">{{ twoFactor.enabled ? 'Confirmar' : 'Ativar' }}</UiButton>
             </template>
         </UiModal>
         <UiModal v-model:open="codesOpen" title="Códigos de recuperação" size="sm" :dismissible="false">
             <div class="space-y-4 text-sm">
                 <p>
                     Guarde estes códigos num lugar seguro (um gerenciador de senhas, por exemplo). Sem o celular, cada um entra uma vez no lugar do código
-                    do app. Eles não aparecem de novo.
+                    {{ whatsapp ? 'do WhatsApp' : 'do app' }}. Eles não aparecem de novo.
                 </p>
                 <ul class="ods-detail-summary grid grid-cols-2 gap-2 font-mono select-all">
                     <li v-for="code in twoFactor.recovery_codes ?? []" :key="code">{{ code }}</li>
@@ -204,9 +320,12 @@ function sendPasswordLink() {
         </UiModal>
         <UiModal :open="checkAction !== null" :title="checkAction === 'disable' ? 'Desativar a verificação em duas etapas' : 'Gerar novos códigos de recuperação'" size="sm" @update:open="(v: boolean) => !v && (checkAction = null)">
             <form id="two-factor-check" class="space-y-6 text-sm" @submit.prevent="submitCheck">
-                <p v-if="checkAction === 'disable'">O login volta a pedir só a senha ou o Google. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
-                <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, digite o código do app autenticador ou um código de recuperação.</p>
-                <UiInput id="two-factor-check-code" v-model="checkForm.code" label="Código" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="checkForm.errors.code" />
+                <p v-if="checkAction === 'disable'">O login volta a pedir só a senha ou o Google. Para confirmar, {{ checkHint }}.</p>
+                <p v-else>Os códigos de recuperação atuais deixam de valer. Para confirmar, {{ checkHint }}.</p>
+                <div>
+                    <UiInput id="two-factor-check-code" v-model="checkForm.code" label="Código" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" :error="checkForm.errors.code" />
+                    <UiResendButton v-if="whatsapp" :wait="codeWait.wait.value" :sending="sendingCode" :sent="codeSent" @resend="sendCheckCode('check')" />
+                </div>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="checkAction = null">Cancelar</UiButton>

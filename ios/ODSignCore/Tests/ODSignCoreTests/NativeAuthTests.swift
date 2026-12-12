@@ -89,6 +89,41 @@ final class NativeAuthTests: XCTestCase {
     func testChallengeDefaults() throws {
         let challenge = try JSONCoding.decoder().decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c"}"#.utf8))
         XCTAssertEqual(challenge, TwoFactorChallenge(challenge: "c", expiresIn: 600))
+        XCTAssertEqual(challenge.method, .totp)
+        // Forma desconhecida (de um servidor mais novo): o app autenticador.
+        let other = try JSONCoding.decoder().decode(TwoFactorChallenge.self, from: Data(#"{"challenge": "c", "method": "outra"}"#.utf8))
+        XCTAssertEqual(other.method, .totp)
+    }
+
+    func testTheAuthenticatorFixtureHasNoWhatsApp() async throws {
+        let (api, _) = try client(status: 403, fixture: "auth-two-factor")
+        guard case .twoFactor(let challenge) = try await api.login(email: "carla@empresa.test", password: "segredo", device: DeviceUpdate()) else {
+            return XCTFail("deveria pedir o código")
+        }
+        XCTAssertEqual(challenge.method, .totp)
+        XCTAssertNil(challenge.phone)
+    }
+
+    func testWhatsAppChallengeCarriesThePhoneAndTheResendWait() async throws {
+        let (api, _) = try client(status: 403, fixture: "auth-two-factor-whatsapp")
+        guard case .twoFactor(let challenge) = try await api.login(email: "elisa@empresa.test", password: "segredo", device: DeviceUpdate()) else {
+            return XCTFail("deveria pedir o código")
+        }
+        XCTAssertEqual(challenge.method, .whatsapp)
+        XCTAssertEqual(challenge.phone, "+55 11 •••••-4321")
+        XCTAssertEqual(challenge.resendIn, 60)
+        XCTAssertNil(challenge.sendError)
+        XCTAssertTrue(challenge.message.contains("WhatsApp"))
+    }
+
+    func testResendTwoFactorWhatsAppPostsTheChallenge() async throws {
+        let (api, transport) = try client(fixture: "two-factor-whatsapp-sent")
+        let sent = try await api.resendTwoFactorWhatsApp(challenge: "c")
+        XCTAssertEqual(sent, TwoFactorCodeSent(status: "sent", phone: "+55 11 •••••-4321", resendIn: 60))
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/two-factor/whatsapp")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(json["challenge"] as? String, "c")
     }
 
     func testVerifyTwoFactorSendsTheChallengeAndSignsIn() async throws {
@@ -120,6 +155,18 @@ final class NativeAuthTests: XCTestCase {
         guard case .twoFactor(let challenge) = result else {
             return XCTFail("deveria pedir o código: \(result)")
         }
+        let signedIn = try await api.verifyTwoFactor(challenge: challenge.challenge, code: "123456", device: DeviceUpdate())
+        XCTAssertNotNil(signedIn.session)
+    }
+
+    func testMockDemonstratesTheWhatsAppFlow() async throws {
+        let api = APIClient(baseURL: base, transport: MockTransport(latency: 0), token: { nil })
+        guard case .twoFactor(let challenge) = try await api.login(email: "voce@empresa.com.br", password: "duas-etapas-whatsapp", device: DeviceUpdate()) else {
+            return XCTFail("deveria pedir o código")
+        }
+        XCTAssertEqual(challenge.method, .whatsapp)
+        let sent = try await api.resendTwoFactorWhatsApp(challenge: challenge.challenge)
+        XCTAssertEqual(sent.resendIn, 60)
         let signedIn = try await api.verifyTwoFactor(challenge: challenge.challenge, code: "123456", device: DeviceUpdate())
         XCTAssertNotNil(signedIn.session)
     }

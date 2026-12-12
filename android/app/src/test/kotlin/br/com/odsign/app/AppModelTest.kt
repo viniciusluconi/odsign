@@ -495,6 +495,58 @@ class AppModelTest {
     }
 
     @Test
+    fun twoFactorByWhatsAppStartsWithTheCodeAlreadySentAndResends() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(403 to """{"message":"Enviamos um código pelo WhatsApp.","code":"two_factor","challenge":"desafio-2","expires_in":600,"method":"whatsapp","phone":"+55 11 •••••-4321","resend_in":60,"send_error":null}"""),
+            "auth/two-factor/whatsapp" to listOf(
+                422 to """{"message":"Aguarde 30 s para pedir um novo código.","errors":{"code":["Aguarde 30 s para pedir um novo código."]}}""",
+                200 to """{"status":"sent","phone":"+55 11 •••••-4321","resend_in":60}""",
+            ),
+            "auth/two-factor" to listOf(200 to signedIn),
+        ))
+        val tokens = MemoryTokens()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertEquals(TwoFactorMode.WHATSAPP, app.auth.twoFactorMode)
+        assertEquals("a contagem do Reenviar vem do desafio", 60, app.auth.resendIn)
+        assertNull(app.auth.error)
+
+        app.auth.resendTwoFactor()
+        assertEquals("Aguarde 30 s para pedir um novo código.", app.auth.fieldError("code"))
+        val round = app.auth.codeRound
+        app.auth.resendTwoFactor()
+        assertTrue(server.body("auth/two-factor/whatsapp").contains("\"challenge\":\"desafio-2\""))
+        assertEquals(round + 1, app.auth.codeRound)
+        assertNull(app.auth.fieldError("code"))
+
+        app.auth.updateTwoFactorCode("12 34 56")
+        app.auth.verifyTwoFactor()
+        assertTrue(server.body("auth/two-factor").contains("\"code\":\"123456\""))
+        assertEquals(SessionState.SignedIn, app.state)
+        assertEquals("ods_token_novo", tokens.token)
+    }
+
+    @Test
+    fun aWhatsAppCodeThatDidNotGoShowsTheNotice() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/login" to listOf(403 to """{"message":"x","code":"two_factor","challenge":"desafio-3","expires_in":600,"method":"whatsapp","phone":"+55 11 •••••-4321","resend_in":0,"send_error":"O envio pelo WhatsApp não está disponível no momento."}"""),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals(AuthStep.TWO_FACTOR, app.auth.step)
+        assertEquals("O envio pelo WhatsApp não está disponível no momento.", app.auth.error)
+        app.auth.chooseTwoFactor(TwoFactorMode.RECOVERY)
+        assertNull("trocar de forma limpa o aviso", app.auth.error)
+    }
+
+    @Test
     fun expiredChallengeGoesBackToTheLogin() = runTest(UnconfinedTestDispatcher()) {
         val server = AuthServer(mapOf(
             "auth/login" to listOf(twoFactor),

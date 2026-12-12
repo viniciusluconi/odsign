@@ -1,5 +1,34 @@
 # Histórico de versões
 
+## [1.5.0] — 11/12/2026
+
+### Notas da revisão
+
+Envio com IA e assinatura pelo WhatsApp ligados com a Política 2.17; chat do atendimento no Libredesk com assistente; texto do modelo odsign_assinado aprovado pela Meta.
+
+### Alterações realizadas
+
+- Envio com IA: leitura do documento pela Anthropic para sugerir quem assina, signatários com contato em comum, remetente só pelo e-mail e leitura travada
+- Política de privacidade, Acordo e Termos 2.17 publicados; envio com IA e assinatura pelo WhatsApp ligados
+- Chat do atendimento no Libredesk (site, central e app), com assistente que age na conta só por ferramentas próprias e identificação por login ou código no e-mail
+- Modelo do WhatsApp odsign_assinado sem código no texto (recusado pela Meta como Utilidade, agora aprovado)
+- Migração do envio com IA: envelope_id de ai_readings em UUID, como envelopes.id
+
+## [1.4.0] — 11/12/2026
+
+### Notas da revisão
+
+Assinatura feita toda pelo WhatsApp, com o Flow publicado pelo Superadmin na integração.
+
+### Alterações realizadas
+
+- Assinatura feita toda pelo WhatsApp
+- Teste da assinatura pelo WhatsApp compara o SHA-256 do PDF guardado no envelope
+- Superadmin cria e publica o Flow da assinatura pelo WhatsApp pela integração
+- Central de ajuda no Libredesk, em ajuda.odsign.com.br
+- Remoção do Chatwoot (repasse do WhatsApp, chat no app, MCP do atendimento)
+- E-mails num layout corporativo e minimalista
+
 ## [1.3.0] — 09/12/2026
 
 ### Notas da revisão

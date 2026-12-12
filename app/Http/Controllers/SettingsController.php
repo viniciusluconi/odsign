@@ -80,14 +80,18 @@ class SettingsController extends Controller
             'email' => $u->email,
             'impersonating' => $request->session()->has('impersonator_id'),
             'logins' => $this->logins($u),
-            // Verificação em duas etapas: a ativação em andamento (QR Code) e os códigos de recuperação, só logo depois
-            // de gerados (uma vez).
+            // Verificação em duas etapas: a ativação em andamento (QR Code ou o código pelo WhatsApp) e os códigos de
+            // recuperação, só logo depois de gerados (uma vez).
             'twoFactor' => [
                 'enabled' => TwoFactor::enabled($u),
+                // Forma em uso (app autenticador ou WhatsApp) e o celular do WhatsApp (o em uso ou o que pode ser escolhido).
+                'method' => TwoFactor::method($u),
+                'phone' => TwoFactor::destination($u) ?? ($u->phone && $u->phone_verified_at ? Phone::mask((string) $u->phone) : null),
+                'whatsapp_available' => app(TwoFactor::class)->whatsappAvailable($u),
                 'required' => TwoFactor::required($u),
                 'confirmed_at' => $u->two_factor_confirmed_at?->toIso8601String(),
                 'codes_left' => app(TwoFactor::class)->recoveryCodesLeft($u),
-                'setup' => TwoFactor::enabled($u) ? null : app(TwoFactor::class)->setup($request, $u),
+                'setup' => app(TwoFactor::class)->setup($request, $u),
                 'recovery_codes' => $request->session()->get('two_factor_codes'),
             ],
         ]);

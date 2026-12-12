@@ -237,8 +237,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::delete('/perfil/email', [SettingsController::class, 'cancelEmailChange'])->name('profile.email.cancel');
         Route::get('/assinatura', [SettingsController::class, 'signature'])->name('signature');
         Route::get('/seguranca', [SettingsController::class, 'security'])->name('security');
-        // Verificação em duas etapas (App\Services\Auth\TwoFactor): ativar com o QR Code, desativar e códigos de recuperação.
+        // Verificação em duas etapas (App\Services\Auth\TwoFactor): ativar ou trocar para o app autenticador (QR Code) ou o
+        // WhatsApp, desativar e códigos de recuperação.
         Route::post('/seguranca/duas-etapas', [TwoFactorSettingsController::class, 'start'])->middleware('throttle:10,1')->name('two-factor.start');
+        Route::post('/seguranca/duas-etapas/whatsapp', [TwoFactorSettingsController::class, 'startWhatsApp'])->middleware('throttle:5,1')->name('two-factor.whatsapp');
+        Route::post('/seguranca/duas-etapas/whatsapp/codigo', [TwoFactorSettingsController::class, 'sendCode'])->middleware('throttle:5,1')->name('two-factor.whatsapp-code');
         Route::delete('/seguranca/duas-etapas/ativacao', [TwoFactorSettingsController::class, 'cancel'])->name('two-factor.cancel');
         Route::post('/seguranca/duas-etapas/confirmar', [TwoFactorSettingsController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
         Route::post('/seguranca/duas-etapas/codigos', [TwoFactorSettingsController::class, 'codes'])->middleware('throttle:10,1')->name('two-factor.codes');

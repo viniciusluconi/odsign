@@ -53,6 +53,11 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ### Verificação em duas etapas pelo app autenticador (07/12/2026, `docs/estrategia-login.md`, seção 11)
 
+- Pelo WhatsApp (11/12/2026): pronto no servidor, no site e no código dos dois apps, desligado. Para ligar: em Superadmin
+  › WhatsApp › Mensagens, associar o modelo de autenticação aprovado (`odsign_codigo`) à ação **Verificação em duas
+  etapas** e ligar a funcionalidade `two_factor.whatsapp` em Planos › Funcionalidades; publicar o site (`npm run build`,
+  `php artisan optimize`) e as versões novas dos apps (as publicadas já aceitam o código na tela do app autenticador).
+
 - App Store: a descrição com o app autenticador sai com a 1.3.1, em revisão desde 08/12/2026 (`ios/metadata/pt-BR/textos.md`). No Google Play (1.2.1)
   e na página `/seguranca` do site já está no ar (07/12/2026).
 
