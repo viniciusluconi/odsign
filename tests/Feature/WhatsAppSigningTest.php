@@ -27,6 +27,7 @@ use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -266,7 +267,7 @@ class WhatsAppSigningTest extends TestCase
         $this->ready(flow: false);
         Http::fake([
             'graph.facebook.com/v27.0/111/flows*' => Http::response(['data' => [['id' => '555', 'name' => 'outro', 'status' => 'PUBLISHED'], ['id' => '888000', 'name' => 'odsign_confirmar', 'status' => 'DRAFT'],
-                ['id' => '777000', 'name' => 'odsign_confirmar_documento', 'status' => 'DRAFT']]]),
+                ['id' => '666000', 'name' => 'odsign_confirmar_documento', 'status' => 'PUBLISHED'], ['id' => '777000', 'name' => 'odsign_confirmar_documento_foto', 'status' => 'DRAFT']]]),
             'graph.facebook.com/v27.0/888000/publish*' => Http::response(['success' => true]),
             'graph.facebook.com/v27.0/777000/publish*' => Http::response(['success' => true]),
         ]);
@@ -453,7 +454,7 @@ class WhatsAppSigningTest extends TestCase
         WhatsappAction::where('action', 'signing_whatsapp')->update(['options' => ['flow_id' => self::FLOW_ID, 'flow_document_id' => '998877665544']]);
         app(WhatsAppService::class)->forget();
         $card = $this->cardJpeg();
-        $this->fakeMeta($this->fakeMedia(['100101' => $this->cardJpeg(true), '100102' => $card, '200101' => $card, '200102' => $card]));
+        $this->fakeMeta($this->fakeMedia(['100101' => $this->cardJpeg(true), '200101' => $card]));
         $sender = $this->sender();
         $env = $this->draft($sender, ['auth_methods' => ['whatsapp_sign', 'document']]);
         $r = $env->recipients[0];
@@ -465,22 +466,67 @@ class WhatsAppSigningTest extends TestCase
         $flow = $this->lastSent()['interactive']['action']['parameters'];
         $this->assertSame(['998877665544', 'DADOS'], [$flow['flow_id'], $flow['flow_action_payload']['screen']]);
 
-        // A frente escura volta, com a explicação e sem assinar.
-        $this->photoAnswer($this->wamid('signing_whatsapp_flow'), $flow['flow_token'], ['100101', '100102'], 'wamid.IN2');
+        // A foto escura volta, com a explicação e sem assinar.
+        $this->photoAnswer($this->wamid('signing_whatsapp_flow'), $flow['flow_token'], ['100101'], 'wamid.IN2');
         $this->assertSame('sent', $r->fresh()->status);
-        $this->assertStringContainsString('A foto da frente ficou escura', $this->lastSent()['text']['body']);
+        $this->assertStringContainsString('A foto do documento ficou escura', $this->lastSent()['text']['body']);
+        $this->assertStringContainsString('tire a foto outra vez', $this->lastSent()['text']['body']);
 
-        // De novo, com as duas fotos boas: assina, com a frente e o verso guardados e a origem WhatsApp.
+        // De novo, com uma foto boa (12/12/2026: uma só): assina, com a frente guardada, sem o verso e a origem WhatsApp.
         $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN3');
         $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
-        $this->photoAnswer($this->wamid('signing_whatsapp_flow'), $token, ['200101', '200102'], 'wamid.IN4');
+        $this->photoAnswer($this->wamid('signing_whatsapp_flow'), $token, ['200101'], 'wamid.IN4');
         $r = $r->fresh();
         $this->assertSame('completed', $r->status);
         $docs = $r->identityDocuments()->get()->keyBy('side');
-        $this->assertSame(['back', 'front'], $docs->keys()->sort()->values()->all());
+        $this->assertSame(['front'], $docs->keys()->all());
         $this->assertSame(['cnh', 'whatsapp', null], [$docs['front']->document_type, $docs['front']->analysis['capture']['source'], $docs['front']->ip]);
-        $this->assertStringContainsString('pela câmera do celular, no WhatsApp', $r->authEvidence());
+        $this->assertStringContainsString('lado com a foto fotografado pela câmera do celular, no WhatsApp', $r->authEvidence());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->where('description', 'like', '%câmera do WhatsApp%')->exists());
+    }
+
+    public function test_answer_of_the_old_two_photo_flow_is_still_accepted(): void
+    {
+        $this->ready();
+        WhatsappAction::where('action', 'signing_whatsapp')->update(['options' => ['flow_id' => self::FLOW_ID, 'flow_document_id' => '998877665544']]);
+        app(WhatsAppService::class)->forget();
+        $card = $this->cardJpeg();
+        $this->fakeMeta($this->fakeMedia(['300101' => $card, '300102' => $card]));
+        $env = $this->draft($this->sender(), ['auth_methods' => ['whatsapp_sign', 'document']]);
+        $r = $env->recipients[0];
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN1');
+        $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
+
+        // Quem abriu o Flow antigo (frente e verso) antes da troca: as duas fotos valem, como antes.
+        $this->photoAnswer($this->wamid('signing_whatsapp_flow'), $token, ['300101', '300102'], 'wamid.IN2');
+        $r = $r->fresh();
+        $this->assertSame('completed', $r->status);
+        $this->assertSame(['back', 'front'], $r->identityDocuments()->pluck('side')->sort()->values()->all());
+        $this->assertStringContainsString('frente e verso fotografados pela câmera do celular, no WhatsApp', $r->authEvidence());
+    }
+
+    public function test_the_page_still_needs_front_and_back_of_the_document(): void
+    {
+        $this->ready();
+        WhatsappAction::where('action', 'signing_whatsapp')->update(['options' => ['flow_id' => self::FLOW_ID, 'flow_document_id' => '998877665544']]);
+        app(WhatsAppService::class)->forget();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender(), ['auth_methods' => ['whatsapp_sign', 'document']]);
+        $r = $env->recipients[0];
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $r = $r->fresh();
+        $r->update(['tax_id' => '52998224725', 'consent_at' => now()]);
+        $r->identityDocuments()->create(['envelope_id' => $env->id, 'side' => 'front', 'document_type' => 'cnh', 'path' => 'x', 'sha256' => str_repeat('a', 64), 'width' => 800, 'height' => 500, 'bytes' => 1000, 'analysis' => []]);
+
+        // Pela página (o link de reserva), só a frente não basta.
+        try {
+            app(SigningService::class)->finish($r->fresh(), origin: ['channel' => 'web']);
+            $this->fail('A página assinou só com a frente.');
+        } catch (ValidationException $ex) {
+            $this->assertStringContainsString('a frente e o verso', $ex->errors()['document'][0]);
+        }
+        $this->assertNotSame('completed', $r->fresh()->status);
     }
 
     public function test_document_photo_by_whatsapp_needs_the_flow_published(): void

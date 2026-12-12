@@ -170,7 +170,7 @@ function sendTest() {
                     label="ID do Flow com a foto do documento"
                     inputmode="numeric"
                     :error="errors.flow_document_id"
-                    help="O Flow com o CPF, a frente e o verso do documento pessoal pela câmera e o aceite (odsign_confirmar_documento.json). Abre no lugar do outro para quem tem também a forma Documento pessoal."
+                    help="O Flow com o CPF, uma foto do documento pessoal pela câmera (o lado com a foto) e o aceite (odsign_confirmar_documento_foto.json). Abre no lugar do outro para quem tem também a forma Documento pessoal."
                 />
                 <UiSwitch
                     v-if="action.key === 'phone_verification'"

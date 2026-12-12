@@ -69,11 +69,11 @@
                     {
                         "type": "PhotoPicker",
                         "name": "fotos",
-                        "label": "Frente e verso do documento",
-                        "description": "Tire 2 fotos pela câmera: primeiro a frente, depois o verso. O documento inteiro, nítido e com boa luz.",
+                        "label": "Foto do documento",
+                        "description": "Tire 1 foto pela câmera do lado com a sua foto. O documento inteiro, nítido e com boa luz.",
                         "photo-source": "camera",
-                        "min-uploaded-photos": 2,
-                        "max-uploaded-photos": 2,
+                        "min-uploaded-photos": 1,
+                        "max-uploaded-photos": 1,
                         "max-file-size-kb": 10240
                     },
                     {
@@ -84,7 +84,7 @@
                     },
                     {
                         "type": "TextCaption",
-                        "text": "Ao tocar em Assinar, você assina o documento eletronicamente, nos termos da MP 2.200-2/2001. O ODSign registra o CPF, as fotos do documento, a hora e o seu número na trilha de assinaturas."
+                        "text": "Ao tocar em Assinar, você assina o documento eletronicamente, nos termos da MP 2.200-2/2001. O ODSign registra o CPF, a foto do documento, a hora e o seu número na trilha de assinaturas."
                     },
                     {
                         "type": "Footer",

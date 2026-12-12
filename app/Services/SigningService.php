@@ -333,7 +333,7 @@ class SigningService
     /**
      * Conclui a parte do destinatário. Com forma de autenticação: link pessoal, só o acesso pelo link (e o aceite do
      * termo); assinatura na tela exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
-     * ao celular; documento pessoal, a frente e o verso aceitos; selfie com documento, a selfie aceita. Antes de tudo,
+     * ao celular; documento pessoal, a frente e o verso aceitos (pelo WhatsApp, só a frente); selfie com documento, a selfie aceita. Antes de tudo,
      * o CPF ou CNPJ, quando o remetente pediu. Assinatura pelo WhatsApp: $origin ['channel' => 'whatsapp', 'user_agent'
      * => ...] vem da confirmação no WhatsApp (WhatsAppSigning), sem IP da pessoa; pela página, vale como o link pessoal.
      */
@@ -475,9 +475,14 @@ class SigningService
                 $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($method).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $method]);
                 break;
             case 'document':
+                // Pela página, a frente e o verso; pelo WhatsApp (12/12/2026), a foto do lado com a foto basta (o Flow pede
+                // uma só). A origem whatsapp só vem do WhatsAppSigning, depois do Flow conferido; a página nunca a passa.
                 $sides = $r->identityDocuments()->pluck('side')->all();
-                if (! in_array('front', $sides, true) || ! in_array('back', $sides, true)) {
-                    throw ValidationException::withMessages(['document' => 'Fotografe a frente e o verso do seu documento pessoal para concluir.']);
+                $needed = ($origin['channel'] ?? null) === 'whatsapp' ? ['front'] : IdentityDocument::DOCUMENT_SIDES;
+                if (array_diff($needed, $sides)) {
+                    throw ValidationException::withMessages(['document' => ($origin['channel'] ?? null) === 'whatsapp'
+                        ? 'Fotografe o seu documento pessoal para concluir.'
+                        : 'Fotografe a frente e o verso do seu documento pessoal para concluir.']);
                 }
                 break;
             case 'selfie':

@@ -350,7 +350,7 @@ class WhatsAppSigning
         $sent = ! $flowId ? null : $this->whatsapp->sendSession('signing_whatsapp_flow', (string) $r->phone, ['type' => 'interactive', 'interactive' => [
             'type' => 'flow',
             'body' => ['text' => mb_substr($photo
-                ? "Para assinar *{$e->subject}*, confirme o seu CPF, fotografe a frente e o verso do seu documento com foto e confirme o aceite. Código de verificação do documento: {$signing->shortHash()}."
+                ? "Para assinar *{$e->subject}*, confirme o seu CPF, fotografe o seu documento com foto (o lado com a sua foto) e confirme o aceite. Código de verificação do documento: {$signing->shortHash()}."
                 : "Para assinar *{$e->subject}*, confirme o seu CPF e o aceite. Código de verificação do documento: {$signing->shortHash()}.", 0, 1024)],
             'footer' => ['text' => 'A confirmação abre no celular.'],
             'action' => ['name' => 'flow', 'parameters' => [
@@ -449,21 +449,23 @@ class WhatsAppSigning
     }
 
     /**
-     * Fotos do documento do Flow (frente e depois verso): baixa da Meta e passa pela mesma conferência mínima da página
-     * (IdDocumentService: luz, a forma de um documento e a nitidez), guardadas cifradas. Devolve o que a pessoa precisa
-     * refazer (null: as duas aceitas).
+     * Foto do documento do Flow (12/12/2026: uma só, o lado com a foto, guardada como a frente; a resposta do Flow antigo,
+     * com a frente e o verso, ainda é aceita): baixa da Meta e passa pela mesma conferência mínima da página
+     * (IdDocumentService: luz, a forma de um documento e a nitidez), guardada cifrada. Devolve o que a pessoa precisa
+     * refazer (null: aceita).
      *
      * @param  array<string, mixed>  $v
      */
     protected function photos(Envelope $e, Recipient $r, array $v, string $wamid): ?string
     {
-        $ids = (array) ($v['fotos'] ?? []);
-        if (count($ids) !== 2 || ! ($v['tipo'] ?? null)) {
-            return 'Para assinar, escolha o tipo do documento e tire as 2 fotos: a frente e o verso. Toque em Assinar de novo.';
+        $ids = array_values((array) ($v['fotos'] ?? []));
+        if (! in_array(count($ids), [1, 2], true) || ! ($v['tipo'] ?? null)) {
+            return 'Para assinar, escolha o tipo do documento e tire a foto do lado com a sua foto. Toque em Assinar de novo.';
         }
+        $single = count($ids) === 1;
         $service = app(IdDocumentService::class);
         $origin = ['ip' => null, 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$wamid];
-        foreach (['front' => $ids[0], 'back' => $ids[1]] as $side => $id) {
+        foreach (array_combine(array_slice(['front', 'back'], 0, count($ids)), $ids) as $side => $id) {
             try {
                 $media = $this->whatsapp->client()->downloadMedia((string) $id);
             } catch (MetaApiException $ex) {
@@ -474,7 +476,7 @@ class WhatsAppSigning
             $result = $service->captureBytes($r, $side, (string) $v['tipo'], $media['bytes'], ['source' => 'whatsapp', 'device' => 'whatsapp'], $origin);
             if (! $result['accepted']) {
                 // As mensagens da página falam da moldura, que o WhatsApp não tem.
-                $what = $side === 'front' ? 'A foto da frente' : 'A foto do verso';
+                $what = $single ? 'A foto do documento' : ($side === 'front' ? 'A foto da frente' : 'A foto do verso');
                 $why = match ($result['reason'] ?? null) {
                     'dark' => "{$what} ficou escura: procure um lugar mais iluminado.",
                     'no_document' => "{$what} não mostra o documento inteiro: deixe o documento todo na foto, de perto.",
@@ -483,7 +485,7 @@ class WhatsAppSigning
                     default => "{$what} não abriu.",
                 };
 
-                return $why.' Toque em Assinar de novo e tire as 2 fotos outra vez.';
+                return $why.' Toque em Assinar de novo e tire '.($single ? 'a foto' : 'as 2 fotos').' outra vez.';
             }
         }
 

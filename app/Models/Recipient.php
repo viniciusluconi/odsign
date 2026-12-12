@@ -242,7 +242,7 @@ class Recipient extends Model
             'email' => 'assinatura confirmada por token enviado por e-mail',
             'sms' => 'assinatura confirmada por token enviado por SMS',
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
-            'document' => 'documento pessoal (frente e verso) fotografado pela câmera',
+            'document' => $this->documentSides(),
             'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
             'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
         }, $this->authMethods())) ?: null;
@@ -557,7 +557,18 @@ class Recipient extends Model
         // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
         $camera = ($front?->analysis['capture']['source'] ?? null) === 'whatsapp' ? 'pela câmera do celular, no WhatsApp' : 'pela câmera do navegador';
 
-        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados '.$camera;
+        $what = $docs->firstWhere('side', 'back') || ! $front ? 'frente e verso fotografados' : 'lado com a foto fotografado';
+
+        return 'Documento pessoal'.($type ? " ({$type})" : '').': '.$what.' '.$camera;
+    }
+
+    /** Documento pessoal no resumo das formas: frente e verso (a página) ou uma foto só (o Flow do WhatsApp, 12/12/2026). */
+    protected function documentSides(): string
+    {
+        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
+        $single = $docs->firstWhere('side', 'front') && ! $docs->firstWhere('side', 'back');
+
+        return $single ? 'documento pessoal (o lado com a foto) fotografado pela câmera' : 'documento pessoal (frente e verso) fotografado pela câmera';
     }
 
     /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */

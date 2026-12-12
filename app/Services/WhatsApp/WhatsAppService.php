@@ -415,8 +415,12 @@ class WhatsAppService
     /** Nome do Flow de confirmação da assinatura pelo WhatsApp na conta da Meta (CPF e aceite). */
     public const SIGNING_FLOW = 'odsign_confirmar';
 
-    /** Flow da assinatura pelo WhatsApp com a foto do documento pessoal (CPF, tipo, frente e verso pela câmera e aceite). */
-    public const SIGNING_FLOW_DOCUMENT = 'odsign_confirmar_documento';
+    /**
+     * Flow da assinatura pelo WhatsApp com a foto do documento pessoal (CPF, tipo, 1 foto pela câmera do lado com a foto e
+     * aceite). Uma foto só desde 12/12/2026, num Flow novo (o publicado não muda): o odsign_confirmar_documento, com a
+     * frente e o verso, fica na Meta sem uso, e a resposta dele ainda é aceita (WhatsAppSigning::photos).
+     */
+    public const SIGNING_FLOW_DOCUMENT = 'odsign_confirmar_documento_foto';
 
     /** Opção da ação signing_whatsapp => nome do Flow na Meta (resources/whatsapp/flows/<nome>.json). */
     public const SIGNING_FLOWS = ['flow_id' => self::SIGNING_FLOW, 'flow_document_id' => self::SIGNING_FLOW_DOCUMENT];
