@@ -4,7 +4,7 @@ Uso (fora do build; o resultado fica no repositório em resources/icons/material
     python3 -I scripts/icons/material/extract.py <MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf> <codepoints>
 
 Instancia a fonte variável oficial (google/material-design-icons, pasta variablefont) nos eixos do console do Firebase
-(FILL 0, GRAD 0, wght 400) em três tamanhos ópticos (opsz 20, 24 e 48) e grava um SVG por nome com o viewBox padrão
+(FILL 0, GRAD 0, wght 400; os nomes terminados em _fill com FILL 1, do mesmo glifo) em três tamanhos ópticos (opsz 20, 24 e 48) e grava um SVG por nome com o viewBox padrão
 dos Material Symbols (0 -960 960 960). Os nomes saem de scripts/icons/map.json (material e materialExtras).
 Depende do fontTools (pip install fonttools).
 """
@@ -35,20 +35,21 @@ def main(ttf, codepoints):
             name, code = line.split()
             points[name] = int(code, 16)
     wanted = names()
-    missing = [n for n in wanted if n not in points]
+    base = lambda n: n.removesuffix('_fill')
+    missing = [n for n in wanted if base(n) not in points]
     if missing:
         raise SystemExit(f'nomes inexistentes nos Material Symbols: {missing}')
     for size in SIZES:
-        font = instancer.instantiateVariableFont(TTFont(ttf), {'FILL': 0, 'GRAD': 0, 'opsz': size, 'wght': 400})
-        glyphs = font.getGlyphSet()
-        cmap = font.getBestCmap()
+        fonts = {fill: instancer.instantiateVariableFont(TTFont(ttf), {'FILL': fill, 'GRAD': 0, 'opsz': size, 'wght': 400}) for fill in (0, 1)}
         target = OUT / str(size)
         target.mkdir(parents=True, exist_ok=True)
         for old in target.glob('*.svg'):
             old.unlink()
         for name in wanted:
+            font = fonts[1 if name.endswith('_fill') else 0]
+            glyphs = font.getGlyphSet()
             pen = SVGPathPen(glyphs)
-            glyphs[cmap[points[name]]].draw(TransformPen(pen, (1, 0, 0, -1, 0, 0)))
+            glyphs[font.getBestCmap()[points[base(name)]]].draw(TransformPen(pen, (1, 0, 0, -1, 0, 0)))
             d = re.sub(r'(\d)\.0(?!\d)', r'\1', pen.getCommands())
             (target / f'{name}.svg').write_text(
                 f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="{d}"/></svg>\n')

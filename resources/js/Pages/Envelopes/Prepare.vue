@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, Send, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import AiSparkIcon from '@/Components/AiSparkIcon.vue';
@@ -894,7 +894,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
         <template #actions>
             <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o exclui depois de anulado. -->
             <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="18" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
-            <UiButton variant="primary" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="18" />{{ sendLabel }}</UiButton>
+            <UiButton variant="primary" :loading="saving" @click="save(true)"><SendFilled v-if="!isTemplate" :size="18" aria-hidden="true" />{{ sendLabel }}</UiButton>
         </template>
 
         <div>
@@ -1338,7 +1338,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="confirmOpen = false">Voltar</UiButton>
-                <UiButton variant="primary" :loading="saving" @click="save(true, true)"><Send :size="18" />Enviar correções</UiButton>
+                <UiButton variant="primary" :loading="saving" @click="save(true, true)"><SendFilled :size="18" aria-hidden="true" />Enviar correções</UiButton>
             </template>
         </UiModal>
         <ConfirmDialog v-model:request="confirmRequest" />

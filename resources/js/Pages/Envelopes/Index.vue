@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Folder, Pencil, Settings2, Trash2 } from '@/icons';
+import { Download, Folder, Pencil, SendFilled, Settings2, Trash2 } from '@/icons';
 import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
@@ -214,7 +214,7 @@ const showSender = computed(() => user.value.role !== 'sender');
         <div class="flex">
             <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader :title="title">
-                    <UiButton v-if="canSend" variant="primary" @click="start">Enviar documento</UiButton>
+                    <UiButton v-if="canSend" variant="primary" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
                     <UiRowMenu :items="headerMenu" label="Mais ações da lista" />
                 </UiPageHeader>
 
@@ -276,7 +276,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <UiButton v-if="clearable" variant="secondary" @click="clearFilters">Limpar filtros</UiButton>
-                        <UiButton v-else-if="empty.send" variant="primary" @click="start">Enviar documento</UiButton>
+                        <UiButton v-else-if="empty.send" variant="primary" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>

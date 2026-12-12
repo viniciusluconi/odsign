@@ -127,7 +127,7 @@ abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurr
 janela; a barra de seleção acompanha), que continua com a largura de computador das tabelas; entre 640
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
 aberto fica no primary-container. O menu
-lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app; ícone no recolhido), os itens
+lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app, com o ícone Send preenchido, `SendFilled`, antes do texto, como nos outros botões Enviar documento e no Enviar para assinatura e Enviar correções de Preparar, 12/12/2026; o mesmo ícone sozinho no recolhido; com a IA disponível, abre a janela das duas formas), os itens
 (Início, Envelopes com as pastas, Modelos, Contatos, Relatórios, Configurações; 38 px, raio 16, `6px 14px`, ícone de 20,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
 (no app, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Os grupos (Envelopes, com as pastas, e
