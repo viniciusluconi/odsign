@@ -256,15 +256,56 @@ class WhatsAppSigning
             }
             // Só os campos dos nossos Flows: o token da sessão, o CPF, o aceite e, no Flow com a foto, o tipo do documento e
             // o ID das duas fotos na Meta (nada do arquivo vem no webhook).
-            $photos = collect(is_array($json['fotos'] ?? null) ? $json['fotos'] : [])->map(fn ($f) => is_array($f) && is_string($f['id'] ?? null) ? $f['id'] : null)->filter()->take(2)->values()->all();
+            $photos = self::photoIds($json['fotos'] ?? null);
             $value = ['flow_token' => is_string($json['flow_token'] ?? null) ? $json['flow_token'] : '', 'cpf' => is_scalar($json['cpf'] ?? null) ? (string) $json['cpf'] : '',
                 'aceite' => filter_var($json['aceite'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'tipo' => is_string($json['tipo'] ?? null) && isset(IdentityDocument::TYPES[$json['tipo']]) ? $json['tipo'] : null, 'fotos' => $photos];
+
+            // Sem a foto ou o tipo, a forma da resposta (só os nomes dos campos e os tipos, nunca os valores) vai ao log,
+            // para ver como a Meta mandou o PhotoPicker.
+            if (array_key_exists('fotos', $json) && (! $photos || ! $value['tipo'])) {
+                Log::warning('Resposta do Flow da assinatura pelo WhatsApp sem a foto ou o tipo reconhecidos', ['shape' => self::shape($json)]);
+            }
 
             return ['kind' => 'flow', 'value' => $value] + $base;
         }
 
         return null;
+    }
+
+    /**
+     * ID das fotos do PhotoPicker na resposta do Flow (até 2): a lista de objetos com `id` (ou `media_id`), um objeto
+     * solto, ou a lista em texto JSON; só o ID, nada do arquivo.
+     *
+     * @return list<string>
+     */
+    public static function photoIds(mixed $raw): array
+    {
+        if (is_string($raw) && in_array(substr(ltrim($raw), 0, 1), ['[', '{'], true)) {
+            $raw = json_decode($raw, true);
+        }
+        if (is_array($raw) && ! array_is_list($raw)) {
+            $raw = [$raw];
+        }
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return collect($raw)->map(function ($f) {
+            $id = is_array($f) ? ($f['id'] ?? $f['media_id'] ?? null) : null;
+
+            return is_string($id) || is_int($id) ? (string) $id : null;
+        })->filter()->take(2)->values()->all();
+    }
+
+    /** Forma de um valor para o log: os nomes dos campos e os tipos, sem nenhum valor. */
+    protected static function shape(mixed $v, int $depth = 0): mixed
+    {
+        if (! is_array($v) || $depth > 3) {
+            return get_debug_type($v).(is_string($v) ? '('.strlen($v).')' : '');
+        }
+
+        return array_map(fn ($x) => self::shape($x, $depth + 1), array_is_list($v) ? array_slice($v, 0, 2) : $v);
     }
 
     /** Nome do perfil de quem tocou (contacts[].profile.name), guardado na trilha como evidência. */

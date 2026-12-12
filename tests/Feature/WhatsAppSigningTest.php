@@ -25,6 +25,7 @@ use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Services\WhatsApp\WhatsAppSigning as SigningFlow;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -483,6 +484,16 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame(['cnh', 'whatsapp', null], [$docs['front']->document_type, $docs['front']->analysis['capture']['source'], $docs['front']->ip]);
         $this->assertStringContainsString('lado com a foto fotografado pela câmera do celular, no WhatsApp', $r->authEvidence());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->where('description', 'like', '%câmera do WhatsApp%')->exists());
+    }
+
+    public function test_photo_ids_are_read_from_the_formats_the_flow_may_send(): void
+    {
+        $this->assertSame(['11'], SigningFlow::photoIds([['file_name' => 'a.jpg', 'id' => '11']]));
+        $this->assertSame(['12'], SigningFlow::photoIds([['media_id' => '12']]));
+        $this->assertSame(['13'], SigningFlow::photoIds(['id' => '13', 'file_name' => 'a.jpg']));
+        $this->assertSame(['14', '15'], SigningFlow::photoIds('[{"id":"14"},{"id":15}]'));
+        $this->assertSame([], SigningFlow::photoIds('texto'));
+        $this->assertSame([], SigningFlow::photoIds(null));
     }
 
     public function test_answer_of_the_old_two_photo_flow_is_still_accepted(): void
