@@ -14,6 +14,7 @@ import {
     UserRound,
 } from '@/icons';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
+import SendChoiceDialog from '@/Components/SendChoiceDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
@@ -55,6 +56,9 @@ const { has, locked, openLocked } = useFeature();
 const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
+// Com o Enviar com IA disponível para a pessoa (12/12/2026), o botão abre a janela com as duas formas; sem ele, cria o envelope direto.
+const sendChoice = ref(false);
+const send = () => (page.props.aiSend?.shown ? (sendChoice.value = true) : start());
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
@@ -201,7 +205,7 @@ const folderModal = ref(false);
                     :icon="mini"
                     :aria-label="mini ? 'Enviar documento' : undefined"
                     v-tooltip.right="mini ? 'Enviar documento' : null"
-                    @click="start"
+                    @click="send"
                     ><FilePlus2 v-if="mini" :size="18" aria-hidden="true" /><template v-else>Enviar documento</template></UiButton
                 >
             </div>
@@ -218,6 +222,7 @@ const folderModal = ref(false);
         <slot />
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
+            <SendChoiceDialog v-if="canSend" v-model:open="sendChoice" />
         </template>
     </WorkspaceLayout>
 </template>

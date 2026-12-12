@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import AiSparkIcon from '@/Components/AiSparkIcon.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
@@ -211,7 +212,7 @@ const planBanner = computed(() => {
                         <div class="ods-dropzone-action flex flex-wrap gap-2">
                             <UiButton variant="primary" :disabled="uploading" @click="start">Enviar documento</UiButton>
                             <span v-if="ai?.shown" v-tooltip="ai.available ? null : ai.reason" class="inline-flex">
-                                <UiButton variant="secondary" :disabled="uploading || !ai.available" @click="aiInput?.click()"><Sparkles :size="18" aria-hidden="true" />Enviar com IA</UiButton>
+                                <UiButton variant="secondary" class="ods-button--ai" :disabled="uploading || !ai.available" @click="aiInput?.click()"><AiSparkIcon :size="20" />Enviar com IA</UiButton>
                             </span>
                         </div>
                         <input v-if="ai?.shown" ref="aiInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files, true)" />

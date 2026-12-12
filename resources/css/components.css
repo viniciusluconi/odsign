@@ -13,6 +13,13 @@
  * Texto e ícones "no primary" usam `--accent-600` (palette.css): o próprio primary no claro e o tom claro dele no escuro,
  * legível sobre o cartão escuro; fundos e contornos usam `--primary`.
  */
+/* Ângulo do degradê cônico do ícone e do cartão da IA (animável só registrado, e o @property fica fora da camada). */
+@property --ods-ai-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+}
+
 @layer components {
     /* ---------------------------------------------------------------- Camada de estado (compartilhada) */
     :is(.ods-button, .ods-icon-button, .ods-chip, .ods-filter-control, .ods-menu-item, .ods-row-action, .ods-segmented > button, .ods-page-navigation button, .ods-calendar-nav button, .ods-calendar-grid button, a.ods-list-item, button.ods-list-item, .ods-choice-card) {
@@ -2365,6 +2372,223 @@
     }
     @keyframes ods-ai-enter {
         from { opacity: 0; transform: translateY(.5rem); }
+    }
+
+    /*
+     * Ícone da IA (AiSparkIcon, 12/12/2026): quadrado arredondado (30% do lado) em degradê do ultramar ao azul da
+     * informação, com a aurora (degradê cônico desfocado) girando atrás, o brilho passando a cada 3,2 s, a faísca grande
+     * pulsando e as pequenas piscando em tempos diferentes. `--active` (hover do cartão) acelera e acende a aurora.
+     */
+    .ods-ai-spark {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        width: var(--ai-size, 40px);
+        height: var(--ai-size, 40px);
+        isolation: isolate;
+    }
+    .ods-ai-spark-aurora {
+        position: absolute;
+        inset: -4%;
+        z-index: -1;
+        border-radius: 34%;
+        background: conic-gradient(from var(--ods-ai-angle), var(--primary), var(--accent-300), var(--info-600), var(--primary-container), var(--primary));
+        filter: blur(calc(var(--ai-size, 40px) * .08));
+        opacity: .18;
+        animation: ods-ai-spin 6s linear infinite;
+        transition: opacity var(--motion-standard);
+    }
+    .ods-ai-spark-core {
+        position: relative;
+        display: flex;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        align-items: center;
+        justify-content: center;
+        border-radius: 30%;
+        background:
+            radial-gradient(circle at 28% 22%, color-mix(in oklab, var(--accent-300) 70%, transparent), transparent 55%),
+            linear-gradient(140deg, var(--primary) 15%, var(--info-600) 100%);
+        box-shadow:
+            inset 0 1px 0 color-mix(in oklab, var(--branco) 35%, transparent),
+            0 1px 3px -1px color-mix(in oklab, var(--primary) 35%, transparent);
+    }
+    .ods-ai-spark-core::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 35%, color-mix(in oklab, var(--branco) 55%, transparent) 50%, transparent 65%);
+        transform: translateX(-120%);
+        animation: ods-ai-sweep 3.2s ease-in-out infinite;
+    }
+    .ods-ai-spark-svg {
+        width: 72%;
+        height: 72%;
+        overflow: visible;
+        fill: var(--branco);
+        filter: drop-shadow(0 0 calc(var(--ai-size, 40px) * .02) color-mix(in oklab, var(--branco) 40%, transparent));
+    }
+    .ods-ai-spark-svg path {
+        transform-box: fill-box;
+        transform-origin: center;
+    }
+    .ods-ai-spark-main { animation: ods-ai-pulse 2.4s ease-in-out infinite; }
+    .ods-ai-spark-small { animation: ods-ai-twinkle 1.8s ease-in-out infinite; }
+    .ods-ai-spark-tiny { animation: ods-ai-twinkle 1.8s ease-in-out .9s infinite; }
+    .ods-ai-spark--active .ods-ai-spark-aurora { opacity: .3; animation-duration: 2.5s; }
+    .ods-ai-spark--active .ods-ai-spark-core::after { animation-duration: 1.4s; }
+    .ods-ai-spark--active .ods-ai-spark-main { animation-duration: 1.2s; }
+    @keyframes ods-ai-spin {
+        to { --ods-ai-angle: 360deg; }
+    }
+    @keyframes ods-ai-sweep {
+        0%, 30% { transform: translateX(-120%); }
+        70%, 100% { transform: translateX(120%); }
+    }
+    @keyframes ods-ai-pulse {
+        0%, 100% { transform: scale(1) rotate(0deg); }
+        50% { transform: scale(1.1) rotate(8deg); }
+    }
+    @keyframes ods-ai-twinkle {
+        0%, 100% { opacity: .35; transform: scale(.55) rotate(0deg); }
+        50% { opacity: 1; transform: scale(1.1) rotate(45deg); }
+    }
+
+    /*
+     * Janela do Enviar documento do menu lateral (SendChoiceDialog, 12/12/2026): os dois cartões de escolha em pé (ícone
+     * em cima), o da IA com o contorno em degradê girando, o selo Grátis e a sombra no primary com o mouse. Indisponível
+     * (as leituras do mês acabaram), o cartão de escolha desativado de sempre, sem o contorno nem o giro.
+     */
+    .ods-send-choice {
+        flex-direction: column;
+        gap: .75rem;
+        height: 100%;
+        padding: 1.25rem;
+    }
+    .ods-send-choice .ods-choice-card-detail {
+        margin-top: .25rem;
+        font: var(--type-body-medium);
+    }
+    .ods-send-choice-icon {
+        display: inline-flex;
+        width: 2.5rem;
+        height: 2.5rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 30%;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+    }
+    .ods-send-choice-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+    }
+    .ods-send-choice-note {
+        display: flex;
+        align-items: center;
+        gap: .375rem;
+        margin-top: .5rem;
+        color: var(--accent-600);
+        font: var(--type-label-medium);
+    }
+    .ods-send-choice--ai {
+        position: relative;
+        isolation: isolate;
+        box-shadow: none;
+        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
+    }
+    .ods-send-choice--ai::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        padding: 1.5px;
+        border-radius: inherit;
+        background: conic-gradient(from var(--ods-ai-angle), var(--primary), var(--accent-300), var(--info-600), var(--primary));
+        mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+        animation: ods-ai-spin 4s linear infinite;
+        pointer-events: none;
+    }
+    @media (hover: hover) {
+        .ods-send-choice--ai:hover:not([aria-disabled='true']) {
+            box-shadow: 0 8px 24px -10px color-mix(in oklab, var(--primary) 55%, transparent);
+        }
+    }
+    @media (hover: hover) {
+        .ods-send-choice--ai:hover:not([aria-disabled='true']) .ods-ai-spark-aurora { opacity: .3; animation-duration: 2.5s; }
+        .ods-send-choice--ai:hover:not([aria-disabled='true']) .ods-ai-spark-main { animation-duration: 1.2s; }
+        .ods-send-choice--ai:hover:not([aria-disabled='true'])::before { animation-duration: 1.6s; }
+    }
+    .ods-send-choice--ai[aria-disabled='true']::before {
+        display: none;
+    }
+    .ods-send-choice--ai[aria-disabled='true'] .ods-ai-spark {
+        filter: grayscale(1);
+        opacity: .6;
+    }
+
+    /*
+     * Botões da IA (Enviar com IA no Início e Preencher com IA em Preparar, 12/12/2026): o contornado com o visual do
+     * cartão da IA da janela do Enviar documento, o contorno em degradê girando, as faíscas do ícone da IA (AiSparkIcon de
+     * 20, em azul e sem o fundo) e a sombra no primary com o mouse. Desativado ou lendo: o contorno apagado do M3, sem giro, e
+     * as faíscas na cor do texto desativado.
+     */
+    .ods-button--ai {
+        isolation: isolate;
+        padding-left: .75rem;
+        box-shadow: none;
+        transition: box-shadow var(--motion-standard), background-color var(--motion-standard);
+    }
+    .ods-button--ai::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        padding: 1.5px;
+        border-radius: inherit;
+        background: conic-gradient(from var(--ods-ai-angle), var(--primary), var(--accent-300), var(--info-600), var(--primary));
+        mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+        animation: ods-ai-spin 4s linear infinite;
+        pointer-events: none;
+    }
+    @media (hover: hover) {
+        .ods-button--ai:hover:not(:disabled, [aria-disabled='true']) {
+            box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--primary) 60%, transparent);
+        }
+        .ods-button--ai:hover:not(:disabled, [aria-disabled='true'])::before { animation-duration: 1.6s; }
+        .ods-button--ai:hover:not(:disabled, [aria-disabled='true']) .ods-ai-spark-aurora { opacity: .3; animation-duration: 2.5s; }
+        .ods-button--ai:hover:not(:disabled, [aria-disabled='true']) .ods-ai-spark-main { animation-duration: 1.2s; }
+    }
+    .ods-button--ai:is(:disabled, [aria-disabled='true']) {
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--on-surface) 12%, transparent);
+    }
+    .ods-button--ai:is(:disabled, [aria-disabled='true'])::before {
+        display: none;
+    }
+    /* No botão, só as faíscas em azul (12/12/2026): sem o quadrado, a aurora e o brilho, com o pulso e o piscar. */
+    .ods-button--ai .ods-ai-spark-aurora,
+    .ods-button--ai .ods-ai-spark-core::after {
+        display: none;
+    }
+    .ods-button--ai .ods-ai-spark-core {
+        background: none;
+        box-shadow: none;
+        overflow: visible;
+    }
+    .ods-button--ai .ods-ai-spark-svg {
+        width: 100%;
+        height: 100%;
+        fill: var(--accent-600);
+        filter: none;
+    }
+    .ods-button--ai:is(:disabled, [aria-disabled='true']) .ods-ai-spark-svg {
+        fill: currentColor;
+    }
+    .ods-button--ai:is(:disabled, [aria-disabled='true']) .ods-ai-spark-svg path {
+        animation: none;
     }
     /* Circular do M3: traço no primary (dentro do botão, na cor do texto), o arco cresce e encolhe enquanto gira. */
     .ods-spinner {

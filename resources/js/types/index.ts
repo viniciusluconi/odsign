@@ -24,6 +24,8 @@ export interface SharedProps {
     features: Record<string, boolean>;
     /** Recursos fora do plano da conta, com o plano mais barato que os tem (cadeado "No plano X" no lugar de esconder). */
     locked: Record<string, string>;
+    /** Enviar documento do menu lateral: se o Enviar com IA aparece, se dá para ler agora (o motivo quando não) e as leituras que restam no mês. */
+    aiSend: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
     /** Contadores do menu: aguardando você (a sua vez de assinar) e os seus rascunhos. Null sem conta. */
     envelopeCounts: { action: number; drafts: number } | null;
     /** Sino do cabeçalho: novas desde a última abertura do painel (contador) e não lidas. */

@@ -14,6 +14,15 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 
 - **Início:** ao lado de **Enviar documento** (igual a hoje, sem IA), **Enviar com IA**: escolhe o arquivo, cria o
   envelope com ele e abre Preparar já lendo. Soltar o arquivo na área do Início continua sem IA.
+- **Menu lateral (12/12/2026):** com o Enviar com IA disponível para a pessoa (`aiSend.shown`, compartilhado pelo
+  `HandleInertiaRequests`), **Enviar documento** abre a janela "Como você quer enviar?" (`SendChoiceDialog`) com dois
+  cartões: Enviar documento (como sempre) e Enviar com IA, com o selo Grátis e o ícone animado da IA (`AiSparkIcon`),
+  que pede o arquivo e segue como no Início. Leituras do mês acabadas: o cartão da IA desativado com o motivo. Sem a IA,
+  o botão cria o envelope direto, sem a janela.
+- **Botões da IA (12/12/2026):** Enviar com IA (Início) e Preencher com IA (Preparar) com o visual do cartão da IA
+  da janela: contornado com o contorno em degradê azul girando, as faíscas do `AiSparkIcon` (20 px, em azul e sem o fundo, pulsando)
+  no lugar da faísca e a sombra no primary com o mouse (`.ods-button--ai`); desativados, o contorno apagado e as faíscas
+  na cor do texto desativado, paradas.
 - **Preparar › Adicionar destinatários:** **Preencher com IA**, com um documento anexado (cobre todos os caminhos de
   envio: o envelope vazio do menu lateral, Contatos, o modelo e o arquivo arrastado).
 - Enquanto a IA lê: o ícone da IA com brilho, o indicador linear contínuo, as etapas ("Abrindo o documento",

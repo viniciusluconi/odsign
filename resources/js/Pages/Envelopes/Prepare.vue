@@ -4,6 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, Send, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
+import AiSparkIcon from '@/Components/AiSparkIcon.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
@@ -943,7 +944,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                             <!-- Envio com IA: lê o documento já anexado e preenche quem assina; o envio sem IA continua o padrão. -->
                             <div v-if="aiShown && aiStatus !== 'reading'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
                                 <span v-tooltip="!documents.length ? 'Adicione o documento primeiro.' : !ai?.available ? ai?.reason : null" class="inline-flex">
-                                    <UiButton variant="secondary" :loading="aiStarting" :disabled="!documents.length || !ai?.available" @click="startAi"><Sparkles :size="18" aria-hidden="true" />Preencher com IA</UiButton>
+                                    <UiButton variant="secondary" class="ods-button--ai" :loading="aiStarting" :disabled="!documents.length || !ai?.available" @click="startAi"><AiSparkIcon v-if="!aiStarting" :size="20" />Preencher com IA</UiButton>
                                 </span>
                                 <span class="text-xs text-on-surface-variant">A IA lê o documento e sugere quem assina. Você confere antes de enviar.</span>
                             </div>
