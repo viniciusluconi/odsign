@@ -674,6 +674,9 @@ class AuthMethodTest extends TestCase
         $this->assertStringContainsString('Anexos', $html);
         $this->assertStringContainsString('CNH · frente', $html);
         $this->assertStringContainsString('Documento pessoal (CNH): frente e verso fotografados pela câmera do navegador', $html);
+        // Pela página, a foto no tamanho de sempre (a maior é só a do WhatsApp).
+        $this->assertStringNotContainsString('class="img wa"', $html);
+        $this->assertStringContainsString('fotografado pela câmera do navegador em', $html);
         $this->assertStringNotContainsString('reconhecid', (string) $r->fresh()->authEvidence());
         $this->assertStringContainsString(Trail::shortHash($docs[0]->sha256), $html, 'SHA-256 abreviado de cada foto');
         $this->assertStringContainsString('data:image/jpeg;base64,', $html);

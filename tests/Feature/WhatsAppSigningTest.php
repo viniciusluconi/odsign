@@ -484,6 +484,11 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame(['cnh', 'whatsapp', null], [$docs['front']->document_type, $docs['front']->analysis['capture']['source'], $docs['front']->ip]);
         $this->assertStringContainsString('lado com a foto fotografado pela câmera do celular, no WhatsApp', $r->authEvidence());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->where('description', 'like', '%câmera do WhatsApp%')->exists());
+
+        // Na trilha, a foto do WhatsApp sai um pouco maior, com a câmera do WhatsApp no cabeçalho.
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->fresh()->completed_at])->render();
+        $this->assertStringContainsString('<td class="img wa">', $html);
+        $this->assertStringContainsString('fotografado pela câmera do WhatsApp em', $html);
     }
 
     public function test_photo_ids_are_read_from_the_formats_the_flow_may_send(): void
@@ -515,6 +520,10 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('completed', $r->status);
         $this->assertSame(['back', 'front'], $r->identityDocuments()->pluck('side')->sort()->values()->all());
         $this->assertStringContainsString('frente e verso fotografados pela câmera do celular, no WhatsApp', $r->authEvidence());
+        // Frente e verso (o Flow antigo): o tamanho de sempre, que cabe as duas lado a lado.
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->fresh()->completed_at])->render();
+        $this->assertStringNotContainsString('class="img wa"', $html);
+        $this->assertStringContainsString('fotografado pela câmera do WhatsApp em', $html);
     }
 
     public function test_the_page_still_needs_front_and_back_of_the_document(): void

@@ -154,6 +154,10 @@
     .fotos .img img { max-width: 317px; max-height: 150px; }
     .fotos .img.alta { height: 260px; }
     .fotos .img.alta img { max-height: 260px; }
+    /* Foto do documento pelo WhatsApp (12/12/2026): uma só, um pouco maior que as da página. */
+    .fotos .c.wa { width: 440px; }
+    .fotos .img.wa { height: 220px; }
+    .fotos .img.wa img { max-width: 440px; max-height: 220px; }
     .fotos .img.sig { height: 70px; }
     .fotos .img.sig img { max-height: 70px; }
     .fotos .cap { padding-top: 4px; font-size: 8.5px; line-height: 11px; color: #575D6F; }
@@ -326,20 +330,23 @@
                 $sides = $r->identityDocuments->where('side', '!=', 'selfie')->sortBy(fn ($d) => $d->side === 'back' ? 1 : 0)->values();
                 $selfies = $r->identityDocuments->where('side', 'selfie')->values();
                 $sig = $sigs[$r->id];
+                // Pelo WhatsApp, a foto sai um pouco maior e o cabeçalho diz a câmera do WhatsApp; a página segue igual.
+                $viaWa = ($sides->first()?->analysis['capture']['source'] ?? null) === 'whatsapp';
+                $wa = $viaWa && $sides->count() === 1;
             @endphp
             @if ($sides->isNotEmpty())
                 <div class="anx">
-                    <div class="w">Documento pessoal · {{ $r->name }} <span>· fotografado pela câmera do navegador em {{ $at($sides->first()->created_at) }}</span></div>
+                    <div class="w">Documento pessoal · {{ $r->name }} <span>· fotografado pela câmera {{ $viaWa ? 'do WhatsApp' : 'do navegador' }} em {{ $at($sides->first()->created_at) }}</span></div>
                     <table class="fotos">
                         <tr>
                             @foreach ($sides as $i => $doc)
                                 @if ($i > 0)<td class="gap"></td>@endif
-                                <td class="c">
-                                    <table><tr><td class="img">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
+                                <td class="c{{ $wa ? ' wa' : '' }}">
+                                    <table><tr><td class="img{{ $wa ? ' wa' : '' }}">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
                                     <div class="cap">{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
                                 </td>
                             @endforeach
-                            @if ($sides->count() === 1)<td class="gap"></td><td class="c"></td>@endif
+                            @if ($sides->count() === 1)<td class="gap"></td>@if ($wa)<td></td>@else<td class="c"></td>@endif @endif
                         </tr>
                     </table>
                 </div>
