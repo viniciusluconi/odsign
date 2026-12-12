@@ -1,5 +1,5 @@
 {
-    "$comment": "Ícones do ODSign (04/12/2026): Material Symbols Outlined (Google, Apache 2.0), FILL 0, wght 400, GRAD 0, como no console do Firebase. \"material\" liga o nome das telas (o mesmo no app web, no iPhone e no Android) ao símbolo; os desenhos ficam em resources/icons/material-symbols (opsz 20, 24 e 48), extraídos por scripts/icons/material/extract.py; os terminados em _fill saem com FILL 1 (12/12/2026: o SendFilled dos botões Enviar documento). \"grandes\" são os nomes desenhados a partir de 40 px nas telas web (estado vazio, tela final da assinatura), que levam também o desenho de 48. \"brands\" são marcas (Bootstrap Icons, MIT), que os Material Symbols não têm. \"bootstrap\" fica só para os ícones dos e-mails (map.mail).",
+    "$comment": "Ícones do ODSign (04/12/2026): Material Symbols Outlined (Google, Apache 2.0), FILL 0, wght 400, GRAD 0, como no console do Firebase. \"material\" liga o nome das telas (o mesmo no app web, no iPhone e no Android) ao símbolo; os desenhos ficam em resources/icons/material-symbols (opsz 20, 24 e 48), extraídos por scripts/icons/material/extract.py; os terminados em _fill saem com FILL 1 (12/12/2026: o SendFilled dos botões Enviar documento e o UploadFilled, upload_2, de toda área de envio e botão de carregar nas telas web). \"grandes\" são os nomes desenhados a partir de 40 px nas telas web (estado vazio, tela final da assinatura), que levam também o desenho de 48. \"brands\" são marcas (Bootstrap Icons, MIT), que os Material Symbols não têm. \"bootstrap\" fica só para os ícones dos e-mails (map.mail).",
     "material": {
         "Accessibility": "accessibility_new",
         "AlarmClock": "alarm",
@@ -128,6 +128,7 @@
         "Trash2": "delete",
         "TriangleAlert": "warning",
         "Upload": "upload",
+        "UploadFilled": "upload_2_fill",
         "UserPlus": "person_add",
         "UserRound": "person",
         "Users": "group",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { CircleCheck, Upload, X } from '@/icons';
+import { CircleCheck, UploadFilled, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import { bytes } from '@/lib/format';
 import { http } from '@/lib/http';
@@ -80,7 +80,7 @@ async function remove(f: SignerFileInfo) {
                     <p v-if="q.help" class="text-sm text-on-surface-variant">{{ q.help }}</p>
                 </div>
                 <UiButton :variant="q.files.length ? 'secondary' : 'primary'" :loading="uploading === q.id" :disabled="q.files.length >= MAX_FILES || busy" @click="inputs[q.id]?.click()">
-                    <Upload v-if="uploading !== q.id" :size="18" aria-hidden="true" />{{ q.files.length ? 'Enviar mais um' : 'Enviar arquivo' }}
+                    <UploadFilled v-if="uploading !== q.id" :size="18" aria-hidden="true" />{{ q.files.length ? 'Enviar mais um' : 'Enviar arquivo' }}
                 </UiButton>
                 <input
                     :ref="(el) => (inputs[q.id] = el as HTMLInputElement)"

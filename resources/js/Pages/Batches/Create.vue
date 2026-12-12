@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Download, Upload, Send, FileText } from '@/icons';
+import { Download, UploadFilled, Send, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -150,7 +150,7 @@ function send() {
                     </p>
                     <input ref="input" type="file" class="hidden" accept=".csv,text/csv" aria-label="Planilha em CSV" @change="check(($event.target as HTMLInputElement).files)" />
                     <template #footer>
-                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents || sending" @click="input?.click()"><Upload :size="18" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
+                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents || sending" @click="input?.click()"><UploadFilled :size="18" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
                     </template>
                 </UiCard>
             </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, Download, FileKey, Trash2, Upload } from '@/icons';
+import { CircleAlert, CircleCheck, CircleMinus, Download, FileKey, Trash2, UploadFilled } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -124,7 +124,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                 </dl>
                 <!-- Remover fica afastado das outras ações (à direita no computador). -->
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-outline-variant pt-4">
-                    <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>
+                    <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><UploadFilled :size="18" />Substituir certificado</UiButton>
                     <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="18" />PDF do último teste</UiButton>
                     <UiButton variant="secondary-danger" size="sm" class="sm:ml-auto" @click="remove"><Trash2 :size="18" />Remover</UiButton>
                 </div>

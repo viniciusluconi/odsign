@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { Eraser, Upload } from '@/icons';
+import { Eraser, UploadFilled } from '@/icons';
 import UiButton from './ui/UiButton.vue';
 import UiInput from './ui/UiInput.vue';
 import UiTabs from './ui/UiTabs.vue';
@@ -171,7 +171,7 @@ defineExpose({ produce });
                 <label class="ods-dropzone ods-dropzone--center relative h-48">
                     <img v-if="uploaded" :src="uploaded" alt="Pré-visualização da assinatura" class="max-h-32" />
                     <template v-else>
-                        <span class="ods-dropzone-icon"><Upload :size="24" aria-hidden="true" /></span>
+                        <span class="ods-dropzone-icon"><UploadFilled :size="24" aria-hidden="true" /></span>
                         <span><span class="ods-dropzone-title">Carregar a sua assinatura</span><span class="ods-dropzone-detail">GIF, JPG, PNG ou BMP · até 3 MB</span></span>
                     </template>
                     <input type="file" class="sr-only" accept="image/png,image/jpeg,image/gif,image/bmp" @change="onFile" />

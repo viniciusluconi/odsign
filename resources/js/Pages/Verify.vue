@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, ShieldCheck, ShieldX, Upload } from '@/icons';
+import { CircleAlert, CircleCheck, CircleMinus, ShieldCheck, ShieldX, UploadFilled } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -137,7 +137,7 @@ const sealChecks = computed(() =>
             <h2 v-if="r" id="verify-again" class="ods-section-title mb-4 border-t border-outline-variant pt-6">Verificar outro documento</h2>
             <label for="verify-file" class="ods-dropzone ods-dropzone--center relative">
                 <UiSpinner v-if="form.processing" size="md" label="Calculando" />
-                <span v-else class="ods-dropzone-icon"><Upload :size="24" aria-hidden="true" /></span>
+                <span v-else class="ods-dropzone-icon"><UploadFilled :size="24" aria-hidden="true" /></span>
                 <span class="ods-dropzone-title">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
                 <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="form.processing || checkingHash" @change="upload" />
             </label>

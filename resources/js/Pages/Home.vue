@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
+import { BarChart3, Bell, LayoutGrid, ShieldCheck, CircleCheck, Clock, FilePen, FileCheck, UploadFilled, PenLine, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -40,7 +40,6 @@ const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split
 // Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
 const overviewRows = computed(() => [
     { label: 'Aguardando outras pessoas', value: props.overview.waiting, icon: Clock, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
-    { label: 'Expiram em breve', value: props.overview.expiring, icon: AlarmClock, href: route('envelopes.index', { folder: 'expiring', sender: 'me' }) },
     { label: 'Rascunhos', value: props.overview.drafts, icon: FilePen, href: route('envelopes.index', { folder: 'drafts' }) },
     { label: 'Concluídos (6\u00a0meses)', value: props.overview.completed, icon: FileCheck, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
 ]);
@@ -199,7 +198,7 @@ const planBanner = computed(() => {
                     aria-describedby="enviar-documentos-detalhe"
                     @click="fileInput?.click()"
                 >
-                    <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
+                    <span class="ods-dropzone-icon" aria-hidden="true"><UploadFilled :size="24" /></span>
                     <span class="ods-dropzone-text">
                         <!-- Título "Enviar documentos" e a frase "Clique aqui ou arraste os documentos" (12/12/2026, sem os formatos, o limite e o "escolher no
                              computador"); no toque, a frase pede o toque, e enviando ou arrastando, ela diz o que acontece. -->
@@ -218,8 +217,9 @@ const planBanner = computed(() => {
                     <h2 id="visao-geral" class="ods-home-links-title"><BarChart3 :size="24" aria-hidden="true" />Visão geral</h2>
                     <ul class="ods-home-links-list">
                         <li v-for="o in overviewRows" :key="o.label">
-                            <Link :href="o.href" class="ods-home-link"
-                                ><component :is="o.icon" :size="20" aria-hidden="true" /><span class="ods-home-link-text">{{ o.label }}</span><strong class="ods-home-link-value">{{ o.value }}</strong></Link
+                            <Link :href="o.href" class="ods-feature-card ods-home-link"
+                                ><span class="ods-feature-card-icon" aria-hidden="true"><component :is="o.icon" :size="20" /></span><span class="ods-home-link-text">{{ o.label }}</span
+                                ><strong class="ods-home-link-value">{{ o.value }}</strong></Link
                             >
                         </li>
                     </ul>
@@ -227,9 +227,9 @@ const planBanner = computed(() => {
                 <section class="ods-home-links" aria-labelledby="acesso-rapido">
                     <h2 id="acesso-rapido" class="ods-home-links-title"><LayoutGrid :size="24" aria-hidden="true" />Acesso rápido</h2>
                     <ul class="ods-home-links-list">
-                        <li><Link :href="route('settings.signature')" class="ods-home-link"><PenLine :size="20" aria-hidden="true" /><span class="ods-home-link-text">Minha assinatura</span></Link></li>
-                        <li><Link :href="route('notifications.index')" class="ods-home-link"><Bell :size="20" aria-hidden="true" /><span class="ods-home-link-text">Notificações</span></Link></li>
-                        <li><a :href="route('verify.show')" class="ods-home-link"><ShieldCheck :size="20" aria-hidden="true" /><span class="ods-home-link-text">Verificar autenticidade</span></a></li>
+                        <li><Link :href="route('settings.signature')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><PenLine :size="20" /></span><span class="ods-home-link-text">Minha assinatura</span></Link></li>
+                        <li><Link :href="route('notifications.index')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><Bell :size="20" /></span><span class="ods-home-link-text">Notificações</span></Link></li>
+                        <li><a :href="route('verify.show')" class="ods-feature-card ods-home-link"><span class="ods-feature-card-icon" aria-hidden="true"><ShieldCheck :size="20" /></span><span class="ods-home-link-text">Verificar autenticidade</span></a></li>
                     </ul>
                 </section>
             </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { CircleCheck, CloudUpload, FileText, ShieldCheck, WhatsApp } from '@/icons';
+import { CircleCheck, UploadFilled, FileText, ShieldCheck, WhatsApp } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -118,7 +118,7 @@ const steps = [
                         @dragleave.self="dragging = false"
                         @drop.prevent="upload($event.dataTransfer?.files)"
                     >
-                        <span class="ods-dropzone-icon" aria-hidden="true"><UiSpinner v-if="uploading" size="md" /><CloudUpload v-else :size="24" /></span>
+                        <span class="ods-dropzone-icon" aria-hidden="true"><UiSpinner v-if="uploading" size="md" /><UploadFilled v-else :size="24" /></span>
                         <span class="ods-dropzone-text">
                             <span class="ods-dropzone-title">{{ uploading ? 'Enviando documento…' : 'Enviar documento' }}</span>
                             <span class="ods-dropzone-detail">
@@ -134,10 +134,12 @@ const steps = [
             <section class="mt-10" aria-labelledby="como-funciona">
                 <h2 id="como-funciona" class="ods-howto-title">Como funciona</h2>
                 <ol class="ods-howto">
-                    <li v-for="(s, i) in steps" :key="s.title" class="ods-howto-step">
-                        <span class="ods-howto-icon" aria-hidden="true"><component :is="s.icon" :size="24" /></span>
-                        <p class="ods-howto-step-title"><span class="sr-only">Passo {{ i + 1 }}: </span>{{ s.title }}</p>
-                        <p class="ods-howto-step-text">{{ s.text }}</p>
+                    <li v-for="(s, i) in steps" :key="s.title" class="ods-feature-card">
+                        <span class="ods-feature-card-icon" aria-hidden="true"><component :is="s.icon" :size="20" /></span>
+                        <div class="ods-feature-card-body">
+                            <p class="ods-feature-card-title"><span class="sr-only">Passo {{ i + 1 }}: </span>{{ s.title }}</p>
+                            <p class="ods-feature-card-text">{{ s.text }}</p>
+                        </div>
                     </li>
                 </ol>
             </section>

@@ -49,7 +49,10 @@
         color: var(--on-surface);
     }
     /* Logotipo e barra superior (com o perfil) na mesma linha: a faixa da altura da barra (54 px). */
-    .ods-nav-brand { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .5rem; height: var(--topbar-h); padding: 0 .375rem 0 .875rem; }
+    .ods-nav-brand { display: flex; flex: none; align-items: center; justify-content: center; gap: .5rem; height: var(--topbar-h); padding: 0 .875rem; }
+    /* Logotipo centrado no menu e 6 px abaixo do meio da faixa, com 12 px a mais de respiro até o Enviar documento (12/12/2026); na gaveta do celular, com o botão de fechar à direita. */
+    .ods-nav-brand:not(:has(> .ods-icon-button)) { margin-bottom: .75rem; padding-top: .75rem; }
+    .ods-nav-brand:has(> .ods-icon-button) { justify-content: space-between; padding: 0 .375rem 0 .875rem; }
     .ods-nav-logo { display: inline-flex; min-width: 0; align-items: center; border-radius: var(--shape-xs); }
     .ods-nav-logo img { max-width: 100%; }
     .ods-rail-send { flex: none; padding: .25rem .375rem .75rem; }
@@ -68,6 +71,7 @@
         border-radius: var(--shape-lg);
         color: var(--on-surface-variant);
         font: var(--type-label-large);
+        font-weight: 400; /* 14/20 400 (12/12/2026, no lugar do 500 do label-large). */
         text-align: start;
         transition: background-color var(--motion-fast), color var(--motion-fast);
     }
@@ -139,7 +143,7 @@
         line-height: 1;
     }
     /* Recolhido (68 px): só os ícones, centrados nos itens de 52 × 38. */
-    .ods-workspace--mini .ods-nav-brand { justify-content: center; padding: 0; }
+    .ods-workspace--mini .ods-nav-brand { justify-content: center; padding: .75rem 0 0; }
     .ods-workspace--mini .ods-rail-send { display: flex; justify-content: center; padding-inline: 0; }
     .ods-workspace--mini .ods-nav-item:not(.ods-nav-flyout > *) { justify-content: center; padding-inline: 0; }
     .ods-workspace--mini .ods-nav-collapse { justify-content: center; }
@@ -253,12 +257,8 @@
     @media (hover: hover) {
         .ods-notice:has(a.ods-notice-title):hover { background: color-mix(in oklab, var(--on-surface) var(--state-row), var(--surface)); }
     }
+    /* Ícone sempre no círculo cinza-claro padrão, lido ou não e de qualquer tipo (12/12/2026, no lugar das cores cheias do não lido); o não lido fica no título em 500. */
     .ods-notice-icon { display: inline-grid; grid-area: icon; width: 2.5rem; height: 2.5rem; place-items: center; border-radius: 50%; background: var(--surface-container-high); color: var(--on-surface-variant); }
-    .ods-notice[data-unread='true'] .ods-notice-icon { background: var(--primary); color: var(--primary-foreground); }
-    .ods-notice[data-unread='true'] .ods-notice-icon:is([data-tone='success'], [data-tone='danger'], [data-tone='warning']) { color: var(--surface); }
-    .ods-notice[data-unread='true'] .ods-notice-icon[data-tone='success'] { background: var(--success-600); }
-    .ods-notice[data-unread='true'] .ods-notice-icon[data-tone='danger'] { background: var(--danger-600); }
-    .ods-notice[data-unread='true'] .ods-notice-icon[data-tone='warning'] { background: var(--warning-600); }
     .ods-notice-meta { display: grid; grid-area: meta; justify-items: end; color: var(--on-surface-variant); font: var(--type-body-small); }
     .ods-notice-meta > time { position: relative; z-index: 1; }
     .ods-notice-actions { position: relative; z-index: 1; display: flex; grid-area: actions; }
@@ -337,34 +337,20 @@
     .ods-home-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-bottom: 1.5rem; }
     .ods-home-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
     .ods-home-column { display: grid; gap: 1.5rem; min-width: 0; }
-    /* Visão geral e Acesso rápido (12/12/2026): o título 20/28 com o ícone de 24, sem cartão, e cada item num bloco de 56 px,
-       raio 8, no primary a 10% sobre a superfície (14% com o mouse; 6 e 10 até 12/12/2026), com o ícone de 20 e o nome 16/24 500 no primary. */
+    /* Visão geral e Acesso rápido (12/12/2026): o título 20/28 com o ícone de 24, sem cartão, e cada item no cartão de
+       destaque do kit (`.ods-feature-card`, components.css), com o ícone no círculo, o nome 14/20 600 e o número à direita. */
     .ods-home-links { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
     .ods-home-links-title { display: flex; align-items: center; gap: .5rem; color: var(--on-surface); font: var(--type-title-large); }
     .ods-home-links-title > svg { flex: none; }
     .ods-home-links-list { display: grid; gap: .5rem; }
-    .ods-home-link {
-        display: flex;
-        min-height: 3.5rem;
-        align-items: center;
-        gap: .75rem;
-        padding: .75rem 1rem;
-        border-radius: var(--shape-sm);
-        background: color-mix(in oklab, var(--primary) 10%, var(--surface));
-        color: var(--accent-600);
-        font: var(--type-title-medium);
-        text-decoration: none;
-        transition: background-color var(--motion-fast);
-    }
-    .ods-home-link:hover { background: color-mix(in oklab, var(--primary) 14%, var(--surface)); }
-    .ods-home-link > svg { flex: none; }
+    .ods-home-link { align-items: center; font: var(--type-title-small); font-weight: 600; }
     .ods-home-link-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ods-home-link-value { flex: none; font-variant-numeric: tabular-nums; }
+    .ods-home-link-value { flex: none; padding-right: .25rem; font-variant-numeric: tabular-nums; }
 
     /* Página de apresentação de uma forma de envio (Aceite via WhatsApp, 12/12/2026): no cartão, o texto à esquerda (título
        20/28, a frase 14/20 em on-surface-variant e a lista com o `check_circle` de 20 no primary) e a área de envio à direita,
-       na mesma altura; no celular, um embaixo do outro. Abaixo, o "Como funciona": três passos em blocos do primary a 10%
-       (raio 12, 24 px), com o ícone de 24 num círculo cheio, o título 16/24 e o texto 14/20, centrados. */
+       na mesma altura; no celular, um embaixo do outro. Abaixo, o "Como funciona": três passos no cartão de destaque do kit
+       (`.ods-feature-card`), como os números de Relatórios. */
     .ods-feature-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     .ods-feature-title { color: var(--on-surface); font: var(--type-title-large); }
     .ods-feature-lead { margin-top: .5rem; color: var(--on-surface-variant); font: var(--type-body-medium); }
@@ -374,18 +360,13 @@
     .ods-feature-intro > .ods-dropzone { min-height: 13rem; }
     .ods-howto-title { margin-bottom: 1rem; color: var(--on-surface); font: var(--type-title-large); }
     .ods-howto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-    .ods-howto-step { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.5rem; border-radius: var(--shape-md); background: color-mix(in oklab, var(--primary) 10%, var(--surface)); text-align: center; }
-    .ods-howto-icon { display: inline-grid; width: 3rem; height: 3rem; place-items: center; margin-bottom: .25rem; border-radius: var(--shape-full); background: var(--primary); color: var(--primary-foreground); }
-    .ods-howto-step-title { color: var(--on-surface); font: var(--type-title-medium); }
-    .ods-howto-step-text { color: var(--on-surface-variant); font: var(--type-body-medium); }
-    /* Números de Relatórios (12/12/2026): blocos do primary a 10% (raio 12, 24 px; 16 no celular), alinhados à esquerda,
-       com o ícone de 28 no primary, sem fundo, na linha do número 26/32 em on-surface, e o nome 14/20 embaixo; o que abre a
-       lista escurece a 14% com o mouse. */
-    .ods-stat-tile { display: flex; flex-direction: column; gap: .5rem; padding: 1.5rem; border-radius: var(--shape-md); background: color-mix(in oklab, var(--primary) 10%, var(--surface)); color: inherit; text-decoration: none; transition: background-color var(--motion-fast); }
-    a.ods-stat-tile:hover { background: color-mix(in oklab, var(--primary) 14%, var(--surface)); }
-    .ods-stat-tile-value { display: flex; align-items: center; gap: .75rem; color: var(--on-surface); font: var(--type-headline-medium); font-variant-numeric: tabular-nums; }
-    .ods-stat-tile-value > svg { flex: none; color: var(--primary); }
-    .ods-stat-tile-label { color: var(--on-surface-variant); font: var(--type-body-medium); }
+    /* Plano atual em destaque em Plano e cobrança (12/12/2026): bloco no primary, raio 16, 20 px de respiro, o ícone de 24
+       num círculo claro, "Plano atual" 12/16, o nome 28/36 e o preço ou os dias grátis 14/20, todo o texto no on-primary. */
+    .ods-plan-tile { display: flex; min-width: min(100%, 18rem); align-items: center; gap: 1rem; padding: 1.25rem 1.5rem 1.25rem 1.25rem; border-radius: var(--shape-lg); background: var(--primary); color: var(--primary-foreground); }
+    .ods-plan-tile-icon { display: inline-grid; flex: none; width: 3rem; height: 3rem; place-items: center; border-radius: var(--shape-full); background: color-mix(in oklab, var(--primary-foreground) 18%, transparent); }
+    .ods-plan-tile-label { font: var(--type-label-medium); opacity: .85; }
+    .ods-plan-tile-name { font: var(--type-headline-medium); overflow-wrap: anywhere; }
+    .ods-plan-tile-detail { font: var(--type-body-medium); opacity: .9; }
     /* Área de envio do Início (04/12/2026, no lugar dos atalhos): a `.ods-dropzone` do kit (components.css). */
     .ods-action-band { min-width: 0; }
 
@@ -585,7 +566,6 @@
     }
     @media (max-width: 639px) {
         /* Nos blocos de duas colunas do celular (Relatórios), 16 px de respiro. */
-        .ods-stat-tile { padding: 1rem; }
         .ods-workspace { --sheet-w: 100vw; }
         .ods-page { padding-top: 1rem; }
         .ods-notifications { border-radius: 0; box-shadow: none; }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock, ExternalLink } from '@/icons';
+import { Check, Clock, ExternalLink, Package, Send, Sms, Users, WhatsApp } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -16,11 +16,11 @@ import UiCollapseHeading from '@/Components/ui/UiCollapseHeading.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import { formatDate, money } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
-import { billingTone } from '@/lib/tones';
+import { billingTone, usageTone } from '@/lib/tones';
 
 interface Offer {
     key: string;
@@ -173,6 +173,26 @@ function showIncluded() {
     scrollToElement(document.getElementById('incluido-planos'), 'start');
 }
 
+// Uso do mês nos cartões de destaque: limite nulo = ilimitado e 0 = não incluído (sem barra nem "de"); a barra e a cor do
+// usageTone só quando há limite (70% aviso, 90% perigo).
+const num = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const usageCards = computed(() =>
+    (
+        [
+            ['envelopes', 'Envelopes neste mês', Send],
+            ['users', 'Usuários da conta', Users],
+            ['whatsapp', 'WhatsApp neste mês', WhatsApp],
+            ['sms', 'SMS neste mês', Sms],
+        ] as const
+    ).map(([key, label, icon]) => {
+        const { used, limit } = props.usage[key];
+        const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? 'não incluído' : `${pct}% usado` };
+    }),
+);
+/** "Mudar de plano" / "Ver planos": desce até os planos. */
+const showPlans = () => scrollToElement(document.getElementById('planos-titulo'), 'start');
+
 // Cobranças: as 3 mais recentes e as que esperam pagamento; o resto abre em "Ver todas".
 const PAYMENTS_SHOWN = 3;
 const allPayments = ref(false);
@@ -249,41 +269,57 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p>Ao fazer o primeiro pagamento de um plano pago, você e quem indicou ganham 1 mês grátis, na mensalidade seguinte.</p>
             </UiAlert>
 
-            <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <UiCard title="Plano atual">
-                    <p class="ods-metric-value">{{ plan?.name ?? 'Sem plano' }}</p>
-                    <p v-if="plan" class="mt-1 text-sm text-on-surface-variant">
-                        <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
-                        <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
-                        <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
-                        <template v-else-if="plan.free">Gratuito</template>
-                        <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
-                    </p>
-                    <dl v-if="subscription" class="mt-4 space-y-2 border-t border-outline-variant pt-4 text-sm">
-                        <UiDetail label="Assinatura">
+            <!-- Seu plano (12/12/2026): um cartão só, com o plano, a situação da assinatura e as ações no topo e o uso do mês nos
+                 cartões de destaque (.ods-feature-card), com a barra só quando há limite. -->
+            <UiCard title="Seu plano">
+                <template #actions>
+                    <UiButton v-if="cancellation && !impersonating" variant="ghost" @click="cancelOpen = true">Cancelar plano</UiButton>
+                    <UiButton variant="secondary" @click="showPlans">{{ paidNow ? 'Mudar de plano' : 'Ver planos' }}</UiButton>
+                </template>
+                <div class="flex flex-wrap items-center gap-x-10 gap-y-4">
+                    <!-- O plano em destaque (12/12/2026): um bloco no primary, com o ícone, o nome grande e o preço ou os dias grátis. -->
+                    <div class="ods-plan-tile">
+                        <span class="ods-plan-tile-icon" aria-hidden="true"><Package :size="24" /></span>
+                        <div class="min-w-0">
+                            <p class="ods-plan-tile-label">Plano atual</p>
+                            <p class="ods-plan-tile-name">{{ plan?.name ?? 'Sem plano' }}</p>
+                            <p v-if="plan" class="ods-plan-tile-detail">
+                                <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
+                                <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
+                                <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
+                                <template v-else-if="plan.free">Gratuito</template>
+                                <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
+                            </p>
+                        </div>
+                    </div>
+                    <dl v-if="subscription" class="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+                        <UiDetail stacked label="Assinatura">
                             <UiBadge v-if="canceled" tone="warning">Cancelada</UiBadge>
                             <UiBadge v-else :tone="subscriptionTone">{{ subscription.status_label }}</UiBadge>
                         </UiDetail>
-                        <UiDetail v-if="trial" label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="canceled" label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" label="Próximo vencimento"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
-                        <UiDetail v-if="subscription.coupon && !trial" label="Cupom">
+                        <UiDetail v-if="trial" stacked label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="canceled" stacked label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked label="Próximo vencimento"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-if="subscription.coupon && !trial" stacked label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>
                         </UiDetail>
                     </dl>
-                    <p v-else-if="trialEnded" class="mt-4 text-sm text-on-surface-variant">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
-                    <div v-if="cancellation && !impersonating" class="mt-4">
-                        <UiButton variant="ghost" size="sm" class="-ml-3" @click="cancelOpen = true">Cancelar plano</UiButton>
-                    </div>
-                </UiCard>
-                <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2">
-                    <UsageMeter label="Envelopes neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
-                    <UsageMeter label="Usuários" :value="usage.users.used" :max="usage.users.limit" />
-                    <UsageMeter label="WhatsApp neste mês" :value="usage.whatsapp.used" :max="usage.whatsapp.limit === 0 ? 0 : usage.whatsapp.limit" />
-                    <UsageMeter label="SMS neste mês" :value="usage.sms.used" :max="usage.sms.limit === 0 ? 0 : usage.sms.limit" />
+                    <p v-else-if="trialEnded" class="text-sm text-on-surface-variant">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
                 </div>
-            </div>
+
+                <h3 class="mt-6 mb-3 text-sm font-medium text-on-surface-variant">Uso</h3>
+                <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <li v-for="u in usageCards" :key="u.key" class="ods-feature-card">
+                        <span class="ods-feature-card-icon" aria-hidden="true"><component :is="u.icon" :size="20" /></span>
+                        <div class="ods-feature-card-body">
+                            <p class="ods-feature-card-value">{{ num(u.used) }}<span v-if="u.limit" class="text-base font-medium text-on-surface-variant"> de {{ num(u.limit) }}</span></p>
+                            <p class="ods-feature-card-text">{{ u.label }} · <span :class="{ 'font-medium text-danger-600': u.pct >= 90 }">{{ u.note }}</span></p>
+                            <UiProgress v-if="u.limit" class="mt-2" :value="u.pct" :tone="usageTone(u.pct)" />
+                        </div>
+                    </li>
+                </ul>
+            </UiCard>
 
             <!-- Cobranças logo abaixo do plano atual: as recentes e as que esperam pagamento à vista, o resto em "Ver todas". -->
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">
@@ -329,7 +365,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <section aria-labelledby="planos-titulo">
                 <div class="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
                     <div class="min-w-[12rem] flex-1">
-                        <h2 id="planos-titulo" class="text-xl font-semibold">Planos</h2>
+                        <h2 id="planos-titulo" class="scroll-mt-24 text-xl font-semibold">Planos</h2>
                         <p class="text-sm text-on-surface-variant">
                             <b v-if="allUnlimited" class="font-semibold text-accent-600">{{ allUnlimited }} em todos os planos. </b>Preços em reais. A renovação é automática no fim de cada ciclo.
                         </p>

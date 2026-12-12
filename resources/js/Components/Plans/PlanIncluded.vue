@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Check } from '@/icons';
-import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import type { PlanIncluded } from './plans';
 import { planIcon } from './planIcons';
 
@@ -13,12 +12,12 @@ defineProps<{ included: PlanIncluded }>();
 
 <template>
     <div>
-        <ul v-if="included.highlights.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <li v-for="h in included.highlights" :key="h.label" class="flex gap-3 rounded-lg bg-primary-container p-3">
-                <UiIconAvatar :icon="planIcon(h.key)" tone="accent" class="bg-surface!" />
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold">{{ h.label }}</p>
-                    <p v-if="h.help" class="text-xs text-on-surface-variant">{{ h.help }}</p>
+        <ul v-if="included.highlights.length" class="ods-feature-grid">
+            <li v-for="h in included.highlights" :key="h.label" class="ods-feature-card">
+                <span class="ods-feature-card-icon" aria-hidden="true"><component :is="planIcon(h.key)" :size="20" /></span>
+                <div class="ods-feature-card-body">
+                    <p class="ods-feature-card-title">{{ h.label }}</p>
+                    <p v-if="h.help" class="ods-feature-card-text">{{ h.help }}</p>
                 </div>
             </li>
         </ul>

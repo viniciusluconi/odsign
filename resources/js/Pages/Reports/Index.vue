@@ -77,9 +77,12 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
             </UiFilterBar>
 
             <div class="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-                <component :is="c.href ? Link : 'div'" v-for="c in cards" :key="c.label" :href="c.href" class="ods-stat-tile">
-                    <p class="ods-stat-tile-value"><component :is="c.icon" :size="28" aria-hidden="true" />{{ c.value }}</p>
-                    <p class="ods-stat-tile-label">{{ c.label }}</p>
+                <component :is="c.href ? Link : 'div'" v-for="c in cards" :key="c.label" :href="c.href" class="ods-feature-card">
+                    <span class="ods-feature-card-icon" aria-hidden="true"><component :is="c.icon" :size="20" /></span>
+                    <div class="ods-feature-card-body">
+                        <p class="ods-feature-card-value">{{ c.value }}</p>
+                        <p class="ods-feature-card-text">{{ c.label }}</p>
+                    </div>
                 </component>
             </div>
 

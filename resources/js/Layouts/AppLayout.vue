@@ -3,6 +3,7 @@ import { computed, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
+    CreditCard,
     FolderPlus,
     House,
     LayoutTemplate,
@@ -121,6 +122,8 @@ const items = computed<NavItem[]>(() => {
                 // Fora do plano (a funcionalidade): cadeado; sem mensagens de WhatsApp no plano ou mês esgotado: a página explica.
                 locked: lock('whatsapp_signing'),
             },
+            // Plano e cobrança logo abaixo do Aceite via WhatsApp (12/12/2026), só para o administrador, como a página; segue também em Configurações.
+            { key: 'plan', label: 'Plano e cobrança', icon: CreditCard, href: route('settings.plan'), active: onPlan.value, hidden: !admin.value },
             {
                 key: 'templates',
                 label: 'Modelos',
@@ -143,7 +146,7 @@ const settingsItem = computed<NavItem>(() => {
         key: 'settings',
         label: 'Configurações',
         icon: Settings,
-        active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral'),
+        active: pathname.value.startsWith('/configuracoes') && !isRoute('settings.referral') && !onPlan.value,
         // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança (de volta a Configurações em 08/12/2026), Usuários e API e automações (idem, em 04/12/2026); as da conta inteira só para os administradores (sem títulos de bloco).
         children: [
             settings('settings.profile', 'Meu perfil'),

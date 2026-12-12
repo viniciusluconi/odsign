@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { ArrowDropDown, Building2, ChevronRight, CircleCheck, CloudUpload, Copy, FileText, MessageSquareText, Package, Plug, Plus, Star, TriangleAlert } from '@/icons';
+import { ArrowDropDown, Building2, ChevronRight, CircleCheck, UploadFilled, Copy, FileText, MessageSquareText, Package, Plug, Plus, Star, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -268,7 +268,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     </div>
                 </UiCard>
                 <label class="ods-dropzone ods-dropzone--center">
-                    <span class="ods-dropzone-icon" aria-hidden="true"><CloudUpload :size="24" /></span>
+                    <span class="ods-dropzone-icon" aria-hidden="true"><UploadFilled :size="24" /></span>
                     <span class="ods-dropzone-title">Arraste os documentos até aqui</span>
                     <input type="file" class="sr-only" />
                 </label>

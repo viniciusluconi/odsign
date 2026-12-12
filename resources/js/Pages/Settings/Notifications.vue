@@ -79,8 +79,8 @@ watch(() => [form.app, form.email], save, { deep: true });
                 <ul class="divide-y divide-outline-variant">
                     <li v-for="t in g.types" :key="t.key" class="relative grid min-h-14 grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:gap-x-4 sm:px-6">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
-                            <!-- O mesmo ícone e a mesma cor do aviso no sino (UiIconAvatar md, como na lista). -->
-                            <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" />
+                            <!-- O mesmo ícone do aviso no sino, no círculo cinza-claro padrão (12/12/2026, sem a cor do tipo). -->
+                            <UiIconAvatar :icon="notificationIcon(t.icon)" tone="neutral" />
                             <span class="min-w-0">
                                 <span class="block text-sm font-medium text-on-surface">{{ t.label }}</span>
                                 <span class="block text-xs leading-4 text-on-surface-variant">{{ t.description }}</span>

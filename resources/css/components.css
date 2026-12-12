@@ -1370,50 +1370,116 @@
         padding-inline: 1.5rem;
     }
 
+    /* ---------------------------------------------------------------- Cartão de destaque (.ods-feature-card) */
+    /* O desenho de "Incluído em todos os planos" (12/12/2026), comum a todos os cartões de destaque do app (Como funciona,
+       números de Relatórios, Visão geral e Acesso rápido do Início, cartões de escolha e os incluídos do plano): fundo no
+       contêiner do primary, sem contorno nem sombra, raio 12, 12 px de respiro, o ícone de 20 num círculo de 40 na superfície
+       (na tinta do contêiner) a 12 px do texto, o título 14/20 600 e o texto 12/16 em on-surface-variant. O que é link escurece
+       um pouco com o mouse. */
+    .ods-feature-card {
+        display: flex;
+        align-items: flex-start;
+        gap: .75rem;
+        padding: .75rem;
+        border-radius: var(--shape-md);
+        background-color: var(--primary-container);
+        color: var(--on-surface);
+        text-align: left;
+        text-decoration: none;
+        transition: background-color var(--motion-fast);
+    }
+    a.ods-feature-card:hover {
+        background-color: color-mix(in oklab, var(--primary) 8%, var(--primary-container));
+    }
+    .ods-feature-card-icon,
+    .ods-choice-card-icon {
+        display: inline-grid;
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        place-items: center;
+        border-radius: var(--shape-full);
+        background-color: var(--surface);
+        color: var(--on-primary-container);
+    }
+    .ods-feature-card-body {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        align-self: stretch;
+    }
+    .ods-feature-card-title {
+        display: block;
+        font: var(--type-title-small);
+        font-weight: 600;
+    }
+    .ods-feature-card-text {
+        display: block;
+        color: var(--on-surface-variant);
+        font: var(--type-body-small);
+    }
+    /* Número em destaque (Relatórios): 24/32 no lugar do título. */
+    .ods-feature-card-value {
+        display: block;
+        font: var(--type-headline-small);
+        font-variant-numeric: tabular-nums;
+    }
+    /* Grade dos cartões de destaque: um por linha no celular, dois a partir de 40rem e três a partir de 64rem. */
+    .ods-feature-grid {
+        display: grid;
+        gap: .75rem;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    @media (min-width: 40rem) {
+        .ods-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 64rem) {
+        .ods-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
     /* ---------------------------------------------------------------- Cartão de escolha (.ods-choice-card) */
-    /* O cartão de escolha do Firebase (09/12/2026): raio 8, contorno de 1 px, `16px 20px`, o ícone de 20 no primary a 16 px
-       do texto, o título 14/20 500 e a descrição 12/16 em on-surface-variant, em grade de duas colunas nas telas largas.
-       Escolhido, o contorno no primary, o fundo no primary a 8% e o título no primary; desativado, o fundo em
-       surface-container, tudo em on-surface-variant e sem contorno. O estado vem de aria-checked, aria-pressed ou da opção
-       marcada dentro. */
+    /* No desenho do cartão de destaque (12/12/2026; antes, o contornado do Firebase de 09/12/2026): fundo no contêiner do
+       primary, raio 12, `12px`, o ícone num círculo de 40 na superfície, o título 14/20 600 e a descrição 12/16 em
+       on-surface-variant, em grade de duas colunas nas telas largas. Escolhido, um anel de 2 px no primary e o título no
+       primary; desativado, o fundo em surface-container e tudo em on-surface-variant. O estado vem de aria-checked,
+       aria-pressed ou da opção marcada dentro. */
     .ods-choice-card {
         --hover: var(--state-row);
         display: flex;
         align-items: flex-start;
-        gap: 1rem;
-        padding: 1rem 1.25rem;
-        border-radius: var(--shape-sm);
-        background-color: var(--surface);
+        gap: .75rem;
+        padding: .75rem;
+        border-radius: var(--shape-md);
+        background-color: var(--primary-container);
         color: var(--on-surface);
-        box-shadow: inset 0 0 0 1px var(--outline-control);
         text-align: left;
     }
     .ods-choice-card:is([aria-checked='true'], [aria-pressed='true'], :has(:checked)) {
-        background-color: color-mix(in oklab, var(--accent-600) 8%, var(--surface));
-        box-shadow: inset 0 0 0 1px var(--accent-600);
-    }
-    .ods-choice-card-icon {
-        display: inline-flex;
-        flex: none;
-        color: var(--accent-600);
+        box-shadow: inset 0 0 0 2px var(--accent-600);
     }
     .ods-choice-card-text {
+        display: flex;
         min-width: 0;
+        flex-direction: column;
+        justify-content: center;
+        align-self: stretch;
     }
     .ods-choice-card-title {
         display: block;
         font: var(--type-title-small);
+        font-weight: 600;
     }
     .ods-choice-card-detail {
         display: block;
-        margin-top: .125rem;
         color: var(--on-surface-variant);
         font: var(--type-body-small);
     }
     .ods-choice-card:is([aria-checked='true'], [aria-pressed='true'], :has(:checked)) .ods-choice-card-title {
         color: var(--accent-600);
     }
-    /* Indisponível: sem contorno, no contêiner neutro e com o ícone e o título no texto apagado. */
+    /* Indisponível: no contêiner neutro e com o ícone e o título no texto apagado. */
     .ods-choice-card:is(:disabled, [aria-disabled='true']),
     .ods-choice-card:has(input:disabled) {
         --hover: 0%;

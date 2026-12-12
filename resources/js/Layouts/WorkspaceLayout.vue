@@ -115,7 +115,7 @@ const collapseLabel = computed(() => mini.value ? 'Expandir o menu' : 'Recolher 
             <aside id="menu-principal" ref="rail" class="ods-nav" :data-open="mobileOpen" :aria-label="superadmin ? 'Menu do Superadmin' : 'Menu'">
                 <div class="ods-nav-brand">
                     <Link :href="home" class="ods-nav-logo" :aria-label="superadmin ? 'Início do Superadmin' : 'Início'">
-                        <AppLogo :superadmin="superadmin" :dark="dark" :name="mini ? '' : page.props.app.name" :size="superadmin ? 'md' : 'lg'" />
+                        <AppLogo :superadmin="superadmin" :dark="dark" :name="mini ? '' : page.props.app.name" :size="superadmin ? 'md' : 'xl'" />
                     </Link>
                     <button v-if="!desktop" type="button" class="ods-icon-button" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
                 </div>

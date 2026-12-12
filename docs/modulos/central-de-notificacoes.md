@@ -17,7 +17,7 @@ interromper, agrupar eventos do mesmo assunto).
 | Conceito | Regra |
 |---|---|
 | Novas (`seen_at` nulo) | Contador do sino ("9+" a partir de 10). Zera ao abrir o painel ou a página; o título da aba leva o contador, como "(3) Envelopes · ODSign". |
-| Não lidas (`read_at` nulo) | O ícone num círculo na cor cheia da situação e o título em destaque (08/12/2026; nas lidas, o círculo neutro). O botão do envelope no aviso alterna a leitura. Abrir também marca como lido. |
+| Não lidas (`read_at` nulo) | O título em destaque; o ícone fica sempre no círculo cinza-claro padrão, lido ou não e de qualquer tipo, também em Preferências de notificação (12/12/2026, no lugar da cor cheia da situação de 08/12/2026). O botão do envelope no aviso alterna a leitura. Abrir também marca como lido. |
 | Excluir (02/12/2026) | **Excluir** no aviso e **Excluir lidas** (todas as lidas, da categoria aberta) apagam de vez, sem Desfazer; acabaram o Arquivar, a aba Arquivadas e o "Devolver à caixa de entrada". A migração `2026_12_02_120000_hard_delete_everything` apagou as arquivadas e a coluna `archived_at`. Os apps do celular ainda mostram Arquivar: o servidor trata `archive` como `delete`, ignora `unarchive` e devolve a aba Arquivadas (`filter=archived`) vazia, por compatibilidade (pendência em `docs/pendencias.md`). |
 | Informativos (`silent`) | Entram na lista já vistos e lidos ("abriu o documento", "pagamento confirmado"): não acendem o sino nem enchem as não lidas. |
 | Agrupamento (`group_key`) | Eventos do mesmo assunto juntam no aviso ainda não lido (por 7 dias): "Bruno Lima e Ana Souza abriram…", "Marcos mandou 2 mensagens no WhatsApp". O aviso sobe para o topo e volta a acender o sino. |

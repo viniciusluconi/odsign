@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, CloudUpload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
+import { WhatsApp as WhatsAppIcon, UploadFilled, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import AiSparkIcon from '@/Components/AiSparkIcon.vue';
@@ -964,7 +964,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 @dragleave.prevent="dragOver = false"
                                 @drop.prevent="upload($event.dataTransfer?.files ?? null)"
                             >
-                                <span class="ods-dropzone-icon" aria-hidden="true"><UiSpinner v-if="uploading" size="md" /><CloudUpload v-else :size="24" /></span>
+                                <span class="ods-dropzone-icon" aria-hidden="true"><UiSpinner v-if="uploading" size="md" /><UploadFilled v-else :size="24" /></span>
                                 <span class="ods-dropzone-text">
                                     <span class="ods-dropzone-title">{{ uploading ? 'Enviando arquivo…' : documents.length ? 'Adicionar mais documentos' : waMode ? 'Enviar documento' : 'Enviar documentos' }}</span>
                                     <span class="ods-dropzone-detail">
