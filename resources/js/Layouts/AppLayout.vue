@@ -3,13 +3,13 @@ import { computed, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
-    FilePlus2,
     FolderPlus,
     Wand,
     House,
     LayoutTemplate,
     Lock,
     Mail,
+    SendFilled,
     Settings,
     UserRound,
 } from '@/icons';
@@ -52,7 +52,7 @@ const user = computed(() => page.props.auth.user);
 const imp = computed(() => page.props.auth.impersonating);
 // Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
 const { has, locked, openLocked } = useFeature();
-// "Enviar documento" no topo do menu lateral (01/12/2026; texto sem ícone nem carregamento em 02/12/2026, o ícone só no menu recolhido): cria o envelope, como o botão do Início e de Envelopes. O clique duplo já é ignorado pelo useBusyAction.
+// "Enviar documento" no topo do menu lateral (01/12/2026; sem carregamento em 02/12/2026; o ícone Send preenchido antes do texto desde 12/12/2026, sozinho no menu recolhido): cria o envelope, como o botão do Início e de Envelopes. O clique duplo já é ignorado pelo useBusyAction.
 const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
@@ -206,7 +206,7 @@ const folderModal = ref(false);
                     :aria-label="mini ? 'Enviar documento' : undefined"
                     v-tooltip.right="mini ? 'Enviar documento' : null"
                     @click="send"
-                    ><FilePlus2 v-if="mini" :size="18" aria-hidden="true" /><template v-else>Enviar documento</template></UiButton
+                    ><SendFilled :size="18" aria-hidden="true" /><template v-if="!mini">Enviar documento</template></UiButton
                 >
             </div>
         </template>

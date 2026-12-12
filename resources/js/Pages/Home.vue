@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, Sparkles, TriangleAlert } from '@/icons';
+import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, PenLine, Mail, Rocket, SendFilled, Sparkles, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import AiSparkIcon from '@/Components/AiSparkIcon.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -210,7 +210,7 @@ const planBanner = computed(() => {
                             </p>
                         </div>
                         <div class="ods-dropzone-action flex flex-wrap gap-2">
-                            <UiButton variant="primary" :disabled="uploading" @click="start">Enviar documento</UiButton>
+                            <UiButton variant="primary" :disabled="uploading" @click="start"><SendFilled :size="18" aria-hidden="true" />Enviar documento</UiButton>
                             <span v-if="ai?.shown" v-tooltip="ai.available ? null : ai.reason" class="inline-flex">
                                 <UiButton variant="secondary" class="ods-button--ai" :disabled="uploading || !ai.available" @click="aiInput?.click()"><AiSparkIcon :size="20" />Enviar com IA</UiButton>
                             </span>
@@ -288,7 +288,7 @@ const planBanner = computed(() => {
                                     <p class="font-medium" :class="{ 'text-on-surface-variant line-through': s.done }">{{ s.title }}</p>
                                     <template v-if="!s.done">
                                         <p class="mb-2 text-on-surface-variant">{{ s.text }}</p>
-                                        <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
+                                        <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start"><SendFilled :size="18" aria-hidden="true" />{{ s.action }}</UiButton>
                                         <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
                                         <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
                                             <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
