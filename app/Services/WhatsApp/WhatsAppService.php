@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Jobs\SendWhatsAppMessage;
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Integration;
@@ -14,6 +15,11 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditLogger;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\WhatsApp\Qr\QrConnection;
+use App\Services\WhatsApp\Qr\QrSender;
+use App\Services\WhatsApp\Qr\QrTexts;
+use App\Services\WhatsApp\Qr\QrUnavailable;
+use App\Services\WhatsApp\Qr\WahaException;
 use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Support\Carbon;
@@ -27,6 +33,11 @@ use RuntimeException;
  * - sendNow(): códigos (a pessoa espera o resultado; falha vira mensagem na tela).
  * - queue(): avisos de envelope (convite, lembrete...), em segundo plano e sem travar o e-mail.
  * - Cota mensal por plano (Account::limit('max_whatsapp_month')): só as ações de envelope contam.
+ *
+ * Dois métodos de conexão, um por vez (15/12/2026): a Cloud API da Meta, com os modelos aprovados, ou um número comum
+ * conectado por QR Code (WAHA, App\Services\WhatsApp\Qr), que envia as mesmas ações como mensagens comuns (QrTexts).
+ * No QR Code, um código que não sai pelo número vai pela Cloud API, se a ação estiver pronta lá, ou lança QrUnavailable
+ * (WhatsAppCodes tenta o SMS); a assinatura pelo WhatsApp (botões e Flow) fica só na Cloud API.
  */
 class WhatsAppService
 {
@@ -79,6 +90,22 @@ class WhatsAppService
         return $this->client()->configured();
     }
 
+    public function qr(): QrConnection
+    {
+        return app(QrConnection::class);
+    }
+
+    /** Método de conexão em uso: a Cloud API da Meta (cloud) ou o número conectado por QR Code (qr). */
+    public function method(): string
+    {
+        return $this->qr()->active() ? 'qr' : 'cloud';
+    }
+
+    public function qrMode(): bool
+    {
+        return $this->method() === 'qr';
+    }
+
     /** Ação configurada (memorizada por requisição). */
     public function action(string $key): ?WhatsappAction
     {
@@ -109,6 +136,53 @@ class WhatsAppService
         if (! $def) {
             return ['ready' => false, 'issues' => ['Ação desconhecida.']];
         }
+
+        return $this->qrMode() ? $this->qrStatus($key) : $this->cloudStatus($key, $def);
+    }
+
+    /**
+     * No QR Code: a ação tem texto comum, o número foi conectado e a ação está ligada (a mesma chave da Cloud API: as
+     * jornadas ligadas lá seguem ligadas aqui). Sessão caída ou freio não tiram a ação do ar: os códigos vão pela reserva
+     * e os avisos esperam na fila.
+     *
+     * @return array{ready: bool, issues: list<string>}
+     */
+    public function qrStatus(string $key): array
+    {
+        $issues = [];
+        if (! QrTexts::supports($key)) {
+            $issues[] = 'Indisponível no WhatsApp por QR Code: usa os botões e a confirmação da Cloud API. Os envelopes recebem o convite com o link pessoal.';
+        }
+        $qr = $this->qr();
+        if (! $qr->configured()) {
+            $issues[] = 'Informe o endereço e a chave do WAHA em Superadmin › WhatsApp › Conexão.';
+        } elseif (! $qr->paired()) {
+            $issues[] = 'Conecte o número pelo QR Code em Superadmin › WhatsApp › Conexão.';
+        }
+        $action = $this->action($key);
+        if (! $action?->active && ! $issues) {
+            $issues[] = 'Ação desligada.';
+        }
+
+        return ['ready' => ! $issues && (bool) $action?->active, 'issues' => $issues];
+    }
+
+    /** Pronta na Cloud API (a reserva dos códigos no modo QR Code). */
+    public function cloudReady(string $key): bool
+    {
+        $def = WhatsAppActions::get($key);
+
+        return $def && $this->cloudStatus($key, $def)['ready'];
+    }
+
+    /**
+     * Na Cloud API: credenciais, modelo aprovado e completo e a ação ligada.
+     *
+     * @param  array<string, mixed>  $def
+     * @return array{ready: bool, issues: list<string>}
+     */
+    public function cloudStatus(string $key, array $def): array
+    {
         $issues = [];
         if (! $this->configured()) {
             $issues[] = 'Conecte a conta WhatsApp Business em Superadmin › WhatsApp › Conexão.';
@@ -193,7 +267,17 @@ class WhatsAppService
     public function sendNow(string $action, string $to, array $values, array $context = [], bool $test = false, array $extras = []): WhatsappMessage
     {
         $def = WhatsAppActions::get($action) ?? throw new RuntimeException('Ação desconhecida.');
-        $status = $this->status($action);
+        if ($this->qrMode()) {
+            return $this->sendNowQr($action, $def, $to, $values, $context, $test);
+        }
+
+        return $this->sendNowCloud($action, $def, $to, $values, $context, $test, $extras);
+    }
+
+    /** Envio agora pela Cloud API (também a reserva dos códigos no modo QR Code). */
+    protected function sendNowCloud(string $action, array $def, string $to, array $values, array $context = [], bool $test = false, array $extras = []): WhatsappMessage
+    {
+        $status = $this->cloudStatus($action, $def);
         // Teste do Superadmin: vale com a ação desligada (para conferir antes de ligar), nunca sem modelo aprovado.
         $blocking = $test ? array_values(array_diff($status['issues'], ['Ação desligada.'])) : ($status['ready'] ? [] : ['indisponível']);
         if ($blocking) {
@@ -212,6 +296,67 @@ class WhatsAppService
     }
 
     /**
+     * Envio agora pelo número conectado por QR Code, como mensagem comum. Não saiu (sessão fora, 463, 475, limites ou
+     * erro do WAHA): vai pela Cloud API, se a ação estiver pronta lá; senão, QrUnavailable (WhatsAppCodes tenta o SMS).
+     * O teste do Superadmin não usa a reserva: mostra o erro do QR Code.
+     *
+     * @param  array<string, mixed>  $def
+     */
+    protected function sendNowQr(string $action, array $def, string $to, array $values, array $context, bool $test): WhatsappMessage
+    {
+        $unavailable = 'O envio pelo WhatsApp não está disponível no momento. Tente mais tarde ou fale com o suporte.';
+        $status = $this->qrStatus($action);
+        $blocking = $test ? array_values(array_diff($status['issues'], ['Ação desligada.'])) : ($status['ready'] ? [] : ['indisponível']);
+        if ($blocking) {
+            if (! $test && $this->cloudReady($action)) {
+                return $this->sendNowCloud($action, $def, $to, $values, $context);
+            }
+
+            throw $test ? new RuntimeException($blocking[0]) : new QrUnavailable($unavailable);
+        }
+        $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
+        if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
+            throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
+        }
+        $sender = app(QrSender::class);
+        if ($reason = $sender->blocked()) {
+            WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'skipped', 'counts_quota' => false, 'error' => $reason]);
+            if ($test) {
+                throw new RuntimeException($reason);
+            }
+
+            return $this->qrFallback($action, $def, $to, $values, $context, $unavailable);
+        }
+        $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
+        try {
+            $sender->deliver($message, QrTexts::render($action, $values));
+        } catch (WahaException $e) {
+            $message->update(['status' => 'failed', 'failed_at' => now()]);
+            if ($test) {
+                throw new RuntimeException($e->getMessage());
+            }
+            // Sem WhatsApp no número: a Cloud API também não entrega; o mesmo código pode ir por SMS (WhatsAppCodes).
+            if ($e->noWhatsApp) {
+                throw new QrUnavailable($e->publicMessage());
+            }
+
+            return $this->qrFallback($action, $def, $to, $values, $context, $unavailable);
+        }
+
+        return $message;
+    }
+
+    /** Reserva de um código que não saiu pelo QR Code: a Cloud API, com a ação pronta lá; senão, QrUnavailable. */
+    protected function qrFallback(string $action, array $def, string $to, array $values, array $context, string $unavailable): WhatsappMessage
+    {
+        if ($this->cloudReady($action)) {
+            return $this->sendNowCloud($action, $def, $to, $values, $context);
+        }
+
+        throw new QrUnavailable($unavailable);
+    }
+
+    /**
      * Envia em segundo plano (avisos). Nunca lança: sem configuração nada acontece; sem cota fica registrado como
      * "Não enviada".
      *
@@ -226,8 +371,16 @@ class WhatsAppService
                 return null;
             }
             $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
+            $qr = $this->qrMode();
             if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
-                return WhatsappMessage::create($this->base($action, $to, $context) + ['status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
+                return WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => $qr ? 'qr' : 'cloud', 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
+            }
+            // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
+            if ($qr) {
+                $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
+                SendWhatsAppQrMessage::dispatch($message->id, QrTexts::render($action, $values))->delay(app(QrSender::class)->nextSlot());
+
+                return $message;
             }
             [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
             SendWhatsAppMessage::dispatch($message->id, $components);

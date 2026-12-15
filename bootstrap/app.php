@@ -103,6 +103,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
+        // WhatsApp por QR Code: situação da sessão e limites do número também sem o webhook.
+        $schedule->command('whatsapp:qr-check')->everyFiveMinutes()->withoutOverlapping();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');

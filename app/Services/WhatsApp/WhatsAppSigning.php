@@ -550,6 +550,10 @@ class WhatsAppSigning
      */
     public function completed(Envelope $e, Recipient $r): bool
     {
+        // WhatsApp por QR Code: o PDF na conversa é da Cloud API; vai o aviso de concluído com o link, pelo número do QR.
+        if ($this->whatsapp->qrMode()) {
+            return false;
+        }
         // Sem o modelo, só com a conversa aberta (a mensagem comum não precisa de modelo); fechada, o aviso com o link.
         $template = $this->whatsapp->ready('signing_whatsapp_signed');
         if (! $r->phone || ! $r->hasAuth('whatsapp_sign') || ! $e->final_document_path || ! $r->signedByWhatsApp() || (! $template && ! ($this->windowOpenUntil($r)?->isFuture() ?? false))) {

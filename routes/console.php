@@ -20,6 +20,7 @@ use App\Services\Proofs\SealService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
 
@@ -67,6 +68,16 @@ Artisan::command('billing:free-plans', function (FreePlanService $free) {
     $r = $free->sweep();
     $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
+
+// WhatsApp por QR Code: relê a sessão, o bloqueio temporário e a cota do número (só leitura; nunca reinicia nem pareia)
+// e avisa o Superadmin quando a sessão cai.
+Artisan::command('whatsapp:qr-check', function (QrConnection $qr) {
+    if (! $qr->configured() || (! $qr->active() && ! $qr->paired())) {
+        return;
+    }
+    $state = $qr->refresh();
+    $this->info('Sessão: '.($state['status']).($state['error'] ? ' · erro: '.$state['error'] : ''));
+})->purpose('Confere o número do WhatsApp por QR Code');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {
     $sent = $reminders->run();

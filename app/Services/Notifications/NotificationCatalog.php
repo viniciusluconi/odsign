@@ -119,6 +119,8 @@ class NotificationCatalog
             'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
         'platform.whatsapp_quality' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
+        'platform.whatsapp_qr' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
+            'label' => 'WhatsApp por QR Code com problema', 'description' => 'O número conectado por QR Code caiu ou foi limitado pelo WhatsApp (bloqueio temporário ou cota). Os códigos saem pela reserva e os avisos esperam.'],
         'platform.seal_expiring' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'FileKey', 'tone' => 'warning',
             'label' => 'Certificado do selo vencendo', 'description' => 'O certificado ICP-Brasil do selo vence em 30, 7 e 1 dia.'],
         'platform.release_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'Rocket', 'tone' => 'neutral',
@@ -480,6 +482,11 @@ class NotificationCatalog
                 ]),
                 'url' => self::path('superadmin.whatsapp.index'),
                 'tone' => ($v['to'] ?? null) === 'RED' ? 'danger' : 'warning',
+            ],
+            'platform.whatsapp_qr' => [
+                'title' => 'WhatsApp por QR Code com problema',
+                'body' => self::clip((string) ($v['text'] ?? ''), 300),
+                'url' => self::path('superadmin.whatsapp.index', ['tab' => 'conexao']),
             ],
             'platform.seal_expiring' => [
                 'title' => 'O certificado do selo vence em '.(Dates::date((string) ($v['not_after'] ?? '')) ?? '—'),

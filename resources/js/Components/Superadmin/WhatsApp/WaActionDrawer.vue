@@ -11,10 +11,16 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import TestSend from '../TestSend.vue';
 import WaPreview from './WaPreview.vue';
-import { TEMPLATE_TONE, type WaAction, type WaParameter, type WaTemplate, type WaVariable } from './types';
+import { TEMPLATE_TONE, type WaAction, type WaMethod, type WaParameter, type WaTemplate, type WaVariable } from './types';
 
-/** Modelo usado por uma ação, qual informação vai em cada parâmetro do modelo, ligar/desligar e enviar teste. */
-const props = defineProps<{ action: WaAction | null; templates: WaTemplate[]; variables: WaVariable[] }>();
+/**
+ * Modelo usado por uma ação, qual informação vai em cada parâmetro do modelo, ligar/desligar e enviar teste. No WhatsApp
+ * por QR Code, no lugar do modelo, o texto comum que sai (sem escolha de modelo).
+ */
+const props = withDefaults(defineProps<{ action: WaAction | null; templates: WaTemplate[]; variables: WaVariable[]; method?: WaMethod }>(), { method: 'cloud' });
+const qrMode = computed(() => props.method === 'qr');
+/** Pode ligar: com modelo na Cloud API; com o texto comum no QR Code. */
+const canEnable = computed(() => (qrMode.value ? !!props.action?.qr_text : !!templateId.value));
 const open = defineModel<boolean>('open', { default: false });
 const emit = defineEmits<{ create: [] }>();
 
@@ -32,7 +38,7 @@ watch(open, (v) => {
     if (!v || !props.action) return;
     templateId.value = props.action.template_id;
     mapping.value = { ...props.action.mapping };
-    active.value = props.action.active || !props.action.template_id;
+    active.value = props.action.active || (!props.action.template_id && !qrMode.value);
     required.value = props.action.required ?? true;
     flowId.value = props.action.flow_id ?? '';
     flowDocumentId.value = props.action.flow_document_id ?? '';
@@ -87,7 +93,7 @@ function save() {
         {
             template_id: templateId.value,
             mapping: mapping.value,
-            active: active.value && !!templateId.value,
+            active: active.value && canEnable.value,
             required: required.value,
             ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null, flow_document_id: flowDocumentId.value.trim() || null } : {}),
         },
@@ -111,7 +117,12 @@ function sendTest() {
             <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
             <UiAlert v-if="errors.mapping || errors.template_id" tone="danger">{{ errors.mapping || errors.template_id }}</UiAlert>
 
-            <div>
+            <template v-if="qrMode">
+                <WaPreview v-if="action.qr_text" :preview="{ header: null, body: action.qr_text, footer: null, buttons: [] }" :auth="false" compact />
+                <UiAlert v-else tone="info">{{ action.issues[0] ?? 'Esta ação só sai pela Cloud API da Meta.' }}</UiAlert>
+                <p v-if="action.qr_text" class="ods-help">Texto com dados de exemplo: sai como mensagem comum pelo número conectado por QR Code, com o link por extenso.</p>
+            </template>
+            <div v-else>
                 <UiSelect :model-value="templateId" label="Modelo de mensagem" placeholder="Nenhum (não envia pelo WhatsApp)" :options="options" @update:model-value="pick" />
                 <p v-if="!options.length" class="ods-help mt-1">
                     Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }} ainda.
@@ -131,7 +142,7 @@ function sendTest() {
                 <p v-if="action.fallback && !templateId" class="ods-help mt-1">Sem modelo, esta ação usa o de "{{ action.fallback }}".</p>
             </div>
 
-            <template v-if="template">
+            <template v-if="template && !qrMode">
                 <div class="flex flex-wrap items-center gap-2">
                     <UiBadge :tone="TEMPLATE_TONE[template.status] ?? 'neutral'">{{ template.status_label }}</UiBadge>
                     <UiBadge :tone="template.category === 'MARKETING' ? 'warning' : 'neutral'">{{ template.category_label }}</UiBadge>
@@ -153,11 +164,11 @@ function sendTest() {
             </template>
 
             <div class="space-y-6 border-t border-outline-variant pt-6">
-                <UiTooltip :text="templateId ? null : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
-                    <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
+                <UiTooltip :text="canEnable ? null : qrMode ? 'Esta ação não sai pelo QR Code.' : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
+                    <UiSwitch v-model="active" label="Ação ligada" :disabled="!canEnable" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
                 </UiTooltip>
                 <UiInput
-                    v-if="action.flow_id !== null"
+                    v-if="action.flow_id !== null && !qrMode"
                     v-model="flowId"
                     label="ID do Flow de confirmação"
                     inputmode="numeric"
@@ -165,7 +176,7 @@ function sendTest() {
                     help="O Flow com o CPF e o aceite (resources/whatsapp/flows/odsign_confirmar.json), publicado no WhatsApp Manager. O botão Assinar abre este Flow."
                 />
                 <UiInput
-                    v-if="action.flow_id !== null"
+                    v-if="action.flow_id !== null && !qrMode"
                     v-model="flowDocumentId"
                     label="ID do Flow com a foto do documento"
                     inputmode="numeric"
@@ -184,10 +195,10 @@ function sendTest() {
 
             <TestSend
                 v-model:phone="test.phone"
-                description="Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota."
+                :description="qrMode ? 'Envia o texto acima pelo número do QR Code (vale com a ação desligada; sem a reserva). Não conta em nenhuma cota.' : 'Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.'"
                 :processing="test.processing"
                 :error="test.errors.phone"
-                :blocked="action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
+                :blocked="qrMode ? (action.qr_text ? null : 'Esta ação não sai pelo QR Code.') : action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
                 @send="sendTest"
             />
         </div>

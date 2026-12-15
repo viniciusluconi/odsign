@@ -34,6 +34,7 @@ use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppAcceptController;
+use App\Http\Controllers\WhatsAppQrWebhookController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use App\Services\Marketing\ConversionDestinations;
 use App\Services\Notifier;
@@ -113,6 +114,8 @@ Route::get('/conversoes/{destination}-{event}.csv', [ConversionFeedController::c
 // WhatsApp (Meta): GET verifica o endereço; POST traz status das mensagens e mudanças em modelos/números.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
+// WhatsApp por QR Code (WAHA): situação da sessão e das mensagens, com HMAC SHA-512 (nunca o que chega ao número).
+Route::post('/webhooks/whatsapp-qr', WhatsAppQrWebhookController::class)->middleware('throttle:240,1')->name('webhooks.whatsapp-qr');
 // Descadastro em um clique dos avisos por e-mail.
 Route::get('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'form'])->where('type', 'envelope\\.[a-z_]+')->name('email.unsubscribe');
 Route::post('/email/descadastrar/{user}/{type}', [MailPublicController::class, 'apply'])->where('type', 'envelope\\.[a-z_]+')->middleware('throttle:30,1')->name('email.unsubscribe.apply');
@@ -392,6 +395,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
+            // WhatsApp por QR Code (WAHA): configuração, conectar (QR Code ou código de pareamento), situação e desconectar.
+            Route::put('/whatsapp/qr', [Superadmin\WhatsAppQrController::class, 'update'])->name('whatsapp.qr.update');
+            Route::post('/whatsapp/qr/conectar', [Superadmin\WhatsAppQrController::class, 'start'])->middleware('throttle:10,1')->name('whatsapp.qr.start');
+            Route::get('/whatsapp/qr/situacao', [Superadmin\WhatsAppQrController::class, 'status'])->middleware('throttle:60,1')->name('whatsapp.qr.status');
+            Route::post('/whatsapp/qr/codigo', [Superadmin\WhatsAppQrController::class, 'code'])->middleware('throttle:5,1')->name('whatsapp.qr.code');
+            Route::post('/whatsapp/qr/retomar', [Superadmin\WhatsAppQrController::class, 'resume'])->name('whatsapp.qr.resume');
+            Route::post('/whatsapp/qr/desconectar', [Superadmin\WhatsAppQrController::class, 'logout'])->middleware('throttle:5,1')->name('whatsapp.qr.logout');
             // SMS da plataforma (SMS Mais): provedores e ordem de envio, saldo, texto de cada ação e histórico de envios.
             Route::get('/sms', [Superadmin\SmsController::class, 'index'])->name('sms.index');
             Route::post('/sms/atualizar', [Superadmin\SmsController::class, 'refresh'])->middleware('throttle:20,1')->name('sms.refresh');

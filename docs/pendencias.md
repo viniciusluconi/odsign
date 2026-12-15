@@ -37,6 +37,17 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Fase 2: apps do iPhone e do Android (envio com IA e assinatura pelo WhatsApp), opção na API v1, preenchimento em tempo
   real (streaming), segunda tentativa no Sonnet se o teste pedir e o "identity change check" da Meta (número reciclado).
 
+### WhatsApp por QR Code (15/12/2026, `docs/integracoes/whatsapp.md` › Método QR Code)
+
+- Feito na branch `feat/whatsapp-qr`: o método QR Code (WAHA, motor GOWS) no lugar da Cloud API, um por vez, desligado
+  até o dono ligar, com o freio do número, os limites e a reserva dos códigos (Cloud API e SMS).
+- Falta, e só o dono pode fazer: (1) decidir e publicar; (2) no `.env`, `WAHA_API_KEY=sha512:<hash>` e
+  `docker compose --profile waha up -d waha`; (3) conectar um número **dedicado** e ligar o método; (4) a Política de
+  privacidade: a mensagem comum não tem os Termos de Tratamento de Dados da Meta da plataforma comercial (revisão do
+  dono antes de ligar); (5) aquecer o número (poucas mensagens por dia nas primeiras semanas).
+- Não feito: a tela de código ainda diz "pelo WhatsApp" quando a reserva mandou o código por SMS (`WhatsAppCodes::$via`
+  já diz o canal, falta levar às telas), e a trilha do envelope registra o código como enviado pelo WhatsApp.
+
 ### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
 
 - Pronto e testado aqui (suíte completa e `SharedHostingTest`): `HOSTING=shared` (filas, troca de versão e backup pelo

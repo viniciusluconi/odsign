@@ -79,6 +79,8 @@ export interface WaAction {
     /** Modelo da conta que melhor corresponde à ação (associação automática). */
     suggested: number | null;
     sent_month: number;
+    /** WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code). */
+    qr_text: string | null;
     compatible: { id: number; auto: Record<string, string> }[];
 }
 
@@ -196,3 +198,26 @@ export const NUMBER_STATUS: Record<string, { label: string; tone: Tone }> = {
     MIGRATED: { label: 'Migrado', tone: 'neutral' },
     DELETED: { label: 'Excluído', tone: 'neutral' },
 };
+
+/** WhatsApp por QR Code (WAHA, WhatsAppQrController::presented): o número conectado, o freio e a configuração. */
+export interface WaQrConnection {
+    /** Em uso no lugar da Cloud API (um método por vez). */
+    active: boolean;
+    configured: boolean;
+    /** Leu o QR Code e não foi desconectado. */
+    paired: boolean;
+    status: string;
+    status_label: string;
+    number: string | null;
+    name: string | null;
+    checked_at: string | null;
+    paused_until: string | null;
+    pause_reason: string | null;
+    capping: { cappingStatus?: string; totalQuota?: number; usedQuota?: number; cycleEnd?: number } | null;
+    error: string | null;
+    limit_reached: string | null;
+    settings: { api_url: string; api_key: string | null; session: string; webhook_url: string | null; hourly_limit: number; daily_limit: number; min_interval: number };
+    default_webhook_url: string;
+}
+
+export type WaMethod = 'cloud' | 'qr';

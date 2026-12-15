@@ -19,7 +19,7 @@ import WaConnectionTab from '@/Components/Superadmin/WhatsApp/WaConnection.vue';
 import WaOverview from '@/Components/Superadmin/WhatsApp/WaOverview.vue';
 import WaTemplateDrawer from '@/Components/Superadmin/WhatsApp/WaTemplateDrawer.vue';
 import WaTemplates from '@/Components/Superadmin/WhatsApp/WaTemplates.vue';
-import type { WaAction, WaConnection, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
+import type { WaAction, WaConnection, WaKpis, WaMethod, WaQrConnection, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
 import { relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
@@ -28,9 +28,12 @@ import type { Paginated } from '@/types';
  * não conectam o próprio WhatsApp: todos os envios saem do número escolhido aqui. Tudo do canal num lugar só, com as
  * mesmas abas do SMS: Visão geral · Mensagens (o modelo de cada ação; ?tab=actions) · Modelos · Envios com falha
  * (?tab=falhas) · Conexão (credenciais, teste e webhook; ?tab=conexao, e o antigo Integrações › WhatsApp leva para cá).
+ * Dois métodos de conexão, um por vez (15/12/2026): a Cloud API da Meta ou um número comum conectado por QR Code (WAHA).
  */
 const props = defineProps<{
     tab: string;
+    method: WaMethod;
+    qr: WaQrConnection;
     connection: WaConnection;
     templates: WaTemplate[];
     actions: WaAction[];
@@ -58,10 +61,15 @@ const tabs = computed(() => [
     { key: 'actions', label: 'Mensagens', count: readyActions.value },
     { key: 'templates', label: 'Modelos', count: props.kpis.templates },
     { key: 'falhas', label: 'Envios com falha', count: props.kpis.failed || undefined },
-    { key: 'conexao', label: 'Conexão', tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
+    { key: 'conexao', label: 'Conexão', tone: props.method === 'qr' ? (props.qr.status === 'WORKING' && !props.qr.paused_until ? ('success' as const) : ('danger' as const)) : props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
 ]);
 
 const connectionCard = computed(() => {
+    if (props.method === 'qr') {
+        const q = props.qr;
+        if (q.paused_until) return { value: 'Envios parados', tone: 'warning' as const, detail: q.pause_reason || 'limite do WhatsApp' };
+        return q.status === 'WORKING' ? { value: 'Conectado', detail: `QR Code · ${q.number ?? ''}` } : { value: q.status_label, tone: 'danger' as const, detail: 'QR Code: confira na aba Conexão' };
+    }
     const c = props.connection;
     if (!c.configured) return { value: 'Não conectado', detail: 'configure na aba Conexão' };
     if (c.last_test_ok === false || c.snapshot.error) return { value: 'Com erro', tone: 'danger' as const, detail: c.snapshot.error || c.last_error || 'falha no último teste' };
@@ -109,15 +117,16 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             <UiButton variant="primary" @click="openTemplate('create')"><Plus :size="18" />Novo modelo</UiButton>
         </template>
 
-        <ChannelSetup v-if="!connection.configured && tab !== 'conexao'" :icon="MessageCircle" title="Conecte o WhatsApp da plataforma" :steps="SETUP_STEPS">
+        <ChannelSetup v-if="!connection.configured && method === 'cloud' && !qr.paired && tab !== 'conexao'" :icon="MessageCircle" title="Conecte o WhatsApp da plataforma" :steps="SETUP_STEPS">
             Pela Cloud API da Meta, o {{ appName }} envia códigos de verificação (celular, senha e assinatura), convites com o link pessoal, lembretes e avisos de documento. É um único número da plataforma: contas e usuários
             não conectam o próprio WhatsApp. A quantidade de envios de cada conta segue o plano.
             <template #actions><UiButton variant="primary" @click="tab = 'conexao'">Configurar a conexão</UiButton></template>
         </ChannelSetup>
 
         <StatGrid>
-            <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" />
-            <StatCard label="Números conectados" :value="connection.snapshot.numbers.length" :detail="sender ? `envia por ${sender.display_phone_number}` : 'nenhum escolhido'" />
+            <StatCard :label="method === 'qr' ? 'Conexão (QR Code)' : 'Conexão com a Meta'" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" />
+            <StatCard v-if="method === 'qr'" label="Limites do número" :value="`${qr.settings.hourly_limit}/h · ${qr.settings.daily_limit}/dia`" :detail="qr.limit_reached || `intervalo de ${qr.settings.min_interval} a ${qr.settings.min_interval * 2} s entre avisos`" :tone="qr.limit_reached ? 'warning' : undefined" />
+            <StatCard v-else label="Números conectados" :value="connection.snapshot.numbers.length" :detail="sender ? `envia por ${sender.display_phone_number}` : 'nenhum escolhido'" />
             <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" />
             <StatCard
                 label="Mensagens no mês"
@@ -150,9 +159,9 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @duplicate="(t) => openTemplate('duplicate', t)"
             @recommended="confirmRecommended"
         />
-        <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" @configure="(a) => (configuring = a)" />
+        <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" :method="method" @configure="(a) => (configuring = a)" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.whatsapp.index" provider="Meta" />
-        <WaConnectionTab v-else :connection="connection" />
+        <WaConnectionTab v-else :connection="connection" :qr="qr" :method="method" />
 
         <WaTemplateDrawer
             v-model:open="drawer"
@@ -163,7 +172,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             :link-base="linkBase"
             :app-name="appName"
         />
-        <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" @create="((configuring = null), openTemplate('create'))" />
+        <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" :method="method" @create="((configuring = null), openTemplate('create'))" />
 
         <!-- A única confirmação da página (criar os recomendados): a lista e o aviso da confirmação do celular no slot. -->
         <ConfirmDialog v-model:request="confirmRequest">

@@ -13,6 +13,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\WhatsApp\ExamplePdf;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
+use App\Services\WhatsApp\Qr\QrTexts;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -48,6 +49,9 @@ class WhatsAppController extends Controller
 
         return Inertia::render('Superadmin/WhatsApp/Index', [
             'tab' => $request->input('tab', 'overview'),
+            // Método de conexão em uso (um por vez, 15/12/2026): a Cloud API da Meta ou o número conectado por QR Code.
+            'method' => $this->whatsapp->method(),
+            'qr' => WhatsAppQrController::presented($this->whatsapp->qr()),
             'connection' => [
                 'configured' => $this->whatsapp->configured(),
                 'active' => (bool) $integration?->active,
@@ -172,7 +176,9 @@ class WhatsAppController extends Controller
             'document' => ! empty($def['document']),
             'ready' => $status['ready'],
             'issues' => $status['issues'],
-            'warnings' => $a?->template ? TemplateSchema::warnings($a->template, $def['category']) : [],
+            'warnings' => $a?->template && ! $this->whatsapp->qrMode() ? TemplateSchema::warnings($a->template, $def['category']) : [],
+            // WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code).
+            'qr_text' => QrTexts::preview($key),
             'suggested' => $this->whatsapp->suggest($key)?->id,
             'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
@@ -378,8 +384,12 @@ class WhatsAppController extends Controller
                 throw ValidationException::withMessages(['mapping' => $problems[0]]);
             }
         }
-        if ($active && ! $template) {
+        // No WhatsApp por QR Code a ação sai como mensagem comum: liga sem modelo (o modelo só vale na Cloud API).
+        if ($active && ! $template && ! $this->whatsapp->qrMode()) {
             throw ValidationException::withMessages(['template_id' => 'Escolha o modelo antes de ligar a ação.']);
+        }
+        if ($active && $this->whatsapp->qrMode() && ! QrTexts::supports($action)) {
+            throw ValidationException::withMessages(['active' => 'Esta ação não sai pelo WhatsApp por QR Code.']);
         }
         $a->fill([
             'whatsapp_template_id' => $template?->id,
@@ -431,7 +441,7 @@ class WhatsAppController extends Controller
         try {
             // Modelos com documento: o PDF de exemplo; botões de resposta com um payload que não casa com nenhuma assinatura.
             $extras = array_filter([
-                'document' => ! empty($def['document']) && $this->whatsapp->action($action)?->template
+                'document' => ! empty($def['document']) && ! $this->whatsapp->qrMode() && $this->whatsapp->action($action)?->template
                     ? ['id' => $this->whatsapp->client()->uploadMedia(ExamplePdf::make(), 'application/pdf', 'exemplo.pdf'), 'filename' => 'exemplo.pdf'] : null,
                 'replies' => ! empty($def['replies']) ? array_map(fn () => 'odsign_teste', $def['replies']) : null,
             ]);

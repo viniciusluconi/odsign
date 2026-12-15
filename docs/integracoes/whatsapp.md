@@ -68,6 +68,52 @@ Achados e correções da revisão:
 1. **O PDF nunca chegava à Meta (alta, corrigido).** `MetaClient::uploadMedia` mandava o multipart com o `Content-Type: application/json` do cliente padrão, e a Meta respondia "The parameter messaging_product is required": todo pedido de assinatura pelo WhatsApp caía para o convite com link. O envio de arquivo agora usa o cliente sem JSON (`http(json: false)`), conferido com um PDF real na conta.
 2. **Parâmetros trocados na assinatura pelo WhatsApp (alta, corrigido).** O `odsign_assinar` veio da sincronização sem a correspondência gravada pelo app e o palpite deixava em branco "{{2}} enviou" e "Código de verificação: {{4}}"; a associação feita à mão pôs o nome e o assunto no lugar. O `odsign_assinado`, refeito depois da recusa, seguiu com o `{{3}}` do texto antigo (o código no lugar de quem enviou). Agora: a correspondência dos recomendados é recuperada pelo texto (`TemplateSchema::hint`, só com o texto idêntico ao recomendado); o palpite reconhece o remetente pelo verbo depois do parâmetro ("{{2}} enviou"); "código de verificação" numa ação sem código de acesso vira o código do documento (`verificacao`); e mudou o texto ou os botões de um modelo (edição no app ou no WhatsApp Manager, nunca o link do PDF de exemplo), as ações que o usam são associadas de novo (`WhatsAppService::remapActions`), e o que não der fica como pendência em vez de sair no lugar errado. A migração `remap_whatsapp_signing_actions` corrigiu a produção.
 
+## Método QR Code (WAHA, 15/12/2026)
+
+Segundo método de conexão, **um por vez** com a Cloud API: um número comum do WhatsApp (de preferência o WhatsApp
+Business, num chip só para isso), conectado pelo QR Code ao **WAHA** com o motor **GOWS** (whatsmeow, sem navegador),
+num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; não há chat nem leitura do que chega.
+
+- **Por que o WAHA (pesquisa de 15/12/2026):** Apache-2.0 e gratuito (o antigo Plus entrou na imagem livre em
+  06/2026), sem servidor de licença, sem Chromium, QR e código de pareamento pela API, webhook `session.status` com
+  HMAC e o único que expõe o bloqueio temporário (`/timelock`, erro 463) e a cota do número (`/capping`, erro 475). A
+  Evolution API ficou de fora: a 2.4 exige ativar cada instância num servidor de licenças e a 2.3.8 fixa um Baileys
+  com falha de segurança crítica. Versão fixa no `docker-compose.yml` (`WAHA_VERSION`, hoje `gows-2026.11.1`): trocar
+  só lendo as notas da versão.
+- **Risco que fica:** os Termos do WhatsApp proíbem o uso automatizado de um número comum; o número pode ser banido a
+  qualquer momento. O maior gatilho é código para quem nunca falou com o número (signatário novo). Por isso a reserva
+  dos códigos abaixo. A Cloud API continua configurada para voltar.
+- **Onde:** Superadmin › WhatsApp › Conexão › Método de conexão (cartões Cloud API e QR Code; trocar o método em uso pede
+  confirmação; o QR Code só liga com o número conectado). Integração `whatsapp_qr` (endereço, chave, sessão, webhook e
+  limites; credenciais lidas na hora por `App\Services\WhatsApp\Qr\QrConnection`, nunca no boot). Rotas em
+  `WhatsAppQrController` (salvar, conectar, situação, código de pareamento, retomar, desconectar).
+- **Textos:** `Qr\QrTexts` (convite, lembrete e concluído com o link curto por extenso `APP_URL/s/{token}`; códigos com
+  o número no começo). Ações que **não** saem pelo QR Code: `signing_whatsapp` e `signing_whatsapp_signed` (botões e
+  Flow só existem na Cloud API): a assinatura pelo WhatsApp some de Preparar, os envelopes já enviados com ela recebem
+  o convite com link (`WhatsAppSigning::fallback`) e o concluído vai com o link. As jornadas ligadas são as mesmas
+  (chave `active` de cada ação); no QR Code a ação liga sem modelo.
+- **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
+  pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**
+  reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400) e, entre avisos, um intervalo
+  sorteado entre `min_interval` e o dobro (padrão 20 a 40 s; `nextSlot`, reservado com trava); "digitando" de 1 a 2,5 s
+  antes de cada aviso, nunca nos códigos. O número de destino passa por `check-exists` (acerta o 9º dígito; guardado 30
+  dias).
+- **Reserva dos códigos:** o código que não sai pelo número (sessão fora, freio, limite ou erro) vai pela Cloud API, se
+  a ação estiver pronta lá; senão `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS
+  (`SmsService::sendNow`) nas finalidades com SMS (celular, senha e signatário). Na verificação em duas etapas, sem SMS,
+  a pessoa tenta de novo ou usa um código de recuperação. Os avisos não têm reserva: esperam na fila
+  (`SendWhatsAppQrMessage`, até 24 h) e depois ficam em Envios com falha.
+- **Webhook:** `POST /webhooks/whatsapp-qr`, HMAC SHA-512 do corpo (`X-Webhook-Hmac`) com o segredo da integração. O WAHA
+  só assina `session.status` e `message.ack` (entregue e lida); o evento `message` (o que chega ao número) nem é
+  pedido e, se viesse, seria ignorado. `whatsapp:qr-check` (a cada 5 min) relê a sessão, o bloqueio e a cota, só
+  leitura.
+- **Registro:** `whatsapp_messages.provider` (`cloud` ou `qr`), sem o texto, como antes; a cota do plano conta igual.
+- **Instalar:** no `.env` do host, `WAHA_API_KEY=sha512:<hash da chave>`; `docker compose --profile waha up -d waha`; em
+  Conexão › QR Code, o endereço `http://waha:3000`, a chave em claro e Salvar; Conectar pelo QR Code com o celular do
+  número; Usar o QR Code. Na hospedagem compartilhada não há contêiner: só com um WAHA externo (endereço na integração).
+- **Cuidados (na tela):** número dedicado, antigo, com chip e perfil preenchido; abrir o WhatsApp no celular ao menos a
+  cada 14 dias; não desconectar e conectar à toa, nunca durante o 463; limites baixos nas primeiras semanas.
+
 ## Configuração na Meta (passo a passo)
 
 1. **Meta for Developers**: crie um app do tipo Empresa e adicione o produto WhatsApp. Anote o **ID do app** e o **segredo do app** (Configurações › Básico).
@@ -175,4 +221,4 @@ Verificações executadas: `php artisan test`, `vendor/bin/pint --test`, `npx vu
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin, um único número para todas as contas (ninguém conecta o próprio); ações em `App\Services\WhatsApp\WhatsAppActions`, envio por `WhatsAppService` (nunca chame a Graph API direto), celular sempre por `App\Support\Phone` (dígitos com DDI), cota por plano `max_whatsapp_month`. Pelo celular (WhatsApp e SMS) vai só o essencial e só para a forma de envio do destinatário: códigos, convite (também reenvio/correção), lembrete (também o aviso de expiração) e concluído para quem não tem e-mail; avisos ao remetente, recusa, anulação e expiração ficam no e-mail (`RETIRED` só nomeia o histórico). Não crie aviso novo pelo celular sem decisão de produto. Sem mensagem promocional; o que a pessoa responde não é lido nem guardado, fora o clique nos botões e a resposta do Flow da assinatura pelo WhatsApp (11/12/2026). Mudou o código da fila, `php artisan queue:restart`. Trocar as credenciais ou o número no painel reinicia a fila sozinho (10/12/2026); antes, o worker seguia com o ID antigo até reiniciar e a Meta respondia o erro 100 ("Object with ID … does not exist").
+WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin, um único número para todas as contas (ninguém conecta o próprio); ações em `App\Services\WhatsApp\WhatsAppActions`, envio por `WhatsAppService` (nunca chame a Graph API direto), celular sempre por `App\Support\Phone` (dígitos com DDI), cota por plano `max_whatsapp_month`. Pelo celular (WhatsApp e SMS) vai só o essencial e só para a forma de envio do destinatário: códigos, convite (também reenvio/correção), lembrete (também o aviso de expiração) e concluído para quem não tem e-mail; avisos ao remetente, recusa, anulação e expiração ficam no e-mail (`RETIRED` só nomeia o histórico). Não crie aviso novo pelo celular sem decisão de produto. Sem mensagem promocional; o que a pessoa responde não é lido nem guardado, fora o clique nos botões e a resposta do Flow da assinatura pelo WhatsApp (11/12/2026). Com o método QR Code (15/12/2026), as mesmas ações saem como mensagens comuns pelo número do WAHA, um método por vez, e do WAHA só se lê a situação da sessão e das mensagens. Mudou o código da fila, `php artisan queue:restart`. Trocar as credenciais ou o número no painel reinicia a fila sozinho (10/12/2026); antes, o worker seguia com o ID antigo até reiniciar e a Meta respondia o erro 100 ("Object with ID … does not exist").

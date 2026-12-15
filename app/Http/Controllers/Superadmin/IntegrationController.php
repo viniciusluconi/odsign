@@ -33,6 +33,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\StorageError;
 use App\Services\WhatsApp\MetaClient;
+use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Cnpj;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +59,9 @@ class IntegrationController extends Controller
         'github' => ['token'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
+        // WhatsApp por QR Code (15/12/2026): o WAHA com um número comum, no lugar da Cloud API quando ligado (um método por
+        // vez). Configuração, conectar e desconectar em Superadmin › WhatsApp › Conexão (WhatsAppQrController).
+        'whatsapp_qr' => ['api_url', 'api_key', 'session', 'webhook_url', 'webhook_secret', 'hourly_limit', 'daily_limit', 'min_interval'],
         // SMS da plataforma (exclusivo do Superadmin): SMS Mais; liga/desliga em Superadmin › SMS.
         'smsmais' => ['token', 'long_sms', 'webhook_token'],
         // Firebase nos códigos por SMS do site (FirebasePhoneAuth): a configuração pública do app Web; desligado, sai pela SMS Mais.
@@ -82,7 +86,7 @@ class IntegrationController extends Controller
         'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
-    public const SECRETS = ['api_key', 'api_token', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
+    public const SECRETS = ['api_key', 'api_token', 'webhook_token', 'webhook_secret', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'private_key'];
 
     /**
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
@@ -112,7 +116,7 @@ class IntegrationController extends Controller
      * Integrações com a página no próprio canal (Superadmin › WhatsApp e › SMS, aba Conexão): a lista de Integrações só
      * mostra a situação delas e leva para lá; os links antigos (?tab=whatsapp, smsmais, sms) também.
      */
-    public const CHANNEL_PAGES = ['whatsapp' => 'superadmin.whatsapp.index', 'smsmais' => 'superadmin.sms.index', 'firebase_sms' => 'superadmin.sms.index'];
+    public const CHANNEL_PAGES = ['whatsapp' => 'superadmin.whatsapp.index', 'whatsapp_qr' => 'superadmin.whatsapp.index', 'smsmais' => 'superadmin.sms.index', 'firebase_sms' => 'superadmin.sms.index'];
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -168,7 +172,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'digicert' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false, 'anthropic' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'whatsapp_qr' => false, 'smsmais' => (bool) config('services.smsmais.token'), 'firebase_sms' => false, 'freetsa' => false, 'digicert' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false, 'anthropic' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -243,6 +247,14 @@ class IntegrationController extends Controller
                 'credentials.verify_token' => ['nullable', 'string', 'max:100'],
                 'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
             ],
+            'whatsapp_qr' => [
+                'credentials.api_url' => ['nullable', 'string', 'max:255', 'url:http,https'],
+                'credentials.session' => ['nullable', 'string', 'max:40', 'regex:/^[a-z0-9_-]*$/'],
+                'credentials.webhook_url' => ['nullable', 'string', 'max:255', 'url:http,https'],
+                'credentials.hourly_limit' => ['nullable', 'integer', 'min:1', 'max:1000'],
+                'credentials.daily_limit' => ['nullable', 'integer', 'min:1', 'max:20000'],
+                'credentials.min_interval' => ['nullable', 'integer', 'min:5', 'max:600'],
+            ],
             'smsmais' => [
                 'credentials.token' => ['nullable', 'string', 'max:255'],
                 'credentials.long_sms' => ['nullable', 'boolean'],
@@ -307,6 +319,13 @@ class IntegrationController extends Controller
             // Token de verificação do webhook gerado aqui (a Meta pede o mesmo valor na configuração do webhook).
             $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
             $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
+        }
+        if ($type === 'whatsapp_qr') {
+            $current['webhook_secret'] = ($current['webhook_secret'] ?? null) ?: Str::random(48);
+            // Ligar o QR Code (no lugar da Cloud API) só com o número conectado: sem isso, nada sairia pelo WhatsApp.
+            if ($request->boolean('active') && ! $i->active && (! filled($current['api_key'] ?? null) || ! app(QrConnection::class)->paired())) {
+                return back()->withErrors(['active' => 'Conecte o número pelo QR Code antes de usar este método.'])->with('error', 'Conecte o número pelo QR Code em WhatsApp › Conexão antes de ligar.');
+            }
         }
         if ($type === 'google_ads') {
             // Senha do arquivo de importação (Basic, usuário odsign): gerada uma vez, aqui.
@@ -530,6 +549,14 @@ class IntegrationController extends Controller
                     break;
                 case 'whatsapp':
                     $msg = self::testWhatsApp($c);
+                    $ok = true;
+                    break;
+                case 'whatsapp_qr':
+                    $state = app(QrConnection::class)->refresh();
+                    if (! in_array($state['status'], ['WORKING', 'SCAN_QR_CODE', 'STARTING', 'STOPPED'], true)) {
+                        throw new \RuntimeException($state['error'] ?: 'Sessão: '.(QrConnection::STATUS_LABELS[$state['status']] ?? $state['status']).'.');
+                    }
+                    $msg = 'WAHA respondeu. Sessão: '.(QrConnection::STATUS_LABELS[$state['status']] ?? $state['status']).'.';
                     $ok = true;
                     break;
                 case 'smsmais':

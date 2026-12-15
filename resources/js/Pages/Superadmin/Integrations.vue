@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, Sparkles, Stamp, Webhook } from '@/icons';
+import { BarChart3, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, QrCode, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -49,6 +49,7 @@ type GroupKey = (typeof GROUPS)[number]['key'];
 const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
     { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (Hostinger, SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
     { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
+    { type: 'whatsapp_qr', group: 'messages', name: 'WhatsApp por QR Code', title: 'WhatsApp por QR Code (WAHA)', description: 'Número comum conectado pelo QR Code, no lugar da Cloud API (um por vez): as mesmas mensagens, como mensagens comuns. Configuração em WhatsApp › Conexão.', icon: QrCode, page: 'superadmin.whatsapp.index' },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor do SMS da plataforma: convites, avisos, lembretes de cobrança e a reserva dos códigos do Firebase. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e token do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
@@ -137,6 +138,7 @@ function toggle(t: string) {
 const OFF_IMPACT: Record<string, string> = {
     mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
     whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
+    whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
     smsmais: 'nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',

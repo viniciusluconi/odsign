@@ -146,6 +146,17 @@ class PlatformAlerts
         ], 'whatsapp_number', $id, "whatsapp-quality:{$id}:{$to}:".now()->toDateString(), once: true));
     }
 
+    /**
+     * WhatsApp por QR Code (15/12/2026): o número caiu, foi bloqueado por um tempo para contatos novos (463) ou chegou à
+     * cota (475). $key: o motivo, para um aviso por motivo e dia.
+     */
+    public function whatsappQr(string $text, string $key): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_qr', [
+            'text' => $text,
+        ], 'whatsapp_qr', 'qr', "whatsapp-qr:{$key}:".now()->toDateString(), once: true));
+    }
+
     /** Varredura (notifications:sweep): certificado do selo em uso a 30, 7 e 1 dia do vencimento (um aviso por marco). */
     public function sealExpiring(): int
     {

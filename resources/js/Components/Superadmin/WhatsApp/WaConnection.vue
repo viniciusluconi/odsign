@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CircleAlert, CircleCheck, Webhook } from '@/icons';
+import { ChevronDown, CircleAlert, CircleCheck, MessageCircle, QrCode, Webhook } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -12,14 +12,42 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import IntegrationHealth from '../IntegrationHealth.vue';
-import type { WaConnection } from './types';
+import WaQrConnection from './WaQrConnection.vue';
+import type { WaConnection, WaMethod, WaQrConnection as WaQr } from './types';
 
 /**
  * Aba Conexão do WhatsApp: as credenciais da Cloud API (antes em Integrações › WhatsApp), o teste e o webhook. Salvar e
  * testar usam as rotas de Integrações (mesma validação, cifra e máscara dos segredos). Desligar pede confirmação com o
  * que deixa de sair.
+ *
+ * Método de conexão (15/12/2026), um por vez: a Cloud API da Meta ou um número comum conectado por QR Code (WAHA). Os
+ * cartões escolhem o que ver; trocar o método em uso pede confirmação.
  */
-const props = defineProps<{ connection: WaConnection }>();
+const props = defineProps<{ connection: WaConnection; qr: WaQr; method: WaMethod }>();
+
+const view = ref<WaMethod>(props.method);
+watch(
+    () => props.method,
+    (m) => (view.value = m),
+);
+const METHODS: { value: WaMethod; label: string; detail: string; icon: typeof QrCode }[] = [
+    { value: 'cloud', label: 'Cloud API da Meta', detail: 'Oficial, com os modelos aprovados pela Meta, botões e a assinatura pelo WhatsApp.', icon: MessageCircle },
+    { value: 'qr', label: 'QR Code (número comum)', detail: 'As mesmas mensagens como mensagens comuns, por um número conectado pelo QR Code. Sem a assinatura pelo WhatsApp.', icon: QrCode },
+];
+function useMethod(m: WaMethod) {
+    ask({
+        title: m === 'qr' ? 'Enviar pelo número do QR Code?' : 'Voltar para a Cloud API da Meta?',
+        body:
+            m === 'qr'
+                ? [
+                      'Códigos, convites, lembretes e avisos de todas as contas passam a sair como mensagens comuns pelo número conectado. A assinatura pelo WhatsApp deixa de ser oferecida e os envelopes com ela recebem o convite com o link.',
+                      'Os Termos do WhatsApp não autorizam o uso automatizado de um número comum: ele pode ser banido. Os códigos que não saírem pelo número vão pela Cloud API, se estiver pronta, ou por SMS.',
+                  ]
+                : ['As mensagens voltam a sair pelos modelos da Cloud API da Meta. O número do QR Code continua conectado.'],
+        confirm: m === 'qr' ? 'Usar o QR Code' : 'Usar a Cloud API',
+        run: (done) => router.put(route('superadmin.whatsapp.qr.update'), { active: m === 'qr' }, { preserveScroll: true, onFinish: done }),
+    });
+}
 
 const form = useForm<{ active: boolean; credentials: Record<string, string | null> }>({ active: false, credentials: {} });
 watch(
@@ -73,8 +101,28 @@ const showFields = ref(false);
 </script>
 
 <template>
+    <div class="space-y-6">
+        <UiCard title="Método de conexão" description="Um por vez: todas as mensagens do WhatsApp saem pelo método em uso.">
+            <div class="ods-choice-grid" role="radiogroup" aria-label="Método de conexão">
+                <label v-for="m in METHODS" :key="m.value" class="ods-choice-card">
+                    <input v-model="view" type="radio" name="wa-method" :value="m.value" class="ods-radio-input" />
+                    <span class="ods-choice-card-icon" aria-hidden="true"><component :is="m.icon" :size="20" /></span>
+                    <span class="ods-choice-card-text">
+                        <span class="ods-choice-card-title">{{ m.label }}{{ method === m.value ? ' · em uso' : '' }}</span>
+                        <span class="ods-choice-card-detail">{{ m.detail }}</span>
+                    </span>
+                </label>
+            </div>
+            <template v-if="view !== method" #footer>
+                <UiTooltip :text="view === 'qr' && !qr.paired ? 'Conecte o número pelo QR Code antes.' : null">
+                    <UiButton variant="primary" :disabled="view === 'qr' && !qr.paired" @click="useMethod(view)">{{ view === 'qr' ? 'Usar o QR Code' : 'Usar a Cloud API' }}</UiButton>
+                </UiTooltip>
+            </template>
+        </UiCard>
+
+    <WaQrConnection v-if="view === 'qr'" :qr="qr" />
     <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, o formulário ficaria espremido. -->
-    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+    <div v-else class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <UiCard title="Credenciais" description="Um único WhatsApp da plataforma, usado por todas as contas: ninguém conecta o próprio." class="xl:col-span-2">
             <form id="wa-connection-form" class="space-y-6" @submit.prevent="submit">
                 <UiSwitch v-model="form.active" label="Ativa no painel" :description="activeHelp" />
@@ -150,6 +198,8 @@ const showFields = ref(false);
                 <p v-if="!connection.app_ready" class="mt-2 text-xs text-on-surface-variant">Com o ID e o segredo do app nas credenciais, o endereço e os eventos também são configurados na Meta por aqui.</p>
             </UiCard>
         </div>
+
+    </div>
 
         <ConfirmDialog v-model:request="confirmRequest" />
     </div>

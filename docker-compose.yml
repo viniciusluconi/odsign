@@ -116,8 +116,34 @@ services:
     ports:
       - "3000:3000"
 
+  # WhatsApp por QR Code (15/12/2026, docs/integracoes/whatsapp.md › Método QR Code): o WAHA com o motor GOWS
+  # (whatsmeow, sem navegador). Nasce desligado (profile waha): `docker compose --profile waha up -d waha`. Sem porta
+  # publicada: só o app, a fila e o agendador falam com ele, pela rede interna (http://waha:3000). A chave fica no .env
+  # como WAHA_API_KEY=sha512:<hash> e a chave em claro só em Superadmin › WhatsApp › Conexão. Versão fixa: trocar só
+  # depois de ler as notas da versão (mudanças do protocolo do WhatsApp chegam por elas).
+  waha:
+    profiles: [waha]
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
+    image: devlikeapro/waha:${WAHA_VERSION:-gows-2026.11.1}
+    restart: unless-stopped
+    environment:
+      # Sem ${VAR:?}: a interpolação vale para o arquivo todo e derrubaria o compose dos outros serviços.
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_PRINT_QR: "False"
+      WAHA_LOG_LEVEL: warn
+      WAHA_DASHBOARD_ENABLED: "False"
+      WHATSAPP_SWAGGER_ENABLED: "False"
+      # Só a sessão que o Superadmin conectou volta sozinha depois de reiniciar o container (sem reconexão em laço).
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_LOCAL_STORE_BASE_DIR: /app/.sessions
+    volumes:
+      - waha_sessions:/app/.sessions
+
 volumes:
   postgres19_data:
+  waha_sessions:
 
 
 secrets:

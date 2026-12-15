@@ -3,13 +3,21 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\WhatsappCode;
+use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsService;
 use App\Services\Verification\VerificationCodes;
+use App\Services\WhatsApp\Qr\QrUnavailable;
 use Illuminate\Database\Eloquent\Model;
+use RuntimeException;
 
 /**
  * Códigos de 6 dígitos enviados pelo WhatsApp (modelo de autenticação da Meta): confirmação do celular,
  * recuperação de senha, autenticação do signatário e verificação em duas etapas (11/12/2026, App\Services\Auth\TwoFactor). Regras (HMAC, 10 min, 5 tentativas, reenvio a cada 60 s,
  * 5 por hora) em VerificationCodes, as mesmas do SMS.
+ *
+ * Com o WhatsApp por QR Code (15/12/2026), o código que não sai pelo número nem pela Cloud API (QrUnavailable) vai, o
+ * mesmo código, por SMS quando a finalidade tem SMS (celular, senha e signatário); na verificação em duas etapas, que não
+ * tem SMS, a pessoa tenta de novo ou usa um código de recuperação. O código continua conferido aqui.
  */
 class WhatsAppCodes extends VerificationCodes
 {
@@ -44,8 +52,24 @@ class WhatsAppCodes extends VerificationCodes
         return 'whatsapp';
     }
 
+    /** Canal por onde saiu o último código desta instância: whatsapp ou sms (reserva do QR Code). */
+    public string $via = 'whatsapp';
+
     protected function deliver(string $action, string $phone, array $values, array $context): void
     {
-        $this->whatsapp->sendNow($action, $phone, $values, $context);
+        $this->via = 'whatsapp';
+        try {
+            $this->whatsapp->sendNow($action, $phone, $values, $context);
+        } catch (QrUnavailable $e) {
+            $sms = app(SmsService::class);
+            if (! in_array($action, SmsCodes::PURPOSES, true) || ! $sms->ready($action)) {
+                throw $action === 'two_factor_code'
+                    ? new RuntimeException('Não foi possível enviar o código pelo WhatsApp agora. Tente de novo em instantes ou use um código de recuperação.')
+                    : $e;
+            }
+            $values['nome'] = SmsService::firstName($values['nome'] ?? '');
+            $sms->sendNow($action, $phone, $values + ['minutos' => (string) self::TTL_MINUTES], $context);
+            $this->via = 'sms';
+        }
     }
 }
