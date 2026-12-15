@@ -177,8 +177,14 @@ class WhatsAppController extends Controller
             'ready' => $status['ready'],
             'issues' => $status['issues'],
             'warnings' => $a?->template && ! $this->whatsapp->qrMode() ? TemplateSchema::warnings($a->template, $def['category']) : [],
-            // WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code).
-            'qr_text' => QrTexts::preview($key),
+            // WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code), com o
+            // texto editável (o editado ou o padrão), o padrão para restaurar e as variáveis que a ação oferece.
+            'qr_text' => QrTexts::preview($key, $a?->option('qr_text')),
+            'qr_template' => QrTexts::supports($key) ? ($a?->option('qr_text') ?: QrTexts::default($key)) : null,
+            'qr_default' => QrTexts::default($key),
+            'qr_variables' => array_map(fn ($k) => ['key' => $k, 'label' => QrTexts::VARIABLES[$k]['label']], QrTexts::variables($key)),
+            'qr_examples' => QrTexts::values(QrTexts::examples()),
+            'qr_required' => QrTexts::required($key),
             'suggested' => $this->whatsapp->suggest($key)?->id,
             'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
@@ -370,7 +376,17 @@ class WhatsAppController extends Controller
             'required' => ['nullable', 'boolean'],
             'flow_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
             'flow_document_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
+            'qr_text' => ['nullable', 'string', 'max:'.QrTexts::MAX_LENGTH],
         ], ['flow_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.', 'flow_document_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.']);
+        // Texto do WhatsApp por QR Code: igual ao padrão, guarda vazio (acompanha as melhorias do texto padrão).
+        $qrText = trim(str_replace("\r\n", "\n", (string) ($data['qr_text'] ?? '')));
+        if ($request->has('qr_text') && $qrText !== '') {
+            abort_unless(QrTexts::supports($action), 422);
+            if ($problem = QrTexts::problem($action, $qrText)) {
+                throw ValidationException::withMessages(['qr_text' => $problem]);
+            }
+            $qrText = $qrText === QrTexts::default($action) ? '' : $qrText;
+        }
         $a = WhatsappAction::firstOrNew(['action' => $action]);
         $template = isset($data['template_id']) ? WhatsappTemplate::find($data['template_id']) : null;
         $mapping = array_filter($data['mapping'] ?? [], fn ($v) => $v !== null && $v !== '');
@@ -395,20 +411,41 @@ class WhatsAppController extends Controller
             'whatsapp_template_id' => $template?->id,
             'active' => $active,
             'mapping' => $template ? $mapping : null,
-            'options' => match (true) {
-                $action === 'phone_verification' => ['required' => (bool) ($data['required'] ?? $a->option('required', true))],
-                ! empty($def['replies']) && ($request->has('flow_id') || $request->has('flow_document_id')) => array_filter([
-                    'flow_id' => $request->has('flow_id') ? ($data['flow_id'] ?? null) : $a->option('flow_id'),
-                    'flow_document_id' => $request->has('flow_document_id') ? ($data['flow_document_id'] ?? null) : $a->option('flow_document_id'),
-                ]) ?: null,
-                default => $a->options,
-            },
+            'options' => $this->actionOptions($request, $a, $action, $def, $data, $qrText),
         ]);
         $a->save();
         $this->whatsapp->forget();
         $status = $this->whatsapp->status($action);
 
         return back()->with('success', $status['ready'] ? 'Ação salva e pronta para enviar.' : 'Ação salva. '.($status['issues'][0] ?? ''));
+    }
+
+    /**
+     * Opções da ação: a confirmação obrigatória do celular, os Flows da assinatura pelo WhatsApp e o texto do QR Code.
+     * Só muda o que veio no pedido.
+     *
+     * @param  array<string, mixed>  $def
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|null
+     */
+    protected function actionOptions(Request $request, WhatsappAction $a, string $action, array $def, array $data, string $qrText): ?array
+    {
+        $options = $a->options ?? [];
+        if ($action === 'phone_verification') {
+            $options['required'] = (bool) ($data['required'] ?? $a->option('required', true));
+        }
+        if (! empty($def['replies'])) {
+            foreach (['flow_id', 'flow_document_id'] as $f) {
+                if ($request->has($f)) {
+                    $options[$f] = $data[$f] ?? null;
+                }
+            }
+        }
+        if ($request->has('qr_text')) {
+            $options['qr_text'] = $qrText;
+        }
+
+        return array_filter($options, fn ($v) => $v !== null && $v !== '') ?: null;
     }
 
     /**

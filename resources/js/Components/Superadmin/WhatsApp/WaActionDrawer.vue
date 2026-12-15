@@ -1,26 +1,31 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
+import { RotateCcw } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiChip from '@/Components/ui/UiChip.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import TestSend from '../TestSend.vue';
 import WaPreview from './WaPreview.vue';
+import { qrVariables, renderQr } from './qrText';
 import { TEMPLATE_TONE, type WaAction, type WaMethod, type WaParameter, type WaTemplate, type WaVariable } from './types';
 
 /**
  * Modelo usado por uma ação, qual informação vai em cada parâmetro do modelo, ligar/desligar e enviar teste. No WhatsApp
- * por QR Code, no lugar do modelo, o texto comum que sai (sem escolha de modelo).
+ * por QR Code, no lugar do modelo, o texto comum que sai, editável com as variáveis (clique para inserir), a prévia com
+ * os valores de exemplo e o Restaurar do texto padrão (como o texto do SMS).
  */
 const props = withDefaults(defineProps<{ action: WaAction | null; templates: WaTemplate[]; variables: WaVariable[]; method?: WaMethod }>(), { method: 'cloud' });
 const qrMode = computed(() => props.method === 'qr');
 /** Pode ligar: com modelo na Cloud API; com o texto comum no QR Code. */
-const canEnable = computed(() => (qrMode.value ? !!props.action?.qr_text : !!templateId.value));
+const canEnable = computed(() => (qrMode.value ? !!props.action?.qr_template : !!templateId.value));
 const open = defineModel<boolean>('open', { default: false });
 const emit = defineEmits<{ create: [] }>();
 
@@ -30,6 +35,7 @@ const active = ref(false);
 const required = ref(true);
 const flowId = ref('');
 const flowDocumentId = ref('');
+const qrText = ref('');
 const saving = ref(false);
 const errors = ref<Record<string, string>>({});
 const test = useForm({ phone: '' });
@@ -42,6 +48,7 @@ watch(open, (v) => {
     required.value = props.action.required ?? true;
     flowId.value = props.action.flow_id ?? '';
     flowDocumentId.value = props.action.flow_document_id ?? '';
+    qrText.value = props.action.qr_template ?? '';
     errors.value = {};
     test.clearErrors();
 });
@@ -83,6 +90,41 @@ const categoryWarning = computed(() => (props.action?.category === 'AUTHENTICATI
 const byApp = (p: WaParameter) => p.kind === 'document' || p.kind === 'quick_reply';
 const mappable = computed(() => (template.value?.parameters ?? []).filter((p) => !byApp(p)));
 const missing = computed(() => mappable.value.filter((p) => !mapping.value[p.key]));
+/** {{variavel}} montado aqui: chaves duplas soltas no template conflitam com a interpolação do Vue. */
+const tag = (k: string) => `${'{'.repeat(2)}${k}${'}'.repeat(2)}`;
+const qrUsed = computed(() => qrVariables(qrText.value));
+const qrUnknown = computed(() => qrUsed.value.filter((k) => !props.action?.qr_variables.some((v) => v.key === k)));
+const qrMissing = computed(() => (props.action?.qr_required ?? []).filter((k) => !qrUsed.value.includes(k)));
+const qrPreview = computed(() => renderQr(qrText.value, props.action?.qr_examples ?? {}));
+const qrIsDefault = computed(() => qrText.value.trim() === (props.action?.qr_default ?? '').trim());
+const qrDirty = computed(() => qrText.value.trim() !== (props.action?.qr_template ?? '').trim());
+/** Por que o Salvar está desabilitado no QR Code: o mesmo que os erros embaixo do texto dizem. */
+const saveHint = computed(() =>
+    !qrMode.value || !props.action?.qr_template
+        ? null
+        : !qrText.value.trim()
+          ? 'Escreva o texto da mensagem.'
+          : qrUnknown.value.length
+            ? `Tire do texto ${qrUnknown.value.map(tag).join(', ')}: esta ação não oferece.`
+            : qrMissing.value.length
+              ? `Inclua no texto ${qrMissing.value.map(tag).join(', ')}.`
+              : null,
+);
+function insert(key: string) {
+    const el = document.getElementById('qr-text') as HTMLTextAreaElement | null;
+    const token = tag(key);
+    if (!el) {
+        qrText.value += token;
+        return;
+    }
+    const start = el.selectionStart ?? qrText.value.length;
+    const end = el.selectionEnd ?? start;
+    qrText.value = qrText.value.slice(0, start) + token + qrText.value.slice(end);
+    requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start + token.length, start + token.length);
+    });
+}
 const pendingApproval = computed(() => !!template.value && template.value.status !== 'APPROVED');
 
 function save() {
@@ -96,6 +138,8 @@ function save() {
             active: active.value && canEnable.value,
             required: required.value,
             ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null, flow_document_id: flowDocumentId.value.trim() || null } : {}),
+            // Igual ao padrão vai vazio (acompanha as melhorias do texto padrão).
+            ...(qrMode.value && props.action.qr_template ? { qr_text: qrIsDefault.value ? null : qrText.value } : {}),
         },
         {
             preserveScroll: true,
@@ -115,12 +159,27 @@ function sendTest() {
     <UiDrawer v-model:open="open" :title="action ? action.label : 'Ação'" wide>
         <div v-if="action" class="space-y-6">
             <p class="text-sm text-on-surface-variant">{{ action.description }}</p>
-            <UiAlert v-if="errors.mapping || errors.template_id" tone="danger">{{ errors.mapping || errors.template_id }}</UiAlert>
+            <UiAlert v-if="errors.mapping || errors.template_id || errors.active" tone="danger">{{ errors.mapping || errors.template_id || errors.active }}</UiAlert>
 
             <template v-if="qrMode">
-                <WaPreview v-if="action.qr_text" :preview="{ header: null, body: action.qr_text, footer: null, buttons: [] }" :auth="false" compact />
+                <template v-if="action.qr_template">
+                    <div>
+                        <UiTextarea id="qr-text" v-model="qrText" label="Texto da mensagem" :rows="8" :counter="1024" maxlength="1024" :error="errors.qr_text" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp. A linha em que todas as variáveis ficam vazias não sai (ex.: o prazo de um envelope sem prazo)." />
+                        <!-- As variáveis em chips: o clique põe no texto, e as que já estão nele ficam no contêiner do primary. -->
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <UiChip v-for="v in action.qr_variables" :key="v.key" v-tooltip="v.label" :selected="qrUsed.includes(v.key)" @click="insert(v.key)">{{ tag(v.key) }}</UiChip>
+                        </div>
+                        <p v-if="qrMissing.length" class="ods-error">O texto precisa ter {{ qrMissing.map(tag).join(', ') }}.</p>
+                        <p v-if="qrUnknown.length" class="ods-error">Variável que esta ação não oferece: {{ qrUnknown.map(tag).join(', ') }}.</p>
+                        <UiButton v-if="!qrIsDefault" variant="ghost" size="sm" class="mt-2 -ml-3" @click="qrText = action.qr_default ?? ''"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
+                    </div>
+                    <div>
+                        <p class="ods-label">Prévia</p>
+                        <WaPreview :preview="{ header: null, body: qrPreview, footer: null, buttons: [] }" :auth="false" compact />
+                        <p class="ods-help mt-1.5">Com dados de exemplo: sai como mensagem comum pelo número conectado por QR Code, com o link por extenso. Evite texto promocional e mantenha o nome do ODSign e de quem enviou no começo: quem não reconhece a mensagem denuncia, e denúncia é o que mais derruba o número.</p>
+                    </div>
+                </template>
                 <UiAlert v-else tone="info">{{ action.issues[0] ?? 'Esta ação só sai pela Cloud API da Meta.' }}</UiAlert>
-                <p v-if="action.qr_text" class="ods-help">Texto com dados de exemplo: sai como mensagem comum pelo número conectado por QR Code, com o link por extenso.</p>
             </template>
             <div v-else>
                 <UiSelect :model-value="templateId" label="Modelo de mensagem" placeholder="Nenhum (não envia pelo WhatsApp)" :options="options" @update:model-value="pick" />
@@ -195,16 +254,18 @@ function sendTest() {
 
             <TestSend
                 v-model:phone="test.phone"
-                :description="qrMode ? 'Envia o texto acima pelo número do QR Code (vale com a ação desligada; sem a reserva). Não conta em nenhuma cota.' : 'Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.'"
+                :description="qrMode ? 'Envia o texto salvo pelo número do QR Code (vale com a ação desligada; sem a reserva). Não conta em nenhuma cota.' : 'Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.'"
                 :processing="test.processing"
                 :error="test.errors.phone"
-                :blocked="qrMode ? (action.qr_text ? null : 'Esta ação não sai pelo QR Code.') : action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
+                :blocked="qrMode ? (!action.qr_template ? 'Esta ação não sai pelo QR Code.' : qrDirty ? 'Salve as alterações antes de testar: o teste usa o texto salvo.' : null) : action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
                 @send="sendTest"
             />
         </div>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="primary" :loading="saving" @click="save">Salvar</UiButton>
+            <UiTooltip :text="saveHint">
+                <UiButton variant="primary" :loading="saving" :disabled="!!saveHint" @click="save">Salvar</UiButton>
+            </UiTooltip>
         </template>
     </UiDrawer>
 </template>

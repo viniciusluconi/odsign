@@ -81,6 +81,14 @@ export interface WaAction {
     sent_month: number;
     /** WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code). */
     qr_text: string | null;
+    /** Texto editável do QR Code (o editado ou o padrão), com {{variaveis}}; null quando a ação não sai pelo QR Code. */
+    qr_template: string | null;
+    qr_default: string | null;
+    qr_variables: { key: string; label: string }[];
+    /** Variáveis que o texto precisa ter (o código ou o link). */
+    qr_required: string[];
+    /** Valores de exemplo já prontos para o texto (primeiro nome, link por extenso). */
+    qr_examples: Record<string, string>;
     compatible: { id: number; auto: Record<string, string> }[];
 }
 

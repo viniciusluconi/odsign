@@ -89,12 +89,12 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                     <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), modelo e envios do mês. -->
                                     <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge></span>
-                                    <span class="mt-0.5 block truncate text-xs text-on-surface-variant xl:hidden">{{ qrMode ? (a.qr_text ? 'Mensagem comum' : 'Só na Cloud API') : templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Nenhum modelo' }} · {{ a.sent_month }} no mês</span>
+                                    <span class="mt-0.5 block truncate text-xs text-on-surface-variant xl:hidden">{{ qrMode ? (a.qr_text ? (a.qr_template !== a.qr_default ? 'Texto editado' : 'Texto padrão') : 'Só na Cloud API') : templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Nenhum modelo' }} · {{ a.sent_month }} no mês</span>
                                 </span>
                             </button>
                         </td>
                         <td class="hidden xl:table-cell">
-                            <span v-if="qrMode" class="text-xs whitespace-nowrap text-on-surface-variant">{{ a.qr_text ? 'Mensagem comum' : 'Só na Cloud API' }}</span>
+                            <span v-if="qrMode" class="text-xs whitespace-nowrap text-on-surface-variant">{{ a.qr_text ? (a.qr_template !== a.qr_default ? 'Texto editado' : 'Texto padrão') : 'Só na Cloud API' }}</span>
                             <template v-else-if="templateOf(a)">
                                 <span class="block text-sm">{{ templateOf(a)!.name }}</span>
                                 <UiBadge :tone="TEMPLATE_TONE[templateOf(a)!.status] ?? 'neutral'">{{ templateOf(a)!.status_label }}</UiBadge>

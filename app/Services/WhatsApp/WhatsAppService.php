@@ -329,7 +329,7 @@ class WhatsAppService
         }
         $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
         try {
-            $sender->deliver($message, QrTexts::render($action, $values));
+            $sender->deliver($message, QrTexts::render($action, $values, $this->action($action)?->option('qr_text')));
         } catch (WahaException $e) {
             $message->update(['status' => 'failed', 'failed_at' => now()]);
             if ($test) {
@@ -378,7 +378,7 @@ class WhatsAppService
             // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
             if ($qr) {
                 $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
-                SendWhatsAppQrMessage::dispatch($message->id, QrTexts::render($action, $values))->delay(app(QrSender::class)->nextSlot());
+                SendWhatsAppQrMessage::dispatch($message->id, QrTexts::render($action, $values, $this->action($action)?->option('qr_text')))->delay(app(QrSender::class)->nextSlot());
 
                 return $message;
             }

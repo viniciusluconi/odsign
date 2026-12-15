@@ -92,6 +92,13 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   Flow só existem na Cloud API): a assinatura pelo WhatsApp some de Preparar, os envelopes já enviados com ela recebem
   o convite com link (`WhatsAppSigning::fallback`) e o concluído vai com o link. As jornadas ligadas são as mesmas
   (chave `active` de cada ação); no QR Code a ação liga sem modelo.
+- **Textos editáveis (15/12/2026):** em Mensagens, a janela de cada ação mostra no QR Code o texto com as variáveis do
+  SMS (`{{app}}`, `{{codigo}}`, `{{minutos}}`, `{{nome}}` = primeiro nome, `{{remetente}}`, `{{empresa}}` só quando
+  diferente de quem enviou, `{{documento}}`, `{{prazo}}`, `{{link}}` por extenso), em chips para inserir, a prévia ao vivo
+  e o Restaurar do texto padrão; até 1.024 caracteres, com `{{codigo}}` obrigatório nos códigos e `{{link}}` nos
+  avisos. Guardado em `whatsapp_actions.options.qr_text`; igual ao padrão, guarda vazio (acompanha as melhorias do
+  padrão). A linha em que todas as variáveis ficam vazias sai inteira (o prazo de um envelope sem prazo), `()` vazio some
+  e "Olá, ." vira "Olá." (`QrTexts::fill`, e `qrText.ts` na prévia). O teste usa o texto salvo.
 - **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
   pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**
   reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400) e, entre avisos, um intervalo
