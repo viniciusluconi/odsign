@@ -79,17 +79,26 @@ export interface WaAction {
     /** Modelo da conta que melhor corresponde à ação (associação automática). */
     suggested: number | null;
     sent_month: number;
-    /** WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code). */
-    qr_text: string | null;
-    /** Texto editável do QR Code (o editado ou o padrão), com {{variaveis}}; null quando a ação não sai pelo QR Code. */
-    qr_template: string | null;
-    qr_default: string | null;
-    qr_variables: { key: string; label: string }[];
+    /**
+     * Texto comum, o mesmo no QR Code e na conversa aberta da Cloud API: a prévia com os dados de exemplo (null: a ação
+     * só sai pelo modelo), o texto editável (o editado ou o padrão, com {{variaveis}}) e o padrão para restaurar.
+     */
+    text_preview: string | null;
+    text_template: string | null;
+    text_default: string | null;
+    text_variables: { key: string; label: string }[];
     /** Variáveis que o texto precisa ter (o código ou o link). */
-    qr_required: string[];
+    text_required: string[];
     /** Valores de exemplo já prontos para o texto (primeiro nome, link por extenso). */
-    qr_examples: Record<string, string>;
+    text_examples: Record<string, string>;
     compatible: { id: number; auto: Record<string, string> }[];
+}
+
+/** Texto comum na Cloud API com a conversa aberta (a pessoa escreveu ao número nas últimas 24 h). */
+export interface WaSessionText {
+    enabled: boolean;
+    /** Conversas abertas agora. */
+    open: number;
 }
 
 export interface WaVariable {

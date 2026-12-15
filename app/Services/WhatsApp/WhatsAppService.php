@@ -17,7 +17,6 @@ use App\Services\AuditLogger;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\Qr\QrSender;
-use App\Services\WhatsApp\Qr\QrTexts;
 use App\Services\WhatsApp\Qr\QrUnavailable;
 use App\Services\WhatsApp\Qr\WahaException;
 use App\Support\Dates;
@@ -35,9 +34,11 @@ use RuntimeException;
  * - Cota mensal por plano (Account::limit('max_whatsapp_month')): só as ações de envelope contam.
  *
  * Dois métodos de conexão, um por vez (15/12/2026): a Cloud API da Meta, com os modelos aprovados, ou um número comum
- * conectado por QR Code (WAHA, App\Services\WhatsApp\Qr), que envia as mesmas ações como mensagens comuns (QrTexts).
+ * conectado por QR Code (WAHA, App\Services\WhatsApp\Qr), que envia as mesmas ações como mensagens comuns (PlainTexts).
  * No QR Code, um código que não sai pelo número vai pela Cloud API, se a ação estiver pronta lá, ou lança QrUnavailable
- * (WhatsAppCodes tenta o SMS); a assinatura pelo WhatsApp (botões e Flow) fica só na Cloud API.
+ * (WhatsAppCodes tenta o SMS); a assinatura pelo WhatsApp (botões e Flow) fica só na Cloud API. Na Cloud API, com a
+ * conversa aberta (a pessoa escreveu ao número nas últimas 24 h, ConversationWindows), o mesmo texto comum sai no lugar
+ * do modelo, se o Superadmin ligou a opção; o modelo continua sendo a reserva.
  */
 class WhatsAppService
 {
@@ -150,7 +151,7 @@ class WhatsAppService
     public function qrStatus(string $key): array
     {
         $issues = [];
-        if (! QrTexts::supports($key)) {
+        if (! PlainTexts::supports($key)) {
             $issues[] = 'Indisponível no WhatsApp por QR Code: usa os botões e a confirmação da Cloud API. Os envelopes recebem o convite com o link pessoal.';
         }
         $qr = $this->qr();
@@ -288,11 +289,33 @@ class WhatsAppService
             throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
         }
         [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'], $extras);
-        if ($error = $this->deliver($message, $components)) {
+        if ($error = $this->deliver($message, $components, text: $this->sessionText($action, $to, $values, $extras))) {
             throw new RuntimeException($error->publicMessage());
         }
 
         return $message;
+    }
+
+    /** Texto comum da ação (PlainTexts), com o texto editado no Superadmin: o do QR Code e o da conversa aberta. */
+    public function plainText(string $action, array $values): string
+    {
+        return PlainTexts::render($action, $values, $this->action($action)?->option('text'));
+    }
+
+    /**
+     * Na Cloud API, com o "Texto comum com a conversa aberta" ligado e a pessoa tendo escrito ao número nas últimas
+     * 24 h (ConversationWindows), o texto comum que sai no lugar do modelo; null: vai o modelo. Nunca com o PDF ou os
+     * botões da assinatura pelo WhatsApp ($extras), que só existem no modelo.
+     *
+     * @param  array<string, string|null>  $values
+     */
+    public function sessionText(string $action, string $to, array $values, array $extras = []): ?string
+    {
+        if (array_filter($extras) || $this->qrMode() || ! PlainTexts::supports($action) || ! app(ConversationWindows::class)->open($to)) {
+            return null;
+        }
+
+        return $this->plainText($action, $values);
     }
 
     /**
@@ -329,7 +352,7 @@ class WhatsAppService
         }
         $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
         try {
-            $sender->deliver($message, QrTexts::render($action, $values, $this->action($action)?->option('qr_text')));
+            $sender->deliver($message, $this->plainText($action, $values));
         } catch (WahaException $e) {
             $message->update(['status' => 'failed', 'failed_at' => now()]);
             if ($test) {
@@ -378,12 +401,12 @@ class WhatsAppService
             // QR Code: a mensagem comum no próximo horário livre (intervalo aleatório entre avisos, QrSender::nextSlot).
             if ($qr) {
                 $message = WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'queued', 'counts_quota' => (bool) $def['quota']]);
-                SendWhatsAppQrMessage::dispatch($message->id, QrTexts::render($action, $values, $this->action($action)?->option('qr_text')))->delay(app(QrSender::class)->nextSlot());
+                SendWhatsAppQrMessage::dispatch($message->id, $this->plainText($action, $values))->delay(app(QrSender::class)->nextSlot());
 
                 return $message;
             }
             [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
-            SendWhatsAppMessage::dispatch($message->id, $components);
+            SendWhatsAppMessage::dispatch($message->id, $components, $this->sessionText($action, $to, $values));
 
             return $message;
         } catch (\Throwable $e) {
@@ -637,11 +660,16 @@ class WhatsAppService
     /**
      * Chama a Cloud API e grava o resultado no registro; devolve o erro da Meta (ou null quando aceita).
      * Erro transitório (limites, rede) relança para a fila tentar de novo quando $retry for verdadeiro.
+     * $text: a conversa está aberta (sessionText) e vai o texto comum; a Meta recusou (a conversa fechou antes do
+     * previsto, por exemplo), vai o modelo, no mesmo registro.
      *
      * @param  list<array<string, mixed>>  $components
      */
-    public function deliver(WhatsappMessage $message, array $components, bool $retry = false): ?MetaApiException
+    public function deliver(WhatsappMessage $message, array $components, bool $retry = false, ?string $text = null): ?MetaApiException
     {
+        if ($text !== null && $this->deliverText($message, $text, $retry)) {
+            return null;
+        }
         try {
             $res = $this->client()->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, self::CALLBACK_PREFIX.$message->id);
             $held = in_array($res['messages'][0]['message_status'] ?? null, ['held_for_quality_assessment', 'paused'], true);
@@ -666,6 +694,26 @@ class WhatsAppService
 
             return $e;
         }
+    }
+
+    /** Texto comum na conversa aberta; falso quando a Meta recusa (e o modelo vai no lugar). */
+    protected function deliverText(WhatsappMessage $message, string $text, bool $retry): bool
+    {
+        try {
+            $res = $this->client()->sendMessage($message->to, ['type' => 'text', 'text' => ['body' => $text, 'preview_url' => false]], self::CALLBACK_PREFIX.$message->id);
+        } catch (MetaApiException $e) {
+            if ($retry && $e->transient()) {
+                throw $e;
+            }
+            Log::info('Texto comum recusado pela Meta: vai o modelo', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+        // Sem modelo no histórico: saiu como texto comum.
+        $message->update(['status' => 'accepted', 'wamid' => $res['messages'][0]['id'] ?? null, 'wa_id' => $res['contacts'][0]['wa_id'] ?? null,
+            'template_name' => null, 'language' => null, 'error_code' => null, 'error' => null]);
+
+        return true;
     }
 
     // ---------------------------------------------------------------- Meta: conta, números e modelos
@@ -901,18 +949,39 @@ class WhatsAppService
 
     /**
      * Campo "messages": a situação das enviadas e, das mensagens que chegam, só o clique nos botões e a resposta do Flow
-     * da assinatura pelo WhatsApp, casados com uma mensagem nossa (WhatsAppSigning::incoming). O resto (texto, mídia,
-     * reações, outros cliques) é descartado sem ser lido nem guardado.
+     * da assinatura pelo WhatsApp, casados com uma mensagem nossa (WhatsAppSigning::incoming), e o número e a hora de
+     * quem mandou, para a conversa aberta (windows). O resto (texto, mídia, reações, outros cliques) é descartado sem
+     * ser lido nem guardado.
      */
     protected function messages(array $value): void
     {
         $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []);
         if (is_array($value['messages'] ?? null) && $value['messages']) {
+            $this->windows($value['messages']);
             try {
                 app(WhatsAppSigning::class)->incoming($value);
             } catch (\Throwable $e) {
                 // O webhook responde 200 de qualquer jeito: a Meta não reenvia, e a pessoa recebe a resposta de erro ao tocar de novo.
                 Log::warning('Falha ao tratar resposta da assinatura pelo WhatsApp', ['error' => $e->getMessage()]);
+            }
+        }
+    }
+
+    /**
+     * Conversa aberta (ConversationWindows): de cada mensagem que chega, só o número de quem mandou e a hora, com o
+     * "Texto comum com a conversa aberta" ligado; o conteúdo não é lido.
+     *
+     * @param  array<int, mixed>  $messages
+     */
+    protected function windows(array $messages): void
+    {
+        if ($this->qrMode()) {
+            return;
+        }
+        $windows = app(ConversationWindows::class);
+        foreach ($messages as $m) {
+            if (is_array($m) && is_string($m['from'] ?? null)) {
+                $windows->touch($m['from'], is_numeric($m['timestamp'] ?? null) ? Carbon::createFromTimestamp((int) $m['timestamp']) : null);
             }
         }
     }

@@ -48,6 +48,13 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Não feito: a tela de código ainda diz "pelo WhatsApp" quando a reserva mandou o código por SMS (`WhatsAppCodes::$via`
   já diz o canal, falta levar às telas), e a trilha do envelope registra o código como enviado pelo WhatsApp.
 
+### Texto comum com a conversa aberta na Cloud API (15/12/2026, `docs/integracoes/whatsapp.md`)
+
+- Feito: o mesmo texto do QR Code sai pela Cloud API para quem escreveu ao número nas últimas 24 h, com o modelo de
+  reserva; edição num lugar só (Superadmin › WhatsApp › Mensagens); desligado até o dono ligar.
+- Falta, e só o dono pode fazer: a Política de privacidade citar o registro do número (em hash) e da hora da última
+  mensagem recebida, por 24 h, sem o conteúdo; depois, ligar o interruptor. Nenhum envio real foi feito ainda.
+
 ### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
 
 - Pronto e testado aqui (suíte completa e `SharedHostingTest`): `HOSTING=shared` (filas, troca de versão e backup pelo

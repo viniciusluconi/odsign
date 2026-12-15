@@ -395,6 +395,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
+            Route::put('/whatsapp/texto-comum', [Superadmin\WhatsAppController::class, 'sessionText'])->name('whatsapp.session-text');
             // WhatsApp por QR Code (WAHA): configuração, conectar (QR Code ou código de pareamento), situação e desconectar.
             Route::put('/whatsapp/qr', [Superadmin\WhatsAppQrController::class, 'update'])->name('whatsapp.qr.update');
             Route::post('/whatsapp/qr/conectar', [Superadmin\WhatsAppQrController::class, 'start'])->middleware('throttle:10,1')->name('whatsapp.qr.start');

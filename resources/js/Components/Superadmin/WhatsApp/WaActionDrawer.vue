@@ -1,31 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { RotateCcw } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiChip from '@/Components/ui/UiChip.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import TestSend from '../TestSend.vue';
 import WaPreview from './WaPreview.vue';
-import { qrVariables, renderQr } from './qrText';
+import WaTextEditor from './WaTextEditor.vue';
+import { tag, textProblems } from './plainText';
 import { TEMPLATE_TONE, type WaAction, type WaMethod, type WaParameter, type WaTemplate, type WaVariable } from './types';
 
 /**
- * Modelo usado por uma ação, qual informação vai em cada parâmetro do modelo, ligar/desligar e enviar teste. No WhatsApp
- * por QR Code, no lugar do modelo, o texto comum que sai, editável com as variáveis (clique para inserir), a prévia com
- * os valores de exemplo e o Restaurar do texto padrão (como o texto do SMS).
+ * Modelo usado por uma ação, qual informação vai em cada parâmetro do modelo, ligar/desligar e enviar teste, e o texto
+ * comum da ação, editado num lugar só (WaTextEditor): no WhatsApp por QR Code ele sai no lugar do modelo; na Cloud API,
+ * com a conversa aberta (a pessoa escreveu ao número nas últimas 24 h), quando o Superadmin liga a opção.
  */
-const props = withDefaults(defineProps<{ action: WaAction | null; templates: WaTemplate[]; variables: WaVariable[]; method?: WaMethod }>(), { method: 'cloud' });
+const props = withDefaults(defineProps<{ action: WaAction | null; templates: WaTemplate[]; variables: WaVariable[]; method?: WaMethod; sessionText?: boolean }>(), { method: 'cloud', sessionText: false });
 const qrMode = computed(() => props.method === 'qr');
 /** Pode ligar: com modelo na Cloud API; com o texto comum no QR Code. */
-const canEnable = computed(() => (qrMode.value ? !!props.action?.qr_template : !!templateId.value));
+const canEnable = computed(() => (qrMode.value ? !!props.action?.text_template : !!templateId.value));
 const open = defineModel<boolean>('open', { default: false });
 const emit = defineEmits<{ create: [] }>();
 
@@ -35,7 +33,7 @@ const active = ref(false);
 const required = ref(true);
 const flowId = ref('');
 const flowDocumentId = ref('');
-const qrText = ref('');
+const text = ref('');
 const saving = ref(false);
 const errors = ref<Record<string, string>>({});
 const test = useForm({ phone: '' });
@@ -48,7 +46,7 @@ watch(open, (v) => {
     required.value = props.action.required ?? true;
     flowId.value = props.action.flow_id ?? '';
     flowDocumentId.value = props.action.flow_document_id ?? '';
-    qrText.value = props.action.qr_template ?? '';
+    text.value = props.action.text_template ?? '';
     errors.value = {};
     test.clearErrors();
 });
@@ -90,41 +88,38 @@ const categoryWarning = computed(() => (props.action?.category === 'AUTHENTICATI
 const byApp = (p: WaParameter) => p.kind === 'document' || p.kind === 'quick_reply';
 const mappable = computed(() => (template.value?.parameters ?? []).filter((p) => !byApp(p)));
 const missing = computed(() => mappable.value.filter((p) => !mapping.value[p.key]));
-/** {{variavel}} montado aqui: chaves duplas soltas no template conflitam com a interpolação do Vue. */
-const tag = (k: string) => `${'{'.repeat(2)}${k}${'}'.repeat(2)}`;
-const qrUsed = computed(() => qrVariables(qrText.value));
-const qrUnknown = computed(() => qrUsed.value.filter((k) => !props.action?.qr_variables.some((v) => v.key === k)));
-const qrMissing = computed(() => (props.action?.qr_required ?? []).filter((k) => !qrUsed.value.includes(k)));
-const qrPreview = computed(() => renderQr(qrText.value, props.action?.qr_examples ?? {}));
-const qrIsDefault = computed(() => qrText.value.trim() === (props.action?.qr_default ?? '').trim());
-const qrDirty = computed(() => qrText.value.trim() !== (props.action?.qr_template ?? '').trim());
-/** Por que o Salvar está desabilitado no QR Code: o mesmo que os erros embaixo do texto dizem. */
+const problems = computed(() => textProblems(text.value, props.action?.text_variables ?? [], props.action?.text_required ?? []));
+const textIsDefault = computed(() => text.value.trim() === (props.action?.text_default ?? '').trim());
+const textDirty = computed(() => text.value.trim() !== (props.action?.text_template ?? '').trim());
+/** Por que o Salvar está desabilitado: o mesmo que os erros embaixo do texto dizem. */
 const saveHint = computed(() =>
-    !qrMode.value || !props.action?.qr_template
+    !props.action?.text_template
         ? null
-        : !qrText.value.trim()
+        : !text.value.trim()
           ? 'Escreva o texto da mensagem.'
-          : qrUnknown.value.length
-            ? `Tire do texto ${qrUnknown.value.map(tag).join(', ')}: esta ação não oferece.`
-            : qrMissing.value.length
-              ? `Inclua no texto ${qrMissing.value.map(tag).join(', ')}.`
+          : problems.value.unknown.length
+            ? `Tire do texto ${problems.value.unknown.map(tag).join(', ')}: esta ação não oferece.`
+            : problems.value.missing.length
+              ? `Inclua no texto ${problems.value.missing.map(tag).join(', ')}.`
               : null,
 );
-function insert(key: string) {
-    const el = document.getElementById('qr-text') as HTMLTextAreaElement | null;
-    const token = tag(key);
-    if (!el) {
-        qrText.value += token;
-        return;
-    }
-    const start = el.selectionStart ?? qrText.value.length;
-    const end = el.selectionEnd ?? start;
-    qrText.value = qrText.value.slice(0, start) + token + qrText.value.slice(end);
-    requestAnimationFrame(() => {
-        el.focus();
-        el.setSelectionRange(start + token.length, start + token.length);
-    });
-}
+/** Ajuda embaixo da prévia: por onde o texto sai. */
+const textHelp = computed(() =>
+    qrMode.value
+        ? 'Com dados de exemplo: sai como mensagem comum pelo número conectado por QR Code, com o link por extenso. Evite texto promocional e mantenha o nome do ODSign e de quem enviou no começo: quem não reconhece a mensagem denuncia, e denúncia é o que mais derruba o número.'
+        : 'Com dados de exemplo e o link por extenso, como sai pelo QR Code. Evite texto promocional e mantenha o nome do ODSign e de quem enviou no começo.',
+);
+const testDescription = computed(() =>
+    qrMode.value
+        ? 'Envia o texto salvo pelo número do QR Code (vale com a ação desligada; sem a reserva). Não conta em nenhuma cota.'
+        : `Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado).${props.sessionText && props.action?.text_template ? ' Com a conversa aberta com este celular, vai o texto comum.' : ''} Não conta em nenhuma cota.`,
+);
+const testBlocked = computed(() => {
+    if (!props.action) return null;
+    if (qrMode.value && !props.action.text_template) return 'Esta ação não sai pelo QR Code.';
+    if (!qrMode.value && !props.action.template_id) return 'Escolha um modelo e salve a ação antes de testar.';
+    return props.action.text_template && textDirty.value ? 'Salve as alterações antes de testar: o teste usa o texto salvo.' : null;
+});
 const pendingApproval = computed(() => !!template.value && template.value.status !== 'APPROVED');
 
 function save() {
@@ -139,7 +134,7 @@ function save() {
             required: required.value,
             ...(props.action.flow_id !== null ? { flow_id: flowId.value.trim() || null, flow_document_id: flowDocumentId.value.trim() || null } : {}),
             // Igual ao padrão vai vazio (acompanha as melhorias do texto padrão).
-            ...(qrMode.value && props.action.qr_template ? { qr_text: qrIsDefault.value ? null : qrText.value } : {}),
+            ...(props.action.text_template ? { text: textIsDefault.value ? null : text.value } : {}),
         },
         {
             preserveScroll: true,
@@ -162,23 +157,7 @@ function sendTest() {
             <UiAlert v-if="errors.mapping || errors.template_id || errors.active" tone="danger">{{ errors.mapping || errors.template_id || errors.active }}</UiAlert>
 
             <template v-if="qrMode">
-                <template v-if="action.qr_template">
-                    <div>
-                        <UiTextarea id="qr-text" v-model="qrText" label="Texto da mensagem" :rows="8" :counter="1024" maxlength="1024" :error="errors.qr_text" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp. A linha em que todas as variáveis ficam vazias não sai (ex.: o prazo de um envelope sem prazo)." />
-                        <!-- As variáveis em chips: o clique põe no texto, e as que já estão nele ficam no contêiner do primary. -->
-                        <div class="mt-2 flex flex-wrap gap-2">
-                            <UiChip v-for="v in action.qr_variables" :key="v.key" v-tooltip="v.label" :selected="qrUsed.includes(v.key)" @click="insert(v.key)">{{ tag(v.key) }}</UiChip>
-                        </div>
-                        <p v-if="qrMissing.length" class="ods-error">O texto precisa ter {{ qrMissing.map(tag).join(', ') }}.</p>
-                        <p v-if="qrUnknown.length" class="ods-error">Variável que esta ação não oferece: {{ qrUnknown.map(tag).join(', ') }}.</p>
-                        <UiButton v-if="!qrIsDefault" variant="ghost" size="sm" class="mt-2 -ml-3" @click="qrText = action.qr_default ?? ''"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
-                    </div>
-                    <div>
-                        <p class="ods-label">Prévia</p>
-                        <WaPreview :preview="{ header: null, body: qrPreview, footer: null, buttons: [] }" :auth="false" compact />
-                        <p class="ods-help mt-1.5">Com dados de exemplo: sai como mensagem comum pelo número conectado por QR Code, com o link por extenso. Evite texto promocional e mantenha o nome do ODSign e de quem enviou no começo: quem não reconhece a mensagem denuncia, e denúncia é o que mais derruba o número.</p>
-                    </div>
-                </template>
+                <WaTextEditor v-if="action.text_template" v-model="text" :action="action" :error="errors.text" :help="textHelp" />
                 <UiAlert v-else tone="info">{{ action.issues[0] ?? 'Esta ação só sai pela Cloud API da Meta.' }}</UiAlert>
             </template>
             <div v-else>
@@ -222,6 +201,18 @@ function sendTest() {
                 </fieldset>
             </template>
 
+            <!-- Cloud API: o mesmo texto do QR Code, que sai no lugar do modelo com a conversa aberta. -->
+            <section v-if="!qrMode && action.text_template" class="space-y-6 border-t border-outline-variant pt-6">
+                <div>
+                    <h3 class="ods-section-title">Texto comum com a conversa aberta</h3>
+                    <p class="mt-1 text-sm text-on-surface-variant">
+                        <template v-if="sessionText">Quem escreveu ao número nas últimas 24 h recebe este texto no lugar do modelo, sem custo da Meta. Com a conversa fechada, ou se a Meta recusar, vai o modelo.</template>
+                        <template v-else>Desligado: na Cloud API vai sempre o modelo. Ligue o Texto comum com a conversa aberta na lista de Mensagens para usar este texto com quem escreveu ao número nas últimas 24 h. É o mesmo texto do QR Code.</template>
+                    </p>
+                </div>
+                <WaTextEditor v-model="text" :action="action" :error="errors.text" :help="textHelp" />
+            </section>
+
             <div class="space-y-6 border-t border-outline-variant pt-6">
                 <UiTooltip :text="canEnable ? null : qrMode ? 'Esta ação não sai pelo QR Code.' : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
                     <UiSwitch v-model="active" label="Ação ligada" :disabled="!canEnable" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
@@ -254,10 +245,10 @@ function sendTest() {
 
             <TestSend
                 v-model:phone="test.phone"
-                :description="qrMode ? 'Envia o texto salvo pelo número do QR Code (vale com a ação desligada; sem a reserva). Não conta em nenhuma cota.' : 'Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.'"
+                :description="testDescription"
                 :processing="test.processing"
                 :error="test.errors.phone"
-                :blocked="qrMode ? (!action.qr_template ? 'Esta ação não sai pelo QR Code.' : qrDirty ? 'Salve as alterações antes de testar: o teste usa o texto salvo.' : null) : action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
+                :blocked="testBlocked"
                 @send="sendTest"
             />
         </div>

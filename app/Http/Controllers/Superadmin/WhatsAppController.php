@@ -10,10 +10,11 @@ use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\WhatsApp\ConversationWindows;
 use App\Services\WhatsApp\ExamplePdf;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
-use App\Services\WhatsApp\Qr\QrTexts;
+use App\Services\WhatsApp\PlainTexts;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -52,6 +53,8 @@ class WhatsAppController extends Controller
             // Método de conexão em uso (um por vez, 15/12/2026): a Cloud API da Meta ou o número conectado por QR Code.
             'method' => $this->whatsapp->method(),
             'qr' => WhatsAppQrController::presented($this->whatsapp->qr()),
+            // Texto comum na Cloud API com a conversa aberta (15/12/2026): ligado ou não e quantas conversas estão abertas.
+            'sessionText' => ['enabled' => app(ConversationWindows::class)->enabled(), 'open' => app(ConversationWindows::class)->count()],
             'connection' => [
                 'configured' => $this->whatsapp->configured(),
                 'active' => (bool) $integration?->active,
@@ -177,14 +180,14 @@ class WhatsAppController extends Controller
             'ready' => $status['ready'],
             'issues' => $status['issues'],
             'warnings' => $a?->template && ! $this->whatsapp->qrMode() ? TemplateSchema::warnings($a->template, $def['category']) : [],
-            // WhatsApp por QR Code: o texto comum que sai no lugar do modelo (null: a ação não sai pelo QR Code), com o
-            // texto editável (o editado ou o padrão), o padrão para restaurar e as variáveis que a ação oferece.
-            'qr_text' => QrTexts::preview($key, $a?->option('qr_text')),
-            'qr_template' => QrTexts::supports($key) ? ($a?->option('qr_text') ?: QrTexts::default($key)) : null,
-            'qr_default' => QrTexts::default($key),
-            'qr_variables' => array_map(fn ($k) => ['key' => $k, 'label' => QrTexts::VARIABLES[$k]['label']], QrTexts::variables($key)),
-            'qr_examples' => QrTexts::values(QrTexts::examples()),
-            'qr_required' => QrTexts::required($key),
+            // Texto comum (o do QR Code e o da conversa aberta na Cloud API; null: a ação só sai pelo modelo), com o texto
+            // editável (o editado ou o padrão), o padrão para restaurar e as variáveis que a ação oferece.
+            'text_preview' => PlainTexts::preview($key, $a?->option('text')),
+            'text_template' => PlainTexts::supports($key) ? ($a?->option('text') ?: PlainTexts::default($key)) : null,
+            'text_default' => PlainTexts::default($key),
+            'text_variables' => array_map(fn ($k) => ['key' => $k, 'label' => PlainTexts::VARIABLES[$k]['label']], PlainTexts::variables($key)),
+            'text_examples' => PlainTexts::values(PlainTexts::examples()),
+            'text_required' => PlainTexts::required($key),
             'suggested' => $this->whatsapp->suggest($key)?->id,
             'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
@@ -376,16 +379,16 @@ class WhatsAppController extends Controller
             'required' => ['nullable', 'boolean'],
             'flow_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
             'flow_document_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
-            'qr_text' => ['nullable', 'string', 'max:'.QrTexts::MAX_LENGTH],
+            'text' => ['nullable', 'string', 'max:'.PlainTexts::MAX_LENGTH],
         ], ['flow_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.', 'flow_document_id.regex' => 'Informe o ID numérico do Flow, como aparece no WhatsApp Manager.']);
-        // Texto do WhatsApp por QR Code: igual ao padrão, guarda vazio (acompanha as melhorias do texto padrão).
-        $qrText = trim(str_replace("\r\n", "\n", (string) ($data['qr_text'] ?? '')));
-        if ($request->has('qr_text') && $qrText !== '') {
-            abort_unless(QrTexts::supports($action), 422);
-            if ($problem = QrTexts::problem($action, $qrText)) {
-                throw ValidationException::withMessages(['qr_text' => $problem]);
+        // Texto comum (QR Code e conversa aberta): igual ao padrão, guarda vazio (acompanha as melhorias do padrão).
+        $text = trim(str_replace("\r\n", "\n", (string) ($data['text'] ?? '')));
+        if ($request->has('text') && $text !== '') {
+            abort_unless(PlainTexts::supports($action), 422);
+            if ($problem = PlainTexts::problem($action, $text)) {
+                throw ValidationException::withMessages(['text' => $problem]);
             }
-            $qrText = $qrText === QrTexts::default($action) ? '' : $qrText;
+            $text = $text === PlainTexts::default($action) ? '' : $text;
         }
         $a = WhatsappAction::firstOrNew(['action' => $action]);
         $template = isset($data['template_id']) ? WhatsappTemplate::find($data['template_id']) : null;
@@ -404,14 +407,14 @@ class WhatsAppController extends Controller
         if ($active && ! $template && ! $this->whatsapp->qrMode()) {
             throw ValidationException::withMessages(['template_id' => 'Escolha o modelo antes de ligar a ação.']);
         }
-        if ($active && $this->whatsapp->qrMode() && ! QrTexts::supports($action)) {
+        if ($active && $this->whatsapp->qrMode() && ! PlainTexts::supports($action)) {
             throw ValidationException::withMessages(['active' => 'Esta ação não sai pelo WhatsApp por QR Code.']);
         }
         $a->fill([
             'whatsapp_template_id' => $template?->id,
             'active' => $active,
             'mapping' => $template ? $mapping : null,
-            'options' => $this->actionOptions($request, $a, $action, $def, $data, $qrText),
+            'options' => $this->actionOptions($request, $a, $action, $def, $data, $text),
         ]);
         $a->save();
         $this->whatsapp->forget();
@@ -421,14 +424,14 @@ class WhatsAppController extends Controller
     }
 
     /**
-     * Opções da ação: a confirmação obrigatória do celular, os Flows da assinatura pelo WhatsApp e o texto do QR Code.
+     * Opções da ação: a confirmação obrigatória do celular, os Flows da assinatura pelo WhatsApp e o texto comum.
      * Só muda o que veio no pedido.
      *
      * @param  array<string, mixed>  $def
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>|null
      */
-    protected function actionOptions(Request $request, WhatsappAction $a, string $action, array $def, array $data, string $qrText): ?array
+    protected function actionOptions(Request $request, WhatsappAction $a, string $action, array $def, array $data, string $text): ?array
     {
         $options = $a->options ?? [];
         if ($action === 'phone_verification') {
@@ -441,11 +444,25 @@ class WhatsAppController extends Controller
                 }
             }
         }
-        if ($request->has('qr_text')) {
-            $options['qr_text'] = $qrText;
+        if ($request->has('text')) {
+            $options['text'] = $text;
         }
 
         return array_filter($options, fn ($v) => $v !== null && $v !== '') ?: null;
+    }
+
+    /**
+     * Liga ou desliga o texto comum com a conversa aberta na Cloud API. Desligado, nada do que chega é guardado, e
+     * desligar apaga as conversas registradas.
+     */
+    public function sessionText(Request $request, ConversationWindows $windows)
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $windows->enable((bool) $data['enabled']);
+
+        return back()->with('success', $data['enabled']
+            ? 'Texto comum com a conversa aberta ligado: vale para quem escrever ao número a partir de agora.'
+            : 'Texto comum com a conversa aberta desligado: as ações voltam a sair só pelos modelos.');
     }
 
     /**
@@ -482,13 +499,14 @@ class WhatsAppController extends Controller
                     ? ['id' => $this->whatsapp->client()->uploadMedia(ExamplePdf::make(), 'application/pdf', 'exemplo.pdf'), 'filename' => 'exemplo.pdf'] : null,
                 'replies' => ! empty($def['replies']) ? array_map(fn () => 'odsign_teste', $def['replies']) : null,
             ]);
-            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true, extras: $extras);
+            $message = $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true, extras: $extras);
         } catch (RuntimeException $e) {
             $detail = WhatsappMessage::where('id', '>', $before)->where('action', $action)->where('user_id', $request->user()->id)->latest('id')->value('error');
 
             return back()->withErrors(['phone' => $detail ?: $e->getMessage()]);
         }
 
-        return back()->with('success', 'Mensagem de teste enviada.');
+        return back()->with('success', ($message->provider ?? 'cloud') === 'cloud' && ! $message->template_name
+            ? 'Mensagem de teste enviada como texto comum: a conversa com este celular está aberta.' : 'Mensagem de teste enviada.');
     }
 }

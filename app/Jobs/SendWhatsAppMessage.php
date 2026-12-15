@@ -20,8 +20,11 @@ class SendWhatsAppMessage implements ShouldQueue
 
     public array $backoff = [30, 120, 600];
 
-    /** @param  list<array<string, mixed>>  $components */
-    public function __construct(public int $messageId, public array $components = []) {}
+    /**
+     * @param  list<array<string, mixed>>  $components
+     * @param  string|null  $text  texto comum, com a conversa aberta (WhatsAppService::sessionText); o modelo é a reserva
+     */
+    public function __construct(public int $messageId, public array $components = [], public ?string $text = null) {}
 
     public function handle(WhatsAppService $whatsapp): void
     {
@@ -30,7 +33,7 @@ class SendWhatsAppMessage implements ShouldQueue
         if (! $message || $message->wamid || ! in_array($message->status, ['queued'], true)) {
             return;
         }
-        $whatsapp->deliver($message, $this->components, retry: $this->attempts() < $this->tries);
+        $whatsapp->deliver($message, $this->components, retry: $this->attempts() < $this->tries, text: $this->text);
     }
 
     public function failed(?\Throwable $e): void

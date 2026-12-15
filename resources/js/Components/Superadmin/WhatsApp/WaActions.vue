@@ -9,14 +9,20 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import TableGroupRow from '../TableGroupRow.vue';
-import { TEMPLATE_TONE, type WaAction, type WaMethod, type WaTemplate } from './types';
+import { TEMPLATE_TONE, type WaAction, type WaMethod, type WaSessionText, type WaTemplate } from './types';
 
 /**
  * Ações da plataforma agrupadas (conta e acesso; assinatura), com o modelo escolhido, situação e liga/desliga. No WhatsApp
- * por QR Code, cada ação sai como mensagem comum (sem modelo) e a assinatura pelo WhatsApp fica só na Cloud API.
+ * por QR Code, cada ação sai como mensagem comum (sem modelo) e a assinatura pelo WhatsApp fica só na Cloud API. Na
+ * Cloud API, o Texto comum com a conversa aberta manda o mesmo texto do QR Code a quem escreveu nas últimas 24 h.
  */
-const props = withDefaults(defineProps<{ actions: WaAction[]; templates: WaTemplate[]; method?: WaMethod }>(), { method: 'cloud' });
+const props = withDefaults(defineProps<{ actions: WaAction[]; templates: WaTemplate[]; method?: WaMethod; sessionText?: WaSessionText }>(), { method: 'cloud', sessionText: () => ({ enabled: false, open: 0 }) });
 const qrMode = computed(() => props.method === 'qr');
+const textLabel = (a: WaAction) => (a.text_template ? (a.text_template !== a.text_default ? 'Texto editado' : 'Texto padrão') : 'Só na Cloud API');
+const savingSession = ref(false);
+/** Liga ou desliga o texto comum com a conversa aberta (desligar apaga as conversas registradas). */
+const toggleSession = (value: boolean) =>
+    router.put(route('superadmin.whatsapp.session-text'), { enabled: value }, { preserveScroll: true, onStart: () => (savingSession.value = true), onFinish: () => (savingSession.value = false) });
 const emit = defineEmits<{ configure: [a: WaAction] }>();
 
 const groups = computed(() => {
@@ -32,7 +38,7 @@ const templateOf = (a: WaAction) => props.templates.find((t) => t.id === a.templ
 function state(a: WaAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; detail: string } {
     if (a.ready) return { label: 'Enviando', tone: 'success', detail: a.key === 'phone_verification' && a.required ? 'Confirmação obrigatória para usar o app' : 'Pronta' };
     if (qrMode.value) {
-        if (!a.qr_text) return { label: 'Só na Cloud API', tone: 'neutral', detail: a.issues[0] ?? '' };
+        if (!a.text_preview) return { label: 'Só na Cloud API', tone: 'neutral', detail: a.issues[0] ?? '' };
         if (!a.active) return { label: 'Desligada', tone: 'neutral', detail: 'Ligue para enviar' };
         return { label: 'Pendente', tone: 'danger', detail: a.issues[0] ?? '' };
     }
@@ -43,7 +49,7 @@ function state(a: WaAction): { label: string; tone: 'success' | 'warning' | 'neu
     return { label: 'Pendente', tone: 'danger', detail: a.issues[0] ?? '' };
 }
 function toggle(a: WaAction, value: boolean) {
-    if (qrMode.value && !a.qr_text) return;
+    if (qrMode.value && !a.text_preview) return;
     if (value && !a.template_id && !qrMode.value) return emit('configure', a);
     router.put(route('superadmin.whatsapp.actions.update', a.key), { template_id: a.template_id, mapping: a.mapping, active: value, required: a.required }, { preserveScroll: true });
 }
@@ -65,6 +71,15 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                 <template v-else>Use a associação automática depois de criar ou sincronizar modelos.</template>
             </p>
             <UiButton :variant="suggestions ? 'primary' : 'secondary'" :loading="linking" @click="autoLink"><Link2 :size="18" />Associar automaticamente</UiButton>
+        </div>
+        <div v-if="!qrMode" class="ods-panel px-4 py-4 sm:px-6">
+            <UiSwitch
+                :model-value="sessionText.enabled"
+                :disabled="savingSession"
+                label="Texto comum com a conversa aberta"
+                :description="`Quem escreveu ao número nas últimas 24 h recebe o texto comum da ação (o mesmo do QR Code, editado em cada ação) no lugar do modelo, sem custo da Meta; com a conversa fechada, vai o modelo. Guarda só o número, cifrado, e a hora da última mensagem, por 24 h, nunca o conteúdo.${sessionText.enabled ? ` ${sessionText.open === 1 ? '1 conversa aberta' : `${sessionText.open} conversas abertas`} agora.` : ''}`"
+                @update:model-value="(v) => toggleSession(!!v)"
+            />
         </div>
         <!-- Uma tabela só, com o título de cada grupo numa linha: as colunas ficam alinhadas entre os grupos. -->
         <UiDataTable class="!mt-0">
@@ -89,15 +104,16 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                     <span class="hidden max-w-md text-xs text-on-surface-variant sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), modelo e envios do mês. -->
                                     <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge></span>
-                                    <span class="mt-0.5 block truncate text-xs text-on-surface-variant xl:hidden">{{ qrMode ? (a.qr_text ? (a.qr_template !== a.qr_default ? 'Texto editado' : 'Texto padrão') : 'Só na Cloud API') : templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Nenhum modelo' }} · {{ a.sent_month }} no mês</span>
+                                    <span class="mt-0.5 block truncate text-xs text-on-surface-variant xl:hidden">{{ qrMode ? textLabel(a) : templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Nenhum modelo' }} · {{ a.sent_month }} no mês</span>
                                 </span>
                             </button>
                         </td>
                         <td class="hidden xl:table-cell">
-                            <span v-if="qrMode" class="text-xs whitespace-nowrap text-on-surface-variant">{{ a.qr_text ? (a.qr_template !== a.qr_default ? 'Texto editado' : 'Texto padrão') : 'Só na Cloud API' }}</span>
+                            <span v-if="qrMode" class="text-xs whitespace-nowrap text-on-surface-variant">{{ textLabel(a) }}</span>
                             <template v-else-if="templateOf(a)">
                                 <span class="block text-sm">{{ templateOf(a)!.name }}</span>
                                 <UiBadge :tone="TEMPLATE_TONE[templateOf(a)!.status] ?? 'neutral'">{{ templateOf(a)!.status_label }}</UiBadge>
+                                <span v-if="sessionText.enabled && a.text_template" class="mt-1 block text-xs whitespace-nowrap text-on-surface-variant">Conversa aberta: {{ textLabel(a).toLowerCase() }}</span>
                             </template>
                             <span v-else class="text-xs text-on-surface-variant">Nenhum</span>
                         </td>
@@ -109,7 +125,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                             <span v-if="a.key === 'phone_verification' && a.required && a.active" class="mt-1 block"><UiBadge tone="accent">Obrigatória</UiBadge></span>
                         </td>
                         <td class="hidden xl:table-cell">{{ a.sent_month }}</td>
-                        <td><UiSwitch :model-value="a.active" :disabled="qrMode && !a.qr_text" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
+                        <td><UiSwitch :model-value="a.active" :disabled="qrMode && !a.text_preview" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
                     </tr>
                 </tbody>
             </table>

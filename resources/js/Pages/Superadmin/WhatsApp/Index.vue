@@ -19,7 +19,7 @@ import WaConnectionTab from '@/Components/Superadmin/WhatsApp/WaConnection.vue';
 import WaOverview from '@/Components/Superadmin/WhatsApp/WaOverview.vue';
 import WaTemplateDrawer from '@/Components/Superadmin/WhatsApp/WaTemplateDrawer.vue';
 import WaTemplates from '@/Components/Superadmin/WhatsApp/WaTemplates.vue';
-import type { WaAction, WaConnection, WaKpis, WaMethod, WaQrConnection, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
+import type { WaAction, WaConnection, WaKpis, WaMethod, WaQrConnection, WaSessionText, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
 import { relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
@@ -34,6 +34,7 @@ const props = defineProps<{
     tab: string;
     method: WaMethod;
     qr: WaQrConnection;
+    sessionText: WaSessionText;
     connection: WaConnection;
     templates: WaTemplate[];
     actions: WaAction[];
@@ -159,7 +160,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @duplicate="(t) => openTemplate('duplicate', t)"
             @recommended="confirmRecommended"
         />
-        <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" :method="method" @configure="(a) => (configuring = a)" />
+        <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" :method="method" :session-text="sessionText" @configure="(a) => (configuring = a)" />
         <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.whatsapp.index" provider="Meta" />
         <WaConnectionTab v-else :connection="connection" :qr="qr" :method="method" />
 
@@ -172,7 +173,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             :link-base="linkBase"
             :app-name="appName"
         />
-        <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" :method="method" @create="((configuring = null), openTemplate('create'))" />
+        <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" :method="method" :session-text="sessionText.enabled" @create="((configuring = null), openTemplate('create'))" />
 
         <!-- A única confirmação da página (criar os recomendados): a lista e o aviso da confirmação do celular no slot. -->
         <ConfirmDialog v-model:request="confirmRequest">

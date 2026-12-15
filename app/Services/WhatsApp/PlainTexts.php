@@ -1,25 +1,26 @@
 <?php
 
-namespace App\Services\WhatsApp\Qr;
+namespace App\Services\WhatsApp;
 
 use App\Services\Sms\SmsText;
 use App\Services\Verification\VerificationCodes;
-use App\Services\WhatsApp\WhatsAppActions;
 
 /**
- * Textos das mensagens comuns do WhatsApp por QR Code: os mesmos avisos dos modelos recomendados da Cloud API
- * (WhatsAppActions::recommended), com o link por extenso no lugar do botão. Curtos, secos e com o nome do ODSign e de
- * quem enviou logo no começo, para quem recebe reconhecer a mensagem (denúncia de spam é o que mais derruba um número).
+ * Textos das mensagens comuns do WhatsApp (fora de modelo): os mesmos avisos dos modelos recomendados da Cloud API
+ * (WhatsAppActions::recommended), com o link por extenso no lugar do botão. Saem em dois casos, com o mesmo texto:
+ * pelo número conectado por QR Code (WAHA, 15/12/2026) e, na Cloud API da Meta, com a conversa aberta, quando a pessoa
+ * escreveu ao número nas últimas 24 h (ConversationWindows, 15/12/2026). Curtos, secos e com o nome do ODSign e de quem
+ * enviou logo no começo, para quem recebe reconhecer a mensagem (denúncia de spam é o que mais derruba um número).
  * Nada de texto promocional (regra de Canais, 07/12/2026).
  *
- * O Superadmin edita o texto de cada ação (15/12/2026, Superadmin › WhatsApp › Mensagens, guardado em
- * WhatsappAction::options['qr_text']), com as variáveis {{nome}} do SMS; vazio, vale o texto padrão daqui. A linha em
+ * O Superadmin edita o texto de cada ação num lugar só (Superadmin › WhatsApp › Mensagens, guardado em
+ * WhatsappAction::options['text']), com as variáveis {{nome}} do SMS; vazio, vale o texto padrão daqui. A linha em
  * que todas as variáveis ficaram vazias sai inteira (ex.: "Prazo: {{prazo}}." do envelope sem prazo), e o código e o
  * link são obrigatórios nas ações que os têm.
  */
-final class QrTexts
+final class PlainTexts
 {
-    /** Ações que o QR Code envia. A assinatura pelo WhatsApp (botões e o Flow do CPF) só existe na Cloud API. */
+    /** Ações com texto comum. A assinatura pelo WhatsApp (botões e o Flow do CPF) só existe como modelo da Cloud API. */
     public const SUPPORTED = ['phone_verification', 'password_reset', 'two_factor_code', 'signing_code', 'signing_invite', 'signing_reminder', 'envelope_completed'];
 
     public const MAX_LENGTH = 1024;
@@ -113,7 +114,7 @@ final class QrTexts
     {
         $template = trim((string) $custom) !== '' ? (string) $custom : self::default($action);
         if ($template === null || ! self::supports($action)) {
-            throw new \InvalidArgumentException('Ação sem texto para o WhatsApp por QR Code.');
+            throw new \InvalidArgumentException('Ação sem texto comum no WhatsApp.');
         }
 
         return self::fill($template, self::values($values));
@@ -164,7 +165,7 @@ final class QrTexts
 
     /**
      * Troca as variáveis linha a linha: a linha com variáveis que ficaram todas vazias sai, "()" vazio some e
-     * "Olá, ." vira "Olá.". As mesmas regras da prévia no navegador (Superadmin/WhatsApp/qrText.ts).
+     * "Olá, ." vira "Olá.". As mesmas regras da prévia no navegador (Superadmin/WhatsApp/plainText.ts).
      *
      * @param  array<string, string>  $values
      */

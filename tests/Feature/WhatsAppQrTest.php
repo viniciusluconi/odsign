@@ -14,9 +14,9 @@ use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Services\IntegrationConfigurator;
 use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\PlainTexts;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\Qr\QrSender;
-use App\Services\WhatsApp\Qr\QrTexts;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
@@ -52,7 +52,7 @@ class WhatsAppQrTest extends TestCase
             'api_url' => 'http://waha:3000', 'api_key' => self::KEY, 'session' => 'odsign', 'webhook_secret' => self::HOOK, 'min_interval' => 5,
         ]]);
         app(QrConnection::class)->remember(['status' => $status, 'number' => '5511900001111', 'name' => 'ODSign']);
-        foreach (QrTexts::SUPPORTED as $key) {
+        foreach (PlainTexts::SUPPORTED as $key) {
             WhatsappAction::create(['action' => $key, 'active' => true, 'options' => $key === 'phone_verification' ? ['required' => false] : null]);
         }
     }
@@ -223,22 +223,22 @@ class WhatsAppQrTest extends TestCase
         $this->assertFalse($status['ready']);
         $this->assertStringContainsString('QR Code', $status['issues'][0]);
         $this->assertFalse(app(WhatsAppSigning::class)->availability(Account::factory()->create())['available']);
-        $this->assertNull(QrTexts::preview('signing_whatsapp'));
-        $this->assertNotNull(QrTexts::preview('signing_invite'));
+        $this->assertNull(PlainTexts::preview('signing_whatsapp'));
+        $this->assertNotNull(PlainTexts::preview('signing_invite'));
     }
 
     // ---------------------------------------------------------------- textos editados
 
     public function test_default_texts_drop_empty_lines_and_keep_the_company_only_when_different(): void
     {
-        $text = QrTexts::render('signing_invite', ['nome' => '', 'remetente' => 'João Silva', 'empresa' => 'João Silva', 'documento' => 'Contrato', 'prazo' => 'sem prazo definido', 'link' => 'abc123']);
+        $text = PlainTexts::render('signing_invite', ['nome' => '', 'remetente' => 'João Silva', 'empresa' => 'João Silva', 'documento' => 'Contrato', 'prazo' => 'sem prazo definido', 'link' => 'abc123']);
         $this->assertStringStartsWith('Olá. Você recebeu o documento *Contrato*, enviado por João Silva, para', $text);
         $this->assertStringNotContainsString('Prazo', $text);
         $this->assertStringNotContainsString('()', $text);
         $this->assertStringNotContainsString("\n\n\n", $text);
-        $this->assertStringContainsString('enviado por João Silva (Imobiliária X)', QrTexts::render('signing_invite', ['nome' => 'Maria Souza', 'remetente' => 'João Silva', 'empresa' => 'Imobiliária X', 'link' => 'abc']));
-        foreach (QrTexts::SUPPORTED as $key) {
-            $this->assertNull(QrTexts::problem($key, (string) QrTexts::default($key)), $key);
+        $this->assertStringContainsString('enviado por João Silva (Imobiliária X)', PlainTexts::render('signing_invite', ['nome' => 'Maria Souza', 'remetente' => 'João Silva', 'empresa' => 'Imobiliária X', 'link' => 'abc']));
+        foreach (PlainTexts::SUPPORTED as $key) {
+            $this->assertNull(PlainTexts::problem($key, (string) PlainTexts::default($key)), $key);
         }
     }
 
@@ -249,25 +249,25 @@ class WhatsAppQrTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         $route = route('superadmin.whatsapp.actions.update', 'signing_reminder');
 
-        $this->actingAs($sa)->put($route, ['active' => true, 'qr_text' => 'Oi {{nome}}, assine: {{valor}} {{link}}'])->assertSessionHasErrors(['qr_text' => 'Variável que esta ação não oferece: {{valor}}.']);
-        $this->put($route, ['active' => true, 'qr_text' => 'Oi {{nome}}, falta assinar.'])->assertSessionHasErrors(['qr_text' => 'O texto precisa ter {{link}}.']);
-        $this->put($route, ['active' => true, 'qr_text' => "*{{app}}*: {{nome}}, falta assinar *{{documento}}*.\n\nAcesse: {{link}}\nPrazo: {{prazo}}"])->assertSessionHasNoErrors();
+        $this->actingAs($sa)->put($route, ['active' => true, 'text' => 'Oi {{nome}}, assine: {{valor}} {{link}}'])->assertSessionHasErrors(['text' => 'Variável que esta ação não oferece: {{valor}}.']);
+        $this->put($route, ['active' => true, 'text' => 'Oi {{nome}}, falta assinar.'])->assertSessionHasErrors(['text' => 'O texto precisa ter {{link}}.']);
+        $this->put($route, ['active' => true, 'text' => "*{{app}}*: {{nome}}, falta assinar *{{documento}}*.\n\nAcesse: {{link}}\nPrazo: {{prazo}}"])->assertSessionHasNoErrors();
         $this->assertTrue(WhatsappAction::find('signing_reminder')->active);
 
         app(WhatsAppService::class)->sendNow('signing_reminder', '5511987654321', ['nome' => 'Maria Souza', 'documento' => 'Contrato', 'link' => 'abcdefghijk12', 'prazo' => 'sem prazo definido']);
-        $this->assertSame('*'.config('app.name').'*: Maria, falta assinar *Contrato*.'."\n\n".'Acesse: '.QrTexts::link('abcdefghijk12'), collect($this->texts())->last());
+        $this->assertSame('*'.config('app.name').'*: Maria, falta assinar *Contrato*.'."\n\n".'Acesse: '.PlainTexts::link('abcdefghijk12'), collect($this->texts())->last());
 
         // O texto padrão de volta guarda vazio (acompanha as melhorias do padrão), sem mexer nas outras opções.
-        $this->put(route('superadmin.whatsapp.actions.update', 'phone_verification'), ['qr_text' => 'Código {{codigo}}'])->assertSessionHasNoErrors();
-        $this->assertSame(['required' => false, 'qr_text' => 'Código {{codigo}}'], WhatsappAction::find('phone_verification')->options);
-        $this->put($route, ['qr_text' => QrTexts::default('signing_reminder')])->assertSessionHasNoErrors();
+        $this->put(route('superadmin.whatsapp.actions.update', 'phone_verification'), ['text' => 'Código {{codigo}}'])->assertSessionHasNoErrors();
+        $this->assertSame(['required' => false, 'text' => 'Código {{codigo}}'], WhatsappAction::find('phone_verification')->options);
+        $this->put($route, ['text' => PlainTexts::default('signing_reminder')])->assertSessionHasNoErrors();
         $this->assertNull(WhatsappAction::find('signing_reminder')->options);
         $this->get(route('superadmin.whatsapp.index', ['tab' => 'actions']))->assertInertia(fn ($p) => $p->where('actions', function ($actions) {
             $code = collect($actions)->firstWhere('key', 'phone_verification');
             $reminder = collect($actions)->firstWhere('key', 'signing_reminder');
 
-            return $code['qr_template'] === 'Código {{codigo}}' && $code['qr_text'] === 'Código 483920'
-                && $reminder['qr_template'] === $reminder['qr_default'] && collect($reminder['qr_variables'])->pluck('key')->contains('link');
+            return $code['text_template'] === 'Código {{codigo}}' && $code['text_preview'] === 'Código 483920'
+                && $reminder['text_template'] === $reminder['text_default'] && collect($reminder['text_variables'])->pluck('key')->contains('link');
         }));
     }
 
@@ -335,6 +335,6 @@ class WhatsAppQrTest extends TestCase
         $this->get(route('superadmin.whatsapp.index', ['tab' => 'actions']))->assertInertia(fn ($p) => $p->where('method', 'qr')
             ->where('qr.number', fn ($n) => str_contains((string) $n, '90000-1111'))
             ->where('actions', fn ($actions) => collect($actions)->firstWhere('key', 'signing_invite')['ready'] === true
-                && str_contains((string) collect($actions)->firstWhere('key', 'signing_invite')['qr_text'], '/s/k3J9xQ2mWv')));
+                && str_contains((string) collect($actions)->firstWhere('key', 'signing_invite')['text_preview'], '/s/k3J9xQ2mWv')));
     }
 }

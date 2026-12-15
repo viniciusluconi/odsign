@@ -20,6 +20,7 @@ use App\Models\AppLogin;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
+use App\Models\WhatsappWindow;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\ErrorPage;
 use App\Support\Hosting;
@@ -105,6 +106,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('whatsapp:sync')->hourly();
         // WhatsApp por QR Code: situação da sessão e limites do número também sem o webhook.
         $schedule->command('whatsapp:qr-check')->everyFiveMinutes()->withoutOverlapping();
+        // Conversa aberta na Cloud API: o número (em hash) e a hora da última mensagem somem 24 h depois.
+        $schedule->command('model:prune', ['--model' => [WhatsappWindow::class]])->hourly();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
