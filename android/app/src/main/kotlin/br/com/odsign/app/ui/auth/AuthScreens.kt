@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -35,14 +38,10 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -127,7 +126,7 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
 
     AnimatedContent(auth.step, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "entrada") { step ->
         when (step) {
-            AuthStep.WELCOME -> WelcomePage(auth)
+            AuthStep.WELCOME -> WelcomePage(auth, open, onGoogle = { scope.launch { auth.continueWithGoogle(google) } })
             AuthStep.LOGIN -> LoginPage(auth) { scope.launch { auth.signIn() } }
             AuthStep.FORGOT_EMAIL -> ForgotEmailPage(auth) { scope.launch { auth.sendResetCode() } }
             AuthStep.FORGOT_RESET -> ForgotResetPage(
@@ -151,9 +150,6 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
         }
     }
 
-    auth.sheet?.let { kind ->
-        EntrySheet(kind, auth, open, onGoogle = { scope.launch { auth.continueWithGoogle(google) } })
-    }
 
     AnimatedVisibility(auth.confirm != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         ConfirmGooglePage(auth) { scope.launch { auth.confirmGoogle() } }
@@ -179,12 +175,19 @@ private fun Modifier.heroBackground(): Modifier = drawBehind {
     )
 }
 
+/**
+ * Boas-vindas na tela inteira (16/12/2026): o fundo do topo do site de ponta a ponta, o logotipo, a frase e a arte; embaixo,
+ * um painel colado nas bordas (passa por baixo da barra de navegação), com Primeiros passos e Já tenho uma conta, que dá
+ * lugar às opções de entrar (Google, e-mail e os termos) no próprio painel, sem folha por cima.
+ */
 @Composable
-private fun WelcomePage(auth: AuthModel) {
+private fun WelcomePage(auth: AuthModel, open: (String) -> Unit, onGoogle: () -> Unit) {
     LightSystemBarIcons()
-    Box(Modifier.fillMaxSize().heroBackground(), contentAlignment = Alignment.TopCenter) {
+    BackHandler(enabled = auth.sheet != null) { auth.dismissSheet() }
+    val c = Ods.colors
+    Column(Modifier.fillMaxSize().heroBackground()) {
         Column(
-            Modifier.contentWidth().fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            Modifier.weight(1f).fillMaxWidth().statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
@@ -207,19 +210,26 @@ private fun WelcomePage(auth: AuthModel) {
                 painterResource(R.drawable.welcome_art), contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
             )
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                auth.error?.let { Callout(it) }
-                Button(
-                    { auth.openSheet(AuthSheet.START) },
-                    Modifier.fillMaxWidth().testTagged("welcome-start"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.nanquim),
-                ) { Text("Primeiros passos") }
-                OutlinedButton(
-                    { auth.openSheet(AuthSheet.SIGN_IN) },
-                    Modifier.fillMaxWidth().testTagged("welcome-sign-in"),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                ) { Text("Já tenho uma conta") }
+        }
+        // O painel de baixo: largura toda, cantos de 28 só em cima, o card até a borda de baixo da tela.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(c.card)
+                .animateContentSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .testTagged("welcome-panel"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val kind = auth.sheet
+            auth.error?.let { Callout(it) }
+            if (kind == null) {
+                OdsButton("Primeiros passos", { auth.openSheet(AuthSheet.START) }, Modifier.fillMaxWidth(), testTag = "welcome-start")
+                OdsButton("Já tenho uma conta", { auth.openSheet(AuthSheet.SIGN_IN) }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, testTag = "welcome-sign-in")
+            } else {
+                EntryOptions(kind, auth, open, onGoogle)
             }
         }
     }
@@ -250,48 +260,31 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Folha inferior do M3 das boas-vindas: Google, e-mail e os termos, com o Cancelar. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** As opções de entrar no painel das boas-vindas: Google, e-mail e os termos, com Voltar. */
 @Composable
-private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit, onGoogle: () -> Unit) {
-    // Só fechada ou aberta por inteiro (sem a meia altura).
-    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val scope = rememberCoroutineScope()
-    val close: (() -> Unit) -> Unit = { then -> scope.launch { state.hide() }.invokeOnCompletion { then() } }
+private fun EntryOptions(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit, onGoogle: () -> Unit) {
     val signup = kind == AuthSheet.START && auth.signupAvailable
-
-    ModalBottomSheet(
-        onDismissRequest = auth::dismissSheet,
-        sheetState = state,
-        containerColor = Ods.colors.card,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                if (kind == AuthSheet.START) "Primeiros passos" else "Entrar", style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
-            )
-            auth.error?.let { Callout(it) }
-            if (auth.googleAvailable) {
-                OdsButton(
-                    "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY,
-                    enabled = auth.busy == null || auth.busy == AuthBusy.GOOGLE, loading = auth.busy == AuthBusy.GOOGLE, testTag = "sheet-google",
-                    leading = { Image(painterResource(R.drawable.brand_google), contentDescription = null, modifier = Modifier.size(18.dp)) },
-                )
-            }
-            OdsButton(
-                if (signup) "Continuar com um e-mail" else "Usar e-mail e senha",
-                { close { if (signup) auth.startSignup() else auth.backToLogin() } },
-                Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = auth.busy == null,
-                icon = if (signup) "Mail" else "CircleUser", testTag = "sheet-email",
-            )
-            TermsText(auth.termsLink, auth.privacyLink, open)
-            OdsButton("Cancelar", { close(auth::dismissSheet) }, kind = ButtonKind.GHOST, testTag = "sheet-cancel")
-        }
+    Box(Modifier.fillMaxWidth()) {
+        OdsIconButton("ArrowLeft", "Voltar", auth::dismissSheet, Modifier.align(Alignment.CenterStart).testTagged("sheet-cancel"), tint = Ods.colors.onSurface)
+        Text(
+            if (kind == AuthSheet.START) "Primeiros passos" else "Entrar", style = MaterialTheme.typography.headlineSmall, color = Ods.colors.onSurface,
+            textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).semantics { heading() },
+        )
     }
+    if (auth.googleAvailable) {
+        OdsButton(
+            "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY,
+            enabled = auth.busy == null || auth.busy == AuthBusy.GOOGLE, loading = auth.busy == AuthBusy.GOOGLE, testTag = "sheet-google",
+            leading = { Image(painterResource(R.drawable.brand_google), contentDescription = null, modifier = Modifier.size(18.dp)) },
+        )
+    }
+    OdsButton(
+        if (signup) "Continuar com um e-mail" else "Usar e-mail e senha",
+        { if (signup) auth.startSignup() else auth.backToLogin() },
+        Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = auth.busy == null,
+        icon = if (signup) "Mail" else "CircleUser", testTag = "sheet-email",
+    )
+    TermsText(auth.termsLink, auth.privacyLink, open)
 }
 
 // Login

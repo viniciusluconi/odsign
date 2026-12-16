@@ -1,6 +1,30 @@
 package br.com.odsign.app.ui.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
+import br.com.odsign.app.ui.contacts.ContactsPage
+import br.com.odsign.app.ui.reports.ReportsPage
+import br.com.odsign.app.ui.templates.TemplatePage
+import br.com.odsign.app.ui.templates.TemplatesPage
+import br.com.odsign.app.ui.whatsapp.WhatsAppPage
+import br.com.odsign.core.models.FeatureItem
+import br.com.odsign.core.models.Folder
+import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,12 +56,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +65,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,7 +102,6 @@ import br.com.odsign.app.ui.envelopes.AuditPage
 import br.com.odsign.app.ui.envelopes.EnvelopeListModel
 import br.com.odsign.app.ui.envelopes.EnvelopePage
 import br.com.odsign.app.ui.envelopes.EnvelopesPage
-import br.com.odsign.app.ui.envelopes.label
 import br.com.odsign.app.ui.home.HomeModel
 import br.com.odsign.app.ui.home.HomePage
 import br.com.odsign.app.ui.notifications.NotificationsModel
@@ -98,48 +116,62 @@ import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.domain.EnvelopeFilter
 import kotlinx.coroutines.launch
 
-/** Situações no submenu de Envelopes, na ordem do web (Aguardando você e Encerrados, que o web deixa na URL, entram aqui). */
-val DrawerFilters = listOf(EnvelopeFilter.ALL, EnvelopeFilter.ACTION, EnvelopeFilter.DRAFTS, EnvelopeFilter.WAITING, EnvelopeFilter.COMPLETED, EnvelopeFilter.ENDED)
+/** Situações no submenu de Envelopes, as do web (Aguardando você e Encerrados seguem pelo Início e pela busca). */
+val DrawerFilters = listOf(EnvelopeFilter.ALL, EnvelopeFilter.DRAFTS, EnvelopeFilter.WAITING, EnvelopeFilter.COMPLETED)
 
 /**
- * O app logado no layout do web (16/12/2026): a gaveta lateral (o menu lateral do web, no estilo do app do Claude), o
- * cabeçalho único (Menu ou Voltar e o símbolo à esquerda; Pesquisar, Notificações e o perfil à direita) e a página da
- * gaveta, com as telas empilhadas por cima. Enviar documento (Preparar) e a prévia do PDF abrem por cima de tudo.
+ * O app logado no layout do web (16/12/2026): a gaveta lateral (o menu lateral do web, no estilo do app do Claude: a
+ * página desliza junto, segue o dedo e escurece), o cabeçalho único (Menu ou Voltar e o símbolo à esquerda; Pesquisar,
+ * Notificações e o perfil à direita) e a página da gaveta, com as telas empilhadas por cima. Escolher um item fecha a
+ * gaveta e só então troca a página, sem mudar o conteúdo no meio da animação. Enviar documento (Preparar) e a prévia do
+ * PDF abrem por cima de tudo.
  */
 @Composable
 fun Workspace(app: AppModel) {
     val home = remember { HomeModel() }
     val envelopes = remember { EnvelopeListModel() }
     val notifications = remember { NotificationsModel() }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawer = remember { DrawerController() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var folders by remember { mutableStateOf<List<Folder>>(emptyList()) }
 
-    // Ao abrir a gaveta, os números e os recentes do Início se atualizam (sem o carregando).
-    LaunchedEffect(drawer) {
-        snapshotFlow { drawer.targetValue }.collect { if (it == DrawerValue.Open) home.load(app) }
+    // Ao abrir a gaveta, os números do Início e as pastas se atualizam (sem o carregando).
+    LaunchedEffect(drawer.open) {
+        if (drawer.open) {
+            launch { home.load(app) }
+            if (app.me?.features?.folders?.available == true) {
+                runCatching { app.api.folders() }.onSuccess { folders = it }
+            }
+        }
     }
-    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    BackHandler(enabled = !drawer.isOpen && app.newEnvelope == null && (app.preview != null || app.stack.isNotEmpty() || app.destination != Destination.HOME)) {
+    BackHandler(enabled = drawer.open) { drawer.open = false }
+    BackHandler(enabled = !drawer.open && app.newEnvelope == null && (app.preview != null || app.stack.isNotEmpty() || app.destination != Destination.HOME)) {
         app.back()
     }
 
-    fun closeThen(action: () -> Unit) {
-        action()
-        scope.launch { drawer.close() }
+    /** Fecha a gaveta e, quando ela termina de fechar, faz a escolha. */
+    fun choose(action: () -> Unit) {
+        scope.launch {
+            drawer.closeAndWait()
+            action()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
-        ModalNavigationDrawer(
-            drawerState = drawer,
-            gesturesEnabled = app.newEnvelope == null && app.preview == null,
+        PushDrawer(
+            drawer,
+            gesturesEnabled = app.newEnvelope == null && app.preview == null && app.stack.isEmpty(),
             drawerContent = {
                 AppDrawer(
-                    app, home,
-                    onNavigate = { destination -> closeThen { app.navigate(destination) } },
-                    onFilter = { filter -> closeThen { app.showEnvelopes(filter) } },
-                    onEnvelope = { id -> closeThen { app.navigate(Destination.ENVELOPES); app.push(Route.Envelope(id)) } },
-                    onSend = { closeThen { app.startNewEnvelope() } },
-                    onAccount = { closeThen { app.navigate(Destination.SETTINGS); app.push(Route.Settings(SettingsSection.PROFILE)) } },
+                    app, home, folders,
+                    onNavigate = { destination -> choose { app.navigate(destination) } },
+                    onFilter = { filter -> choose { app.showEnvelopes(filter) } },
+                    onFolder = { folder -> choose { app.showFolder(folder) } },
+                    onSend = { choose { app.startNewEnvelope() } },
+                    onPlan = { url -> choose { WebPages.open(context, url) } },
+                    onLocked = { message -> choose { app.show(message) } },
+                    onAccount = { choose { app.navigate(Destination.SETTINGS); app.push(Route.Settings(SettingsSection.PROFILE)) } },
                 )
             },
         ) {
@@ -149,13 +181,17 @@ fun Workspace(app: AppModel) {
                     app,
                     isRoot = route == null,
                     notificationsOpen = route == Route.Notifications,
-                    onMenu = { scope.launch { drawer.open() } },
+                    onMenu = { drawer.open = true },
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (route == null) {
                         when (app.destination) {
                             Destination.HOME -> HomePage(app, home)
                             Destination.ENVELOPES -> EnvelopesPage(app, envelopes)
+                            Destination.WHATSAPP -> WhatsAppPage(app)
+                            Destination.TEMPLATES -> TemplatesPage(app)
+                            Destination.CONTACTS -> ContactsPage(app)
+                            Destination.REPORTS -> ReportsPage(app)
                             Destination.SETTINGS -> SettingsPage(app)
                         }
                     } else {
@@ -163,6 +199,7 @@ fun Workspace(app: AppModel) {
                             when (route) {
                                 is Route.Envelope -> EnvelopePage(app, route.id)
                                 is Route.Audit -> AuditPage(app, route.id)
+                                is Route.Template -> TemplatePage(app, route.id)
                                 Route.Notifications -> NotificationsPage(app, notifications)
                                 Route.Search -> SearchPage(app)
                                 is Route.Settings -> SettingsSectionPage(app, route.section)
@@ -189,6 +226,89 @@ fun Workspace(app: AppModel) {
         }
     }
 }
+
+/** Estado da gaveta: aberta ou fechada, com a posição animada (0 fechada a 1 aberta). */
+@Stable
+class DrawerController {
+    var open by mutableStateOf(false)
+    val progress = Animatable(0f)
+
+    /** Fecha e espera a gaveta chegar a fechada (a animação é a da PushDrawer; a escolha só acontece depois). */
+    suspend fun closeAndWait() {
+        open = false
+        snapshotFlow { progress.value }.first { it <= 0f }
+    }
+}
+
+private val DrawerSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/**
+ * A gaveta no estilo do app do Claude: a página desliza para a direita junto com a gaveta, escurece na mesma medida e
+ * acompanha o dedo (arrastar na página abre; arrastar a gaveta ou o fundo fecha; tocar no fundo fecha). A gaveta e o fundo
+ * vão de ponta a ponta, por baixo das barras do sistema.
+ */
+@Composable
+private fun PushDrawer(
+    state: DrawerController,
+    gesturesEnabled: Boolean,
+    drawerContent: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val c = Ods.colors
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.card)) {
+        val width = minOf(maxWidth * 0.85f, 320.dp)
+        val widthPx = with(LocalDensity.current) { width.toPx() }
+        LaunchedEffect(state.open) {
+            state.progress.animateTo(if (state.open) 1f else 0f, DrawerSpring)
+        }
+        val drag = rememberDraggableState { delta ->
+            scope.launch { state.progress.snapTo((state.progress.value + delta / widthPx).coerceIn(0f, 1f)) }
+        }
+        val settle: suspend (Float) -> Unit = { velocity ->
+            val target = when {
+                velocity > 800f -> true
+                velocity < -800f -> false
+                else -> state.progress.value > 0.5f
+            }
+            state.open = target
+            state.progress.animateTo(if (target) 1f else 0f, DrawerSpring)
+        }
+        val progress = state.progress.value
+        val offset = (widthPx * progress).roundToInt()
+        val canDrag = gesturesEnabled || state.open
+        Box(
+            Modifier
+                .fillMaxSize()
+                .offset { IntOffset(offset, 0) }
+                .draggable(drag, Orientation.Horizontal, enabled = canDrag, onDragStopped = { velocity -> settle(velocity) }),
+        ) {
+            Box(Modifier.fillMaxSize().clearAndSetSemanticsIf(state.open)) { content() }
+            if (progress > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.32f * progress))
+                        .pointerInput(Unit) { detectTapGestures { state.open = false } }
+                        .semantics { contentDescription = "Fechar o menu"; role = Role.Button }
+                        .testTagged("drawer-scrim"),
+                )
+            }
+        }
+        if (progress > 0f) {
+            Box(
+                Modifier
+                    .width(width)
+                    .fillMaxHeight()
+                    .offset { IntOffset(offset - widthPx.roundToInt(), 0) }
+                    .draggable(drag, Orientation.Horizontal, onDragStopped = { velocity -> settle(velocity) }),
+            ) { drawerContent() }
+        }
+    }
+}
+
+/** A página por baixo da gaveta aberta sai da leitura de tela (o foco fica na gaveta). */
+private fun Modifier.clearAndSetSemanticsIf(hidden: Boolean): Modifier = if (hidden) this.clearAndSetSemantics { } else this
 
 /**
  * Cabeçalho único (a barra do web abaixo de 1024 px): 56 no canvas, sem título. À esquerda, o Menu (na página da
@@ -279,111 +399,124 @@ private fun ProfileButton(app: AppModel) {
 }
 
 /**
- * Gaveta lateral (o menu lateral do web no estilo do app do Claude): logotipo, Enviar documento, Início e Envelopes
- * (as situações abrem na própria lista), os envelopes recentes e, no pé, Configurações e a conta.
+ * Gaveta lateral com os itens do menu lateral do web (AppLayout.vue, 16/12/2026): logotipo, Enviar documento, Início,
+ * Envelopes (Todos, Rascunhos, Em curso, Concluídos e as pastas, na própria lista), Aceite via WhatsApp, Plano e
+ * cobrança (administrador, no site), Modelos, Contatos e Relatórios (com o cadeado e o plano quando fora do plano) e, no
+ * pé, Configurações e a conta.
  */
 @Composable
 private fun AppDrawer(
     app: AppModel,
     home: HomeModel,
+    folders: List<Folder>,
     onNavigate: (Destination) -> Unit,
     onFilter: (EnvelopeFilter) -> Unit,
-    onEnvelope: (String) -> Unit,
+    onFolder: (Folder) -> Unit,
     onSend: () -> Unit,
+    onPlan: (String) -> Unit,
+    onLocked: (String) -> Unit,
     onAccount: () -> Unit,
 ) {
     val c = Ods.colors
     val root = app.stack.isEmpty()
     val overview = home.data?.overview
+    val features = app.me?.features
     var envelopesOpen by remember { mutableStateOf(app.destination == Destination.ENVELOPES) }
-    BoxWithConstraints {
-        val width = minOf(maxWidth * 0.85f, 320.dp)
-        ModalDrawerSheet(
-            modifier = Modifier.width(width).fillMaxHeight().testTagged("drawer"),
-            drawerContainerColor = c.card,
-            drawerContentColor = c.onSurface,
-            drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
-            windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        ) {
-            Column(Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding()) {
-                Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
-                    Image(
-                        painterResource(if (c.dark) R.drawable.brand_logo_negativo else R.drawable.brand_logo_horizontal),
-                        contentDescription = "ODSign", modifier = Modifier.height(28.dp),
-                    )
+    fun at(destination: Destination) = root && app.destination == destination
+    /** Item do menu com o cadeado: fora do plano, o toque explica (como o openLocked do site). */
+    fun gated(label: String, icon: String, destination: Destination, item: FeatureItem?, phrase: String, tag: String): (@Composable () -> Unit)? {
+        val locked = item?.locked
+        if (item?.available != true && locked == null) return null
+        return {
+            DrawerItem(label, icon, selected = at(destination), locked = locked, testTag = tag) {
+                if (item.available) onNavigate(destination) else onLocked("$phrase parte do plano $locked. Fale com o administrador da conta.")
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(c.card).statusBarsPadding().navigationBarsPadding().testTagged("drawer")
+            .semantics { contentDescription = "Menu" },
+    ) {
+        Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+            Image(
+                painterResource(if (c.dark) R.drawable.brand_logo_negativo else R.drawable.brand_logo_horizontal),
+                contentDescription = "ODSign", modifier = Modifier.height(28.dp),
+            )
+        }
+        if (app.me?.user?.canSend == true) {
+            OdsButton(
+                "Enviar documento", onSend, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                kind = ButtonKind.PRIMARY, icon = "SendFilled", testTag = "drawer-send",
+            )
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            DrawerItem("Início", "House", selected = at(Destination.HOME), testTag = "nav-home") { onNavigate(Destination.HOME) }
+            DrawerItem(
+                "Envelopes", "Mail", selected = !envelopesOpen && app.destination == Destination.ENVELOPES,
+                count = overview?.action?.takeIf { it > 0 }, strongCount = true, expanded = envelopesOpen, testTag = "nav-envelopes",
+            ) { envelopesOpen = !envelopesOpen }
+            if (envelopesOpen) {
+                DrawerFilters.forEach { filter ->
+                    DrawerSubItem(
+                        filter.drawerLabel(), selected = at(Destination.ENVELOPES) && app.envelopesFolder == null && app.envelopesFilter == filter,
+                        count = (if (filter == EnvelopeFilter.DRAFTS) overview?.drafts else null)?.takeIf { it > 0 }, testTag = "nav-envelopes-${filter.raw}",
+                    ) { onFilter(filter) }
                 }
-                if (app.me?.user?.canSend == true) {
-                    OdsButton(
-                        "Enviar documento", onSend, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-                        kind = ButtonKind.PRIMARY, icon = "SendFilled", testTag = "drawer-send",
-                    )
+                folders.forEach { folder ->
+                    DrawerSubItem(
+                        folder.name, selected = at(Destination.ENVELOPES) && app.envelopesFolder?.id == folder.id,
+                        count = null, testTag = "nav-folder-${folder.id}", icon = "Folder",
+                    ) { onFolder(folder) }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    DrawerItem("Início", "House", selected = root && app.destination == Destination.HOME, testTag = "nav-home") { onNavigate(Destination.HOME) }
-                    DrawerItem(
-                        "Envelopes", "Mail", selected = !envelopesOpen && app.destination == Destination.ENVELOPES,
-                        count = overview?.action?.takeIf { it > 0 }, strongCount = true, expanded = envelopesOpen, testTag = "nav-envelopes",
-                    ) { envelopesOpen = !envelopesOpen }
-                    if (envelopesOpen) {
-                        DrawerFilters.forEach { filter ->
-                            val count = when (filter) {
-                                EnvelopeFilter.ACTION -> overview?.action
-                                EnvelopeFilter.DRAFTS -> overview?.drafts
-                                else -> null
-                            }
-                            DrawerSubItem(
-                                filter.label(), selected = root && app.destination == Destination.ENVELOPES && app.envelopesFilter == filter,
-                                count = count?.takeIf { it > 0 }, testTag = "nav-envelopes-${filter.raw}",
-                            ) { onFilter(filter) }
-                        }
+            }
+            val whatsapp = features?.whatsappSigning
+            if (app.me?.user?.canSend == true && whatsapp?.shown == true) {
+                DrawerItem("Aceite via WhatsApp", "brand-whatsapp", selected = at(Destination.WHATSAPP), locked = whatsapp.locked, testTag = "nav-whatsapp") {
+                    if (whatsapp.locked != null && !whatsapp.available) {
+                        onLocked("O aceite via WhatsApp faz parte do plano ${whatsapp.locked}. Fale com o administrador da conta.")
+                    } else {
+                        onNavigate(Destination.WHATSAPP)
                     }
-                    val recent = home.data?.recent.orEmpty()
-                    if (recent.isNotEmpty()) {
+                }
+            }
+            app.me?.links?.plan?.let { plan ->
+                DrawerItem("Plano e cobrança", "CreditCard", selected = false, trailingIcon = "ExternalLink", testTag = "nav-plan") { onPlan(plan) }
+            }
+            gated("Modelos", "LayoutTemplate", Destination.TEMPLATES, features?.templates, "Modelos fazem", "nav-templates")?.invoke()
+            gated("Contatos", "UserRound", Destination.CONTACTS, features?.contacts, "Contatos fazem", "nav-contacts")?.invoke()
+            gated("Relatórios", "BarChart3", Destination.REPORTS, features?.reports, "Relatórios fazem", "nav-reports")?.invoke()
+            Spacer(Modifier.height(12.dp))
+        }
+        ListDivider()
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            DrawerItem("Configurações", "Settings", selected = at(Destination.SETTINGS), testTag = "nav-settings") {
+                onNavigate(Destination.SETTINGS)
+            }
+            app.me?.let { me ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onAccount)
+                        .testTagged("nav-account").padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Avatar(me.user.name, me.user.id, 32.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(me.user.name, style = MaterialTheme.typography.labelLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "Recentes", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp).semantics { heading() },
+                            me.account.name?.takeIf { it.isNotBlank() } ?: me.user.roleLabel, style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        recent.take(5).forEach { row ->
-                            val current = (app.stack.lastOrNull() as? Route.Envelope)?.id == row.id
-                            Text(
-                                row.subject, style = MaterialTheme.typography.bodyMedium,
-                                color = if (current) c.onPrimaryContainer else c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().clip(CircleShape)
-                                    .background(if (current) c.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable(role = Role.Button) { onEnvelope(row.id) }
-                                    .tagged("nav-recent-${row.id}")
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                ListDivider()
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    DrawerItem("Configurações", "Settings", selected = root && app.destination == Destination.SETTINGS, testTag = "nav-settings") {
-                        onNavigate(Destination.SETTINGS)
-                    }
-                    app.me?.let { me ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onAccount)
-                                .testTagged("nav-account").padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Avatar(me.user.name, me.user.id, 32.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(me.user.name, style = MaterialTheme.typography.labelLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    me.account.name?.takeIf { it.isNotBlank() } ?: me.user.roleLabel, style = MaterialTheme.typography.bodySmall,
-                                    color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
     }
+}
+
+/** O nome da situação no submenu (o do web: Todos, Rascunhos, Em curso, Concluídos). */
+private fun EnvelopeFilter.drawerLabel(): String = when (this) {
+    EnvelopeFilter.ALL -> "Todos"
+    else -> label
 }
 
 /** Item da gaveta: 48 em pílula, ícone de 24 a 12 do texto 14/20; o da página atual no contêiner do primary. */
@@ -395,6 +528,8 @@ private fun DrawerItem(
     count: Int? = null,
     strongCount: Boolean = false,
     expanded: Boolean? = null,
+    locked: String? = null,
+    trailingIcon: String? = null,
     testTag: String? = null,
     onClick: () -> Unit,
 ) {
@@ -419,13 +554,17 @@ private fun DrawerItem(
         Icon(icon, size = 24.dp, tint = tint)
         Text(label, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.onPrimaryContainer else c.onSurface, modifier = Modifier.weight(1f))
         count?.let { CountBadge(it, strong = strongCount) }
+        if (locked != null) {
+            Icon("Lock", size = 18.dp, tint = c.onSurfaceVariant, contentDescription = "Plano $locked")
+        }
+        trailingIcon?.let { Icon(it, size = 18.dp, tint = c.onSurfaceVariant) }
         if (expanded != null) Icon("ChevronDown", size = 20.dp, tint = tint, modifier = Modifier.rotate(if (expanded) 180f else 0f))
     }
 }
 
 /** Subitem (as situações de Envelopes), com o texto na coluna do nome do item. */
 @Composable
-private fun DrawerSubItem(label: String, selected: Boolean, count: Int?, testTag: String, onClick: () -> Unit) {
+private fun DrawerSubItem(label: String, selected: Boolean, count: Int?, testTag: String, icon: String? = null, onClick: () -> Unit) {
     val c = Ods.colors
     Row(
         Modifier
@@ -439,8 +578,10 @@ private fun DrawerSubItem(label: String, selected: Boolean, count: Int?, testTag
             .semantics { this.selected = selected; role = Role.Button }
             .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.onPrimaryContainer else c.onSurfaceVariant, modifier = Modifier.weight(1f))
+        icon?.let { Icon(it, size = 18.dp, tint = if (selected) c.onPrimaryContainer else c.onSurfaceVariant) }
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.onPrimaryContainer else c.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         count?.let { CountBadge(it) }
     }
 }

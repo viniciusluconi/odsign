@@ -231,8 +231,6 @@ class ScreensTest {
         capture("01-inicio")
         compose.onNodeWithTag("home").performScrollToNode(hasTestTag("task-$ADITIVO"))
         capture("01b-inicio-aguardando")
-        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("recent-all"))
-        capture("01c-inicio-ultimos")
 
         openDrawer()
         compose.onNodeWithTag("nav-envelopes").performClick()
@@ -266,23 +264,112 @@ class ScreensTest {
         waitFor("Boas-vindas, Carla")
         openDrawer()
         compose.onNodeWithTag("nav-envelopes").performClick()
-        compose.onNodeWithTag("nav-envelopes-action").performClick()
+        compose.onNodeWithTag("nav-envelopes-drafts").performClick()
         compose.waitUntil(10_000) { app.destination == Destination.ENVELOPES }
-        assertEquals(br.com.odsign.core.domain.EnvelopeFilter.ACTION, app.envelopesFilter)
-        waitFor("Aguardando você")
+        assertEquals(br.com.odsign.core.domain.EnvelopeFilter.DRAFTS, app.envelopesFilter)
+        assertTrue("sem os Recentes na gaveta", compose.onAllNodesWithText("Recentes").fetchSemanticsNodes().isEmpty())
 
+        // As pastas da pessoa no submenu de Envelopes.
         openDrawer()
-        compose.onNodeWithTag("nav-recent-$VERTICE").performClick()
-        compose.waitUntil(10_000) { app.stack.lastOrNull() == Route.Envelope(VERTICE) }
-        waitForTag("nav-back")
-        compose.onNodeWithTag("nav-back").performClick()
-        compose.waitUntil(10_000) { app.stack.isEmpty() }
+        waitForTag("nav-folder-1")
+        compose.onNodeWithTag("nav-folder-1").performClick()
+        compose.waitUntil(10_000) { app.envelopesFolder?.id == 1 }
+        waitFor("Clientes")
 
         openDrawer()
         compose.onNodeWithTag("nav-account").performClick()
         compose.waitUntil(10_000) { app.stack.lastOrNull() == Route.Settings(SettingsSection.PROFILE) }
-        waitFor("Editar no site")
+        waitForTag("profile-name")
         capture("16-meu-perfil")
+    }
+
+    @Test
+    fun drawerHasTheWebMenuAndItsPages() {
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        openDrawer()
+        for (tag in listOf("nav-home", "nav-envelopes", "nav-whatsapp", "nav-plan", "nav-templates", "nav-contacts", "nav-reports", "nav-settings")) {
+            compose.onNodeWithTag(tag).assertExists()
+        }
+        capture("21-gaveta-itens")
+
+        compose.onNodeWithTag("nav-templates").performClick()
+        waitForTag("templates")
+        waitFor("Termo de confidencialidade")
+        capture("22-modelos")
+        compose.onNodeWithTag("template-7a1b2c3d-0000-4000-8000-000000000001").performClick()
+        waitFor("Quem recebe")
+        compose.onNodeWithTag("role-0-name").performTextInput("Ana Souza")
+        compose.onNodeWithTag("role-0-email").performTextInput("ana@cliente.com.br")
+        compose.onNodeWithTag("role-1-name").performTextInput("Bruno Lima")
+        compose.onNodeWithTag("template").performScrollToNode(hasTestTag("role-1-email"))
+        compose.onNodeWithTag("role-1-email").performTextInput("bruno@cliente.com.br")
+        capture("23-usar-modelo")
+        compose.onNodeWithTag("template").performScrollToNode(hasTestTag("use-template"))
+        compose.onNodeWithTag("use-template").performClick()
+        compose.waitUntil(10_000) { app.stack.lastOrNull() is Route.Envelope }
+
+        app.navigate(Destination.HOME)
+        waitForTag("menu-button")
+        openDrawer()
+        compose.onNodeWithTag("nav-contacts").performClick()
+        waitForTag("contacts")
+        waitFor("Marcos Teixeira")
+        capture("24-contatos")
+        compose.onNodeWithTag("contact-add").performClick()
+        waitFor("Novo contato")
+        compose.onNodeWithTag("contact-name").performTextInput("Diego Alves")
+        compose.onNodeWithTag("contact-save").performClick()
+        waitFor("Diego Alves")
+
+        openDrawer()
+        compose.onNodeWithTag("nav-reports").performClick()
+        waitForTag("reports")
+        waitFor("Enviados e concluídos")
+        capture("25-relatorios")
+
+        openDrawer()
+        compose.onNodeWithTag("nav-whatsapp").performClick()
+        waitForTag("whatsapp-page")
+        capture("26-aceite-whatsapp")
+        app.startNewEnvelope(whatsapp = true)
+        waitFor("Cada pessoa recebe o documento no WhatsApp")
+        capture("27-preparar-whatsapp")
+    }
+
+    @Test
+    fun profileAndTwoFactorInSettings() {
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        app.navigate(Destination.SETTINGS)
+        app.push(Route.Settings(SettingsSection.PROFILE))
+        waitForTag("profile-name")
+        compose.onNodeWithTag("profile-name").performTextInput(" Souza")
+        compose.onNodeWithTag("profile-save").performScrollTo().performClick()
+        waitFor("Perfil atualizado.")
+        compose.onNodeWithTag("email-change").performScrollTo().performClick()
+        compose.onNodeWithTag("email-new").performTextInput("carla.dias@estudioaurora.com.br")
+        compose.onNodeWithTag("email-password").performTextInput("segredo1")
+        compose.onNodeWithTag("email-request").performScrollTo().performClick()
+        waitForTag("email-code")
+        capture("28-meu-perfil-email")
+
+        app.back()
+        app.toast = null
+        app.push(Route.Settings(SettingsSection.SECURITY))
+        waitForTag("two-factor-totp")
+        capture("29-seguranca")
+        compose.onNodeWithTag("two-factor-totp").performScrollTo().performClick()
+        waitForTag("totp-secret")
+        compose.onNodeWithTag("two-factor-setup-code").performScrollTo().performTextInput("123456")
+        capture("30-duas-etapas-ativar")
+        app.toast = null
+        compose.onNodeWithTag("two-factor-confirm").performScrollTo().performClick()
+        waitForTag("recovery-codes")
+        capture("31-codigos-de-recuperacao")
+        app.toast = null
+        compose.onNodeWithTag("recovery-done").performScrollTo().performClick()
+        waitForTag("two-factor-current")
     }
 
     @Test

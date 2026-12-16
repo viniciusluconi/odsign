@@ -96,8 +96,8 @@ fun verifyUrl(web: String?): String {
 }
 
 /**
- * Início (Home.vue): "Boas-vindas", o uso do mês do administrador (sem plano nem botão, pela regra das lojas), a área
- * de envio, a Visão geral e o Acesso rápido em cartões de destaque, Aguardando você e, só nos apps, os Últimos envelopes.
+ * Início (Home.vue): "Boas-vindas", o uso do mês do administrador, a área de envio, a Visão geral e o Acesso rápido
+ * (Todos os envelopes, Notificações e Verificar autenticidade) em cartões de destaque e Aguardando você.
  */
 @Composable
 fun HomePage(app: AppModel, model: HomeModel) {
@@ -171,6 +171,7 @@ fun HomePage(app: AppModel, model: HomeModel) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SectionHeading("Acesso rápido", "LayoutGrid")
+                            FeatureCard("Todos os envelopes", "Mail", onClick = { app.showEnvelopes(EnvelopeFilter.ALL) }, testTag = "quick-envelopes")
                             FeatureCard("Notificações", "Bell", onClick = { app.push(Route.Notifications) }, testTag = "quick-notifications")
                             FeatureCard("Verificar autenticidade", "ShieldCheck", onClick = { WebPages.open(context, verifyUrl(app.me?.links?.web)) })
                         }
@@ -188,25 +189,6 @@ fun HomePage(app: AppModel, model: HomeModel) {
                                 data.tasks.forEachIndexed { index, task ->
                                     if (index > 0) ListDivider()
                                     TaskRow(task, signing == task.id, onOpen = { app.push(Route.Envelope(task.id)) }, onSign = { sign(task.id) })
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        ContentCard(
-                            title = "Últimos envelopes",
-                            actions = if (data.recent.isEmpty()) null else {
-                                { OdsButton("Ver todos", { app.showEnvelopes(EnvelopeFilter.ALL) }, kind = ButtonKind.GHOST, testTag = "recent-all") }
-                            },
-                        ) {
-                            if (data.recent.isEmpty()) {
-                                EmptyState("FileText", "Nenhum envelope ainda", "Os envelopes que você enviar ou assinar aparecem aqui.")
-                            } else {
-                                data.recent.forEachIndexed { index, row ->
-                                    if (index > 0) ListDivider()
-                                    Box(Modifier.fillMaxWidth().clickable { app.push(Route.Envelope(row.id)) }.testTagged("row-${row.id}")) {
-                                        EnvelopeRowView(row)
-                                    }
                                 }
                             }
                         }

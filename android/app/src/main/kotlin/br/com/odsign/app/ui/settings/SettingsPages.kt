@@ -1,7 +1,26 @@
 package br.com.odsign.app.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import br.com.odsign.app.ui.components.CodeBoxes
+import br.com.odsign.app.ui.components.LoadingView
+import br.com.odsign.app.ui.components.ResendCodeButton
+import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.models.MessageData
+import br.com.odsign.core.models.Profile
+import br.com.odsign.core.models.TwoFactorSetup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -143,57 +162,334 @@ fun SettingsSectionPage(app: AppModel, section: SettingsSection) {
     }
 }
 
-/** Meu perfil: os dados da pessoa, só leitura; editar fica no site (o app não muda nome, e-mail nem celular). */
+/** Meu perfil e Segurança leem o perfil da API (`GET /profile`) e atualizam com cada resposta. */
+@Composable
+private fun rememberProfile(app: AppModel): MutableState<Profile?> {
+    val state = remember { mutableStateOf<Profile?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            state.value = app.api.profile()
+        } catch (failure: Exception) {
+            app.show(failure)
+        }
+    }
+    return state
+}
+
+/** Erro de um campo na resposta 422 (ou nulo). */
+private fun ApiError.Validation.field(name: String): String? = errors[name]?.firstOrNull()
+
+/**
+ * Meu perfil (Settings/Profile.vue): o nome; o e-mail de login com Alterar e-mail (o e-mail novo e a senha atual, depois o
+ * código enviado a ele); o celular só leitura (a confirmação do celular segue no site).
+ */
 @Composable
 private fun Profile(app: AppModel) {
-    val me = app.me ?: return
-    val context = LocalContext.current
     val c = Ods.colors
-    ContentCard {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Avatar(me.user.name, me.user.id, 56.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(me.user.name, style = MaterialTheme.typography.titleLarge, color = c.onSurface)
-                Chip(me.user.roleLabel, Tone.ACCENT)
+    val scope = rememberCoroutineScope()
+    var profile by rememberProfile(app)
+    val current = profile ?: return LoadingView(Modifier.padding(top = 48.dp))
+    var name by remember(current.name) { mutableStateOf(current.name) }
+    var saving by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+
+    fun run(label: String, action: suspend () -> Unit) = scope.launch {
+        busy = label
+        errors = emptyMap()
+        try {
+            action()
+        } catch (failure: ApiError.Validation) {
+            errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
+        } catch (failure: Exception) {
+            app.show(failure)
+        } finally {
+            busy = null
+        }
+    }
+
+    ContentCard(title = "Dados pessoais") {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OdsTextField(name, { name = it }, "Nome", error = errors["name"], capitalization = KeyboardCapitalization.Words, testTag = "profile-name")
+            OdsButton(
+                "Salvar", {
+                    saving = true
+                    run("name") {
+                        val result = app.api.updateProfile(name.trim())
+                        profile = result.data
+                        app.loadMe()
+                        app.show(result.message ?: "Perfil atualizado.")
+                    }.invokeOnCompletion { saving = false }
+                },
+                enabled = name.isNotBlank() && name.trim() != current.name, loading = saving, testTag = "profile-save",
+            )
+        }
+    }
+    ContentCard(title = "E-mail de login") {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(current.email, style = MaterialTheme.typography.bodyLarge, color = c.onSurface)
+            val pending = current.emailChange
+            when {
+                pending != null -> {
+                    Callout("Enviamos um código de 6 dígitos para $pending. Digite-o para trocar o e-mail de login.", tone = Tone.INFO)
+                    CodeBoxes(code, { code = it }, error = errors["code"], testTag = "email-code")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OdsButton("Confirmar", {
+                            run("confirm") {
+                                val result = app.api.confirmEmailChange(code)
+                                profile = result.data
+                                code = ""
+                                app.loadMe()
+                                app.show(result.message ?: "E-mail trocado.")
+                            }
+                        }, enabled = code.length == 6, loading = busy == "confirm", testTag = "email-confirm")
+                        OdsButton("Cancelar a troca", {
+                            run("cancel") { profile = app.api.cancelEmailChange().data }
+                        }, kind = ButtonKind.GHOST, loading = busy == "cancel")
+                    }
+                }
+                changing -> {
+                    OdsTextField(
+                        email, { email = it.trim() }, "E-mail novo", error = errors["email"], keyboardType = KeyboardType.Email,
+                        capitalization = KeyboardCapitalization.None, autoCorrect = false, imeAction = ImeAction.Next, testTag = "email-new",
+                    )
+                    OdsTextField(password, { password = it }, "Senha atual", error = errors["current_password"], password = true, testTag = "email-password")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OdsButton("Enviar código", {
+                            run("request") {
+                                val result = app.api.requestEmailChange(email, password)
+                                profile = result.data
+                                password = ""
+                                changing = false
+                                app.show(result.message ?: "Código enviado.")
+                            }
+                        }, enabled = email.isNotBlank() && password.isNotEmpty(), loading = busy == "request", testTag = "email-request")
+                        OdsButton("Cancelar", { changing = false }, kind = ButtonKind.GHOST)
+                    }
+                }
+                else -> OdsButton("Alterar e-mail", { changing = true }, kind = ButtonKind.SECONDARY, icon = "Mail", testTag = "email-change")
             }
         }
-        ListDivider()
-        Field("E-mail", me.user.email)
-        me.account.name?.takeIf { it.isNotBlank() }?.let {
-            ListDivider(inset = 16.dp)
-            Field("Empresa", it)
+    }
+    ContentCard(title = "Celular") {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(current.phone ?: "Nenhum celular", style = MaterialTheme.typography.bodyLarge, color = c.onSurface, modifier = Modifier.weight(1f))
+            if (current.phone != null) Chip(if (current.phoneVerified) "Confirmado" else "Não confirmado", if (current.phoneVerified) Tone.SUCCESS else Tone.NEUTRAL)
         }
     }
-    Text(
-        "Para mudar o nome, o e-mail, o celular ou a foto, use o ODSign no navegador, em Configurações › Meu perfil.",
-        style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
-    )
-    OdsButton("Editar no site", { WebPages.open(context, app.me?.links?.web.orEmpty().trimEnd('/') + "/configuracoes/perfil") }, kind = ButtonKind.SECONDARY, icon = "ExternalLink", testTag = "profile-edit")
+    Text("O celular e a foto mudam no ODSign pelo navegador, em Configurações › Meu perfil.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
 }
 
-@Composable
-private fun Field(label: String, value: String) {
-    val c = Ods.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = c.onSurface)
-    }
-}
-
-/** Segurança: o bloqueio pela biometria deste aparelho; a senha e a verificação em duas etapas ficam no site. */
+/**
+ * Segurança (Settings/Security.vue): Alterar senha (com o link para quem não sabe a atual), a verificação em duas etapas
+ * completa (ativar pelo app autenticador ou pelo WhatsApp, trocar a forma, gerar códigos e desativar, sempre com o código
+ * atual) e o bloqueio pela biometria deste aparelho.
+ */
 @Composable
 private fun Security(app: AppModel) {
-    val context = LocalContext.current
     val c = Ods.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var profile by rememberProfile(app)
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var setup by remember { mutableStateOf<TwoFactorSetup?>(null) }
+    var recovery by remember { mutableStateOf<List<String>>(emptyList()) }
+    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var confirmDisable by remember { mutableStateOf(false) }
+
+    fun run(label: String, action: suspend () -> Unit) = scope.launch {
+        busy = label
+        errors = emptyMap()
+        try {
+            action()
+        } catch (failure: ApiError.Validation) {
+            errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
+            if (errors.isEmpty()) app.show(failure)
+        } catch (failure: Exception) {
+            app.show(failure)
+        } finally {
+            busy = null
+        }
+    }
+    fun applied(result: MessageData<Profile>) {
+        profile = result.data.copy(setup = null, recoveryCodes = emptyList())
+        result.data.setup?.let { setup = it }
+        if (result.data.recoveryCodes.isNotEmpty()) recovery = result.data.recoveryCodes
+        result.message?.let { app.show(it) }
+        code = ""
+    }
+
+    ContentCard(title = "Alterar senha") {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OdsTextField(currentPassword, { currentPassword = it }, "Senha atual", error = errors["current_password"], password = true, imeAction = ImeAction.Next, testTag = "password-current")
+            OdsTextField(newPassword, { newPassword = it }, "Senha nova", error = errors["password"], help = "Mínimo de 6 caracteres.", password = true, imeAction = ImeAction.Next, testTag = "password-new")
+            OdsTextField(confirmation, { confirmation = it }, "Confirme a senha nova", password = true, testTag = "password-confirm")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OdsButton("Alterar senha", {
+                    run("password") {
+                        app.show(app.api.changePassword(currentPassword, newPassword, confirmation))
+                        currentPassword = ""
+                        newPassword = ""
+                        confirmation = ""
+                    }
+                }, enabled = currentPassword.isNotEmpty() && newPassword.isNotEmpty() && confirmation.isNotEmpty(), loading = busy == "password", testTag = "password-save")
+                OdsButton("Não sabe a senha atual?", { run("link") { app.show(app.api.passwordLink()) } }, kind = ButtonKind.GHOST, loading = busy == "link")
+            }
+        }
+    }
+
+    val current = profile
+    val twoFactor = current?.twoFactor
+    ContentCard(
+        title = "Verificação em duas etapas",
+        description = "Depois da senha, um código de 6 dígitos do app autenticador ou do WhatsApp confirma que é você.",
+        actions = twoFactor?.let { state ->
+            {
+                Box(Modifier.padding(end = 8.dp)) {
+                    Chip(
+                        if (state.enabled) (if (state.usesWhatsApp) "WhatsApp" else "App autenticador") else "Desativada",
+                        if (state.enabled) Tone.SUCCESS else Tone.NEUTRAL,
+                    )
+                }
+            }
+        },
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val pending = setup
+            when {
+                twoFactor == null -> LoadingView(Modifier.height(80.dp))
+                recovery.isNotEmpty() -> RecoveryCodes(recovery, onDone = { recovery = emptyList() })
+                pending != null -> {
+                    if (pending.method == "totp") {
+                        Text("1. No app autenticador (Google Authenticator, Microsoft Authenticator…), adicione o ODSign com a chave:", style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+                        SelectionContainer {
+                            Text(pending.secret.orEmpty(), style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace), color = c.onSurface, modifier = Modifier.testTagged("totp-secret"))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pending.uri?.let { uri ->
+                                OdsButton("Abrir no app autenticador", {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+                                        .onFailure { app.show("Nenhum app autenticador encontrado. Copie a chave e adicione no app.", isError = true) }
+                                }, kind = ButtonKind.TONAL, icon = "ExternalLink")
+                            }
+                            OdsButton("Copiar", {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Chave do ODSign", pending.secret.orEmpty().replace(" ", "")))
+                                app.show("Chave copiada.")
+                            }, kind = ButtonKind.GHOST, icon = "Copy")
+                        }
+                        Text("2. Digite o código de 6 dígitos que o app mostra:", style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+                    } else {
+                        Text("Enviamos um código pelo WhatsApp para ${pending.phone.orEmpty()}. Digite-o para ativar.", style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+                    }
+                    CodeBoxes(code, { code = it }, error = errors["code"], testTag = "two-factor-setup-code")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OdsButton("Ativar", {
+                            run("confirm") {
+                                applied(app.api.twoFactorConfirm(code))
+                                setup = null
+                            }
+                        }, enabled = code.length == 6, loading = busy == "confirm", testTag = "two-factor-confirm")
+                        OdsButton("Cancelar", {
+                            run("cancel") {
+                                profile = app.api.twoFactorCancel()
+                                setup = null
+                                code = ""
+                            }
+                        }, kind = ButtonKind.GHOST)
+                        if (pending.method == "whatsapp") {
+                            ResendCodeButton(pending.resendIn ?: 60, pending, busy = busy == "resend", onResend = {
+                                run("resend") { applied(app.api.twoFactorSetupWhatsApp()) }
+                            })
+                        }
+                    }
+                }
+                !twoFactor.enabled -> {
+                    OdsButton("Ativar pelo app autenticador", { run("totp") { applied(app.api.twoFactorAuthenticator()) } }, Modifier.fillMaxWidth(), icon = "ShieldLock", loading = busy == "totp", testTag = "two-factor-totp")
+                    if (twoFactor.whatsappAvailable) {
+                        OdsButton(
+                            "Ativar pelo WhatsApp", { run("whatsapp") { applied(app.api.twoFactorSetupWhatsApp()) } }, Modifier.fillMaxWidth(),
+                            kind = ButtonKind.SECONDARY, icon = "brand-whatsapp", loading = busy == "whatsapp", testTag = "two-factor-whatsapp",
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        "${if (twoFactor.usesWhatsApp) "Os códigos chegam pelo WhatsApp em ${twoFactor.phone.orEmpty()}" else "Os códigos vêm do app autenticador"}. " +
+                            "Restam ${twoFactor.codesLeft} códigos de recuperação.",
+                        style = MaterialTheme.typography.bodyMedium, color = c.onSurface,
+                    )
+                    Text("Para trocar a forma, gerar códigos novos ou desativar, digite o código atual (ou um código de recuperação).", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    OdsTextField(code, { code = it.trim() }, "Código atual", error = errors["code"], keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, autoCorrect = false, testTag = "two-factor-current")
+                    if (twoFactor.usesWhatsApp) {
+                        OdsButton("Enviar código pelo WhatsApp", { run("send") { app.show(app.api.twoFactorSendCode()) } }, kind = ButtonKind.GHOST, icon = "brand-whatsapp", loading = busy == "send")
+                    }
+                    val other = if (twoFactor.usesWhatsApp) "totp" else "whatsapp"
+                    if (other == "totp" || twoFactor.whatsappAvailable) {
+                        OdsButton(
+                            if (other == "totp") "Trocar para o app autenticador" else "Trocar para o WhatsApp", {
+                                run("switch") { applied(if (other == "totp") app.api.twoFactorAuthenticator(code) else app.api.twoFactorSetupWhatsApp(code)) }
+                            }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = code.isNotBlank(), loading = busy == "switch",
+                        )
+                    }
+                    OdsButton("Gerar novos códigos de recuperação", { run("codes") { applied(app.api.twoFactorRecoveryCodes(code)) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = code.isNotBlank(), loading = busy == "codes", testTag = "two-factor-codes")
+                    if (!twoFactor.required) {
+                        OdsButton("Desativar", { confirmDisable = true }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, danger = true, enabled = code.isNotBlank(), loading = busy == "disable", testTag = "two-factor-disable")
+                    }
+                }
+            }
+        }
+    }
+
     ContentCard(title = "Este aparelho", description = "Pede ${app.biometryName} ao voltar para o app depois de 30 segundos fora.") {
         SwitchRow("Bloquear com ${app.biometryName}", app.lockEnabled, { app.updateLockEnabled(it) }, icon = "Lock", testTag = "lock-switch")
     }
-    ContentCard(title = "Senha e verificação em duas etapas", description = "Troque a senha, ative o app autenticador ou o código pelo WhatsApp no ODSign pelo navegador.") {
-        ListRow(
-            "Abrir Segurança no site", icon = "ShieldLock",
-            trailing = { Icon("ExternalLink", size = 20.dp, tint = c.onSurfaceVariant) },
-            onClick = { WebPages.open(context, app.me?.links?.web.orEmpty().trimEnd('/') + "/configuracoes/seguranca") },
+
+    if (confirmDisable) {
+        ConfirmDialog(
+            title = "Desativar a verificação em duas etapas?",
+            message = "Depois disso, a senha basta para entrar na sua conta.",
+            confirm = "Desativar",
+            destructive = true,
+            onConfirm = { run("disable") { applied(app.api.twoFactorDisable(code)) } },
+            onDismiss = { confirmDisable = false },
         )
+    }
+}
+
+/** Os códigos de recuperação, mostrados uma vez só: copiar, compartilhar e Já guardei. */
+@Composable
+private fun RecoveryCodes(codes: List<String>, onDone: () -> Unit) {
+    val c = Ods.colors
+    val context = LocalContext.current
+    val text = codes.joinToString("\n")
+    Callout("Guarde estes códigos num lugar seguro. Cada um vale uma vez, para entrar se você perder o acesso ao app ou ao celular. Eles não aparecem de novo.", tone = Tone.WARNING, title = "Códigos de recuperação")
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth().testTagged("recovery-codes"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            codes.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { Text(it, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace), color = c.onSurface, modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OdsButton("Copiar", {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Códigos de recuperação do ODSign", text))
+        }, kind = ButtonKind.SECONDARY, icon = "Copy")
+        OdsButton("Compartilhar", {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Códigos de recuperação"))
+        }, kind = ButtonKind.SECONDARY, icon = "Share")
+        OdsButton("Já guardei", onDone, kind = ButtonKind.GHOST, testTag = "recovery-done")
     }
 }
 

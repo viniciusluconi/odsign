@@ -1,5 +1,13 @@
 package br.com.odsign.core
 
+import kotlinx.serialization.builtins.ListSerializer
+import br.com.odsign.core.models.Report
+import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.TemplateDetail
+import br.com.odsign.core.models.TemplateRow
+import br.com.odsign.core.models.Folder
+import br.com.odsign.core.models.MessageData
+import br.com.odsign.core.models.Profile
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.api.decodeApi
@@ -174,5 +182,34 @@ class DecodingTest {
         assertNotNull(JsonCoding.parseDate("2026-11-13T23:38:31.123456Z"))
         assertEquals(JsonCoding.parseDate("2026-11-13T23:38:31+00:00"), JsonCoding.parseDate("2026-11-13T20:38:31-03:00"))
         assertNull(JsonCoding.parseDate("13/11/2026"))
+    }
+
+    @Test
+    fun menuAndSettings() {
+        val me = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Me.serializer()), fixture("me")).data
+        assertTrue(me.features.templates.available)
+        assertFalse(me.features.whatsappSigning.shown)
+        assertTrue(me.links.plan!!.endsWith("/configuracoes/plano"))
+
+        val profile = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Profile.serializer()), fixture("profile")).data
+        assertEquals("Carla Dias", profile.name)
+        assertFalse(profile.twoFactor.enabled)
+        val setup = JsonCoding.json.decodeFromString(MessageData.serializer(Profile.serializer()), fixture("two-factor-setup")).data.setup!!
+        assertEquals("totp", setup.method)
+        assertTrue(setup.uri!!.startsWith("otpauth://totp/"))
+
+        val folders = JsonCoding.json.decodeFromString(DataEnvelope.serializer(ListSerializer(Folder.serializer())), fixture("folders")).data
+        assertEquals("Clientes", folders.single().name)
+        assertTrue(folders.single().key.startsWith("f"))
+        val templates = JsonCoding.json.decodeFromString(Page.serializer(TemplateRow.serializer()), fixture("templates"))
+        assertEquals(listOf("Cliente"), templates.data.single().roles)
+        val template = JsonCoding.json.decodeFromString(DataEnvelope.serializer(TemplateDetail.serializer()), fixture("template")).data
+        assertEquals("Cliente", template.recipients.single().role)
+        assertEquals(1, template.documentsList.size)
+        val contacts = JsonCoding.json.decodeFromString(Page.serializer(Contact.serializer()), fixture("contacts"))
+        assertEquals("Bruno Lima", contacts.data.single().name)
+        val report = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Report.serializer()), fixture("reports")).data
+        assertEquals(7, report.days)
+        assertEquals(7, report.series.size)
     }
 }

@@ -15,6 +15,8 @@ data class Me(
     val links: AppLinks,
     /** Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off; ausente nas respostas antigas. */
     val firebaseSession: String? = null,
+    /** Os itens do menu do site na gaveta (16/12/2026); ausente nas respostas antigas. */
+    val features: AppFeatures = AppFeatures(),
 )
 
 @Serializable
@@ -64,7 +66,14 @@ data class Capabilities(
 data class CapabilityOption(val key: String, val label: String, val available: Boolean, val reason: String? = null)
 
 @Serializable
-data class AppLinks(val web: String, val help: String, val terms: String, val privacy: String)
+data class AppLinks(
+    val web: String,
+    val help: String,
+    val terms: String,
+    val privacy: String,
+    /** Plano e cobrança no site, só para o administrador (decisão do dono, 16/12/2026). */
+    val plan: String? = null,
+)
 
 /** Início (`GET /api/app/home`). */
 @Serializable

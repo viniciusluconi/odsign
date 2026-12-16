@@ -12,6 +12,7 @@ import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.DeviceUpdate
+import br.com.odsign.core.models.Folder
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.SessionResponse
@@ -30,8 +31,8 @@ sealed class SessionState {
     data class Inactive(val message: String) : SessionState()
 }
 
-/** Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes e Configurações. */
-enum class Destination { HOME, ENVELOPES, SETTINGS }
+/** Páginas da gaveta lateral (os itens do menu lateral do web, 16/12/2026). */
+enum class Destination { HOME, ENVELOPES, WHATSAPP, TEMPLATES, CONTACTS, REPORTS, SETTINGS }
 
 /** Seções de Configurações que a API do app tem (as do web, na mesma ordem). */
 enum class SettingsSection(val title: String, val icon: String) {
@@ -45,6 +46,7 @@ enum class SettingsSection(val title: String, val icon: String) {
 sealed class Route {
     data class Envelope(val id: String) : Route()
     data class Audit(val id: String) : Route()
+    data class Template(val id: String) : Route()
     data object Notifications : Route()
     data object Search : Route()
     data class Settings(val section: SettingsSection) : Route()
@@ -52,7 +54,13 @@ sealed class Route {
 }
 
 /** Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver). */
-data class NewEnvelopeRequest(val file: UploadFile? = null, val pick: Boolean = false, val id: String = UUID.randomUUID().toString())
+data class NewEnvelopeRequest(
+    val file: UploadFile? = null,
+    val pick: Boolean = false,
+    /** Aceite via WhatsApp: Preparar no modo WhatsApp (um documento, cada pessoa pelo celular). */
+    val whatsapp: Boolean = false,
+    val id: String = UUID.randomUUID().toString(),
+)
 
 data class Toast(val message: String, val isError: Boolean = false, val id: String = UUID.randomUUID().toString())
 
@@ -119,6 +127,9 @@ class AppModel(
 
     /** A situação escolhida na lista de envelopes fica guardada ao trocar de página ou voltar de um envelope. */
     var envelopesFilter by mutableStateOf(EnvelopeFilter.ALL)
+
+    /** Pasta escolhida no submenu de Envelopes (no lugar da situação), ou nula. */
+    var envelopesFolder by mutableStateOf<Folder?>(null)
     var newEnvelope by mutableStateOf<NewEnvelopeRequest?>(null)
     var preview by mutableStateOf<PreviewDocument?>(null)
 
@@ -371,16 +382,23 @@ class AppModel(
     }
 
     /** Abre Enviar documento (Preparar); [pick] já abre a escolha dos arquivos (a área de envio do Início). */
-    fun startNewEnvelope(file: UploadFile? = null, pick: Boolean = false) {
+    fun startNewEnvelope(file: UploadFile? = null, pick: Boolean = false, whatsapp: Boolean = false) {
         if (me?.user?.canSend != true) {
             toast = Toast("O seu perfil não envia envelopes. Fale com o administrador da conta.", isError = true)
             return
         }
-        newEnvelope = NewEnvelopeRequest(file, pick = pick && file == null)
+        newEnvelope = NewEnvelopeRequest(file, pick = pick && file == null, whatsapp = whatsapp)
     }
 
     fun showEnvelopes(filter: EnvelopeFilter) {
         envelopesFilter = filter
+        envelopesFolder = null
+        navigate(Destination.ENVELOPES)
+    }
+
+    /** Uma pasta da pessoa no submenu de Envelopes. */
+    fun showFolder(folder: Folder) {
+        envelopesFolder = folder
         navigate(Destination.ENVELOPES)
     }
 

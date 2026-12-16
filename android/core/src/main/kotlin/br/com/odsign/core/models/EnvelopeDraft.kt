@@ -56,6 +56,8 @@ data class DraftRecipient(
     val channel: Channel = Channel.EMAIL,
     val authMethod: AuthMethod = AuthMethod.LINK,
     val requireTaxId: Boolean = true,
+    /** Aceite via WhatsApp: além da assinatura pelo WhatsApp, pede a foto do documento pessoal (16/12/2026). */
+    val whatsappDocument: Boolean = false,
 ) {
     val normalizedPhone: String? get() = PhoneNumber.normalize(phone)
 
@@ -88,6 +90,15 @@ data class DraftRecipient(
         return problems
     }
 
+    /** No Aceite via WhatsApp: o nome e o celular (o convite e a assinatura vão pelo WhatsApp). */
+    fun whatsappProblems(): List<String> {
+        val who = if (name.isBlank()) "o destinatário" else name
+        return buildList {
+            if (name.isBlank()) add("Informe o nome do destinatário.")
+            if (normalizedPhone == null) add("Informe um celular válido com DDD para $who.")
+        }
+    }
+
     companion object {
         fun fromRecent(recent: RecentRecipient): DraftRecipient {
             val phone = recent.phone.orEmpty()
@@ -109,12 +120,16 @@ data class EnvelopeDraft(
     val signingOrder: Boolean = false,
     val files: List<UploadFile> = emptyList(),
     val recipients: List<DraftRecipient> = emptyList(),
+    /** Aceite via WhatsApp (o item do menu, 16/12/2026): um documento, cada pessoa pelo WhatsApp, com a assinatura por lá. */
+    val whatsapp: Boolean = false,
 ) {
     /** Problemas do envelope inteiro (vazio = pronto para enviar). */
     fun problems(capabilities: Capabilities?): List<String> {
         val problems = mutableListOf<String>()
         if (files.isEmpty()) {
             problems += "Adicione pelo menos um documento."
+        } else if (whatsapp && files.size > 1) {
+            problems += "A assinatura pelo WhatsApp aceita um documento só."
         }
         if (capabilities != null) {
             if (files.size > capabilities.maxFiles) {
@@ -143,7 +158,7 @@ data class EnvelopeDraft(
             problems += "Adicione pelo menos uma pessoa que assina."
         }
         for (recipient in recipients) {
-            problems += recipient.problems(capabilities)
+            problems += if (whatsapp) recipient.whatsappProblems() else recipient.problems(capabilities)
         }
         return problems
     }
@@ -158,18 +173,25 @@ data class EnvelopeDraft(
         }
         form.add("signing_order", if (signingOrder) "1" else "0")
         form.add("send", "1")
+        if (whatsapp) {
+            form.add("mode", "whatsapp")
+        }
         recipients.forEachIndexed { index, recipient ->
             val prefix = "recipients[$index]"
             form.add("$prefix[name]", recipient.name.trim())
             form.add("$prefix[type]", recipient.kind.raw)
-            form.add("$prefix[channel]", recipient.channel.raw)
+            form.add("$prefix[channel]", if (whatsapp) Channel.WHATSAPP.raw else recipient.channel.raw)
             form.add("$prefix[routing_order]", (if (signingOrder) index + 1 else 1).toString())
             val email = recipient.email.trim()
             if (email.isNotEmpty()) {
                 form.add("$prefix[email]", email)
             }
             recipient.normalizedPhone?.let { form.add("$prefix[phone]", "+$it") }
-            if (recipient.kind.signs) {
+            if (whatsapp && recipient.kind.signs) {
+                form.add("$prefix[auth_methods][0]", "whatsapp_sign")
+                if (recipient.whatsappDocument) form.add("$prefix[auth_methods][1]", "document")
+                form.add("$prefix[require_tax_id]", "1")
+            } else if (recipient.kind.signs) {
                 form.add("$prefix[auth_method]", recipient.authMethod.raw)
                 form.add("$prefix[require_tax_id]", if (recipient.requireTaxId) "1" else "0")
             }

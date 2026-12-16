@@ -69,6 +69,7 @@ import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.RecipientKind
+import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeDraft
@@ -143,7 +144,8 @@ private data class Editing(val recipient: DraftRecipient, val isNew: Boolean)
  */
 @Composable
 fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit) {
-    var model by remember { mutableStateOf(PrepareModel()) }
+    var model by remember { mutableStateOf(PrepareModel().apply { draft = draft.copy(whatsapp = request.whatsapp) }) }
+    val whatsapp = request.whatsapp
     var editing by remember { mutableStateOf<Editing?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -233,7 +235,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                FocusBar("Enviar documento", ::close, closeLabel = "Descartar")
+                FocusBar(if (whatsapp) "Aceite via WhatsApp" else "Enviar documento", ::close, closeLabel = "Descartar")
                 val problems = if (model.attempted) model.draft.problems(capabilities) else emptyList()
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(
@@ -241,6 +243,12 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                             .padding(horizontal = PageGutter, vertical = 16.dp).testTagged("send-form"),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        if (whatsapp) {
+                            Callout(
+                                "Cada pessoa recebe o documento no WhatsApp do ODSign e aceita ali mesmo, com o CPF. Um documento por envio.",
+                                tone = Tone.ACCENT, title = "Aceite via WhatsApp",
+                            )
+                        }
                         // As conferências antes de enviar ficam no topo, onde a tela volta ao tocar em Enviar.
                         if (problems.isNotEmpty()) ProblemList(problems, title = "Antes de enviar")
                         model.error?.let { Callout(it) }
@@ -268,7 +276,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                         }
                                     }
                                 }
-                                Box {
+                                if (!whatsapp || model.draft.files.isEmpty()) Box {
                                     Dropzone(
                                         if (model.draft.files.isEmpty()) "Enviar documentos" else "Adicionar mais documentos",
                                         if (model.draft.files.isEmpty()) "Toque para escolher os documentos" else null,
@@ -291,7 +299,8 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                 DraftRecipientRow(
                                     recipient,
                                     order = if (model.draft.signingOrder) index + 1 else null,
-                                    problem = if (model.attempted) recipient.problems(capabilities).firstOrNull() else null,
+                                    problem = if (model.attempted) (if (whatsapp) recipient.whatsappProblems() else recipient.problems(capabilities)).firstOrNull() else null,
+                                    whatsapp = whatsapp,
                                     canMoveUp = model.draft.signingOrder && index > 0,
                                     canMoveDown = model.draft.signingOrder && index < model.draft.recipients.lastIndex,
                                     onMoveUp = { model.move(index, index - 1) },
@@ -301,7 +310,9 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                             }
                             ListRow(
                                 "Adicionar destinatário", icon = "UserPlus", iconTint = c.accent, titleColor = c.accent,
-                                onClick = { editing = Editing(DraftRecipient(channel = capabilities?.defaultChannel ?: Channel.EMAIL), isNew = true) },
+                                onClick = {
+                                    editing = Editing(DraftRecipient(channel = if (whatsapp) Channel.WHATSAPP else capabilities?.defaultChannel ?: Channel.EMAIL), isNew = true)
+                                },
                                 testTag = "add-recipient",
                             )
                             ListDivider()
@@ -352,6 +363,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 recipient = item.recipient,
                 isNew = item.isNew,
                 capabilities = capabilities,
+                whatsapp = whatsapp,
                 recent = model.recent,
                 onSave = { model.upsert(it) },
                 onDelete = { model.remove(item.recipient.id) },
@@ -382,6 +394,7 @@ private fun DraftRecipientRow(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    whatsapp: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = Ods.colors
@@ -398,7 +411,11 @@ private fun DraftRecipientRow(
                 Icon(recipient.channel.icon, size = 16.dp, tint = c.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "${recipient.channel.label} · ${if (recipient.kind.signs) recipient.authMethod.label else recipient.kind.label}",
+                    if (whatsapp) {
+                        "WhatsApp · ${if (recipient.whatsappDocument) "CPF e foto do documento" else "Só o CPF"}"
+                    } else {
+                        "${recipient.channel.label} · ${if (recipient.kind.signs) recipient.authMethod.label else recipient.kind.label}"
+                    },
                     style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -17,6 +17,19 @@ import br.com.odsign.core.models.HomeData
 import br.com.odsign.core.models.HomeOverview
 import br.com.odsign.core.models.HomeUsage
 import br.com.odsign.core.models.Me
+import br.com.odsign.core.models.ReportDay
+import br.com.odsign.core.models.ReportTotals
+import br.com.odsign.core.models.Report
+import br.com.odsign.core.models.TwoFactorState
+import br.com.odsign.core.models.Profile
+import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.TemplateRole
+import br.com.odsign.core.models.TemplateDocument
+import br.com.odsign.core.models.TemplateDetail
+import br.com.odsign.core.models.Folder
+import br.com.odsign.core.models.WhatsAppFeature
+import br.com.odsign.core.models.FeatureItem
+import br.com.odsign.core.models.AppFeatures
 import br.com.odsign.core.models.MeAccount
 import br.com.odsign.core.models.MeUser
 import br.com.odsign.core.models.NotificationSummary
@@ -43,7 +56,51 @@ object SampleData {
             maxFileMb = 25,
         ),
         notifications = NotificationSummary(unseen = 2, unread = 3),
-        links = AppLinks("https://app.odsign.com.br", "https://ajuda.odsign.com.br", "https://odsign.com.br/termos-de-uso", "https://odsign.com.br/privacidade"),
+        links = AppLinks(
+            "https://app.odsign.com.br", "https://ajuda.odsign.com.br", "https://odsign.com.br/termos-de-uso", "https://odsign.com.br/privacidade",
+            plan = "https://app.odsign.com.br/configuracoes/plano",
+        ),
+        features = AppFeatures(
+            templates = FeatureItem(available = true),
+            contacts = FeatureItem(available = true),
+            reports = FeatureItem(available = true),
+            folders = FeatureItem(available = true),
+            whatsappSigning = WhatsAppFeature(available = true),
+        ),
+    )
+
+    /** Pastas, modelos, contatos, perfil e relatórios do servidor falso (16/12/2026). */
+    val folders = listOf(Folder(1, "f1", "Clientes", 2), Folder(2, "f2", "Fornecedores", 1))
+
+    val templates = listOf(
+        TemplateDetail(
+            "7a1b2c3d-0000-4000-8000-000000000001", "Contrato de prestação de serviços", "Modelo padrão para novos clientes", "Carla Dias",
+            listOf("Cliente", "Testemunha"), 1, 12, "Contrato de prestação de serviços", "Segue o contrato para a sua assinatura.", true,
+            listOf(TemplateDocument(1, "Contrato de prestação de serviços.pdf", 6)),
+            listOf(TemplateRole(11, "Cliente", channel = "email", authMethod = "link", routingOrder = 1), TemplateRole(12, "Testemunha", channel = "email", authMethod = "link", routingOrder = 2)),
+        ),
+        TemplateDetail(
+            "7a1b2c3d-0000-4000-8000-000000000002", "Termo de confidencialidade", null, "Carla Dias", listOf("Parte"), 1, 4,
+            "Termo de confidencialidade", null, false, listOf(TemplateDocument(2, "Termo de confidencialidade.pdf", 3)),
+            listOf(TemplateRole(21, "Parte", channel = "email", authMethod = "signature", routingOrder = 1)),
+        ),
+    )
+
+    val contacts = listOf(
+        Contact(1, "Ana Souza", "ana.souza@grupovertice.com.br", "5511987654311", null, "Grupo Vértice"),
+        Contact(2, "Bruno Lima", "bruno@grupovertice.com.br", null, null, "Grupo Vértice"),
+        Contact(3, "Marcos Teixeira", "marcos@cafebrasilia.com.br", "5561991234567", null, "Café Brasília"),
+    )
+
+    val profile = Profile(
+        name = "Carla Dias", email = "carla@estudioaurora.com.br", phone = "+55 11 98765-4300", phoneVerified = true,
+        twoFactor = TwoFactorState(enabled = false, whatsappAvailable = true, phone = "+55 11 •••••-4300"),
+    )
+
+    fun report(days: Int): Report = Report(
+        days,
+        ReportTotals(sent = 18, completed = 12, inProgress = 4, declined = 1, voided = 1, expired = 0, drafts = 2, completionRate = 67.0, avgHours = 26.5),
+        (0 until days).map { ReportDay("d$it", sent = (it * 7 + 3) % 4, completed = (it * 5 + 1) % 3) },
     )
 
     data class SeedPerson(val name: String, val email: String, val status: RecipientStatus, val channel: Channel, val auth: AuthMethod)

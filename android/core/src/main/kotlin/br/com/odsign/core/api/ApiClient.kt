@@ -8,6 +8,15 @@ import br.com.odsign.core.models.AuthOptions
 import br.com.odsign.core.models.AuthResponse
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.CodeSent
+import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.ContactInput
+import br.com.odsign.core.models.Folder
+import br.com.odsign.core.models.MessageData
+import br.com.odsign.core.models.Profile
+import br.com.odsign.core.models.Report
+import br.com.odsign.core.models.TemplateDetail
+import br.com.odsign.core.models.TemplateRecipient
+import br.com.odsign.core.models.TemplateRow
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.DeviceState
 import br.com.odsign.core.models.DeviceUpdate
@@ -160,8 +169,11 @@ class ApiClient(
 
     // Envelopes
 
-    suspend fun envelopes(filter: EnvelopeFilter, search: String? = null, page: Int = 1): Page<EnvelopeRow> {
-        val query = mutableListOf("filter" to filter.raw, "page" to page.toString())
+    suspend fun envelopes(filter: EnvelopeFilter, search: String? = null, page: Int = 1): Page<EnvelopeRow> = envelopes(filter.raw, search, page)
+
+    /** A lista por um filtro em texto: as situações ou uma pasta da pessoa (`f{id}`). */
+    suspend fun envelopes(filter: String, search: String? = null, page: Int = 1): Page<EnvelopeRow> {
+        val query = mutableListOf("filter" to filter, "page" to page.toString())
         if (!search.isNullOrBlank()) {
             query += "q" to search
         }
@@ -224,6 +236,82 @@ class ApiClient(
             "POST", "notifications/update",
             UpdateBody(action.raw, ids, if (ids == null) true else null), UpdateBody.serializer(), NotificationUpdate.serializer(),
         )
+
+    // Configurações (16/12/2026): perfil, senha e verificação em duas etapas
+
+    suspend fun profile(): Profile = send("GET", "profile", serializer = dataOf(Profile.serializer())).data
+
+    suspend fun updateProfile(name: String): MessageData<Profile> =
+        sendJson("PUT", "profile", NameBody(name), NameBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    /** Pede a troca do e-mail de login (o código vai ao endereço novo). */
+    suspend fun requestEmailChange(email: String, currentPassword: String): MessageData<Profile> =
+        sendJson("POST", "profile/email", EmailChangeBody(email, currentPassword), EmailChangeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    suspend fun confirmEmailChange(code: String): MessageData<Profile> =
+        sendJson("POST", "profile/email/confirm", CodeBody(code), CodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    suspend fun cancelEmailChange(): MessageData<Profile> = send("DELETE", "profile/email", serializer = MessageData.serializer(Profile.serializer()))
+
+    suspend fun changePassword(current: String, password: String, confirmation: String): String =
+        sendJson("PUT", "profile/password", PasswordBody(current, password, confirmation), PasswordBody.serializer(), MessageResponse.serializer()).message
+
+    /** "Não sabe a senha atual?": o link para criar uma senha nova vai ao e-mail. */
+    suspend fun passwordLink(): String = send("POST", "profile/password/link", serializer = MessageResponse.serializer()).message
+
+    /** Ativar (ou trocar para) o app autenticador; [code] é o código atual de quem já usa a verificação. */
+    suspend fun twoFactorAuthenticator(code: String? = null): MessageData<Profile> =
+        sendJson("POST", "two-factor/totp", OptionalCodeBody(code), OptionalCodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    /** Ativar (ou trocar para) o código pelo WhatsApp; chamar de novo reenvia. */
+    suspend fun twoFactorSetupWhatsApp(code: String? = null): MessageData<Profile> =
+        sendJson("POST", "two-factor/whatsapp", OptionalCodeBody(code), OptionalCodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    /** Código pelo WhatsApp para confirmar a troca, a desativação ou os códigos novos. */
+    suspend fun twoFactorSendCode(): String = send("POST", "two-factor/code", serializer = MessageResponse.serializer()).message
+
+    suspend fun twoFactorConfirm(code: String): MessageData<Profile> =
+        sendJson("POST", "two-factor/confirm", CodeBody(code), CodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    suspend fun twoFactorCancel(): Profile = send("DELETE", "two-factor/setup", serializer = dataOf(Profile.serializer())).data
+
+    suspend fun twoFactorRecoveryCodes(code: String): MessageData<Profile> =
+        sendJson("POST", "two-factor/recovery-codes", CodeBody(code), CodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    suspend fun twoFactorDisable(code: String): MessageData<Profile> =
+        sendJson("DELETE", "two-factor", CodeBody(code), CodeBody.serializer(), MessageData.serializer(Profile.serializer()))
+
+    // O menu do site: pastas, modelos, contatos e relatórios
+
+    suspend fun folders(): List<Folder> = send("GET", "folders", serializer = dataOf(ListSerializer(Folder.serializer()))).data
+
+    suspend fun templates(search: String? = null, page: Int = 1): Page<TemplateRow> {
+        val query = mutableListOf("page" to page.toString())
+        if (!search.isNullOrBlank()) query += "q" to search
+        return send("GET", "templates", query = query, serializer = Page.serializer(TemplateRow.serializer()))
+    }
+
+    suspend fun template(id: String): TemplateDetail = send("GET", "templates/$id", serializer = dataOf(TemplateDetail.serializer())).data
+
+    /** Usar modelo: quem ocupa cada papel, na ordem do modelo; o envelope sai enviado. */
+    suspend fun useTemplate(id: String, recipients: List<TemplateRecipient>, subject: String? = null, message: String? = null): EnvelopeDetail =
+        sendJson("POST", "templates/$id/use", UseTemplateBody(recipients, subject, message), UseTemplateBody.serializer(), dataOf(EnvelopeDetail.serializer())).data
+
+    suspend fun contacts(search: String? = null, page: Int = 1): Page<Contact> {
+        val query = mutableListOf("page" to page.toString())
+        if (!search.isNullOrBlank()) query += "q" to search
+        return send("GET", "contacts", query = query, serializer = Page.serializer(Contact.serializer()))
+    }
+
+    suspend fun createContact(input: ContactInput): Contact =
+        sendJson("POST", "contacts", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+
+    suspend fun updateContact(id: Int, input: ContactInput): Contact =
+        sendJson("PUT", "contacts/$id", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+
+    suspend fun deleteContact(id: Int): String = send("DELETE", "contacts/$id", serializer = MessageResponse.serializer()).message
+
+    suspend fun reports(days: Int): Report = send("GET", "reports", query = listOf("days" to days.toString()), serializer = dataOf(Report.serializer())).data
 
     // HTTP
 
@@ -411,6 +499,24 @@ class ApiClient(
 
     @Serializable
     private data class VoidBody(val reason: String)
+
+    @Serializable
+    private data class NameBody(val name: String)
+
+    @Serializable
+    private data class EmailChangeBody(val email: String, val currentPassword: String)
+
+    @Serializable
+    private data class CodeBody(val code: String)
+
+    @Serializable
+    private data class OptionalCodeBody(val code: String?)
+
+    @Serializable
+    private data class PasswordBody(val currentPassword: String, val password: String, val passwordConfirmation: String)
+
+    @Serializable
+    private data class UseTemplateBody(val recipients: List<TemplateRecipient>, val subject: String?, val message: String?)
 
     @Serializable
     private data class Signing(val url: String)

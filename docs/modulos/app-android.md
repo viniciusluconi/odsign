@@ -11,17 +11,20 @@ Comandos: [`android/README.md`](../../android/README.md).
 
 ## 1. O que é igual ao iPhone
 
-- Telas (16/12/2026): a entrada (boas-vindas, Entrar, Criar conta em três etapas, senha nova, duas etapas e a senha que
-  liga o Google), Início (boas-vindas, o uso do mês do administrador sem plano, a área de envio, Visão geral, Acesso
-  rápido, Aguardando você com **Assinar** e os Últimos envelopes), Envelopes (a situação escolhida na gaveta, busca,
+- Telas (16/12/2026): a entrada (boas-vindas na tela inteira com as opções num painel embutido embaixo, Entrar, Criar
+  conta em três etapas, senha nova, duas etapas e a senha que liga o Google), Início (boas-vindas, o uso do mês do
+  administrador, a área de envio, Visão geral, Acesso rápido com Todos os envelopes e Aguardando você com **Assinar**),
+  Aceite via WhatsApp, Modelos (Usar modelo), Contatos, Relatórios e Plano e cobrança no site
+  (`app-menu-e-configuracoes.md`), Envelopes (a situação escolhida na gaveta, busca,
   páginas sob demanda), Envelope (situação, a ação principal no topo, Assinar na página segura, documentos com prévia,
   destinatários com forma de envio, autenticação e cada etapa, mensagem, documentos assinados, provas, e no menu ⋮
   Histórico, Reenviar e Anular com motivo), Enviar documento (Preparar: arquivos, digitalização, fotos, destinatários,
   ordem, assunto e mensagem e as conferências antes de enviar), Destinatário (contatos e recentes, papel, forma de envio,
   autenticação, CPF ou CNPJ), Notificações (Todas e Não lidas; lida, não lida e Excluir pelo gesto e pelo toque longo, e
   Excluir lidas no menu, sempre com a confirmação antes; excluir é definitivo, sem Arquivar), Pesquisar (envelopes em
-  qualquer situação), Configurações (Meu perfil, Segurança com o bloqueio, Notificações do aparelho, Ajuda e informações,
-  Sair e Excluir minha conta), Acesso suspenso e bloqueio.
+  qualquer situação), Configurações (Meu perfil com o nome e a troca do e-mail, Segurança com Alterar senha, a verificação
+  em duas etapas e o bloqueio, Notificações do aparelho, Ajuda e informações, Sair e Excluir minha conta), Acesso
+  suspenso e bloqueio.
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.
   Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`.
@@ -36,13 +39,14 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
   lidos nas telas por `Ods.colors`; o `ColorScheme` do material3 é montado com os mesmos papéis (o `primary` do esquema é
   o de texto e traço, o `--accent-600`; os fundos cheios no ultramar vêm dos componentes do ODSign). Google Sans Flex na
   escala do M3 em `sp` e as formas de 4, 8, 12, 16 e 28. `Brand` guarda só as cores do topo do site para as boas-vindas.
-- **Estrutura** (`ui/shell/Workspace.kt`): `ModalNavigationDrawer` do M3 com a gaveta (card, até 320 dp ou 85% da
-  tela, cantos de 16 do lado de dentro; logotipo, **Enviar documento** preenchido com o ícone de enviar preenchido,
-  Início, Envelopes com as situações — Todos, Aguardando você e Rascunhos com o número, Em curso, Concluídos e
-  Encerrados —, **Recentes** com os últimos 5 envelopes, e no pé Configurações e a conta, que abre Meu perfil; itens de
-  48 em pílula, o atual no primary-container); o cabeçalho único de 56 no canvas (Menu ou Voltar e o símbolo; Pesquisar,
+- **Estrutura** (`ui/shell/Workspace.kt`): a gaveta própria `PushDrawer` (card, até 320 dp ou 85% da tela, de ponta a
+  ponta; a página desliza junto e escurece, o arrasto na página abre e o na gaveta ou no fundo fecha, e a escolha só
+  acontece depois que ela fecha, `DrawerController.closeAndWait`), com os itens do menu do site: **Enviar documento**,
+  Início, Envelopes (Todos, Rascunhos, Em curso, Concluídos e as pastas), Aceite via WhatsApp, Plano e cobrança,
+  Modelos, Contatos e Relatórios (com o cadeado fora do plano) e, no pé, Configurações e a conta; itens de 48 em pílula,
+  o atual no primary-container; o cabeçalho único de 56 no canvas (Menu ou Voltar e o símbolo; Pesquisar,
   o sino com o `Badge` das não vistas e o avatar com o menu do perfil); a página da gaveta (`Destination`: Início,
-  Envelopes, Configurações) com as telas empilhadas por cima (`Route`: envelope, histórico, notificações, busca, uma seção
+  Envelopes, Aceite via WhatsApp, Modelos, Contatos, Relatórios, Configurações) com as telas empilhadas por cima (`Route`: envelope, histórico, notificações, busca, uma seção
   de Configurações, excluir a conta), que o voltar do Android desfaz uma a uma. Preparar, o destinatário, anular e a
   prévia do PDF abrem por cima de tudo com a barra de foco de 64 (`FocusBar`).
 - **Componentes** (`ui/components`): `OdsButton` (preenchido no ultramar, tonal, contornado em outline-control e de

@@ -243,18 +243,18 @@ Sair). Botões de ícone de 40 (48 de toque), ícones de 24. O título da págin
 (24/32 400; a descrição 14/20 em on-surface-variant; as ações na altura do título ou logo abaixo no celular), com 16 de
 respiro lateral.
 
-**Gaveta lateral (o menu lateral do web, no estilo do app do Claude).** Abre pelo Menu e pelo gesto da borda esquerda,
-fecha no fundo escurecido, no gesto, no voltar e ao escolher um item. Largura de 85% da tela até 320, no card, cantos de
-16 do lado de dentro. iPhone: a página desliza para a direita junto com a gaveta e escurece, como no app do Claude
-(sem a gaveta modal do sistema, que o iOS não tem); Android: a `ModalNavigationDrawer` do M3. De cima para baixo:
+**Gaveta lateral (o menu lateral do web, no estilo do app do Claude).** Abre pelo Menu e pelo arrasto na página, fecha
+no fundo escurecido, no arrasto, no voltar e ao escolher um item. Largura de 85% da tela até 320, no card, de ponta a
+ponta (por baixo das barras do sistema). Nos dois apps a página desliza para a direita junto com a gaveta, acompanha o
+dedo e escurece na mesma medida, como no app do Claude; escolher um item fecha a gaveta e só então troca a página.
+Itens (16/12/2026, `docs/modulos/app-menu-e-configuracoes.md`): os do menu lateral do site, na mesma ordem. De cima para baixo:
 logotipo do ODSign (28 de altura); **Enviar documento** (botão preenchido em pílula na largura toda, com o ícone de
-enviar preenchido; só para quem envia); os itens **Início** e **Envelopes**, este com as situações abrindo na própria
-lista (Todos, Aguardando você com o número, Rascunhos com o número, Em curso, Concluídos, Encerrados; aberto quando a
-página é a lista); itens de 48 em pílula, ícone de 24 a 12 do texto 14/20, o da página atual no primary-container com a
-tinta dele; depois, como as conversas recentes do Claude, **Recentes** (título 12/16 500 em on-surface-variant) com os
-últimos 5 envelopes, uma linha cada, que abrem o envelope; no pé, acima de uma linha, **Configurações** e a conta
-(avatar de 32, o nome 14/20 500 e a empresa ou o papel 12/16), que abre Configurações. Nenhum plano, preço ou Plano e
-cobrança (regra das lojas), nem Aceite via WhatsApp, Modelos, Contatos e Relatórios, que a API do app não tem.
+enviar preenchido; só para quem envia); **Início**; **Envelopes**, com as situações do site abrindo na própria lista
+(Todos, Rascunhos com o número, Em curso, Concluídos) e as pastas da pessoa; **Aceite via WhatsApp**; **Plano e
+cobrança** (só o administrador; abre a página do site); **Modelos**, **Contatos** e **Relatórios** (fora do plano, com o
+cadeado e o nome do plano); itens de 48 em pílula, ícone de 24 a 12 do texto 14/20, o da página atual no
+primary-container com a tinta dele; no pé, acima de uma linha, **Configurações** e a conta (avatar de 32, o nome 14/20
+500 e a empresa ou o papel 12/16), que abre Meu perfil. Sem os Recentes (16/12/2026).
 
 **Páginas.**
 - **Início** (como o `Home.vue`): "Boas-vindas, Nome"; para o administrador com limite, o uso do mês no callout do
@@ -264,9 +264,9 @@ cobrança (regra das lojas), nem Aceite via WhatsApp, Modelos, Contatos e Relat�
   "Toque para escolher os documentos"), que abre a escolha dos arquivos e, com eles, Preparar; **Visão geral** (título
   20/28 com o ícone de 24) em cartões de destaque (`.ods-feature-card`: contêiner do primary, raio 12, o ícone de 20 num
   círculo de 40 no card, o nome 14/20 600 e o número à direita): Aguardando outras pessoas, Rascunhos e Concluídos (6
-  meses), que abrem a lista; **Acesso rápido**: Notificações e Verificar autenticidade; **Aguardando você** (cartão de
-  conteúdo com a lista: avatar, assunto, "De Fulano · há 2 h" e **Assinar**) e, só nos apps, **Últimos envelopes** com
-  **Ver todos**.
+  meses), que abrem a lista; **Acesso rápido**: Todos os envelopes, Notificações e Verificar autenticidade; **Aguardando você**
+  (cartão de conteúdo com a lista: avatar, assunto, "De Fulano · há 2 h" e **Assinar**). Sem os Últimos envelopes
+  (16/12/2026).
 - **Envelopes**: o título é a situação escolhida; a busca em pílula de 40 (surface-container-high, lupa à direita) e a lista
   num cartão (assunto 14/20 500, destinatários, o chip da situação, quem falta e o prazo; o indicador de progresso só em
   curso); puxar para atualizar e as páginas sob demanda.
@@ -288,11 +288,16 @@ cobrança (regra das lojas), nem Aceite via WhatsApp, Modelos, Contatos e Relat�
 - **Notificações**: o título, as abas de página do M3 (**Todas** e **Não lidas**, só o texto, alinhadas à margem) e o menu
   ⋮ (Marcar todas como lidas, Excluir lidas); avisos em linhas com o ícone no círculo cinza-claro, o título, o texto, o
   quando e o ponto de não lida; lida, não lida e Excluir pelo gesto e pelo toque longo, sempre com a confirmação antes.
-- **Configurações** (as seções do web que a API do app tem): **Meu perfil** (nome, e-mail, papel e empresa, só leitura,
-  com **Editar no site**), **Segurança** (bloquear com a biometria; a verificação em duas etapas e a senha no site),
+- **Configurações** (as seções do web que a API do app tem): **Meu perfil** (o nome, a troca do e-mail de login pelo
+  código e o celular só leitura), **Segurança** (Alterar senha, a verificação em duas etapas completa e o bloqueio pela
+  biometria),
   **Notificações** (as do aparelho e o atalho para as do sistema), **Ajuda e informações** (Central de ajuda, Termos de
   uso, Política de privacidade e a versão), **Sair** e **Excluir minha conta**.
-- Entrada (boas-vindas, Entrar, Criar conta, senha nova, duas etapas e o Google): o `AuthLayout` do web no celular (o
+- Modelos, Contatos, Relatórios e Aceite via WhatsApp: `docs/modulos/app-menu-e-configuracoes.md`.
+- Boas-vindas na tela inteira (o fundo do topo do site de ponta a ponta), com as opções de entrar num painel embutido
+  embaixo, colado nas bordas e passando por baixo da barra do sistema (Primeiros passos e Já tenho uma conta dão lugar,
+  no mesmo painel, ao Google, à Apple no iPhone, ao e-mail e aos termos), sem folha por cima.
+- Entrada (Entrar, Criar conta, senha nova, duas etapas e o Google): o `AuthLayout` do web no celular (o
   logotipo, o ícone num círculo do primary-container, o título 24/32 centrado, o subtítulo, os campos contornados e as
   ações no pé), com as telas de código no desenho das contas do Google (caixas do código, **Reenviar código** com a
   contagem e **Tentar de outra forma**). Acesso suspenso e o bloqueio pela biometria no mesmo desenho.

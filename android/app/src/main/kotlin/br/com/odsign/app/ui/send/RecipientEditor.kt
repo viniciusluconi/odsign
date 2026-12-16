@@ -77,6 +77,7 @@ fun RecipientEditor(
     isNew: Boolean,
     capabilities: Capabilities?,
     recent: List<RecentRecipient>,
+    whatsapp: Boolean = false,
     onSave: (DraftRecipient) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
@@ -86,7 +87,7 @@ fun RecipientEditor(
     val context = LocalContext.current
     val c = Ods.colors
     val channels = Channel.entries.filter { capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
-    val problems = if (attempted) value.problems(capabilities) else emptyList()
+    val problems = if (attempted) (if (whatsapp) value.whatsappProblems() else value.problems(capabilities)) else emptyList()
 
     // O código por e-mail só vale com o envio por e-mail.
     LaunchedEffect(value.channel) {
@@ -113,7 +114,7 @@ fun RecipientEditor(
 
     fun save() {
         attempted = true
-        if (value.problems(capabilities).isEmpty()) {
+        if ((if (whatsapp) value.whatsappProblems() else value.problems(capabilities)).isEmpty()) {
             onSave(value)
             onClose()
         }
@@ -133,7 +134,29 @@ fun RecipientEditor(
             ) {
                 if (problems.isNotEmpty()) ProblemList(problems)
 
-                ContentCard(title = "Destinatário") {
+                if (whatsapp) ContentCard(title = "Destinatário") {
+                    // Aceite via WhatsApp: o nome, o celular e o que a pessoa confirma na conversa.
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OdsTextField(
+                            value.name, { value = value.copy(name = it) }, "Nome", capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next, testTag = "recipient-name",
+                        )
+                        OdsTextField(
+                            value.phone, { value = value.copy(phone = PhoneNumber.typing(it), channel = Channel.WHATSAPP) }, "Celular com DDD (WhatsApp)",
+                            keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
+                        )
+                        Text("O que a pessoa confirma", style = MaterialTheme.typography.labelLarge, color = c.onSurface, modifier = Modifier.padding(top = 8.dp))
+                        SegmentedControl(
+                            listOf("Só o CPF", "CPF e foto do documento"), if (value.whatsappDocument) 1 else 0,
+                            { value = value.copy(whatsappDocument = it == 1, channel = Channel.WHATSAPP) },
+                        )
+                        Text(
+                            if (value.whatsappDocument) "A pessoa informa o CPF e fotografa a frente do documento pessoal pela câmera do WhatsApp." else "A pessoa informa o CPF e aceita na conversa.",
+                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!whatsapp) ContentCard(title = "Destinatário") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OdsTextField(
                             value.name, { value = value.copy(name = it) }, "Nome", capitalization = KeyboardCapitalization.Words,
@@ -162,7 +185,7 @@ fun RecipientEditor(
                     }
                 }
 
-                if (value.kind.signs) {
+                if (value.kind.signs && !whatsapp) {
                     // As indisponíveis não aparecem; a já escolhida que deixou de valer fica, com o motivo.
                     val methods = capabilities?.visibleMethods(value.channel, value.authMethod)
                         ?: AuthMethod.entries.filter { it != AuthMethod.EMAIL || value.channel == Channel.EMAIL }

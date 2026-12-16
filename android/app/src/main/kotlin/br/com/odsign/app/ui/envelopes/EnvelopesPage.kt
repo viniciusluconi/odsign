@@ -65,6 +65,9 @@ fun EnvelopeFilter.label(): String = when (this) {
     else -> label
 }
 
+/** O filtro da lista na API: a pasta escolhida (`f{id}`) ou a situação. */
+fun listKey(app: AppModel): String = app.envelopesFolder?.key ?: app.envelopesFilter.raw
+
 class EnvelopeListModel {
     var items by mutableStateOf<List<EnvelopeRow>>(emptyList())
     var meta by mutableStateOf<PageMeta?>(null)
@@ -77,10 +80,10 @@ class EnvelopeListModel {
     private var loadedKey: String? = null
 
     suspend fun reload(app: AppModel) {
-        val key = "${app.envelopesFilter.raw}|$search"
+        val key = "${listKey(app)}|$search"
         loading = items.isEmpty() || loadedKey != key
         try {
-            val page = app.api.envelopes(app.envelopesFilter, search, 1)
+            val page = app.api.envelopes(listKey(app), search, 1)
             items = page.data
             meta = page.meta
             if (loadedKey != key) list.scrollToItem(0)
@@ -100,7 +103,7 @@ class EnvelopeListModel {
         if (!meta.hasMore || loadingMore) return
         loadingMore = true
         try {
-            val page = app.api.envelopes(app.envelopesFilter, search, meta.page + 1)
+            val page = app.api.envelopes(listKey(app), search, meta.page + 1)
             val known = items.map { it.id }.toSet()
             items = items + page.data.filter { it.id !in known }
             this.meta = page.meta
@@ -120,7 +123,7 @@ class EnvelopeListModel {
 fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        snapshotFlow { app.envelopesFilter to model.search }.distinctUntilChanged().collectLatest { (_, search) ->
+        snapshotFlow { listKey(app) to model.search }.distinctUntilChanged().collectLatest { (_, search) ->
             if (search.isNotEmpty()) delay(350)
             model.reload(app)
         }
@@ -131,6 +134,7 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
             .collectLatest { (last, total) -> if (last != null && total > 0 && last >= total - 2) model.loadMore(app) }
     }
     val filter = app.envelopesFilter
+    val folder = app.envelopesFolder
     Refreshable(model.refreshing, onRefresh = {
         scope.launch {
             model.refreshing = true
@@ -146,7 +150,7 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
             ) {
                 item {
                     PageHeader(
-                        filter.label(),
+                        folder?.name ?: filter.label(),
                         actions = if (app.me?.user?.canSend == true) {
                             { OdsButton("Enviar documento", { app.startNewEnvelope() }, kind = ButtonKind.PRIMARY, icon = "SendFilled", testTag = "envelopes-send") }
                         } else {
@@ -169,7 +173,7 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
                         ContentCard {
                             EmptyState(
                                 icon = if (model.search.isEmpty()) "Inbox" else "Search",
-                                title = if (model.search.isEmpty()) filter.emptyMessage else "Nada encontrado para “${model.search}”.",
+                                title = if (model.search.isEmpty()) (if (folder != null) "Nenhum envelope nesta pasta." else filter.emptyMessage) else "Nada encontrado para “${model.search}”.",
                                 message = if (model.search.isEmpty()) null else "Pesquise pelo assunto ou pelo nome ou e-mail de um destinatário.",
                             )
                         }
