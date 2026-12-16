@@ -25,14 +25,13 @@ class LegalNotify extends Command
     protected $description = 'Avisa os administradores da versão nova da Política de privacidade e do Acordo de tratamento de dados';
 
     /** Texto da versão atual (LegalInfo::VERSION). */
-    public const SUMMARY = 'Envio com IA (Anthropic), assinatura pelo WhatsApp (Meta) e fim do chat e do atendimento pelo WhatsApp.';
+    public const SUMMARY = 'Entrada na conta conferida pelo Firebase Authentication, do Google.';
 
     public const LINES = [
-        'Publicamos a versão 2.17 da Política de privacidade, do Acordo de tratamento de dados e dos Termos de uso do ODSign, em vigor desde 11/12/2026.',
-        'Envio com IA: quando alguém da sua conta escolhe Enviar com IA ou Preencher com IA, o documento é lido por uma inteligência artificial da Anthropic, dos Estados Unidos, só para sugerir quem assina. O envio sem IA continua igual, e o administrador pode desligar as opções com IA em Configurações › Dados da empresa.',
-        'Assinatura pelo WhatsApp: quando o remetente escolhe essa forma, quem assina recebe o documento no WhatsApp e assina pelos botões, com o CPF. Para isso, a Meta recebe o documento e o CPF digitado.',
-        'O chat e o atendimento pelo WhatsApp foram encerrados: o suporte é pelo Fale conosco e pelo e-mail, e não lemos o que chega ao nosso número do WhatsApp.',
-        'A Anthropic, para o envio com IA, e a Meta, para a assinatura pelo WhatsApp, estão na lista de suboperadores do Acordo. Se não concordar, fale conosco: você pode desligar a IA da conta ou cancelar o plano sem multa, com reembolso proporcional.',
+        'Publicamos a versão 2.18 da Política de privacidade do ODSign, em vigor desde 16/12/2026. O Acordo de tratamento de dados e os Termos de uso não mudaram.',
+        'A entrada no site e nos apps do ODSign passa a ser conferida pelo Firebase Authentication, do Google. Para isso, o Google guarda de cada usuário o e-mail, o nome, o hash da senha (nunca a senha em si) e o vínculo com o Google ou a Apple, quando usado, e recebe o endereço IP e os dados do navegador ou do aparelho a cada entrada.',
+        'Nada muda no jeito de entrar: a senha de cada pessoa continua a mesma. O celular, a empresa, o CPF ou CNPJ e os dados dos envelopes não vão ao Google por essa entrada.',
+        'Se tiver dúvidas, fale conosco pelo canal de privacidade indicado na Política.',
     ];
 
     public function handle(Notifier $notifier, AccountAlerts $alerts): int
