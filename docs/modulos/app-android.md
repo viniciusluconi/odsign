@@ -217,6 +217,7 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 - **Envio ao Play**, no disparo manual (Actions › Android › Run workflow) ou por uma tag `android-v*`:
   - `interno`: AAB assinado enviado aos testes internos, que saem na hora para os testadores;
   - `producao`: enviado à Produção como rascunho, para conferir e mandar à análise no Play Console;
+  - `promover`: leva a versão mais nova dos testes internos à Produção, sem gerar AAB, e a envia à análise do Google. Sem a publicação gerenciada, ela sai sozinha quando aprovada;
   - `situacao`: só mostra as faixas.
 - **Script do envio:** `android/scripts/play.php` (Google Play Developer API, só PHP com curl). As notas da versão vêm do primeiro bloco de "Notas da versão" de `android/metadata/pt-BR/textos.md`.
 - **Sem chave de conta de serviço guardada:** o envio usa a federação de identidade do Google Cloud, no projeto `odsign-76992`.
