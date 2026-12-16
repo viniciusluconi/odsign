@@ -9,15 +9,62 @@ public struct Me: Codable, Hashable, Sendable {
     public let links: AppLinks
     /// Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off; ausente nas respostas antigas.
     public let firebaseSession: String?
+    /// Itens do menu lateral do site na gaveta (16/12/2026); ausente nas respostas antigas (a gaveta fica só com o básico).
+    public let features: AppFeatures?
 
-    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks, firebaseSession: String? = nil) {
+    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks, firebaseSession: String? = nil, features: AppFeatures? = nil) {
         self.user = user
         self.account = account
         self.capabilities = capabilities
         self.notifications = notifications
         self.links = links
         self.firebaseSession = firebaseSession
+        self.features = features
     }
+
+    /// A pessoa pode enviar e a conta tem o Aceite via WhatsApp no menu (disponível, fora do plano com o cadeado ou
+    /// indisponível com um motivo para a página; desligado ou não ativado na plataforma, o item some), como no site.
+    public var showsWhatsAppSigning: Bool {
+        guard user.canSend, let item = features?.whatsappSigning else { return false }
+        return item.available || item.locked != nil || !(item.code == nil || item.code == "off" || item.code == "not_ready")
+    }
+}
+
+/// Itens do menu lateral do site que dependem da conta (`me.features`): disponível ou, fora do plano, o nome do plano
+/// que libera (o cadeado).
+public struct AppFeatures: Codable, Hashable, Sendable {
+    public let templates: FeatureState
+    public let contacts: FeatureState
+    public let reports: FeatureState
+    public let folders: FeatureState
+    public let whatsappSigning: FeatureState
+
+    public init(templates: FeatureState, contacts: FeatureState, reports: FeatureState, folders: FeatureState, whatsappSigning: FeatureState) {
+        self.templates = templates
+        self.contacts = contacts
+        self.reports = reports
+        self.folders = folders
+        self.whatsappSigning = whatsappSigning
+    }
+}
+
+/// Situação de um item do menu: `available`; `locked` com o plano mais barato que tem; no Aceite via WhatsApp, o `code`
+/// (off, not_ready, plan, quota…) e o motivo (`reason`, que completa "O aceite via WhatsApp …").
+public struct FeatureState: Codable, Hashable, Sendable {
+    public let available: Bool
+    public let locked: String?
+    public let code: String?
+    public let reason: String?
+
+    public init(available: Bool, locked: String? = nil, code: String? = nil, reason: String? = nil) {
+        self.available = available
+        self.locked = locked
+        self.code = code
+        self.reason = reason
+    }
+
+    /// O item aparece no menu: disponível ou com o cadeado.
+    public var isListed: Bool { available || locked != nil }
 }
 
 public struct MeUser: Codable, Hashable, Sendable {
@@ -115,12 +162,15 @@ public struct AppLinks: Codable, Hashable, Sendable {
     public let help: String
     public let terms: String
     public let privacy: String
+    /// Plano e cobrança no site (só para o administrador da conta; a página abre no navegador do app).
+    public let plan: String?
 
-    public init(web: String, help: String, terms: String, privacy: String) {
+    public init(web: String, help: String, terms: String, privacy: String, plan: String? = nil) {
         self.web = web
         self.help = help
         self.terms = terms
         self.privacy = privacy
+        self.plan = plan
     }
 }
 

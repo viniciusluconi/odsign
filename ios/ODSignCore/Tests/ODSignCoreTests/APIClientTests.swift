@@ -116,6 +116,132 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(body.hasSuffix("--B--\r\n"))
     }
 
+    func testWhatsAppAcceptanceForm() {
+        var draft = EnvelopeDraft(subject: "Termo", mode: .whatsapp, requiresDocumentPhoto: true)
+        draft.files = [UploadFile(filename: "termo.pdf", mimeType: "application/pdf", data: Data("PDF".utf8))]
+        draft.recipients = [DraftRecipient(name: "Ana", email: "ana@x.com.br", phone: "(11) 98765-4321", channel: .email, authMethod: .selfie)]
+        XCTAssertTrue(draft.problems(capabilities: SampleData.me.capabilities).isEmpty)
+        let body = String(decoding: draft.multipartForm(boundary: "B").finished(), as: UTF8.self)
+        XCTAssertTrue(body.contains("name=\"mode\"\r\n\r\nwhatsapp\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][channel]\"\r\n\r\nwhatsapp\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][auth_methods][]\"\r\n\r\nwhatsapp_sign\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][auth_methods][]\"\r\n\r\ndocument\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][phone]\"\r\n\r\n+5511987654321\r\n"))
+        XCTAssertFalse(body.contains("recipients[0][email]"), "no aceite via WhatsApp, só o celular")
+        XCTAssertFalse(body.contains("recipients[0][auth_method]\""), "a forma vai na lista")
+
+        draft.requiresDocumentPhoto = false
+        let cpfOnly = String(decoding: draft.multipartForm(boundary: "B").finished(), as: UTF8.self)
+        XCTAssertFalse(cpfOnly.contains("\r\n\r\ndocument\r\n"), "Só o CPF")
+
+        draft.files.append(UploadFile(filename: "outro.pdf", mimeType: "application/pdf", data: Data("PDF".utf8)))
+        draft.recipients[0].phone = ""
+        let problems = draft.problems(capabilities: SampleData.me.capabilities)
+        XCTAssertTrue(problems.contains { $0.contains("um documento por vez") })
+        XCTAssertTrue(problems.contains { $0.contains("celular") })
+    }
+
+    func testSettingsAndLibraryRequests() async throws {
+        let transport = RecordingTransport(body: #"{"data":[],"meta":{"page":1,"per_page":20,"total":0,"last_page":1}}"#)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try await client.envelopes(scope: .folder(id: 4, name: "Clientes"))
+        _ = try await client.templates(search: " contrato ")
+        let requests = transport.requests
+        XCTAssertEqual(URLComponents(url: try XCTUnwrap(requests[0].url), resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "filter" }?.value, "f4")
+        XCTAssertEqual(URLComponents(url: try XCTUnwrap(requests[1].url), resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value, "contrato")
+
+        // Contato: os campos apagados vão como null (o PUT limpa).
+        let body = try JSONCoding.encoder().encode(ContactInput(name: " Ana ", phone: "(11) 98765-4321").body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["name"] as? String, "Ana")
+        XCTAssertEqual(json["phone"] as? String, "+5511987654321")
+        XCTAssertTrue(json["tax_id"] is NSNull)
+        XCTAssertTrue(json.keys.contains("email"))
+
+        // Usar modelo: cada papel com a forma de envio.
+        let role = TemplateRole(id: 1, role: "Cliente", type: "signer", name: nil, email: nil, phone: "5511987654321", channel: "whatsapp", authMethod: "link", routingOrder: 1)
+        var fill = TemplateFill(role: role, capabilities: SampleData.me.capabilities)
+        XCTAssertEqual(fill.channel, .whatsapp)
+        XCTAssertEqual(fill.phone, "(11) 98765-4321")
+        XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem fica como Cliente."])
+        fill.name = "Bruno"
+        XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
+        XCTAssertEqual(fill.body, TemplateUseRecipient(name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
+        fill.channel = .email
+        XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
+    }
+
+    func testMockServerSettingsAndLibrary() async throws {
+        let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
+        let me = try await client.me()
+        XCTAssertNotNil(me.links.plan)
+        XCTAssertTrue(me.showsWhatsAppSigning)
+
+        // Duas etapas: ativa pelo app autenticador, recebe os códigos, gera novos e desativa com o código atual.
+        var profile = try await client.profile()
+        XCTAssertFalse(profile.twoFactor.enabled)
+        let started = try await client.startTwoFactor(method: TwoFactorSetup.totp)
+        XCTAssertNotNil(started.setup?.uri)
+        do {
+            _ = try await client.confirmTwoFactor(code: "000000")
+            XCTFail("código errado")
+        } catch let error as APIError {
+            XCTAssertEqual(error.errors(for: "code").count, 1)
+        }
+        let confirmed = try await client.confirmTwoFactor(code: "123456")
+        XCTAssertEqual(confirmed.recoveryCodes.count, 8)
+        XCTAssertTrue(confirmed.profile.twoFactor.enabled)
+        let switched = try await client.startTwoFactor(method: TwoFactorSetup.whatsapp, code: "123456")
+        XCTAssertEqual(switched.setup?.isWhatsApp, true)
+        let kept = try await client.confirmTwoFactor(code: "654321")
+        XCTAssertTrue(kept.recoveryCodes.isEmpty, "trocar a forma mantém os códigos")
+        XCTAssertTrue(kept.profile.twoFactor.usesWhatsApp)
+        let renewed = try await client.regenerateRecoveryCodes(code: "123456")
+        XCTAssertEqual(renewed.recoveryCodes.count, 8)
+        profile = try await client.disableTwoFactor(code: "123456").profile
+        XCTAssertFalse(profile.twoFactor.enabled)
+
+        // E-mail pelo código.
+        let pending = try await client.requestEmailChange(email: "carla@novo.com.br", currentPassword: "segredo")
+        XCTAssertEqual(pending.profile.emailChange, "carla@novo.com.br")
+        let changed = try await client.confirmEmailChange(code: "123456")
+        XCTAssertEqual(changed.profile.email, "carla@novo.com.br")
+        XCTAssertNil(changed.profile.emailChange)
+        let password = try await client.changePassword(current: "a", password: "segredo1", confirmation: "segredo1")
+        XCTAssertEqual(password, "Senha alterada.")
+
+        // Pastas, modelos, contatos e relatórios.
+        let folders = try await client.folders()
+        let inFolder = try await client.envelopes(scope: EnvelopeScope(folder: folders[0]))
+        XCTAssertEqual(inFolder.data.count, folders[0].count)
+        let templates = try await client.templates()
+        let template = try await client.template(id: templates.data[0].id)
+        let fills = template.recipients.map { role -> TemplateUseRecipient in
+            var fill = TemplateFill(role: role, capabilities: me.capabilities)
+            fill.name = "Pessoa \(role.role)"
+            fill.email = "pessoa@exemplo.com.br"
+            return fill.body
+        }
+        let sent = try await client.useTemplate(id: template.id, TemplateUse(recipients: fills))
+        XCTAssertEqual(sent.envelopeStatus, .sent)
+        let all = try await client.envelopes(filter: .all)
+        XCTAssertEqual(all.data.first?.id, sent.id)
+
+        let added = try await client.createContact(ContactInput(name: "Zélia Prado", email: "zelia@exemplo.com.br"))
+        XCTAssertEqual(added.message, "Contato adicionado.")
+        let edited = try await client.updateContact(id: added.data.id, ContactInput(name: "Zélia Prado", company: "Prado & Filhos"))
+        XCTAssertNil(edited.data.email)
+        let found = try await client.contacts(search: "zélia")
+        XCTAssertEqual(found.data.count, 1)
+        _ = try await client.deleteContact(id: added.data.id)
+        let gone = try await client.contacts(search: "zélia")
+        XCTAssertTrue(gone.data.isEmpty)
+
+        let report = try await client.reports(days: 90)
+        XCTAssertEqual(report.days, 90)
+        XCTAssertEqual(report.totals.sent, report.series.reduce(0) { $0 + $1.sent })
+    }
+
     func testFilenameFromContentDisposition() {
         XCTAssertEqual(APIClient.filename(from: "attachment; filename=\"Contrato assinado.pdf\""), "Contrato assinado.pdf")
         XCTAssertEqual(APIClient.filename(from: "inline; filename=contrato.pdf; size=3"), "contrato.pdf")
