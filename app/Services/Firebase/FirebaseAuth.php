@@ -166,6 +166,40 @@ class FirebaseAuth
         $this->update($uid, ['validSince' => (string) ($at ?? time())]);
     }
 
+    /**
+     * Vários usuários de uma vez (até 100 por chamada).
+     *
+     * @param  list<string>  $uids
+     * @return array<string, array<string, mixed>> por uid; quem não existe fica de fora
+     */
+    public function lookupMany(array $uids): array
+    {
+        $found = [];
+        foreach (array_chunk($uids, 100) as $chunk) {
+            foreach ((array) $this->call('accounts:lookup', ['localId' => $chunk])->json('users', []) as $user) {
+                $found[(string) $user['localId']] = $user;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Exclui vários usuários (até 1000 por chamada), mesmo os que não existem mais.
+     *
+     * @param  list<string>  $uids
+     * @return int quantos falharam
+     */
+    public function deleteMany(array $uids): int
+    {
+        $failed = 0;
+        foreach (array_chunk($uids, self::IMPORT_BATCH) as $chunk) {
+            $failed += count((array) $this->call('accounts:batchDelete', ['localIds' => $chunk, 'force' => true])->json('errors', []));
+        }
+
+        return $failed;
+    }
+
     public function delete(string $uid): void
     {
         $this->call('accounts:delete', ['localId' => $uid], allowMissing: true);

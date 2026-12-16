@@ -24,9 +24,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Feito em 16/12/2026: Fase 0 publicada (base, sem efeito para os clientes); console (e-mail e senha e Apple ligados,
   exclusão pelo cliente desligada, teste real da importação bcrypt); Política de privacidade 2.18 publicada
   (`docs/legal/textos-2.18.md`) com o aviso aos administradores. A Fase 1 está liberada.
-- Falta, e só o dono pode fazer: criar a conta Google de `suporte@odsign.com.br` (com o código que chega à caixa), para
-  ela virar o e-mail de suporte no Firebase e na tela de consentimento do projeto ODSign OAuth; depois disso, o provedor
-  Google é ligado no Firebase.
+- Feito em 16/12/2026: provedor Google ligado no Firebase (e-mail de suporte `vluconi@gmail.com`, por decisão do dono)
+  e Fase 1 (espelho dos usuários no Firebase). Próxima: a Fase 2 (entrada pelo Firebase no site).
 
 ### Envio com IA e assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/anthropic.md`, `docs/integracoes/whatsapp.md`)
 

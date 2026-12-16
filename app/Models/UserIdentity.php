@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Firebase\FirebaseMirror;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +21,23 @@ class UserIdentity extends Model
     protected $hidden = ['secret'];
 
     protected $casts = ['linked_at' => 'datetime', 'last_used_at' => 'datetime', 'secret' => 'encrypted'];
+
+    /** Vínculo novo, trocado ou desfeito: a cópia no Firebase leva os provedores (FirebaseMirror). */
+    protected static function booted(): void
+    {
+        $sync = static function (UserIdentity $identity): void {
+            if ($user = User::find($identity->user_id)) {
+                app(FirebaseMirror::class)->queue($user);
+            }
+        };
+        static::created($sync);
+        static::deleted($sync);
+        static::updated(function (UserIdentity $identity) use ($sync) {
+            if ($identity->wasChanged(['subject', 'email', 'provider'])) {
+                $sync($identity);
+            }
+        });
+    }
 
     public function user(): BelongsTo
     {

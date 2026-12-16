@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ForgetFirebaseAccount;
+use App\Jobs\SyncFirebaseUser;
 use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\Auth\IdTokens;
 use App\Services\Firebase\FirebaseAuth;
+use App\Services\Firebase\FirebaseMirror;
 use App\Services\Push\FcmClient;
 use App\Services\Sms\FirebasePhoneAuth;
 use Firebase\JWT\JWT;
@@ -14,6 +17,7 @@ use Firebase\JWT\Key;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -47,12 +51,7 @@ class FirebaseAuthTest extends TestCase
             IdTokens::FIREBASE_KEYS => Http::response(['keys' => [['kty' => 'RSA', 'kid' => 'fb', 'use' => 'sig', 'alg' => 'RS256', 'n' => $b64($details['rsa']['n']), 'e' => $b64($details['rsa']['e'])]]]),
             IdTokens::FIREBASE_SESSION_KEYS => Http::response(['sess' => $cert]),
             FcmClient::TOKEN_URI => Http::response(['access_token' => 'token-de-acesso']),
-            FirebaseAuth::BASE.'*' => fn (Request $r) => Http::response(match (true) {
-                str_ends_with($r->url(), 'accounts:query') => ['recordsCount' => '3'],
-                str_ends_with($r->url(), 'accounts:batchCreate') => ['error' => [['index' => 1, 'message' => 'email exists']]],
-                str_ends_with($r->url(), ':createSessionCookie') => ['sessionCookie' => 'cookie-de-sessao'],
-                default => [],
-            }),
+            FirebaseAuth::BASE.'*' => fn (Request $r) => Http::response($this->firebaseResponse($r)),
         ]);
         Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => [
             'api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => self::PROJECT, 'app_id' => '1:1234567890:web:abc123def456',
@@ -60,6 +59,44 @@ class FirebaseAuthTest extends TestCase
         config(['mobile.fcm.service_account' => json_encode([
             'project_id' => self::PROJECT, 'client_email' => 'firebase-adminsdk@'.self::PROJECT.'.iam.gserviceaccount.com', 'private_key' => $this->rsa,
         ])]);
+    }
+
+    /** @var array<string, array<string, mixed>> cópias guardadas pelo Firebase falso */
+    protected array $remote = [];
+
+    /** Firebase falso: guarda as cópias importadas, responde às consultas e apaga. */
+    protected function firebaseResponse(Request $r): array
+    {
+        $url = $r->url();
+        if (str_ends_with($url, 'accounts:batchCreate')) {
+            $errors = [];
+            foreach ($r['users'] as $i => $user) {
+                if ($user['localId'] === 'erro') {
+                    $errors[] = ['index' => $i, 'message' => 'email exists'];
+
+                    continue;
+                }
+                $this->remote[$user['localId']] = $user + ['providerUserInfo' => []];
+            }
+
+            return $errors ? ['error' => $errors] : [];
+        }
+        if (str_ends_with($url, 'accounts:lookup')) {
+            return ['users' => array_values(array_intersect_key($this->remote, array_flip($r['localId'])))];
+        }
+        if (str_ends_with($url, 'accounts:batchDelete')) {
+            foreach ($r['localIds'] as $uid) {
+                unset($this->remote[$uid]);
+            }
+
+            return [];
+        }
+
+        return match (true) {
+            str_ends_with($url, 'accounts:query') => ['recordsCount' => '3'],
+            str_ends_with($url, ':createSessionCookie') => ['sessionCookie' => 'cookie-de-sessao'],
+            default => [],
+        };
     }
 
     protected function idToken(array $claims = [], string $kid = 'fb'): string
@@ -124,7 +161,7 @@ class FirebaseAuthTest extends TestCase
 
     public function test_import_sends_bcrypt_and_returns_errors_by_position(): void
     {
-        $errors = app(FirebaseAuth::class)->import([['localId' => 'ods-1'], ['localId' => 'ods-2']]);
+        $errors = app(FirebaseAuth::class)->import([['localId' => 'ods-1'], ['localId' => 'erro']]);
 
         $this->assertSame([1 => 'email exists'], $errors);
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/projects/'.self::PROJECT.'/accounts:batchCreate')
@@ -168,5 +205,113 @@ class FirebaseAuthTest extends TestCase
 
         $user->forceFill(['firebase_uid' => 'ods-'.$user->id])->save();
         $this->assertTrue(FirebaseAuth::userFor('ods-'.$user->id)->is($user));
+    }
+
+    public function test_import_copies_every_user_links_the_uid_and_turns_the_mirror_on(): void
+    {
+        $users = User::factory()->count(3)->create();
+        $this->assertFalse(app(FirebaseMirror::class)->enabled());
+
+        $this->artisan('firebase:import-users', ['--dry-run' => true])->expectsOutputToContain('Seriam copiados: 3')->assertSuccessful();
+        $this->assertSame([], $this->remote);
+
+        $this->artisan('firebase:import-users')->expectsOutputToContain('Copiados: 3 de 3')->assertSuccessful();
+        $this->assertTrue(app(FirebaseMirror::class)->enabled());
+        foreach ($users as $user) {
+            $this->assertSame('ods-'.$user->id, $user->fresh()->firebase_uid);
+            $this->assertNotNull($user->fresh()->firebase_synced_at);
+            $this->assertArrayHasKey('ods-'.$user->id, $this->remote);
+        }
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'accounts:batchCreate') && $r['allowOverwrite'] === true);
+
+        $this->artisan('firebase:audit')->expectsOutputToContain('Sem divergências: 3')->assertSuccessful();
+    }
+
+    public function test_mirror_off_queues_nothing(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $user->update(['email' => 'outro@exemplo.com']);
+        $user->delete();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_mirror_on_queues_the_copy_only_for_fields_that_go_to_firebase(): void
+    {
+        app(FirebaseMirror::class)->turn(true);
+        Queue::fake();
+        $user = User::factory()->create();
+        Queue::assertPushed(SyncFirebaseUser::class, 1);
+
+        // Com a cópia ainda na fila, outra mudança não agenda de novo (a da fila lê o usuário na hora).
+        $user->update(['name' => 'Outro nome']);
+        Queue::assertPushed(SyncFirebaseUser::class, 1);
+        $this->startProcessing($user); // a cópia começou a ser gravada: a trava sai
+
+        $user->update(['last_login_at' => now()]);
+        Queue::assertPushed(SyncFirebaseUser::class, 1);
+
+        $user->update(['password' => 'outra-senha']);
+        Queue::assertPushed(SyncFirebaseUser::class, 2);
+        $this->startProcessing($user);
+
+        UserIdentity::create(['user_id' => $user->id, 'provider' => UserIdentity::GOOGLE, 'subject' => 'g-1', 'linked_at' => now()]);
+        Queue::assertPushed(SyncFirebaseUser::class, 3);
+
+        $user->forceFill(['firebase_uid' => 'ods-'.$user->id])->saveQuietly();
+        $user->delete();
+        Queue::assertPushed(ForgetFirebaseAccount::class, fn ($job) => $job->uid === 'ods-'.$user->id);
+    }
+
+    /** O worker pegou a cópia da fila: a trava de ShouldBeUniqueUntilProcessing sai. */
+    protected function startProcessing(User $user): void
+    {
+        Cache::lock('laravel_unique_job:'.SyncFirebaseUser::class.':'.$user->id)->forceRelease();
+    }
+
+    public function test_sync_job_rewrites_the_copy_with_the_new_password_and_providers(): void
+    {
+        app(FirebaseMirror::class)->turn(true);
+        $user = User::factory()->create(['password' => 'antiga123']);
+        $user->update(['password' => 'nova12345']);
+        UserIdentity::create(['user_id' => $user->id, 'provider' => UserIdentity::APPLE, 'subject' => 'apple-1', 'linked_at' => now()]);
+
+        $copy = $this->remote['ods-'.$user->id];
+        $this->assertTrue(password_verify('nova12345', base64_decode($copy['passwordHash'])));
+        $this->assertSame('apple.com', $copy['providerUserInfo'][0]['providerId']);
+        $this->assertSame('ods-'.$user->id, $user->fresh()->firebase_uid);
+    }
+
+    public function test_deleted_user_is_removed_from_firebase(): void
+    {
+        app(FirebaseMirror::class)->turn(true);
+        $user = User::factory()->create();
+        $this->assertArrayHasKey('ods-'.$user->id, $this->remote);
+
+        $user->fresh()->delete();
+
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'accounts:delete') && $r['localId'] === 'ods-'.$user->id);
+    }
+
+    public function test_audit_points_out_users_without_a_copy(): void
+    {
+        $user = User::factory()->create();
+
+        $this->artisan('firebase:audit')->expectsOutputToContain("Usuário {$user->id}: sem vínculo no ODSign, sem cópia no Firebase")->assertFailed();
+    }
+
+    public function test_purge_needs_confirmation_then_removes_the_copies_and_turns_the_mirror_off(): void
+    {
+        $user = User::factory()->create();
+        $this->artisan('firebase:import-users')->assertSuccessful();
+
+        $this->artisan('firebase:purge')->assertFailed();
+        $this->assertArrayHasKey('ods-'.$user->id, $this->remote);
+
+        $this->artisan('firebase:purge', ['--confirm' => true])->expectsOutputToContain('1 cópias excluídas')->assertSuccessful();
+        $this->assertSame([], $this->remote);
+        $this->assertNull($user->fresh()->firebase_uid);
+        $this->assertFalse(app(FirebaseMirror::class)->enabled());
     }
 }

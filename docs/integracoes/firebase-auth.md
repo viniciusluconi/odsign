@@ -35,7 +35,7 @@ A migração é em fases. Cada fase é desligada pela sua funcionalidade, e ning
 | Fase | O que muda | Como desfazer |
 |---|---|---|
 | 0. Base (feita, 16/12/2026) | Console configurado; `FirebaseAuth` (REST); `IdTokens::firebase` e `firebaseSession`; colunas `firebase_uid`, `firebase_synced_at` e `tokens_valid_after`; funcionalidades `auth.firebase.web`, `auth.firebase.apps` e `auth.firebase.mfa`, de base e desligadas; `php artisan firebase:check`. Nenhum efeito para os clientes. | Nada a fazer. |
-| 1. Espelho | `firebase:import-users` (bcrypt, sem redefinir senha) e o job `SyncFirebaseUser` nas mudanças de usuário e vínculo. A entrada continua a de hoje. **Portão:** Política de privacidade e Acordo novos (o Google passa a tratar e-mail, nome, hash da senha e IP de entrada), revisados pelo dono. | Desligar a sincronização e rodar `firebase:purge`. |
+| 1. Espelho (feita, 16/12/2026) | `FirebaseMirror`: `firebase:import-users` copia todos os usuários (bcrypt, sem redefinir senha) e liga o ajuste `firebase.mirror`; o `SyncFirebaseUser` regrava a cópia pela fila quando mudam e-mail, senha, nome, situação, e-mail confirmado ou os vínculos (`UserIdentity`); o `ForgetFirebaseAccount` apaga a cópia de quem é excluído; o `firebase:audit` confere tudo. A entrada continua a de hoje. Liberada pela Política 2.18 (publicada em 16/12/2026, com o aviso aos administradores). | `php artisan firebase:purge --confirm`: desliga o espelho, exclui as cópias `ods-*` e apaga os vínculos. |
 | 2. Site | Entrada pelo SDK web; cookie de sessão; guard `firebase` que, na transição, aceita também a sessão antiga; troca silenciosa por custom token; senha sempre trocada pelos endpoints do ODSign, que gravam nos dois lados. | Desligar `auth.firebase.web`: as senhas locais continuam valendo. |
 | 3. Apps | iOS 1.4.0 e Android 1.3.0 com o FirebaseAuth; o `auth.token:device` aceita o ID token além do `ods_`; `POST /api/app/auth/firebase/migrar` troca o `ods_` sem pedir a senha; `auth/options.firebase` escolhe o caminho. | Desligar `auth.firebase.apps`. |
 | 4. Versão mínima | Por plataforma, no Superadmin; `403 {code: "update", message}`, que as versões antigas já mostram. | Apagar a versão mínima. |
@@ -59,7 +59,7 @@ Conferido e alterado pelo Claude in Chrome, a pedido do dono.
 
 | Item | Situação |
 |---|---|
-| Provedores | Telefone (já estava, é o SMS); **E-mail/senha ligado** (sem o link de e-mail); **Apple ligado** só para os apps da Apple (sem Services ID e sem o fluxo de código OAuth). **Google: pendente.** O Firebase exige um e-mail de suporte do projeto, e a única opção é o Gmail pessoal do dono, que apareceria na tela de consentimento do Google. Falta o dono escolher o e-mail (ou criar um grupo do Google Workspace) e pôr na lista de IDs liberados os dois clientes OAuth de hoje, que são de outro projeto do Google Cloud (`110818253310`): o Web (`…p1jn7dh4…`) e o iOS (`…e37j41bm…`). |
+| Provedores | Telefone (já estava, é o SMS); **E-mail/senha ligado** (sem o link de e-mail); **Apple ligado** só para os apps da Apple (sem Services ID e sem o fluxo de código OAuth); **Google ligado** em 16/12/2026, com o nome público ODSign e o e-mail de suporte `vluconi@gmail.com` (decisão do dono: o mesmo da tela de consentimento verificada do projeto ODSign OAuth, `orvya-agenda`), e os dois clientes OAuth de hoje na lista de IDs liberados de projetos externos: o Web (`110818253310-p1jn7dh4…`) e o iOS (`110818253310-e37j41bm…`). Ligar o Google criou os clientes OAuth automáticos do projeto; o app Android só vai precisar do SHA-1 se passar a usar o cliente do Firebase (Fase 3). |
 | Ações do usuário | Criação ligada (o SMS do Firebase cria usuários; o Google e a Apple também vão criar). **Exclusão pelo próprio cliente desligada** em 16/12/2026: só o servidor apaga (`Erasure`, `DeleteFirebaseUser`). Proteção contra descoberta de e-mails ligada. |
 | Política de senha | Mínimo de 6 e máximo de 4096, modo Notificar (não barra a entrada), sem exigência de tipo de caractere: igual à regra do ODSign. |
 | Vinculação de contas | Vincular contas que usam o mesmo e-mail (padrão). |
@@ -75,7 +75,6 @@ Conferido e alterado pelo Claude in Chrome, a pedido do dono.
 Ninguém precisa redefinir a senha na migração.
 
 **Falta no console:**
-- O provedor Google (ver acima).
 - Na Fase 2, a URL de ação própria (`https://app.odsign.com.br/conta/acao`), em Modelos, quando a página existir.
 - Para o Apple no site, o Services ID, o Team ID e o Key ID (preenchidos no console) e a chave .p8 (colada pelo dono).
 - Os apps iOS (`br.com.odsign.app`) registrados no projeto para a Fase 3; o Android já está, por causa do push.
