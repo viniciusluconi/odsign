@@ -75,11 +75,17 @@ class AppVersions
             ->selectRaw('platform, app_version, count(*) as devices, sum(case when last_seen_at >= ? then 1 else 0 end) as active', [$since])
             ->groupBy('platform', 'app_version')->get();
 
+        // Os apps gravam a versão com o build ("1.3.1 (130)"): vale só o número; sem número, "?".
         return $rows->map(fn ($r) => [
             'platform' => (string) $r->platform,
-            'version' => (string) ($r->app_version ?: '?'),
+            'version' => self::number((string) $r->app_version) ?? '?',
             'devices' => (int) $r->devices,
             'active' => (int) $r->active,
+        ])->groupBy(fn ($row) => $row['platform'].'|'.$row['version'])->map(fn ($group) => [
+            'platform' => $group->first()['platform'],
+            'version' => $group->first()['version'],
+            'devices' => $group->sum('devices'),
+            'active' => $group->sum('active'),
         ])->sort(fn ($a, $b) => [$a['platform'], self::sortable($b['version'])] <=> [$b['platform'], self::sortable($a['version'])])->values()->all();
     }
 
@@ -97,6 +103,12 @@ class AppVersions
         return collect($this->usage())->where('platform', $platform)
             ->filter(fn ($row) => preg_match(self::VERSION, $row['version']) && version_compare($row['version'], $minimum, '>='))
             ->sum('active');
+    }
+
+    /** O número da versão ("1.3.1" de "1.3.1 (130)"), ou null. */
+    public static function number(string $version): ?string
+    {
+        return preg_match('/^\s*(\d{1,3}(?:\.\d{1,3}){0,3})(?:\s|\(|$)/', $version, $m) ? $m[1] : null;
     }
 
     protected static function sortable(string $version): string

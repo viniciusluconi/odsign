@@ -64,9 +64,10 @@ class AppVersionTest extends TestCase
 
     public function test_superadmin_sees_the_versions_in_use(): void
     {
-        $this->device('ios', '1.3.1');
-        $this->device('ios', '1.3.1', active: false);
-        $this->device('android', '1.2.1');
+        // Como os apps gravam: a versão com o build.
+        $this->device('ios', '1.3.1 (130)');
+        $this->device('ios', '1.3.1 (131)', active: false);
+        $this->device('android', '1.2.1 (4)');
         $admin = User::factory()->create(['is_superadmin' => true]);
 
         $this->actingAs($admin)->get(route('superadmin.settings.apps'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
@@ -78,13 +79,13 @@ class AppVersionTest extends TestCase
 
     public function test_superadmin_cannot_require_a_version_nobody_has_yet(): void
     {
-        $this->device('ios', '1.3.1');
+        $this->device('ios', '1.3.1 (130)');
         $admin = User::factory()->create(['is_superadmin' => true]);
 
         $this->actingAs($admin)->put(route('superadmin.settings.apps.update'), ['ios' => '1.4.0', 'android' => ''])->assertSessionHasErrors('ios');
         $this->assertNull(app(AppVersions::class)->minimum('ios'));
 
-        $this->device('ios', '1.4.0');
+        $this->device('ios', '1.4.0 (140)');
         $this->actingAs($admin)->put(route('superadmin.settings.apps.update'), ['ios' => '1.4.0', 'android' => ''])->assertSessionHasNoErrors();
         $this->assertSame('1.4.0', app(AppVersions::class)->minimum('ios'));
         $this->assertSame(1, app(AppVersions::class)->wouldBlock('ios', '1.4.0'));
