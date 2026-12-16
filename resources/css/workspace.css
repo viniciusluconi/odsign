@@ -76,9 +76,9 @@
         transition: background-color var(--motion-fast), color var(--motion-fast);
     }
     .ods-nav-item > svg { flex: none; }
-    /* O texto ao lado do ícone de 24 desce 1 px (12/12/2026): na Google Sans Flex, as maiúsculas ficam acima do centro da
-       linha de 20 e o nome parecia mais alto que o ícone; assim o centro das letras fica no do ícone (medido no Chrome). */
-    .ods-nav-item > svg + span:not(.ods-nav-dot) { padding-top: 2px; }
+    /* O texto ao lado do ícone de 24 desce 1 px (12/12/2026, 2 px na Google Sans Flex; 1 px na HubSpot Sans, 16/12/2026):
+       sem isso, o centro das maiúsculas fica meio pixel acima do centro do ícone; assim os dois coincidem (medido no Chrome). */
+    .ods-nav-item > svg + span:not(.ods-nav-dot) { padding-top: 1px; }
     /* Envelopes: o envelope dos Material Symbols é mais largo (19 px contra 15 a 17 dos outros) e parecia maior; o desenho de
        24 vai com 1 px de folga de cada lado na mesma caixa, com uns 17 px de largura, como o de Modelos (12/12/2026). */
     .ods-nav-item > svg.ods-nav-icon-small { box-sizing: border-box; padding: 1px; }

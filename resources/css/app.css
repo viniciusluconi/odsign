@@ -18,7 +18,7 @@
 @source '../views/**/*.blade.php';
 
 /*
- * Base do Material 3 (04/12/2026, docs/design-system.md): Google Sans Flex em tudo, texto padrão body-medium (14/20) no
+ * Base do Material 3 (04/12/2026, docs/design-system.md): HubSpot Sans em tudo (16/12/2026), texto padrão body-medium (14/20) no
  * app; títulos h1 e h2 na escala headline. O peso vem de cada componente (400 e 500).
  */
 @layer base {
