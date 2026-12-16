@@ -34,6 +34,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'firebase_synced_at' => 'datetime',
+            'tokens_valid_after' => 'datetime',
             // Último convite com o link para criar a senha (App\Services\Auth\PasswordLinks).
             'invited_at' => 'datetime',
             // Troca do e-mail de login aguardando o link enviado ao endereço novo (App\Services\Auth\EmailChanges).

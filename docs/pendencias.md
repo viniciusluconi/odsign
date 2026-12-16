@@ -19,6 +19,15 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ## Pendências abertas
 
+### Entrada pelo Firebase Authentication (16/12/2026, `docs/integracoes/firebase-auth.md`)
+
+- Feito: Fase 0 (base, sem efeito para os clientes) e o console (e-mail e senha e Apple ligados, exclusão pelo cliente
+  desligada, teste real da importação bcrypt).
+- Falta, e só o dono pode fazer: (1) escolher o e-mail de suporte do provedor Google no Firebase (a única opção hoje é o
+  Gmail pessoal, que aparece na tela de consentimento) para ligar o provedor; (2) revisar e publicar a Política de
+  privacidade e o Acordo novos (o Google passa a tratar e-mail, nome, hash da senha e IP de entrada), que liberam a Fase 1;
+  (3) publicar esta versão no servidor (migração `2026_12_16_100000_firebase_auth`).
+
 ### Envio com IA e assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/anthropic.md`, `docs/integracoes/whatsapp.md`)
 
 - Feito em 11/12/2026, por decisão do dono: Política de privacidade, Acordo de tratamento de dados e Termos 2.17

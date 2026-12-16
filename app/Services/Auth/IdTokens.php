@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -24,6 +25,9 @@ class IdTokens
 
     /** Chaves dos tokens de identidade do Firebase (Authentication). */
     public const FIREBASE_KEYS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
+    /** Certificados (PEM por kid) dos cookies de sessão do Firebase. */
+    public const FIREBASE_SESSION_KEYS = 'https://www.googleapis.com/identitytoolkit/v3/relyingparty/publicKeys';
 
     public const APPLE_ISSUER = 'https://appleid.apple.com';
 
@@ -81,6 +85,40 @@ class IdTokens
         return $claims;
     }
 
+    /**
+     * Token de identidade do Firebase de qualquer provedor (e-mail e senha, Google, Apple, custom token), na entrada pelo
+     * Firebase Authentication (docs/integracoes/firebase-auth.md): emissor e destinatário do projeto, uid presente.
+     *
+     * @return array<string, mixed>
+     */
+    public function firebase(string $token, string $projectId): array
+    {
+        $claims = $this->decode($token, self::FIREBASE_KEYS, 'Google');
+        if ($projectId === '' || ($claims['iss'] ?? null) !== 'https://securetoken.google.com/'.$projectId || ($claims['aud'] ?? null) !== $projectId
+            || empty($claims['sub']) || ! is_string($claims['sub']) || strlen($claims['sub']) > 128) {
+            throw new RuntimeException('O Google não confirmou a entrada. Tente de novo.');
+        }
+
+        return $claims;
+    }
+
+    /**
+     * Cookie de sessão do Firebase (createSessionCookie): assinado com os certificados do Identity Toolkit, emissor
+     * session.firebase.google.com do projeto.
+     *
+     * @return array<string, mixed>
+     */
+    public function firebaseSession(string $cookie, string $projectId): array
+    {
+        $claims = $this->decode($cookie, self::FIREBASE_SESSION_KEYS, 'Google');
+        if ($projectId === '' || ($claims['iss'] ?? null) !== 'https://session.firebase.google.com/'.$projectId || ($claims['aud'] ?? null) !== $projectId
+            || empty($claims['sub']) || ! is_string($claims['sub']) || strlen($claims['sub']) > 128) {
+            throw new RuntimeException('Sua sessão terminou. Entre de novo.');
+        }
+
+        return $claims;
+    }
+
     /** @return array<string, mixed> */
     protected function decode(string $token, string $keysUrl, string $provider): array
     {
@@ -93,7 +131,7 @@ class IdTokens
                 $previous = JWT::$leeway;
                 JWT::$leeway = self::LEEWAY;
                 try {
-                    return (array) json_decode((string) json_encode(JWT::decode($token, JWK::parseKeySet($this->keys($keysUrl, $provider, $refresh), 'RS256'))), true);
+                    return (array) json_decode((string) json_encode(JWT::decode($token, $this->keySet($this->keys($keysUrl, $provider, $refresh)))), true);
                 } finally {
                     JWT::$leeway = $previous;
                 }
@@ -114,6 +152,27 @@ class IdTokens
         throw new RuntimeException($refused);
     }
 
+    /**
+     * Chaves por kid: JWKS ({"keys": [...]}) ou o mapa kid => certificado PEM dos cookies de sessão do Firebase.
+     *
+     * @param  array<string, mixed>  $keys
+     * @return array<string, Key>
+     */
+    protected function keySet(array $keys): array
+    {
+        if (isset($keys['keys'])) {
+            return JWK::parseKeySet($keys, 'RS256');
+        }
+        $set = [];
+        foreach ($keys as $kid => $pem) {
+            if (is_string($kid) && is_string($pem) && str_contains($pem, 'BEGIN CERTIFICATE')) {
+                $set[$kid] = new Key($pem, 'RS256');
+            }
+        }
+
+        return $set;
+    }
+
     /** @return array<string, mixed> JWKS do provedor */
     protected function keys(string $url, string $provider, bool $refresh): array
     {
@@ -129,7 +188,7 @@ class IdTokens
                 throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
             }
             $keys = $response->successful() ? $response->json() : null;
-            if (! is_array($keys) || empty($keys['keys'])) {
+            if (! is_array($keys) || $keys === [] || (isset($keys['keys']) && empty($keys['keys']))) {
                 throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
             }
 

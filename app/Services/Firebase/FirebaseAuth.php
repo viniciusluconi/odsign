@@ -1,0 +1,270 @@
+<?php
+
+namespace App\Services\Firebase;
+
+use App\Models\User;
+use App\Models\UserIdentity;
+use App\Services\Push\FcmClient;
+use App\Services\Sms\FirebasePhoneAuth;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * Administração do Firebase Authentication pelo servidor (16/12/2026, docs/integracoes/firebase-auth.md): só REST do
+ * Identity Toolkit (sem Admin SDK nem gRPC, cabe na hospedagem compartilhada), com a conta de serviço do projeto (a do
+ * push, integração "fcm" ou FCM_SERVICE_ACCOUNT_PATH, lida na hora por FcmClient) e a configuração Web da integração
+ * firebase_sms (mesmo projeto). Nada aqui roda sem as funcionalidades auth.firebase.* ligadas ou um comando firebase:*.
+ *
+ * - Os usuários do ODSign ganham no Firebase o uid "ods-{id}" (UID_PREFIX). O hífen nunca aparece nos uids que o
+ *   próprio Firebase gera, então o job DeleteFirebaseUser (que só apaga uids alfanuméricos) não alcança estes.
+ * - O celular nunca vai para o Firebase como número do usuário: senão o SMS do Firebase (FirebasePhoneAuth) entraria na
+ *   conta. A segunda etapa por SMS (Fase 6) usa os fatores do MFA, que são outra coisa.
+ */
+class FirebaseAuth
+{
+    public const UID_PREFIX = 'ods-';
+
+    public const BASE = 'https://identitytoolkit.googleapis.com/v1/projects/';
+
+    /** Destinatário dos custom tokens (signInWithCustomToken). */
+    public const CUSTOM_TOKEN_AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
+
+    /** Cookie de sessão do Firebase: de 5 minutos a 14 dias. */
+    public const SESSION_MIN = 300;
+
+    public const SESSION_MAX = 1209600;
+
+    /** Lote máximo do accounts:batchCreate. */
+    public const IMPORT_BATCH = 1000;
+
+    /** Provedores do ODSign (user_identities) e os do Firebase. */
+    public const PROVIDERS = [UserIdentity::GOOGLE => 'google.com', UserIdentity::APPLE => 'apple.com'];
+
+    public function __construct(protected FcmClient $fcm, protected FirebasePhoneAuth $phone) {}
+
+    /** ID do projeto do Firebase (o da configuração Web), ou null sem a integração. */
+    public function projectId(): ?string
+    {
+        $credentials = $this->phone->integration()?->credentials ?? [];
+        $project = trim((string) ($credentials['project_id'] ?? ''));
+
+        return preg_match('/^[a-z0-9-]{4,40}$/', $project) ? $project : null;
+    }
+
+    /**
+     * Conta de serviço do mesmo projeto da configuração Web.
+     *
+     * @return array{project_id: string, client_email: string, private_key: string}|null
+     */
+    public function serviceAccount(): ?array
+    {
+        $c = $this->fcm->credentials();
+
+        return $c && $c['project_id'] === $this->projectId() ? $c : null;
+    }
+
+    public function configured(): bool
+    {
+        return $this->serviceAccount() !== null;
+    }
+
+    public static function uidFor(User $user): string
+    {
+        return self::UID_PREFIX.$user->getKey();
+    }
+
+    /** O usuário do ODSign de um uid do Firebase, só pelo vínculo gravado (nunca pelo e-mail). */
+    public static function userFor(string $uid): ?User
+    {
+        return $uid === '' ? null : User::where('firebase_uid', $uid)->first();
+    }
+
+    /**
+     * O registro de importação de um usuário: e-mail, nome, hash bcrypt da senha, vínculos do Google e da Apple e o
+     * bloqueio pessoal (as demais recusas, como a conta suspensa, continuam só no ODSign).
+     *
+     * @return array<string, mixed>
+     */
+    public function record(User $user): array
+    {
+        $record = [
+            'localId' => $user->firebase_uid ?: self::uidFor($user),
+            'email' => strtolower((string) $user->email),
+            'emailVerified' => $user->email_verified_at !== null,
+            'displayName' => mb_substr((string) $user->name, 0, 256),
+            'disabled' => $user->status === 'blocked',
+            'createdAt' => (string) ((int) $user->created_at?->getTimestampMs()),
+        ];
+        $hash = (string) $user->getAuthPassword();
+        if (preg_match('/^\$2[aby]\$\d{2}\$[.\/A-Za-z0-9]{53}$/', $hash)) {
+            $record['passwordHash'] = base64_encode($hash);
+        }
+        $providers = [];
+        foreach ($user->identities as $identity) {
+            if ($providerId = self::PROVIDERS[$identity->provider] ?? null) {
+                $providers[] = array_filter(['providerId' => $providerId, 'rawId' => (string) $identity->subject, 'email' => $identity->email ? strtolower($identity->email) : null]);
+            }
+        }
+        if ($providers !== []) {
+            $record['providerUserInfo'] = $providers;
+        }
+
+        return $record;
+    }
+
+    /**
+     * Importa (ou reimporta, com $overwrite) usuários com o hash bcrypt do ODSign: ninguém precisa redefinir a senha.
+     *
+     * @param  list<array<string, mixed>>  $records
+     * @return array<int, string> erros por posição do lote
+     */
+    public function import(array $records, bool $overwrite = false): array
+    {
+        if ($records === []) {
+            return [];
+        }
+        if (count($records) > self::IMPORT_BATCH) {
+            throw new RuntimeException('Lote maior que '.self::IMPORT_BATCH.' usuários.');
+        }
+        $response = $this->call('accounts:batchCreate', [
+            'users' => $records,
+            'hashAlgorithm' => 'BCRYPT',
+            'allowOverwrite' => $overwrite,
+            'sanityCheck' => true,
+        ]);
+        $errors = [];
+        foreach ((array) $response->json('error', []) as $error) {
+            $errors[(int) ($error['index'] ?? -1)] = (string) ($error['message'] ?? 'erro');
+        }
+
+        return $errors;
+    }
+
+    /** @return array<string, mixed>|null o usuário no Firebase, ou null se não existe */
+    public function lookup(string $uid): ?array
+    {
+        $users = (array) $this->call('accounts:lookup', ['localId' => [$uid]])->json('users', []);
+
+        return $users[0] ?? null;
+    }
+
+    /**
+     * Muda o usuário no Firebase (e-mail, senha, nome, bloqueio, e-mail verificado, fatores do MFA...).
+     *
+     * @param  array<string, mixed>  $fields  campos do accounts:update
+     */
+    public function update(string $uid, array $fields): void
+    {
+        $this->call('accounts:update', ['localId' => $uid] + $fields);
+    }
+
+    /** Derruba as sessões do Firebase (cookies e tokens) emitidas até agora. */
+    public function revoke(string $uid, ?int $at = null): void
+    {
+        $this->update($uid, ['validSince' => (string) ($at ?? time())]);
+    }
+
+    public function delete(string $uid): void
+    {
+        $this->call('accounts:delete', ['localId' => $uid], allowMissing: true);
+    }
+
+    /** Cookie de sessão do Firebase a partir de um ID token recém-emitido. */
+    public function sessionCookie(string $idToken, int $seconds): string
+    {
+        $seconds = max(self::SESSION_MIN, min(self::SESSION_MAX, $seconds));
+        $cookie = (string) $this->call(':createSessionCookie', ['idToken' => $idToken, 'validDuration' => (string) $seconds])->json('sessionCookie');
+        if ($cookie === '') {
+            throw new RuntimeException('O Firebase não abriu a sessão. Entre de novo.');
+        }
+
+        return $cookie;
+    }
+
+    /**
+     * Link de ação (PASSWORD_RESET, VERIFY_EMAIL) gerado pelo Firebase sem enviar e-mail: quem envia é o Notifier.
+     */
+    public function actionLink(string $type, string $email): string
+    {
+        $link = (string) $this->call('accounts:sendOobCode', ['requestType' => $type, 'email' => strtolower($email), 'returnOobLink' => true])->json('oobLink');
+        if ($link === '') {
+            throw new RuntimeException('O Firebase não gerou o link.');
+        }
+
+        return $link;
+    }
+
+    /** Quantos usuários o projeto tem (teste da conta de serviço e conferência da importação). */
+    public function count(): int
+    {
+        return (int) $this->call('accounts:query', ['returnUserInfo' => false])->json('recordsCount', 0);
+    }
+
+    /**
+     * Custom token (RS256, assinado com a chave da conta de serviço) para o app ou o navegador entrar no Firebase com
+     * signInWithCustomToken: cadastro concluído, código por SMS e a troca silenciosa da sessão antiga.
+     *
+     * @param  array<string, scalar>  $claims
+     */
+    public function customToken(string $uid, array $claims = [], ?int $now = null): string
+    {
+        $c = $this->serviceAccount() ?? throw new RuntimeException('Firebase Authentication não configurado.');
+        $now ??= time();
+        $encode = fn (string $value) => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+        $header = $encode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
+        $payload = array_filter([
+            'iss' => $c['client_email'],
+            'sub' => $c['client_email'],
+            'aud' => self::CUSTOM_TOKEN_AUDIENCE,
+            'iat' => $now,
+            'exp' => $now + 3600,
+            'uid' => $uid,
+            'claims' => $claims ?: null,
+        ], fn ($v) => $v !== null);
+        $body = $encode(json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $key = openssl_pkey_get_private($c['private_key']) ?: throw new RuntimeException('Chave da conta de serviço do Firebase inválida.');
+        if (! openssl_sign("{$header}.{$body}", $signature, $key, OPENSSL_ALGO_SHA256)) {
+            throw new RuntimeException('Não foi possível assinar com a chave da conta de serviço do Firebase.');
+        }
+
+        return "{$header}.{$body}.".$encode($signature);
+    }
+
+    /** Teste: a conta de serviço administra o Authentication do projeto. */
+    public function test(): string
+    {
+        $project = $this->projectId() ?? throw new RuntimeException('Configure o Firebase em Superadmin › SMS › Conexão (ID do projeto).');
+        if (! $this->configured()) {
+            throw new RuntimeException("A conta de serviço do Firebase (integração FCM) não é do projeto {$project}.");
+        }
+        $count = $this->count();
+
+        return "Conta de serviço com acesso ao Authentication do projeto {$project} ({$count} usuários).";
+    }
+
+    /** @param  array<string, mixed>  $body */
+    protected function call(string $method, array $body, bool $allowMissing = false): Response
+    {
+        $c = $this->serviceAccount() ?? throw new RuntimeException('Firebase Authentication não configurado.');
+        $url = self::BASE.$c['project_id'].(str_starts_with($method, ':') ? $method : '/'.$method);
+        try {
+            $response = Http::acceptJson()->timeout(15)
+                ->withToken($this->fcm->accessToken($c, FirebasePhoneAuth::ADMIN_SCOPE))
+                ->post($url, $body);
+        } catch (ConnectionException) {
+            throw new RuntimeException('Não conseguimos falar com o Firebase agora. Tente de novo em instantes.');
+        }
+        if (! $response->successful()) {
+            $reason = (string) ($response->json('error.message') ?? 'HTTP '.$response->status());
+            if ($allowMissing && str_contains($reason, 'USER_NOT_FOUND')) {
+                return $response;
+            }
+
+            throw new RuntimeException("O Firebase recusou o pedido ({$reason}).");
+        }
+
+        return $response;
+    }
+}

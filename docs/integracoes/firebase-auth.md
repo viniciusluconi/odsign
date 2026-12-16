@@ -1,0 +1,81 @@
+# Entrada pelo Firebase Authentication (16/12/2026)
+
+Decisão do dono em 16/12/2026: toda forma de entrar (site, app do iPhone e app do Android) passa para o Firebase
+Authentication do projeto que já existe (`odsign-76992`, Blaze). O Firebase vira a fonte única de identidade:
+- senha;
+- provedores (e-mail e senha, Google, Apple);
+- verificação de e-mail;
+- redefinição de senha;
+- bloqueio por tentativas;
+- e, na Fase 6, a verificação em duas etapas.
+
+A migração é em fases. Cada fase é desligada pela sua funcionalidade, e ninguém perde o acesso no caminho.
+
+## Decisões
+
+| Assunto | Decisão |
+|---|---|
+| Sessão | A do próprio Firebase: cookie de sessão no site (`createSessionCookie`, até 14 dias, renovado em silêncio) e o ID token (1 h) nas chamadas dos apps. A sessão do Laravel continua só para o CSRF, as mensagens, o "acessar como" e o andamento do OAuth. |
+| E-mails | Saem do ODSign pelo `Notifier`. O Firebase só gera o link de ação (`accounts:sendOobCode` com `returnOobLink`). Os códigos de 6 dígitos do cadastro e da troca de e-mail continuam do ODSign e, depois de conferidos, marcam o e-mail como verificado no Firebase. |
+| Duas etapas | MFA do Firebase com TOTP e SMS (Identity Platform, Fase 6). O código pelo WhatsApp acaba. Os códigos de recuperação continuam do ODSign e, quando usados, tiram os fatores no Firebase. |
+| Apps antigos | Versão mínima por plataforma e atualização forçada (Fase 4), depois de os apps novos serem publicados. |
+| Console | Configurado pelo Claude in Chrome, na sessão da Orvya Digital, com a autorização do dono (16/12/2026). Chaves e segredos são colados pelo dono. |
+
+## O que o Firebase não faz e como fica
+
+- **Segredo TOTP não pode ser importado.** Quem usa o app autenticador cadastra de novo, já no Firebase (Fase 6).
+- **Não há bloqueio de conta configurável.** O Firebase aplica o bloqueio automático dele (`TOO_MANY_ATTEMPTS_TRY_LATER`) e a proteção contra descoberta de e-mails, que está ligada. O alerta de 5 senhas erradas (`PlatformAlerts::security('login')`) deixa de existir no site quando a senha passar a ser conferida pelo navegador direto no Firebase.
+- **O Google com e-mail verificado é ligado sozinho** a uma conta de e-mail e senha que já existe (Vinculação de contas: "vincular contas que usam o mesmo e-mail"). Essa ligação substitui a confirmação com a senha de `GoogleController::confirm*`. A Apple continua pedindo a senha (`account-exists-with-different-credential`).
+- **O MFA exige o Identity Platform**, e ativá-lo não tem volta. É gratuito até 50 mil usuários ativos por mês; o SMS é cobrado. Fica para a Fase 6, com nova confirmação do dono.
+- **O celular nunca vai para o Firebase como número do usuário.** Se fosse, o SMS do Firebase (`FirebasePhoneAuth`, que cria e apaga usuários aleatórios) entraria na conta. A segunda etapa por SMS usa os fatores do MFA, que são outra coisa.
+- **Uid dos usuários do ODSign:** `ods-{id}`. O hífen nunca aparece nos uids que o Firebase gera, então o `DeleteFirebaseUser` (que só apaga uids alfanuméricos) não alcança esses.
+
+## Fases
+
+| Fase | O que muda | Como desfazer |
+|---|---|---|
+| 0. Base (feita, 16/12/2026) | Console configurado; `FirebaseAuth` (REST); `IdTokens::firebase` e `firebaseSession`; colunas `firebase_uid`, `firebase_synced_at` e `tokens_valid_after`; funcionalidades `auth.firebase.web`, `auth.firebase.apps` e `auth.firebase.mfa`, de base e desligadas; `php artisan firebase:check`. Nenhum efeito para os clientes. | Nada a fazer. |
+| 1. Espelho | `firebase:import-users` (bcrypt, sem redefinir senha) e o job `SyncFirebaseUser` nas mudanças de usuário e vínculo. A entrada continua a de hoje. **Portão:** Política de privacidade e Acordo novos (o Google passa a tratar e-mail, nome, hash da senha e IP de entrada), revisados pelo dono. | Desligar a sincronização e rodar `firebase:purge`. |
+| 2. Site | Entrada pelo SDK web; cookie de sessão; guard `firebase` que, na transição, aceita também a sessão antiga; troca silenciosa por custom token; senha sempre trocada pelos endpoints do ODSign, que gravam nos dois lados. | Desligar `auth.firebase.web`: as senhas locais continuam valendo. |
+| 3. Apps | iOS 1.4.0 e Android 1.3.0 com o FirebaseAuth; o `auth.token:device` aceita o ID token além do `ods_`; `POST /api/app/auth/firebase/migrar` troca o `ods_` sem pedir a senha; `auth/options.firebase` escolhe o caminho. | Desligar `auth.firebase.apps`. |
+| 4. Versão mínima | Por plataforma, no Superadmin; `403 {code: "update", message}`, que as versões antigas já mostram. | Apagar a versão mínima. |
+| 5. Fonte única | O formulário antigo e os tokens `ods_` deixam de valer. O bcrypt local continua como reserva. | Religar a aceitação antiga. |
+| 6. Duas etapas | Identity Platform; MFA com TOTP e SMS; o Superadmin exige `sign_in_second_factor`; sai o WhatsApp. | Desligar `auth.firebase.mfa` antes do prazo. |
+| 7. Limpeza | Só com nova decisão. | — |
+
+O plano completo, com os arquivos de cada fase: `docs/relatorios/2026-12-firebase-auth-plano.md`.
+
+## Credenciais (lidas na hora, nenhum segredo novo)
+
+- **Configuração Web** (chave da API, projeto, app): integração `firebase_sms` (Superadmin › SMS › Conexão).
+- **Conta de serviço:** a do push, integração `fcm` ou `FCM_SERVICE_ACCOUNT_PATH` (`storage/app/private/fcm-service-account.json`). Ela precisa ser do mesmo projeto; com outro projeto, nada roda.
+  - `firebase-adminsdk-fbsvc@odsign-76992.iam.gserviceaccount.com` já tem, no IAM do projeto, os papéis: Administrador do Firebase Authentication, Agente de serviço administrador do SDK Admin do Firebase e Criador do token da conta de serviço.
+  - O token de acesso usa o escopo `identitytoolkit` (`FirebasePhoneAuth::ADMIN_SCOPE`). Os custom tokens são assinados no próprio servidor com a chave da conta.
+- **Conferir:** `docker compose exec app php artisan firebase:check`.
+
+## Console do Firebase: como está (16/12/2026)
+
+Conferido e alterado pelo Claude in Chrome, a pedido do dono.
+
+| Item | Situação |
+|---|---|
+| Provedores | Telefone (já estava, é o SMS); **E-mail/senha ligado** (sem o link de e-mail); **Apple ligado** só para os apps da Apple (sem Services ID e sem o fluxo de código OAuth). **Google: pendente.** O Firebase exige um e-mail de suporte do projeto, e a única opção é o Gmail pessoal do dono, que apareceria na tela de consentimento do Google. Falta o dono escolher o e-mail (ou criar um grupo do Google Workspace) e pôr na lista de IDs liberados os dois clientes OAuth de hoje, que são de outro projeto do Google Cloud (`110818253310`): o Web (`…p1jn7dh4…`) e o iOS (`…e37j41bm…`). |
+| Ações do usuário | Criação ligada (o SMS do Firebase cria usuários; o Google e a Apple também vão criar). **Exclusão pelo próprio cliente desligada** em 16/12/2026: só o servidor apaga (`Erasure`, `DeleteFirebaseUser`). Proteção contra descoberta de e-mails ligada. |
+| Política de senha | Mínimo de 6 e máximo de 4096, modo Notificar (não barra a entrada), sem exigência de tipo de caractere: igual à regra do ODSign. |
+| Vinculação de contas | Vincular contas que usam o mesmo e-mail (padrão). |
+| Domínios autorizados | `localhost`, `odsign-76992.firebaseapp.com`, `odsign-76992.web.app` e `app.odsign.com.br`. |
+| Identity Platform | Não ativado (cota de 1.000 SMS por dia). Só na Fase 6. |
+| Usuários | 0, porque os do SMS são apagados em seguida. |
+
+**Teste real da importação (16/12/2026):**
+1. Importei um usuário fictício (`teste-bcrypt@odsign.invalid`) com o hash `$2y$` do Laravel, como ele é gravado.
+2. A entrada com a senha certa funcionou e a errada recebeu `INVALID_LOGIN_CREDENTIALS`.
+3. Apaguei o usuário em seguida.
+
+Ninguém precisa redefinir a senha na migração.
+
+**Falta no console:**
+- O provedor Google (ver acima).
+- Na Fase 2, a URL de ação própria (`https://app.odsign.com.br/conta/acao`), em Modelos, quando a página existir.
+- Para o Apple no site, o Services ID, o Team ID e o Key ID (preenchidos no console) e a chave .p8 (colada pelo dono).
+- Os apps iOS (`br.com.odsign.app`) registrados no projeto para a Fase 3; o Android já está, por causa do push.
