@@ -8,6 +8,7 @@ use App\Services\Firebase\FirebaseSessions;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -59,6 +60,7 @@ class FirebaseSession
             return response()->json(['message' => 'Sua sessão terminou. Entre de novo.'], 401);
         }
 
-        return redirect()->route('login', ['aviso' => 'expirou']);
+        // Página inteira, como o Sair (LoginController::destroy): as telas do Superadmin com o HMR deixam de valer.
+        return Inertia::location(route('login', ['aviso' => 'expirou']));
     }
 }

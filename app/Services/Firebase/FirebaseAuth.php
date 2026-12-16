@@ -245,7 +245,7 @@ class FirebaseAuth
      * @return string|null o uid do Firebase, ou null com e-mail ou senha errados
      *
      * @throws FirebaseUnavailable sem resposta do Firebase (quem chama decide a reserva)
-     * @throws RuntimeException muitas tentativas ou usuário desativado no Firebase
+     * @throws RuntimeException usuário desativado no Firebase
      */
     public function checkPassword(string $email, #[\SensitiveParameter] string $password): ?string
     {
@@ -257,8 +257,10 @@ class FirebaseAuth
         if (preg_match('/^(INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND)/', $reason)) {
             return null;
         }
+        // Todas as conferências saem do IP do servidor: um bloqueio do Firebase por tentativas pode valer para todos de
+        // uma vez. Vira "sem resposta" e quem chama usa a reserva (a senha do ODSign, com o limite de tentativas dele).
         if (str_starts_with($reason, 'TOO_MANY_ATTEMPTS_TRY_LATER')) {
-            throw new RuntimeException('Muitas tentativas de entrar. Espere alguns minutos e tente de novo.');
+            throw new FirebaseUnavailable('O Firebase barrou por excesso de tentativas.');
         }
         if (str_starts_with($reason, 'USER_DISABLED')) {
             throw new RuntimeException('Usuário bloqueado.');

@@ -103,6 +103,18 @@ class FirebaseWebSessionTest extends TestCase
         $this->assertNull(session(FirebaseSessions::SESSION_KEY));
     }
 
+    public function test_firebase_throttling_the_server_falls_back_to_the_odsign_password(): void
+    {
+        $user = $this->person();
+        $this->firebaseThrottled = true;
+
+        $this->login($user)->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        $this->post(route('logout'));
+
+        $this->login($user, 'errada123')->assertSessionHasErrors(['email' => 'E-mail ou senha incorretos.']);
+    }
+
     public function test_a_password_not_yet_copied_to_firebase_is_accepted_and_copied_now(): void
     {
         $user = $this->person();
@@ -204,6 +216,16 @@ class FirebaseWebSessionTest extends TestCase
         $cookie = $response->getCookie(FirebaseSessions::COOKIE, false);
         $this->assertNotNull($cookie);
         $this->assertTrue($cookie->getExpiresTime() < time());
+    }
+
+    public function test_logout_from_the_app_reloads_the_whole_login_page(): void
+    {
+        // O Sair vem do Inertia: a página inteira recarrega (409 com X-Inertia-Location), sem as telas do HMR.
+        $user = User::factory()->create(['is_superadmin' => true]);
+
+        $this->actingAs($user)->post(route('logout'), [], ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', route('login'));
+        $this->assertGuest();
     }
 
     public function test_superadmin_ending_sessions_cuts_them_in_firebase_too(): void

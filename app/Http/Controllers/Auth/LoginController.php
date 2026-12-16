@@ -212,6 +212,9 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        // Recarrega a página inteira (no Inertia, 409 com X-Inertia-Location): quem saiu do Superadmin com o ajuste ao
+        // vivo (HMR) tinha as telas do Vite, que deixam de valer junto com a sessão, e o login montado por elas não
+        // carregava (o Sair "não fazia nada").
+        return Inertia::location(route('login'));
     }
 }

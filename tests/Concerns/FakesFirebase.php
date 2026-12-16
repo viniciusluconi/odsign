@@ -30,6 +30,9 @@ trait FakesFirebase
     /** O Firebase não responde (503). */
     protected bool $firebaseDown = false;
 
+    /** O Firebase barra a conferência da senha por excesso de tentativas. */
+    protected bool $firebaseThrottled = false;
+
     protected function fakeFirebase(): void
     {
         Http::preventStrayRequests();
@@ -66,6 +69,9 @@ trait FakesFirebase
             return Http::response(['error' => ['message' => 'UNAVAILABLE']], 503);
         }
         $url = $r->url();
+        if (str_contains($url, 'accounts:signInWithPassword') && $this->firebaseThrottled) {
+            return Http::response(['error' => ['message' => 'TOO_MANY_ATTEMPTS_TRY_LATER : Access to this account has been temporarily disabled.']], 400);
+        }
         if (str_contains($url, 'accounts:signInWithPassword')) {
             foreach ($this->remote as $uid => $user) {
                 if (($user['email'] ?? null) === $r['email'] && isset($user['passwordHash']) && password_verify($r['password'], base64_decode($user['passwordHash']))) {
