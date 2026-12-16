@@ -55,7 +55,15 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
-Versão 1.4.0 (ainda não enviada):
+Versão 1.5.0 (ainda não enviada):
+
+Visual novo, no mesmo desenho do ODSign no computador.
+• Menu lateral com Enviar documento, Início, Envelopes por situação e os envelopes recentes
+• Busca, notificações e perfil sempre à mão, no topo de todas as telas
+• Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo
+• Melhorias e correções
+
+Versão 1.4.0 (não enviada; entrou na 1.5.0):
 
 • Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo
 • Melhorias e correções

@@ -42,32 +42,18 @@ struct SignupView: View {
     }
 
     var body: some View {
-        AuthScreen(leading: leading, action: back) {
+        Group {
             switch step {
             case .email:
                 if identity != nil {
-                    if signup == nil && (loading || (errors.general == nil && existing == nil)) {
-                        ProgressView()
-                            .controlSize(.large)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 40)
-                    } else {
-                        banners
-                        AuthPrimaryButton(title: "Tentar de novo", identifier: "signup-retry") {
-                            Task { await start() }
-                        }
-                    }
+                    identityStep
                 } else {
                     emailStep
                 }
-            case .details: detailsStep
-            case .code: codeStep
-            }
-        } footer: {
-            if step == .email && identity == nil {
-                AuthFooterLink(title: "Entrar em uma conta existente", identifier: "signup-login") {
-                    goToLogin(email.trimmingCharacters(in: .whitespaces))
-                }
+            case .details:
+                detailsStep
+            case .code:
+                codeStep
             }
         }
         .sheet(item: $page) { page in
@@ -98,61 +84,65 @@ struct SignupView: View {
         }
     }
 
-    /// "Etapa 2 de 3" acima do título, na primária (de 2, pelo Google ou pela Apple).
-    private func stepHint(_ number: Int) -> some View {
-        Text("Etapa \(number) de \(withIdentity ? 2 : 3)")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .padding(.bottom, -16)
-    }
-
     @ViewBuilder
     private var banners: some View {
         if let existing {
-            NoticeBanner(message: "O e-mail \(existing) já tem conta no ODSign.", tone: .info, actionTitle: "Entrar com ele") {
+            Callout("O e-mail \(existing) já tem conta no ODSign.", tone: .info, actionTitle: "Entrar com ele") {
                 goToLogin(existing)
             }
         } else if let message = errors.general {
-            NoticeBanner(message: message)
+            Callout(message)
+        }
+    }
+
+    /// Vindo do Google ou da Apple: a etapa do e-mail corre sozinha; com erro, o aviso e Tentar de novo.
+    private var identityStep: some View {
+        AuthScreen(leading: leading, action: back, icon: "person.crop.circle.badge.plus", title: "Olá! Boas-vindas ao ODSign", subtitle: email) {
+            if signup == nil && (loading || (errors.general == nil && existing == nil)) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(Theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+            } else {
+                banners
+                AuthActions("Tentar de novo", identifier: "signup-retry") {
+                    Task { await start() }
+                }
+            }
         }
     }
 
     private var emailStep: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            AuthHeading(title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar")
+        AuthScreen(leading: leading, action: back, title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar") {
             banners
-            AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
-            AuthPrimaryButton(title: "Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue") {
+            OutlinedField("E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
+            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
+            AuthActions("Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue") {
                 Task { await start() }
             }
-            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
+        } footer: {
+            AuthFooterLink(title: "Entrar em uma conta existente", identifier: "signup-login") {
+                goToLogin(email.trimmingCharacters(in: .whitespaces))
+            }
         }
     }
 
     private var detailsStep: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            stepHint(2)
-            AuthHeading(title: "Seus dados", subtitle: withIdentity ? "Conte um pouco sobre você." : "Vamos enviar um código para confirmar o seu e-mail.")
+        AuthScreen(leading: leading, action: back, title: "Seus dados", subtitle: withIdentity ? "Conte um pouco sobre você." : "Vamos enviar um código para confirmar \(email).", highlight: email, step: (current: 2, total: withIdentity ? 2 : 3)) {
             banners
-            // O e-mail da etapa 1, na pílula da conta.
-            Label(email, systemImage: "envelope")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 32)
-                .background(Capsule().fill(Color(.tertiarySystemFill)))
-            AuthField(label: "Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
-            AuthField(label: "Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
-            AuthField(label: "Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
-            if !withIdentity {
-                AuthField(label: "Senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "signup-password")
+            VStack(spacing: 16) {
+                OutlinedField("Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
+                OutlinedField("Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
+                OutlinedField("Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
+                if !withIdentity {
+                    OutlinedField("Senha", text: $password, supporting: "Pelo menos \(app.authOptions.passwordMin) caracteres.", error: errors["password"], secure: true, content: .newPassword, identifier: "signup-password")
+                }
             }
-            AuthPrimaryButton(title: withIdentity ? "Criar conta" : "Enviar código", enabled: detailsReady, loading: loading, identifier: "signup-send-code") {
+            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
+            AuthActions(withIdentity ? "Criar conta" : "Enviar código", enabled: detailsReady, loading: loading, identifier: "signup-send-code") {
                 Task { await sendDetails() }
             }
-            .padding(.top, 8)
-            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
         }
     }
 
@@ -161,20 +151,18 @@ struct SignupView: View {
         return filled && (withIdentity || !password.isEmpty)
     }
 
-    /// Código por e-mail no desenho das telas de verificação: o símbolo, o título, a frase com o e-mail, as seis caixas,
-    /// Criar conta, Reenviar código com a contagem e, em "Tentar de outra forma", usar outro e-mail.
+    /// Código por e-mail no desenho das contas do Google: as seis caixas, Criar conta, Reenviar código com a contagem e,
+    /// em "Tentar de outra forma", usar outro e-mail.
     private var codeStep: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            stepHint(3)
-            VerificationHeader(symbol: "envelope", title: "Confirme o seu e-mail", message: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked)
+        AuthScreen(leading: leading, action: back, icon: "envelope", title: "Confirme o seu e-mail", subtitle: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." }, highlight: sent?.masked, step: (current: 3, total: 3)) {
             banners
             VerificationCodeField(code: $code, error: errors["code"], identifier: "signup-code")
-            VStack(alignment: .leading, spacing: 0) {
-                AuthPrimaryButton(title: "Criar conta", enabled: code.count == 6, loading: loading, identifier: "signup-verify") {
-                    Task { await verify() }
-                }
+            VStack(spacing: 4) {
                 ResendCodeButton(seconds: sent?.resendIn ?? 60, sending: resending, round: resends) {
                     Task { await resend() }
+                }
+                AuthActions("Criar conta", enabled: code.count == 6, loading: loading, identifier: "signup-verify") {
+                    Task { await verify() }
                 }
             }
             TryAnotherWayList(options: [

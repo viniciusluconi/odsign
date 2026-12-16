@@ -1,268 +1,313 @@
 import ODSignCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-@Observable
-@MainActor
-final class HomeModel {
-    var data: HomeData?
-    var error: String?
-    var loading = false
-
-    func load(_ app: AppModel) async {
-        loading = data == nil
-        defer { loading = false }
-        do {
-            data = try await app.api.home()
-            error = nil
-            await app.refreshSummary()
-        } catch {
-            self.error = app.message(for: error)
-        }
-    }
-}
-
-/// Início: a faixa da marca com a saudação, o uso do mês (administrador com limite) e o botão de envio; o que aguarda a
-/// assinatura da pessoa, os últimos envelopes e a Visão geral em blocos (cada número abre a lista filtrada), na lista
-/// agrupada do sistema.
+/// Início (como o `Home.vue`): "Boas-vindas, Nome"; o uso do mês do administrador com limite (sem plano nem preço, pela
+/// regra das lojas); a área de envio, que abre a escolha dos arquivos e, com eles, Preparar; a Visão geral e o Acesso
+/// rápido em cartões de destaque; o que aguarda a pessoa e, só nos apps, os Últimos envelopes.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @State private var model = HomeModel()
+    @State private var showImporter = false
+    @State private var signing = SigningLauncher()
 
     var body: some View {
-        @Bindable var app = app
-        NavigationStack(path: $app.homePath) {
-            List {
-                HomeHero(name: firstName, account: app.me?.account.name, usage: model.data?.usage, canSend: app.me?.user.canSend ?? false) {
-                    app.startNewEnvelope()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                PageHeader(firstName.isEmpty ? "Boas-vindas" : "Boas-vindas, \(firstName)")
+                if let error = app.homeError, app.home == nil {
+                    Callout(error, actionTitle: "Tentar de novo") {
+                        Task { await app.loadHome() }
+                    }
                 }
-                .bareRow(top: 4, bottom: 4)
-                if let error = model.error {
-                    NoticeBanner(message: error, actionTitle: "Tentar de novo") {
-                        Task { await model.load(app) }
-                    }
-                    .bareRow(top: 4, bottom: 4)
+                if let usage = app.home?.usage {
+                    UsageBanner(usage: usage)
                 }
-                if let data = model.data {
-                    if !data.tasks.isEmpty {
-                        Section {
-                            envelopeRows(data.tasks)
-                        } header: {
-                            SectionHeader("Aguardando a sua assinatura")
-                        }
+                if app.me?.user.canSend ?? false {
+                    DropZone(subtitle: "Toque para escolher os documentos", identifier: "home-send") {
+                        showImporter = true
                     }
-                    Section {
-                        if data.recent.isEmpty {
-                            VStack(spacing: 6) {
-                                Image(systemName: "tray")
-                                    .font(.title2)
-                                    .foregroundStyle(.secondary)
-                                Text("Nenhum envelope ainda")
-                                    .font(.headline)
-                                Text("Os envelopes que você enviar ou assinar aparecem aqui.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 18)
-                            .accessibilityElement(children: .combine)
-                        } else {
-                            envelopeRows(data.recent)
-                        }
-                    } header: {
-                        SectionHeader("Últimos envelopes", trailing: data.recent.isEmpty ? nil : "Ver todos") {
-                            app.showEnvelopes(.all)
-                        }
+                }
+                if let home = app.home {
+                    overview(home.overview)
+                    quickAccess
+                    if !home.tasks.isEmpty {
+                        tasks(home.tasks)
                     }
-                    Section {
-                        OverviewGrid(overview: data.overview) { filter in
-                            app.showEnvelopes(filter)
-                        }
-                        .bareRow()
-                    } header: {
-                        SectionHeader("Visão geral")
-                    }
-                } else if model.loading {
-                    ProgressView()
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity, minHeight: 180)
-                        .bareRow()
+                    recent(home.recent)
+                } else if app.homeError == nil {
+                    LoadingView()
                 }
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Início")
-            .refreshable { await model.load(app) }
-            .task {
-                if model.data == nil {
-                    await model.load(app)
-                }
+            .padding(.horizontal, Theme.pageMargin)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .refreshable {
+            await app.loadHome()
+            await app.refreshSummary()
+        }
+        .task {
+            await app.loadHome()
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            let files = urls.compactMap { AppModel.uploadFile(from: $0) }
+            if files.count < urls.count {
+                app.show(message: "Não foi possível ler um dos arquivos.")
             }
-            .navigationDestination(for: EnvelopeRoute.self) { route in
-                EnvelopeDetailView(id: route.id)
-            }
-            .navigationDestination(for: AuditRoute.self) { route in
-                AuditView(id: route.id)
+            if !files.isEmpty {
+                app.startNewEnvelope(files: files)
             }
         }
+        .signingSheet(signing) {
+            await app.loadHome()
+        }
+        .workspacePage()
     }
 
     private var firstName: String {
         app.me?.user.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
-    private func envelopeRows(_ rows: [EnvelopeRow]) -> some View {
-        ForEach(rows) { row in
-            NavigationLink(value: EnvelopeRoute(id: row.id)) {
-                EnvelopeRowView(row: row)
+    /// Visão geral: Aguardando outras pessoas, Rascunhos e Concluídos (6 meses), que abrem a lista.
+    private func overview(_ overview: HomeOverview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Visão geral", symbol: "chart.bar")
+            FeatureCard("Aguardando outras pessoas", symbol: "clock", value: overview.waiting, identifier: "overview-waiting") {
+                app.showEnvelopes(.waiting)
+            }
+            FeatureCard("Rascunhos", symbol: "doc.badge.ellipsis", value: overview.drafts, identifier: "overview-drafts") {
+                app.showEnvelopes(.drafts)
+            }
+            FeatureCard("Concluídos (6 meses)", symbol: "checkmark.seal", value: overview.completed, identifier: "overview-completed") {
+                app.showEnvelopes(.completed)
             }
         }
     }
-}
 
-/// A faixa da marca no topo do Início: o ultramar com o brilho do azul claro, a saudação, a conta, o uso do mês (só o
-/// número e a barra, sem plano nem preço, pela regra das lojas) e o botão Enviar documento no vidro branco.
-struct HomeHero: View {
-    let name: String
-    let account: String?
-    let usage: HomeUsage?
-    let canSend: Bool
-    let send: () -> Void
+    /// Acesso rápido: Notificações e Verificar autenticidade.
+    private var quickAccess: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Acesso rápido", symbol: "square.grid.2x2")
+            FeatureCard("Notificações", symbol: "bell", identifier: "quick-notifications") {
+                app.openNotifications()
+            }
+            FeatureCard("Verificar autenticidade", symbol: "checkmark.shield", identifier: "quick-verify") {
+                app.openWeb(AppConfig.verifyURL.absoluteString)
+            }
+        }
+    }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name.isEmpty ? "Olá" : "Olá, \(name)")
-                        .font(.title.bold())
-                        .foregroundStyle(.white)
-                        .accessibilityAddTraits(.isHeader)
-                    if let account, !account.isEmpty {
-                        Text(account)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(2)
+    /// Aguardando você: o avatar de quem enviou, o assunto, "De Fulano · há 2 h" e Assinar.
+    private func tasks(_ rows: [EnvelopeRow]) -> some View {
+        ContentCard("Aguardando você", padded: false) {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 {
+                        RowDivider(leading: 68)
                     }
+                    HStack(spacing: 12) {
+                        Button {
+                            app.push(.envelope(row.id))
+                        } label: {
+                            HStack(spacing: 12) {
+                                Avatar(row.sender ?? row.subject, colorIndex: Avatar.colorIndex(for: row.sender ?? ""), size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.subject)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Theme.onSurface)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Text([row.sender.map { "De \($0)" }, Formatting.relative(row.updatedAt)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.onSurfaceVariant)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            Task { await signing.open(row.id, app) }
+                        } label: {
+                            ButtonLabel("Assinar", loading: signing.busy == row.id)
+                        }
+                        .pill(.tonal, compact: true)
+                        .disabled(signing.busy != nil)
+                        .accessibilityLabel("Assinar \(row.subject)")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                Spacer(minLength: 12)
-                Image("SymbolLuz")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 34, height: 34)
-                    .accessibilityHidden(true)
-            }
-            if let usage {
-                UsageMeter(usage: usage)
-            }
-            if canSend {
-                Button(action: send) {
-                    ButtonLabel("Enviar documento", symbol: "plus")
-                        .foregroundStyle(Theme.ultramarine)
-                }
-                .actionButton(.primary)
-                .tint(.white)
-                .accessibilityLabel("Enviar documento para assinatura")
-                .accessibilityIdentifier("home-send")
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { Theme.brandDay }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .environment(\.colorScheme, .dark)
+    }
+
+    /// Últimos envelopes (só nos apps), com Ver todos.
+    private func recent(_ rows: [EnvelopeRow]) -> some View {
+        ContentCard("Últimos envelopes", padded: false) {
+            if !rows.isEmpty {
+                Button("Ver todos") {
+                    app.showEnvelopes(.all)
+                }
+                .pill(.text, compact: true)
+                .accessibilityIdentifier("home-see-all")
+            }
+        } content: {
+            if rows.isEmpty {
+                EmptyState(symbol: "tray", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou assinar aparecem aqui.")
+            } else {
+                EnvelopeList(rows: rows)
+            }
+        }
     }
 }
 
-/// Uso do mês dentro da faixa: a contagem e a barra (âmbar a partir de 80%; no limite, o aviso).
-struct UsageMeter: View {
+/// O uso do mês no callout do `.ods-plan-banner`, sem botão: o contêiner do primary (âmbar a partir de 80% e vermelho
+/// no limite), o ícone num círculo cheio, "3 de 5 envelopes usados neste mês" e o indicador.
+struct UsageBanner: View {
     let usage: HomeUsage
 
+    private var tone: Tone {
+        usage.isFull ? .danger : (usage.isNear ? .warning : .accent)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(usage.used)")
-                    .font(.title3.bold())
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text("de \(usage.limit) envelopes usados neste mês")
+        let colors = Theme.tone(tone)
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: usage.isFull ? "exclamationmark.triangle" : "chart.bar")
+                .font(.system(size: 18))
+                .foregroundStyle(tone == .accent ? Theme.onPrimary : colors.container)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(tone == .accent ? Theme.primary : colors.color))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                (Text("\(usage.used)").fontWeight(.semibold) + Text(" de \(usage.limit) envelopes usados neste mês"))
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(.white)
-            // A faixa fica no modo escuro: o âmbar é o tom de aviso do escuro, legível sobre o ultramar.
-            ProgressView(value: usage.used > 0 ? max(0.04, usage.ratio) : 0)
-                .tint(usage.isFull || usage.isNear ? Theme.warning : Color.white)
-            if usage.isFull {
-                Label {
+                LinearMeter(value: usage.used > 0 ? max(0.02, usage.ratio) : 0, color: tone == .accent ? Theme.primary : colors.color, label: "Envelopes usados neste mês")
+                if usage.isFull {
                     Text("Limite do mês atingido. Fale com o administrador da conta.")
-                        .foregroundStyle(.white)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.warning)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(colors.ink)
                 }
-                .font(.footnote.weight(.semibold))
             }
         }
-        .accessibilityElement(children: .ignore)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous).fill(colors.container))
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(usage.used) de \(usage.limit) envelopes usados neste mês")
         .accessibilityIdentifier("home-usage")
     }
 }
 
-/// Visão geral em blocos de duas colunas (como as listas inteligentes do Lembretes): o símbolo na cor, o número e o
-/// rótulo; cada bloco abre a lista filtrada.
-struct OverviewGrid: View {
-    let overview: HomeOverview
-    let open: (EnvelopeFilter) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            OverviewTile(title: "Para você assinar", value: overview.action, symbol: "signature", tone: .accent) { open(.action) }
-            OverviewTile(title: "Aguardando outras pessoas", value: overview.waiting, symbol: "hourglass", tone: .neutral) { open(.waiting) }
-            OverviewTile(title: "Expiram em 7 dias", value: overview.expiring, symbol: "alarm", tone: .warning) { open(.waiting) }
-            OverviewTile(title: "Concluídos (6 meses)", value: overview.completed, symbol: "checkmark.seal", tone: .success) { open(.completed) }
-        }
-    }
-}
-
-struct OverviewTile: View {
-    let title: String
-    let value: Int
-    let symbol: String
-    let tone: Tone
+/// A área de envio (`.ods-dropzone`): tracejada em outline-control, raio 16, o ícone de envio num círculo do contêiner
+/// do primary, **Enviar documentos** e a frase de apoio; a área inteira é o botão.
+struct DropZone: View {
+    var title = "Enviar documentos"
+    let subtitle: String
+    var identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Theme.solid(tone)))
-                    Spacer(minLength: 8)
-                    Text("\(value)")
-                        .font(.title.bold())
-                        .monospacedDigit()
-                        .foregroundStyle(Color.primary)
-                        .contentTransition(.numericText())
+            VStack(spacing: 12) {
+                Image(systemName: "arrow.up.doc")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Theme.onPrimaryContainer)
+                    .frame(width: 56, height: 56)
+                    .background(Circle().fill(Theme.primaryContainer))
+                    .accessibilityHidden(true)
+                VStack(spacing: 4) {
+                    Text(title)
+                        .font(.title2)
+                        .foregroundStyle(Theme.onSurface)
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.onSurfaceVariant)
                 }
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .padding(.vertical, 28)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous).fill(Theme.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                    .strokeBorder(Theme.outlineControl, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
         }
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(value)")
+        .accessibilityLabel("\(title). \(subtitle)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Os formatos aceitos no seletor de arquivos (o Word só quando a conta aceita).
+enum UploadTypes {
+    static let defaults = ["pdf", "jpg", "jpeg", "png"]
+
+    static func allowed(_ capabilities: Capabilities?) -> [UTType] {
+        var types: [UTType] = [.pdf, .jpeg, .png]
+        if capabilities?.fileTypes.contains("docx") ?? false {
+            types.append(contentsOf: [UTType(filenameExtension: "doc"), UTType(filenameExtension: "docx")].compactMap { $0 })
+        }
+        return types
+    }
+}
+
+// MARK: - Assinar agora (página segura no Safari do app)
+
+/// Abre a página de assinatura da própria pessoa no Safari do app (Assinar no Início e no envelope).
+@Observable
+@MainActor
+final class SigningLauncher {
+    var busy: String?
+    var page: WebPage?
+
+    func open(_ id: String, _ app: AppModel) async {
+        busy = id
+        defer { busy = nil }
+        do {
+            page = WebPage(url: try await app.api.signingURL(id: id))
+        } catch {
+            app.show(error)
+        }
+    }
+}
+
+extension View {
+    /// A folha com a página de assinatura; ao fechar, os dados da tela e os contadores atualizam.
+    func signingSheet(_ launcher: SigningLauncher, onDismiss: @escaping () async -> Void) -> some View {
+        modifier(SigningSheetModifier(launcher: launcher, onDismiss: onDismiss))
+    }
+}
+
+private struct SigningSheetModifier: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Bindable var launcher: SigningLauncher
+    let onDismiss: () async -> Void
+
+    init(launcher: SigningLauncher, onDismiss: @escaping () async -> Void) {
+        self.launcher = launcher
+        self.onDismiss = onDismiss
+    }
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $launcher.page, onDismiss: {
+            Task {
+                await onDismiss()
+                await app.refreshSummary()
+            }
+        }) { page in
+            SafariView(url: page.url)
+                .ignoresSafeArea()
+        }
     }
 }

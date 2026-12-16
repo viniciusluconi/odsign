@@ -2,176 +2,130 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-/// Design system do app do iPhone no Liquid Glass do iOS 26 (docs/design-system.md › App do iPhone, 05/12/2026).
-///
-/// Barras, abas, botões da barra, menus, alertas, buscas e painéis são os componentes do sistema, que no iOS 26 ganham o
-/// vidro sozinhos (no iOS 17 e 18 ficam com os materiais translúcidos de sempre). O vidro fica na camada de navegação e
-/// nos controles que flutuam sobre o conteúdo; o conteúdo (listas e cartões) fica em superfícies sólidas, como pede a
-/// Apple. Texto em SF Pro com Dynamic Type, ícones SF Symbols, modo claro e escuro.
-///
-/// Cores: da paleta do ODSign (resources/css/palette.css) vêm a primária ultramar (o tint do app; no escuro, misturada
-/// meio a meio com o azul claro da marca para manter o contraste), o azul claro, o escuro da marca e as cores de
-/// situação (no escuro, clareadas com o texto do escuro). Fundos, textos, separadores e preenchimentos são os neutros
-/// do sistema, que acompanham o modo escuro e o contraste aumentado. Nada de hex solto nas telas: só aqui.
+/// Design do app do iPhone no layout do app web (16/12/2026, docs/design-system.md › Apps do celular): os papéis de cor
+/// de `resources/css/palette.css`, claro e escuro pela aparência do iPhone, com a composição do SwiftUI (SF Pro com
+/// Dynamic Type, SF Symbols em contorno). É o único lugar com cores em hexadecimal: as telas usam só os nomes daqui.
 enum Theme {
-    // MARK: Paleta do ODSign
+    // MARK: Papéis de cor (claro | escuro)
 
-    /// Primária: o ultramar do logotipo.
-    static let primaryHex: UInt32 = 0x2F4BE3
-    /// O azul claro da marca (Luz).
-    static let lightHex: UInt32 = 0x8EA5FD
-    /// O escuro da marca (Nanquim).
-    static let inkHex: UInt32 = 0x0A0A0A
-    /// O texto do escuro.
-    static let paperHex: UInt32 = 0xFAFAFA
-    /// Cartões do escuro.
-    static let darkCardHex: UInt32 = 0x171717
+    /// Primary: o ultramar do logotipo nos dois temas (no escuro, só como fundo).
+    static let primary = color(0x2F4BE3, 0x2F4BE3)
+    static let onPrimary = color(0xFFFFFF, 0xFFFFFF)
+    static let primaryContainer = color(0xD2E4FF, 0x1B4975)
+    static let onPrimaryContainer = color(0x1B4975, 0xD2E4FF)
+    /// Texto, ícone, foco e traços finos no primary (`--accent-600`): o ultramar no claro e o azul claro no escuro.
+    static let accent = color(0x2F4BE3, 0xA1C9FD)
+    static let accentUIColor = uiColor(0x2F4BE3, 0xA1C9FD)
+    /// `--accent-300`: o azul médio (avatar e trilho dos indicadores).
+    static let accent300 = color(0xA1C9FD, 0x5179A9)
 
-    static let successHex: UInt32 = 0x00875C
-    static let warningHex: UInt32 = 0xB25E00
-    static let dangerHex: UInt32 = 0xEC004C
-    static let infoHex: UInt32 = 0x2463D1
-    /// Verde do selo (Concluído).
-    static let sealHex: UInt32 = 0x098356
+    /// Fundo das telas e da barra superior.
+    static let canvas = color(0xF7F9FD, 0x101416)
+    static let canvasUIColor = uiColor(0xF7F9FD, 0x101416)
+    /// Cartões, gaveta, folhas e janelas.
+    static let card = color(0xFFFFFF, 0x181C1F)
+    static let surfaceLow = color(0xF1F4F7, 0x1C2023)
+    static let surface = color(0xECEEF1, 0x272A2D)
+    static let surfaceHigh = color(0xE6E8EC, 0x323538)
+    static let surfaceHighest = color(0xE0E3E6, 0x363A3C)
+    static let onSurface = color(0x181C1F, 0xE0E3E6)
+    static let onSurfaceVariant = color(0x41484D, 0xC0C7CD)
+    /// Contorno dos campos.
+    static let outline = color(0x71787E, 0x8B9297)
+    /// Contorno do botão contornado, do chip e da área de envio.
+    static let outlineControl = color(0xC0C7CD, 0x41484D)
+    /// Linhas e contorno dos cartões.
+    static let outlineVariant = color(0xE6E8EC, 0x41484D)
+    static let inverseSurface = color(0x2D3134, 0xE0E3E6)
+    static let inverseOnSurface = color(0xEFF1F4, 0x2D3134)
+    static let inversePrimary = color(0xA1C9FD, 0x2F4BE3)
 
-    /// O ultramar, igual nos dois modos: fundos de marca (faixa do Início, boas-vindas).
-    static let ultramarine = Color(hex: primaryHex)
-    static let light = Color(hex: lightHex)
-    static let ink = Color(hex: inkHex)
+    // MARK: Situações (a cor, o texto sobre ela, o contêiner e o texto no contêiner)
 
-    /// Tint do app: o ultramar no claro e, no escuro, o ultramar com o azul claro meio a meio (#5F78F0, o AccentColor
-    /// do catálogo).
-    static let accentDarkHex = mixHex(primaryHex, lightHex, 0.5)
-    static let accent = dynamic(light: primaryHex, dark: accentDarkHex)
-    static let accentUIColor = UIColor(light: primaryHex, dark: accentDarkHex)
+    static let danger = color(0xBA1A1A, 0xFFB4AB)
+    static let onDanger = color(0xFFFFFF, 0x690005)
+    static let dangerContainer = color(0xFFDAD6, 0x93000A)
+    static let dangerInk = color(0x93000A, 0xFFDAD6)
+    static let success = color(0x236A4C, 0x8ED5B0)
+    static let successContainer = color(0xAAF2CB, 0x005236)
+    static let successInk = color(0x005236, 0xAAF2CB)
+    static let warning = color(0x825500, 0xFFB94E)
+    static let warningContainer = color(0xFFDDB2, 0x624000)
+    static let warningInk = color(0x624000, 0xFFDDB2)
+    static let info = color(0x0B61A4, 0xA0C9FF)
+    static let infoContainer = color(0xD2E4FF, 0x00497F)
+    static let infoInk = color(0x00497F, 0xD2E4FF)
 
-    // MARK: Situações (a cor do texto ou do ícone e o fundo claro; no escuro, clareadas e o fundo sobre o cartão escuro)
+    /// Véu sobre a página com a gaveta aberta (o scrim do Material, preto a 32%).
+    static let scrim = Color.black.opacity(0.32)
 
-    static let success = tone(successHex, darkMix: 0.62)
-    static let warning = tone(warningHex, darkMix: 0.62)
-    static let danger = tone(dangerHex, darkMix: 0.72)
-    static let info = tone(infoHex, darkMix: 0.6)
-    static let seal = tone(sealHex, darkMix: 0.62)
+    /// As cores de um tom do núcleo (situação do envelope, do destinatário e dos avisos).
+    struct ToneColors {
+        let color: Color
+        let container: Color
+        let ink: Color
+    }
 
-    static let successContainer = container(light: 0xE1F5EC, color: successHex)
-    static let warningContainer = container(light: 0xFFF2DF, color: warningHex)
-    static let dangerContainer = container(light: 0xFDE6EE, color: dangerHex)
-    static let infoContainer = container(light: 0xE7EEFB, color: infoHex)
-    /// A primária a 12% sobre o branco (no escuro, a 32% sobre o cartão), como o primary-container do site.
-    static let accentContainer = dynamic(light: mixHex(primaryHex, 0xFFFFFF, 0.12), dark: mixHex(primaryHex, darkCardHex, 0.32))
-
-    /// Cores de um tom: a do texto ou do ícone e o fundo claro.
-    static func colors(_ tone: Tone) -> (foreground: Color, background: Color) {
+    static func tone(_ tone: Tone) -> ToneColors {
         switch tone {
-        case .accent: return (accent, accentContainer)
-        case .success: return (success, successContainer)
-        case .danger: return (danger, dangerContainer)
-        case .warning: return (warning, warningContainer)
-        case .info: return (info, infoContainer)
-        case .neutral: return (Color.secondary, Color(.tertiarySystemFill))
+        case .accent: return ToneColors(color: accent, container: primaryContainer, ink: onPrimaryContainer)
+        case .success: return ToneColors(color: success, container: successContainer, ink: successInk)
+        case .danger: return ToneColors(color: danger, container: dangerContainer, ink: dangerInk)
+        case .warning: return ToneColors(color: warning, container: warningContainer, ink: warningInk)
+        case .info: return ToneColors(color: info, container: infoContainer, ink: infoInk)
+        case .neutral: return ToneColors(color: onSurfaceVariant, container: surfaceHigh, ink: onSurfaceVariant)
         }
     }
 
-    /// Cor cheia de um tom, para ícones brancos em quadrado ou círculo (como os dos Ajustes do iPhone).
-    static func solid(_ tone: Tone) -> Color {
-        switch tone {
-        case .accent: return accent
-        case .success: return seal
-        case .danger: return danger
-        case .warning: return dynamic(light: warningHex, dark: mixHex(warningHex, 0xFFFFFF, 0.8))
-        case .info: return info
-        case .neutral: return Color(.systemGray)
-        }
-    }
+    /// As quatro cores dos avatares do web (`.ods-avatar[data-color]`): o contêiner do primary, o verde, o azul médio e o
+    /// neutro.
+    static let avatars: [(background: Color, ink: Color)] = [
+        (primaryContainer, onPrimaryContainer),
+        (color(0xD5F9E5, 0x0C372B), successInk),
+        (color(0xA1C9FD, 0x3A5472), onPrimaryContainer),
+        (surfaceHighest, onSurfaceVariant),
+    ]
 
-    // MARK: Formas (cantos contínuos, como os do sistema)
+    // MARK: Formas do M3 (`--shape-*`)
 
     enum Radius {
-        /// Campos, caixas do código e botões de arquivo.
-        static let field: CGFloat = 14
-        /// Blocos da Visão geral e do Resumo.
-        static let tile: CGFloat = 22
-        /// Faixas de marca e cartões soltos.
-        static let card: CGFloat = 26
+        /// Campos.
+        static let xs: CGFloat = 4
+        /// Avisos (callouts).
+        static let sm: CGFloat = 8
+        /// Cartões.
+        static let md: CGFloat = 12
+        /// Área de envio e gaveta.
+        static let lg: CGFloat = 16
+        /// Folhas e janelas.
+        static let xl: CGFloat = 28
     }
 
-    // MARK: Fundos de marca (o topo do site, `.s-hero-dark`)
+    /// Respiro lateral das páginas no celular.
+    static let pageMargin: CGFloat = 16
 
-    /// O escuro da marca com o brilho ultramar no canto de cima e o azul claro embaixo (boas-vindas).
-    static func brandNight(_ size: CGSize) -> some View {
-        ZStack {
-            ink
-            RadialGradient(colors: [ultramarine.opacity(0.75), ultramarine.opacity(0)], center: UnitPoint(x: 1, y: -0.04), startRadius: 0, endRadius: max(size.width, 360) * 0.95)
-            RadialGradient(colors: [light.opacity(0.35), light.opacity(0)], center: UnitPoint(x: -0.12, y: 1.04), startRadius: 0, endRadius: max(size.width, 360) * 0.8)
-        }
+    // MARK: Cores dinâmicas
+
+    private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: uiColor(light, dark))
     }
 
-    /// O ultramar com o brilho do azul claro no canto de cima (faixa do Início): igual nos dois modos.
-    static var brandDay: some View {
-        ZStack {
-            ultramarine
-            RadialGradient(colors: [light.opacity(0.75), light.opacity(0)], center: UnitPoint(x: 1.05, y: -0.15), startRadius: 0, endRadius: 340)
-            LinearGradient(colors: [ink.opacity(0), ink.opacity(0.3)], startPoint: .top, endPoint: .bottom)
-        }
-    }
-
-    // MARK: Misturas
-
-    /// Mistura de duas cores da paleta em sRGB: `amount` da primeira sobre a segunda.
-    static func mixHex(_ color: UInt32, _ base: UInt32, _ amount: Double) -> UInt32 {
-        func channel(_ value: UInt32, _ shift: UInt32) -> Double {
-            Double((value >> shift) & 0xFF)
-        }
-        func mixed(_ shift: UInt32) -> UInt32 {
-            UInt32((channel(color, shift) * amount + channel(base, shift) * (1 - amount)).rounded())
-        }
-        return (mixed(16) << 16) | (mixed(8) << 8) | mixed(0)
-    }
-
-    /// Cor que muda com o modo claro ou escuro.
-    static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor(light: light, dark: dark))
-    }
-
-    /// Cor de situação: a da paleta no claro e, no escuro, clareada com o texto do escuro.
-    private static func tone(_ hex: UInt32, darkMix: Double) -> Color {
-        dynamic(light: hex, dark: mixHex(hex, paperHex, darkMix))
-    }
-
-    /// Fundo claro da situação: o da paleta no claro e, no escuro, a cor a 24% sobre o cartão escuro.
-    private static func container(light: UInt32, color: UInt32) -> Color {
-        dynamic(light: light, dark: mixHex(color, darkCardHex, 0.24))
-    }
-}
-
-extension Color {
-    init(hex: UInt32, opacity: Double = 1) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: opacity
-        )
-    }
-}
-
-extension UIColor {
-    convenience init(hex: UInt32) {
-        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-
-    /// Cor dinâmica do UIKit: uma no claro e outra no escuro.
-    convenience init(light: UInt32, dark: UInt32) {
-        let lightColor = UIColor(hex: light)
-        let darkColor = UIColor(hex: dark)
-        self.init { traits in
+    private static func uiColor(_ light: UInt32, _ dark: UInt32) -> UIColor {
+        let lightColor = UIColor(themeHex: light)
+        let darkColor = UIColor(themeHex: dark)
+        return UIColor { traits in
             traits.userInterfaceStyle == .dark ? darkColor : lightColor
         }
     }
 }
 
-// MARK: - Ícones: SF Symbols e as marcas de terceiros
+private extension UIColor {
+    convenience init(themeHex hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+// MARK: - Ícones: SF Symbols e a marca do WhatsApp
 
 /// SF Symbol pelo nome ou a marca do catálogo (prefixo `brand-`, como o WhatsApp, que não tem SF Symbol), no tamanho do
 /// texto em volta.
