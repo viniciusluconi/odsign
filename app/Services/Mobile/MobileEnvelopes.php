@@ -46,7 +46,10 @@ class MobileEnvelopes
             'waiting' => self::visible($user)->whereIn('status', Envelope::IN_PROGRESS),
             'completed' => self::visible($user)->where('status', 'completed'),
             'ended' => self::visible($user)->whereIn('status', self::ENDED),
-            default => self::visible($user),
+            // Pasta da pessoa (f{id}, como no site): só as dela; a de outra pessoa fica vazia.
+            default => ($folder = self::folderId($filter)) !== null
+                ? self::visible($user)->where('folder_id', $folder)->whereHas('folder', fn ($f) => $f->where('user_id', $user->id))
+                : self::visible($user),
         };
         $search = trim((string) $search);
         if ($search !== '') {
@@ -56,6 +59,12 @@ class MobileEnvelopes
         }
 
         return $q->with(['recipients', 'sender'])->orderByDesc('updated_at');
+    }
+
+    /** O id da pasta num filtro "f{id}" (null nos outros). */
+    public static function folderId(string $filter): ?int
+    {
+        return preg_match('/^f(\d{1,10})$/', $filter, $m) ? (int) $m[1] : null;
     }
 
     /** @return array{action: int, waiting: int, expiring: int, completed: int, drafts: int} números do Início */

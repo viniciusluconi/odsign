@@ -1,0 +1,53 @@
+{
+    "data": {
+        "days": 7,
+        "totals": {
+            "sent": 1,
+            "completed": 0,
+            "in_progress": 1,
+            "declined": 0,
+            "voided": 0,
+            "expired": 0,
+            "drafts": 0,
+            "completion_rate": 0,
+            "avg_hours": null
+        },
+        "series": [
+            {
+                "date": "2026-12-10",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-11",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-12",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-13",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-14",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-15",
+                "sent": 0,
+                "completed": 0
+            },
+            {
+                "date": "2026-12-16",
+                "sent": 1,
+                "completed": 0
+            }
+        ]
+    }
+}

@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\ApiToken;
+use App\Models\Contact;
 use App\Models\FeatureOverride;
+use App\Models\Folder;
 use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappTemplate;
 use App\Services\Auth\Totp;
+use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Services\Firebase\FirebaseMirror;
@@ -18,6 +21,7 @@ use App\Services\Notifications\NotificationCenter;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\FakesFirebase;
@@ -102,9 +106,26 @@ class MobileAppFixturesTest extends TestCase
         $this->save('recipients', $this->getJson('/api/app/recipients')->assertOk());
         $this->save('account-deletion', $this->postJson('/api/app/account-deletion')->assertOk());
 
+        // O menu e as Configurações do site no app (16/12/2026).
+        Tenant::set($sender->account_id);
+        $service = app(EnvelopeService::class);
+        Folder::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Clientes']);
+        $tpl = $service->createDraft($sender, template: true);
+        $tpl->update(['template_name' => 'Contrato padrão', 'template_description' => 'Prestação de serviços', 'subject' => 'Contrato padrão']);
+        $service->addDocument($tpl, $this->fixturePdf());
+        $service->syncRecipients($tpl, [['type' => 'signer', 'role_name' => 'Cliente', 'name' => null, 'email' => null, 'routing_order' => 1, 'auth_method' => 'link']], false);
+        Contact::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Bruno Lima', 'email' => 'bruno@cliente.test', 'phone' => '5511987654321', 'company' => 'Grupo Vértice']);
+        $this->save('profile', $this->getJson('/api/app/profile')->assertOk());
+        $this->save('two-factor-setup', $this->postJson('/api/app/two-factor/totp')->assertOk());
+        $this->save('folders', $this->getJson('/api/app/folders')->assertOk());
+        $this->save('templates', $this->getJson('/api/app/templates')->assertOk());
+        $this->save('template', $this->getJson("/api/app/templates/{$tpl->id}")->assertOk());
+        $this->save('contacts', $this->getJson('/api/app/contacts')->assertOk());
+        $this->save('reports', $this->getJson('/api/app/reports?days=7')->assertOk());
+
         $this->assertNotSame($colleague->id, $sender->id);
         if (getenv('MOBILE_FIXTURES_OUT')) {
-            $this->assertCount(11, $this->written);
+            $this->assertCount(18, $this->written);
         }
     }
 

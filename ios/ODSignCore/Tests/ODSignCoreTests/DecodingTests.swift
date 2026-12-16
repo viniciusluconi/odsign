@@ -24,7 +24,8 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(me.capabilities.isAvailable(method: .link))
         XCTAssertEqual(me.capabilities.authMethods.count, AuthMethod.allCases.count)
         XCTAssertEqual(me.capabilities.maxFileMb, 25)
-        XCTAssertFalse(String(decoding: try fixture("me"), as: UTF8.self).lowercased().contains("plano"), "o app não fala de plano")
+        // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.
+        XCTAssertFalse(String(decoding: try fixture("me"), as: UTF8.self).lowercased().replacingOccurrences(of: "/configuracoes/plano", with: "").contains("plano"), "o app não fala de plano")
         XCTAssertTrue(me.links.privacy.hasSuffix("/privacidade"))
     }
 

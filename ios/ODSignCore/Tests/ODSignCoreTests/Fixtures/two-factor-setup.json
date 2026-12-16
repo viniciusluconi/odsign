@@ -1,0 +1,22 @@
+{
+    "data": {
+        "setup": {
+            "method": "totp",
+            "secret": "65TM UFRP YSRR UB4I 2F3A BUQ3 M3SN HP2Z",
+            "uri": "otpauth://totp/Laravel:carla%40empresa.test?secret=65TMUFRPYSRRUB4I2F3ABUQ3M3SNHP2Z&issuer=Laravel&algorithm=SHA1&digits=6&period=30"
+        },
+        "name": "Carla Dias",
+        "email": "carla@empresa.test",
+        "phone": null,
+        "phone_verified": false,
+        "email_change": null,
+        "two_factor": {
+            "enabled": false,
+            "method": null,
+            "phone": null,
+            "whatsapp_available": false,
+            "required": false,
+            "codes_left": 0
+        }
+    }
+}

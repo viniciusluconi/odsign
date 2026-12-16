@@ -1,0 +1,18 @@
+{
+    "data": [
+        {
+            "id": 1,
+            "name": "Bruno Lima",
+            "email": "bruno@cliente.test",
+            "phone": "5511987654321",
+            "tax_id": null,
+            "company": "Grupo Vértice"
+        }
+    ],
+    "meta": {
+        "page": 1,
+        "per_page": 30,
+        "total": 1,
+        "last_page": 1
+    }
+}

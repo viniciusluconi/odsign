@@ -1,0 +1,17 @@
+{
+    "data": {
+        "name": "Carla Dias",
+        "email": "carla@empresa.test",
+        "phone": null,
+        "phone_verified": false,
+        "email_change": null,
+        "two_factor": {
+            "enabled": false,
+            "method": null,
+            "phone": null,
+            "whatsapp_available": false,
+            "required": false,
+            "codes_left": 0
+        }
+    }
+}

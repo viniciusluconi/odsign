@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SendModes;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Downloads;
@@ -39,7 +40,11 @@ class EnvelopeController extends Controller
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'filter' => ['nullable', Rule::in(MobileEnvelopes::FILTERS)],
+            'filter' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
+                if (! in_array($value, MobileEnvelopes::FILTERS, true) && MobileEnvelopes::folderId((string) $value) === null) {
+                    $fail('Filtro inválido.');
+                }
+            }],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
@@ -83,9 +88,14 @@ class EnvelopeController extends Controller
             'recipients.*.type' => ['nullable', Rule::in(['signer', 'cc', 'viewer'])],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            // Várias formas por destinatário (como no site): no Aceite via WhatsApp, a assinatura pelo WhatsApp e o documento pessoal.
+            'recipients.*.auth_methods' => ['nullable', 'array', 'max:6'],
+            'recipients.*.auth_methods.*' => [Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'send' => ['nullable', 'boolean'],
+            // Aceite via WhatsApp (16/12/2026, o item do menu): o envelope no modo WhatsApp, com um documento só.
+            'mode' => ['nullable', Rule::in(SendModes::MODES)],
         ], [
             'files.*.mimes' => $unsupported,
             'files.*.extensions' => $unsupported,
@@ -103,8 +113,21 @@ class EnvelopeController extends Controller
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+        $whatsapp = ($data['mode'] ?? null) === 'whatsapp';
+        if ($whatsapp) {
+            $state = app(SendModes::class)->availability($user, 'whatsapp');
+            if (! $state['available']) {
+                throw ValidationException::withMessages(['mode' => MobileApp::neutral('A assinatura pelo WhatsApp '.$state['reason'])]);
+            }
+            if (count($request->file('files', [])) > 1) {
+                throw ValidationException::withMessages(['files' => 'A assinatura pelo WhatsApp aceita um documento só. Escolha um arquivo.']);
+            }
+        }
 
         $e = $this->service->createDraft($user);
+        if ($whatsapp) {
+            $e->forceFill(['sign_mode' => 'whatsapp'])->save();
+        }
         try {
             $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
             foreach ($request->file('files') as $file) {
@@ -122,7 +145,10 @@ class EnvelopeController extends Controller
                     'channel' => $r['channel'] ?? 'email',
                     'whatsapp_auth' => false,
                     'sms_auth' => false,
-                ] + (in_array($type, Recipient::SIGNER_TYPES, true) ? ['auth_method' => $r['auth_method'] ?? 'link', 'require_tax_id' => (bool) ($r['require_tax_id'] ?? false)] : []);
+                ] + (in_array($type, Recipient::SIGNER_TYPES, true) ? [
+                    'auth_methods' => array_values(array_unique($r['auth_methods'] ?? [$r['auth_method'] ?? 'link'])),
+                    'require_tax_id' => (bool) ($r['require_tax_id'] ?? false),
+                ] : []);
             })->all(), (bool) ($data['signing_order'] ?? false));
             if ($request->boolean('send', true)) {
                 $this->service->send($e->fresh());

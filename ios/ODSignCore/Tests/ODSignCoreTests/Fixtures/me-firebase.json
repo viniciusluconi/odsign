@@ -103,8 +103,33 @@
             "web": "http://localhost:8000",
             "help": "https://ajuda.odsign.com.br",
             "terms": "https://odsign.com.br/termos-de-uso",
-            "privacy": "https://odsign.com.br/privacidade"
+            "privacy": "https://odsign.com.br/privacidade",
+            "plan": "https://app.odsign.com.br/configuracoes/plano"
         },
-        "firebase_session": "active"
+        "firebase_session": "active",
+        "features": {
+            "templates": {
+                "available": true,
+                "locked": null
+            },
+            "contacts": {
+                "available": true,
+                "locked": null
+            },
+            "reports": {
+                "available": true,
+                "locked": null
+            },
+            "folders": {
+                "available": true,
+                "locked": null
+            },
+            "whatsapp_signing": {
+                "available": false,
+                "locked": null,
+                "code": "not_ready",
+                "reason": "ainda não foi ativada na plataforma."
+            }
+        }
     }
 }

@@ -92,14 +92,14 @@ class ContactController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
-        Contact::create($this->validated($request) + ['user_id' => $request->user()->id]);
+        Contact::create(self::fields($request) + ['user_id' => $request->user()->id]);
 
         return back()->with('success', 'Contato adicionado.');
     }
 
     public function update(Request $request, Contact $contact)
     {
-        $contact->update($this->validated($request));
+        $contact->update(self::fields($request));
 
         return back()->with('success', 'Contato atualizado.');
     }
@@ -112,7 +112,7 @@ class ContactController extends Controller implements HasMiddleware
     }
 
     /** Nome obrigatório; e-mail, celular, CPF ou CNPJ e empresa opcionais, guardados sem pontuação. */
-    protected function validated(Request $request): array
+    public static function fields(Request $request): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],

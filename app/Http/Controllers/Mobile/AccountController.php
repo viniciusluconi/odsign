@@ -16,7 +16,9 @@ use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Services\SendingCapabilities;
+use App\Services\SendModes;
 use App\Support\MobileApp;
+use App\Support\PlanLocks;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,7 +65,34 @@ class AccountController extends Controller
             // As mesmas regras do GET /api/v1/account, com os motivos neutros (sem a palavra "plano", MobileApp).
             'capabilities' => app(SendingCapabilities::class)->forUser($user, neutral: true),
             'notifications' => app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES),
-            'links' => MobileApp::links(),
+            'links' => MobileApp::links() + ($user->isAdmin() && $account ? ['plan' => route('settings.plan')] : []),
+            // Itens do menu lateral do site na gaveta do app (16/12/2026): disponível ou o plano que libera (cadeado).
+            'features' => self::features($user),
+        ];
+    }
+
+    /** @return array<string, array{available: bool, locked: string|null, reason?: string|null}> */
+    public static function features(User $user): array
+    {
+        $locked = PlanLocks::for($user);
+        $item = fn (string $key, bool $needsAccount = true) => [
+            'available' => (! $needsAccount || $user->account_id) && feature($key, $user),
+            'locked' => $locked[$key] ?? null,
+        ];
+        $whatsapp = $user->account_id ? app(SendModes::class)->availability($user, 'whatsapp') : ['available' => false, 'reason' => null, 'code' => 'off'];
+
+        return [
+            'templates' => $item('templates'),
+            'contacts' => $item('contacts'),
+            'reports' => $item('reports', false),
+            'folders' => $item('folders', false),
+            'whatsapp_signing' => [
+                'available' => feature('whatsapp_signing', $user) && $whatsapp['available'],
+                'locked' => $locked['whatsapp_signing'] ?? null,
+                // off e not_ready: o item some; os demais (sem mensagens no mês…) mostram o motivo na página.
+                'code' => $whatsapp['code'] ?? null,
+                'reason' => $whatsapp['reason'] ?? null,
+            ],
         ];
     }
 

@@ -1,0 +1,37 @@
+{
+    "data": {
+        "id": "01a28068-9619-74f5-8063-392d36bffc78",
+        "name": "Contrato padrão",
+        "description": "Prestação de serviços",
+        "owner": "Carla Dias",
+        "roles": [
+            "Cliente"
+        ],
+        "documents": 1,
+        "uses": 0,
+        "updated_at": "2026-12-16T19:51:07+00:00",
+        "subject": "Contrato padrão",
+        "message": null,
+        "signing_order": false,
+        "documents_list": [
+            {
+                "id": 3,
+                "name": "contrato.pdf",
+                "pages": 2
+            }
+        ],
+        "recipients": [
+            {
+                "id": 7,
+                "role": "Cliente",
+                "type": "signer",
+                "name": null,
+                "email": null,
+                "phone": null,
+                "channel": "email",
+                "auth_method": "link",
+                "routing_order": 1
+            }
+        ]
+    }
+}

@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Http\Controllers\Mobile;
+
+use App\Models\Envelope;
+use App\Models\Recipient;
+use App\Support\Phone;
+use App\Support\Presenter;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Modelos no app do celular (16/12/2026): a lista da conta com a busca, o modelo (documentos e os papéis de quem assina)
+ * e Usar modelo, que duplica o modelo como no site (EnvelopeService::duplicate), preenche quem ocupa cada papel e envia;
+ * se o envio falhar, o rascunho sai e nada fica pela metade. Criar e editar modelos seguem no site (precisam dos campos).
+ */
+class TemplateController extends EnvelopeController
+{
+    public function templates(Request $request): JsonResponse
+    {
+        $this->allowed($request);
+        $q = Envelope::templates()->with(['sender', 'recipients', 'documents']);
+        if (($s = trim((string) $request->input('q'))) !== '') {
+            $like = '%'.addcslashes(mb_substr($s, 0, 100), '%_\\').'%';
+            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        }
+        $page = $q->orderByDesc('updated_at')->paginate(self::PER_PAGE);
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (Envelope $t) => self::row($t))->values(),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage()],
+        ]);
+    }
+
+    public function template(Request $request, Envelope $template): JsonResponse
+    {
+        $this->allowed($request);
+        $this->isTemplate($template);
+        $template->loadMissing(['sender', 'recipients', 'documents']);
+
+        return response()->json(['data' => self::row($template) + [
+            'subject' => $template->subject,
+            'message' => $template->message,
+            'signing_order' => (bool) $template->signing_order,
+            'documents_list' => $template->documents->sortBy('order')->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'pages' => $d->pages])->values(),
+            'recipients' => self::roles($template)->map(fn (Recipient $r) => [
+                'id' => $r->id,
+                'role' => $r->role_name ?: ($r->name ?: 'Destinatário'),
+                'type' => $r->type,
+                'name' => $r->name,
+                'email' => $r->email,
+                'phone' => $r->phone,
+                'channel' => $r->channel(),
+                'auth_method' => $r->authMethod(),
+                'routing_order' => $r->routing_order,
+            ])->values(),
+        ]]);
+    }
+
+    /** Usar modelo: o envelope do modelo, com cada papel preenchido (na ordem do modelo), enviado em seguida. */
+    public function useTemplate(Request $request, Envelope $template): JsonResponse
+    {
+        $this->allowed($request);
+        $this->isTemplate($template);
+        $user = $request->user();
+        abort_unless($user->can('send'), 403, 'O seu perfil não envia envelopes. Fale com o administrador da conta.');
+        if (! $template->documents()->exists()) {
+            throw ValidationException::withMessages(['template' => 'Adicione um documento ao modelo, no site, para usá-lo.']);
+        }
+        $roles = self::roles($template)->values();
+        $data = $request->validate([
+            'subject' => ['nullable', 'string', 'max:100'],
+            'message' => ['nullable', 'string', 'max:10000'],
+            'recipients' => ['required', 'array', 'size:'.$roles->count()],
+            'recipients.*.name' => ['required', 'string', 'max:150'],
+            'recipients.*.email' => ['nullable', 'email', 'max:190'],
+            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
+        ], ['recipients.size' => 'Preencha todos os papéis do modelo.'], ['recipients' => 'destinatários']);
+        $errors = [];
+        foreach ($data['recipients'] as $i => $r) {
+            $channel = $r['channel'] ?? 'email';
+            if ($channel === 'email' && blank($r['email'] ?? null)) {
+                $errors["recipients.{$i}.email"] = "Informe o e-mail de {$r['name']} ou escolha o envio pelo WhatsApp ou SMS.";
+            } elseif ($channel !== 'email' && blank($r['phone'] ?? null)) {
+                $errors["recipients.{$i}.phone"] = "Informe o celular de {$r['name']} para o envio pelo ".Recipient::CHANNELS[$channel].'.';
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
+        try {
+            $envelope->update(array_filter(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null], fn ($v) => $v !== null));
+            foreach (self::roles($envelope)->values() as $i => $recipient) {
+                $r = $data['recipients'][$i];
+                $recipient->forceFill([
+                    'name' => trim($r['name']),
+                    'email' => filled($r['email'] ?? null) ? mb_strtolower(trim($r['email'])) : null,
+                    'phone' => Phone::normalize($r['phone'] ?? null),
+                    'channel' => $r['channel'] ?? 'email',
+                ])->save();
+            }
+            $this->service->send($envelope->fresh());
+        } catch (ValidationException $e) {
+            $this->service->discardDraft($envelope->fresh());
+            throw self::neutral($e);
+        }
+
+        return response()->json(['data' => $this->present($user, $envelope->fresh())], 201);
+    }
+
+    /** @return array<string, mixed> o modelo na lista */
+    protected static function row(Envelope $t): array
+    {
+        return [
+            'id' => $t->id,
+            'name' => $t->template_name ?: 'Modelo sem título',
+            'description' => $t->template_description,
+            'owner' => $t->sender?->name,
+            'roles' => $t->recipients->map(fn ($r) => $r->role_name ?: $r->name)->filter()->values(),
+            'documents' => $t->documents->count(),
+            'uses' => (int) $t->template_use_count,
+            'updated_at' => Presenter::date($t->updated_at),
+        ];
+    }
+
+    /** Os destinatários do modelo na ordem de assinatura (a mesma do envelope duplicado). */
+    protected static function roles(Envelope $envelope)
+    {
+        return $envelope->recipients()->orderBy('routing_order')->orderBy('id')->get();
+    }
+
+    protected function isTemplate(Envelope $template): void
+    {
+        abort_unless($template->is_template, 404, 'Modelo não encontrado.');
+    }
+
+    protected function allowed(Request $request): void
+    {
+        abort_unless($request->user()->account_id, 403, 'Os modelos pertencem a uma conta.');
+        abort_unless(feature('templates', $request->user()), 403, 'Os modelos não estão disponíveis para esta conta.');
+    }
+}
