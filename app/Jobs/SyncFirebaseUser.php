@@ -50,7 +50,10 @@ class SyncFirebaseUser implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
         $record = $firebase->record($user);
         try {
-            $errors = $firebase->import([$record], overwrite: true);
+            if (! FirebaseAuth::importable($user)) {
+                $firebase->updateRecord($user);
+            }
+            $errors = FirebaseAuth::importable($user) ? $firebase->import([$record], overwrite: true) : [];
         } catch (RuntimeException $e) {
             Log::warning('Firebase: cópia do usuário não foi gravada', ['user' => $user->id, 'error' => $e->getMessage()]);
             $this->release($this->backoff[min($this->attempts() - 1, count($this->backoff) - 1)]);

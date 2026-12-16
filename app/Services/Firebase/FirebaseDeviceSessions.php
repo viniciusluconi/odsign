@@ -5,6 +5,7 @@ namespace App\Services\Firebase;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Services\Auth\IdTokens;
+use App\Services\Auth\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -51,7 +52,7 @@ class FirebaseDeviceSessions
             return null;
         }
         try {
-            $session = $this->firebase->deviceSession((string) $user->firebase_uid);
+            $session = TwoFactor::firebaseTokens(request()) ?? $this->firebase->deviceSession((string) $user->firebase_uid, TwoFactor::claims(request()));
         } catch (Throwable $e) {
             Log::warning('Firebase: aparelho segue só com o token do ODSign', ['user' => $user->id, 'error' => $e->getMessage()]);
 

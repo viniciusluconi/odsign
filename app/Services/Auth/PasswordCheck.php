@@ -41,15 +41,38 @@ class PasswordCheck
             return $local ? $candidate : null;
         }
         if ($uid !== null && $uid === $candidate->firebase_uid) {
+            // Quem tem o app autenticador no Firebase: a segunda etapa que ele pediu segue para o TwoFactor.
+            if ($this->firebase->pending) {
+                request()->attributes->set(TwoFactor::PENDING_ATTRIBUTE, $this->firebase->pending);
+            }
+
             return $candidate;
         }
         if ($local) {
-            SyncFirebaseUser::dispatchSync($candidate->id);
+            $this->resync($candidate, $credentials['password']);
 
             return $candidate;
         }
 
         return null;
+    }
+
+    /**
+     * A cópia do Firebase ainda não tem a senha certa: regrava agora. Quem tem o app autenticador no Firebase não pode ser
+     * reimportado (o Firebase recusa a importação de TOTP), então a senha vai pelo accounts:update.
+     */
+    protected function resync(User $user, #[\SensitiveParameter] string $password): void
+    {
+        if ((string) $user->two_factor_firebase_id === '') {
+            SyncFirebaseUser::dispatchSync($user->id);
+
+            return;
+        }
+        try {
+            $this->firebase->update((string) $user->firebase_uid, ['password' => $password]);
+        } catch (RuntimeException $e) {
+            Log::warning('Firebase: senha da cópia não foi regravada', ['user' => $user->id, 'error' => $e->getMessage()]);
+        }
     }
 
     protected function viaFirebase(User $user, string $feature): bool

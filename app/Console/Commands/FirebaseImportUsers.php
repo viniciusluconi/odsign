@@ -38,7 +38,21 @@ class FirebaseImportUsers extends Command
         $copied = 0;
         $failed = 0;
         $query->chunkById(500, function ($users) use ($firebase, &$copied, &$failed) {
-            $users = $users->values();
+            // Quem tem o app autenticador no Firebase: a importação apagaria o fator (FirebaseAuth::importable).
+            foreach ($users->reject(fn (User $u) => FirebaseAuth::importable($u)) as $user) {
+                try {
+                    $firebase->updateRecord($user);
+                    $user->forceFill(['firebase_synced_at' => now()])->saveQuietly();
+                    $copied++;
+                } catch (Throwable $e) {
+                    $failed++;
+                    $this->warn("Usuário {$user->id}: {$e->getMessage()}");
+                }
+            }
+            $users = $users->filter(fn (User $u) => FirebaseAuth::importable($u))->values();
+            if ($users->isEmpty()) {
+                return;
+            }
             $records = $users->map(fn (User $u) => $firebase->record($u))->all();
             try {
                 $errors = $firebase->import($records, overwrite: true);

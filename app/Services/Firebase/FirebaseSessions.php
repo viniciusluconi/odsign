@@ -5,6 +5,7 @@ namespace App\Services\Firebase;
 use App\Jobs\RevokeFirebaseSessions;
 use App\Models\User;
 use App\Services\Auth\IdTokens;
+use App\Services\Auth\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
@@ -52,7 +53,10 @@ class FirebaseSessions
             return false;
         }
         try {
-            $idToken = $this->firebase->exchangeCustomToken($this->firebase->customToken((string) $user->firebase_uid));
+            // Depois do app autenticador conferido pelo Firebase, a sessão nasce do token dele (com a segunda etapa); nas
+            // outras entradas, do custom token, com a segunda etapa conferida pelo ODSign na declaração ods_2fa.
+            $idToken = TwoFactor::firebaseTokens($request)['id_token']
+                ?? $this->firebase->exchangeCustomToken($this->firebase->customToken((string) $user->firebase_uid, TwoFactor::claims($request)));
             $cookie = $this->firebase->sessionCookie($idToken, $remember ? FirebaseAuth::SESSION_MAX : self::SHORT);
         } catch (Throwable $e) {
             Log::warning('Firebase: sessão do site aberta só no ODSign', ['user' => $user->id, 'error' => $e->getMessage()]);

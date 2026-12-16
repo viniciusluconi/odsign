@@ -28,6 +28,9 @@ class FirebaseAuth
 
     public const BASE = 'https://identitytoolkit.googleapis.com/v1/projects/';
 
+    /** Endpoints públicos v2 do Identity Toolkit (MFA), chamados com a chave da API Web. */
+    public const PUBLIC_V2 = 'https://identitytoolkit.googleapis.com/v2/';
+
     /** Destinatário dos custom tokens (signInWithCustomToken). */
     public const CUSTOM_TOKEN_AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
 
@@ -43,6 +46,14 @@ class FirebaseAuth
     public const PROVIDERS = [UserIdentity::GOOGLE => 'google.com', UserIdentity::APPLE => 'apple.com'];
 
     public function __construct(protected FcmClient $fcm, protected FirebasePhoneAuth $phone) {}
+
+    /**
+     * A segunda etapa que o Firebase pediu na última conferência da senha (checkPassword) de quem tem o app autenticador
+     * cadastrado nele: o mfaPendingCredential e o fator TOTP. Null sem fator no Firebase.
+     *
+     * @var array{credential: string, enrollment: string}|null
+     */
+    public ?array $pending = null;
 
     /** ID do projeto do Firebase (o da configuração Web), ou null sem a integração. */
     public function projectId(): ?string
@@ -79,6 +90,31 @@ class FirebaseAuth
     public static function userFor(string $uid): ?User
     {
         return $uid === '' ? null : User::where('firebase_uid', $uid)->first();
+    }
+
+    /**
+     * A cópia pode ser regravada pela importação. Quem tem o app autenticador no Firebase não: a importação com
+     * sobrescrita apaga o fator, e a de TOTP o Firebase recusa (teste de 16/12/2026). Esses usam updateRecord.
+     */
+    public static function importable(User $user): bool
+    {
+        return (string) $user->two_factor_firebase_id === '';
+    }
+
+    /**
+     * Regrava a cópia de quem tem o app autenticador no Firebase pelo accounts:update, sem apagar o fator: e-mail, nome,
+     * e-mail confirmado e bloqueio. A senha vai na próxima entrada com ela (PasswordCheck); os vínculos com o Google e a
+     * Apple ficam como estão.
+     */
+    public function updateRecord(User $user): void
+    {
+        $record = $this->record($user);
+        $this->update($record['localId'], [
+            'email' => $record['email'],
+            'emailVerified' => $record['emailVerified'],
+            'displayName' => $record['displayName'],
+            'disableUser' => $record['disabled'],
+        ]);
     }
 
     /**
@@ -249,8 +285,11 @@ class FirebaseAuth
      */
     public function checkPassword(string $email, #[\SensitiveParameter] string $password): ?string
     {
+        $this->pending = null;
         $response = $this->client('accounts:signInWithPassword', ['email' => strtolower($email), 'password' => $password, 'returnSecureToken' => true]);
         if ($response->successful()) {
+            $this->pending = self::pendingFrom($response);
+
             return (string) $response->json('localId');
         }
         $reason = (string) $response->json('error.message');
@@ -267,6 +306,136 @@ class FirebaseAuth
         }
 
         throw new FirebaseUnavailable("O Firebase não conferiu a senha ({$reason}).");
+    }
+
+    /** @return array{credential: string, enrollment: string}|null */
+    protected static function pendingFrom(Response $response): ?array
+    {
+        $credential = (string) $response->json('mfaPendingCredential');
+        if ($credential === '') {
+            return null;
+        }
+        foreach ((array) $response->json('mfaInfo', []) as $factor) {
+            if (is_array($factor) && array_key_exists('totpInfo', $factor) && ! empty($factor['mfaEnrollmentId'])) {
+                return ['credential' => $credential, 'enrollment' => (string) $factor['mfaEnrollmentId']];
+            }
+        }
+
+        return null;
+    }
+
+    // ── Duas etapas (MFA do Identity Platform, Fase 6) ──────────────────────────────────────────────────────────────
+
+    /**
+     * Começa o cadastro do app autenticador como fator TOTP do Firebase. O Firebase só aceita o cadastro logo depois de
+     * uma entrada de primeiro fator: a senha é conferida nele agora. Quem já tem um fator no Firebase (troca de celular)
+     * tem os fatores retirados antes (o código atual já foi conferido pelo ODSign).
+     *
+     * @return array{secret: string, session: string, id_token: string}|null null com a senha errada
+     *
+     * @throws FirebaseUnavailable sem resposta do Firebase (quem chama usa o TOTP só do ODSign)
+     */
+    public function startTotpEnrollment(string $uid, string $email, #[\SensitiveParameter] string $password): ?array
+    {
+        $signIn = fn () => $this->client('accounts:signInWithPassword', ['email' => strtolower($email), 'password' => $password, 'returnSecureToken' => true]);
+        $response = $signIn();
+        if (! $response->successful()) {
+            $reason = (string) $response->json('error.message');
+
+            return preg_match('/^(INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND)/', $reason) ? null : throw new FirebaseUnavailable("O Firebase não conferiu a senha ({$reason}).");
+        }
+        if ((string) $response->json('localId') !== $uid) {
+            return null;
+        }
+        if ($response->json('mfaPendingCredential')) {
+            $this->removeFactors($uid);
+            $response = $signIn();
+        }
+        $idToken = (string) $response->json('idToken');
+        $start = $this->client('accounts/mfaEnrollment:start', ['idToken' => $idToken, 'totpEnrollmentInfo' => (object) []], self::PUBLIC_V2);
+        $secret = (string) $start->json('totpSessionInfo.sharedSecretKey');
+        $session = (string) $start->json('totpSessionInfo.sessionInfo');
+        if ($idToken === '' || $secret === '' || $session === '') {
+            throw new FirebaseUnavailable('O Firebase não começou o cadastro do app autenticador ('.($start->json('error.message') ?? 'HTTP '.$start->status()).').');
+        }
+
+        return ['secret' => $secret, 'session' => $session, 'id_token' => $idToken];
+    }
+
+    /**
+     * Termina o cadastro com o primeiro código do app.
+     *
+     * @return string|null o mfaEnrollmentId do fator, ou null com o código errado
+     *
+     * @throws FirebaseUnavailable sem resposta, cadastro vencido ou recusado por outro motivo
+     */
+    public function finishTotpEnrollment(string $idToken, string $session, string $code): ?string
+    {
+        $response = $this->client('accounts/mfaEnrollment:finalize', [
+            'idToken' => $idToken,
+            'displayName' => 'App autenticador',
+            'totpVerificationInfo' => ['sessionInfo' => $session, 'verificationCode' => $code],
+        ], self::PUBLIC_V2);
+        $reason = (string) $response->json('error.message');
+        if (str_starts_with($reason, 'INVALID_CODE')) {
+            return null;
+        }
+        $claims = self::claimsOf((string) $response->json('idToken'));
+        $id = (string) ($claims['firebase']['second_factor_identifier'] ?? '');
+        if (! $response->successful() || $id === '') {
+            throw new FirebaseUnavailable('O Firebase não terminou o cadastro do app autenticador ('.($reason ?: 'HTTP '.$response->status()).').');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Segunda etapa da entrada com a senha: o código do app autenticador conferido pelo Firebase. O ID token devolvido
+     * leva o sign_in_second_factor (totp) e abre a sessão do site ou do aparelho.
+     *
+     * @param  array{credential: string, enrollment: string}  $pending
+     * @return array{id_token: string, refresh_token: string, expires_in: int}|null null com o código errado
+     *
+     * @throws FirebaseUnavailable sem resposta ou a etapa vencida (quem chama confere o código no ODSign)
+     */
+    public function finishTotpSignIn(array $pending, string $code): ?array
+    {
+        $response = $this->client('accounts/mfaSignIn:finalize', [
+            'mfaPendingCredential' => $pending['credential'],
+            'mfaEnrollmentId' => $pending['enrollment'],
+            'totpVerificationInfo' => ['verificationCode' => $code],
+        ], self::PUBLIC_V2);
+        $reason = (string) $response->json('error.message');
+        if (str_starts_with($reason, 'INVALID_CODE')) {
+            return null;
+        }
+        $id = (string) $response->json('idToken');
+        $refresh = (string) $response->json('refreshToken');
+        if (! $response->successful() || $id === '' || $refresh === '') {
+            throw new FirebaseUnavailable('O Firebase não conferiu o código ('.($reason ?: 'HTTP '.$response->status()).').');
+        }
+
+        return ['id_token' => $id, 'refresh_token' => $refresh, 'expires_in' => 3600];
+    }
+
+    /** Retira os fatores de duas etapas da pessoa no Firebase (desativar, trocar para o WhatsApp). */
+    public function removeFactors(string $uid): void
+    {
+        $this->update($uid, ['mfa' => ['enrollments' => []]]);
+    }
+
+    /**
+     * Declarações de um token recebido agora do próprio Firebase (sem conferir a assinatura: nunca para token vindo de
+     * fora).
+     *
+     * @return array<string, mixed>
+     */
+    protected static function claimsOf(string $jwt): array
+    {
+        $part = explode('.', $jwt)[1] ?? '';
+        $claims = json_decode((string) base64_decode(strtr($part, '-_', '+/')), true);
+
+        return is_array($claims) ? $claims : [];
     }
 
     /**
@@ -286,13 +455,14 @@ class FirebaseAuth
 
     /**
      * Sessão do Firebase para um aparelho (Fase 3): o ID token (1 hora) e o refresh token, a partir de um custom token
-     * do usuário já conferido.
+     * do usuário já conferido. Com $claims, as declarações do ODSign no token (ods_2fa: a segunda etapa conferida).
      *
+     * @param  array<string, string>  $claims
      * @return array{id_token: string, refresh_token: string, expires_in: int}
      */
-    public function deviceSession(string $uid): array
+    public function deviceSession(string $uid, array $claims = []): array
     {
-        $response = $this->client('accounts:signInWithCustomToken', ['token' => $this->customToken($uid), 'returnSecureToken' => true]);
+        $response = $this->client('accounts:signInWithCustomToken', ['token' => $this->customToken($uid, $claims), 'returnSecureToken' => true]);
         $id = (string) $response->json('idToken');
         $refresh = (string) $response->json('refreshToken');
         if (! $response->successful() || $id === '' || $refresh === '') {
