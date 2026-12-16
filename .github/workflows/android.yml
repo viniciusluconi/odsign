@@ -41,11 +41,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Núcleo e app
         working-directory: android
         run: ./gradlew --console=plain :core:test :app:testDebugUnitTest
@@ -68,12 +68,12 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: inputs.lane != 'situacao'
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         if: inputs.lane != 'situacao'
       - name: Assinatura e Firebase
         if: inputs.lane != 'situacao'

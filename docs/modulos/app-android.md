@@ -227,6 +227,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
   - Ambiente `google-play` do GitHub, variáveis `PLAY_WIF_PROVIDER` e `PLAY_SERVICE_ACCOUNT`.
 - **Secrets da assinatura**, no mesmo ambiente: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PROPERTIES` e `ANDROID_FIREBASE_PROPERTIES`. Quem grava é o dono, com `android/scripts/github-secrets.sh`, que lê os arquivos de `android/signing/` e o `android/firebase.properties` sem mostrar os valores.
 - **Versão:** o `versionCode` é o do `android/app/build.gradle.kts`, e cada envio precisa de um número novo.
+- **Situação (16/12/2026):** a versão 5 (1.3.0, sessão do Firebase) foi enviada aos testes internos pela primeira execução
+  do `android.yml` (`interno`). A Produção segue na versão 4 (1.2.1).
 
 ## Resumo das regras
 
