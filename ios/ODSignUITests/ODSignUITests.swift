@@ -62,7 +62,7 @@ final class ODSignUITests: XCTestCase {
     }
 
     /// Qualquer elemento pelo identificador (os cartões de números são elementos próprios, não botões).
-    private func any(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+    private func anyElement(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
@@ -221,7 +221,7 @@ final class ODSignUITests: XCTestCase {
         app.navigationBars["Novo contato"].buttons["Cancelar"].tap()
 
         openFromDrawer(app, "nav-reports")
-        XCTAssertTrue(any(app, "report-sent").waitForExistence(timeout: 5))
+        XCTAssertTrue(anyElement(app, "report-sent").waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["tab-90"].exists, "as abas do período")
         // O gráfico entra com animação.
         sleep(1)
