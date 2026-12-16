@@ -10,7 +10,7 @@ struct WorkspaceView: View {
 
     var body: some View {
         @Bindable var app = app
-        DrawerContainer(isOpen: $app.isDrawerOpen, edgeEnabled: app.path.isEmpty) {
+        DrawerContainer(isOpen: $app.isDrawerOpen, edgeEnabled: app.path.isEmpty, onClosed: { app.drawerDidClose() }) {
             DrawerView()
         } content: {
             VStack(spacing: 0) {
@@ -27,7 +27,7 @@ struct WorkspaceView: View {
             .background(Theme.canvas.ignoresSafeArea())
         }
         .fullScreenCover(item: $app.newEnvelope) { request in
-            PrepareView(initialFiles: request.files)
+            PrepareView(initialFiles: request.files, mode: request.mode)
                 .environment(app)
         }
         .sheet(item: $app.webPage) { page in
@@ -48,6 +48,14 @@ struct WorkspaceView: View {
             HomeView()
         case .envelopes:
             EnvelopesView()
+        case .whatsapp:
+            WhatsAppAcceptView()
+        case .templates:
+            TemplatesView()
+        case .contacts:
+            ContactsView()
+        case .reports:
+            ReportsView()
         case .settings:
             SettingsView()
         }
@@ -66,6 +74,10 @@ struct WorkspaceView: View {
             SearchView()
         case .settings(let section):
             SettingsSectionView(section: section)
+        case .template(let id):
+            TemplateDetailView(id: id)
+        case .useTemplate(let id):
+            UseTemplateView(id: id)
         }
     }
 }
@@ -174,101 +186,160 @@ struct ProfileMenu: View {
 // MARK: - Gaveta (o mecanismo)
 
 /// Gaveta lateral própria, no estilo do app do Claude no iPhone (o iOS não tem gaveta do sistema): a página desliza para
-/// a direita junto com a gaveta e escurece. Abre pelo botão Menu e pelo gesto da borda esquerda (só na página da gaveta;
-/// nas telas empilhadas a borda volta, como no sistema); fecha tocando no fundo, arrastando para a esquerda e ao escolher.
+/// a direita junto com a gaveta e escurece na mesma proporção. Abre pelo botão Menu e pelo gesto da borda esquerda (só na
+/// página da gaveta; nas telas empilhadas a borda volta, como no sistema); fecha tocando no fundo, arrastando para a
+/// esquerda e ao escolher. No arrasto, a gaveta e a página acompanham o dedo; ao soltar, terminam o caminho com uma mola
+/// sem repique (com Reduzir movimento, uma transição curta, sem a mola). `onClosed` avisa quando a gaveta acabou de
+/// fechar: a escolha feita nela só troca a página nessa hora.
 struct DrawerContainer<Drawer: View, Content: View>: View {
     @Binding var isOpen: Bool
     var edgeEnabled: Bool
+    var onClosed: () -> Void
     @ViewBuilder let drawer: () -> Drawer
     @ViewBuilder let content: () -> Content
 
-    @State private var drag: CGFloat = 0
-    @State private var tracking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Quanto a gaveta está para fora, de 0 (fechada) à largura dela (aberta).
+    @State private var position: CGFloat = 0
+    @State private var width: CGFloat = 320
+    /// O arrasto em andamento: a posição de onde começou e se é para os lados (rolar a gaveta não fecha).
+    @State private var dragOrigin: CGFloat?
+    @State private var horizontal: Bool?
 
-    init(isOpen: Binding<Bool>, edgeEnabled: Bool, @ViewBuilder drawer: @escaping () -> Drawer, @ViewBuilder content: @escaping () -> Content) {
+    init(isOpen: Binding<Bool>, edgeEnabled: Bool, onClosed: @escaping () -> Void = {}, @ViewBuilder drawer: @escaping () -> Drawer, @ViewBuilder content: @escaping () -> Content) {
         _isOpen = isOpen
         self.edgeEnabled = edgeEnabled
+        self.onClosed = onClosed
         self.drawer = drawer
         self.content = content
     }
 
+    /// 85% da tela até 320.
+    static func drawerWidth(_ screen: CGFloat) -> CGFloat {
+        min(screen * 0.85, 320)
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            let width = min(proxy.size.width * 0.85, 320)
-            let offset = max(0, min(width, (isOpen ? width : 0) + drag))
+            let offset = min(max(position, 0), width)
             let progress = width > 0 ? offset / width : 0
             ZStack(alignment: .topLeading) {
+                // O fundo da gaveta por baixo de tudo, de ponta a ponta: nenhuma faixa vazia aparece no movimento.
+                Theme.card
+                    .ignoresSafeArea()
                 content()
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .offset(x: offset)
                     .accessibilityHidden(isOpen)
-                if progress > 0 {
-                    Theme.scrim
-                        .opacity(progress)
-                        .ignoresSafeArea()
-                        .offset(x: offset)
-                        .contentShape(Rectangle())
-                        .onTapGesture { settle(open: false) }
-                        .gesture(closeGesture(width))
-                        .accessibilityElement()
-                        .accessibilityLabel("Fechar o menu")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { settle(open: false) }
-                        .accessibilityIdentifier("drawer-scrim")
-                }
+                Theme.scrim
+                    .opacity(progress)
+                    .ignoresSafeArea()
+                    .offset(x: offset)
+                    .contentShape(Rectangle())
+                    .allowsHitTesting(progress > 0)
+                    .onTapGesture { settle(open: false) }
+                    .gesture(closeGesture)
+                    .accessibilityElement()
+                    .accessibilityLabel("Fechar o menu")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { settle(open: false) }
+                    .accessibilityHidden(!isOpen)
+                    .accessibilityIdentifier("drawer-scrim")
                 drawer()
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
+                    .background(alignment: .leading) {
+                        UnevenRoundedRectangle(bottomTrailingRadius: Theme.Radius.lg, topTrailingRadius: Theme.Radius.lg, style: .continuous)
+                            .fill(Theme.card)
+                            .ignoresSafeArea()
+                    }
                     .offset(x: offset - width)
-                    .simultaneousGesture(closeGesture(width))
+                    .simultaneousGesture(closeGesture)
                     .accessibilityHidden(!isOpen)
                 if edgeEnabled && !isOpen {
                     // A borda esquerda abaixo do cabeçalho (o botão Menu continua inteiro).
                     Color.clear
-                        .frame(width: 16)
+                        .frame(width: 20)
                         .frame(maxHeight: .infinity)
                         .padding(.top, 56)
                         .contentShape(Rectangle())
-                        .gesture(openGesture(width))
+                        .gesture(openGesture)
                         .accessibilityHidden(true)
                 }
             }
-            .animation(.spring(response: 0.34, dampingFraction: 0.9), value: isOpen)
+            .onAppear {
+                width = Self.drawerWidth(proxy.size.width)
+                position = isOpen ? width : 0
+            }
+            .onChange(of: proxy.size.width) { _, screen in
+                width = Self.drawerWidth(screen)
+                if dragOrigin == nil {
+                    position = isOpen ? width : 0
+                }
+            }
+        }
+        .onChange(of: isOpen) { _, open in
+            move(open: open)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
     }
 
-    private func openGesture(_ width: CGFloat) -> some Gesture {
+    /// Abrir pela borda: a gaveta sai junto com o dedo.
+    private var openGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .onChanged { value in
-                drag = max(0, value.translation.width)
+                if dragOrigin == nil {
+                    dragOrigin = 0
+                }
+                position = min(width, max(0, value.translation.width))
             }
             .onEnded { value in
+                dragOrigin = nil
                 settle(open: value.translation.width > width / 3 || value.predictedEndTranslation.width > width / 2)
             }
     }
 
-    private func closeGesture(_ width: CGFloat) -> some Gesture {
+    /// Fechar arrastando a gaveta ou o fundo para a esquerda: a página volta junto com o dedo.
+    private var closeGesture: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { value in
-                if !tracking {
-                    // Só o arrasto para os lados fecha (rolar a gaveta não).
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    tracking = true
+                if horizontal == nil {
+                    horizontal = abs(value.translation.width) > abs(value.translation.height)
                 }
-                drag = min(0, value.translation.width)
+                guard horizontal == true else { return }
+                if dragOrigin == nil {
+                    dragOrigin = position
+                }
+                position = max(0, min(width, (dragOrigin ?? width) + value.translation.width))
             }
             .onEnded { value in
-                let close = tracking && (value.translation.width < -width / 3 || value.predictedEndTranslation.width < -width / 2)
-                tracking = false
-                settle(open: !close)
+                let tracked = horizontal == true
+                horizontal = nil
+                dragOrigin = nil
+                guard tracked else { return }
+                settle(open: !(value.translation.width < -width / 3 || value.predictedEndTranslation.width < -width / 2))
             }
     }
 
+    /// Termina o gesto: troca o estado (e o `onChange` anima) ou volta ao lugar, se o estado não mudou.
     private func settle(open: Bool) {
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
+        if open == isOpen {
+            move(open: open)
+        } else {
             isOpen = open
-            drag = 0
+        }
+    }
+
+    /// Leva a gaveta ao fim do caminho, de onde estiver (o dedo ou o meio de outra animação), e avisa quando fechou.
+    private func move(open: Bool) {
+        let target = open ? width : 0
+        let animation: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 1)
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            position = target
+        } completion: {
+            if !isOpen && !open {
+                onClosed()
+            }
         }
     }
 }

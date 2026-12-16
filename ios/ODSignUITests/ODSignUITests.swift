@@ -1,8 +1,10 @@
 import XCTest
 
 /// Percorre o app com os dados de exemplo (-ODSignMock) e guarda as capturas de cada tela. As da App Store são as de 01 a
-/// 05 (iPhone 17 Pro Max para 6,9" e iPhone 17 Pro para 6,3"; ver .github/workflows/ios.yml); as de 90 em diante são só
-/// para a revisão do desenho (gaveta, Configurações, destinatário, modo escuro e boas-vindas) e não vão para a loja.
+/// 05 (iPhone 17 Pro Max para 6,9" e iPhone 17 Pro para 6,3"; ver .github/workflows/ios.yml); as de 80 em diante são só
+/// para a revisão do desenho e não vão para a loja: 80 a 89 as páginas do menu do site (Modelos, Contatos, Relatórios,
+/// Aceite via WhatsApp, Segurança e Meu perfil) e 90 a 99 a gaveta, Configurações, o destinatário, o modo escuro e as
+/// boas-vindas.
 final class ODSignUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -48,6 +50,20 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "botão Menu")
         menu.tap()
         XCTAssertTrue(app.buttons["nav-home"].waitForExistence(timeout: 5), "gaveta aberta")
+    }
+
+    /// Um item da gaveta (a página abre depois que a gaveta fecha).
+    private func openFromDrawer(_ app: XCUIApplication, _ identifier: String) {
+        openDrawer(app)
+        let item = app.buttons[identifier]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), identifier)
+        item.tap()
+        XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 5), "a gaveta fechou")
+    }
+
+    /// Qualquer elemento pelo identificador (os cartões de números são elementos próprios, não botões).
+    private func anyElement(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
     /// Envelopes na gaveta: abre a lista das situações e escolhe uma.
@@ -113,39 +129,108 @@ final class ODSignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sign-now"].waitForExistence(timeout: 5))
     }
 
+    /// A gaveta com os itens do menu do site, sem os Recentes; Envelopes abre na própria lista, com as pastas.
     func testDrawer() {
         let app = launch()
         XCTAssertTrue(element(app, containing: "Boas-vindas, Carla").waitForExistence(timeout: 15))
         openDrawer(app)
-        XCTAssertTrue(app.buttons["nav-send"].exists)
-        XCTAssertTrue(app.buttons["nav-settings"].exists)
-        XCTAssertTrue(element(app, containing: "Recentes").waitForExistence(timeout: 5))
+        for identifier in ["nav-send", "nav-home", "nav-envelopes", "nav-whatsapp", "nav-plan", "nav-templates", "nav-contacts", "nav-reports", "nav-settings"] {
+            XCTAssertTrue(app.buttons[identifier].waitForExistence(timeout: 5), identifier)
+        }
+        XCTAssertFalse(element(app, containing: "Recentes").exists, "sem os Recentes")
+        // A abertura é animada: espera terminar antes da captura.
+        sleep(1)
         capture(app, "90-gaveta")
 
         app.buttons["nav-envelopes"].tap()
-        XCTAssertTrue(app.buttons["nav-envelopes-action"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["nav-envelopes-drafts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["nav-folder-1"].waitForExistence(timeout: 5), "as pastas na lista de Envelopes")
+        XCTAssertFalse(app.buttons["nav-envelopes-action"].exists, "Aguardando você fica fora do menu, como no site")
         capture(app, "91-gaveta-envelopes")
+
+        // A pasta abre a lista dela, com o nome no título, depois que a gaveta fecha.
+        app.buttons["nav-folder-1"].tap()
+        XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "Clientes").waitForExistence(timeout: 5))
+        XCTAssertTrue(row(app, startingWith: "Contrato de prestação de serviços").waitForExistence(timeout: 5))
+        openDrawer(app)
 
         // O fundo escurecido (a faixa da página à direita da gaveta) fecha a gaveta.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 5))
     }
 
-    func testSettingsHasDeletionAndNoPlans() {
+    /// Configurações com Excluir minha conta, Segurança (a senha, a verificação em duas etapas e o bloqueio) e Meu perfil
+    /// editável.
+    func testSettingsSecurityAndProfile() {
         let app = launch()
         XCTAssertTrue(element(app, containing: "Boas-vindas, Carla").waitForExistence(timeout: 15))
-        openDrawer(app)
-        app.buttons["nav-settings"].tap()
+        openFromDrawer(app, "nav-settings")
         XCTAssertTrue(app.buttons["settings-security"].waitForExistence(timeout: 5))
         capture(app, "92-configuracoes")
         let deletion = app.buttons["delete-account"]
         scrollTo(app, deletion)
         XCTAssertTrue(deletion.exists)
-        XCTAssertFalse(element(app, containing: "plano").exists, "o app não fala de plano nem de contratação")
-        XCTAssertFalse(element(app, containing: "Plano").exists)
 
         app.buttons["settings-security"].tap()
-        XCTAssertTrue(app.switches["lock-toggle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["security-password"].waitForExistence(timeout: 5))
+        let totp = app.buttons["two-factor-totp"]
+        XCTAssertTrue(totp.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["two-factor-whatsapp"].exists)
+        capture(app, "87-seguranca")
+        totp.tap()
+        XCTAssertTrue(app.buttons["two-factor-open"].waitForExistence(timeout: 5), "Abrir no app autenticador")
+        XCTAssertTrue(app.buttons["two-factor-copy"].exists, "a chave para copiar")
+        capture(app, "88-duas-etapas")
+        let toggle = app.switches["lock-toggle"]
+        scrollTo(app, toggle)
+        XCTAssertTrue(toggle.exists)
+
+        app.buttons["header-back"].tap()
+        app.buttons["settings-profile"].tap()
+        XCTAssertTrue(app.textFields["profile-name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["profile-email"].exists)
+        capture(app, "89-perfil")
+    }
+
+    /// Modelos (a lista, o modelo e o Usar modelo), Contatos (a lista e o novo contato), Relatórios e o Aceite via
+    /// WhatsApp.
+    func testMenuPages() {
+        let app = launch()
+        XCTAssertTrue(element(app, containing: "Boas-vindas, Carla").waitForExistence(timeout: 15))
+
+        openFromDrawer(app, "nav-templates")
+        let template = app.buttons["template-0"]
+        XCTAssertTrue(template.waitForExistence(timeout: 5))
+        capture(app, "80-modelos")
+        template.tap()
+        let use = app.buttons["template-use"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "Testemunha").exists, "os papéis do modelo")
+        capture(app, "81-modelo")
+        use.tap()
+        XCTAssertTrue(app.buttons["use-template-send"].waitForExistence(timeout: 5))
+        capture(app, "82-usar-modelo")
+
+        openFromDrawer(app, "nav-contacts")
+        XCTAssertTrue(element(app, containing: "Ana Souza").waitForExistence(timeout: 5))
+        capture(app, "83-contatos")
+        app.buttons["contacts-add"].tap()
+        XCTAssertTrue(app.navigationBars["Novo contato"].waitForExistence(timeout: 5))
+        capture(app, "84-contato")
+        app.navigationBars["Novo contato"].buttons["Cancelar"].tap()
+
+        openFromDrawer(app, "nav-reports")
+        XCTAssertTrue(anyElement(app, "report-sent").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab-90"].exists, "as abas do período")
+        // O gráfico entra com animação.
+        sleep(1)
+        capture(app, "85-relatorios")
+
+        openFromDrawer(app, "nav-whatsapp")
+        XCTAssertTrue(app.buttons["whatsapp-send"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "Como funciona").exists)
+        capture(app, "86-aceite-whatsapp")
     }
 
     func testRecipientEditor() {
@@ -185,7 +270,13 @@ final class ODSignUITests: XCTestCase {
         start.tap()
         let email = app.buttons["email-button"]
         XCTAssertTrue(email.waitForExistence(timeout: 5))
+        // As opções entram no painel embutido com animação; Voltar mostra de novo os dois caminhos.
+        sleep(1)
         capture(app, "98-opcoes")
+        app.buttons["auth-options-close"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
         email.tap()
         let field = app.textFields.matching(NSPredicate(format: "identifier IN %@", ["signup-email", "login-email"])).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))

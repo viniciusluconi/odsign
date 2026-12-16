@@ -50,6 +50,17 @@ public enum PhoneNumber {
         return "+" + d
     }
 
+    /// O número guardado pelo servidor (só dígitos com o DDI) no campo de edição: o brasileiro com a máscara, os outros
+    /// com o "+".
+    public static func editable(_ stored: String?) -> String {
+        let d = (stored ?? "").filter(\.isASCIIDigit)
+        guard !d.isEmpty else { return "" }
+        if d.hasPrefix("55") && (d.count == 12 || d.count == 13) {
+            return typing(String(d.dropFirst(2)))
+        }
+        return d.count <= 11 ? typing(d) : "+" + d
+    }
+
     /// Máscara enquanto a pessoa digita um número brasileiro: (11) 98765-4321.
     public static func typing(_ input: String) -> String {
         if input.hasPrefix("+") {

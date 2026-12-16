@@ -73,6 +73,10 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `GET …/{id}/files/signed\|original\|package` | Arquivos da conclusão (`ProofPackage`) |
 | `GET /api/app/notifications?filter=&cursor=`, `GET …/summary`, `POST …/seen`, `POST …/update` | Central de notificações só com os avisos de envelopes, com `envelope_id`; abas `all` e `unread`; `action` `read`, `unread` ou `delete` com `ids` (`delete` exclui de vez, 02/12/2026), ou com `all: true` ("Marcar todas como lidas" e "Excluir lidas", que exclui só as lidas). Desde 03/12/2026 os apps mandam `delete`; o servidor ainda aceita `archive` (= `delete`), `unarchive` (nada) e `filter=archived` (vazia) só pelos builds antigos das lojas (pendência em `docs/pendencias.md`) |
 
+Desde 16/12/2026 a API do app tem também Meu perfil, Segurança (senha e verificação em duas etapas), pastas, modelos,
+contatos, relatórios, `me.features`, `links.plan` e o `POST /envelopes` no modo WhatsApp: o contrato e o que cada tela faz
+estão em [`app-menu-e-configuracoes.md`](app-menu-e-configuracoes.md).
+
 Regras do app em `App\Support\MobileApp`: tipos de aviso que o app lista (`NOTIFICATION_TYPES`, os de envelopes: os de
 conta, plano e cobrança falam em contratar), mensagens sem caminho de contratação (`neutral`, `neutralReason`, sem a
 palavra "plano"), recusas do login, links públicos e o apple-app-site-association. O `me` não tem plano nem preço.
@@ -129,8 +133,8 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 | `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
 | `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
 | `ODSign/Design` | O desenho do app web no iPhone (16/12/2026, § Design abaixo): `Theme` (os papéis de cor de `resources/css/palette.css`, claro e escuro, as formas do M3 e o respiro das páginas; o único lugar com hex), `Buttons` (pílulas preenchida, tonal, contornada, de texto e de perigo; botão de ícone de 40 com o número), `Fields` (campo contornado com o rótulo na borda, caixas do código, busca em pílula, botões segmentados, abas de página, escolha única, interruptor e linha de navegação), `Components` (título da página, cartões de conteúdo e de destaque, chip de situação, aviso, avatar, ícone em círculo, logotipo, indicador linear, estado vazio, aviso rápido, confirmação no alerta do sistema, `workspacePage()` e o gesto de voltar com a barra escondida), telas do sistema (Safari, compartilhar, scanner, PDF). |
-| `ODSign/Shell` | A área da conta: `RootView` (sessão, abertura, acesso suspenso e bloqueio), `WorkspaceView` (gaveta, cabeçalho único, a página da gaveta com as telas empilhadas no `NavigationStack`, Preparar em tela cheia e o Safari do app; `DrawerContainer`, a gaveta própria no estilo do app do Claude) e `DrawerView` (o menu lateral do web). |
-| `ODSign/Features` | Entrada (`Auth/`: boas-vindas com a folha de opções `WelcomeView`, entrar, criar conta, nova senha, Apple e Google, verificação em duas etapas `TwoFactorView`; `AuthLayout` com a moldura do `AuthLayout` do web, as ações no pé e as peças das telas de código; [`app-login.md`](app-login.md) › Telas), Início (`Home/`, com a área de envio e o Assinar), Envelopes (lista, envelope, anular, histórico), Busca, Preparar (`Prepare/`: documentos, destinatários com o editor em folha, contatos, enviado), Notificações (Todas e Não lidas; deslizar e o toque longo para lida ou não lida e para Excluir, e Excluir lidas no ⋮, com a janela de confirmação antes de excluir; excluir é definitivo, sem Arquivar), Configurações (`Settings/`: Meu perfil, Segurança com a biometria, notificações do aparelho, ajuda, Sair e Excluir minha conta). |
+| `ODSign/Shell` | A área da conta: `RootView` (sessão, abertura, acesso suspenso e bloqueio), `WorkspaceView` (gaveta, cabeçalho único, a página da gaveta com as telas empilhadas no `NavigationStack`, Preparar em tela cheia e o Safari do app; `DrawerContainer`, a gaveta própria no estilo do app do Claude, que avisa quando terminou de fechar) e `DrawerView` (o menu lateral do web, com os itens do site desde 16/12/2026). |
+| `ODSign/Features` | Entrada (`Auth/`: boas-vindas com o painel embutido das opções `WelcomeView`, entrar, criar conta, nova senha, Apple e Google, verificação em duas etapas `TwoFactorView`; `AuthLayout` com a moldura do `AuthLayout` do web, as ações no pé e as peças das telas de código; [`app-login.md`](app-login.md) › Telas), Início (`Home/`, com a área de envio e o Assinar), Envelopes (lista da situação ou da pasta, envelope, anular, histórico), Busca, Preparar (`Prepare/`: documentos, destinatários com o editor em folha, contatos, enviado; no modo WhatsApp, um documento, cada pessoa pelo celular e "Só o CPF" ou "CPF e foto do documento"), Notificações (Todas e Não lidas; deslizar e o toque longo para lida ou não lida e para Excluir, e Excluir lidas no ⋮, com a janela de confirmação antes de excluir; excluir é definitivo, sem Arquivar), o menu do site (`Menu/`: Aceite via WhatsApp, Modelos com o Usar modelo, Contatos e Relatórios com o Swift Charts), Configurações (`Settings/`: Meu perfil editável e Segurança completa em `AccountSettingsViews`, notificações do aparelho, ajuda, Sair e Excluir minha conta). |
 | `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, o símbolo claro e escuro, as cores com a variante escura e, em `Icons`, só a marca do WhatsApp, gerada por `scripts/icons/build.mjs`, com a licença do Bootstrap Icons), `PrivacyInfo.xcprivacy`. |
 | `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |
 | `ODSignTests`, `ODSignUITests` | Testes no simulador (estado do app; telas com os dados de exemplo e as capturas da loja). |
@@ -143,7 +147,8 @@ links de assinatura (`/assinar`, `/s/`) **não** abrem no app: o signatário seg
 
 Desde 16/12/2026 (decisão do dono, no lugar do Liquid Glass de 05/12/2026) as telas do iPhone são refeitas **no layout do
 app web**, com a especificação comum aos dois apps em [`docs/design-system.md`](../design-system.md) › Apps do celular, e
-a composição do SwiftUI. Só o app do cliente: nada do Superadmin, de plano, preço ou Plano e cobrança.
+a composição do SwiftUI. Só o app do cliente: nada do Superadmin; Plano e cobrança só como a página do site no navegador do
+app, para o administrador (16/12/2026, [`app-menu-e-configuracoes.md`](app-menu-e-configuracoes.md)).
 
 - **Cores**: só os papéis de `palette.css`, claro e escuro pela aparência do iPhone (`-ODSignDark` força o escuro nas
   capturas), em `Theme.swift` com `UIColor { traits in … }`: primary `#2f4be3` (no escuro só como fundo), o
@@ -165,26 +170,53 @@ a composição do SwiftUI. Só o app do cliente: nada do Superadmin, de plano, p
   Notificações, Central de ajuda e Sair). Botões de ícone de 40 com 48 de toque. A barra do sistema fica escondida nas
   telas da conta (`workspacePage()`), com o gesto da borda para voltar ligado de novo (`PopGestureEnabler`).
 - **Gaveta** (`DrawerContainer` e `DrawerView`): própria, porque o iOS não tem gaveta do sistema; a página desliza para
-  a direita junto com a gaveta e escurece, como no app do Claude no iPhone. Abre pelo Menu e pelo gesto da borda
-  esquerda (só na página da gaveta; nas telas empilhadas a borda volta), fecha no fundo escurecido, arrastando para a
-  esquerda e ao escolher um item. 85% da largura até 320, no card, cantos de 16 do lado de dentro. De cima para baixo: o
-  logotipo, Enviar documento (`nav-send`, só para quem envia), Início (`nav-home`), Envelopes (`nav-envelopes`, que
-  abre e fecha as situações na própria lista: Todos, Aguardando você e Rascunhos com o número, Em curso, Concluídos e
-  Encerrados, `nav-envelopes-<filtro>`), Recentes (os últimos 5 envelopes, uma linha cada) e, no pé, Configurações
-  (`nav-settings`) e a conta.
+  a direita junto com a gaveta e escurece na mesma proporção, como no app do Claude no iPhone. Abre pelo Menu e pelo
+  gesto da borda esquerda (só na página da gaveta; nas telas empilhadas a borda volta), fecha no fundo escurecido,
+  arrastando para a esquerda e ao escolher um item. No arrasto, a gaveta e a página acompanham o dedo (de onde estiverem)
+  e, ao soltar, terminam o caminho numa mola sem repique; com Reduzir movimento, uma transição curta, sem a mola. A
+  escolha de um item fecha a gaveta primeiro e só troca a página quando ela termina de fechar (`AppModel.fromDrawer` e
+  `drawerDidClose`, chamado pelo `DrawerContainer` no fim da animação), nunca no meio do movimento. O fundo da gaveta
+  ocupa a altura toda (por baixo da barra de status e do indicador de início), com o card também por baixo da página, para
+  nenhuma faixa vazia aparecer. 85% da largura até 320, no card, cantos de 16 do lado de dentro. De cima para baixo
+  (16/12/2026, os itens do menu lateral do site): o logotipo, Enviar documento (`nav-send`, só para quem envia), Início
+  (`nav-home`), Envelopes (`nav-envelopes`, que abre e fecha na própria lista: Todos, Rascunhos com o número, Em curso,
+  Concluídos, `nav-envelopes-<filtro>`, e as pastas de `GET /folders`, `nav-folder-<id>`, que abrem a lista com
+  `filter=f{id}`), Aceite via WhatsApp (`nav-whatsapp`, com `me.features.whatsapp_signing`; some com o código `off` ou
+  `not_ready`), Plano e cobrança (`nav-plan`, só com `links.plan`; a página do site no navegador do app), Modelos,
+  Contatos e Relatórios (`nav-templates`, `nav-contacts`, `nav-reports`; fora do plano, o cadeado com o nome do plano, e
+  o toque explica, com Ver planos para o administrador) e, no pé, Configurações (`nav-settings`) e a conta. Sem os
+  Recentes.
 - **Navegação**: a página da gaveta (`AppModel.destination`: Início, Envelopes com a situação, Configurações) e as
   telas empilhadas por cima no `NavigationStack` com o caminho tipado (`AppModel.path`, `AppRoute`: envelope,
   histórico, notificações, busca e as seções de Configurações). Preparar abre em `fullScreenCover` e o destinatário em
   folha; o Safari do app (`AppModel.webPage`) para a ajuda, os termos, a privacidade, o perfil e a segurança no site.
 - **Páginas**: o título no conteúdo (`PageHeader`), com 16 de respiro lateral; cartões de conteúdo (`ContentCard`: card,
   contorno de 1 em outline-variant, raio 12, sem sombra) com as linhas separadas por outline-variant; cartões de
-  destaque (`FeatureCard`, o `.ods-feature-card`) na Visão geral e no Acesso rápido; chips de situação em pílula de 24;
-  avisos (`Callout`) de raio 8; folhas e janelas de raio 28 no card. Início com "Boas-vindas, Nome", o uso do mês, a
-  área de envio (`home-send`, que abre os arquivos e, com eles, Preparar), a Visão geral, o Acesso rápido, Aguardando
-  você (com Assinar) e os Últimos envelopes; Envelopes com a busca em pílula e a lista num cartão (puxar para atualizar
-  e páginas sob demanda); o envelope como o `Show.vue` (a ação principal no topo, o ⋮ com Histórico e Anular, os
+  destaque (`FeatureCard`, o `.ods-feature-card`) na Visão geral, no Acesso rápido, no Como funciona e nos números de
+  Relatórios; chips de situação em pílula de 24; avisos (`Callout`) de raio 8; folhas e janelas de raio 28 no card.
+  Início com "Boas-vindas, Nome", o uso do mês, a área de envio (`home-send`, que abre os arquivos e, com eles,
+  Preparar), a Visão geral, o Acesso rápido (Todos os envelopes, `quick-envelopes`, Notificações e Verificar
+  autenticidade) e Aguardando você (com Assinar), sem os Últimos envelopes (16/12/2026); Envelopes com a busca em pílula
+  e a lista num cartão (puxar para atualizar e páginas sob demanda), o título com a situação ou o nome da pasta; o envelope como o `Show.vue` (a ação principal no topo, o ⋮ com Histórico e Anular, os
   cartões Documentos, Destinatários, Mensagem, Documentos assinados e Provas); Notificações numa lista do sistema
   (`List` simples, pelo gesto de deslizar) com as abas de página do M3; Configurações com as seções em linhas.
+- **Páginas do menu do site** (16/12/2026, [`app-menu-e-configuracoes.md`](app-menu-e-configuracoes.md)): Aceite via
+  WhatsApp (a apresentação, a área de envio de um documento, `whatsapp-send`, e Como funciona; o documento abre Preparar
+  no modo WhatsApp, com quem aceita só pelo nome e pelo celular e a escolha "Só o CPF" ou "CPF e foto do documento";
+  o envio sai com `mode=whatsapp` e `recipients[i][auth_methods][]` = `whatsapp_sign` e, com a foto, `document`, fora
+  do `AuthMethod` do envio padrão); Modelos (a lista com a busca, o modelo com os documentos e os papéis e o Usar modelo,
+  que pede, para cada papel, o nome, a forma de envio e o e-mail ou o celular, envia e mostra a confirmação); Contatos (a
+  lista com a busca, Adicionar, editar numa folha e Excluir com a confirmação, de vez); Relatórios (as abas 7, 30, 90 e
+  12 meses, os números em cartões de destaque e o gráfico de enviados e concluídos no Swift Charts). Plano e cobrança
+  abre a página do site no Safari do app.
+- **Meu perfil e Segurança** (16/12/2026): Meu perfil com o nome (Salvar), o e-mail de login com Alterar e-mail (o
+  e-mail novo e a senha atual numa folha; depois o código de 6 dígitos na própria página, com Cancelar a troca) e o
+  celular só leitura (a confirmação segue no site); Segurança com Alterar senha (numa folha, com "Não sabe a senha
+  atual?", que manda o link por e-mail), a verificação em duas etapas inteira (ativar pelo app autenticador, com a chave
+  para copiar e "Abrir no app autenticador" pelo endereço `otpauth`, ou pelo WhatsApp com o Reenviar código; o primeiro
+  código ativa; os códigos de recuperação aparecem uma vez, com Copiar, Compartilhar e Já guardei; ativada, a forma em
+  uso, quantos códigos restam, Trocar a forma, Gerar novos códigos e Desativar, cada um pedindo o código atual numa folha,
+  com "Enviar código pelo WhatsApp" para quem usa o WhatsApp) e o bloqueio pela biometria.
 - **Controles**: botões em pílula de 40 (`.pill`: preenchido, tonal, contornado, de texto e de perigo), campos
   contornados de 56 com raio 4, o rótulo que sobe para a borda e o foco de 2 no primary (`OutlinedField`), caixas do
   código contornadas, a busca em pílula de surface-container-high com a lupa à direita, botões segmentados, a escolha
@@ -192,9 +224,13 @@ a composição do SwiftUI. Só o app do cliente: nada do Superadmin, de plano, p
 - **Entrada** (boas-vindas, Entrar, Criar conta, senha nova, duas etapas, a senha para ligar o Google ou a Apple, acesso
   suspenso e o bloqueio pela biometria): o `AuthLayout` do web no celular (`AuthScreen`): o cartão de raio 28 no
   canvas com o logotipo, o ícone num círculo do contêiner do primary, o título centrado, o subtítulo (com o e-mail ou o
-  celular em destaque), os campos e as ações no pé (a de apoio em texto à esquerda, a principal à direita); as opções
-  (Google, Apple e e-mail) numa folha, nas linhas da entrada do web; as telas de código no desenho das contas do Google
-  (caixas, Reenviar código com a contagem e Tentar de outra forma).
+  celular em destaque), os campos e as ações no pé (a de apoio em texto à esquerda, a principal à direita); as telas de
+  código no desenho das contas do Google (caixas, Reenviar código com a contagem e Tentar de outra forma). As boas-vindas
+  (16/12/2026) usam a tela inteira, sem o cartão com margens: o fundo de ponta a ponta com o logotipo, a ilustração e a
+  frase e, embutido embaixo, um painel no card colado nas bordas laterais e na de baixo (por baixo do indicador de
+  início, cantos de 28 só em cima), com Primeiros passos e Já tenho uma conta; o toque troca o conteúdo do painel, com
+  animação (a ilustração encolhe para dar lugar), pelas opções (Google, Apple e e-mail nas linhas da entrada do web, de
+  borda a borda, e os termos), e Voltar (`auth-options-close`) traz os dois caminhos de volta; nada de folha flutuante.
 - **iOS 26**: sem vidro próprio; as APIs do iOS 26, quando entrarem, só dentro de `if #available(iOS 26.0, *)` com o
   equivalente do iOS 17. Os componentes do sistema que ficaram (menus, alertas, folhas, seletores, teclado) seguem o
   visual de cada versão do iOS.
@@ -204,7 +240,11 @@ a composição do SwiftUI. Só o app do cliente: nada do Superadmin, de plano, p
 
 Modo de demonstração: com o argumento `-ODSignMock` o app usa o `MockTransport` (sem rede nem login), base dos testes
 de interface e das capturas; `-ODSignWelcome` abre nas boas-vindas e `-ODSignDark` força o modo escuro (capturas de
-conferência 90 a 99, fora da loja: a gaveta, Configurações, o destinatário, o escuro e as boas-vindas).
+conferência fora da loja: 80 a 89 as páginas do menu do site, Modelos, o modelo, Usar modelo, Contatos, o contato novo,
+Relatórios, Aceite via WhatsApp, Segurança, a ativação pelo app autenticador e Meu perfil; 90 a 99 a gaveta com os itens,
+Envelopes com as pastas, Configurações, o destinatário, o escuro e as boas-vindas com as opções no painel). O servidor
+falso responde também às rotas novas (perfil, duas etapas, pastas, modelos, contatos e relatórios; o código "000000" é o
+errado).
 
 Contrato entre o servidor e o app: `tests/Feature/MobileAppFixturesTest.php` confere as respostas e, com
 `MOBILE_FIXTURES_OUT=ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`, grava os JSON que os testes do núcleo decodificam.
@@ -262,4 +302,4 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone, claro e escuro pelo sistema; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`); telas no layout do app web desde 16/12/2026 (gaveta lateral no estilo do app do Claude, cabeçalho único, as páginas do web; SF Pro com Dynamic Type e SF Symbols em contorno; só os papéis de cor de `palette.css`, em `Theme.swift`; só a marca do WhatsApp pelo gerador do app web, `node scripts/icons/build.mjs`, "ios" no `scripts/icons/map.json`). É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = APIs do iOS 17, e as do iOS 26 só dentro de `if #available(iOS 26.0, *)` com o equivalente de antes (o app só compila no CI).
+App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone, claro e escuro pelo sistema; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (logotipos, cores e ícone do app de `06-icone-app`); telas no layout do app web desde 16/12/2026 (gaveta lateral no estilo do app do Claude, cabeçalho único, as páginas do web; SF Pro com Dynamic Type e SF Symbols em contorno; só os papéis de cor de `palette.css`, em `Theme.swift`; só a marca do WhatsApp pelo gerador do app web, `node scripts/icons/build.mjs`, "ios" no `scripts/icons/map.json`). É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`), fora Plano e cobrança, que desde 16/12/2026 abre a página do site no navegador do app só para o administrador (`links.plan`, `app-menu-e-configuracoes.md`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); ou o build de envio pelo Codemagic, `codemagic.yaml`, na conta pessoal por exceção do dono); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = APIs do iOS 17, e as do iOS 26 só dentro de `if #available(iOS 26.0, *)` com o equivalente de antes (o app só compila no CI).

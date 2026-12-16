@@ -15,11 +15,16 @@ enum SessionState: Equatable {
     case inactive(String)
 }
 
-/// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação escolhida) e
-/// Configurações. Enviar documento abre Preparar por cima; nada de plano, preço ou Superadmin.
+/// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação ou a pasta),
+/// Aceite via WhatsApp, Modelos, Contatos, Relatórios e Configurações. Enviar documento abre Preparar por cima; Plano e
+/// cobrança abre a página do site no navegador do app (só o administrador); nada do Superadmin.
 enum AppDestination: Hashable {
     case home
     case envelopes
+    case whatsapp
+    case templates
+    case contacts
+    case reports
     case settings
 }
 
@@ -41,12 +46,17 @@ enum AppRoute: Hashable {
     case notifications
     case search
     case settings(SettingsSection)
+    /// O modelo (documentos e papéis) e o Usar modelo.
+    case template(String)
+    case useTemplate(String)
 }
 
-/// Pedido para abrir Preparar (com os arquivos escolhidos no Início ou o que veio do "Compartilhar", quando houver).
+/// Pedido para abrir Preparar (com os arquivos escolhidos no Início ou o que veio do "Compartilhar", quando houver), no
+/// envio padrão ou no Aceite via WhatsApp.
 struct NewEnvelopeRequest: Identifiable {
     let id = UUID()
     var files: [UploadFile] = []
+    var mode: SendMode = .standard
 }
 
 struct Toast: Identifiable, Equatable {
@@ -69,11 +79,18 @@ final class AppModel {
     /// A página escolhida na gaveta e as telas empilhadas sobre ela.
     var destination: AppDestination = .home
     var path: [AppRoute] = []
-    var isDrawerOpen = false
-    /// A situação da lista de envelopes fica guardada ao trocar de página ou voltar de um envelope.
-    var envelopesFilter: EnvelopeFilter = .all
+    var isDrawerOpen = false {
+        didSet {
+            // Abriu de novo antes de terminar de fechar: a escolha anterior não vale mais.
+            if isDrawerOpen { afterDrawerCloses = nil }
+        }
+    }
+    /// A situação ou a pasta da lista de envelopes fica guardada ao trocar de página ou voltar de um envelope.
+    var envelopesScope: EnvelopeScope = .situation(.all)
+    /// As pastas da pessoa no submenu de Envelopes da gaveta.
+    var folders: [Folder] = []
     var newEnvelope: NewEnvelopeRequest?
-    /// Início (números, o que aguarda a pessoa e os últimos envelopes), também lido pela gaveta (contadores e Recentes).
+    /// Início (números e o que aguarda a pessoa), também lido pela gaveta (o número de Rascunhos).
     var home: HomeData?
     var homeError: String?
 
@@ -103,6 +120,8 @@ final class AppModel {
     /// Sessão do Firebase do aparelho (Fase 3): o cliente da API guarda e renova; sair ou perder a sessão apaga.
     private let firebaseSession: FirebaseKeychainStore
     @ObservationIgnored private var pendingLink: DeepLink?
+    /// O que a escolha na gaveta faz depois que ela termina de fechar (a página nunca troca no meio da animação).
+    @ObservationIgnored private var afterDrawerCloses: (() -> Void)?
     @ObservationIgnored private var backgroundedAt: Date?
 
     static let lockKey = "appLockEnabled"
@@ -221,7 +240,8 @@ final class AppModel {
         homeError = nil
         path = []
         destination = .home
-        envelopesFilter = .all
+        envelopesScope = .situation(.all)
+        folders = []
         isDrawerOpen = false
         newEnvelope = nil
         webPage = nil
@@ -332,7 +352,37 @@ final class AppModel {
         }
     }
 
+    /// As pastas da gaveta (só com a funcionalidade; sem rede, ficam as de antes).
+    func loadFolders() async {
+        guard me?.features?.folders.available ?? true else {
+            folders = []
+            return
+        }
+        if let fresh = try? await api.folders() {
+            folders = fresh
+        }
+    }
+
     // MARK: - Navegação
+
+    /// Uma escolha na gaveta: com ela aberta, fecha primeiro e só depois troca a página (`drawerDidClose`, chamado pelo
+    /// `DrawerContainer` no fim da animação); fechada, faz na hora.
+    func fromDrawer(_ action: @escaping () -> Void) {
+        guard isDrawerOpen else {
+            action()
+            return
+        }
+        isDrawerOpen = false
+        afterDrawerCloses = action
+    }
+
+    /// A gaveta terminou de fechar: a escolha que esperava acontece agora.
+    func drawerDidClose() {
+        guard !isDrawerOpen else { return }
+        let next = afterDrawerCloses
+        afterDrawerCloses = nil
+        next?()
+    }
 
     /// Uma página da gaveta: as telas empilhadas saem e a gaveta fecha.
     func navigate(to destination: AppDestination) {
@@ -357,8 +407,30 @@ final class AppModel {
     }
 
     func showEnvelopes(_ filter: EnvelopeFilter) {
-        envelopesFilter = filter
+        envelopesScope = .situation(filter)
         navigate(to: .envelopes)
+    }
+
+    /// A lista de uma pasta.
+    func showFolder(_ folder: Folder) {
+        envelopesScope = EnvelopeScope(folder: folder)
+        navigate(to: .envelopes)
+    }
+
+    /// Plano e cobrança: a página do site no navegador do app (só o administrador recebe o endereço).
+    func openPlan() {
+        openWeb(me?.links.plan)
+    }
+
+    /// Item fora do plano (o cadeado da gaveta): explica e, para o administrador, oferece Ver planos.
+    func explainLocked(_ message: String) {
+        if me?.links.plan != nil {
+            dialog = DialogRequest(title: "Disponível em outro plano", message: message, confirmTitle: "Ver planos") { [weak self] in
+                self?.openPlan()
+            }
+        } else {
+            toast = Toast(message: message + " Fale com o administrador da conta.", symbol: "lock")
+        }
     }
 
     /// Abre um endereço da web no Safari do app.
@@ -431,14 +503,15 @@ final class AppModel {
         }
     }
 
-    /// Enviar documento (gaveta, Início e Envelopes): Preparar em tela cheia, com os arquivos já escolhidos.
-    func startNewEnvelope(files: [UploadFile] = []) {
+    /// Enviar documento (gaveta, Início e Envelopes): Preparar em tela cheia, com os arquivos já escolhidos; no Aceite via
+    /// WhatsApp, com o documento e no modo WhatsApp.
+    func startNewEnvelope(files: [UploadFile] = [], mode: SendMode = .standard) {
         guard me?.user.canSend ?? false else {
             toast = Toast(message: "O seu perfil não envia envelopes. Fale com o administrador da conta.", isError: true)
             return
         }
         isDrawerOpen = false
-        newEnvelope = NewEnvelopeRequest(files: files)
+        newEnvelope = NewEnvelopeRequest(files: files, mode: mode)
     }
 
     /// Lê um arquivo do sistema (com o acesso temporário do "Abrir com" ou do seletor de arquivos).

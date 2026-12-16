@@ -5,7 +5,8 @@ import UIKit
 
 /// Um destinatário de Preparar, numa folha (raio 28, no card): Nome; Forma de envio em botões segmentados; e-mail ou
 /// celular; Papel; Forma de autenticação em lista com uma escolha (as indisponíveis ficam fora); Pedir CPF/CNPJ; os
-/// contatos e os recentes para preencher; Remover.
+/// contatos e os recentes para preencher; Remover. No Aceite via WhatsApp, só o nome e o celular (a pessoa assina pelo
+/// WhatsApp e confirma com o CPF).
 struct RecipientEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recipient: DraftRecipient
@@ -14,19 +15,24 @@ struct RecipientEditorView: View {
     let isNew: Bool
     let capabilities: Capabilities?
     let recent: [RecentRecipient]
+    let whatsappOnly: Bool
     let onSave: (DraftRecipient) -> Void
     let onDelete: () -> Void
 
-    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
+    init(recipient: DraftRecipient, isNew: Bool, capabilities: Capabilities?, recent: [RecentRecipient], whatsappOnly: Bool = false, onSave: @escaping (DraftRecipient) -> Void, onDelete: @escaping () -> Void) {
         _recipient = State(initialValue: recipient)
         self.isNew = isNew
         self.capabilities = capabilities
-        self.recent = recent
+        self.recent = whatsappOnly ? recent.filter { $0.phone != nil } : recent
+        self.whatsappOnly = whatsappOnly
         self.onSave = onSave
         self.onDelete = onDelete
     }
 
-    private var problems: [String] { attempted ? recipient.problems(capabilities: capabilities) : [] }
+    private var problems: [String] {
+        guard attempted else { return [] }
+        return whatsappOnly ? recipient.whatsappProblems() : recipient.problems(capabilities: capabilities)
+    }
 
     private var channels: [Channel] {
         Channel.allCases.filter { capabilities?.isAvailable(channel: $0) ?? ($0 == .email) }
@@ -43,38 +49,10 @@ struct RecipientEditorView: View {
                         Callout(problems.joined(separator: "\n"), title: "Falta acertar")
                     }
                     OutlinedField("Nome completo", text: $recipient.name, content: .name, capitalization: .words, identifier: "recipient-name")
-                    channelSection
-                    VStack(spacing: 16) {
-                        OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
-                        OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
-                    }
-                    section("Papel") {
-                        VStack(spacing: 0) {
-                            ForEach(RecipientKind.allCases) { kind in
-                                ChoiceRow(kind.label, selected: recipient.kind == kind, identifier: "kind-\(kind.rawValue)") {
-                                    recipient.kind = kind
-                                }
-                            }
-                        }
-                        .padding(.horizontal, -16)
-                    }
-                    if recipient.kind.signs {
-                        section("Forma de autenticação") {
-                            VStack(spacing: 0) {
-                                ForEach(methods) { method in
-                                    let reason = unavailableReason(method)
-                                    ChoiceRow(method.label, detail: reason ?? method.detail, symbol: method.symbol, selected: recipient.authMethod == method, identifier: "auth-\(method.rawValue)") {
-                                        recipient.authMethod = method
-                                    }
-                                    .disabled(reason != nil)
-                                    .opacity(reason == nil ? 1 : 0.38)
-                                }
-                            }
-                            .padding(.horizontal, -16)
-                        }
-                        .sensoryFeedback(.selection, trigger: recipient.authMethod)
-                        SwitchRow("Pedir CPF ou CNPJ antes de assinar", detail: "O número digitado vai para a trilha de assinaturas.", symbol: "person.text.rectangle", isOn: $recipient.requireTaxId, identifier: "require-tax-id")
-                            .padding(.horizontal, -16)
+                    if whatsappOnly {
+                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+                    } else {
+                        standardFields
                     }
                     if !isNew {
                         Button {
@@ -93,7 +71,7 @@ struct RecipientEditorView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.card)
-            .navigationTitle(isNew ? "Novo destinatário" : "Destinatário")
+            .navigationTitle(isNew ? (whatsappOnly ? "Quem vai aceitar" : "Novo destinatário") : "Destinatário")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.card, for: .navigationBar)
             .toolbar {
@@ -133,6 +111,44 @@ struct RecipientEditorView: View {
         .presentationBackground(Theme.card)
     }
 
+    /// O envio padrão: a forma de envio, o e-mail e o celular, o papel, a forma de autenticação e o CPF.
+    @ViewBuilder
+    private var standardFields: some View {
+        channelSection
+        VStack(spacing: 16) {
+            OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
+            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+        }
+        section("Papel") {
+            VStack(spacing: 0) {
+                ForEach(RecipientKind.allCases) { kind in
+                    ChoiceRow(kind.label, selected: recipient.kind == kind, identifier: "kind-\(kind.rawValue)") {
+                        recipient.kind = kind
+                    }
+                }
+            }
+            .padding(.horizontal, -16)
+        }
+        if recipient.kind.signs {
+            section("Forma de autenticação") {
+                VStack(spacing: 0) {
+                    ForEach(methods) { method in
+                        let reason = unavailableReason(method)
+                        ChoiceRow(method.label, detail: reason ?? method.detail, symbol: method.symbol, selected: recipient.authMethod == method, identifier: "auth-\(method.rawValue)") {
+                            recipient.authMethod = method
+                        }
+                        .disabled(reason != nil)
+                        .opacity(reason == nil ? 1 : 0.38)
+                    }
+                }
+                .padding(.horizontal, -16)
+            }
+            .sensoryFeedback(.selection, trigger: recipient.authMethod)
+            SwitchRow("Pedir CPF ou CNPJ antes de assinar", detail: "O número digitado vai para a trilha de assinaturas.", symbol: "person.text.rectangle", isOn: $recipient.requireTaxId, identifier: "require-tax-id")
+                .padding(.horizontal, -16)
+        }
+    }
+
     /// Título de grupo dentro da folha (14/20 500) e o conteúdo.
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -166,7 +182,11 @@ struct RecipientEditorView: View {
 
     private func save() {
         attempted = true
-        if recipient.problems(capabilities: capabilities).isEmpty {
+        if whatsappOnly {
+            recipient.channel = .whatsapp
+            recipient.kind = .signer
+        }
+        if problems.isEmpty {
             onSave(recipient)
             dismiss()
         }

@@ -10,10 +10,15 @@ public actor MockStore {
     var details: [String: EnvelopeDetail] = [:]
     var notifications: [AppNotification]
     var created = 0
+    var profile = SampleData.profile
+    var pendingSetup: TwoFactorSetup?
+    var contacts = SampleData.contacts
+    var templates: [TemplateDetail]
 
     public init(now: Date = Date()) {
         rows = SampleData.rows(now: now)
         notifications = SampleData.notifications(now: now)
+        templates = SampleData.templates(now: now)
         for row in rows {
             details[row.id] = SampleData.detail(id: row.id, now: now)
         }
@@ -76,6 +81,10 @@ public actor MockStore {
             return try ok(DataEnvelope(data: SampleData.recentRecipients))
         case ("POST", "account-deletion", 1):
             return try ok(MessageResponse(message: "Recebemos o seu pedido de exclusão da conta. A equipe do ODSign confirma pelo seu e-mail em até 15 dias. Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei."))
+        case ("GET", "envelopes", 1) where (query["filter"] ?? "").hasPrefix("f"):
+            let id = Int((query["filter"] ?? "").dropFirst()) ?? 0
+            let list = SampleData.folderRows(id, from: rows)
+            return try ok(Page(data: list, meta: PageMeta(page: 1, perPage: 20, total: list.count, lastPage: 1)))
         case ("GET", "envelopes", 1):
             let filter = EnvelopeFilter(rawValue: query["filter"] ?? "all") ?? .all
             let search = (query["q"] ?? "").lowercased()
@@ -93,14 +102,7 @@ public actor MockStore {
             }
             return try ok(Page(data: list, meta: PageMeta(page: 1, perPage: 20, total: list.count, lastPage: 1)))
         case ("POST", "envelopes", 1):
-            created += 1
-            let subject = Self.field("subject", in: body) ?? "Novo envelope"
-            let id = String(format: "9f000000-0000-4000-8000-%012d", created)
-            let row = EnvelopeRow(id: id, subject: subject, status: "sent", statusLabel: "Em curso", recipients: Self.field("recipients[0][name]", in: body) ?? "Destinatário", progress: 0, waitingFor: Self.field("recipients[0][name]", in: body), sender: SampleData.me.user.name, senderId: SampleData.me.user.id, updatedAt: Date(), expiresAt: Date().addingTimeInterval(30 * 86_400))
-            rows.insert(row, at: 0)
-            let template = details[SampleData.seeds[1].id]!
-            let detail = EnvelopeDetail(id: id, subject: subject, message: Self.field("message", in: body), status: "sent", statusLabel: "Em curso", signingOrderEnabled: Self.field("signing_order", in: body) == "1", currentRoutingOrder: 1, expireEnabled: true, category: nil, sender: Person(name: SampleData.me.user.name, email: SampleData.me.user.email), voidReason: nil, finalSha256: nil, originalSha256: template.originalSha256, hasFinal: false, proofs: Proofs(timestamp: nil, seal: nil, package: false), createdAt: Date(), sentAt: Date(), completedAt: nil, voidedAt: nil, declinedAt: nil, expiresAt: row.expiresAt, updatedAt: Date(), documents: [DocumentInfo(id: 990 + created, name: "documento.pdf", order: 1, pages: 1, size: SampleData.pdf.count)], recipients: [Recipient(id: 990, type: "signer", typeLabel: "Assina", name: row.waitingFor, email: Self.field("recipients[0][email]", in: body), routingOrder: 1, status: "sent", statusLabel: "Enviado", phone: nil, channel: Self.field("recipients[0][channel]", in: body) ?? "email", authMethod: Self.field("recipients[0][auth_method]", in: body), authLabel: nil, requireTaxId: true, taxId: nil, sentAt: Date(), deliveredAt: nil, signedAt: nil, declinedAt: nil, declineReason: nil)], permissions: Permissions(manage: true, send: false, resend: true, void: true, sign: false, audit: true), files: ["original"])
-            details[id] = detail
+            let detail = createEnvelope(subject: Self.field("subject", in: body) ?? "Novo envelope", message: Self.field("message", in: body), signingOrder: Self.field("signing_order", in: body) == "1", name: Self.field("recipients[0][name]", in: body), email: Self.field("recipients[0][email]", in: body), channel: Self.field("recipients[0][channel]", in: body), authMethod: Self.field("recipients[0][auth_method]", in: body) ?? Self.field("recipients[0][auth_methods][]", in: body))
             return try ok(DataEnvelope(data: detail), status: 201)
         case (_, "envelopes", _) where parts.count >= 2:
             let id = parts[1]
@@ -158,13 +160,166 @@ public actor MockStore {
                 return try fail(422, "Ação desconhecida.")
             }
             return try ok(NotificationUpdate(ids: changed, data: summary()))
+        case (_, "profile", _), (_, "two-factor", _):
+            return try settings(method: method, parts: parts, body: body)
+        case ("GET", "folders", 1):
+            return try ok(DataEnvelope(data: SampleData.folders))
+        case (_, "templates", _), (_, "contacts", _), ("GET", "reports", 1):
+            return try library(method: method, parts: parts, query: query, body: body)
         default:
             return try fail(404, "Endpoint não encontrado.")
         }
     }
 
     func me() -> Me {
-        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links)
+        Me(user: SampleData.me.user, account: SampleData.me.account, capabilities: SampleData.me.capabilities, notifications: summary(), links: SampleData.me.links, features: SampleData.me.features)
+    }
+
+    /// Envelope novo e enviado (Preparar, o Aceite via WhatsApp e o Usar modelo), no topo da lista.
+    func createEnvelope(subject: String, message: String?, signingOrder: Bool, name: String?, email: String?, channel: String?, authMethod: String?) -> EnvelopeDetail {
+        created += 1
+        let id = String(format: "9f000000-0000-4000-8000-%012d", created)
+        let row = EnvelopeRow(id: id, subject: subject, status: "sent", statusLabel: "Em curso", recipients: name ?? "Destinatário", progress: 0, waitingFor: name, sender: SampleData.me.user.name, senderId: SampleData.me.user.id, updatedAt: Date(), expiresAt: Date().addingTimeInterval(30 * 86_400))
+        rows.insert(row, at: 0)
+        let template = details[SampleData.seeds[1].id]!
+        let detail = EnvelopeDetail(id: id, subject: subject, message: message, status: "sent", statusLabel: "Em curso", signingOrderEnabled: signingOrder, currentRoutingOrder: 1, expireEnabled: true, category: nil, sender: Person(name: SampleData.me.user.name, email: SampleData.me.user.email), voidReason: nil, finalSha256: nil, originalSha256: template.originalSha256, hasFinal: false, proofs: Proofs(timestamp: nil, seal: nil, package: false), createdAt: Date(), sentAt: Date(), completedAt: nil, voidedAt: nil, declinedAt: nil, expiresAt: row.expiresAt, updatedAt: Date(), documents: [DocumentInfo(id: 990 + created, name: "documento.pdf", order: 1, pages: 1, size: SampleData.pdf.count)], recipients: [Recipient(id: 990, type: "signer", typeLabel: "Assina", name: name, email: email, routingOrder: 1, status: "sent", statusLabel: "Enviado", phone: nil, channel: channel ?? "email", authMethod: authMethod, authLabel: nil, requireTaxId: true, taxId: nil, sentAt: Date(), deliveredAt: nil, signedAt: nil, declinedAt: nil, declineReason: nil)], permissions: Permissions(manage: true, send: false, resend: true, void: true, sign: false, audit: true), files: ["original"])
+        details[id] = detail
+        return detail
+    }
+
+    /// Erro de validação (422) no formato do Laravel.
+    static func invalid(_ field: String, _ message: String) throws -> (Int, Data, [String: String]) {
+        let body = try JSONSerialization.data(withJSONObject: ["message": message, "errors": [field: [message]]])
+        return (422, body, ["Content-Type": "application/json"])
+    }
+
+    /// Meu perfil e Segurança: o nome, o e-mail pelo código, a senha e a verificação em duas etapas (qualquer código de 6
+    /// dígitos vale; "000000" é o código errado).
+    func settings(method: String, parts: [String], body: Data?) throws -> (Int, Data, [String: String]) {
+        let encoder = JSONCoding.encoder()
+        func ok<T: Encodable>(_ value: T) throws -> (Int, Data, [String: String]) {
+            (200, try encoder.encode(value), ["Content-Type": "application/json"])
+        }
+        func result(_ message: String?, setup: TwoFactorSetup? = nil, codes: [String] = []) throws -> (Int, Data, [String: String]) {
+            try ok(ProfileResult(message: message, profile: profile, setup: setup, recoveryCodes: codes))
+        }
+        let code = Self.json("code", in: body)
+        let wrongCode = code == "000000"
+        let route = parts.joined(separator: "/")
+        switch (method, route) {
+        case ("GET", "profile"):
+            return try ok(DataEnvelope(data: profile))
+        case ("PUT", "profile"):
+            let name = (Self.json("name", in: body) ?? "").trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return try Self.invalid("name", "O campo nome é obrigatório.") }
+            profile = profile.with(name: name)
+            return try result("Perfil atualizado.")
+        case ("POST", "profile/email"):
+            let email = (Self.json("email", in: body) ?? "").lowercased()
+            guard EmailAddress.isValid(email) else { return try Self.invalid("email", "Informe um e-mail válido.") }
+            guard !(Self.json("current_password", in: body) ?? "").isEmpty else { return try Self.invalid("current_password", "Confirme com a sua senha atual.") }
+            profile = profile.with(emailChange: .some(email))
+            return try result("Enviamos um código para \(email).")
+        case ("POST", "profile/email/confirm"):
+            guard !wrongCode else { return try Self.invalid("code", "Código incorreto. Confira o e-mail e tente de novo.") }
+            profile = profile.with(email: profile.emailChange ?? profile.email, emailChange: .some(nil))
+            return try result("E-mail de login trocado. Use o novo endereço para entrar.")
+        case ("DELETE", "profile/email"):
+            profile = profile.with(emailChange: .some(nil))
+            return try result("Troca de e-mail cancelada.")
+        case ("PUT", "profile/password"):
+            guard !(Self.json("current_password", in: body) ?? "").isEmpty else { return try Self.invalid("current_password", "Digite a senha atual.") }
+            guard Self.json("password", in: body) == Self.json("password_confirmation", in: body) else { return try Self.invalid("password", "As senhas não conferem.") }
+            return try ok(MessageResponse(message: "Senha alterada."))
+        case ("POST", "profile/password/link"):
+            return try ok(MessageResponse(message: "Enviamos para \(profile.email) um link para criar uma nova senha. Ele vale por 7 dias."))
+        case ("POST", "two-factor/totp"), ("POST", "two-factor/whatsapp"):
+            if profile.twoFactor.enabled && (code ?? "").isEmpty {
+                return try Self.invalid("code", "Digite o código da verificação em duas etapas.")
+            }
+            guard !wrongCode else { return try Self.invalid("code", "Código inválido. Tente de novo.") }
+            let setup = route.hasSuffix("whatsapp") ? TwoFactorSetup(method: TwoFactorSetup.whatsapp, phone: profile.twoFactor.phone, resendIn: 60) : SampleData.totpSetup
+            pendingSetup = setup
+            return try result(setup.isWhatsApp ? "Enviamos um código pelo WhatsApp para \(profile.twoFactor.phone ?? "o seu celular")." : nil, setup: setup)
+        case ("POST", "two-factor/code"):
+            return try ok(MessageResponse(message: "Enviamos um código pelo WhatsApp para \(profile.twoFactor.phone ?? "o seu celular")."))
+        case ("POST", "two-factor/confirm"):
+            guard let setup = pendingSetup else { return try Self.invalid("code", "Comece a ativação de novo.") }
+            guard !wrongCode, (code ?? "").count >= 6 else { return try Self.invalid("code", "Código inválido. Tente de novo.") }
+            let first = !profile.twoFactor.enabled
+            let state = profile.twoFactor
+            profile = profile.with(twoFactor: TwoFactorState(enabled: true, method: setup.method, phone: state.phone, whatsappAvailable: state.whatsappAvailable, required: state.required, codesLeft: first ? SampleData.recoveryCodes.count : state.codesLeft))
+            pendingSetup = nil
+            return try result(first ? "Verificação em duas etapas ativada. Guarde os códigos de recuperação." : "Forma da verificação em duas etapas alterada. Os códigos de recuperação continuam os mesmos.", codes: first ? SampleData.recoveryCodes : [])
+        case ("DELETE", "two-factor/setup"):
+            pendingSetup = nil
+            return try result(nil)
+        case ("POST", "two-factor/recovery-codes"), ("DELETE", "two-factor"):
+            guard profile.twoFactor.enabled else { return try Self.invalid("code", "A verificação em duas etapas não está ativa.") }
+            guard !(code ?? "").isEmpty else { return try Self.invalid("code", "Digite o código da verificação em duas etapas.") }
+            guard !wrongCode else { return try Self.invalid("code", "Código inválido. Tente de novo.") }
+            let state = profile.twoFactor
+            if method == "DELETE" {
+                profile = profile.with(twoFactor: TwoFactorState(enabled: false, method: nil, phone: state.phone, whatsappAvailable: state.whatsappAvailable, required: state.required, codesLeft: 0))
+                return try result("Verificação em duas etapas desativada.")
+            }
+            profile = profile.with(twoFactor: TwoFactorState(enabled: true, method: state.method, phone: state.phone, whatsappAvailable: state.whatsappAvailable, required: state.required, codesLeft: SampleData.recoveryCodes.count))
+            return try result("Códigos de recuperação novos gerados. Os anteriores deixaram de valer.", codes: SampleData.recoveryCodes.reversed())
+        default:
+            return (404, try encoder.encode(MessageResponse(message: "Endpoint não encontrado.")), ["Content-Type": "application/json"])
+        }
+    }
+
+    /// Modelos (lista, modelo e Usar modelo), contatos (lista, adicionar, editar e excluir) e relatórios.
+    func library(method: String, parts: [String], query: [String: String], body: Data?) throws -> (Int, Data, [String: String]) {
+        let encoder = JSONCoding.encoder()
+        func ok<T: Encodable>(_ value: T, status: Int = 200) throws -> (Int, Data, [String: String]) {
+            (status, try encoder.encode(value), ["Content-Type": "application/json"])
+        }
+        func notFound(_ message: String) throws -> (Int, Data, [String: String]) {
+            (404, try encoder.encode(MessageResponse(message: message)), ["Content-Type": "application/json"])
+        }
+        let search = (query["q"] ?? "").lowercased()
+        switch (method, parts.first ?? "", parts.count) {
+        case ("GET", "templates", 1):
+            let list = templates.filter { search.isEmpty || $0.name.lowercased().contains(search) || ($0.description ?? "").lowercased().contains(search) }.map(\.row)
+            return try ok(Page(data: list, meta: PageMeta(page: 1, perPage: 20, total: list.count, lastPage: 1)))
+        case ("GET", "templates", 2):
+            guard let template = templates.first(where: { $0.id == parts[1] }) else { return try notFound("Modelo não encontrado.") }
+            return try ok(DataEnvelope(data: template))
+        case ("POST", "templates", 3) where parts[2] == "use":
+            guard let template = templates.first(where: { $0.id == parts[1] }) else { return try notFound("Modelo não encontrado.") }
+            let use = try JSONCoding.decoder().decode(TemplateUse.self, from: body ?? Data())
+            guard use.recipients.count == template.recipients.count else { return try Self.invalid("recipients", "Preencha todos os papéis do modelo.") }
+            let first = use.recipients.first
+            let detail = createEnvelope(subject: use.subject ?? template.subject ?? template.name, message: use.message ?? template.message, signingOrder: template.signingOrder, name: first?.name, email: first?.email, channel: first?.channel, authMethod: template.recipients.first?.authMethod)
+            return try ok(DataEnvelope(data: detail), status: 201)
+        case ("GET", "contacts", 1):
+            let list = contacts.filter { search.isEmpty || $0.name.lowercased().contains(search) || ($0.email ?? "").lowercased().contains(search) || ($0.company ?? "").lowercased().contains(search) }
+            return try ok(Page(data: list, meta: PageMeta(page: 1, perPage: 30, total: list.count, lastPage: 1)))
+        case ("POST", "contacts", 1), ("PUT", "contacts", 2):
+            let input = try JSONCoding.decoder().decode(ContactBody.self, from: body ?? Data())
+            guard !input.name.trimmingCharacters(in: .whitespaces).isEmpty else { return try Self.invalid("name", "O campo nome é obrigatório.") }
+            let id = parts.count == 2 ? Int(parts[1]) ?? 0 : (contacts.map(\.id).max() ?? 0) + 1
+            let contact = Contact(id: id, name: input.name, email: input.email?.lowercased(), phone: PhoneNumber.normalize(input.phone), taxId: input.taxId, company: input.company)
+            if let index = contacts.firstIndex(where: { $0.id == id }) {
+                contacts[index] = contact
+                return try ok(ContactResult(message: "Contato atualizado.", data: contact))
+            }
+            guard parts.count == 1 else { return try notFound("Contato não encontrado.") }
+            contacts.append(contact)
+            contacts.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            return try ok(ContactResult(message: "Contato adicionado.", data: contact), status: 201)
+        case ("DELETE", "contacts", 2):
+            guard let id = Int(parts[1]), contacts.contains(where: { $0.id == id }) else { return try notFound("Contato não encontrado.") }
+            contacts.removeAll { $0.id == id }
+            return try ok(MessageResponse(message: "Contato excluído."))
+        case ("GET", "reports", 1):
+            let days = Int(query["days"] ?? "") ?? 30
+            return try ok(DataEnvelope(data: SampleData.report(days: Report.periods.contains(days) ? days : 30)))
+        default:
+            return try notFound("Endpoint não encontrado.")
+        }
     }
 
     static func field(_ name: String, in body: Data?) -> String? {

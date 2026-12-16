@@ -32,7 +32,7 @@ struct SearchView: View {
                     ContentCard("Envelopes", padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, filter: .all) }
+                                Task { await model.loadMore(app, scope: .situation(.all)) }
                             }
                         }
                     }
@@ -50,7 +50,7 @@ struct SearchView: View {
             }
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
-            await model.reload(app, filter: .all)
+            await model.reload(app, scope: .situation(.all))
         }
         .workspacePage()
     }

@@ -27,6 +27,75 @@ final class DecodingTests: XCTestCase {
         // Plano e cobrança só como o endereço do site para o administrador (16/12/2026); fora dele, nada de plano.
         XCTAssertFalse(String(decoding: try fixture("me"), as: UTF8.self).lowercased().replacingOccurrences(of: "/configuracoes/plano", with: "").contains("plano"), "o app não fala de plano")
         XCTAssertTrue(me.links.privacy.hasSuffix("/privacidade"))
+        // Itens do menu do site na gaveta (16/12/2026).
+        XCTAssertEqual(me.links.plan, "https://app.odsign.com.br/configuracoes/plano")
+        let features = try XCTUnwrap(me.features)
+        XCTAssertTrue(features.templates.available)
+        XCTAssertTrue(features.contacts.isListed)
+        XCTAssertNil(features.reports.locked)
+        XCTAssertEqual(features.whatsappSigning.code, "not_ready")
+        XCTAssertFalse(me.showsWhatsAppSigning, "não ativado na plataforma: o item some")
+    }
+
+    func testProfileAndTwoFactorSetup() throws {
+        let profile = try decode(DataEnvelope<Profile>.self, "profile").data
+        XCTAssertEqual(profile.name, "Carla Dias")
+        XCTAssertNil(profile.phone)
+        XCTAssertFalse(profile.phoneVerified)
+        XCTAssertNil(profile.emailChange)
+        XCTAssertFalse(profile.twoFactor.enabled)
+        XCTAssertFalse(profile.twoFactor.whatsappAvailable)
+        XCTAssertEqual(profile.twoFactor.codesLeft, 0)
+
+        let started = try decode(ProfileResult.self, "two-factor-setup")
+        let setup = try XCTUnwrap(started.setup)
+        XCTAssertEqual(setup.method, TwoFactorSetup.totp)
+        XCTAssertFalse(setup.isWhatsApp)
+        XCTAssertEqual(setup.plainSecret, "65TMUFRPYSRRUB4I2F3ABUQ3M3SNHP2Z")
+        XCTAssertTrue(setup.uri?.hasPrefix("otpauth://totp/") ?? false)
+        XCTAssertEqual(started.profile.email, "carla@empresa.test")
+        XCTAssertTrue(started.recoveryCodes.isEmpty)
+
+        // O perfil com os códigos de recuperação e o aviso, no formato do servidor, ida e volta.
+        let result = ProfileResult(message: "Ativada.", profile: profile, recoveryCodes: ["AAAA-BBBB"])
+        let back = try JSONCoding.decoder().decode(ProfileResult.self, from: JSONCoding.encoder().encode(result))
+        XCTAssertEqual(back, result)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(result)) as? [String: Any])
+        XCTAssertEqual((json["data"] as? [String: Any])?["recovery_codes"] as? [String], ["AAAA-BBBB"])
+        XCTAssertEqual((json["data"] as? [String: Any])?["name"] as? String, "Carla Dias")
+    }
+
+    func testFoldersTemplatesContactsAndReports() throws {
+        let folders = try decode(DataEnvelope<[Folder]>.self, "folders").data
+        XCTAssertEqual(folders.first?.key, "f1")
+        XCTAssertEqual(EnvelopeScope(folder: try XCTUnwrap(folders.first)).key, "f1")
+        XCTAssertEqual(EnvelopeScope.situation(.drafts).key, "drafts")
+
+        let templates = try decode(Page<TemplateRow>.self, "templates")
+        XCTAssertEqual(templates.data.first?.roles, ["Cliente"])
+        XCTAssertNotNil(templates.data.first?.updatedAt)
+        let template = try decode(DataEnvelope<TemplateDetail>.self, "template").data
+        XCTAssertEqual(template.documentsList.first?.pages, 2)
+        XCTAssertFalse(template.signingOrder)
+        let role = try XCTUnwrap(template.recipients.first)
+        XCTAssertEqual(role.role, "Cliente")
+        XCTAssertEqual(role.kind, .signer)
+        XCTAssertEqual(role.authentication, .link)
+        XCTAssertEqual(template.row.id, templates.data.first?.id)
+
+        let contacts = try decode(Page<Contact>.self, "contacts")
+        let contact = try XCTUnwrap(contacts.data.first)
+        XCTAssertEqual(contact.name, "Bruno Lima")
+        XCTAssertEqual(contact.subtitle, "bruno@cliente.test · +55 11 98765-4321 · Grupo Vértice")
+        XCTAssertEqual(ContactInput(contact: contact).phone, "(11) 98765-4321")
+
+        let report = try decode(DataEnvelope<Report>.self, "reports").data
+        XCTAssertEqual(report.days, 7)
+        XCTAssertEqual(report.series.count, 7)
+        XCTAssertEqual(report.totals.sent, 1)
+        XCTAssertEqual(report.totals.completionText, "0%")
+        XCTAssertEqual(report.totals.averageText, "—")
+        XCTAssertNotNil(report.series.first?.day)
     }
 
     func testEnvelopeListAndHome() throws {

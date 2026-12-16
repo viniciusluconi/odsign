@@ -198,7 +198,12 @@ public final class APIClient: Sendable {
     // MARK: - Envelopes
 
     public func envelopes(filter: EnvelopeFilter, search: String? = nil, page: Int = 1) async throws -> Page<EnvelopeRow> {
-        var query = [URLQueryItem(name: "filter", value: filter.rawValue), URLQueryItem(name: "page", value: String(page))]
+        try await envelopes(scope: .situation(filter), search: search, page: page)
+    }
+
+    /// A lista de uma situação ou de uma pasta (`filter=f{id}`).
+    public func envelopes(scope: EnvelopeScope, search: String? = nil, page: Int = 1) async throws -> Page<EnvelopeRow> {
+        var query = [URLQueryItem(name: "filter", value: scope.key), URLQueryItem(name: "page", value: String(page))]
         if let search, !search.trimmingCharacters(in: .whitespaces).isEmpty {
             query.append(URLQueryItem(name: "q", value: search))
         }
@@ -249,6 +254,128 @@ public final class APIClient: Sendable {
         let (data, response) = try await raw("GET", "envelopes/\(envelopeId)/files/\(kind.rawValue)")
         let disposition = response.value(forHTTPHeaderField: "Content-Disposition") ?? ""
         return (data, Self.filename(from: disposition) ?? "\(kind.rawValue).\(kind == .package ? "zip" : "pdf")")
+    }
+
+    // MARK: - Meu perfil e Segurança (docs/modulos/app-menu-e-configuracoes.md)
+
+    public func profile() async throws -> Profile {
+        try await send("GET", "profile", as: DataEnvelope<Profile>.self).data
+    }
+
+    public func updateProfile(name: String) async throws -> ProfileResult {
+        struct Body: Encodable { let name: String }
+        return try await send("PUT", "profile", json: Body(name: name))
+    }
+
+    /// Pede a troca do e-mail de login: o código vai ao e-mail novo.
+    public func requestEmailChange(email: String, currentPassword: String) async throws -> ProfileResult {
+        struct Body: Encodable {
+            let email: String
+            let currentPassword: String
+        }
+        return try await send("POST", "profile/email", json: Body(email: email, currentPassword: currentPassword))
+    }
+
+    public func confirmEmailChange(code: String) async throws -> ProfileResult {
+        struct Body: Encodable { let code: String }
+        return try await send("POST", "profile/email/confirm", json: Body(code: code))
+    }
+
+    public func cancelEmailChange() async throws -> ProfileResult {
+        try await send("DELETE", "profile/email", as: ProfileResult.self)
+    }
+
+    public func changePassword(current: String, password: String, confirmation: String) async throws -> String {
+        struct Body: Encodable {
+            let currentPassword: String
+            let password: String
+            let passwordConfirmation: String
+        }
+        return try await send("PUT", "profile/password", json: Body(currentPassword: current, password: password, passwordConfirmation: confirmation), as: MessageResponse.self).message
+    }
+
+    /// "Não sabe a senha atual?": o link para criar uma senha nova vai ao e-mail.
+    public func sendPasswordLink() async throws -> String {
+        try await send("POST", "profile/password/link", as: MessageResponse.self).message
+    }
+
+    /// Ativa (ou troca para) o app autenticador ou o WhatsApp; quem já usa a verificação manda o código atual.
+    public func startTwoFactor(method: String, code: String? = nil) async throws -> ProfileResult {
+        struct Body: Encodable { let code: String? }
+        return try await send("POST", "two-factor/\(method == TwoFactorSetup.whatsapp ? "whatsapp" : "totp")", json: Body(code: code))
+    }
+
+    /// Código pelo WhatsApp para confirmar a troca, a desativação ou os códigos novos (quem usa o WhatsApp).
+    public func sendTwoFactorCode() async throws -> String {
+        try await send("POST", "two-factor/code", as: MessageResponse.self).message
+    }
+
+    /// O primeiro código da forma escolhida: ativa e, na primeira ativação, devolve os códigos de recuperação.
+    public func confirmTwoFactor(code: String) async throws -> ProfileResult {
+        struct Body: Encodable { let code: String }
+        return try await send("POST", "two-factor/confirm", json: Body(code: code))
+    }
+
+    public func cancelTwoFactorSetup() async throws -> ProfileResult {
+        try await send("DELETE", "two-factor/setup", as: ProfileResult.self)
+    }
+
+    public func regenerateRecoveryCodes(code: String) async throws -> ProfileResult {
+        struct Body: Encodable { let code: String }
+        return try await send("POST", "two-factor/recovery-codes", json: Body(code: code))
+    }
+
+    public func disableTwoFactor(code: String) async throws -> ProfileResult {
+        struct Body: Encodable { let code: String }
+        return try await send("DELETE", "two-factor", json: Body(code: code))
+    }
+
+    // MARK: - Pastas, modelos, contatos e relatórios
+
+    public func folders() async throws -> [Folder] {
+        try await send("GET", "folders", as: DataEnvelope<[Folder]>.self).data
+    }
+
+    public func templates(search: String? = nil, page: Int = 1) async throws -> Page<TemplateRow> {
+        try await send("GET", "templates", query: Self.listQuery(search: search, page: page), as: Page<TemplateRow>.self)
+    }
+
+    public func template(id: String) async throws -> TemplateDetail {
+        try await send("GET", "templates/\(id)", as: DataEnvelope<TemplateDetail>.self).data
+    }
+
+    /// Usar modelo: cada papel preenchido, na ordem do modelo; o envelope sai enviado.
+    public func useTemplate(id: String, _ use: TemplateUse) async throws -> EnvelopeDetail {
+        try await send("POST", "templates/\(id)/use", json: use, as: DataEnvelope<EnvelopeDetail>.self).data
+    }
+
+    public func contacts(search: String? = nil, page: Int = 1) async throws -> Page<Contact> {
+        try await send("GET", "contacts", query: Self.listQuery(search: search, page: page), as: Page<Contact>.self)
+    }
+
+    public func createContact(_ input: ContactInput) async throws -> ContactResult {
+        try await send("POST", "contacts", json: input.body)
+    }
+
+    public func updateContact(id: Int, _ input: ContactInput) async throws -> ContactResult {
+        try await send("PUT", "contacts/\(id)", json: input.body)
+    }
+
+    /// Exclui de vez (o app confirma antes).
+    public func deleteContact(id: Int) async throws -> String {
+        try await send("DELETE", "contacts/\(id)", as: MessageResponse.self).message
+    }
+
+    public func reports(days: Int) async throws -> Report {
+        try await send("GET", "reports", query: [URLQueryItem(name: "days", value: String(days))], as: DataEnvelope<Report>.self).data
+    }
+
+    static func listQuery(search: String?, page: Int) -> [URLQueryItem] {
+        var query = [URLQueryItem(name: "page", value: String(page))]
+        if let search, !search.trimmingCharacters(in: .whitespaces).isEmpty {
+            query.append(URLQueryItem(name: "q", value: search.trimmingCharacters(in: .whitespaces)))
+        }
+        return query
     }
 
     // MARK: - Notificações

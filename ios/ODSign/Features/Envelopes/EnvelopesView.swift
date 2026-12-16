@@ -12,12 +12,12 @@ final class EnvelopeListModel {
     var loadingMore = false
     private var loadedKey: String?
 
-    func reload(_ app: AppModel, filter: EnvelopeFilter) async {
-        let key = "\(filter.rawValue)|\(search)"
+    func reload(_ app: AppModel, scope: EnvelopeScope) async {
+        let key = "\(scope.key)|\(search)"
         loading = items.isEmpty || loadedKey != key
         defer { loading = false }
         do {
-            let page = try await app.api.envelopes(filter: filter, search: search, page: 1)
+            let page = try await app.api.envelopes(scope: scope, search: search, page: 1)
             if Task.isCancelled {
                 return
             }
@@ -32,12 +32,12 @@ final class EnvelopeListModel {
         }
     }
 
-    func loadMore(_ app: AppModel, filter: EnvelopeFilter) async {
+    func loadMore(_ app: AppModel, scope: EnvelopeScope) async {
         guard let meta, meta.hasMore, !loadingMore else { return }
         loadingMore = true
         defer { loadingMore = false }
         do {
-            let page = try await app.api.envelopes(filter: filter, search: search, page: meta.page + 1)
+            let page = try await app.api.envelopes(scope: scope, search: search, page: meta.page + 1)
             let known = Set(items.map(\.id))
             items.append(contentsOf: page.data.filter { !known.contains($0.id) })
             self.meta = page.meta
@@ -47,14 +47,14 @@ final class EnvelopeListModel {
     }
 }
 
-/// Envelopes: o título é a situação escolhida na gaveta; a busca em pílula (assunto, nome ou e-mail) e a lista num
+/// Envelopes: o título é a situação ou a pasta escolhida na gaveta; a busca em pílula (assunto, nome ou e-mail) e a lista num
 /// cartão, com puxar para atualizar e as páginas sob demanda.
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
 
     private struct QueryKey: Equatable {
-        let filter: EnvelopeFilter
+        let scope: EnvelopeScope
         let search: String
     }
 
@@ -62,7 +62,7 @@ struct EnvelopesView: View {
         @Bindable var model = model
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader(app.envelopesFilter.pageTitle) {
+                PageHeader(app.envelopesScope.pageTitle) {
                     if app.me?.user.canSend ?? false {
                         Button {
                             app.startNewEnvelope()
@@ -77,7 +77,7 @@ struct EnvelopesView: View {
                 SearchPill(text: $model.search, prompt: "Assunto, nome ou e-mail", identifier: "envelopes-search")
                 if let error = model.error {
                     Callout(error, actionTitle: "Tentar de novo") {
-                        Task { await model.reload(app, filter: app.envelopesFilter) }
+                        Task { await model.reload(app, scope: app.envelopesScope) }
                     }
                 }
                 if model.loading && model.items.isEmpty {
@@ -86,7 +86,7 @@ struct EnvelopesView: View {
                     if model.error == nil {
                         ContentCard {
                             if model.search.isEmpty {
-                                EmptyState(symbol: "tray", title: app.envelopesFilter.emptyMessage)
+                                EmptyState(symbol: "tray", title: app.envelopesScope.emptyMessage)
                             } else {
                                 EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(model.search)”", message: "Busque pelo assunto ou pelo nome ou e-mail de um destinatário.")
                             }
@@ -96,7 +96,7 @@ struct EnvelopesView: View {
                     ContentCard(padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, filter: app.envelopesFilter) }
+                                Task { await model.loadMore(app, scope: app.envelopesScope) }
                             }
                         }
                     }
@@ -112,13 +112,13 @@ struct EnvelopesView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await model.reload(app, filter: app.envelopesFilter) }
-        .task(id: QueryKey(filter: app.envelopesFilter, search: model.search)) {
+        .refreshable { await model.reload(app, scope: app.envelopesScope) }
+        .task(id: QueryKey(scope: app.envelopesScope, search: model.search)) {
             if !model.search.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 if Task.isCancelled { return }
             }
-            await model.reload(app, filter: app.envelopesFilter)
+            await model.reload(app, scope: app.envelopesScope)
         }
         .workspacePage()
     }
