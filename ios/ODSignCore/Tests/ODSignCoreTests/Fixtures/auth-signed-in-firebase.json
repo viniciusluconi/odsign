@@ -1,0 +1,116 @@
+{
+    "status": "signed_in",
+    "token": "ods_vHlcJSHj428ithDHR3Wscc37qF0IJJP7CdlfuD5IeZWZfS3T",
+    "data": {
+        "user": {
+            "id": 1,
+            "name": "Fábio Nunes",
+            "email": "fabio@empresa.test",
+            "role": "admin",
+            "role_label": "Administrador",
+            "is_admin": true,
+            "can_send": true
+        },
+        "account": {
+            "id": 1,
+            "name": "Salgado Comercial Ltda."
+        },
+        "capabilities": {
+            "auth_methods": [
+                {
+                    "key": "link",
+                    "label": "Link pessoal",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "signature",
+                    "label": "Assinatura na tela",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "email",
+                    "label": "Código por e-mail",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "sms",
+                    "label": "Código por SMS",
+                    "available": false,
+                    "reason": "o envio de códigos por SMS ainda não foi ativado na plataforma."
+                },
+                {
+                    "key": "whatsapp",
+                    "label": "Código pelo WhatsApp",
+                    "available": false,
+                    "reason": "o envio de códigos pelo WhatsApp ainda não foi ativado na plataforma."
+                },
+                {
+                    "key": "document",
+                    "label": "Documento pessoal",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "selfie",
+                    "label": "Selfie com documento",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "whatsapp_sign",
+                    "label": "Assinatura pelo WhatsApp",
+                    "available": false,
+                    "reason": "ainda não foi ativada na plataforma."
+                }
+            ],
+            "channels": [
+                {
+                    "key": "email",
+                    "label": "E-mail",
+                    "available": true,
+                    "reason": null
+                },
+                {
+                    "key": "whatsapp",
+                    "label": "WhatsApp",
+                    "available": false,
+                    "reason": "O envio pelo WhatsApp não está disponível para esta conta."
+                },
+                {
+                    "key": "sms",
+                    "label": "SMS",
+                    "available": false,
+                    "reason": "O envio por SMS não está disponível para esta conta."
+                }
+            ],
+            "file_types": [
+                "pdf",
+                "jpg",
+                "jpeg",
+                "png",
+                "doc",
+                "docx"
+            ],
+            "max_files": 10,
+            "max_file_mb": 25
+        },
+        "notifications": {
+            "unseen": 0,
+            "unread": 0
+        },
+        "links": {
+            "web": "http://localhost:8000",
+            "help": "https://ajuda.odsign.com.br",
+            "terms": "https://odsign.com.br/termos-de-uso",
+            "privacy": "https://odsign.com.br/privacidade"
+        }
+    },
+    "firebase": {
+        "id_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImZiIn0.eyJzdWIiOiJvZHMtMSIsImlzcyI6Imh0dHBzOi8vc2VjdXJldG9rZW4uZ29vZ2xlLmNvbS9vZHNpZ24tdGVzdGUiLCJhdWQiOiJvZHNpZ24tdGVzdGUiLCJhdXRoX3RpbWUiOjE3OTc0Mjg3MTYsImlhdCI6MTc5NzQyODcxNiwiZXhwIjoxNzk3NDMyMzE2LCJmaXJlYmFzZSI6eyJzaWduX2luX3Byb3ZpZGVyIjoicGFzc3dvcmQifX0.UtYKNx7Hf4Z1hyHxK-lupfDf8TE7gb6Nnq20KwV0YNBcGxtzNRvOJ46CJAnKTE9lrv_xBI_KQAsDzYMFvGq6S5tRx_yUMMTfYk1bbHVi9Wflb9Py3xOGfiq3VdO_in3xc8JXFqOHnVR8t5HtHaes8luyITCLXs-7wmHmwllQN298Kwbp4djPp5GL3Uo8uhAKyqs2a8sQ4bpKOTcoHwz0lZsFK5LFi8LLSIKgy6sS9qd_AnF_muAg8CIQi1tbV01HN_1I5nErMwz0Ih5u8cMhPsuItYYUJ5Dqllg5yViImm5KGlPp6vQPf8sv0ZVpMOJx2EUvA7a8_XlvtYx7JSSOBg",
+        "refresh_token": "rt-ods-1",
+        "expires_in": 3600
+    }
+}

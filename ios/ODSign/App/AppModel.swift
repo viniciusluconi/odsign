@@ -84,6 +84,8 @@ final class AppModel {
     let isMock: Bool
     private let tokens: TokenBox
     private let keychain = KeychainStore()
+    /// Sessão do Firebase do aparelho (Fase 3): o cliente da API guarda e renova; sair ou perder a sessão apaga.
+    private let firebaseSession: FirebaseKeychainStore
     @ObservationIgnored private var pendingLink: DeepLink?
     @ObservationIgnored private var backgroundedAt: Date?
 
@@ -97,10 +99,12 @@ final class AppModel {
         sentCount = UserDefaults.standard.integer(forKey: Self.sentKey)
         let tokens = TokenBox()
         self.tokens = tokens
+        let firebaseSession = FirebaseKeychainStore()
+        self.firebaseSession = firebaseSession
         if mock {
             api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: MockStore(), latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
         } else {
-            api = APIClient(baseURL: AppConfig.baseURL, userAgent: AppConfig.userAgent) { tokens.value }
+            api = APIClient(baseURL: AppConfig.baseURL, userAgent: AppConfig.userAgent, firebase: firebaseSession) { tokens.value }
         }
     }
 
@@ -122,6 +126,7 @@ final class AppModel {
         // O Keychain sobrevive à reinstalação do app: na primeira abertura depois de instalar, começa sem login.
         if !UserDefaults.standard.bool(forKey: Self.installedKey) {
             keychain.delete()
+            firebaseSession.saveFirebase(nil)
             UserDefaults.standard.set(true, forKey: Self.installedKey)
         }
         guard let token = keychain.read() else {
@@ -192,6 +197,7 @@ final class AppModel {
 
     private func forgetSession() {
         keychain.delete()
+        firebaseSession.saveFirebase(nil)
         tokens.set(nil)
         me = nil
         summary = .zero

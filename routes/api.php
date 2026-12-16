@@ -67,8 +67,11 @@ Route::prefix('app')->name('mobile.')->group(function () {
     Route::post('/signup/details', [Mobile\SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/signup/resend', [Mobile\SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
     Route::post('/signup/verify', [Mobile\SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
+    // Sessão do Firebase (Fase 3, docs/integracoes/firebase-auth.md): a renovação leva o token do aparelho no Bearer.
+    Route::post('/auth/firebase/refresh', [Mobile\FirebaseSessionController::class, 'refresh'])->middleware('throttle:30,1')->name('auth.firebase.refresh');
     Route::middleware(['auth.token:device', 'throttle:api'])->group(function () {
         Route::delete('/sessions/current', [Mobile\SessionController::class, 'destroy'])->name('sessions.destroy');
+        Route::post('/auth/firebase/session', [Mobile\FirebaseSessionController::class, 'session'])->middleware('throttle:10,1')->name('auth.firebase.session');
         Route::get('/me', [Mobile\AccountController::class, 'me'])->name('me');
         Route::put('/device', [Mobile\AccountController::class, 'device'])->name('device');
         Route::get('/home', [Mobile\AccountController::class, 'home'])->name('home');

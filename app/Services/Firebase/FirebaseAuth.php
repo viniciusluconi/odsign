@@ -282,14 +282,50 @@ class FirebaseAuth
         return $token;
     }
 
+    /**
+     * Sessão do Firebase para um aparelho (Fase 3): o ID token (1 hora) e o refresh token, a partir de um custom token
+     * do usuário já conferido.
+     *
+     * @return array{id_token: string, refresh_token: string, expires_in: int}
+     */
+    public function deviceSession(string $uid): array
+    {
+        $response = $this->client('accounts:signInWithCustomToken', ['token' => $this->customToken($uid), 'returnSecureToken' => true]);
+        $id = (string) $response->json('idToken');
+        $refresh = (string) $response->json('refreshToken');
+        if (! $response->successful() || $id === '' || $refresh === '') {
+            throw new FirebaseUnavailable('O Firebase não abriu a sessão do aparelho ('.($response->json('error.message') ?? 'HTTP '.$response->status()).').');
+        }
+
+        return ['id_token' => $id, 'refresh_token' => $refresh, 'expires_in' => (int) ($response->json('expiresIn') ?: 3600)];
+    }
+
+    /**
+     * Renova a sessão de um aparelho (securetoken: grant_type=refresh_token). Sessões cortadas no Firebase (validSince),
+     * usuário excluído ou desativado: null.
+     *
+     * @return array{id_token: string, refresh_token: string, expires_in: int, uid: string}|null
+     */
+    public function refreshDeviceSession(#[\SensitiveParameter] string $refreshToken): ?array
+    {
+        $response = $this->client('token', ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken], 'https://securetoken.googleapis.com/v1/', asForm: true);
+        if (! $response->successful()) {
+            return null;
+        }
+        $id = (string) $response->json('id_token');
+        $refresh = (string) $response->json('refresh_token');
+        $uid = (string) $response->json('user_id');
+
+        return $id !== '' && $refresh !== '' && $uid !== '' ? ['id_token' => $id, 'refresh_token' => $refresh, 'expires_in' => (int) ($response->json('expires_in') ?: 3600), 'uid' => $uid] : null;
+    }
+
     /** Chamada pública (chave da API Web), como faria o SDK do navegador. @param  array<string, mixed>  $body */
-    protected function client(string $method, array $body): Response
+    protected function client(string $method, array $body, string $base = 'https://identitytoolkit.googleapis.com/v1/', bool $asForm = false): Response
     {
         $key = $this->apiKey() ?? throw new FirebaseUnavailable('Chave da API Web do Firebase não configurada.');
         try {
-            $response = Http::acceptJson()->timeout(10)
-                ->withHeaders(['Referer' => rtrim((string) config('app.url'), '/').'/'])
-                ->post('https://identitytoolkit.googleapis.com/v1/'.$method.'?key='.urlencode($key), $body);
+            $http = Http::acceptJson()->timeout(10)->withHeaders(['Referer' => rtrim((string) config('app.url'), '/').'/']);
+            $response = ($asForm ? $http->asForm() : $http)->post($base.$method.'?key='.urlencode($key), $body);
         } catch (ConnectionException) {
             throw new FirebaseUnavailable('Sem resposta do Firebase.');
         }

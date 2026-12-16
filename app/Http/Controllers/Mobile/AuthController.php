@@ -12,6 +12,7 @@ use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\IdTokens;
+use App\Services\Auth\PasswordCheck;
 use App\Services\Auth\TwoFactor;
 use App\Services\Mobile\DeviceSessions;
 use App\Services\Notifications\NotificationCenter;
@@ -69,7 +70,13 @@ class AuthController extends Controller
         $data = $request->validate(['email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string', 'max:200']] + DeviceSessions::rules(), [], ['email' => 'e-mail', 'password' => 'senha']);
         $guard = Auth::guard('web');
         $credentials = ['email' => mb_strtolower(trim($data['email'])), 'password' => $data['password']];
-        if (! $guard->validate($credentials + ['status' => 'active'])) {
+        try {
+            // Com a entrada pelo Firebase nos apps (auth.firebase.apps), a senha é conferida no Firebase (PasswordCheck).
+            $user = app(PasswordCheck::class)->user($credentials, 'auth.firebase.apps');
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['email' => $e->getMessage()]);
+        }
+        if (! $user) {
             $user = User::where('email', $credentials['email'])->first();
             // Usuário bloqueado com a senha certa: diz o motivo, como o site.
             if ($user && $user->status === 'blocked' && Hash::check($credentials['password'], (string) $user->password)) {
@@ -79,10 +86,6 @@ class AuthController extends Controller
             if (RateLimiter::hit($alertKey, 600) === 5) {
                 NotificationCenter::safely(fn () => app(PlatformAlerts::class)->security('login'));
             }
-            throw ValidationException::withMessages(['email' => 'E-mail ou senha incorretos.']);
-        }
-        $user = $guard->getLastAttempted();
-        if (! $user instanceof User) {
             throw ValidationException::withMessages(['email' => 'E-mail ou senha incorretos.']);
         }
         $guard->getProvider()->rehashPasswordIfRequired($user, $credentials);

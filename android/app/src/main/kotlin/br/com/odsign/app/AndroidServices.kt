@@ -21,7 +21,10 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import br.com.odsign.core.api.FirebaseSession
+import br.com.odsign.core.api.FirebaseSessionStore
 import br.com.odsign.core.models.DeviceUpdate
+import br.com.odsign.core.models.JsonCoding
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -67,7 +70,11 @@ class SharedPreferencesStore(context: Context) : Preferences {
  * Token do aparelho cifrado com AES-GCM por uma chave do Android Keystore que não sai do aparelho: um backup ou outro
  * celular não consegue abrir (o backup do app também está desligado).
  */
-class KeystoreTokenStore(context: Context) : TokenStore {
+/**
+ * Token do aparelho e, desde a Fase 3 (docs/integracoes/firebase-auth.md), a sessão do Firebase, os dois cifrados com a
+ * mesma chave do Android Keystore. Apagar o token (sair, sessão encerrada) apaga também a sessão do Firebase.
+ */
+class KeystoreTokenStore(context: Context) : TokenStore, FirebaseSessionStore {
     private val prefs = context.getSharedPreferences("odsign.session", Context.MODE_PRIVATE)
 
     /** O cliente da API lê o token a cada chamada: decifra uma vez e guarda em memória. */
@@ -87,36 +94,65 @@ class KeystoreTokenStore(context: Context) : TokenStore {
         return generator.generateKey()
     }
 
+    /** A sessão do Firebase, decifrada uma vez (o cliente da API lê a cada chamada). */
+    @Volatile private var firebaseCached: FirebaseSession? = null
+
+    private fun decrypt(data: String): String {
+        val bytes = Base64.decode(data, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        return String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+    }
+
+    private fun encrypt(text: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
     override fun read(): String? {
         cached?.let { return it }
         val data = prefs.getString(TOKEN, null) ?: return null
-        return runCatching {
-            val bytes = Base64.decode(data, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-            String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8).also { cached = it }
-        }.getOrElse {
+        return runCatching { decrypt(data).also { cached = it } }.getOrElse {
             delete()
             null
         }
     }
 
     override fun save(token: String) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs.edit(commit = true) { putString(TOKEN, Base64.encodeToString(encrypted, Base64.NO_WRAP)) }
+        prefs.edit(commit = true) { putString(TOKEN, encrypt(token)) }
         cached = token
     }
 
     override fun delete() {
         cached = null
-        prefs.edit(commit = true) { remove(TOKEN) }
+        firebaseCached = null
+        prefs.edit(commit = true) {
+            remove(TOKEN)
+            remove(FIREBASE)
+        }
+    }
+
+    override fun loadFirebase(): FirebaseSession? {
+        firebaseCached?.let { return it }
+        val data = prefs.getString(FIREBASE, null) ?: return null
+        return runCatching { JsonCoding.json.decodeFromString(FirebaseSession.serializer(), decrypt(data)).also { firebaseCached = it } }.getOrElse {
+            saveFirebase(null)
+            null
+        }
+    }
+
+    override fun saveFirebase(session: FirebaseSession?) {
+        firebaseCached = session
+        prefs.edit(commit = true) {
+            if (session == null) remove(FIREBASE) else putString(FIREBASE, encrypt(JsonCoding.json.encodeToString(FirebaseSession.serializer(), session)))
+        }
     }
 
     private companion object {
         const val ALIAS = "odsign-device-token"
         const val TOKEN = "token"
+        const val FIREBASE = "firebase"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

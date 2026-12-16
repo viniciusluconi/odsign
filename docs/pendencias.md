@@ -26,7 +26,10 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   (`docs/legal/textos-2.18.md`) com o aviso aos administradores. A Fase 1 está liberada.
 - Feito em 16/12/2026: provedor Google ligado no Firebase (e-mail de suporte `vluconi@gmail.com`, por decisão do dono)
   e Fase 1 (espelho dos usuários no Firebase). Fase 2 (sessão do site pelo Firebase) publicada em 16/12/2026 e ligada
-  só para o Superadmin; falta ligar para todos, depois de uns dias de uso, e a Fase 3 (apps).
+  só para o Superadmin; falta ligar para todos, depois de uns dias de uso. Fase 3 (sessão do Firebase nos apps) feita no código
+  em 16/12/2026: servidor publicado e `auth.firebase.apps` desligada; falta o dono gerar e publicar o iOS 1.4.0
+  (Codemagic, TestFlight) e o Android 1.3.0 (Play), testar com a funcionalidade ligada só para ele e, depois, a Fase 4
+  (versão mínima).
 
 ### Envio com IA e assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/anthropic.md`, `docs/integracoes/whatsapp.md`)
 

@@ -7,13 +7,16 @@ public struct Me: Codable, Hashable, Sendable {
     public let capabilities: Capabilities
     public let notifications: NotificationSummary
     public let links: AppLinks
+    /// Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off; ausente nas respostas antigas.
+    public let firebaseSession: String?
 
-    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks) {
+    public init(user: MeUser, account: MeAccount, capabilities: Capabilities, notifications: NotificationSummary, links: AppLinks, firebaseSession: String? = nil) {
         self.user = user
         self.account = account
         self.capabilities = capabilities
         self.notifications = notifications
         self.links = links
+        self.firebaseSession = firebaseSession
     }
 }
 

@@ -25,7 +25,7 @@ class ApiToken extends Model
     /** Token do aparelho sem uso por este tempo sai na limpeza diária (o celular esquecido perde o acesso). */
     public const DEVICE_IDLE_DAYS = 180;
 
-    protected $fillable = ['user_id', 'name', 'kind', 'oauth_connection_id', 'scopes', 'token_hash', 'last_used_at', 'expires_at'];
+    protected $fillable = ['user_id', 'name', 'kind', 'oauth_connection_id', 'scopes', 'token_hash', 'last_used_at', 'expires_at', 'firebase_uid'];
 
     protected $casts = ['last_used_at' => 'datetime', 'expires_at' => 'datetime', 'scopes' => 'array'];
 

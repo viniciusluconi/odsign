@@ -48,6 +48,11 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
+Versão 1.3.0 (versão 5, ainda não enviada):
+
+• Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo
+• Melhorias e correções
+
 Versão 1.2.1 (versão 4, publicada em 07/12/2026):
 
 • Criar conta ficou mais rápido: sem celular, só com o código enviado ao seu e-mail

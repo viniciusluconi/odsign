@@ -163,6 +163,33 @@ Respostas (sempre 200, com `status`):
 
 Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app volta ao início do cadastro.
 
+### Sessão do Firebase (16/12/2026, Fase 3 de `docs/integracoes/firebase-auth.md`)
+
+Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1.3.0) e para quem tem a funcionalidade
+`auth.firebase.apps`. As versões publicadas não mandam o cabeçalho e seguem com o token sozinho.
+
+- **Entrada:** o `signed_in` (senha, Google, Apple, nova senha, duas etapas, cadastro) traz, além do `token`, o objeto
+  `firebase: {id_token, refresh_token, expires_in}`.
+  - O token do aparelho fica ligado ao Firebase (`api_tokens.firebase_uid`, `FirebaseDeviceSessions`).
+  - A partir daí, toda chamada precisa também de `X-Firebase-Token: <id_token>`.
+  - Sem ele, vencido, de outra pessoa ou de antes de um corte das sessões, a resposta é
+    `401 {code: "firebase_session"}`.
+- **Senha:** conferida no Firebase (`PasswordCheck`), com a do ODSign de reserva.
+- **Renovação:** `POST /api/app/auth/firebase/refresh {refresh_token}`, com o token do aparelho no Bearer.
+  - `{status: "refreshed", firebase}`: o app guarda a sessão nova.
+  - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
+  - `401`: a sessão acabou, e o app volta ao login.
+  - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
+- **Aparelho já conectado:** o `GET /me` traz `firebase_session`, que pode ser:
+  - `active`;
+  - `available`: o app chama `POST /api/app/auth/firebase/session`, sem a senha, e recebe `{status: "active", firebase}`;
+  - `off`: o app esquece a sessão guardada.
+- **Onde fica:** no `ODSignCore` (`APIClient`, `FirebaseSession.swift`) e no `core` do Android (`ApiClient`,
+  `FirebaseSession.kt`), sem o SDK do Firebase. A sessão fica cifrada ao lado do token: no Keychain
+  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas.
+- **Fixtures:** `auth-signed-in-firebase`, `firebase-session-required`, `me-firebase`, `firebase-refreshed`,
+  `firebase-session-active` e `firebase-legacy`.
+
 ## No servidor
 
 | Peça | O que faz |

@@ -1,4 +1,5 @@
 import Foundation
+import ODSignCore
 import Security
 
 /// Token do aparelho guardado no Keychain (só neste aparelho, disponível depois do primeiro desbloqueio).
@@ -40,5 +41,36 @@ struct KeychainStore {
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// Sessão do Firebase do aparelho (Fase 3, docs/integracoes/firebase-auth.md) no Keychain, ao lado do token do aparelho,
+/// com as mesmas regras (só neste aparelho). O cliente da API lê a cada chamada: guarda em memória depois de ler.
+final class FirebaseKeychainStore: FirebaseSessionStoring, @unchecked Sendable {
+    private let keychain = KeychainStore(account: "firebase-session")
+    private let lock = NSLock()
+    private var loaded = false
+    private var cached: FirebaseSession?
+
+    func loadFirebase() -> FirebaseSession? {
+        lock.lock()
+        defer { lock.unlock() }
+        if !loaded {
+            cached = keychain.read().flatMap { try? JSONDecoder().decode(FirebaseSession.self, from: Data($0.utf8)) }
+            loaded = true
+        }
+        return cached
+    }
+
+    func saveFirebase(_ session: FirebaseSession?) {
+        lock.lock()
+        defer { lock.unlock() }
+        cached = session
+        loaded = true
+        if let session, let data = try? JSONEncoder().encode(session), let text = String(data: data, encoding: .utf8) {
+            keychain.save(text)
+        } else {
+            keychain.delete()
+        }
     }
 }

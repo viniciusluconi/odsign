@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiToken;
+use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -54,6 +55,10 @@ class AuthenticateToken
             return $token->kind === 'device' && $token->user->account_id
                 ? response()->json(['message' => 'O acesso a esta conta está suspenso no momento. Fale com o administrador da conta.', 'code' => 'inactive'], 403)
                 : self::unauthorized($bearer);
+        }
+        // Aparelho com a sessão do Firebase (Fase 3): o token só vale com o ID token do Firebase. O app renova e repete.
+        if ($token->kind === 'device' && ! app(FirebaseDeviceSessions::class)->check($request, $token, $token->user)) {
+            return response()->json(['message' => 'Sua sessão precisa ser renovada.', 'code' => 'firebase_session'], 401);
         }
         $token->forceFill(['last_used_at' => now()])->saveQuietly();
         Auth::setUser($token->user);

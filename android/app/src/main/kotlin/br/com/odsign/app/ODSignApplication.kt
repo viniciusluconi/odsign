@@ -35,7 +35,7 @@ class ODSignApplication : Application() {
         val api = if (mock) {
             ApiClient(AppConfig.baseUrl, MockTransport(latencyMillis = 250), "ODSign-Android/demo") { "ods_exemplo_do_app" }
         } else {
-            ApiClient(AppConfig.baseUrl, userAgent = AppConfig.userAgent) { tokens.read() }
+            ApiClient(AppConfig.baseUrl, userAgent = AppConfig.userAgent, firebase = tokens) { tokens.read() }
         }
         return AppModel(api, mock, MainScope(), SharedPreferencesStore(this), tokens, AndroidPlatform(this), AppConfig.baseUrl)
     }

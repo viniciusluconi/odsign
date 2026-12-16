@@ -47,6 +47,10 @@ trait FakesFirebase
             IdTokens::FIREBASE_SESSION_KEYS => Http::response(['sess' => $cert]),
             FcmClient::TOKEN_URI => Http::response(['access_token' => 'token-de-acesso']),
             'https://identitytoolkit.googleapis.com/*' => fn (Request $r) => $this->firebaseResponse($r),
+            'https://securetoken.googleapis.com/*' => fn (Request $r) => $this->firebaseDown ? Http::response([], 503)
+                : (str_starts_with((string) $r['refresh_token'], 'rt-')
+                    ? Http::response(['id_token' => $this->idToken(['sub' => substr($r['refresh_token'], 3)]), 'refresh_token' => $r['refresh_token'], 'expires_in' => '3600', 'user_id' => substr($r['refresh_token'], 3)])
+                    : Http::response(['error' => ['message' => 'INVALID_REFRESH_TOKEN']], 400)),
         ]);
         Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => [
             'api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => self::PROJECT, 'app_id' => '1:1234567890:web:abc123def456',
@@ -74,7 +78,7 @@ trait FakesFirebase
         if (str_contains($url, 'accounts:signInWithCustomToken')) {
             $claims = json_decode(base64_decode(strtr(explode('.', $r['token'])[1], '-_', '+/')), true);
 
-            return Http::response(['idToken' => $this->idToken(['sub' => $claims['uid']])]);
+            return Http::response(['idToken' => $this->idToken(['sub' => $claims['uid']]), 'refreshToken' => 'rt-'.$claims['uid'], 'expiresIn' => '3600']);
         }
         if (str_ends_with($url, ':createSessionCookie')) {
             $claims = json_decode(base64_decode(strtr(explode('.', $r['idToken'])[1], '-_', '+/')), true);

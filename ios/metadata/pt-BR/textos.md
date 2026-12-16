@@ -55,6 +55,11 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 
 ## Novidades desta versão (4.000)
 
+Versão 1.4.0 (ainda não enviada):
+
+• Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo
+• Melhorias e correções
+
 Versão 1.3.1 (build 130, enviada para a revisão em 08/12/2026):
 
 • Envelopes e notificações mais fáceis de ler, no mesmo visual do Início

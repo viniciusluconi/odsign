@@ -31,6 +31,8 @@ import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.TwoFactorChallenge
 import br.com.odsign.core.models.TwoFactorCodeSent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -51,9 +53,15 @@ class ApiClient(
     val baseUrl: String,
     private val transport: HttpTransport = UrlConnectionTransport(),
     private val userAgent: String = "ODSign-Android",
+    /** Sessão do Firebase (Fase 3); sem ela, o app usa só o token do aparelho, como as versões anteriores. */
+    private val firebase: FirebaseSessionStore? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val token: () -> String?,
 ) {
     private val json: Json = JsonCoding.json
+
+    /** Uma renovação por vez (várias chamadas ao mesmo tempo esperam a mesma). */
+    private val refreshLock = Mutex()
 
     // Login, cadastro e senha (sem token; docs/modulos/app-login.md)
 
@@ -116,10 +124,28 @@ class ApiClient(
     // Sessão e conta
 
     suspend fun logout() {
-        raw("DELETE", "sessions/current")
+        try {
+            raw("DELETE", "sessions/current")
+        } finally {
+            firebase?.saveFirebase(null)
+        }
     }
 
-    suspend fun me(): Me = send("GET", "me", serializer = dataOf(Me.serializer())).data
+    /**
+     * Conta e permissões. Com a sessão do Firebase disponível para a pessoa (`firebase_session: available`), liga a sessão
+     * do aparelho já conectado, sem pedir a senha; com `off`, esquece a sessão guardada.
+     */
+    suspend fun me(): Me {
+        val me = send("GET", "me", serializer = dataOf(Me.serializer())).data
+        val store = firebase ?: return me
+        when (me.firebaseSession) {
+            "available" -> if (store.loadFirebase() == null) {
+                runCatching { raw("POST", "auth/firebase/session") }
+            }
+            "off" -> if (store.loadFirebase() != null) store.saveFirebase(null)
+        }
+        return me
+    }
 
     suspend fun home(): HomeData = send("GET", "home", serializer = dataOf(HomeData.serializer())).data
 
@@ -213,27 +239,92 @@ class ApiClient(
             headers["Content-Type"] = contentType
         }
         token()?.let { headers["Authorization"] = "Bearer $it" }
+        firebase?.let { store ->
+            headers[FIREBASE_CAPABLE] = "firebase"
+            store.loadFirebase()?.let { headers[FIREBASE_TOKEN] = it.idToken }
+        }
         val timeout = if (body != null && body.size > 1_000_000) 180_000 else 30_000
         return HttpRequest(method, "$base/api/app/$path$queryString", headers, body, timeout)
     }
 
     suspend fun raw(method: String, path: String, query: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, contentType: String? = null): HttpResponse {
-        val response = try {
-            transport.send(request(method, path, query, body, contentType))
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiError) {
-            throw error
-        } catch (error: NetworkException) {
-            throw if (error.offline) ApiError.Offline else ApiError.Server(0, "Não foi possível falar com o servidor. Tente de novo.")
-        } catch (error: java.io.IOException) {
-            throw ApiError.Offline
+        // Sessão do Firebase vencendo: renova antes (as entradas, sem token do aparelho, não têm sessão).
+        val store = firebase
+        if (store != null && token() != null && store.loadFirebase()?.expiring(clock()) == true) {
+            refreshFirebase(store.loadFirebase())
+        }
+        var response = transmit(request(method, path, query, body, contentType))
+        // O servidor pediu a sessão renovada (`code: firebase_session`): renova uma vez e repete o pedido.
+        if (store != null && response.status == 401 && codeOf(response.body) == "firebase_session") {
+            val before = store.loadFirebase()
+            if (before != null && refreshFirebase(before)) {
+                response = transmit(request(method, path, query, body, contentType))
+            } else {
+                store.saveFirebase(null)
+            }
         }
         if (response.status !in 200..299) {
             throw error(response.status, response.body)
         }
+        if (store != null) {
+            firebaseTokens(response.body)?.let { store.saveFirebase(it.session(clock())) }
+        }
         return response
     }
+
+    private suspend fun transmit(request: HttpRequest): HttpResponse = try {
+        transport.send(request)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: ApiError) {
+        throw error
+    } catch (error: NetworkException) {
+        throw if (error.offline) ApiError.Offline else ApiError.Server(0, "Não foi possível falar com o servidor. Tente de novo.")
+    } catch (error: java.io.IOException) {
+        throw ApiError.Offline
+    }
+
+    /**
+     * Renova o ID token pelo servidor. `refreshed`: guarda a sessão nova; `legacy` (a sessão do Firebase foi desligada
+     * para a pessoa): esquece a sessão e segue com o token do aparelho. Recusada: esquece e devolve false (o próximo 401
+     * leva ao login). Sem rede, o erro sobe e a sessão fica guardada.
+     */
+    private suspend fun refreshFirebase(seen: FirebaseSession?): Boolean = refreshLock.withLock {
+        val store = firebase ?: return@withLock false
+        val current = store.loadFirebase() ?: return@withLock false
+        // Outra chamada já renovou enquanto esta esperava.
+        if (current != seen && !current.expiring(clock())) return@withLock true
+        val body = json.encodeToString(RefreshBody.serializer(), RefreshBody(current.refreshToken)).toByteArray(Charsets.UTF_8)
+        val headers = request("POST", "auth/firebase/refresh", body = body, contentType = "application/json")
+        val response = transmit(headers.copy(headers = headers.headers - FIREBASE_TOKEN))
+        if (response.status !in 200..299) {
+            if (response.status == 401) store.saveFirebase(null)
+            if (response.status >= 500) throw error(response.status, response.body)
+            return@withLock false
+        }
+        val status = runCatching { (json.parseToJsonElement(response.body.toString(Charsets.UTF_8)) as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        val tokens = firebaseTokens(response.body)
+        when {
+            status == "refreshed" && tokens != null -> store.saveFirebase(tokens.session(clock()))
+            else -> store.saveFirebase(null)
+        }
+        true
+    }
+
+    /** O objeto `firebase` de uma resposta (login, ligação, renovação), quando houver. */
+    private fun firebaseTokens(body: ByteArray): FirebaseTokens? {
+        if (body.size > 64_000) return null
+        val text = body.toString(Charsets.UTF_8)
+        if (!text.contains("\"firebase\"")) return null
+        return runCatching {
+            val element = (json.parseToJsonElement(text) as? JsonObject)?.get("firebase") as? JsonObject ?: return null
+            json.decodeFromJsonElement(FirebaseTokens.serializer(), element)
+        }.getOrNull()
+    }
+
+    private fun codeOf(body: ByteArray): String? = runCatching {
+        (json.parseToJsonElement(body.toString(Charsets.UTF_8)) as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
 
     private suspend fun <T> send(
         method: String,
@@ -316,6 +407,9 @@ class ApiClient(
     private data class ReasonBody(val reason: String?)
 
     @Serializable
+    private data class RefreshBody(val refreshToken: String)
+
+    @Serializable
     private data class VoidBody(val reason: String)
 
     @Serializable
@@ -327,6 +421,12 @@ class ApiClient(
     data class DownloadedFile(val data: ByteArray, val filename: String)
 
     companion object {
+        /** O app sabe usar a sessão do Firebase (o servidor só liga o token de quem manda). */
+        const val FIREBASE_CAPABLE = "X-ODSign-Session"
+
+        /** ID token do Firebase do aparelho. */
+        const val FIREBASE_TOKEN = "X-Firebase-Token"
+
         private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
         /** Erro a partir do status e do corpo JSON do Laravel ({message, code, errors}). */

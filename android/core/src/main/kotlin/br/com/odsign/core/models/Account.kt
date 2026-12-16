@@ -13,6 +13,8 @@ data class Me(
     val capabilities: Capabilities,
     val notifications: NotificationSummary,
     val links: AppLinks,
+    /** Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off; ausente nas respostas antigas. */
+    val firebaseSession: String? = null,
 )
 
 @Serializable

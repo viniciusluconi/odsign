@@ -3,17 +3,15 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\SyncFirebaseUser;
 use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Auth\PasswordCheck;
 use App\Services\Auth\TwoFactor;
 use App\Services\FeatureManager;
-use App\Services\Firebase\FirebaseAuth;
 use App\Services\Firebase\FirebaseSessions;
-use App\Services\Firebase\FirebaseUnavailable;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\SignupService;
@@ -23,7 +21,6 @@ use App\Services\Verification\VerificationCodes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -90,7 +87,7 @@ class LoginController extends Controller
         $guard = Auth::guard('web');
         // Só confere a senha: a sessão é aberta pelo LoginHandoffs.
         try {
-            $user = $this->passwordUser($credentials);
+            $user = app(PasswordCheck::class)->user($credentials, 'auth.firebase.web');
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['email' => $e->getMessage()]);
         }
@@ -107,42 +104,6 @@ class LoginController extends Controller
         $guard->getProvider()->rehashPasswordIfRequired($user, $credentials);
 
         return $handoffs->complete($request, $user, 'password', $request->boolean('remember'));
-    }
-
-    /**
-     * Quem a senha identifica. Com a sessão pelo Firebase (auth.firebase.web, Fase 2), a senha é conferida no Firebase;
-     * a do ODSign só vale de reserva, quando o Firebase não responde ou quando a cópia dele ainda não recebeu a senha
-     * trocada (a cópia é regravada na hora). Sem a funcionalidade, a conferência de antes.
-     *
-     * @param  array{email: string, password: string}  $credentials
-     *
-     * @throws RuntimeException muitas tentativas ou usuário desativado no Firebase
-     */
-    protected function passwordUser(array $credentials): ?User
-    {
-        $guard = Auth::guard('web');
-        $candidate = $guard->getProvider()->retrieveByCredentials(['email' => $credentials['email'], 'status' => 'active']);
-        if (! $candidate instanceof User || ! app(FirebaseSessions::class)->wanted($candidate)) {
-            return $guard->validate($credentials + ['status' => 'active']) ? $guard->getLastAttempted() : null;
-        }
-        $local = $guard->getProvider()->validateCredentials($candidate, $credentials);
-        try {
-            $uid = app(FirebaseAuth::class)->checkPassword((string) $candidate->email, $credentials['password']);
-        } catch (FirebaseUnavailable $e) {
-            Log::warning('Firebase: senha conferida só no ODSign', ['user' => $candidate->id, 'error' => $e->getMessage()]);
-
-            return $local ? $candidate : null;
-        }
-        if ($uid !== null && $uid === $candidate->firebase_uid) {
-            return $candidate;
-        }
-        if ($local) {
-            SyncFirebaseUser::dispatchSync($candidate->id);
-
-            return $candidate;
-        }
-
-        return null;
     }
 
     /**

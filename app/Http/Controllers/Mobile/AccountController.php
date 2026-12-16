@@ -10,6 +10,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\Billing\AccountUsage;
+use App\Services\Firebase\FirebaseDeviceSessions;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -35,7 +36,12 @@ class AccountController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['data' => self::payload($request->user())]);
+        $token = $request->attributes->get('api_token');
+
+        // Sessão do Firebase do aparelho (Fase 3): active, available (o app liga) ou off (o app esquece).
+        return response()->json(['data' => self::payload($request->user()) + [
+            'firebase_session' => app(FirebaseDeviceSessions::class)->state($token instanceof ApiToken ? $token : null, $request->user()),
+        ]]);
     }
 
     /** @return array<string, mixed> */

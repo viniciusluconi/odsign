@@ -10,11 +10,22 @@ public final class APIClient: Sendable {
     let transport: HTTPTransport
     let token: @Sendable () -> String?
     let userAgent: String
+    /// Sessão do Firebase (Fase 3); sem ela, o app usa só o token do aparelho, como as versões anteriores.
+    let firebase: FirebaseSessionStoring?
+    let clock: @Sendable () -> Date
+    let refreshGate = FirebaseRefreshGate()
 
-    public init(baseURL: URL, transport: HTTPTransport = URLSessionTransport(), userAgent: String = "ODSign-iOS", token: @escaping @Sendable () -> String?) {
+    /// O app sabe usar a sessão do Firebase (o servidor só liga o token de quem manda).
+    public static let firebaseCapableHeader = "X-ODSign-Session"
+    /// ID token do Firebase do aparelho.
+    public static let firebaseTokenHeader = "X-Firebase-Token"
+
+    public init(baseURL: URL, transport: HTTPTransport = URLSessionTransport(), userAgent: String = "ODSign-iOS", firebase: FirebaseSessionStoring? = nil, clock: @escaping @Sendable () -> Date = { Date() }, token: @escaping @Sendable () -> String?) {
         self.baseURL = baseURL
         self.transport = transport
         self.userAgent = userAgent
+        self.firebase = firebase
+        self.clock = clock
         self.token = token
     }
 
@@ -145,11 +156,25 @@ public final class APIClient: Sendable {
     }
 
     public func logout() async throws {
+        defer { firebase?.saveFirebase(nil) }
         _ = try await raw("DELETE", "sessions/current")
     }
 
+    /// Conta e permissões. Com a sessão do Firebase disponível para a pessoa (`firebase_session: available`), liga a
+    /// sessão do aparelho já conectado, sem pedir a senha; com `off`, esquece a sessão guardada.
     public func me() async throws -> Me {
-        try await send("GET", "me", as: DataEnvelope<Me>.self).data
+        let me = try await send("GET", "me", as: DataEnvelope<Me>.self).data
+        if let firebase {
+            switch me.firebaseSession {
+            case "available" where firebase.loadFirebase() == nil:
+                _ = try? await raw("POST", "auth/firebase/session")
+            case "off" where firebase.loadFirebase() != nil:
+                firebase.saveFirebase(nil)
+            default:
+                break
+            }
+        }
+        return me
     }
 
     public func home() async throws -> HomeData {
@@ -275,14 +300,41 @@ public final class APIClient: Sendable {
         if let token = token() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
+        if let firebase {
+            request.setValue("firebase", forHTTPHeaderField: Self.firebaseCapableHeader)
+            if let session = firebase.loadFirebase() {
+                request.setValue(session.idToken, forHTTPHeaderField: Self.firebaseTokenHeader)
+            }
+        }
         return request
     }
 
     func raw(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil) async throws -> (Data, HTTPURLResponse) {
-        let data: Data
-        let response: HTTPURLResponse
+        // Sessão do Firebase vencendo: renova antes (as entradas, sem token do aparelho, não têm sessão).
+        if let firebase, token() != nil, let session = firebase.loadFirebase(), session.expiring(at: clock()) {
+            _ = try await refreshFirebase(seen: session)
+        }
+        var (data, response) = try await transmit(request(method, path, query: query, body: body, contentType: contentType))
+        // O servidor pediu a sessão renovada (`code: firebase_session`): renova uma vez e repete o pedido.
+        if let firebase, response.statusCode == 401, Self.code(of: data) == "firebase_session" {
+            if let before = firebase.loadFirebase(), try await refreshFirebase(seen: before) {
+                (data, response) = try await transmit(request(method, path, query: query, body: body, contentType: contentType))
+            } else {
+                firebase.saveFirebase(nil)
+            }
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw Self.error(status: response.statusCode, data: data)
+        }
+        if let firebase, let tokens = Self.firebaseTokens(in: data) {
+            firebase.saveFirebase(tokens.session(at: clock()))
+        }
+        return (data, response)
+    }
+
+    func transmit(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            (data, response) = try await transport.send(request(method, path, query: query, body: body, contentType: contentType))
+            return try await transport.send(request)
         } catch let error as APIError {
             throw error
         } catch let error as URLError {
@@ -293,10 +345,46 @@ public final class APIClient: Sendable {
                 throw APIError.server(0, "Não foi possível falar com o servidor. Tente de novo.")
             }
         }
-        guard (200..<300).contains(response.statusCode) else {
-            throw Self.error(status: response.statusCode, data: data)
+    }
+
+    /// Renova o ID token pelo servidor. `refreshed`: guarda a sessão nova; `legacy` (a sessão do Firebase foi desligada
+    /// para a pessoa): esquece a sessão e segue com o token do aparelho. Recusada: esquece e devolve false (o próximo 401
+    /// leva ao login). Sem rede, o erro sobe e a sessão fica guardada.
+    func refreshFirebase(seen: FirebaseSession) async throws -> Bool {
+        try await refreshGate.run { [self] in
+            guard let firebase, let current = firebase.loadFirebase() else { return false }
+            // Outra chamada já renovou enquanto esta esperava.
+            if current != seen, !current.expiring(at: clock()) { return true }
+            struct Body: Encodable { let refreshToken: String }
+            var refresh = self.request("POST", "auth/firebase/refresh", body: try JSONCoding.encoder().encode(Body(refreshToken: current.refreshToken)), contentType: "application/json")
+            refresh.setValue(nil, forHTTPHeaderField: Self.firebaseTokenHeader)
+            let (data, response) = try await transmit(refresh)
+            guard (200..<300).contains(response.statusCode) else {
+                if response.statusCode == 401 { firebase.saveFirebase(nil) }
+                if response.statusCode >= 500 { throw Self.error(status: response.statusCode, data: data) }
+                return false
+            }
+            struct Status: Decodable { let status: String? }
+            let status = (try? JSONDecoder().decode(Status.self, from: data))?.status
+            if status == "refreshed", let tokens = Self.firebaseTokens(in: data) {
+                firebase.saveFirebase(tokens.session(at: clock()))
+            } else {
+                firebase.saveFirebase(nil)
+            }
+            return true
         }
-        return (data, response)
+    }
+
+    /// O objeto `firebase` de uma resposta (login, ligação, renovação), quando houver.
+    static func firebaseTokens(in data: Data) -> FirebaseTokens? {
+        guard data.count < 64_000, let text = String(data: data, encoding: .utf8), text.contains("\"firebase\"") else { return nil }
+        struct Holder: Decodable { let firebase: FirebaseTokens? }
+        return (try? JSONCoding.decoder().decode(Holder.self, from: data))?.firebase
+    }
+
+    static func code(of data: Data) -> String? {
+        struct Body: Decodable { let code: String? }
+        return (try? JSONDecoder().decode(Body.self, from: data))?.code
     }
 
     func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil, as type: T.Type) async throws -> T {

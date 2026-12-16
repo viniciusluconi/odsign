@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\ApiToken;
+use App\Models\FeatureOverride;
 use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappTemplate;
 use App\Services\Auth\Totp;
+use App\Services\FeatureManager;
+use App\Services\Firebase\FirebaseDeviceSessions;
+use App\Services\Firebase\FirebaseMirror;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\WhatsApp\TemplateSchema;
@@ -16,6 +20,7 @@ use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\FakesFirebase;
 use Tests\Concerns\LoginHelpers;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
@@ -27,7 +32,7 @@ use Tests\TestCase;
  */
 class MobileAppFixturesTest extends TestCase
 {
-    use LoginHelpers, TestPlans;
+    use FakesFirebase, LoginHelpers, TestPlans;
 
     protected array $written = [];
 
@@ -150,6 +155,35 @@ class MobileAppFixturesTest extends TestCase
         $this->save('two-factor-whatsapp-sent', $this->postJson('/api/app/auth/two-factor/whatsapp', ['challenge' => $whatsapp['challenge']])->assertOk());
         if (getenv('MOBILE_FIXTURES_OUT')) {
             $this->assertCount(11, $this->written);
+        }
+    }
+
+    /** Sessão do Firebase nos apps (Fase 3, docs/integracoes/firebase-auth.md): as respostas que os apps novos leem. */
+    public function test_firebase_session_shapes_for_the_apps(): void
+    {
+        $this->fakeFirebase();
+        $this->withHeaders(['Accept' => 'application/json', FirebaseDeviceSessions::CAPABLE => 'firebase']);
+        $user = User::factory()->create(['name' => 'Fábio Nunes', 'email' => 'fabio@empresa.test', 'role' => 'admin']);
+        $this->artisan('firebase:import-users', ['--user' => $user->id])->assertSuccessful();
+        app(FirebaseMirror::class)->turn(true);
+        FeatureOverride::create(['feature_key' => 'auth.firebase.apps', 'scope' => 'user', 'scope_id' => $user->id, 'enabled' => true]);
+        app(FeatureManager::class)->flush();
+
+        $login = $this->save('auth-signed-in-firebase', $this->postJson('/api/app/auth/login', ['email' => 'fabio@empresa.test', 'password' => 'password', 'device' => ['platform' => 'ios', 'name' => 'iPhone']])->assertOk());
+        $auth = ['Authorization' => 'Bearer '.$login['token']];
+        $this->save('firebase-session-required', $this->getJson('/api/app/me', $auth)->assertUnauthorized());
+        $this->save('me-firebase', $this->getJson('/api/app/me', $auth + [FirebaseDeviceSessions::TOKEN => $login['firebase']['id_token']])->assertOk());
+        $this->save('firebase-refreshed', $this->postJson('/api/app/auth/firebase/refresh', ['refresh_token' => $login['firebase']['refresh_token']], $auth)->assertOk());
+        // Aparelho já conectado, com o token sozinho: o /me diz available e o app liga a sessão sem a senha.
+        $old = $this->postJson('/api/app/auth/login', ['email' => 'fabio@empresa.test', 'password' => 'password', 'device' => ['platform' => 'ios']], [FirebaseDeviceSessions::CAPABLE => ''])->assertOk();
+        ApiToken::where('token_hash', hash('sha256', $old['token']))->update(['firebase_uid' => null]);
+        $this->save('firebase-session-active', $this->postJson('/api/app/auth/firebase/session', [], ['Authorization' => 'Bearer '.$old['token']])->assertOk());
+        // Funcionalidade desligada: a renovação desfaz o vínculo.
+        FeatureOverride::where('feature_key', 'auth.firebase.apps')->update(['enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->save('firebase-legacy', $this->postJson('/api/app/auth/firebase/refresh', ['refresh_token' => $login['firebase']['refresh_token']], $auth)->assertOk());
+        if (getenv('MOBILE_FIXTURES_OUT')) {
+            $this->assertCount(6, $this->written);
         }
     }
 }
