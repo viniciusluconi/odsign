@@ -57,8 +57,8 @@ números de Relatórios saem de `App\Services\Reports\EnvelopeReport`, o mesmo d
   e-mail), **Verificação em duas etapas** (desativada: Ativar pelo app autenticador, que mostra a chave para copiar e
   **Abrir no app autenticador** pelo endereço `otpauth`, e o primeiro código; ou pelo WhatsApp, com o código enviado ao
   celular confirmado; ativada: a forma em uso, quantos códigos de recuperação restam, **Trocar a forma**, **Gerar novos
-  códigos** e **Desativar**, cada um pedindo o código atual, com **Enviar código pelo WhatsApp** para quem usa o
-  WhatsApp; os códigos de recuperação aparecem uma vez, com Copiar e Compartilhar) e o bloqueio pela biometria.
+  códigos** e **Desativar**, cada um pedindo o código atual (ou, em **Usar um código de recuperação**, um dos códigos
+  de recuperação), com **Enviar código pelo WhatsApp** para quem usa o WhatsApp; os códigos de recuperação aparecem uma vez, com Copiar e Compartilhar) e o bloqueio pela biometria.
 - **Modelos**: a lista com a busca; o modelo mostra os documentos e os papéis; **Usar modelo** pede, para cada papel, o
   nome, a forma de envio e o e-mail ou o celular, e envia. Criar e editar modelos ficam no site (precisam dos campos).
 - **Contatos**: a lista com a busca, **Adicionar contato**, editar e **Excluir** (de vez, com a confirmação).

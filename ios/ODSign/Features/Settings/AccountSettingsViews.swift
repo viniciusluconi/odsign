@@ -696,7 +696,8 @@ struct RecoveryCodesCard: View {
     }
 }
 
-/// O código atual para trocar a forma, gerar novos códigos ou desativar; quem usa o WhatsApp pede o código por lá.
+/// O código atual para trocar a forma, gerar novos códigos ou desativar; quem usa o WhatsApp pede o código por lá. Sem o
+/// celular ou o app autenticador, vale um código de recuperação (como no site e no Android).
 struct TwoFactorCodeSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -707,6 +708,7 @@ struct TwoFactorCodeSheet: View {
     @State private var error: String?
     @State private var busy = false
     @State private var sendingCode = false
+    @State private var recovery = false
 
     init(action: TwoFactorAction, usesWhatsApp: Bool, done: @escaping (ProfileResult) -> Void) {
         self.action = action
@@ -715,19 +717,34 @@ struct TwoFactorCodeSheet: View {
     }
 
     var body: some View {
-        SheetForm(title: action.title, confirmTitle: action.confirmTitle, confirmIdentifier: "two-factor-action-confirm", enabled: code.count >= 6, busy: busy, destructive: action.id == TwoFactorAction.disable.id) {
+        SheetForm(title: action.title, confirmTitle: action.confirmTitle, confirmIdentifier: "two-factor-action-confirm", enabled: recovery ? !code.trimmingCharacters(in: .whitespaces).isEmpty : code.count >= 6, busy: busy, destructive: action.id == TwoFactorAction.disable.id) {
             Task { await run() }
         } content: {
             Text(action.explanation)
                 .font(.subheadline)
                 .foregroundStyle(Theme.onSurfaceVariant)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(usesWhatsApp ? "Digite o código de 6 dígitos que chega pelo WhatsApp." : "Digite o código de 6 dígitos do app autenticador.")
+            Text(recovery ? "Digite um dos seus códigos de recuperação. Ele deixa de valer depois de usado." : usesWhatsApp ? "Digite o código de 6 dígitos que chega pelo WhatsApp." : "Digite o código de 6 dígitos do app autenticador.")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.onSurface)
                 .fixedSize(horizontal: false, vertical: true)
-            VerificationCodeField(code: $code, error: error, identifier: "two-factor-current-code")
-            if usesWhatsApp {
+            if recovery {
+                OutlinedField("Código de recuperação", text: $code, error: error, content: .oneTimeCode, capitalization: .never, identifier: "two-factor-recovery-code")
+                    .autocorrectionDisabled()
+            } else {
+                VerificationCodeField(code: $code, error: error, identifier: "two-factor-current-code")
+            }
+            Button {
+                recovery.toggle()
+                code = ""
+                error = nil
+            } label: {
+                ButtonLabel(recovery ? (usesWhatsApp ? "Usar o código do WhatsApp" : "Usar o código do app autenticador") : "Usar um código de recuperação", symbol: "key")
+            }
+            .pill(.text)
+            .padding(.leading, -12)
+            .accessibilityIdentifier("two-factor-use-recovery")
+            if usesWhatsApp && !recovery {
                 Button {
                     Task { await sendCode() }
                 } label: {
@@ -751,6 +768,9 @@ struct TwoFactorCodeSheet: View {
         }
     }
 
+    /// O que vai ao servidor: os 6 dígitos ou o código de recuperação sem os espaços das pontas.
+    private var entered: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private func run() async {
         error = nil
         busy = true
@@ -759,11 +779,11 @@ struct TwoFactorCodeSheet: View {
             let result: ProfileResult
             switch action {
             case .switchTo(let method):
-                result = try await app.api.startTwoFactor(method: method, code: code)
+                result = try await app.api.startTwoFactor(method: method, code: entered)
             case .regenerate:
-                result = try await app.api.regenerateRecoveryCodes(code: code)
+                result = try await app.api.regenerateRecoveryCodes(code: entered)
             case .disable:
-                result = try await app.api.disableTwoFactor(code: code)
+                result = try await app.api.disableTwoFactor(code: entered)
             }
             done(result)
             dismiss()
