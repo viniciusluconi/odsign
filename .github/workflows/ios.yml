@@ -64,7 +64,8 @@ jobs:
     needs: core
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/ios-v')
     runs-on: ${{ vars.IOS_MACOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 60
+    # O macos-15-intel leva mais de uma hora com as duas etapas (testes e capturas).
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - name: Xcode
