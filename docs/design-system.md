@@ -6,9 +6,9 @@ Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e 
 componente, em 08/12/2026). Quando os dois diferem, vale o console do Firebase; onde ele não tem o componente ou ainda usa o
 do Material 2, vale o M3 oficial (Angular Material e Material Web). Do design anterior (preset shadcn-vue
 Luma, Inter, Lucide) fica **só o `--primary`**, o ultramar `#2f4be3`: desde 08/12/2026 as outras cores do app web também
-são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Os apps do celular seguem com as
-cores de antes. Formas, tipografia, elevação, estados, componentes, layout e ícones seguem as tabelas abaixo.
-O app do iPhone segue o Liquid Glass do iOS 26 desde 05/12/2026 (seção Apps do celular).
+são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Desde 16/12/2026 os apps do
+iPhone e do Android seguem o layout e as cores do app web, com uma gaveta lateral no estilo do app do Claude (seção Apps
+do celular). Formas, tipografia, elevação, estados, componentes, layout e ícones seguem as tabelas abaixo.
 
 Arquivos: papéis de cor do M3 em `resources/css/palette.css`, os demais tokens do M3 em
 `resources/css/tokens.css`, tema do Tailwind em `resources/css/theme.css`, componentes em `resources/css/components.css`
@@ -213,25 +213,94 @@ usa 24: aqui são 20, o mesmo do menu lateral, porque 24 pesava ao lado do texto
 
 ## Apps do celular
 
-**Android** (`android/app/.../design`) segue os mesmos tokens no padrão móvel do M3: Google Sans Flex (a fonte variável
-oficial, sem alteração, em `android/app/src/main/res/font`, com a escala do M3), Material Symbols, as cores de antes
-(primária `#2f4be3`, texto `#0A0A0A`, secundário `#737373`, bordas `#E5E5E5`, muted `#F5F5F5`, fundo das telas
-`#FAFAFA`; a paleta de 08/12/2026 é só do app web), barra superior do M3 (64 dp, título 22/28), barra de navegação inferior do M3 (80 dp, indicador em pílula de
-64 × 32 no primary-container), cartões contornados de 12 (contorno de 1 dp em texto a 10%, sem sombra), botões em pílula
-de 40 dp (48 de toque), campos contornados do M3 (56 dp, raio 4, rótulo flutuante), caixas do código de 48 × 56, janelas
-de 28 e snackbar. Verificação em duas etapas e código por SMS seguem o desenho das telas de verificação do Google: ícone,
-título 24/32, a frase com o número mascarado, as caixas do código, **Reenviar código** de texto com a contagem e
-**Tentar de outra forma** (nas duas etapas, a forma escolhida, app autenticador ou WhatsApp, e o código de recuperação; sem
-SMS desde 07/12/2026; Reenviar só no WhatsApp, desde 11/12/2026) como lista do M3.
+Desde 16/12/2026 (decisão do dono, no lugar do Material 3 próprio do Android de 04/12/2026 e do Liquid Glass do iPhone
+de 05/12/2026) as telas dos dois apps são refeitas **no layout do app web**: o mesmo menu lateral, agora como uma gaveta
+no estilo do app do Claude, o mesmo cabeçalho único com os botões nos mesmos lugares, as mesmas páginas (Início,
+Envelopes, envelope, Preparar, Notificações, Configurações) e os mesmos papéis de cor de `resources/css/palette.css`,
+claro e escuro, sempre com a composição nativa de cada plataforma (Jetpack Compose com o Material 3 no Android, SwiftUI
+no iPhone). Só o app do cliente: nada do Superadmin. Núcleo de rede, modelos, regras e a sessão do Firebase (Fase 3) não
+mudam (`ios/ODSignCore`, `android/core`).
 
-**iPhone** (`ios/ODSign/Design`, desde 05/12/2026): o **Liquid Glass do iOS 26** nos componentes do próprio sistema
-(barra de abas sempre inteira, barras de navegação e de ferramentas, busca, folhas, alertas e menus), listas e
-formulários do sistema, SF Pro (a fonte do sistema) com Dynamic Type, SF Symbols em contorno (nunca preenchidos, 07/12/2026), claro e escuro pela escolha do iPhone e
-só as cores do ODSign como cor (primária `#2f4be3`, no escuro `#5f78f0`, a mistura com o azul claro; neutros e fundos do
-sistema; `Theme.swift`). Botões de ação no vidro (`.glassProminent` na primária, `.glass` nos demais) só dentro de
-`if #available(iOS 26.0, *)`, com o estilo de antes do sistema no iOS 17 e 18 (`Design/Glass.swift`). As telas de código
-mantêm a ordem de sempre (símbolo, título, a frase com o número mascarado, seis caixas, o botão, **Reenviar código** com a
-contagem e **Tentar de outra forma** no cartão agrupado do sistema). Detalhes em `docs/modulos/app-ios.md` › Design.
+**Cores (os dois apps).** Os papéis de `palette.css`, claro e escuro pelo tema do aparelho: primary `#2f4be3` (nos dois
+temas, só como fundo no escuro), primary-container `#d2e4ff`/`#1b4975` com a tinta `#1b4975`/`#d2e4ff`, texto e traço no
+primary pelo `--accent-600` (`#2f4be3`/`#a1c9fd`), canvas `#f7f9fd`/`#101416` (fundo das telas e da barra superior), card
+`#ffffff`/`#181c1f` (cartões, gaveta, folhas e janelas), surface-container-low/sem sufixo/high/highest
+(`#f1f4f7` `#eceef1` `#e6e8ec` `#e0e3e6` / `#1c2023` `#272a2d` `#323538` `#363a3c`), on-surface `#181c1f`/`#e0e3e6`,
+on-surface-variant `#41484d`/`#c0c7cd`, outline `#71787e`/`#8b9297` (campos), outline-control `#c0c7cd`/`#41484d` (botão
+contornado, chip, área de envio), outline-variant `#e6e8ec`/`#41484d` (linhas e contorno dos cartões) e as situações
+(cor, contêiner e tinta: danger `#ba1a1a` `#ffdad6` `#93000a`, success `#236a4c` `#aaf2cb` `#005236`, warning `#825500`
+`#ffddb2` `#624000`, info `#0b61a4` `#d2e4ff` `#00497f`; no escuro, os da seção Cores). Nada fora deles (o selo da marca
+`#098356` só no logotipo). Tipografia: Google Sans Flex no Android (a TTF oficial, em sp), SF Pro com Dynamic Type no
+iPhone. Ícones: Material Symbols do gerador no Android (peso 300), SF Symbols em contorno no iPhone (o `paperplane.fill`
+do Enviar documento é o único preenchido, como o `SendFilled` do web).
+
+**Cabeçalho único.** Uma barra só em todas as telas da conta, no canvas, sem título, como a barra do web abaixo de
+1024 px: à esquerda o botão **Menu** (abre a gaveta) e o símbolo do ODSign; nas telas empilhadas (envelope, histórico,
+busca, notificações, uma seção de Configurações) a seta **Voltar** no lugar do Menu. À direita, nesta ordem: **Pesquisar**
+(lupa), **Notificações** (sino com o número de não vistas; abre a página Notificações) e o **perfil** (avatar de 32 no
+botão de 40, abre o menu do perfil: o nome e o e-mail no topo, Meu perfil, Segurança, Notificações, Central de ajuda e
+Sair). Botões de ícone de 40 (48 de toque), ícones de 24. O título da página fica no conteúdo, como o `UiPageHeader`
+(24/32 400; a descrição 14/20 em on-surface-variant; as ações na altura do título ou logo abaixo no celular), com 16 de
+respiro lateral.
+
+**Gaveta lateral (o menu lateral do web, no estilo do app do Claude).** Abre pelo Menu e pelo gesto da borda esquerda,
+fecha no fundo escurecido, no gesto, no voltar e ao escolher um item. Largura de 85% da tela até 320, no card, cantos de
+16 do lado de dentro. iPhone: a página desliza para a direita junto com a gaveta e escurece, como no app do Claude
+(sem a gaveta modal do sistema, que o iOS não tem); Android: a `ModalNavigationDrawer` do M3. De cima para baixo:
+logotipo do ODSign (28 de altura); **Enviar documento** (botão preenchido em pílula na largura toda, com o ícone de
+enviar preenchido; só para quem envia); os itens **Início** e **Envelopes**, este com as situações abrindo na própria
+lista (Todos, Aguardando você com o número, Rascunhos com o número, Em curso, Concluídos, Encerrados; aberto quando a
+página é a lista); itens de 48 em pílula, ícone de 24 a 12 do texto 14/20, o da página atual no primary-container com a
+tinta dele; depois, como as conversas recentes do Claude, **Recentes** (título 12/16 500 em on-surface-variant) com os
+últimos 5 envelopes, uma linha cada, que abrem o envelope; no pé, acima de uma linha, **Configurações** e a conta
+(avatar de 32, o nome 14/20 500 e a empresa ou o papel 12/16), que abre Configurações. Nenhum plano, preço ou Plano e
+cobrança (regra das lojas), nem Aceite via WhatsApp, Modelos, Contatos e Relatórios, que a API do app não tem.
+
+**Páginas.**
+- **Início** (como o `Home.vue`): "Boas-vindas, Nome"; para o administrador com limite, o uso do mês no callout do
+  `.ods-plan-banner` sem botão (contêiner do primary, raio 12, o ícone num círculo cheio, "**3** de 5 envelopes usados
+  neste mês" e o indicador; âmbar a partir de 80% e vermelho no limite); a **área de envio** (`.ods-dropzone`: tracejada em
+  outline-control, raio 16, o ícone de envio preenchido num círculo do primary-container, **Enviar documentos** 22/28 e
+  "Toque para escolher os documentos"), que abre a escolha dos arquivos e, com eles, Preparar; **Visão geral** (título
+  20/28 com o ícone de 24) em cartões de destaque (`.ods-feature-card`: contêiner do primary, raio 12, o ícone de 20 num
+  círculo de 40 no card, o nome 14/20 600 e o número à direita): Aguardando outras pessoas, Rascunhos e Concluídos (6
+  meses), que abrem a lista; **Acesso rápido**: Notificações e Verificar autenticidade; **Aguardando você** (cartão de
+  conteúdo com a lista: avatar, assunto, "De Fulano · há 2 h" e **Assinar**) e, só nos apps, **Últimos envelopes** com
+  **Ver todos**.
+- **Envelopes**: o título é a situação escolhida; a busca em pílula de 40 (surface-container-high, lupa à direita) e a lista
+  num cartão (assunto 14/20 500, destinatários, o chip da situação, quem falta e o prazo; o indicador de progresso só em
+  curso); puxar para atualizar e as páginas sob demanda.
+- **Envelope** (como o `Show.vue`): o título é o assunto, com o chip da situação e a linha de quem enviou; a ação principal
+  no topo (**Assinar** quando é a vez da pessoa; **Reenviar** em curso para quem gerencia; **Baixar** concluído); avisos de
+  anulado, recusado e expirado no callout; cartões **Documentos** (prévia), **Destinatários** (avatar, nome, contato,
+  forma de envio e autenticação, a etapa e o chip), **Mensagem**, **Documentos assinados** (baixar e compartilhar o
+  assinado, o original e o pacote), **Provas** (SHA-256 e carimbo do tempo) e, no menu ⋮ do topo, **Histórico** e
+  **Anular envelope** (com o motivo).
+- **Enviar documento** (Preparar, `FocusLayout`): tela cheia por cima, com a barra de 64 (X que pede para descartar e o
+  título) e, embaixo, a barra fixa com **Descartar** e **Enviar para assinatura** (ícone de enviar preenchido); conteúdo em
+  cartões: **Documentos** (a área de envio enquanto vazia; depois a lista com a lixeira e a faixa **Adicionar mais
+  documentos**, com arquivo, digitalização e fotos), **Destinatários** (um cartão com a lista: ordem, nome, contato, forma
+  de envio, papel e autenticação; **Adicionar destinatário**; **Seguir a ordem da lista**) e **Mensagem** (assunto e
+  mensagem); as conferências antes de enviar num callout de erro. O destinatário abre numa folha (Nome; Forma de envio em
+  botões segmentados; e-mail ou celular; Papel; Forma de autenticação em lista com uma escolha, as indisponíveis fora;
+  **Pedir CPF/CNPJ**; contatos e recentes para preencher; Remover).
+- **Notificações**: o título, as abas de página do M3 (**Todas** e **Não lidas**, só o texto, alinhadas à margem) e o menu
+  ⋮ (Marcar todas como lidas, Excluir lidas); avisos em linhas com o ícone no círculo cinza-claro, o título, o texto, o
+  quando e o ponto de não lida; lida, não lida e Excluir pelo gesto e pelo toque longo, sempre com a confirmação antes.
+- **Configurações** (as seções do web que a API do app tem): **Meu perfil** (nome, e-mail, papel e empresa, só leitura,
+  com **Editar no site**), **Segurança** (bloquear com a biometria; a verificação em duas etapas e a senha no site),
+  **Notificações** (as do aparelho e o atalho para as do sistema), **Ajuda e informações** (Central de ajuda, Termos de
+  uso, Política de privacidade e a versão), **Sair** e **Excluir minha conta**.
+- Entrada (boas-vindas, Entrar, Criar conta, senha nova, duas etapas e o Google): o `AuthLayout` do web no celular (o
+  logotipo, o ícone num círculo do primary-container, o título 24/32 centrado, o subtítulo, os campos contornados e as
+  ações no pé), com as telas de código no desenho das contas do Google (caixas do código, **Reenviar código** com a
+  contagem e **Tentar de outra forma**). Acesso suspenso e o bloqueio pela biometria no mesmo desenho.
+
+Componentes: cartões de conteúdo no card com contorno de 1 em outline-variant e raio 12, sem sombra; botões em pílula de
+40 (preenchido no primary, tonal no primary-container, contornado em outline-control, de texto); campos contornados de 56
+com raio 4 e o foco de 2 no primary; chips da situação em pílula de 24 com o contêiner e a tinta da situação; callouts de
+raio 8 (contêiner e tinta); folhas e janelas de raio 28 no card; avatares nas quatro cores do web (contêiner do primary,
+verde, azul médio e neutro). Detalhes por plataforma: `docs/modulos/app-android.md` e `docs/modulos/app-ios.md`.
 
 # Regras do app (cores, marca, tipografia, ícones, celular e interação)
 
