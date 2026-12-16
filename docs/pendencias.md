@@ -25,11 +25,11 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   exclusão pelo cliente desligada, teste real da importação bcrypt); Política de privacidade 2.18 publicada
   (`docs/legal/textos-2.18.md`) com o aviso aos administradores. A Fase 1 está liberada.
 - Feito em 16/12/2026: provedor Google ligado no Firebase (e-mail de suporte `vluconi@gmail.com`, por decisão do dono)
-  e Fase 1 (espelho dos usuários no Firebase). Fase 2 (sessão do site pelo Firebase) publicada em 16/12/2026 e ligada
-  só para o Superadmin; falta ligar para todos, depois de uns dias de uso. Fase 3 (sessão do Firebase nos apps) feita no código
+  e Fase 1 (espelho dos usuários no Firebase). Fases 2 e 3 (sessão pelo Firebase no site e nos apps) ligadas para todos em
+  16/12/2026. Fase 3 (sessão do Firebase nos apps) feita no código
   em 16/12/2026: servidor publicado e `auth.firebase.apps` desligada; o iOS 1.4.0 (TestFlight) e o Android 1.3.0
   (testes internos do Play) saem pelo GitHub Actions (`ios.yml` e `android.yml`, 16/12/2026; o do Android depende dos
-  secrets da assinatura, gravados pelo dono com `android/scripts/github-secrets.sh`), testar com a funcionalidade ligada só para ele (ligada em 16/12/2026). Fase 4 (versão mínima) publicada em
+  secrets da assinatura, gravados pelo dono com `android/scripts/github-secrets.sh`), o Android 1.3.0 já está nos testes internos e no celular do dono, ligado ao Firebase. Fase 4 (versão mínima) publicada em
   16/12/2026 sem nenhuma versão exigida: exigir o iOS 1.4.0 e o Android 1.3.0 em Superadmin › Configurações › Apps do
   celular quando a maioria dos aparelhos em uso tiver atualizado (o próprio Superadmin mostra quantos seriam barrados).
 
