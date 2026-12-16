@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Início (como o `Home.vue`): "Boas-vindas, Nome"; o uso do mês do administrador com limite (sem plano nem preço, pela
 /// regra das lojas); a área de envio, que abre a escolha dos arquivos e, com eles, Preparar; a Visão geral e o Acesso
-/// rápido em cartões de destaque; o que aguarda a pessoa e, só nos apps, os Últimos envelopes.
+/// rápido (Todos os envelopes, Notificações e Verificar autenticidade) em cartões de destaque e o que aguarda a pessoa.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @State private var showImporter = false
@@ -33,7 +33,6 @@ struct HomeView: View {
                     if !home.tasks.isEmpty {
                         tasks(home.tasks)
                     }
-                    recent(home.recent)
                 } else if app.homeError == nil {
                     LoadingView()
                 }
@@ -85,10 +84,13 @@ struct HomeView: View {
         }
     }
 
-    /// Acesso rápido: Notificações e Verificar autenticidade.
+    /// Acesso rápido: Todos os envelopes, Notificações e Verificar autenticidade.
     private var quickAccess: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Acesso rápido", symbol: "square.grid.2x2")
+            FeatureCard("Todos os envelopes", symbol: "tray.full", identifier: "quick-envelopes") {
+                app.showEnvelopes(.all)
+            }
             FeatureCard("Notificações", symbol: "bell", identifier: "quick-notifications") {
                 app.openNotifications()
             }
@@ -140,25 +142,6 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                 }
-            }
-        }
-    }
-
-    /// Últimos envelopes (só nos apps), com Ver todos.
-    private func recent(_ rows: [EnvelopeRow]) -> some View {
-        ContentCard("Últimos envelopes", padded: false) {
-            if !rows.isEmpty {
-                Button("Ver todos") {
-                    app.showEnvelopes(.all)
-                }
-                .pill(.text, compact: true)
-                .accessibilityIdentifier("home-see-all")
-            }
-        } content: {
-            if rows.isEmpty {
-                EmptyState(symbol: "tray", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou assinar aparecem aqui.")
-            } else {
-                EnvelopeList(rows: rows)
             }
         }
     }

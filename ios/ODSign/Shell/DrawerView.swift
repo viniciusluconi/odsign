@@ -1,36 +1,37 @@
 import ODSignCore
 import SwiftUI
 
-/// O menu lateral do web como gaveta, no estilo do app do Claude (docs/design-system.md › Apps do celular): o logotipo,
-/// Enviar documento, Início e Envelopes (com as situações na própria lista), Recentes com os últimos 5 envelopes e, no
-/// pé, Configurações e a conta. Nenhum plano, preço, Plano e cobrança ou Superadmin (regra das lojas).
+/// O menu lateral do web como gaveta, no estilo do app do Claude (docs/modulos/app-menu-e-configuracoes.md): o logotipo,
+/// Enviar documento, Início, Envelopes (com as situações e as pastas na própria lista), Aceite via WhatsApp, Plano e
+/// cobrança (só o administrador, na página do site), Modelos, Contatos e Relatórios (fora do plano, com o cadeado e o
+/// nome do plano) e, no pé, Configurações e a conta. Cada escolha fecha a gaveta primeiro e só depois troca a página.
 struct DrawerView: View {
     @Environment(AppModel.self) private var app
     @State private var envelopesExpanded = false
 
-    /// As situações na ordem do menu do web.
-    static let situations: [EnvelopeFilter] = [.all, .action, .drafts, .waiting, .completed, .ended]
+    /// As situações na ordem do menu do web (Aguardando você e Encerrados seguem pelo Início e pela busca).
+    static let situations: [EnvelopeFilter] = [.all, .drafts, .waiting, .completed]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     BrandLogo(height: 28)
                         .padding(.horizontal, 16)
                         .padding(.top, 20)
                         .padding(.bottom, 24)
-                    if app.me?.user.canSend ?? false {
+                    if canSend {
                         Button {
-                            app.startNewEnvelope()
+                            app.fromDrawer { app.startNewEnvelope() }
                         } label: {
                             ButtonLabel("Enviar documento", symbol: "paperplane.fill")
                         }
                         .pill(.filled, fullWidth: true)
                         .accessibilityIdentifier("nav-send")
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 14)
                     }
                     DrawerItem("Início", symbol: "house", selected: app.destination == .home, identifier: "nav-home") {
-                        app.navigate(to: .home)
+                        app.fromDrawer { app.navigate(to: .home) }
                     }
                     DrawerItem("Envelopes", symbol: "doc.text", selected: app.destination == .envelopes && !envelopesExpanded, chevron: envelopesExpanded ? "chevron.up" : "chevron.down", identifier: "nav-envelopes") {
                         withAnimation(.snappy(duration: 0.2)) {
@@ -39,27 +40,32 @@ struct DrawerView: View {
                     }
                     .accessibilityValue(envelopesExpanded ? "Aberto" : "Fechado")
                     if envelopesExpanded {
-                        VStack(spacing: 0) {
-                            ForEach(Self.situations) { filter in
-                                DrawerItem(filter.drawerLabel, count: count(filter), selected: app.destination == .envelopes && app.envelopesFilter == filter, indented: true, identifier: "nav-envelopes-\(filter.rawValue)") {
-                                    app.showEnvelopes(filter)
-                                }
+                        envelopeList
+                            .transition(.opacity)
+                    }
+                    if let me = app.me, me.showsWhatsAppSigning, let item = me.features?.whatsappSigning {
+                        DrawerItem("Aceite via WhatsApp", symbol: "brand-whatsapp", selected: app.destination == .whatsapp, locked: item.available ? nil : item.locked, identifier: "nav-whatsapp") {
+                            if let plan = item.locked, !item.available {
+                                app.explainLocked("O aceite via WhatsApp faz parte do plano \(plan).")
+                            } else {
+                                app.fromDrawer { app.navigate(to: .whatsapp) }
                             }
                         }
-                        .transition(.opacity)
                     }
-                    recents
+                    if app.me?.links.plan != nil {
+                        DrawerItem("Plano e cobrança", symbol: "creditcard", selected: false, external: true, identifier: "nav-plan") {
+                            app.fromDrawer { app.openPlan() }
+                        }
+                    }
+                    feature("Modelos", symbol: "doc.on.doc", state: app.me?.features?.templates, destination: .templates, explanation: "Os modelos fazem", identifier: "nav-templates")
+                    feature("Contatos", symbol: "person.2", state: app.me?.features?.contacts, destination: .contacts, explanation: "Os contatos fazem", identifier: "nav-contacts")
+                    feature("Relatórios", symbol: "chart.bar", state: app.me?.features?.reports, destination: .reports, explanation: "Os relatórios fazem", identifier: "nav-reports")
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
             footer
-        }
-        .background {
-            UnevenRoundedRectangle(bottomTrailingRadius: Theme.Radius.lg, topTrailingRadius: Theme.Radius.lg)
-                .fill(Theme.card)
-                .ignoresSafeArea()
         }
         .onAppear {
             envelopesExpanded = app.destination == .envelopes
@@ -69,46 +75,43 @@ struct DrawerView: View {
         }
         .onChange(of: app.isDrawerOpen) { _, open in
             if open {
-                Task { await app.loadHome() }
+                Task {
+                    await app.loadHome()
+                    await app.loadFolders()
+                }
             }
         }
     }
 
-    private func count(_ filter: EnvelopeFilter) -> Int? {
-        guard let overview = app.home?.overview else { return nil }
-        switch filter {
-        case .action: return overview.action
-        case .drafts: return overview.drafts
-        default: return nil
+    private var canSend: Bool { app.me?.user.canSend ?? false }
+
+    /// Todos, Rascunhos com o número, Em curso, Concluídos e as pastas da pessoa.
+    private var envelopeList: some View {
+        VStack(spacing: 2) {
+            ForEach(Self.situations) { filter in
+                DrawerItem(filter.drawerLabel, count: filter == .drafts ? app.home?.overview.drafts : nil, selected: app.destination == .envelopes && app.envelopesScope == .situation(filter), indented: true, identifier: "nav-envelopes-\(filter.rawValue)") {
+                    app.fromDrawer { app.showEnvelopes(filter) }
+                }
+            }
+            ForEach(app.folders) { folder in
+                DrawerItem(folder.name, symbol: "folder", count: folder.count, selected: app.destination == .envelopes && app.envelopesScope.folderId == folder.id, indented: true, identifier: "nav-folder-\(folder.id)") {
+                    app.fromDrawer { app.showFolder(folder) }
+                }
+            }
         }
     }
 
-    /// Como as conversas recentes do Claude: os últimos 5 envelopes, uma linha cada.
+    /// Modelos, Contatos e Relatórios: disponível abre a página; fora do plano, o cadeado com o nome do plano e o toque
+    /// explica; sem a funcionalidade, o item não aparece.
     @ViewBuilder
-    private var recents: some View {
-        if let recent = app.home?.recent, !recent.isEmpty {
-            Text("Recentes")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.onSurfaceVariant)
-                .padding(.horizontal, 16)
-                .padding(.top, 24)
-                .padding(.bottom, 8)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(recent.prefix(5)) { row in
-                Button {
-                    app.push(.envelope(row.id))
-                } label: {
-                    Text(row.subject)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.onSurface)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 40)
-                        .contentShape(Capsule())
+    private func feature(_ title: String, symbol: String, state: FeatureState?, destination: AppDestination, explanation: String, identifier: String) -> some View {
+        if let state, state.isListed {
+            DrawerItem(title, symbol: symbol, selected: app.destination == destination, locked: state.available ? nil : state.locked, identifier: identifier) {
+                if let plan = state.locked, !state.available {
+                    app.explainLocked("\(explanation) parte do plano \(plan).")
+                } else {
+                    app.fromDrawer { app.navigate(to: destination) }
                 }
-                .buttonStyle(DrawerItemStyle())
-                .accessibilityHint("Abre o envelope")
             }
         }
     }
@@ -119,11 +122,11 @@ struct DrawerView: View {
             RowDivider(leading: 0)
                 .padding(.bottom, 8)
             DrawerItem("Configurações", symbol: "gearshape", selected: app.destination == .settings, identifier: "nav-settings") {
-                app.openSettings()
+                app.fromDrawer { app.openSettings() }
             }
             if let me = app.me {
                 Button {
-                    app.openSettings()
+                    app.fromDrawer { app.openSettings() }
                 } label: {
                     HStack(spacing: 12) {
                         Avatar(me.user.name, colorIndex: 0, size: 32)
@@ -153,7 +156,8 @@ struct DrawerView: View {
     }
 }
 
-/// Item da gaveta: pílula de 48, ícone de 24 a 12 do texto 14/20; o da página atual no contêiner do primary.
+/// Item da gaveta: pílula de 48, ícone de 24 a 12 do texto 14/20; o da página atual no contêiner do primary. Fora do
+/// plano, o cadeado e o nome do plano à direita; o que abre fora do app, o ↗.
 struct DrawerItem: View {
     let title: String
     var symbol: String?
@@ -161,16 +165,20 @@ struct DrawerItem: View {
     let selected: Bool
     var chevron: String?
     var indented = false
+    var locked: String?
+    var external = false
     var identifier: String
     let action: () -> Void
 
-    init(_ title: String, symbol: String? = nil, count: Int? = nil, selected: Bool, chevron: String? = nil, indented: Bool = false, identifier: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String? = nil, count: Int? = nil, selected: Bool, chevron: String? = nil, indented: Bool = false, locked: String? = nil, external: Bool = false, identifier: String, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.count = count
         self.selected = selected
         self.chevron = chevron
         self.indented = indented
+        self.locked = locked
+        self.external = external
         self.identifier = identifier
         self.action = action
     }
@@ -179,18 +187,27 @@ struct DrawerItem: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 20))
+                    SymbolImage(symbol)
+                        .font(.system(size: indented ? 17 : 20))
                         .foregroundStyle(selected ? Theme.onPrimaryContainer : Theme.onSurfaceVariant)
                         .frame(width: 24)
-                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Theme.onPrimaryContainer : Theme.onSurface)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let count, count > 0 {
+                if let locked {
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(locked)
+                            .lineLimit(1)
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .accessibilityHidden(true)
+                } else if let count, count > 0 {
                     Text("\(count)")
                         .font(.caption.weight(.medium))
                         .monospacedDigit()
@@ -198,6 +215,11 @@ struct DrawerItem: View {
                 }
                 if let chevron {
                     Image(systemName: chevron)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .accessibilityHidden(true)
+                } else if external {
+                    Image(systemName: "arrow.up.forward")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .accessibilityHidden(true)
@@ -210,9 +232,20 @@ struct DrawerItem: View {
             .contentShape(Capsule())
         }
         .buttonStyle(DrawerItemStyle())
-        .accessibilityLabel(count.map { $0 > 0 ? "\(title), \($0)" : title } ?? title)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHint(external ? "Abre a página do site" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
+    }
+
+    private var accessibilityText: String {
+        if let locked {
+            return "\(title), disponível no plano \(locked)"
+        }
+        if let count, count > 0 {
+            return "\(title), \(count)"
+        }
+        return title
     }
 }
 
@@ -241,5 +274,22 @@ extension EnvelopeFilter {
     /// O título da página Envelopes com a situação escolhida.
     var pageTitle: String {
         self == .all ? "Envelopes" : drawerLabel
+    }
+}
+
+extension EnvelopeScope {
+    /// O título da lista: a situação ou o nome da pasta.
+    var pageTitle: String {
+        switch self {
+        case .situation(let filter): return filter.pageTitle
+        case .folder(_, let name): return name
+        }
+    }
+
+    var emptyMessage: String {
+        switch self {
+        case .situation(let filter): return filter.emptyMessage
+        case .folder: return "Nenhum envelope nesta pasta."
+        }
     }
 }

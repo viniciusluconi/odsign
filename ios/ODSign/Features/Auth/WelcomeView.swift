@@ -18,8 +18,8 @@ enum AuthEntry: Identifiable, Equatable {
     }
 }
 
-/// A folha das opções de entrada: "Primeiros passos" (cadastro) ou "Entrar" (já tem conta).
-enum AuthSheetMode: String, Identifiable {
+/// As opções de entrada no painel das boas-vindas: "Primeiros passos" (cadastro) ou "Entrar" (já tem conta).
+enum AuthOptionsMode: String, Identifiable {
     case start, login
     var id: String { rawValue }
 }
@@ -30,52 +30,31 @@ enum AuthRoute: Hashable {
     case twoFactor(TwoFactorChallenge)
 }
 
-/// Primeira tela de quem não entrou, no desenho da entrada do web (docs/modulos/app-login.md): o logotipo, a ilustração,
-/// "Do combinado ao assinado." e os dois caminhos. As opções (Google, Apple e e-mail) abrem numa folha; o e-mail, em
+/// Primeira tela de quem não entrou (docs/modulos/app-login.md), na tela inteira: o fundo de ponta a ponta com o
+/// logotipo, a ilustração e "Do combinado ao assinado." e, embutido embaixo, um painel colado nas bordas (passa por
+/// baixo do indicador de início) com os dois caminhos. Escolher um deles troca o conteúdo do painel, com animação, pelas
+/// opções (Google, Apple e e-mail, nas linhas da entrada do web, e os termos); Voltar fecha as opções. O e-mail abre em
 /// tela cheia.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @State private var sheet: AuthSheetMode?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var mode: AuthOptionsMode?
     @State private var entry: AuthEntry?
     @State private var confirm: LinkConfirmation?
     @State private var page: WebPage?
     @State private var busy: String?
-    @State private var sheetError: String?
+    @State private var optionsError: String?
     @State private var afterSheet: (() -> Void)?
     @State private var apple = AppleAuthorization()
 
     var body: some View {
-        AuthScreen(leading: .none, action: {}, title: "Do combinado ao assinado.") {
-            Image("WelcomeArt")
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: .infinity, maxHeight: 220)
-                .accessibilityHidden(true)
-            if let message = app.loginError {
-                Callout(message)
-            }
-            VStack(spacing: 12) {
-                Button("Primeiros passos") {
-                    // Sem o cadastro público, os dois caminhos levam às opções de entrar.
-                    open(app.authOptions.signup ? .start : .login)
-                }
-                .pill(.filled, fullWidth: true)
-                .accessibilityIdentifier("welcome-start")
-                Button("Já tenho uma conta") {
-                    open(.login)
-                }
-                .pill(.outlined, fullWidth: true)
-                .accessibilityIdentifier("welcome-login")
-            }
+        VStack(spacing: 0) {
+            hero
+            panel
         }
+        .background(Theme.canvas.ignoresSafeArea())
         .task { await app.loadAuthOptions() }
-        .sheet(item: $sheet, onDismiss: runAfterSheet) { mode in
-            AuthOptionsSheet(mode: mode, busy: busy, error: sheetError, open: openPage) { choice in
-                choose(choice, from: mode)
-            }
-            .environment(app)
-        }
         .fullScreenCover(item: $entry) { entry in
             AuthFlowView(entry: entry) {
                 self.entry = nil
@@ -95,15 +74,90 @@ struct WelcomeView: View {
         }
     }
 
-    private func open(_ mode: AuthSheetMode) {
-        sheetError = nil
-        sheet = mode
+    /// O logotipo, a ilustração (que encolhe quando o painel cresce) e a frase.
+    private var hero: some View {
+        VStack(spacing: 16) {
+            BrandLogo(height: 32)
+                .padding(.top, 16)
+            Spacer(minLength: 8)
+            Image("WelcomeArt")
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: 240)
+                .layoutPriority(-1)
+                .accessibilityHidden(true)
+            Text("Do combinado ao assinado.")
+                .font(.title.weight(.medium))
+                .foregroundStyle(Theme.onSurface)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 16)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// A página dos termos abre depois de fechar a folha (uma janela por vez).
-    private func openPage(_ url: URL) {
-        afterSheet = { page = WebPage(url: url) }
-        sheet = nil
+    /// O painel embutido embaixo, colado nas bordas: os dois caminhos ou as opções de entrar.
+    private var panel: some View {
+        ZStack(alignment: .top) {
+            if let mode {
+                AuthOptionsPanel(mode: mode, busy: busy, error: optionsError, open: { page = WebPage(url: $0) }) { choice in
+                    choose(choice, from: mode)
+                }
+                .transition(panelTransition(forward: true))
+            } else {
+                VStack(spacing: 12) {
+                    if let message = app.loginError {
+                        Callout(message)
+                    }
+                    Button("Primeiros passos") {
+                        // Sem o cadastro público, os dois caminhos levam às opções de entrar.
+                        open(app.authOptions.signup ? .start : .login)
+                    }
+                    .pill(.filled, fullWidth: true)
+                    .accessibilityIdentifier("welcome-start")
+                    Button("Já tenho uma conta") {
+                        open(.login)
+                    }
+                    .pill(.outlined, fullWidth: true)
+                    .accessibilityIdentifier("welcome-login")
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 24)
+                .padding(.bottom, 16)
+                .transition(panelTransition(forward: false))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.xl, topTrailingRadius: Theme.Radius.xl, style: .continuous)
+                .fill(Theme.card)
+                .ignoresSafeArea(edges: .bottom)
+                .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: -2)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("welcome-panel")
+    }
+
+    /// As opções entram pela direita e os dois caminhos voltam pela esquerda (com Reduzir movimento, só o esmaecer).
+    private func panelTransition(forward: Bool) -> AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .trailing : .leading).combined(with: .opacity)
+        )
+    }
+
+    private func open(_ next: AuthOptionsMode?) {
+        optionsError = nil
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.9)) {
+            mode = next
+        }
     }
 
     private func runAfterSheet() {
@@ -113,13 +167,12 @@ struct WelcomeView: View {
         next?()
     }
 
-    private func choose(_ choice: AuthOptionsSheet.Choice, from mode: AuthSheetMode) {
+    private func choose(_ choice: AuthOptionsPanel.Choice, from mode: AuthOptionsMode) {
         switch choice {
-        case .cancel:
-            sheet = nil
+        case .back:
+            open(nil)
         case .email:
-            afterSheet = { entry = mode == .start ? .signup(email: "", identity: nil) : .login(email: "") }
-            sheet = nil
+            entry = mode == .start ? .signup(email: "", identity: nil) : .login(email: "")
         case .google(let clientId):
             Task { await google(clientId: clientId) }
         case .apple:
@@ -128,7 +181,7 @@ struct WelcomeView: View {
     }
 
     private func google(clientId: String) async {
-        sheetError = nil
+        optionsError = nil
         busy = "google"
         defer { busy = nil }
         do {
@@ -139,24 +192,24 @@ struct WelcomeView: View {
                 try await api.google(idToken: token, password: password, device: device)
             })
         } catch {
-            sheetError = FieldErrors(error).general ?? "Não foi possível entrar com o Google. Tente de novo."
+            optionsError = FieldErrors(error).general ?? "Não foi possível entrar com o Google. Tente de novo."
         }
     }
 
     private func appleSignIn() async {
-        sheetError = nil
+        optionsError = nil
         let authorization: ASAuthorization
         do {
             authorization = try await apple.request()
         } catch {
             if (error as? ASAuthorizationError)?.code != .canceled {
-                sheetError = "A Apple não confirmou a entrada. Tente de novo."
+                optionsError = "A Apple não confirmou a entrada. Tente de novo."
             }
             return
         }
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
               let tokenData = credential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
-            sheetError = "A Apple não confirmou a entrada. Tente de novo."
+            optionsError = "A Apple não confirmou a entrada. Tente de novo."
             return
         }
         let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
@@ -171,7 +224,7 @@ struct WelcomeView: View {
                 try await api.apple(identityToken: token, authorizationCode: code, firstName: first, lastName: last, password: password, device: device)
             })
         } catch {
-            sheetError = FieldErrors(error).general ?? "Não foi possível entrar com a Apple. Tente de novo."
+            optionsError = FieldErrors(error).general ?? "Não foi possível entrar com a Apple. Tente de novo."
         }
     }
 
@@ -180,54 +233,36 @@ struct WelcomeView: View {
     private func handle(_ result: AuthResult, retry: (@Sendable (String) async throws -> AuthResult)? = nil) async {
         switch result {
         case .signedIn(let session):
-            sheet = nil
             await app.finishSignIn(session)
         case .confirm(let email, let message):
             guard let retry else { return }
-            let pending = LinkConfirmation(email: email, message: message, retry: retry)
-            if sheet != nil {
-                afterSheet = { confirm = pending }
-                sheet = nil
-            } else {
-                confirm = pending
-            }
+            confirm = LinkConfirmation(email: email, message: message, retry: retry)
         case .signup(let identity):
-            present(.signup(email: identity.email, identity: identity))
+            entry = .signup(email: identity.email, identity: identity)
         case .twoFactor(let challenge):
-            present(.twoFactor(challenge))
-        }
-    }
-
-    /// Abre as telas de e-mail em tela cheia depois de fechar a folha (uma janela por vez).
-    private func present(_ next: AuthEntry) {
-        if sheet != nil {
-            afterSheet = { entry = next }
-            sheet = nil
-        } else {
-            entry = next
+            entry = .twoFactor(challenge)
         }
     }
 }
 
-/// A folha das opções (raio 28, no card): Google, Apple (quando o servidor oferece) e o e-mail nas linhas da entrada do
-/// web, os termos e o X para fechar.
-struct AuthOptionsSheet: View {
+/// As opções no painel das boas-vindas: Voltar e o título, Google, Apple (quando o servidor oferece) e o e-mail nas
+/// linhas da entrada do web (de borda a borda) e os termos.
+struct AuthOptionsPanel: View {
     enum Choice {
         case google(clientId: String)
         case apple
         case email
-        case cancel
+        case back
     }
 
     @Environment(AppModel.self) private var app
-    let mode: AuthSheetMode
+    let mode: AuthOptionsMode
     let busy: String?
     let error: String?
     let open: (URL) -> Void
     let choose: (Choice) -> Void
-    @State private var height: CGFloat = 480
 
-    init(mode: AuthSheetMode, busy: String?, error: String?, open: @escaping (URL) -> Void, choose: @escaping (Choice) -> Void) {
+    init(mode: AuthOptionsMode, busy: String?, error: String?, open: @escaping (URL) -> Void, choose: @escaping (Choice) -> Void) {
         self.mode = mode
         self.busy = busy
         self.error = error
@@ -237,17 +272,17 @@ struct AuthOptionsSheet: View {
 
     var body: some View {
         let options = app.authOptions
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
+                IconButton("chevron.backward", label: "Voltar", identifier: "auth-options-close") {
+                    choose(.back)
+                }
+                .padding(.leading, -12)
                 Text(mode == .start ? "Primeiros passos" : "Entrar")
                     .font(.title2)
                     .foregroundStyle(Theme.onSurface)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 12)
-                IconButton("xmark", label: "Cancelar", identifier: "auth-options-close") {
-                    choose(.cancel)
-                }
-                .padding(.trailing, -12)
+                Spacer(minLength: 0)
             }
             if let error {
                 Callout(error)
@@ -285,31 +320,13 @@ struct AuthOptionsSheet: View {
             }
             .padding(.horizontal, -24)
             TermsText(options: options, open: open)
+                .padding(.top, 4)
         }
         .disabled(busy != nil)
         .padding(.horizontal, 24)
-        .padding(.top, 20)
+        .padding(.top, 12)
         .padding(.bottom, 16)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { proxy in
-            Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
-        })
-        .onPreferenceChange(SheetHeightKey.self) { value in
-            if value > 0 { height = value }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(height)])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(Theme.Radius.xl)
-        .presentationBackground(Theme.card)
-        .interactiveDismissDisabled(busy != nil)
-    }
-}
-
-private struct SheetHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
     }
 }
 

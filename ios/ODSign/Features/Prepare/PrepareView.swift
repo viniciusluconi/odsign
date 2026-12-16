@@ -82,6 +82,7 @@ struct PrepareView: View {
     @State private var confirmingDiscard = false
     @State private var previewURL: URL?
     let initialFiles: [UploadFile]
+    let mode: SendMode
 
     struct EditingRecipient: Identifiable {
         let recipient: DraftRecipient
@@ -89,9 +90,12 @@ struct PrepareView: View {
         var id: UUID { recipient.id }
     }
 
-    init(initialFiles: [UploadFile] = []) {
+    init(initialFiles: [UploadFile] = [], mode: SendMode = .standard) {
         self.initialFiles = initialFiles
+        self.mode = mode
     }
+
+    private var isWhatsApp: Bool { mode == .whatsapp }
 
     var body: some View {
         @Bindable var model = model
@@ -102,7 +106,9 @@ struct PrepareView: View {
                     dismiss()
                     app.open(.envelope(created.id))
                 } onNew: {
-                    self.model = NewEnvelopeModel()
+                    let fresh = NewEnvelopeModel()
+                    fresh.draft.mode = mode
+                    self.model = fresh
                     Task { await self.model.loadRecent(app) }
                 } onClose: {
                     dismiss()
@@ -121,7 +127,7 @@ struct PrepareView: View {
         } message: {
             Text("Os documentos e destinatários escolhidos não serão enviados.")
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: !isWhatsApp) { result in
             if case .success(let urls) = result {
                 for url in urls {
                     if let file = AppModel.uploadFile(from: url) {
@@ -142,20 +148,21 @@ struct PrepareView: View {
             }
             .ignoresSafeArea()
         }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 10, matching: .images)
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: isWhatsApp ? 1 : 10, matching: .images)
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
             Task { await loadPhotos(items) }
         }
         .quickLookPreview($previewURL)
         .sheet(item: $editing) { item in
-            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent) { saved in
+            RecipientEditorView(recipient: item.recipient, isNew: item.isNew, capabilities: app.me?.capabilities, recent: model.recent, whatsappOnly: isWhatsApp) { saved in
                 model.upsert(saved)
             } onDelete: {
                 model.remove(item.recipient.id)
             }
         }
         .task {
+            model.draft.mode = mode
             if !initialFiles.isEmpty && model.draft.files.isEmpty {
                 for file in initialFiles {
                     model.add(file)
@@ -182,7 +189,7 @@ struct PrepareView: View {
                     dismiss()
                 }
             }
-            Text(model.created == nil ? "Enviar documento" : "Enviado")
+            Text(model.created == nil ? (isWhatsApp ? "Aceite via WhatsApp" : "Enviar documento") : "Enviado")
                 .font(.title3)
                 .foregroundStyle(Theme.onSurface)
                 .lineLimit(1)
@@ -237,8 +244,15 @@ struct PrepareView: View {
                 if let error = model.error {
                     Callout(error)
                 }
+                if isWhatsApp {
+                    Callout("Cada pessoa recebe o documento no WhatsApp e aceita na própria conversa, confirmando com o CPF. O documento assinado volta para ela ali mesmo.", title: "Aceite via WhatsApp", tone: .info)
+                        .accessibilityIdentifier("prepare-whatsapp-notice")
+                }
                 documentsCard
                 recipientsCard
+                if isWhatsApp {
+                    confirmationCard
+                }
                 messageCard
             }
             .padding(.horizontal, Theme.pageMargin)
@@ -273,13 +287,13 @@ struct PrepareView: View {
     }
 
     private var documentsCard: some View {
-        ContentCard("Documentos", padded: model.draft.files.isEmpty) {
+        ContentCard(isWhatsApp ? "Documento" : "Documentos", padded: model.draft.files.isEmpty) {
             if model.draft.files.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Menu {
                         addMenu
                     } label: {
-                        DropZoneLabel(subtitle: "Toque para escolher, digitalizar ou tirar das fotos")
+                        DropZoneLabel(title: isWhatsApp ? "Enviar documento" : "Enviar documentos", subtitle: isWhatsApp ? "Um documento por envio: toque para escolher, digitalizar ou tirar das fotos" : "Toque para escolher, digitalizar ou tirar das fotos")
                     }
                     .accessibilityIdentifier("add-document")
                     Text(filesHint)
@@ -308,18 +322,20 @@ struct PrepareView: View {
                             .padding(.trailing, 4)
                         }
                     }
-                    RowDivider(leading: 0)
-                    Menu {
-                        addMenu
-                    } label: {
-                        Label("Adicionar mais documentos", systemImage: "plus")
+                    if !isWhatsApp {
+                        RowDivider(leading: 0)
+                        Menu {
+                            addMenu
+                        } label: {
+                            Label("Adicionar mais documentos", systemImage: "plus")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .background(Theme.primaryContainer.opacity(0.35))
                             .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("add-document")
                     }
-                    .accessibilityIdentifier("add-document")
                 }
             }
         }
@@ -341,13 +357,13 @@ struct PrepareView: View {
 
     private var recipientsCard: some View {
         @Bindable var model = model
-        return ContentCard("Destinatários", padded: false) {
+        return ContentCard(isWhatsApp ? "Quem vai aceitar" : "Destinatários", padded: false) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(model.draft.recipients.enumerated()), id: \.element.id) { index, recipient in
                     if index > 0 {
                         RowDivider(leading: 68)
                     }
-                    DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder ? index + 1 : nil, problem: model.attempted ? recipient.problems(capabilities: app.me?.capabilities).first : nil, canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1) {
+                    DraftRecipientRow(recipient: recipient, order: model.draft.signingOrder && !isWhatsApp ? index + 1 : nil, problem: model.attempted ? (isWhatsApp ? recipient.whatsappProblems() : recipient.problems(capabilities: app.me?.capabilities)).first : nil, canMoveUp: index > 0, canMoveDown: index < model.draft.recipients.count - 1, whatsappOnly: isWhatsApp) {
                         editing = EditingRecipient(recipient: recipient, isNew: false)
                     } move: { offset in
                         withAnimation { model.move(recipient.id, by: offset) }
@@ -359,9 +375,9 @@ struct PrepareView: View {
                     RowDivider(leading: 0)
                 }
                 Button {
-                    editing = EditingRecipient(recipient: DraftRecipient(channel: app.me?.capabilities.defaultChannel ?? .email), isNew: true)
+                    editing = EditingRecipient(recipient: DraftRecipient(channel: isWhatsApp ? .whatsapp : (app.me?.capabilities.defaultChannel ?? .email)), isNew: true)
                 } label: {
-                    Label("Adicionar destinatário", systemImage: "person.badge.plus")
+                    Label(isWhatsApp ? "Adicionar quem vai aceitar" : "Adicionar destinatário", systemImage: "person.badge.plus")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -369,10 +385,37 @@ struct PrepareView: View {
                 }
                 .buttonStyle(RowButtonStyle())
                 .accessibilityIdentifier("add-recipient")
-                RowDivider(leading: 0)
-                SwitchRow("Seguir a ordem da lista", detail: model.draft.signingOrder ? "Cada pessoa recebe o convite depois que a anterior concluir." : "Todos recebem o convite ao mesmo tempo.", symbol: "list.number", isOn: $model.draft.signingOrder, identifier: "signing-order")
+                if !isWhatsApp {
+                    RowDivider(leading: 0)
+                    signingOrderRow
+                }
             }
         }
+    }
+
+    private var signingOrderRow: some View {
+        @Bindable var model = model
+        return SwitchRow("Seguir a ordem da lista", detail: model.draft.signingOrder ? "Cada pessoa recebe o convite depois que a anterior concluir." : "Todos recebem o convite ao mesmo tempo.", symbol: "list.number", isOn: $model.draft.signingOrder, identifier: "signing-order")
+    }
+
+    // MARK: Confirmação (Aceite via WhatsApp)
+
+    /// "Só o CPF" ou "CPF e foto do documento" (o documento pessoal pela câmera do WhatsApp, quando a conta tem).
+    private var confirmationCard: some View {
+        ContentCard("Como a pessoa confirma", padded: false) {
+            VStack(spacing: 0) {
+                ChoiceRow("Só o CPF", detail: "A pessoa toca em Assinar e confirma com o CPF, na conversa.", symbol: "person.text.rectangle", selected: !model.draft.requiresDocumentPhoto, identifier: "whatsapp-cpf") {
+                    model.draft.requiresDocumentPhoto = false
+                }
+                if app.me?.capabilities.isAvailable(method: .document) ?? false {
+                    RowDivider(leading: 56)
+                    ChoiceRow("CPF e foto do documento", detail: "Além do CPF, a pessoa fotografa o documento pessoal pela câmera do WhatsApp.", symbol: "camera", selected: model.draft.requiresDocumentPhoto, identifier: "whatsapp-document") {
+                        model.draft.requiresDocumentPhoto = true
+                    }
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: model.draft.requiresDocumentPhoto)
     }
 
     // MARK: Mensagem
@@ -412,6 +455,7 @@ struct PrepareView: View {
 
 /// O desenho da área de envio dentro do cartão Documentos de Preparar (o mesmo do Início).
 private struct DropZoneLabel: View {
+    var title = "Enviar documentos"
     let subtitle: String
 
     var body: some View {
@@ -422,7 +466,7 @@ private struct DropZoneLabel: View {
                 .frame(width: 56, height: 56)
                 .background(Circle().fill(Theme.primaryContainer))
             VStack(spacing: 4) {
-                Text("Enviar documentos")
+                Text(title)
                     .font(.title3)
                     .foregroundStyle(Theme.onSurface)
                 Text(subtitle)
@@ -450,6 +494,8 @@ struct DraftRecipientRow: View {
     var problem: String?
     var canMoveUp = false
     var canMoveDown = false
+    /// No Aceite via WhatsApp: só o celular e a assinatura pelo WhatsApp.
+    var whatsappOnly = false
     let edit: () -> Void
     let move: (Int) -> Void
     let remove: () -> Void
@@ -480,10 +526,10 @@ struct DraftRecipientRow: View {
                                 .lineLimit(1)
                         }
                         HStack(spacing: 4) {
-                            SymbolImage(recipient.channel.symbol)
-                            Text(recipient.channel.label)
+                            SymbolImage(whatsappOnly ? Channel.whatsapp.symbol : recipient.channel.symbol)
+                            Text(whatsappOnly ? Channel.whatsapp.label : recipient.channel.label)
                             Text("·")
-                            Text(recipient.kind.signs ? recipient.authMethod.label : recipient.kind.label)
+                            Text(whatsappOnly ? "Assinatura pelo WhatsApp" : (recipient.kind.signs ? recipient.authMethod.label : recipient.kind.label))
                                 .lineLimit(1)
                         }
                         .font(.caption)
@@ -536,6 +582,9 @@ struct DraftRecipientRow: View {
     }
 
     private var contact: String {
+        if whatsappOnly {
+            return PhoneNumber.format(recipient.normalizedPhone)
+        }
         if recipient.channel == .email || recipient.normalizedPhone == nil {
             return recipient.email.isEmpty ? PhoneNumber.format(recipient.normalizedPhone) : recipient.email
         }

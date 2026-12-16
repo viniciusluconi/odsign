@@ -70,8 +70,37 @@ final class AppModelTests: XCTestCase {
         model.isDrawerOpen = true
         model.showEnvelopes(.completed)
         XCTAssertEqual(model.destination, .envelopes)
-        XCTAssertEqual(model.envelopesFilter, .completed)
+        XCTAssertEqual(model.envelopesScope, .situation(.completed))
         XCTAssertFalse(model.isDrawerOpen)
+
+        let folder = Folder(id: 2, name: "Obras", count: 1)
+        model.showFolder(folder)
+        XCTAssertEqual(model.envelopesScope.key, "f2")
+        XCTAssertEqual(model.destination, .envelopes)
+    }
+
+    /// A escolha na gaveta só troca a página quando ela termina de fechar (nunca no meio da animação).
+    func testDrawerChoiceWaitsForTheDrawerToClose() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        model.isDrawerOpen = true
+        model.fromDrawer { model.navigate(to: .reports) }
+        XCTAssertFalse(model.isDrawerOpen, "a gaveta começa a fechar")
+        XCTAssertEqual(model.destination, .home, "a página ainda não trocou")
+        model.drawerDidClose()
+        XCTAssertEqual(model.destination, .reports)
+
+        // Aberta de novo antes de terminar de fechar: a escolha anterior não vale mais.
+        model.isDrawerOpen = true
+        model.fromDrawer { model.navigate(to: .contacts) }
+        model.isDrawerOpen = true
+        model.isDrawerOpen = false
+        model.drawerDidClose()
+        XCTAssertEqual(model.destination, .reports)
+
+        // Com a gaveta fechada, a escolha vale na hora.
+        model.fromDrawer { model.navigate(to: .templates) }
+        XCTAssertEqual(model.destination, .templates)
     }
 
     func testHomeFeedsTheDrawer() async {
@@ -79,8 +108,12 @@ final class AppModelTests: XCTestCase {
         await model.start()
         await model.loadHome()
         XCTAssertNotNil(model.home)
-        XCTAssertFalse(model.home?.recent.isEmpty ?? true, "Recentes da gaveta")
+        XCTAssertEqual(model.home?.overview.drafts, 1, "o número de Rascunhos da gaveta")
         XCTAssertNil(model.homeError)
+        await model.loadFolders()
+        XCTAssertEqual(model.folders.map(\.name), ["Clientes", "Obras"], "as pastas da gaveta")
+        XCTAssertNotNil(model.me?.links.plan, "Plano e cobrança para o administrador")
+        XCTAssertTrue(model.me?.showsWhatsAppSigning ?? false)
     }
 
     func testDeletedNotificationsLeaveTheListAtOnce() async {

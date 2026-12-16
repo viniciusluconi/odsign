@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Configurações, com as seções do web que a API do app tem: Meu perfil, Segurança, Notificações e Ajuda e informações,
-/// Sair e Excluir minha conta. Sem plano, preço, contratação nem Plano e cobrança (o app é igual para todos; ver
-/// docs/estrategia-app-ios.md).
+/// Configurações, com as seções do web que a API do app tem: Meu perfil (editável), Segurança (senha, verificação em duas
+/// etapas e o bloqueio pela biometria), Notificações e Ajuda e informações, Sair e Excluir minha conta. Plano e cobrança
+/// fica na gaveta, só para o administrador (a página do site).
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
@@ -91,8 +91,8 @@ extension SettingsSection {
 
     var detail: String? {
         switch self {
-        case .profile: return "Nome, e-mail, papel e empresa"
-        case .security: return "Bloqueio pela biometria, duas etapas e senha"
+        case .profile: return "Nome, e-mail de login e celular"
+        case .security: return "Senha, verificação em duas etapas e bloqueio"
         case .notifications: return "Avisos no iPhone"
         case .help: return "Central de ajuda, termos e privacidade"
         case .deletion: return nil
@@ -136,59 +136,6 @@ struct SettingsSectionView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .workspacePage()
-    }
-}
-
-/// Meu perfil: nome, e-mail, papel e empresa, só leitura, com Editar no site.
-private struct ProfileSection: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        PageHeader("Meu perfil", description: "Os seus dados na conta do ODSign.")
-        if let me = app.me {
-            ContentCard {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 16) {
-                        Avatar(me.user.name, colorIndex: 0, size: 56)
-                        Text(me.user.name)
-                            .font(.title3)
-                            .foregroundStyle(Theme.onSurface)
-                    }
-                    InfoRow(label: "Nome", value: me.user.name)
-                    InfoRow(label: "E-mail", value: me.user.email)
-                    InfoRow(label: "Papel", value: me.user.roleLabel)
-                    if let company = me.account.name, !company.isEmpty {
-                        InfoRow(label: "Empresa", value: company)
-                    }
-                }
-            }
-            Button {
-                app.openWeb(me.links.web + "/configuracoes/perfil")
-            } label: {
-                ButtonLabel("Editar no site", symbol: "arrow.up.forward")
-            }
-            .pill(.outlined)
-            .accessibilityIdentifier("profile-edit-web")
-        }
-    }
-}
-
-/// Segurança: bloquear com a biometria; a verificação em duas etapas e a senha ficam no site.
-private struct SecuritySection: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        @Bindable var app = app
-        PageHeader("Segurança")
-        ContentCard(padded: false) {
-            VStack(spacing: 0) {
-                SwitchRow("Bloquear com \(app.biometryName)", detail: "Pede o \(app.biometryName) ao voltar para o app depois de 30 segundos fora.", symbol: app.biometrySymbol, isOn: $app.lockEnabled, identifier: "lock-toggle")
-                RowDivider(leading: 56)
-                NavigationRow("Verificação em duas etapas e senha", detail: "No site do ODSign", symbol: "lock.shield", external: true, identifier: "security-web") {
-                    app.openWeb((app.me?.links.web ?? AppConfig.baseURL.absoluteString) + "/configuracoes/seguranca")
-                }
-            }
-        }
     }
 }
 

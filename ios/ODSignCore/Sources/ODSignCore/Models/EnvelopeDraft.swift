@@ -62,6 +62,19 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
 
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }
 
+    /// No Aceite via WhatsApp, só o nome e o celular (a pessoa confirma com o CPF na conversa).
+    public func whatsappProblems() -> [String] {
+        var problems: [String] = []
+        let blank = name.trimmingCharacters(in: .whitespaces).isEmpty
+        if blank {
+            problems.append("Informe o nome de quem vai aceitar.")
+        }
+        if normalizedPhone == nil {
+            problems.append("Informe o celular com DDD de \(blank ? "quem vai aceitar" : name).")
+        }
+        return problems
+    }
+
     /// Problemas deste destinatário, com as mesmas regras do servidor (o servidor confere de novo).
     public func problems(capabilities: Capabilities?) -> [String] {
         var problems: [String] = []
@@ -194,13 +207,7 @@ public struct EnvelopeDraft: Hashable, Sendable {
             problems.append("Adicione quem vai aceitar.")
         }
         for recipient in recipients {
-            let who = recipient.name.trimmingCharacters(in: .whitespaces).isEmpty ? "o destinatário" : recipient.name
-            if recipient.name.trimmingCharacters(in: .whitespaces).isEmpty {
-                problems.append("Informe o nome de quem vai aceitar.")
-            }
-            if recipient.normalizedPhone == nil {
-                problems.append("Informe o celular com DDD de \(who).")
-            }
+            problems.append(contentsOf: recipient.whatsappProblems())
         }
         return problems
     }
