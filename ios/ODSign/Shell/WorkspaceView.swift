@@ -14,7 +14,9 @@ struct WorkspaceView: View {
             DrawerView()
         } content: {
             VStack(spacing: 0) {
+                // Acima da pilha: o que rola para fora da página nunca fica por cima do cabeçalho.
                 AppHeader()
+                    .zIndex(1)
                 NavigationStack(path: $app.path) {
                     root
                         .navigationDestination(for: AppRoute.self) { route in

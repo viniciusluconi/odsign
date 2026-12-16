@@ -97,7 +97,7 @@ struct SignupView: View {
 
     /// Vindo do Google ou da Apple: a etapa do e-mail corre sozinha; com erro, o aviso e Tentar de novo.
     private var identityStep: some View {
-        AuthScreen(leading: leading, action: back, icon: "person.crop.circle.badge.plus", title: "Criar uma conta no ODSign", subtitle: email) {
+        AuthScreen(leading: leading, action: back, icon: "person.crop.circle.badge.plus", title: "Olá! Boas-vindas ao ODSign", subtitle: email) {
             if signup == nil && (loading || (errors.general == nil && existing == nil)) {
                 ProgressView()
                     .controlSize(.large)
@@ -114,15 +114,17 @@ struct SignupView: View {
     }
 
     private var emailStep: some View {
-        AuthScreen(leading: leading, action: back, title: "Criar uma conta no ODSign", subtitle: "Insira seu e-mail para começar") {
+        AuthScreen(leading: leading, action: back, title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar") {
             banners
             OutlinedField("E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
             TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
-            AuthActions("Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue", action: {
+            AuthActions("Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue") {
                 Task { await start() }
-            }, secondaryTitle: "Já tenho conta", secondaryIdentifier: "signup-login", secondary: {
+            }
+        } footer: {
+            AuthFooterLink(title: "Entrar em uma conta existente", identifier: "signup-login") {
                 goToLogin(email.trimmingCharacters(in: .whitespaces))
-            })
+            }
         }
     }
 

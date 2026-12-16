@@ -28,7 +28,7 @@ struct LoginView: View {
     }
 
     var body: some View {
-        AuthScreen(leading: .close, action: close, title: "Fazer login", subtitle: "Use a sua conta do ODSign") {
+        AuthScreen(leading: .close, action: close, title: "Entre na sua conta do ODSign") {
             if let message = errors.general ?? app.loginError {
                 Callout(message)
             }
@@ -40,15 +40,13 @@ struct LoginView: View {
                 forgot(email)
             }
             .padding(.top, -12)
+            AuthActions("Entrar", enabled: ready, loading: loading, identifier: "login-button") {
+                Task { await signIn() }
+            }
+        } footer: {
             if app.authOptions.signup {
-                AuthActions("Entrar", enabled: ready, loading: loading, identifier: "login-button", action: {
-                    Task { await signIn() }
-                }, secondaryTitle: "Criar conta", secondaryIdentifier: "signup-button", secondary: {
+                AuthFooterLink(title: "Crie uma conta nova", identifier: "signup-button") {
                     signup(email)
-                })
-            } else {
-                AuthActions("Entrar", enabled: ready, loading: loading, identifier: "login-button") {
-                    Task { await signIn() }
                 }
             }
         }

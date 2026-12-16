@@ -87,7 +87,7 @@ final class ODSignUITests: XCTestCase {
         capture(app, "05-enviar")
     }
 
-    /// O cabeçalho único fica no lugar ao rolar a lista (fora da loja).
+    /// O cabeçalho único fica no lugar ao rolar a lista e o Menu continua abrindo a gaveta (fora da loja).
     func testHeaderStaysWhenScrolling() {
         let app = launch()
         openEnvelopes(app)
@@ -95,8 +95,12 @@ final class ODSignUITests: XCTestCase {
         app.swipeUp()
         app.swipeUp()
         for identifier in ["menu-button", "header-search", "header-notifications", "header-profile"] {
-            XCTAssertTrue(app.buttons[identifier].isHittable, "\(identifier) depois de rolar")
+            XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) depois de rolar")
         }
+        // O toque de verdade no lugar do botão (e não a conferência de acessibilidade, que conta as linhas roladas para
+        // fora da lista).
+        app.buttons["menu-button"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["nav-home"].waitForExistence(timeout: 5), "o Menu abre a gaveta depois de rolar")
     }
 
     func testSignNowOpensTheSigningPage() {
@@ -159,6 +163,9 @@ final class ODSignUITests: XCTestCase {
     func testDarkMode() {
         let app = launch(["-ODSignDark"])
         XCTAssertTrue(element(app, containing: "Boas-vindas, Carla").waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["menu-button"].waitForExistence(timeout: 5))
+        // A troca da abertura para o Início é animada: espera terminar antes da captura.
+        sleep(2)
         capture(app, "94-escuro-inicio")
         let task = row(app, startingWith: "Aditivo contratual")
         XCTAssertTrue(task.waitForExistence(timeout: 5))

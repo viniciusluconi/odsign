@@ -46,7 +46,7 @@ struct WelcomeView: View {
     @State private var apple = AppleAuthorization()
 
     var body: some View {
-        AuthScreen(leading: .none, action: {}, title: "Do combinado ao assinado.", subtitle: "Envie documentos para assinatura, acompanhe cada etapa e assine os seus pelo iPhone.") {
+        AuthScreen(leading: .none, action: {}, title: "Do combinado ao assinado.") {
             Image("WelcomeArt")
                 .resizable()
                 .scaledToFit()

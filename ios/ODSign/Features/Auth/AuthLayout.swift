@@ -165,6 +165,21 @@ struct AuthActions: View {
     }
 }
 
+/// Abaixo do cartão, o atalho para a outra tela (o slot `below` do `AuthLayout` do web): "Crie uma conta nova",
+/// "Entrar em uma conta existente".
+struct AuthFooterLink: View {
+    let title: String
+    var identifier: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action)
+            .pill(.text)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier(identifier ?? title)
+    }
+}
+
 /// Botão de texto à esquerda ("Esqueceu a senha?").
 struct AuthTextLink: View {
     let title: String
