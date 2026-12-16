@@ -1,0 +1,123 @@
+# App do Android (android/, docs/modulos/app-android.md).
+#
+# - Testes do núcleo e do app (Robolectric, sem emulador) no Linux, a cada push ou pull request que mexe em android/.
+# - Google Play, só no disparo manual (Actions › Android › Run workflow) ou por uma tag android-v*:
+#   "interno" gera o AAB assinado e o envia aos testes internos; "producao" envia à Produção como rascunho (para conferir
+#   e enviar à análise no Play Console); "situacao" só mostra as faixas.
+#
+# Sem chave de conta de serviço guardada: o envio usa a federação de identidade do Google Cloud (Workload Identity) com
+# o token OIDC do GitHub, restrita a este repositório (variáveis PLAY_WIF_PROVIDER e PLAY_SERVICE_ACCOUNT). Secrets da
+# assinatura (android/scripts/github-secrets.sh, rodado pelo dono): ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PROPERTIES e ANDROID_FIREBASE_PROPERTIES.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'ios/ODSignCore/Tests/ODSignCoreTests/Fixtures/**', '.github/workflows/android.yml']
+    tags: ['android-v*']
+  pull_request:
+    paths: ['android/**', 'ios/ODSignCore/Tests/ODSignCoreTests/Fixtures/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: O que rodar
+        type: choice
+        options: [testes, interno, producao, situacao]
+        default: testes
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Testes (Linux)
+    if: inputs.lane != 'situacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Núcleo e app
+        working-directory: android
+        run: ./gradlew --console=plain :core:test :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: relatorios-dos-testes
+          path: android/**/build/reports/tests
+          if-no-files-found: ignore
+
+  play:
+    name: Google Play
+    needs: tests
+    if: always() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && ((github.event_name == 'workflow_dispatch' && inputs.lane != 'testes') || startsWith(github.ref, 'refs/tags/android-v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: google-play
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        if: inputs.lane != 'situacao'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.lane != 'situacao'
+      - name: Assinatura e Firebase
+        if: inputs.lane != 'situacao'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+          ANDROID_FIREBASE_PROPERTIES: ${{ secrets.ANDROID_FIREBASE_PROPERTIES }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$ANDROID_KEYSTORE_PROPERTIES" || { echo "Faltam os secrets da assinatura (android/scripts/github-secrets.sh)."; exit 1; }
+          mkdir -p android/signing
+          (umask 077; echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/signing/odsign-upload.jks; printf '%s\n' "$ANDROID_KEYSTORE_PROPERTIES" > android/signing/keystore.properties)
+          if [ -n "$ANDROID_FIREBASE_PROPERTIES" ]; then printf '%s\n' "$ANDROID_FIREBASE_PROPERTIES" > android/firebase.properties; fi
+      - name: AAB assinado
+        if: inputs.lane != 'situacao'
+        working-directory: android
+        run: |
+          ./gradlew --console=plain :app:bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab > /dev/null
+      - name: Acesso ao Google Play (sem chave guardada)
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Enviar
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          LANE: ${{ inputs.lane || 'interno' }}
+        run: |
+          case "$LANE" in
+            situacao) php android/scripts/play.php status ;;
+            producao) php android/scripts/play.php upload android/app/build/outputs/bundle/release/app-release.aab --track=production --draft ;;
+            *) php android/scripts/play.php upload android/app/build/outputs/bundle/release/app-release.aab --track=internal ;;
+          esac
+          php android/scripts/play.php status
+      - name: Mapa de símbolos (R8) para os relatórios de falha
+        if: inputs.lane != 'situacao'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-mapping-${{ github.run_number }}
+          path: android/app/build/outputs/mapping/release
+          if-no-files-found: ignore
+      - name: Limpar a assinatura
+        if: always()
+        run: rm -rf android/signing android/firebase.properties

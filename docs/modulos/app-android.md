@@ -210,12 +210,31 @@ conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pel
 assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um cliente Android para cada SHA-1
 (`docs/modulos/app-login.md`).
 
+### Publicação pelo GitHub Actions (16/12/2026, decisão do dono)
+
+`.github/workflows/android.yml`:
+- **Testes** do núcleo e do app a cada push em `android/` (e nas fixtures).
+- **Envio ao Play**, no disparo manual (Actions › Android › Run workflow) ou por uma tag `android-v*`:
+  - `interno`: AAB assinado enviado aos testes internos, que saem na hora para os testadores;
+  - `producao`: enviado à Produção como rascunho, para conferir e mandar à análise no Play Console;
+  - `situacao`: só mostra as faixas.
+- **Script do envio:** `android/scripts/play.php` (Google Play Developer API, só PHP com curl). As notas da versão vêm do primeiro bloco de "Notas da versão" de `android/metadata/pt-BR/textos.md`.
+- **Sem chave de conta de serviço guardada:** o envio usa a federação de identidade do Google Cloud, no projeto `odsign-76992`.
+  - O pool `github` tem o provedor OIDC `github`, que só aceita o repositório `viniciusluconi/odsign`.
+  - A conta de serviço é a `github-play@odsign-76992.iam.gserviceaccount.com`, sem chave e com o papel Workload Identity User só para esse repositório.
+  - Ela foi convidada no Play Console só para o ODSign, com "Enviar para produção" e "Liberar apps para as faixas de teste".
+  - As APIs `androidpublisher`, `iamcredentials` e `sts` estão ligadas.
+  - Ambiente `google-play` do GitHub, variáveis `PLAY_WIF_PROVIDER` e `PLAY_SERVICE_ACCOUNT`.
+- **Secrets da assinatura**, no mesmo ambiente: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PROPERTIES` e `ANDROID_FIREBASE_PROPERTIES`. Quem grava é o dono, com `android/scripts/github-secrets.sh`, que lê os arquivos de `android/signing/` e o `android/firebase.properties` sem mostrar os valores.
+- **Versão:** o `versionCode` é o do `android/app/build.gradle.kts`, e cada envio precisa de um número novo.
+
 ## Resumo das regras
 
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
 9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone, com o Material Design 3 desde
 04/12/2026 (o iPhone no Liquid Glass desde 05/12/2026; só as cores do ODSign, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
 Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
-tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`), sem GitHub Actions; chave de upload só em
-`android/signing/` (fora do git). Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo
+tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`) e, desde 16/12/2026, também no GitHub
+Actions (`android.yml`: testes a cada push e, no disparo manual, AAB assinado enviado ao Play); chave de upload em
+`android/signing/` (fora do git) e no secret do ambiente `google-play` do GitHub. Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo
 do aviso; App Links pelo `/.well-known/assetlinks.json` com `ANDROID_CERT_SHA256`.

@@ -98,6 +98,10 @@ docker run --rm -v ~/.android-build/gradle/android-user:/k eclipse-temurin:21-jd
 
 Passo a passo da publicação em `docs/modulos/app-android.md` § 8.
 
+Pelo GitHub Actions (desde 16/12/2026): Actions › Android › Run workflow, com `interno` (testes internos) ou `producao`
+(rascunho na Produção). Antes da primeira vez, o dono grava os secrets da assinatura com
+`android/scripts/github-secrets.sh` (detalhes em `docs/modulos/app-android.md` § 8).
+
 ## Estrutura
 
 - `core/`: Kotlin puro (modelos da API, cliente HTTP com o login, o cadastro e a senha nova, regras e textos, telefone igual ao `App\Support\Phone`, dados
