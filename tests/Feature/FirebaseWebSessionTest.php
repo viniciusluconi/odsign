@@ -239,4 +239,65 @@ class FirebaseWebSessionTest extends TestCase
         $this->assertNotNull($user->fresh()->tokens_valid_after);
         Queue::assertPushed(RevokeFirebaseSessions::class, fn ($job) => $job->uid === $user->firebase_uid);
     }
+
+    public function test_session_opened_before_firebase_moves_to_its_cookie_silently(): void
+    {
+        $user = $this->person();
+
+        $response = $this->actingAs($user)->get(route('home'))->assertOk();
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull($this->firebaseCookie($response));
+        $this->assertSame($user->firebase_uid, session(FirebaseSessions::SESSION_KEY));
+    }
+
+    public function test_remember_me_of_the_old_session_becomes_the_long_firebase_cookie(): void
+    {
+        $user = $this->person();
+        $recaller = auth()->guard('web')->getRecallerName();
+
+        $response = $this->actingAs($user)->withCookie($recaller, 'antigo')->get(route('home'))->assertOk();
+
+        $cookie = $response->getCookie(FirebaseSessions::COOKIE);
+        $this->assertNotNull($cookie);
+        $this->assertGreaterThan(time() + 86400, $cookie->getExpiresTime());
+        $this->assertLessThan(time(), $response->getCookie($recaller)?->getExpiresTime() ?? PHP_INT_MAX);
+    }
+
+    public function test_old_session_without_the_feature_stays_as_it_was(): void
+    {
+        $user = $this->person(firebase: false);
+
+        $response = $this->actingAs($user)->get(route('home'))->assertOk();
+
+        $this->assertNull($this->firebaseCookie($response));
+        $this->assertNull(session(FirebaseSessions::SESSION_KEY));
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'createSessionCookie'));
+    }
+
+    public function test_firebase_down_keeps_the_old_session_and_waits_before_trying_again(): void
+    {
+        $user = $this->person();
+        $this->firebaseDown = true;
+
+        $this->actingAs($user)->get(route('home'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull(session(FirebaseSessions::SESSION_KEY));
+        $this->assertGreaterThan(time(), session(FirebaseSessions::ADOPT_RETRY_KEY));
+
+        $this->firebaseDown = false;
+        $this->get(route('home'))->assertOk();
+        $this->assertNull(session(FirebaseSessions::SESSION_KEY));
+    }
+
+    public function test_impersonation_and_posts_are_not_migrated(): void
+    {
+        $admin = $this->person(attributes: ['is_superadmin' => true]);
+        $target = User::factory()->create();
+
+        $response = $this->actingAs($target)->withSession(['impersonator_id' => $admin->id])->get(route('home'));
+
+        $this->assertNull($this->firebaseCookie($response));
+        $this->assertNull(session(FirebaseSessions::SESSION_KEY));
+    }
 }

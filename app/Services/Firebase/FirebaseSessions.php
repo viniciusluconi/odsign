@@ -31,6 +31,12 @@ class FirebaseSessions
     /** Sem o "Manter conectado": um dia no Firebase, e o cookie some ao fechar o navegador. */
     public const SHORT = 86400;
 
+    /** Na sessão do Laravel: até quando não tentar de novo a migração que falhou (adopt). */
+    public const ADOPT_RETRY_KEY = 'firebase_adopt_retry';
+
+    /** Intervalo entre as tentativas da migração silenciosa depois de uma falha do Firebase. */
+    public const ADOPT_RETRY = 600;
+
     public function __construct(protected FirebaseAuth $firebase, protected IdTokens $tokens) {}
 
     /** A sessão desta pessoa sai pelo Firebase. */
@@ -56,6 +62,33 @@ class FirebaseSessions
         }
         Cookie::queue(self::COOKIE, $cookie, $remember ? intdiv(FirebaseAuth::SESSION_MAX, 60) : 0, '/', null, $request->isSecure() || app()->isProduction(), true, false, 'lax');
         $request->session()->put(self::SESSION_KEY, $user->firebase_uid);
+
+        return true;
+    }
+
+    /**
+     * Migração silenciosa (Fase 5, site): uma sessão aberta antes da Fase 2, ou por um caminho sem o Firebase, passa ao
+     * cookie do Firebase na visita seguinte, sem pedir a senha de novo. Quem tinha o "Manter conectado" (o cookie de
+     * lembrar do Laravel) recebe o cookie de 14 dias, que passa a fazer esse papel, e o de lembrar sai. Falha do
+     * Firebase: a sessão segue como estava e a tentativa volta só depois de ADOPT_RETRY segundos.
+     */
+    public function adopt(Request $request, User $user, string $recaller): bool
+    {
+        $session = $request->session();
+        if (! $this->wanted($user) || (int) $session->get(self::ADOPT_RETRY_KEY, 0) > time()) {
+            return false;
+        }
+        $remember = $request->cookies->has($recaller);
+        if (! $this->open($request, $user, $remember)) {
+            $session->put(self::ADOPT_RETRY_KEY, time() + self::ADOPT_RETRY);
+
+            return false;
+        }
+        $session->forget(self::ADOPT_RETRY_KEY);
+        if ($remember) {
+            Cookie::queue(Cookie::forget($recaller));
+        }
+        Log::info('Firebase: sessão do site migrada para o cookie do Firebase', ['user' => $user->id, 'remember' => $remember]);
 
         return true;
     }
