@@ -15,27 +15,38 @@ enum SessionState: Equatable {
     case inactive(String)
 }
 
-/// Abas do app (a barra de abas do sistema, no vidro no iOS 26). Enviar documento é um botão (no Início e em Envelopes),
-/// não uma aba.
-enum AppTab: Hashable {
+/// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação escolhida) e
+/// Configurações. Enviar documento abre Preparar por cima; nada de plano, preço ou Superadmin.
+enum AppDestination: Hashable {
     case home
     case envelopes
+    case settings
+}
+
+/// Seções de Configurações (as do web que a API do app tem).
+enum SettingsSection: String, Hashable, CaseIterable, Identifiable {
+    case profile
+    case security
     case notifications
-    case account
+    case help
+    case deletion
+
+    var id: String { rawValue }
 }
 
-struct EnvelopeRoute: Hashable {
-    let id: String
+/// Telas empilhadas sobre a página da gaveta (a seta Voltar do cabeçalho no lugar do Menu).
+enum AppRoute: Hashable {
+    case envelope(String)
+    case audit(String)
+    case notifications
+    case search
+    case settings(SettingsSection)
 }
 
-struct AuditRoute: Hashable {
-    let id: String
-}
-
-/// Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver).
+/// Pedido para abrir Preparar (com os arquivos escolhidos no Início ou o que veio do "Compartilhar", quando houver).
 struct NewEnvelopeRequest: Identifiable {
     let id = UUID()
-    var file: UploadFile?
+    var files: [UploadFile] = []
 }
 
 struct Toast: Identifiable, Equatable {
@@ -46,7 +57,8 @@ struct Toast: Identifiable, Equatable {
     var symbol: String?
 }
 
-/// Estado do app: sessão, quem está logado, contadores, navegação entre abas e links que abrem uma tela.
+/// Estado do app: sessão, quem está logado, contadores, a página da gaveta, as telas empilhadas e os links que abrem uma
+/// tela.
 @Observable
 @MainActor
 final class AppModel {
@@ -54,14 +66,16 @@ final class AppModel {
     var me: Me?
     var summary: NotificationSummary = .zero
 
-    var selectedTab: AppTab = .home
-    var homePath = NavigationPath()
-    var envelopesPath = NavigationPath()
-    var notificationsPath = NavigationPath()
-    var accountPath = NavigationPath()
-    /// O filtro da lista de envelopes fica guardado ao trocar de aba ou voltar de um envelope.
+    /// A página escolhida na gaveta e as telas empilhadas sobre ela.
+    var destination: AppDestination = .home
+    var path: [AppRoute] = []
+    var isDrawerOpen = false
+    /// A situação da lista de envelopes fica guardada ao trocar de página ou voltar de um envelope.
     var envelopesFilter: EnvelopeFilter = .all
     var newEnvelope: NewEnvelopeRequest?
+    /// Início (números, o que aguarda a pessoa e os últimos envelopes), também lido pela gaveta (contadores e Recentes).
+    var home: HomeData?
+    var homeError: String?
 
     var signingIn = false
     var loginError: String?
@@ -69,6 +83,8 @@ final class AppModel {
     var toast: Toast?
     /// Confirmação no alerta do sistema, mostrada por cima de todo o app (RootView).
     var dialog: DialogRequest?
+    /// Página da web no Safari do app (ajuda, termos, privacidade, o perfil e a segurança no site).
+    var webPage: WebPage?
 
     var isLocked = false
     var lockEnabled: Bool {
@@ -201,11 +217,14 @@ final class AppModel {
         tokens.set(nil)
         me = nil
         summary = .zero
-        homePath = NavigationPath()
-        envelopesPath = NavigationPath()
-        notificationsPath = NavigationPath()
-        accountPath = NavigationPath()
-        selectedTab = .home
+        home = nil
+        homeError = nil
+        path = []
+        destination = .home
+        envelopesFilter = .all
+        isDrawerOpen = false
+        newEnvelope = nil
+        webPage = nil
         isLocked = false
         state = .signedOut
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
@@ -301,24 +320,87 @@ final class AppModel {
         Task { await refreshSummary() }
     }
 
+    // MARK: - Início
+
+    /// Início e a gaveta: os números, o que aguarda a pessoa e os últimos envelopes.
+    func loadHome() async {
+        do {
+            home = try await api.home()
+            homeError = nil
+        } catch {
+            homeError = message(for: error)
+        }
+    }
+
     // MARK: - Navegação
+
+    /// Uma página da gaveta: as telas empilhadas saem e a gaveta fecha.
+    func navigate(to destination: AppDestination) {
+        self.destination = destination
+        path = []
+        isDrawerOpen = false
+    }
+
+    /// Uma tela empilhada (a mesma duas vezes seguidas não empilha de novo).
+    func push(_ route: AppRoute) {
+        if path.last != route {
+            path.append(route)
+        }
+        isDrawerOpen = false
+    }
+
+    /// A seta Voltar do cabeçalho.
+    func goBack() {
+        if !path.isEmpty {
+            path.removeLast()
+        }
+    }
+
+    func showEnvelopes(_ filter: EnvelopeFilter) {
+        envelopesFilter = filter
+        navigate(to: .envelopes)
+    }
+
+    /// Abre um endereço da web no Safari do app.
+    func openWeb(_ address: String?) {
+        guard let address, let url = URL(string: address) else { return }
+        isDrawerOpen = false
+        webPage = WebPage(url: url)
+    }
+
+    /// Sair, com a confirmação antes (menu do perfil e Configurações).
+    func confirmSignOut() {
+        dialog = DialogRequest(title: "Sair do ODSign neste iPhone?", message: "O aparelho é desconectado e deixa de receber as notificações.", confirmTitle: "Sair", destructive: true) { [weak self] in
+            Task { await self?.signOut() }
+        }
+    }
+
+    func openNotifications() {
+        push(.notifications)
+    }
+
+    /// Configurações, numa seção (pelo menu do perfil) ou na lista delas (pela gaveta).
+    func openSettings(_ section: SettingsSection? = nil) {
+        destination = .settings
+        path = section.map { [.settings($0)] } ?? []
+        isDrawerOpen = false
+    }
 
     func open(_ link: DeepLink) {
         guard state == .signedIn else {
             pendingLink = link
             return
         }
+        isDrawerOpen = false
         switch link {
         case .envelope(let id):
-            selectedTab = .envelopes
-            var path = NavigationPath()
-            path.append(EnvelopeRoute(id: id))
-            envelopesPath = path
+            // A lista fica embaixo: Voltar leva a Envelopes.
+            destination = .envelopes
+            path = [.envelope(id)]
         case .notifications:
-            selectedTab = .notifications
-            notificationsPath = NavigationPath()
+            path = [.notifications]
         case .home:
-            selectedTab = .home
+            navigate(to: .home)
         }
     }
 
@@ -337,7 +419,8 @@ final class AppModel {
                 return
             }
             if state == .signedIn {
-                newEnvelope = NewEnvelopeRequest(file: file)
+                isDrawerOpen = false
+                newEnvelope = NewEnvelopeRequest(files: [file])
             } else {
                 toast = Toast(message: "Entre na sua conta para enviar o documento.", symbol: "person.crop.circle")
             }
@@ -348,18 +431,14 @@ final class AppModel {
         }
     }
 
-    func startNewEnvelope(file: UploadFile? = nil) {
+    /// Enviar documento (gaveta, Início e Envelopes): Preparar em tela cheia, com os arquivos já escolhidos.
+    func startNewEnvelope(files: [UploadFile] = []) {
         guard me?.user.canSend ?? false else {
             toast = Toast(message: "O seu perfil não envia envelopes. Fale com o administrador da conta.", isError: true)
             return
         }
-        newEnvelope = NewEnvelopeRequest(file: file)
-    }
-
-    func showEnvelopes(_ filter: EnvelopeFilter) {
-        envelopesFilter = filter
-        envelopesPath = NavigationPath()
-        selectedTab = .envelopes
+        isDrawerOpen = false
+        newEnvelope = NewEnvelopeRequest(files: files)
     }
 
     /// Lê um arquivo do sistema (com o acesso temporário do "Abrir com" ou do seletor de arquivos).

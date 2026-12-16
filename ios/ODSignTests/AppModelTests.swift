@@ -2,7 +2,8 @@
 import ODSignCore
 import XCTest
 
-/// Estado do app com o servidor falso: sessão, links que abrem uma tela e o arquivo do "Abrir com".
+/// Estado do app com o servidor falso: sessão, a gaveta e as telas empilhadas, links que abrem uma tela e o arquivo do
+/// "Abrir com".
 @MainActor
 final class AppModelTests: XCTestCase {
     func testDemoSessionStartsSignedIn() async {
@@ -16,18 +17,41 @@ final class AppModelTests: XCTestCase {
     func testUniversalLinkOpensTheEnvelope() async {
         let model = AppModel(mock: true)
         await model.start()
+        model.isDrawerOpen = true
         model.handleOpenURL(URL(string: "https://app.odsign.com.br/envelopes/0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")!)
-        XCTAssertEqual(model.selectedTab, .envelopes)
-        XCTAssertEqual(model.envelopesPath.count, 1)
+        XCTAssertEqual(model.destination, .envelopes, "Voltar leva à lista de envelopes")
+        XCTAssertEqual(model.path, [.envelope("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")])
+        XCTAssertFalse(model.isDrawerOpen)
 
         model.open(.notifications)
-        XCTAssertEqual(model.selectedTab, .notifications)
+        XCTAssertEqual(model.path, [.notifications])
     }
 
     func testLinkBeforeLoginWaitsForTheSession() {
         let model = AppModel(mock: false)
         model.open(.notifications)
-        XCTAssertEqual(model.selectedTab, .home, "sem sessão, o link espera o login")
+        XCTAssertTrue(model.path.isEmpty, "sem sessão, o link espera o login")
+        XCTAssertEqual(model.destination, .home)
+    }
+
+    func testDrawerChoicesCloseTheDrawerAndClearTheStack() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        model.push(.envelope("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01"))
+        model.push(.audit("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01"))
+        model.push(.audit("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01"))
+        XCTAssertEqual(model.path.count, 2, "a mesma tela não empilha duas vezes seguidas")
+        model.goBack()
+        XCTAssertEqual(model.path.count, 1)
+
+        model.isDrawerOpen = true
+        model.navigate(to: .home)
+        XCTAssertFalse(model.isDrawerOpen)
+        XCTAssertTrue(model.path.isEmpty)
+
+        model.openSettings(.security)
+        XCTAssertEqual(model.destination, .settings)
+        XCTAssertEqual(model.path, [.settings(.security)])
     }
 
     func testOpenedFileStartsANewEnvelope() async throws {
@@ -36,16 +60,27 @@ final class AppModelTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Contrato recebido.pdf")
         try SampleData.pdf.write(to: url)
         model.handleOpenURL(url)
-        XCTAssertEqual(model.newEnvelope?.file?.filename, "Contrato recebido.pdf")
-        XCTAssertEqual(model.newEnvelope?.file?.pages, 1)
+        XCTAssertEqual(model.newEnvelope?.files.first?.filename, "Contrato recebido.pdf")
+        XCTAssertEqual(model.newEnvelope?.files.first?.pages, 1)
     }
 
     func testShowEnvelopesKeepsTheFilter() async {
         let model = AppModel(mock: true)
         await model.start()
+        model.isDrawerOpen = true
         model.showEnvelopes(.completed)
-        XCTAssertEqual(model.selectedTab, .envelopes)
+        XCTAssertEqual(model.destination, .envelopes)
         XCTAssertEqual(model.envelopesFilter, .completed)
+        XCTAssertFalse(model.isDrawerOpen)
+    }
+
+    func testHomeFeedsTheDrawer() async {
+        let model = AppModel(mock: true)
+        await model.start()
+        await model.loadHome()
+        XCTAssertNotNil(model.home)
+        XCTAssertFalse(model.home?.recent.isEmpty ?? true, "Recentes da gaveta")
+        XCTAssertNil(model.homeError)
     }
 
     func testDeletedNotificationsLeaveTheListAtOnce() async {

@@ -2,7 +2,7 @@ import ODSignCore
 import UIKit
 import UserNotifications
 
-/// Push: o token do aparelho vai ao servidor; o toque no aviso abre o envelope ou a aba Notificações.
+/// Push: o token do aparelho vai ao servidor; o toque no aviso abre o envelope ou a página Notificações.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Aviso tocado com o app fechado: chega antes do estado do app existir e abre quando ele aparece.
     private var pendingLink: DeepLink?

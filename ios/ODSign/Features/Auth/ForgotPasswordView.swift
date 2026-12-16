@@ -23,21 +23,20 @@ struct ForgotPasswordView: View {
     }
 
     var body: some View {
-        AuthScreen(leading: .back, action: back) {
-            if let sent {
-                // Código por e-mail no desenho das telas de verificação do Google.
-                VerificationHeader(symbol: "envelope.open", title: "Digite o código", message: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.", highlight: sent.masked ?? email)
+        if let sent {
+            // Código por e-mail no desenho das contas do Google.
+            AuthScreen(leading: .back, action: back, icon: "envelope.open", title: "Digite o código", subtitle: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.", highlight: sent.masked ?? email) {
                 if let message = errors.general {
-                    NoticeBanner(message: message)
+                    Callout(message)
                 }
                 VerificationCodeField(code: $code, error: errors["code"], identifier: "reset-code")
-                AuthField(label: "Nova senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "reset-password")
-                VStack(alignment: .leading, spacing: 0) {
-                    AuthPrimaryButton(title: "Criar senha e entrar", enabled: code.count == 6 && !password.isEmpty, loading: loading, identifier: "reset-button") {
-                        Task { await reset() }
-                    }
+                OutlinedField("Nova senha", text: $password, supporting: "Pelo menos \(app.authOptions.passwordMin) caracteres.", error: errors["password"], secure: true, content: .newPassword, identifier: "reset-password")
+                VStack(spacing: 4) {
                     ResendCodeButton(seconds: sent.resendIn, sending: resending, round: resends) {
                         Task { await requestCode(resend: true) }
+                    }
+                    AuthActions("Criar senha e entrar", enabled: code.count == 6 && !password.isEmpty, loading: loading, identifier: "reset-button") {
+                        Task { await reset() }
                     }
                 }
                 TryAnotherWayList(options: [
@@ -45,16 +44,16 @@ struct ForgotPasswordView: View {
                         back()
                     },
                 ])
-            } else {
-                AuthHeading(title: "Esqueceu a senha?", subtitle: "Digite o e-mail da sua conta. Enviamos um código para você criar uma nova senha.")
+            }
+        } else {
+            AuthScreen(leading: .back, action: back, icon: "key", title: "Esqueceu a senha?", subtitle: "Digite o e-mail da sua conta. Enviamos um código para você criar uma nova senha.") {
                 if let message = errors.general {
-                    NoticeBanner(message: message)
+                    Callout(message)
                 }
-                AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "forgot-email")
-                AuthPrimaryButton(title: "Enviar código", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "forgot-button") {
+                OutlinedField("E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "forgot-email")
+                AuthActions("Enviar código", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "forgot-button") {
                     Task { await requestCode(resend: false) }
                 }
-                .padding(.top, 8)
             }
         }
     }

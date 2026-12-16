@@ -2,7 +2,7 @@ import ODSignCore
 import SwiftUI
 
 /// Verificação em duas etapas depois da senha, do Google, da Apple ou da nova senha (o `403` com `code: two_factor`;
-/// docs/modulos/app-login.md › Verificação em duas etapas), no desenho das telas de código: o código de 6 dígitos do
+/// docs/modulos/app-login.md › Verificação em duas etapas), no desenho das contas do Google: o código de 6 dígitos do
 /// app autenticador ou o enviado pelo WhatsApp (que o servidor já mandou com o desafio, com o Reenviar no `resend_in`),
 /// ou um código de recuperação em texto livre. "Tentar de outra forma" leva à outra forma.
 struct TwoFactorView: View {
@@ -46,44 +46,49 @@ struct TwoFactorView: View {
     }
 
     var body: some View {
-        AuthScreen(leading: leading, action: { restart(nil) }) {
-            header
+        AuthScreen(leading: leading, action: { restart(nil) }, icon: icon, title: title, subtitle: subtitle, highlight: phone.isEmpty ? nil : phone) {
             if let message = errors.general {
-                NoticeBanner(message: message)
+                Callout(message)
             }
             if mode == .recovery {
-                AuthField(label: "Código de recuperação", text: $recovery, error: errors["code"], content: .oneTimeCode, capitalization: .never, identifier: "two-factor-recovery")
+                OutlinedField("Código de recuperação", text: $recovery, error: errors["code"], content: .oneTimeCode, capitalization: .never, identifier: "two-factor-recovery")
             } else {
                 VerificationCodeField(code: $code, error: errors["code"], identifier: "two-factor-code")
             }
-            VStack(alignment: .leading, spacing: 0) {
-                AuthPrimaryButton(title: "Verificar", enabled: ready && !sending, loading: loading, identifier: "two-factor-button") {
-                    Task { await verify() }
-                }
+            VStack(spacing: 4) {
                 if mode == .whatsapp {
                     ResendCodeButton(seconds: sent?.resendIn ?? challenge.resendIn, sending: sending, round: rounds) {
                         Task { await resend() }
                     }
+                }
+                AuthActions("Verificar", enabled: ready && !sending, loading: loading, identifier: "two-factor-button") {
+                    Task { await verify() }
                 }
             }
             TryAnotherWayList(options: alternatives)
         }
     }
 
-    @ViewBuilder
-    private var header: some View {
+    private var icon: String {
+        switch mode {
+        case .authenticator: return "lock.shield"
+        case .whatsapp: return "message"
+        case .recovery: return "key"
+        }
+    }
+
+    private var title: String {
+        mode == .recovery ? "Use um código de recuperação" : "Verificação em duas etapas"
+    }
+
+    private var subtitle: String {
         switch mode {
         case .authenticator:
-            VerificationHeader(symbol: "lock.shield", title: "Verificação em duas etapas", message: "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign.")
+            return "Abra o app autenticador no seu celular e digite o código de 6 dígitos do ODSign."
         case .whatsapp:
-            VerificationHeader(
-                symbol: "message",
-                title: "Verificação em duas etapas",
-                message: phone.isEmpty ? "Enviamos um código de 6 dígitos pelo WhatsApp para o seu celular." : "Enviamos um código de 6 dígitos pelo WhatsApp para \(phone).",
-                highlight: phone.isEmpty ? nil : phone
-            )
+            return phone.isEmpty ? "Enviamos um código de 6 dígitos pelo WhatsApp para o seu celular." : "Enviamos um código de 6 dígitos pelo WhatsApp para \(phone)."
         case .recovery:
-            VerificationHeader(symbol: "key", title: "Use um código de recuperação", message: "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só.")
+            return "Digite um dos códigos de recuperação que você guardou ao ativar a verificação em duas etapas. Cada código vale uma vez só."
         }
     }
 

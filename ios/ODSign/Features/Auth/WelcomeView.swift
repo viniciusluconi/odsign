@@ -18,7 +18,7 @@ enum AuthEntry: Identifiable, Equatable {
     }
 }
 
-/// O painel das opções de entrada: "Primeiros passos" (cadastro) ou "Entrar" (já tem conta).
+/// A folha das opções de entrada: "Primeiros passos" (cadastro) ou "Entrar" (já tem conta).
 enum AuthSheetMode: String, Identifiable {
     case start, login
     var id: String { rawValue }
@@ -30,13 +30,12 @@ enum AuthRoute: Hashable {
     case twoFactor(TwoFactorChallenge)
 }
 
-/// Primeira tela de quem não entrou: o fundo do topo do site, "Do combinado ao assinado.", a ilustração e os dois
-/// caminhos em botões de vidro (docs/modulos/app-login.md). As opções abrem no painel de baixo; o e-mail, em tela cheia.
-/// As boas-vindas são sempre escuras; o que abre por cima segue a aparência do iPhone.
+/// Primeira tela de quem não entrou, no desenho da entrada do web (docs/modulos/app-login.md): o logotipo, a ilustração,
+/// "Do combinado ao assinado." e os dois caminhos. As opções (Google, Apple e e-mail) abrem numa folha; o e-mail, em
+/// tela cheia.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @ScaledMetric(relativeTo: .largeTitle) private var headline: CGFloat = 46
     @State private var sheet: AuthSheetMode?
     @State private var entry: AuthEntry?
     @State private var confirm: LinkConfirmation?
@@ -47,82 +46,40 @@ struct WelcomeView: View {
     @State private var apple = AppleAuthorization()
 
     var body: some View {
-        ZStack {
-            WelcomeBackground()
-            VStack(spacing: 0) {
-                Image("LogoHorizontalNegativo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 28)
-                    .accessibilityLabel("ODSign")
-                    .padding(.top, 20)
-                VStack(spacing: 0) {
-                    Text("Do combinado")
-                        .foregroundStyle(Color.white)
-                    Text("ao assinado.")
-                        .foregroundStyle(Theme.light)
+        AuthScreen(leading: .none, action: {}, title: "Do combinado ao assinado.", subtitle: "Envie documentos para assinatura, acompanhe cada etapa e assine os seus pelo iPhone.") {
+            Image("WelcomeArt")
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: 220)
+                .accessibilityHidden(true)
+            if let message = app.loginError {
+                Callout(message)
+            }
+            VStack(spacing: 12) {
+                Button("Primeiros passos") {
+                    // Sem o cadastro público, os dois caminhos levam às opções de entrar.
+                    open(app.authOptions.signup ? .start : .login)
                 }
-                .font(.system(size: min(headline, 58), weight: .bold))
-                .tracking(-0.6)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.top, 28)
-                .padding(.horizontal, 24)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                Image("WelcomeArt")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 520, maxHeight: .infinity)
-                    .accessibilityHidden(true)
-                VStack(spacing: 12) {
-                    if let message = app.loginError {
-                        NoticeBanner(message: message)
-                            .environment(\.colorScheme, .light)
-                            .padding(.bottom, 4)
-                    }
-                    GlassGroup(spacing: 12) {
-                        VStack(spacing: 12) {
-                            Button {
-                                // Sem o cadastro público, os dois caminhos levam às opções de entrar.
-                                open(app.authOptions.signup ? .start : .login)
-                            } label: {
-                                ButtonLabel("Primeiros passos", spinner: Theme.ink)
-                                    .foregroundStyle(Theme.ink)
-                            }
-                            .actionButton(.primary)
-                            .tint(.white)
-                            .accessibilityIdentifier("welcome-start")
-                            Button {
-                                open(.login)
-                            } label: {
-                                ButtonLabel("Já tenho uma conta")
-                                    .foregroundStyle(.white)
-                            }
-                            .actionButton(.secondary)
-                            .accessibilityIdentifier("welcome-login")
-                        }
-                    }
+                .pill(.filled, fullWidth: true)
+                .accessibilityIdentifier("welcome-start")
+                Button("Já tenho uma conta") {
+                    open(.login)
                 }
-                .frame(maxWidth: 520)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
+                .pill(.outlined, fullWidth: true)
+                .accessibilityIdentifier("welcome-login")
             }
         }
-        .preferredColorScheme(.dark)
         .task { await app.loadAuthOptions() }
         .sheet(item: $sheet, onDismiss: runAfterSheet) { mode in
             AuthOptionsSheet(mode: mode, busy: busy, error: sheetError, open: openPage) { choice in
                 choose(choice, from: mode)
             }
-            .preferredColorScheme(systemColorScheme())
             .environment(app)
         }
         .fullScreenCover(item: $entry) { entry in
             AuthFlowView(entry: entry) {
                 self.entry = nil
             }
-            .preferredColorScheme(systemColorScheme())
             .environment(app)
         }
         .sheet(item: $confirm, onDismiss: runAfterSheet) { pending in
@@ -131,12 +88,10 @@ struct WelcomeView: View {
                 afterSheet = { Task { await handle(result) } }
                 confirm = nil
             }
-            .presentationDetents([.medium, .large])
-            .preferredColorScheme(systemColorScheme())
+            .presentationCornerRadius(Theme.Radius.xl)
         }
         .sheet(item: $page) { page in
             SafariView(url: page.url).ignoresSafeArea()
-                .preferredColorScheme(systemColorScheme())
         }
     }
 
@@ -145,7 +100,7 @@ struct WelcomeView: View {
         sheet = mode
     }
 
-    /// A página dos termos abre depois de fechar o painel (uma janela por vez).
+    /// A página dos termos abre depois de fechar a folha (uma janela por vez).
     private func openPage(_ url: URL) {
         afterSheet = { page = WebPage(url: url) }
         sheet = nil
@@ -243,7 +198,7 @@ struct WelcomeView: View {
         }
     }
 
-    /// Abre as telas de e-mail em tela cheia depois de fechar o painel (uma janela por vez).
+    /// Abre as telas de e-mail em tela cheia depois de fechar a folha (uma janela por vez).
     private func present(_ next: AuthEntry) {
         if sheet != nil {
             afterSheet = { entry = next }
@@ -254,8 +209,8 @@ struct WelcomeView: View {
     }
 }
 
-/// Painel de baixo com as opções (no vidro do sistema no iOS 26): Google, Apple (quando o servidor oferece) e o e-mail,
-/// os termos e o X para fechar.
+/// A folha das opções (raio 28, no card): Google, Apple (quando o servidor oferece) e o e-mail nas linhas da entrada do
+/// web, os termos e o X para fechar.
 struct AuthOptionsSheet: View {
     enum Choice {
         case google(clientId: String)
@@ -270,7 +225,7 @@ struct AuthOptionsSheet: View {
     let error: String?
     let open: (URL) -> Void
     let choose: (Choice) -> Void
-    @State private var height: CGFloat = 520
+    @State private var height: CGFloat = 480
 
     init(mode: AuthSheetMode, busy: String?, error: String?, open: @escaping (URL) -> Void, choose: @escaping (Choice) -> Void) {
         self.mode = mode
@@ -282,55 +237,59 @@ struct AuthOptionsSheet: View {
 
     var body: some View {
         let options = app.authOptions
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center) {
                 Text(mode == .start ? "Primeiros passos" : "Entrar")
-                    .font(.title2.bold())
+                    .font(.title2)
+                    .foregroundStyle(Theme.onSurface)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 12)
-                CloseButton(label: "Cancelar") { choose(.cancel) }
+                IconButton("xmark", label: "Cancelar", identifier: "auth-options-close") {
+                    choose(.cancel)
+                }
+                .padding(.trailing, -12)
             }
-            .padding(.bottom, 4)
             if let error {
-                NoticeBanner(message: error)
+                Callout(error)
             }
-            GlassGroup(spacing: 12) {
-                VStack(spacing: 12) {
-                    if let google = options.google {
-                        AuthProviderButton(title: "Continuar com Google", loading: busy == "google", identifier: "google-button") {
-                            Image("GoogleLogo").resizable().scaledToFit()
-                        } action: {
-                            choose(.google(clientId: google.clientId))
-                        }
+            VStack(spacing: 0) {
+                RowDivider(leading: 0)
+                if let google = options.google {
+                    AuthOptionRow(title: "Continuar com o Google", loading: busy == "google", identifier: "google-button") {
+                        choose(.google(clientId: google.clientId))
+                    } mark: {
+                        Image("GoogleLogo").resizable().scaledToFit()
                     }
-                    if options.apple {
-                        AuthProviderButton(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
-                            Image(systemName: "apple.logo")
-                                .resizable()
-                                .scaledToFit()
-                                .foregroundStyle(Color.primary)
-                        } action: {
-                            choose(.apple)
-                        }
-                    }
-                    AuthProviderButton(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
-                        Image(systemName: mode == .start ? "envelope" : "person.crop.circle")
+                    RowDivider(leading: 0)
+                }
+                if options.apple {
+                    AuthOptionRow(title: "Continuar com a Apple", loading: busy == "apple", identifier: "apple-button") {
+                        choose(.apple)
+                    } mark: {
+                        Image(systemName: "apple.logo")
                             .resizable()
                             .scaledToFit()
-                            .foregroundStyle(Color.secondary)
-                    } action: {
-                        choose(.email)
+                            .foregroundStyle(Theme.onSurface)
                     }
+                    RowDivider(leading: 0)
                 }
+                AuthOptionRow(title: mode == .start ? "Continuar com um e-mail" : "Usar e-mail e senha", identifier: "email-button") {
+                    choose(.email)
+                } mark: {
+                    Image(systemName: mode == .start ? "envelope" : "person.crop.circle")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                }
+                RowDivider(leading: 0)
             }
+            .padding(.horizontal, -24)
             TermsText(options: options, open: open)
-                .padding(.top, 6)
         }
         .disabled(busy != nil)
         .padding(.horizontal, 24)
-        .padding(.top, 24)
+        .padding(.top, 20)
         .padding(.bottom, 16)
-        .frame(maxWidth: 560)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { proxy in
             Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
@@ -341,6 +300,8 @@ struct AuthOptionsSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(Theme.Radius.xl)
+        .presentationBackground(Theme.card)
         .interactiveDismissDisabled(busy != nil)
     }
 }
@@ -352,8 +313,8 @@ private struct SheetHeightKey: PreferenceKey {
     }
 }
 
-/// As telas de e-mail em tela cheia: o cadastro ou o login, que trocam entre si pelo atalho do pé, e a nova senha por
-/// cima.
+/// As telas de e-mail em tela cheia: o cadastro ou o login, que trocam entre si pelo atalho, e a nova senha e o código
+/// da verificação em duas etapas por cima.
 struct AuthFlowView: View {
     @Environment(AppModel.self) private var app
     @State private var current: AuthEntry
@@ -408,5 +369,50 @@ struct AuthFlowView: View {
             }
         }
         .tint(Theme.accent)
+    }
+}
+
+/// Conta que já existe com o e-mail do Google ou da Apple: a senha dela confirma a ligação (uma vez só).
+struct LinkConfirmation: Identifiable {
+    let id = UUID()
+    let email: String
+    let message: String
+    let retry: @Sendable (String) async throws -> AuthResult
+}
+
+struct LinkPasswordView: View {
+    let confirmation: LinkConfirmation
+    let done: (AuthResult) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var errors = FieldErrors()
+    @State private var loading = false
+
+    init(confirmation: LinkConfirmation, done: @escaping (AuthResult) -> Void) {
+        self.confirmation = confirmation
+        self.done = done
+    }
+
+    var body: some View {
+        NavigationStack {
+            AuthScreen(leading: .close, action: { dismiss() }, icon: "link", title: "Confirme que é você", subtitle: confirmation.message) {
+                if let message = errors.general {
+                    Callout(message)
+                }
+                OutlinedField("Senha da conta \(confirmation.email)", text: $password, error: errors["password"], secure: true, content: .password, identifier: "link-password")
+                AuthActions("Confirmar e entrar", enabled: !password.isEmpty, loading: loading, identifier: "link-confirm") {
+                    Task {
+                        errors = FieldErrors()
+                        loading = true
+                        defer { loading = false }
+                        do {
+                            done(try await confirmation.retry(password))
+                        } catch {
+                            errors = FieldErrors(error)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

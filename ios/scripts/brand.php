@@ -5,10 +5,10 @@
  *
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
- * - cores AccentColor (ultramar; no escuro, meio a meio com o azul claro, como o Theme.accent) e LaunchBackground
- *   (branco; preto no escuro), e o símbolo no azul claro para o modo escuro.
+ * - cores AccentColor (o `--accent-600` de palette.css: o ultramar; no escuro, o azul claro, como o Theme.accent) e
+ *   LaunchBackground (o canvas de palette.css, claro e escuro), e o símbolo no azul claro para o modo escuro.
  *
- * O app usa SF Symbols (05/12/2026, Liquid Glass): o único ícone do catálogo, Assets.xcassets/Icons/brand-whatsapp,
+ * O app usa SF Symbols (layout do app web, 16/12/2026): o único ícone do catálogo, Assets.xcassets/Icons/brand-whatsapp,
  * vem do gerador do app web, `node scripts/icons/build.mjs`.
  *
  * Uso: php ios/scripts/brand.php   (na raiz do repositório; precisa da extensão GD)
@@ -76,8 +76,8 @@ $color = fn (string $light, string $night) => [
     ],
     'info' => catalogInfo(),
 ];
-writeJson("{$assets}/AccentColor.colorset/Contents.json", $color('#2F4BE3', '#5F78F0'));
-writeJson("{$assets}/LaunchBackground.colorset/Contents.json", $color('#FFFFFF', '#000000'));
+writeJson("{$assets}/AccentColor.colorset/Contents.json", $color('#2F4BE3', '#A1C9FD'));
+writeJson("{$assets}/LaunchBackground.colorset/Contents.json", $color('#F7F9FD', '#101416'));
 
 // ---------------------------------------------------------------- ícone do app
 $iconSet = "{$assets}/AppIcon.appiconset";
