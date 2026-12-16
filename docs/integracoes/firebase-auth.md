@@ -40,7 +40,7 @@ A migração é em fases. Cada fase é desligada pela sua funcionalidade, e ning
 | 3. Apps (feita e ligada para todos, 16/12/2026; vale para quem tem o iOS 1.4.0 ou o Android 1.3.0) | O servidor liga o token do aparelho ao Firebase quando o app manda `X-ODSign-Session: firebase` e a pessoa tem `auth.firebase.apps` (`FirebaseDeviceSessions`, `api_tokens.firebase_uid`). O token passa a valer só com o ID token no `X-Firebase-Token` (`AuthenticateToken`). O app renova pelo `POST /api/app/auth/firebase/refresh`, sem o SDK do Firebase, e o aparelho já conectado liga a sessão pelo `POST /api/app/auth/firebase/session` sem a senha (o `GET /me` diz `firebase_session`). A senha nos apps é conferida no Firebase (`PasswordCheck`). Apps: iOS 1.4.0 (`ODSignCore`, `FirebaseKeychainStore`) e Android 1.3.0 (`core`, `KeystoreTokenStore`); contrato em `docs/modulos/app-login.md`. | Desligar `auth.firebase.apps`: a renovação responde `legacy`, o vínculo é desfeito e o token volta a valer sozinho. |
 | 4. Versão mínima (feita no código, 16/12/2026; nenhuma exigida) | Superadmin › Configurações › Apps do celular (`AppVersionController`, `Settings/Apps.vue`): a versão mínima de cada plataforma (ajustes `apps.min_version.ios` e `apps.min_version.android`) e as versões em uso (`user_devices`, em uso = visto nos últimos 30 dias), com quantos aparelhos cada valor barraria; uma versão que nenhum aparelho em uso tem é recusada. O middleware `EnsureAppVersion` (antes do token) lê o User-Agent (`ODSign-iOS/x.y.z`, `ODSign-Android/x.y.z`) e, abaixo da mínima, responde `403 {code: "inactive", update: true, minimum, message: "Esta versão do app ODSign não funciona mais. Atualize o app na App Store/no Google Play para continuar."}` em toda rota do app, inclusive na entrada. O `code: inactive` é a tela cheia que todas as versões publicadas já mostram (Tentar de novo e Sair). O modo de demonstração e os pedidos sem a versão passam. | Apagar a versão mínima em Superadmin › Configurações › Apps do celular. |
 | 5. Fonte única (site: migração silenciosa feita, 16/12/2026) | **Site:** a sessão aberta antes da Fase 2 (ou com a funcionalidade desligada) passa ao cookie do Firebase na primeira página aberta (pedido GET) com `auth.firebase.web`, sem pedir a senha (`FirebaseSessions::adopt`, pelo middleware `FirebaseSession`); quem tinha o "Manter conectado" recebe o cookie de 14 dias e o cookie de lembrar do Laravel sai; fora do "acessar como"; falha do Firebase deixa a sessão como estava e só tenta de novo 10 minutos depois. As conferências de antes valem porque todo corte de sessões (`revoke`) também apaga as sessões do Laravel e troca o `remember_token`. **Apps (a fazer, depois da versão mínima):** os tokens `ods_` que não estão ligados ao Firebase deixam de valer. O bcrypt local continua como reserva. | Site: desligar `auth.firebase.web` (a sessão migrada termina e a pessoa entra de novo pelo caminho antigo). Apps: religar a aceitação antiga. |
-| 6. Duas etapas | Identity Platform; MFA com TOTP e SMS; o Superadmin exige `sign_in_second_factor`; sai o WhatsApp. | Desligar `auth.firebase.mfa` antes do prazo. |
+| 6. Duas etapas (Identity Platform e MFA ligados no projeto, 16/12/2026; nada no código ainda) | Identity Platform; MFA com TOTP e SMS; o Superadmin exige `sign_in_second_factor`; sai o WhatsApp. | Desligar `auth.firebase.mfa` antes do prazo. |
 | 7. Limpeza | Só com nova decisão. | — |
 
 O plano completo, com os arquivos de cada fase: `docs/relatorios/2026-12-firebase-auth-plano.md`.
@@ -54,6 +54,16 @@ O plano completo, com os arquivos de cada fase: `docs/relatorios/2026-12-firebas
   - O Superadmin com o ajuste ao vivo (HMR) recebe as telas do Vite, que deixam de valer junto com a sessão.
   - Por isso o login montado por elas dava 404 e o Sair parecia não fazer nada. O problema já existia antes do Firebase.
 
+
+### Fase 6: o que o teste de 16/12/2026 mostrou
+
+Com um usuário de teste (`mfa-teste-claude`, já excluído) e um número de teste do Firebase (já retirado):
+- **Cadastro do fator** (`accounts/mfaEnrollment:start` e `finalize`) só aceita o ID token de uma entrada de primeiro fator (senha ou provedor). Com o ID token do custom token, o Firebase responde `UNSUPPORTED_FIRST_FACTOR`. O `displayName` do fator é obrigatório.
+- **TOTP pelo servidor funciona:** o `start` devolve o segredo em base32 (SHA1, 6 dígitos, 30 s), e o servidor monta o QR Code. O mesmo código não vale duas vezes na mesma janela.
+- **Entrada com senha** (`accounts:signInWithPassword`) de quem tem fator devolve `mfaPendingCredential` e `mfaInfo`, sem o ID token; o `mfaSignIn:finalize` com o código devolve o ID token com `sign_in_second_factor` (`totp` ou `phone`), que se mantém no cookie de sessão e na renovação pelo refresh token.
+- **O custom token pula a segunda etapa** (`sign_in_provider: custom`, sem `sign_in_second_factor`). A segunda etapa do Firebase só vale nas entradas por senha ou provedor, e a sessão tem de nascer do ID token do `finalize`, não do custom token.
+- **SMS pelo servidor, sem reCAPTCHA**, funcionou no cadastro e na entrada com o número de teste, que dispensa a verificação do aplicativo. Com um número real, ainda não testado.
+- **O Admin tira os fatores** (`accounts:update` com `mfa.enrollments` vazio), para os códigos de recuperação.
 
 ### Fase 2: por que pelo servidor e não pelo SDK no navegador
 
@@ -98,7 +108,7 @@ Conferido e alterado pelo Claude in Chrome, a pedido do dono.
 | Política de senha | Mínimo de 6 e máximo de 4096, modo Notificar (não barra a entrada), sem exigência de tipo de caractere: igual à regra do ODSign. |
 | Vinculação de contas | Vincular contas que usam o mesmo e-mail (padrão). |
 | Domínios autorizados | `localhost`, `odsign-76992.firebaseapp.com`, `odsign-76992.web.app` e `app.odsign.com.br`. |
-| Identity Platform | Não ativado (cota de 1.000 SMS por dia). Só na Fase 6. |
+| Identity Platform | Ativado em 16/12/2026 com a confirmação do dono (sem volta), pela API (`identityPlatform:initializeAuth`, conta de serviço com o escopo `cloud-platform`). MFA do projeto ligado (`mfa.state ENABLED`, SMS `PHONE_SMS` e TOTP com `adjacentIntervals` 5); só vale para quem cadastra um fator, e ninguém cadastrou: nada mudou para os clientes. |
 | Usuários | 0, porque os do SMS são apagados em seguida. |
 
 **Teste real da importação (16/12/2026):**
