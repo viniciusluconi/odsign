@@ -36,7 +36,7 @@ A migração é em fases. Cada fase é desligada pela sua funcionalidade, e ning
 |---|---|---|
 | 0. Base (feita, 16/12/2026) | Console configurado; `FirebaseAuth` (REST); `IdTokens::firebase` e `firebaseSession`; colunas `firebase_uid`, `firebase_synced_at` e `tokens_valid_after`; funcionalidades `auth.firebase.web`, `auth.firebase.apps` e `auth.firebase.mfa`, de base e desligadas; `php artisan firebase:check`. Nenhum efeito para os clientes. | Nada a fazer. |
 | 1. Espelho (feita, 16/12/2026) | `FirebaseMirror`: `firebase:import-users` copia todos os usuários (bcrypt, sem redefinir senha) e liga o ajuste `firebase.mirror`; o `SyncFirebaseUser` regrava a cópia pela fila quando mudam e-mail, senha, nome, situação, e-mail confirmado ou os vínculos (`UserIdentity`); o `ForgetFirebaseAccount` apaga a cópia de quem é excluído; o `firebase:audit` confere tudo. A entrada continua a de hoje. Liberada pela Política 2.18 (publicada em 16/12/2026, com o aviso aos administradores). | `php artisan firebase:purge --confirm`: desliga o espelho, exclui as cópias `ods-*` e apaga os vínculos. |
-| 2. Site | Entrada pelo SDK web; cookie de sessão; guard `firebase` que, na transição, aceita também a sessão antiga; troca silenciosa por custom token; senha sempre trocada pelos endpoints do ODSign, que gravam nos dois lados. | Desligar `auth.firebase.web`: as senhas locais continuam valendo. |
+| 2. Site (feita, 16/12/2026) | Para quem tem `auth.firebase.web` (ligada por usuário, a começar pelo Superadmin): a senha é conferida no Firebase (`FirebaseAuth::checkPassword`, pelo servidor); a entrada (`LoginHandoffs::finish`) cria o cookie de sessão do Firebase (`FirebaseSessions::open`: custom token do usuário já conferido, trocado por um ID token e pelo `createSessionCookie`, 14 dias com o "Manter conectado" ou 1 dia e só até fechar o navegador) no cookie `ods_firebase_session`, que substitui o "Manter conectado" do Laravel; o middleware `FirebaseSession` confere o cookie a cada pedido (assinatura, dono, `users.tokens_valid_after`, pessoa podendo entrar; no "acessar como", o do Superadmin) e reabre a sessão do Laravel expirada (`LoginHandoffs::resume`); Sair apaga o cookie; Superadmin › Encerrar sessões, bloqueio, exclusão, revogação de Superadmin e o vínculo do Google pelo convite cortam as sessões (`FirebaseSessions::revoke`, na hora no ODSign e, pela fila, no Firebase). | Desligar `auth.firebase.web`: a sessão aberta pelo Firebase termina no pedido seguinte, e a entrada volta à de antes. |
 | 3. Apps | iOS 1.4.0 e Android 1.3.0 com o FirebaseAuth; o `auth.token:device` aceita o ID token além do `ods_`; `POST /api/app/auth/firebase/migrar` troca o `ods_` sem pedir a senha; `auth/options.firebase` escolhe o caminho. | Desligar `auth.firebase.apps`. |
 | 4. Versão mínima | Por plataforma, no Superadmin; `403 {code: "update", message}`, que as versões antigas já mostram. | Apagar a versão mínima. |
 | 5. Fonte única | O formulário antigo e os tokens `ods_` deixam de valer. O bcrypt local continua como reserva. | Religar a aceitação antiga. |
@@ -44,6 +44,30 @@ A migração é em fases. Cada fase é desligada pela sua funcionalidade, e ning
 | 7. Limpeza | Só com nova decisão. | — |
 
 O plano completo, com os arquivos de cada fase: `docs/relatorios/2026-12-firebase-auth-plano.md`.
+
+### Fase 2: por que pelo servidor e não pelo SDK no navegador
+
+O plano previa o SDK do Firebase no navegador. Na implementação, a conferência foi feita pelo servidor, pela mesma API
+pública que o SDK usa (`accounts:signInWithPassword` e `accounts:signInWithCustomToken`, com a chave Web e o Referer do
+app), e o cookie de sessão sai do `createSessionCookie`. A sessão é a do Firebase do mesmo jeito: vale enquanto o cookie
+dele valer. Ganhos:
+- a tela de login não muda;
+- continuam valendo a verificação em duas etapas do ODSign (até a Fase 6), o limite de tentativas, o alerta de 5 senhas erradas e o "acessar como";
+- não há pop-up, proxy `/__/auth` nem o problema de armazenamento de terceiros do Safari;
+- a ligação vale por usuário, porque a pessoa só é reconhecida depois do e-mail.
+
+Reservas, para ninguém ficar sem entrar:
+- **Firebase fora do ar:** a senha do ODSign vale e a sessão é a de antes.
+- **Cópia do Firebase sem a senha nova** (troca ainda na fila): a senha do ODSign vale e a cópia é regravada na hora.
+
+Limite conhecido: todas as conferências saem do IP do servidor, e o bloqueio automático do Firebase por IP poderia
+atingir todos de uma vez num ataque de força bruta. O limite do ODSign (5 por minuto por e-mail e IP) vem antes, e o
+volume atual é pequeno; conferir de novo antes de ligar para todos.
+
+A redefinição de senha continua a do ODSign: o link e o código saem pelo `Notifier`, e a senha nova vai à cópia pelo
+espelho. O link de ação do Firebase (`FirebaseAuth::actionLink`) fica para a Fase 5, quando o Firebase passa a ser a
+única fonte da senha.
+
 
 ## Credenciais (lidas na hora, nenhum segredo novo)
 

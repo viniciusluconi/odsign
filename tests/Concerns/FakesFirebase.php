@@ -1,0 +1,128 @@
+<?php
+
+namespace Tests\Concerns;
+
+use App\Models\Integration;
+use App\Services\Auth\IdTokens;
+use App\Services\Push\FcmClient;
+use App\Services\Sms\FirebasePhoneAuth;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Firebase Authentication falso para os testes (docs/integracoes/firebase-auth.md): chave RSA de teste no lugar das
+ * chaves do Google, as cópias importadas guardadas em $remote, a conferência da senha pelo bcrypt importado, a troca do
+ * custom token e o cookie de sessão assinados com a mesma chave. Nenhuma chamada sai do teste.
+ */
+trait FakesFirebase
+{
+    protected const PROJECT = 'odsign-teste';
+
+    protected string $rsa;
+
+    protected string $publicPem;
+
+    /** @var array<string, array<string, mixed>> cópias guardadas pelo Firebase falso */
+    protected array $remote = [];
+
+    /** O Firebase não responde (503). */
+    protected bool $firebaseDown = false;
+
+    protected function fakeFirebase(): void
+    {
+        Http::preventStrayRequests();
+        Cache::flush();
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        openssl_pkey_export($key, $pem);
+        $this->rsa = $pem;
+        $details = openssl_pkey_get_details($key);
+        $this->publicPem = $details['key'];
+        $b64 = fn (string $v) => rtrim(strtr(base64_encode($v), '+/', '-_'), '=');
+        $csr = openssl_csr_new(['commonName' => 'teste'], $key);
+        openssl_x509_export(openssl_csr_sign($csr, null, $key, 1), $cert);
+        Http::fake([
+            IdTokens::FIREBASE_KEYS => Http::response(['keys' => [['kty' => 'RSA', 'kid' => 'fb', 'use' => 'sig', 'alg' => 'RS256', 'n' => $b64($details['rsa']['n']), 'e' => $b64($details['rsa']['e'])]]]),
+            IdTokens::FIREBASE_SESSION_KEYS => Http::response(['sess' => $cert]),
+            FcmClient::TOKEN_URI => Http::response(['access_token' => 'token-de-acesso']),
+            'https://identitytoolkit.googleapis.com/*' => fn (Request $r) => $this->firebaseResponse($r),
+        ]);
+        Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => [
+            'api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => self::PROJECT, 'app_id' => '1:1234567890:web:abc123def456',
+        ]]);
+        config(['mobile.fcm.service_account' => json_encode([
+            'project_id' => self::PROJECT, 'client_email' => 'firebase-adminsdk@'.self::PROJECT.'.iam.gserviceaccount.com', 'private_key' => $this->rsa,
+        ])]);
+    }
+
+    protected function firebaseResponse(Request $r): mixed
+    {
+        if ($this->firebaseDown) {
+            return Http::response(['error' => ['message' => 'UNAVAILABLE']], 503);
+        }
+        $url = $r->url();
+        if (str_contains($url, 'accounts:signInWithPassword')) {
+            foreach ($this->remote as $uid => $user) {
+                if (($user['email'] ?? null) === $r['email'] && isset($user['passwordHash']) && password_verify($r['password'], base64_decode($user['passwordHash']))) {
+                    return Http::response(['localId' => $uid, 'idToken' => $this->idToken(['sub' => $uid])]);
+                }
+            }
+
+            return Http::response(['error' => ['message' => 'INVALID_LOGIN_CREDENTIALS']], 400);
+        }
+        if (str_contains($url, 'accounts:signInWithCustomToken')) {
+            $claims = json_decode(base64_decode(strtr(explode('.', $r['token'])[1], '-_', '+/')), true);
+
+            return Http::response(['idToken' => $this->idToken(['sub' => $claims['uid']])]);
+        }
+        if (str_ends_with($url, ':createSessionCookie')) {
+            $claims = json_decode(base64_decode(strtr(explode('.', $r['idToken'])[1], '-_', '+/')), true);
+
+            return Http::response(['sessionCookie' => $this->sessionCookie($claims['sub'], (int) $r['validDuration'])]);
+        }
+        if (str_ends_with($url, 'accounts:batchCreate')) {
+            $errors = [];
+            foreach ($r['users'] as $i => $user) {
+                if ($user['localId'] === 'erro') {
+                    $errors[] = ['index' => $i, 'message' => 'email exists'];
+
+                    continue;
+                }
+                $this->remote[$user['localId']] = $user + ['providerUserInfo' => []];
+            }
+
+            return Http::response($errors ? ['error' => $errors] : []);
+        }
+        if (str_ends_with($url, 'accounts:lookup')) {
+            return Http::response(['users' => array_values(array_intersect_key($this->remote, array_flip($r['localId'])))]);
+        }
+        if (str_ends_with($url, 'accounts:batchDelete')) {
+            foreach ($r['localIds'] as $uid) {
+                unset($this->remote[$uid]);
+            }
+
+            return Http::response([]);
+        }
+
+        return Http::response(str_ends_with($url, 'accounts:query') ? ['recordsCount' => '3'] : []);
+    }
+
+    /** ID token do Firebase assinado com a chave de teste. */
+    protected function idToken(array $claims = [], string $kid = 'fb'): string
+    {
+        return JWT::encode($claims + [
+            'iss' => 'https://securetoken.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => 'ods-1',
+            'auth_time' => time(), 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'password'],
+        ], $this->rsa, 'RS256', $kid);
+    }
+
+    /** Cookie de sessão do Firebase assinado com a chave de teste. */
+    protected function sessionCookie(string $uid, int $seconds = 3600, ?int $authTime = null): string
+    {
+        return JWT::encode([
+            'iss' => 'https://session.firebase.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => $uid,
+            'auth_time' => $authTime ?? time(), 'iat' => time(), 'exp' => time() + $seconds,
+        ], $this->rsa, 'RS256', 'sess');
+    }
+}

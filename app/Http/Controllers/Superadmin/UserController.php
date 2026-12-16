@@ -13,6 +13,7 @@ use App\Models\Feature;
 use App\Models\User;
 use App\Services\Erasure;
 use App\Services\FeatureManager;
+use App\Services\Firebase\FirebaseSessions;
 use App\Services\PhoneVerification;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
@@ -219,6 +220,7 @@ class UserController extends Controller
     {
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
+        app(FirebaseSessions::class)->revoke($user);
     }
 
     /** Exclusão definitiva: os envelopes, modelos e pastas passam para o administrador da conta (Erasure::user). */

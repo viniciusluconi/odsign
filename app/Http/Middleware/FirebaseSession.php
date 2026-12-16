@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\User;
+use App\Services\Auth\LoginHandoffs;
+use App\Services\Firebase\FirebaseSessions;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Sessão do site pelo Firebase (FirebaseSessions, Fase 2): numa sessão aberta pelo cookie do Firebase, o cookie é
+ * conferido a cada pedido. Sem ele, vencido, cortado (Encerrar sessões, bloqueio) ou de outra pessoa, a sessão termina
+ * e a pessoa volta ao login. No "acessar como", o cookie é o do Superadmin que acessa. Quando a sessão do Laravel expira
+ * antes do cookie, ela é reaberta pelo LoginHandoffs::resume. Sessões abertas sem o Firebase seguem como antes.
+ */
+class FirebaseSession
+{
+    public function __construct(protected FirebaseSessions $sessions) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! $request->hasSession()) {
+            return $next($request);
+        }
+        $session = $request->session();
+        $cookie = $request->cookie(FirebaseSessions::COOKIE);
+        $cookie = is_string($cookie) ? $cookie : null;
+        $uid = $session->get(FirebaseSessions::SESSION_KEY);
+        $guard = Auth::guard('web');
+
+        if (is_string($uid) && $uid !== '') {
+            $owner = $this->sessions->owner($cookie);
+            $expected = $session->has('impersonator_id') ? User::find($session->get('impersonator_id')) : $guard->user();
+            if (! $owner || ! $expected || ! $owner->is($expected) || $owner->firebase_uid !== $uid) {
+                return $this->end($request);
+            }
+        } elseif ($cookie !== null && ! $guard->check()) {
+            $owner = $this->sessions->owner($cookie);
+            if ($owner && $this->sessions->wanted($owner)) {
+                app(LoginHandoffs::class)->resume($request, $owner);
+            } else {
+                $this->sessions->close($request);
+            }
+        }
+
+        return $next($request);
+    }
+
+    protected function end(Request $request): Response
+    {
+        $this->sessions->close($request);
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['message' => 'Sua sessão terminou. Entre de novo.'], 401);
+        }
+
+        return redirect()->route('login', ['aviso' => 'expirou']);
+    }
+}

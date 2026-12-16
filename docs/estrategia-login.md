@@ -388,6 +388,17 @@ por ela no fim.
 - **Log de atividades:** `two_factor_enabled` (com a forma e, na troca, `switched`), `two_factor_disabled`,
   `two_factor_codes` e `two_factor_recovery_used`.
 
+## 11a. Firebase Authentication (16/12/2026)
+
+Toda forma de entrar migra para o Firebase Authentication, em fases: `docs/integracoes/firebase-auth.md`.
+- **Fase 1:** o Firebase guarda uma cópia de cada usuário, com o bcrypt da senha, pelo `FirebaseMirror`.
+- **Fase 2:** para quem tem `auth.firebase.web`, a senha do site é conferida no Firebase, e a sessão vale enquanto o
+  cookie de sessão do Firebase valer.
+  - O cookie (`ods_firebase_session`) é criado pelo `LoginHandoffs::finish`, depois de todas as conferências, inclusive a
+    verificação em duas etapas, e é conferido pelo middleware `FirebaseSession`.
+  - As formas de entrar, a verificação em duas etapas, os códigos e o "acessar como" continuam os desta página. O que
+    muda é quem guarda e corta a sessão.
+
 ## 12. Depois (fora deste plano)
 
 - **Aviso e sessões:** aviso de novo acesso (no sino e por e-mail) e **Sessões ativas** em Configurações, com a opção

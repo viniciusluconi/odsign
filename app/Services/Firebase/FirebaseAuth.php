@@ -230,6 +230,76 @@ class FirebaseAuth
         return $link;
     }
 
+    /** Chave da API Web do projeto (pública, a mesma do SDK), da integração firebase_sms. */
+    public function apiKey(): ?string
+    {
+        $key = trim((string) (($this->phone->integration()?->credentials ?? [])['api_key'] ?? ''));
+
+        return preg_match('/^AIza[0-9A-Za-z_-]{30,}$/', $key) ? $key : null;
+    }
+
+    /**
+     * Confere e-mail e senha no Firebase (accounts:signInWithPassword, pelo servidor, com o Referer do app, que a
+     * restrição da chave exige).
+     *
+     * @return string|null o uid do Firebase, ou null com e-mail ou senha errados
+     *
+     * @throws FirebaseUnavailable sem resposta do Firebase (quem chama decide a reserva)
+     * @throws RuntimeException muitas tentativas ou usuário desativado no Firebase
+     */
+    public function checkPassword(string $email, #[\SensitiveParameter] string $password): ?string
+    {
+        $response = $this->client('accounts:signInWithPassword', ['email' => strtolower($email), 'password' => $password, 'returnSecureToken' => true]);
+        if ($response->successful()) {
+            return (string) $response->json('localId');
+        }
+        $reason = (string) $response->json('error.message');
+        if (preg_match('/^(INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND)/', $reason)) {
+            return null;
+        }
+        if (str_starts_with($reason, 'TOO_MANY_ATTEMPTS_TRY_LATER')) {
+            throw new RuntimeException('Muitas tentativas de entrar. Espere alguns minutos e tente de novo.');
+        }
+        if (str_starts_with($reason, 'USER_DISABLED')) {
+            throw new RuntimeException('Usuário bloqueado.');
+        }
+
+        throw new FirebaseUnavailable("O Firebase não conferiu a senha ({$reason}).");
+    }
+
+    /**
+     * Troca um custom token por um ID token do Firebase (accounts:signInWithCustomToken), para abrir a sessão de quem o
+     * ODSign já conferiu.
+     */
+    public function exchangeCustomToken(string $customToken): string
+    {
+        $response = $this->client('accounts:signInWithCustomToken', ['token' => $customToken, 'returnSecureToken' => true]);
+        $token = (string) $response->json('idToken');
+        if (! $response->successful() || $token === '') {
+            throw new FirebaseUnavailable('O Firebase não abriu a sessão ('.($response->json('error.message') ?? 'HTTP '.$response->status()).').');
+        }
+
+        return $token;
+    }
+
+    /** Chamada pública (chave da API Web), como faria o SDK do navegador. @param  array<string, mixed>  $body */
+    protected function client(string $method, array $body): Response
+    {
+        $key = $this->apiKey() ?? throw new FirebaseUnavailable('Chave da API Web do Firebase não configurada.');
+        try {
+            $response = Http::acceptJson()->timeout(10)
+                ->withHeaders(['Referer' => rtrim((string) config('app.url'), '/').'/'])
+                ->post('https://identitytoolkit.googleapis.com/v1/'.$method.'?key='.urlencode($key), $body);
+        } catch (ConnectionException) {
+            throw new FirebaseUnavailable('Sem resposta do Firebase.');
+        }
+        if ($response->serverError() || $response->status() === 403) {
+            throw new FirebaseUnavailable('O Firebase recusou o pedido (HTTP '.$response->status().').');
+        }
+
+        return $response;
+    }
+
     /** Quantos usuários o projeto tem (teste da conta de serviço e conferência da importação). */
     public function count(): int
     {

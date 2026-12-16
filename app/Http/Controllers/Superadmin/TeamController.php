@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\FeatureManager;
+use App\Services\Firebase\FirebaseSessions;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -117,6 +118,7 @@ class TeamController extends Controller
         $fm->flush();
         DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
+        app(FirebaseSessions::class)->revoke($user);
 
         return back()->with('success', "Acesso de Superadmin revogado de {$user->name}.");
     }

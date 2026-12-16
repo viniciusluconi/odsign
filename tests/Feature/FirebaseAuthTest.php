@@ -4,14 +4,11 @@ namespace Tests\Feature;
 
 use App\Jobs\ForgetFirebaseAccount;
 use App\Jobs\SyncFirebaseUser;
-use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\Auth\IdTokens;
 use App\Services\Firebase\FirebaseAuth;
 use App\Services\Firebase\FirebaseMirror;
-use App\Services\Push\FcmClient;
-use App\Services\Sms\FirebasePhoneAuth;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Http\Client\Request;
@@ -19,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use RuntimeException;
+use Tests\Concerns\FakesFirebase;
 use Tests\TestCase;
 
 /**
@@ -28,83 +26,12 @@ use Tests\TestCase;
  */
 class FirebaseAuthTest extends TestCase
 {
-    protected const PROJECT = 'odsign-teste';
-
-    protected string $rsa;
-
-    protected string $publicPem;
+    use FakesFirebase;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Http::preventStrayRequests();
-        Cache::flush();
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        openssl_pkey_export($key, $pem);
-        $this->rsa = $pem;
-        $details = openssl_pkey_get_details($key);
-        $this->publicPem = $details['key'];
-        $b64 = fn (string $v) => rtrim(strtr(base64_encode($v), '+/', '-_'), '=');
-        $csr = openssl_csr_new(['commonName' => 'teste'], $key);
-        openssl_x509_export(openssl_csr_sign($csr, null, $key, 1), $cert);
-        Http::fake([
-            IdTokens::FIREBASE_KEYS => Http::response(['keys' => [['kty' => 'RSA', 'kid' => 'fb', 'use' => 'sig', 'alg' => 'RS256', 'n' => $b64($details['rsa']['n']), 'e' => $b64($details['rsa']['e'])]]]),
-            IdTokens::FIREBASE_SESSION_KEYS => Http::response(['sess' => $cert]),
-            FcmClient::TOKEN_URI => Http::response(['access_token' => 'token-de-acesso']),
-            FirebaseAuth::BASE.'*' => fn (Request $r) => Http::response($this->firebaseResponse($r)),
-        ]);
-        Integration::create(['type' => FirebasePhoneAuth::INTEGRATION, 'active' => true, 'credentials' => [
-            'api_key' => 'AIzaSyTesteTesteTesteTesteTesteTeste12', 'project_id' => self::PROJECT, 'app_id' => '1:1234567890:web:abc123def456',
-        ]]);
-        config(['mobile.fcm.service_account' => json_encode([
-            'project_id' => self::PROJECT, 'client_email' => 'firebase-adminsdk@'.self::PROJECT.'.iam.gserviceaccount.com', 'private_key' => $this->rsa,
-        ])]);
-    }
-
-    /** @var array<string, array<string, mixed>> cópias guardadas pelo Firebase falso */
-    protected array $remote = [];
-
-    /** Firebase falso: guarda as cópias importadas, responde às consultas e apaga. */
-    protected function firebaseResponse(Request $r): array
-    {
-        $url = $r->url();
-        if (str_ends_with($url, 'accounts:batchCreate')) {
-            $errors = [];
-            foreach ($r['users'] as $i => $user) {
-                if ($user['localId'] === 'erro') {
-                    $errors[] = ['index' => $i, 'message' => 'email exists'];
-
-                    continue;
-                }
-                $this->remote[$user['localId']] = $user + ['providerUserInfo' => []];
-            }
-
-            return $errors ? ['error' => $errors] : [];
-        }
-        if (str_ends_with($url, 'accounts:lookup')) {
-            return ['users' => array_values(array_intersect_key($this->remote, array_flip($r['localId'])))];
-        }
-        if (str_ends_with($url, 'accounts:batchDelete')) {
-            foreach ($r['localIds'] as $uid) {
-                unset($this->remote[$uid]);
-            }
-
-            return [];
-        }
-
-        return match (true) {
-            str_ends_with($url, 'accounts:query') => ['recordsCount' => '3'],
-            str_ends_with($url, ':createSessionCookie') => ['sessionCookie' => 'cookie-de-sessao'],
-            default => [],
-        };
-    }
-
-    protected function idToken(array $claims = [], string $kid = 'fb'): string
-    {
-        return JWT::encode($claims + [
-            'iss' => 'https://securetoken.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => 'ods-1',
-            'auth_time' => time(), 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'password'],
-        ], $this->rsa, 'RS256', $kid);
+        $this->fakeFirebase();
     }
 
     public function test_features_are_base_and_start_disabled(): void
@@ -181,7 +108,7 @@ class FirebaseAuthTest extends TestCase
 
     public function test_session_cookie_duration_is_kept_within_firebase_limits(): void
     {
-        $this->assertSame('cookie-de-sessao', app(FirebaseAuth::class)->sessionCookie('id-token', 999999999));
+        $this->assertNotSame('', app(FirebaseAuth::class)->sessionCookie($this->idToken(), 999999999));
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), ':createSessionCookie') && $r['validDuration'] === (string) FirebaseAuth::SESSION_MAX);
     }
 

@@ -25,7 +25,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   exclusão pelo cliente desligada, teste real da importação bcrypt); Política de privacidade 2.18 publicada
   (`docs/legal/textos-2.18.md`) com o aviso aos administradores. A Fase 1 está liberada.
 - Feito em 16/12/2026: provedor Google ligado no Firebase (e-mail de suporte `vluconi@gmail.com`, por decisão do dono)
-  e Fase 1 (espelho dos usuários no Firebase). Próxima: a Fase 2 (entrada pelo Firebase no site).
+  e Fase 1 (espelho dos usuários no Firebase). Fase 2 (sessão do site pelo Firebase) publicada em 16/12/2026 e ligada
+  só para o Superadmin; falta ligar para todos, depois de uns dias de uso, e a Fase 3 (apps).
 
 ### Envio com IA e assinatura pelo WhatsApp (11/12/2026, `docs/integracoes/anthropic.md`, `docs/integracoes/whatsapp.md`)
 

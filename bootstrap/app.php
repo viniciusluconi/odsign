@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsurePhoneVerified;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
+use App\Http\Middleware\FirebaseSession;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
@@ -26,6 +27,7 @@ use App\Support\ErrorPage;
 use App\Support\Hosting;
 use App\Support\Queues;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -77,6 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
         $middleware->web(prepend: [AppHeaders::class], append: [
             EnsureInstalled::class,
+            // Sessão pelo Firebase (auth.firebase.web): confere o cookie do Firebase e reabre a sessão expirada.
+            FirebaseSession::class,
             ExpireImpersonation::class,
             SuperadminViteDevServer::class,
             SetTenant::class,
@@ -96,6 +100,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'phone.verified' => EnsurePhoneVerified::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
+        // Antes do Authenticate: a sessão encerrada pelo cookie do Firebase já chega a ele sem usuário.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: FirebaseSession::class);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('home'));
     })

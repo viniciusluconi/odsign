@@ -8,6 +8,8 @@ use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\FeatureManager;
+use App\Services\Firebase\FirebaseMirror;
+use App\Services\Firebase\FirebaseSessions;
 use App\Services\SignupService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -219,6 +221,11 @@ class GoogleLogin
                 DB::table('sessions')->where('user_id', $user->id)->delete();
             }
             $user->forceFill($changes)->saveQuietly();
+            // Senha trocada sem eventos: a cópia no Firebase é regravada e, no vínculo do convite, as sessões caem.
+            app(FirebaseMirror::class)->queue($user);
+            if ($fresh) {
+                app(FirebaseSessions::class)->revoke($user);
+            }
             $label = $user->activityLabel().' ('.$profile->email.')';
             if ($this->provider() === UserIdentity::APPLE) {
                 ActivityLog::record('apple_linked', $user, [], $label, system: true);
