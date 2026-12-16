@@ -3,7 +3,8 @@
 # - Testes do núcleo e do app (Robolectric, sem emulador) no Linux, a cada push ou pull request que mexe em android/.
 # - Google Play, só no disparo manual (Actions › Android › Run workflow) ou por uma tag android-v*:
 #   "interno" gera o AAB assinado e o envia aos testes internos; "producao" envia à Produção como rascunho (para conferir
-#   e enviar à análise no Play Console); "situacao" só mostra as faixas.
+#   e enviar à análise no Play Console); "promover" leva a versão dos testes internos à Produção, sem gerar AAB, e a
+#   envia à análise do Google; "situacao" só mostra as faixas.
 #
 # Sem chave de conta de serviço guardada: o envio usa a federação de identidade do Google Cloud (Workload Identity) com
 # o token OIDC do GitHub, restrita a este repositório (variáveis PLAY_WIF_PROVIDER e PLAY_SERVICE_ACCOUNT). Secrets da
@@ -23,7 +24,7 @@ on:
       lane:
         description: O que rodar
         type: choice
-        options: [testes, interno, producao, situacao]
+        options: [testes, interno, producao, promover, situacao]
         default: testes
 
 concurrency:
@@ -36,7 +37,7 @@ permissions:
 jobs:
   tests:
     name: Testes (Linux)
-    if: inputs.lane != 'situacao'
+    if: inputs.lane != 'situacao' && inputs.lane != 'promover'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -69,14 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
-        if: inputs.lane != 'situacao'
+        if: inputs.lane != 'situacao' && inputs.lane != 'promover'
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
-        if: inputs.lane != 'situacao'
+        if: inputs.lane != 'situacao' && inputs.lane != 'promover'
       - name: Assinatura e Firebase
-        if: inputs.lane != 'situacao'
+        if: inputs.lane != 'situacao' && inputs.lane != 'promover'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
@@ -87,7 +88,7 @@ jobs:
           (umask 077; echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/signing/odsign-upload.jks; printf '%s\n' "$ANDROID_KEYSTORE_PROPERTIES" > android/signing/keystore.properties)
           if [ -n "$ANDROID_FIREBASE_PROPERTIES" ]; then printf '%s\n' "$ANDROID_FIREBASE_PROPERTIES" > android/firebase.properties; fi
       - name: AAB assinado
-        if: inputs.lane != 'situacao'
+        if: inputs.lane != 'situacao' && inputs.lane != 'promover'
         working-directory: android
         run: |
           ./gradlew --console=plain :app:bundleRelease
@@ -107,12 +108,13 @@ jobs:
         run: |
           case "$LANE" in
             situacao) php android/scripts/play.php status ;;
+            promover) php android/scripts/play.php promote --from=internal --to=production ;;
             producao) php android/scripts/play.php upload android/app/build/outputs/bundle/release/app-release.aab --track=production --draft ;;
             *) php android/scripts/play.php upload android/app/build/outputs/bundle/release/app-release.aab --track=internal ;;
           esac
           php android/scripts/play.php status
       - name: Mapa de símbolos (R8) para os relatórios de falha
-        if: inputs.lane != 'situacao'
+        if: inputs.lane != 'situacao' && inputs.lane != 'promover'
         uses: actions/upload-artifact@v4
         with:
           name: android-mapping-${{ github.run_number }}

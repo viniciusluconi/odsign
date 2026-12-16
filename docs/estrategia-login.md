@@ -398,6 +398,12 @@ Toda forma de entrar migra para o Firebase Authentication, em fases: `docs/integ
     verificação em duas etapas, e é conferido pelo middleware `FirebaseSession`.
   - As formas de entrar, a verificação em duas etapas, os códigos e o "acessar como" continuam os desta página. O que
     muda é quem guarda e corta a sessão.
+- **Fase 6 (16/12/2026, `auth.firebase.mfa`):** o app autenticador vira o fator TOTP do Firebase (a ativação pede a
+  senha) e o Firebase confere o código na entrada com a senha; o código pelo WhatsApp e os códigos de recuperação
+  continuam no ODSign. Sem o SMS na segunda etapa.
+- **Fase 5 (site):** a sessão aberta antes da Fase 2 passa ao cookie do Firebase na primeira página aberta, sem pedir a
+  senha (`FirebaseSessions::adopt`); o "Manter conectado" do Laravel vira o cookie de 14 dias do Firebase. Se o
+  Firebase falha, a sessão segue como estava.
 
 ## 12. Depois (fora deste plano)
 

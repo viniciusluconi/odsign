@@ -60,7 +60,7 @@ class TwoFactorController extends Controller
         if (! $held) {
             return redirect()->route('login')->withErrors(['email' => 'O tempo para digitar o código acabou. Entre de novo.']);
         }
-        $twoFactor->verify($held['user'], (string) $request->input('code'));
+        $twoFactor->verify($held['user'], (string) $request->input('code'), $held['firebase']);
         $twoFactor->release($request);
         $flash = $held['flash'];
         if (TwoFactor::enabled($held['user']->refresh()) && $twoFactor->recoveryCodesLeft($held['user']) <= 2) {

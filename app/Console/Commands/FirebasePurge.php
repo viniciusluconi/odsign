@@ -35,7 +35,7 @@ class FirebasePurge extends Command
 
             return self::FAILURE;
         }
-        User::whereIn('firebase_uid', $uids)->update(['firebase_uid' => null, 'firebase_synced_at' => null]);
+        User::whereIn('firebase_uid', $uids)->update(['firebase_uid' => null, 'firebase_synced_at' => null, 'two_factor_firebase_id' => null]);
         $this->info('Espelho desligado; '.(count($uids) - $failed).' cópias excluídas'.($failed ? ", {$failed} com falha" : '').'.');
 
         return $failed ? self::FAILURE : self::SUCCESS;

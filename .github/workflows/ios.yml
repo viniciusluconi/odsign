@@ -3,7 +3,8 @@
 # - Núcleo (ODSignCore) no Linux: a cada push ou pull request que mexe em ios/ (minutos de Linux, baratos).
 # - App no simulador (macOS): testes de unidade e de interface e as capturas da App Store. Só quando disparado à mão
 #   (Actions › iOS › Run workflow) ou por uma tag ios-v*: o minuto de macOS custa cerca de 10 vezes o de Linux.
-# - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual ou na tag.
+# - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual (antes, só os
+#   testes de unidade no simulador) ou na tag (com os de interface e as capturas).
 # - App Store, no Linux e só no disparo manual: "situacao" (só leitura), "preparar" (versão, textos, capturas e build,
 #   sem enviar) e "revisao" (envia a versão preparada para a Apple; o lançamento segue manual).
 #
@@ -79,7 +80,11 @@ jobs:
         run: |
           mkdir -p build
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
-          if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
+          # No TestFlight, só os testes de unidade: os de interface e as capturas ficam na lane testes e nas tags (na
+          # máquina Intel, os de interface estouram o tempo).
+          ONLY=""
+          if [ "${{ inputs.lane }}" = "testflight" ]; then ONLY="-only-testing:ODSignTests"; fi
+          if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" $ONLY \
               -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
             grep -E 'error:|failed|Failing tests' build/iphone-17-pro.log | head -80
             tail -60 build/iphone-17-pro.log
@@ -87,6 +92,7 @@ jobs:
           fi
           grep -E '^Test Suite .*(passed|failed)|Executed' build/iphone-17-pro.log | tail -10
       - name: Capturas no iPhone 17 Pro Max (6,9")
+        if: inputs.lane != 'testflight'
         run: |
           UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro Max')"
           if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \

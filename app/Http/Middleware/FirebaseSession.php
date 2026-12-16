@@ -15,7 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Sessão do site pelo Firebase (FirebaseSessions, Fase 2): numa sessão aberta pelo cookie do Firebase, o cookie é
  * conferido a cada pedido. Sem ele, vencido, cortado (Encerrar sessões, bloqueio) ou de outra pessoa, a sessão termina
  * e a pessoa volta ao login. No "acessar como", o cookie é o do Superadmin que acessa. Quando a sessão do Laravel expira
- * antes do cookie, ela é reaberta pelo LoginHandoffs::resume. Sessões abertas sem o Firebase seguem como antes.
+ * antes do cookie, ela é reaberta pelo LoginHandoffs::resume. Sessões abertas sem o Firebase (antes da Fase 2, ou com
+ * a funcionalidade desligada) passam ao cookie do Firebase na primeira página que a pessoa abre com a funcionalidade
+ * ligada (FirebaseSessions::adopt, Fase 5), fora do "acessar como"; se o Firebase falha, seguem como antes.
  */
 class FirebaseSession
 {
@@ -45,6 +47,8 @@ class FirebaseSession
             } else {
                 $this->sessions->close($request);
             }
+        } elseif ($request->isMethod('GET') && ! $session->has('impersonator_id') && $guard->check()) {
+            $this->sessions->adopt($request, $guard->user(), $guard->getRecallerName());
         }
 
         return $next($request);

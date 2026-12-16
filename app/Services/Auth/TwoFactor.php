@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\Firebase\FirebaseAuth;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
@@ -11,6 +12,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +29,13 @@ use RuntimeException;
  * mesmos códigos de recuperação; vale também para o Superadmin. O WhatsApp só é oferecido com a funcionalidade
  * `two_factor.whatsapp` (nasce desligada) e a ação pronta; quem já o usa segue recebendo enquanto a ação estiver pronta.
  * Sem SMS desde 07/12/2026: quem usa a verificação também não entra só com o código por SMS (LoginController::smsAllowed).
+ *
+ * App autenticador no Firebase (Fase 6, 16/12/2026, funcionalidade `auth.firebase.mfa`; docs/integracoes/firebase-auth.md):
+ * com a senha confirmada na ativação, o app autenticador vira o fator TOTP do Firebase (users.two_factor_firebase_id) e,
+ * na entrada com a senha, o código é conferido pelo Firebase, que devolve a sessão já com a segunda etapa. O segredo
+ * continua guardado no ODSign, que confere o código quando o Firebase não pode (entrada pelo Google ou pela Apple, troca
+ * da forma, desativar, códigos novos) ou não responde. O WhatsApp e os códigos de recuperação seguem só no ODSign; a
+ * sessão aberta depois deles leva a declaração ods_2fa do ODSign.
  */
 class TwoFactor
 {
@@ -53,7 +62,31 @@ class TwoFactor
     /** Finalidade dos códigos pelo WhatsApp (WhatsAppCodes::PURPOSES => ação two_factor_code). */
     public const PURPOSE = 'two_factor';
 
-    public function __construct(protected WhatsAppCodes $codes, protected WhatsAppService $whatsapp) {}
+    /** Funcionalidade do app autenticador no Firebase (Fase 6). */
+    public const FIREBASE_FEATURE = 'auth.firebase.mfa';
+
+    /** No pedido: a segunda etapa que o Firebase pediu na conferência da senha (FirebaseAuth::$pending). */
+    public const PENDING_ATTRIBUTE = 'firebase_mfa_pending';
+
+    /** No pedido: a sessão do Firebase que já vem com a segunda etapa (ID token e refresh token do mfaSignIn). */
+    public const TOKENS_ATTRIBUTE = 'firebase_mfa_tokens';
+
+    /** No pedido: a segunda etapa conferida agora (totp, whatsapp ou recovery), para a declaração ods_2fa da sessão. */
+    public const VERIFIED_ATTRIBUTE = 'two_factor_verified';
+
+    public function __construct(protected WhatsAppCodes $codes, protected WhatsAppService $whatsapp, protected FirebaseAuth $firebase) {}
+
+    /** O app autenticador desta pessoa pode ser cadastrado no Firebase. */
+    public function firebaseWanted(User $user): bool
+    {
+        return (bool) $user->firebase_uid && feature(self::FIREBASE_FEATURE, $user) && $this->firebase->configured() && $this->firebase->apiKey() !== null;
+    }
+
+    /** O app autenticador em uso está cadastrado no Firebase. */
+    public static function inFirebase(User $user): bool
+    {
+        return self::method($user) === self::TOTP && (string) $user->two_factor_firebase_id !== '';
+    }
 
     public static function enabled(User $user): bool
     {
@@ -100,10 +133,31 @@ class TwoFactor
 
     // ── Ativar (Configurações › Segurança) ───────────────────────────────────────────────────────────────────────────
 
-    /** Começa a ativação pelo app: o segredo fica só na sessão até a pessoa digitar o primeiro código. */
-    public function startSetup(Request $request): void
+    /**
+     * Começa a ativação pelo app: o segredo fica só na sessão até a pessoa digitar o primeiro código. Com a senha e o
+     * Firebase (auth.firebase.mfa), o segredo vem do cadastro do fator TOTP no Firebase; sem a senha (quem entra só pelo
+     * Google ou pela Apple) ou sem resposta do Firebase, o segredo é só do ODSign, como antes.
+     *
+     * @throws ValidationException no campo `password` (senha errada)
+     */
+    public function startSetup(Request $request, ?User $user = null, #[\SensitiveParameter] ?string $password = null): void
     {
-        $request->session()->put(self::SETUP_SESSION, ['method' => self::TOTP, 'secret' => Totp::secret(), 'at' => time()]);
+        $setup = ['method' => self::TOTP, 'secret' => Totp::secret(), 'at' => time()];
+        if ($user && (string) $password !== '' && $this->firebaseWanted($user)) {
+            try {
+                $started = $this->firebase->startTotpEnrollment((string) $user->firebase_uid, (string) $user->email, (string) $password);
+            } catch (RuntimeException $e) {
+                Log::warning('Firebase: app autenticador ativado só no ODSign', ['user' => $user->id, 'error' => $e->getMessage()]);
+                $started = false;
+            }
+            if ($started === null) {
+                throw ValidationException::withMessages(['password' => 'Senha incorreta.']);
+            }
+            if ($started) {
+                $setup = ['method' => self::TOTP, 'secret' => $started['secret'], 'firebase' => ['session' => $started['session'], 'id_token' => $started['id_token']], 'at' => time()];
+            }
+        }
+        $request->session()->put(self::SETUP_SESSION, $setup);
     }
 
     /**
@@ -170,27 +224,44 @@ class TwoFactor
         $this->throttle($user);
         $secret = null;
         $step = null;
+        $enrollment = null;
         if ($setup['method'] === self::WHATSAPP) {
             $this->checkWhatsApp($user, $code);
         } else {
             $secret = (string) $setup['secret'];
             $step = Totp::verify($secret, $code);
-            if ($step === null) {
+            $digits = (string) preg_replace('/\s+/', '', $code);
+            if (isset($setup['firebase'])) {
+                try {
+                    $enrollment = $this->firebase->finishTotpEnrollment($setup['firebase']['id_token'], $setup['firebase']['session'], $digits);
+                    $accepted = $enrollment !== null;
+                } catch (RuntimeException $e) {
+                    Log::warning('Firebase: app autenticador ativado só no ODSign', ['user' => $user->id, 'error' => $e->getMessage()]);
+                    $accepted = $step !== null;
+                }
+            } else {
+                $accepted = $step !== null;
+            }
+            if (! $accepted) {
                 $this->failed($user);
                 throw ValidationException::withMessages(['code' => 'Código incorreto. Confira o código no app autenticador e o horário do celular.']);
             }
         }
         $this->cleared($user);
         $switching = self::enabled($user);
+        if ($enrollment === null && (string) $user->two_factor_firebase_id !== '') {
+            $this->forgetFirebaseFactors($user);
+        }
         $codes = $switching ? [] : self::newRecoveryCodes();
         $user->forceFill([
             'two_factor_method' => $setup['method'],
             'two_factor_secret' => $secret,
+            'two_factor_firebase_id' => $enrollment,
             'two_factor_confirmed_at' => now(),
             'two_factor_last_step' => $step,
         ] + ($switching ? [] : ['two_factor_recovery_codes' => self::hashCodes($codes)]))->save();
         $this->cancelSetup($request);
-        ActivityLog::record('two_factor_enabled', $user, ['method' => $setup['method']] + ($switching ? ['switched' => true] : []), $user->activityLabel());
+        ActivityLog::record('two_factor_enabled', $user, ['method' => $setup['method']] + ($enrollment ? ['firebase' => true] : []) + ($switching ? ['switched' => true] : []), $user->activityLabel());
 
         return $codes;
     }
@@ -198,8 +269,24 @@ class TwoFactor
     /** Desativa (pede um código válido antes, no controller). */
     public function disable(User $user, string $by = 'self'): void
     {
-        $user->forceFill(['two_factor_method' => null, 'two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
+        if ((string) $user->two_factor_firebase_id !== '') {
+            $this->forgetFirebaseFactors($user);
+        }
+        $user->forceFill(['two_factor_method' => null, 'two_factor_secret' => null, 'two_factor_firebase_id' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null])->save();
         ActivityLog::record('two_factor_disabled', $user, ['by' => $by], $user->activityLabel());
+    }
+
+    /** Retira o fator do Firebase (falha só no log: o ODSign deixa de pedir o código de qualquer forma). */
+    protected function forgetFirebaseFactors(User $user): void
+    {
+        if (! $user->firebase_uid) {
+            return;
+        }
+        try {
+            $this->firebase->removeFactors((string) $user->firebase_uid);
+        } catch (RuntimeException $e) {
+            Log::warning('Firebase: fator de duas etapas não foi retirado', ['user' => $user->id, 'error' => $e->getMessage()]);
+        }
     }
 
     /** @return list<string> códigos de recuperação novos (os antigos deixam de valer) */
@@ -289,18 +376,48 @@ class TwoFactor
 
     /**
      * Confere o código da forma em uso (app autenticador ou WhatsApp) ou um código de recuperação (que deixa de valer).
-     * Erra demais, espera.
+     * Erra demais, espera. Com o app autenticador no Firebase e a segunda etapa pedida por ele na entrada com a senha
+     * ($firebase), o código é conferido pelo Firebase, que devolve a sessão (TOKENS_ATTRIBUTE); sem resposta dele, pelo
+     * ODSign.
+     *
+     * @param  array{credential: string, enrollment: string}|null  $firebase
      *
      * @throws ValidationException no campo `code`
      */
-    public function verify(User $user, string $code): void
+    public function verify(User $user, string $code, ?array $firebase = null): void
     {
         $this->throttle($user);
         if (self::method($user) === self::WHATSAPP && preg_match('/^\d[\d\s]*$/', trim($code))) {
             $this->checkWhatsApp($user, $code);
             $this->cleared($user);
+            request()->attributes->set(self::VERIFIED_ATTRIBUTE, self::WHATSAPP);
 
             return;
+        }
+        if ($firebase && self::inFirebase($user) && preg_match('/^\d[\d\s]*$/', trim($code))) {
+            $digits = (string) preg_replace('/\s+/', '', $code);
+            try {
+                $tokens = $this->firebase->finishTotpSignIn($firebase, $digits);
+            } catch (RuntimeException $e) {
+                Log::warning('Firebase: código do app autenticador conferido só no ODSign', ['user' => $user->id, 'error' => $e->getMessage()]);
+                $tokens = false;
+            }
+            if ($tokens === null) {
+                $this->failed($user);
+                throw ValidationException::withMessages(['code' => 'Código incorreto. Confira o código no app autenticador ou use um código de recuperação.']);
+            }
+            if ($tokens) {
+                // O mesmo código não vale de novo no ODSign (entrada sem o Firebase logo depois).
+                $step = Totp::verify((string) $user->two_factor_secret, $digits, $user->two_factor_last_step);
+                if ($step !== null) {
+                    $user->forceFill(['two_factor_last_step' => $step])->save();
+                }
+                $this->cleared($user);
+                request()->attributes->set(self::TOKENS_ATTRIBUTE, $tokens);
+                request()->attributes->set(self::VERIFIED_ATTRIBUTE, self::TOTP);
+
+                return;
+            }
         }
         if (! $this->accepts($user, $code)) {
             $this->failed($user);
@@ -327,6 +444,7 @@ class TwoFactor
                 }
                 $fresh->forceFill(['two_factor_last_step' => $step])->save();
                 $user->setRawAttributes($fresh->getAttributes(), true);
+                request()->attributes->set(self::VERIFIED_ATTRIBUTE, self::TOTP);
 
                 return true;
             });
@@ -342,6 +460,7 @@ class TwoFactor
                     $fresh->forceFill(['two_factor_recovery_codes' => array_values($codes)])->save();
                     $user->setRawAttributes($fresh->getAttributes(), true);
                     ActivityLog::record('two_factor_recovery_used', $fresh, ['left' => count($codes)], $fresh->activityLabel());
+                    request()->attributes->set(self::VERIFIED_ATTRIBUTE, 'recovery');
 
                     return true;
                 }
@@ -360,10 +479,10 @@ class TwoFactor
      */
     public function hold(Request $request, User $user, string $method, bool $remember, ?string $intended, array $flash): void
     {
-        $request->session()->put(self::LOGIN_SESSION, ['user' => $user->id, 'method' => $method, 'remember' => $remember, 'intended' => $intended, 'flash' => $flash, 'at' => time()]);
+        $request->session()->put(self::LOGIN_SESSION, ['user' => $user->id, 'method' => $method, 'remember' => $remember, 'intended' => $intended, 'flash' => $flash, 'firebase' => self::pendingOf($request), 'at' => time()]);
     }
 
-    /** @return array{user: User, method: string, remember: bool, intended: ?string, flash: array<string, string>}|null */
+    /** @return array{user: User, method: string, remember: bool, intended: ?string, flash: array<string, string>, firebase: array{credential: string, enrollment: string}|null}|null */
     public function held(Request $request): ?array
     {
         $held = $request->session()->get(self::LOGIN_SESSION);
@@ -372,7 +491,7 @@ class TwoFactor
         }
         $user = User::whereKey($held['user'] ?? 0)->where('status', 'active')->first();
 
-        return $user ? ['user' => $user, 'method' => (string) $held['method'], 'remember' => (bool) $held['remember'], 'intended' => $held['intended'] ?? null, 'flash' => (array) ($held['flash'] ?? [])] : null;
+        return $user ? ['user' => $user, 'method' => (string) $held['method'], 'remember' => (bool) $held['remember'], 'intended' => $held['intended'] ?? null, 'flash' => (array) ($held['flash'] ?? []), 'firebase' => self::pendingFrom($held['firebase'] ?? null)] : null;
     }
 
     public function release(Request $request): void
@@ -390,12 +509,12 @@ class TwoFactor
     public function challenge(User $user, string $method, array $device): string
     {
         $token = Str::random(48);
-        Cache::put('app-2fa:'.hash('sha256', $token), ['user' => $user->id, 'method' => $method, 'device' => $device], now()->addMinutes(self::TTL_MINUTES));
+        Cache::put('app-2fa:'.hash('sha256', $token), ['user' => $user->id, 'method' => $method, 'device' => $device, 'firebase' => self::pendingOf(request())], now()->addMinutes(self::TTL_MINUTES));
 
         return $token;
     }
 
-    /** @return array{user: User, method: string, device: array<string, mixed>}|null */
+    /** @return array{user: User, method: string, device: array<string, mixed>, firebase: array{credential: string, enrollment: string}|null}|null */
     public function challenged(string $token): ?array
     {
         $held = Cache::get('app-2fa:'.hash('sha256', $token));
@@ -404,7 +523,7 @@ class TwoFactor
         }
         $user = User::whereKey($held['user'] ?? 0)->where('status', 'active')->first();
 
-        return $user ? ['user' => $user, 'method' => (string) $held['method'], 'device' => (array) ($held['device'] ?? [])] : null;
+        return $user ? ['user' => $user, 'method' => (string) $held['method'], 'device' => (array) ($held['device'] ?? []), 'firebase' => self::pendingFrom($held['firebase'] ?? null)] : null;
     }
 
     public function forgetChallenge(string $token): void
@@ -412,9 +531,53 @@ class TwoFactor
         Cache::forget('app-2fa:'.hash('sha256', $token));
     }
 
+    // ── Sessão do Firebase depois da segunda etapa ────────────────────────────────────────────────────────────────────
+
+    /**
+     * A sessão que o Firebase devolveu ao conferir o código do app autenticador neste pedido (já com o
+     * sign_in_second_factor), para abrir o cookie do site ou a sessão do aparelho.
+     *
+     * @return array{id_token: string, refresh_token: string, expires_in: int}|null
+     */
+    public static function firebaseTokens(Request $request): ?array
+    {
+        $tokens = $request->attributes->get(self::TOKENS_ATTRIBUTE);
+
+        return is_array($tokens) && is_string($tokens['id_token'] ?? null) && is_string($tokens['refresh_token'] ?? null)
+            ? ['id_token' => $tokens['id_token'], 'refresh_token' => $tokens['refresh_token'], 'expires_in' => (int) ($tokens['expires_in'] ?? 3600)]
+            : null;
+    }
+
+    /**
+     * Declarações do ODSign na sessão aberta pelo custom token: a segunda etapa conferida pelo ODSign neste pedido
+     * (ods_2fa: totp, whatsapp ou recovery).
+     *
+     * @return array<string, string>
+     */
+    public static function claims(Request $request): array
+    {
+        $verified = $request->attributes->get(self::VERIFIED_ATTRIBUTE);
+
+        return is_string($verified) && $verified !== '' ? ['ods_2fa' => $verified] : [];
+    }
+
     // ── Apoio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** @return array{method: string, secret?: string}|null */
+    /** @return array{credential: string, enrollment: string}|null a segunda etapa pedida pelo Firebase neste pedido */
+    private static function pendingOf(Request $request): ?array
+    {
+        return self::pendingFrom($request->attributes->get(self::PENDING_ATTRIBUTE));
+    }
+
+    /** @return array{credential: string, enrollment: string}|null */
+    private static function pendingFrom(mixed $value): ?array
+    {
+        return is_array($value) && is_string($value['credential'] ?? null) && is_string($value['enrollment'] ?? null)
+            ? ['credential' => $value['credential'], 'enrollment' => $value['enrollment']]
+            : null;
+    }
+
+    /** @return array{method: string, secret?: string, firebase?: array{session: string, id_token: string}}|null */
     private function pendingSetup(Request $request): ?array
     {
         $setup = $request->session()->get(self::SETUP_SESSION);
@@ -425,7 +588,13 @@ class TwoFactor
             return ['method' => self::WHATSAPP];
         }
 
-        return (string) ($setup['secret'] ?? '') !== '' ? ['method' => self::TOTP, 'secret' => (string) $setup['secret']] : null;
+        if ((string) ($setup['secret'] ?? '') === '') {
+            return null;
+        }
+        $firebase = $setup['firebase'] ?? null;
+
+        return ['method' => self::TOTP, 'secret' => (string) $setup['secret']]
+            + (is_array($firebase) && is_string($firebase['session'] ?? null) && is_string($firebase['id_token'] ?? null) ? ['firebase' => ['session' => $firebase['session'], 'id_token' => $firebase['id_token']]] : []);
     }
 
     private function throttle(User $user): void

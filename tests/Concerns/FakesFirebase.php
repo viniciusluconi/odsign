@@ -4,6 +4,7 @@ namespace Tests\Concerns;
 
 use App\Models\Integration;
 use App\Services\Auth\IdTokens;
+use App\Services\Auth\Totp;
 use App\Services\Push\FcmClient;
 use App\Services\Sms\FirebasePhoneAuth;
 use Firebase\JWT\JWT;
@@ -32,6 +33,12 @@ trait FakesFirebase
 
     /** O Firebase barra a conferência da senha por excesso de tentativas. */
     protected bool $firebaseThrottled = false;
+
+    /** @var array<string, array{enrollment: string, secret: string}> app autenticador cadastrado no Firebase falso, por uid */
+    protected array $mfa = [];
+
+    /** @var array<string, string> cadastros do app autenticador em andamento (uid => segredo) */
+    protected array $enrolling = [];
 
     protected function fakeFirebase(): void
     {
@@ -75,7 +82,10 @@ trait FakesFirebase
         if (str_contains($url, 'accounts:signInWithPassword')) {
             foreach ($this->remote as $uid => $user) {
                 if (($user['email'] ?? null) === $r['email'] && isset($user['passwordHash']) && password_verify($r['password'], base64_decode($user['passwordHash']))) {
-                    return Http::response(['localId' => $uid, 'idToken' => $this->idToken(['sub' => $uid])]);
+                    // Com o app autenticador no Firebase, a segunda etapa no lugar do ID token.
+                    return Http::response(isset($this->mfa[$uid])
+                        ? ['localId' => $uid, 'mfaPendingCredential' => 'pend-'.$uid, 'mfaInfo' => [['mfaEnrollmentId' => $this->mfa[$uid]['enrollment'], 'displayName' => 'App autenticador', 'totpInfo' => (object) []]]]
+                        : ['localId' => $uid, 'idToken' => $this->idToken(['sub' => $uid])]);
                 }
             }
 
@@ -84,12 +94,52 @@ trait FakesFirebase
         if (str_contains($url, 'accounts:signInWithCustomToken')) {
             $claims = json_decode(base64_decode(strtr(explode('.', $r['token'])[1], '-_', '+/')), true);
 
-            return Http::response(['idToken' => $this->idToken(['sub' => $claims['uid']]), 'refreshToken' => 'rt-'.$claims['uid'], 'expiresIn' => '3600']);
+            return Http::response(['idToken' => $this->idToken(['sub' => $claims['uid'], 'firebase' => ['sign_in_provider' => 'custom']] + (array) ($claims['claims'] ?? [])), 'refreshToken' => 'rt-'.$claims['uid'], 'expiresIn' => '3600']);
         }
         if (str_ends_with($url, ':createSessionCookie')) {
             $claims = json_decode(base64_decode(strtr(explode('.', $r['idToken'])[1], '-_', '+/')), true);
 
-            return Http::response(['sessionCookie' => $this->sessionCookie($claims['sub'], (int) $r['validDuration'])]);
+            return Http::response(['sessionCookie' => $this->sessionCookie($claims['sub'], (int) $r['validDuration'], extra: array_intersect_key($claims, ['firebase' => 1, 'ods_2fa' => 1]))]);
+        }
+        if (str_contains($url, 'mfaEnrollment:start')) {
+            $uid = $this->claimsOf($r['idToken'])['sub'];
+            $this->enrolling[$uid] = Totp::secret();
+
+            return Http::response(['totpSessionInfo' => ['sharedSecretKey' => $this->enrolling[$uid], 'sessionInfo' => 'enr-sess-'.$uid, 'verificationCodeLength' => 6, 'periodSec' => 30]]);
+        }
+        if (str_contains($url, 'mfaEnrollment:finalize')) {
+            $uid = $this->claimsOf($r['idToken'])['sub'];
+            $secret = $this->enrolling[$uid] ?? '';
+            if (Totp::verify($secret, (string) $r['totpVerificationInfo']['verificationCode']) === null) {
+                return Http::response(['error' => ['message' => 'INVALID_CODE']], 400);
+            }
+            $this->mfa[$uid] = ['enrollment' => 'enr-'.$uid, 'secret' => $secret];
+
+            return Http::response(['idToken' => $this->idToken(['sub' => $uid, 'firebase' => ['sign_in_provider' => 'password', 'sign_in_second_factor' => 'totp', 'second_factor_identifier' => 'enr-'.$uid]]), 'refreshToken' => 'rt-'.$uid]);
+        }
+        if (str_contains($url, 'mfaSignIn:finalize')) {
+            $uid = substr((string) $r['mfaPendingCredential'], 5);
+            if (! isset($this->mfa[$uid]) || Totp::verify($this->mfa[$uid]['secret'], (string) $r['totpVerificationInfo']['verificationCode']) === null) {
+                return Http::response(['error' => ['message' => 'INVALID_CODE']], 400);
+            }
+
+            return Http::response(['idToken' => $this->idToken(['sub' => $uid, 'firebase' => ['sign_in_provider' => 'password', 'sign_in_second_factor' => 'totp', 'second_factor_identifier' => $this->mfa[$uid]['enrollment']]]), 'refreshToken' => 'rt-'.$uid]);
+        }
+        if (str_ends_with($url, 'accounts:update')) {
+            $uid = (string) $r['localId'];
+            if (isset($r['mfa'])) {
+                unset($this->mfa[$uid]);
+            }
+            if (isset($r['password'])) {
+                $this->remote[$uid]['passwordHash'] = base64_encode(password_hash($r['password'], PASSWORD_BCRYPT));
+            }
+            foreach (['email', 'displayName'] as $field) {
+                if (isset($r[$field])) {
+                    $this->remote[$uid][$field] = $r[$field];
+                }
+            }
+
+            return Http::response(['localId' => $uid]);
         }
         if (str_ends_with($url, 'accounts:batchCreate')) {
             $errors = [];
@@ -100,6 +150,8 @@ trait FakesFirebase
                     continue;
                 }
                 $this->remote[$user['localId']] = $user + ['providerUserInfo' => []];
+                // Como o Firebase de verdade: a importação com sobrescrita apaga o fator (teste de 16/12/2026).
+                unset($this->mfa[$user['localId']]);
             }
 
             return Http::response($errors ? ['error' => $errors] : []);
@@ -128,11 +180,17 @@ trait FakesFirebase
     }
 
     /** Cookie de sessão do Firebase assinado com a chave de teste. */
-    protected function sessionCookie(string $uid, int $seconds = 3600, ?int $authTime = null): string
+    protected function sessionCookie(string $uid, int $seconds = 3600, ?int $authTime = null, array $extra = []): string
     {
         return JWT::encode([
             'iss' => 'https://session.firebase.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => $uid,
             'auth_time' => $authTime ?? time(), 'iat' => time(), 'exp' => time() + $seconds,
-        ], $this->rsa, 'RS256', 'sess');
+        ] + $extra, $this->rsa, 'RS256', 'sess');
+    }
+
+    /** @return array<string, mixed> declarações de um token sem conferir a assinatura (só nos testes) */
+    protected function claimsOf(string $jwt): array
+    {
+        return (array) json_decode((string) base64_decode(strtr(explode('.', $jwt)[1] ?? '', '-_', '+/')), true);
     }
 }

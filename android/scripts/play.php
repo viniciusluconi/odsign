@@ -6,6 +6,10 @@
  *   php android/scripts/play.php status                 mostra as faixas (testes internos, produção...) e as versões
  *   php android/scripts/play.php upload ARQUIVO.aab      envia o AAB e o põe numa faixa (--track, padrão internal),
  *                                                        com as notas da versão de android/metadata/pt-BR/textos.md
+ *   php android/scripts/play.php promote                 leva a versão mais nova de uma faixa (--from, padrão internal)
+ *                                                        para outra (--to, padrão production), sem enviar AAB de novo;
+ *                                                        na produção, vai para a análise do Google (sai sozinha quando
+ *                                                        aprovada, sem a publicação gerenciada); --draft deixa rascunho
  *
  * Credencial: PLAY_ACCESS_TOKEN, um token de acesso do Google com o escopo androidpublisher, emitido no GitHub Actions
  * pela federação de identidade do Google Cloud (google-github-actions/auth): nenhuma chave de conta de serviço fica
@@ -27,6 +31,7 @@ $package = (string) ($args['package'] ?? getenv('PLAY_PACKAGE') ?: 'br.com.odsig
 try {
     match ($command) {
         'status' => status($package),
+        'promote' => promote($package, (string) ($args['from'] ?? 'internal'), (string) ($args['to'] ?? 'production'), isset($args['draft']), "{$root}/android/metadata/pt-BR/textos.md"),
         'upload' => upload($package, (string) ($args['_'][1] ?? ''), (string) ($args['track'] ?? 'internal'), isset($args['draft']), "{$root}/android/metadata/pt-BR/textos.md"),
         default => help(),
     };
@@ -37,7 +42,7 @@ try {
 
 function help(): void
 {
-    echo "Uso: php android/scripts/play.php status | upload ARQUIVO.aab [--track=internal|production] [--draft]\n";
+    echo "Uso: php android/scripts/play.php status | upload ARQUIVO.aab [--track=internal|production] [--draft] | promote [--from=internal] [--to=production] [--draft]\n";
 }
 
 function status(string $package): void
@@ -77,6 +82,36 @@ function upload(string $package, string $file, string $track, bool $draft, strin
     echo "Versão {$code} enviada à faixa {$track}".($draft ? ' como rascunho' : '').".\n";
     if ($summary = getenv('GITHUB_STEP_SUMMARY')) {
         file_put_contents($summary, "Android: versão {$code} enviada à faixa **{$track}**".($draft ? ' (rascunho)' : '').".\n", FILE_APPEND);
+    }
+}
+
+function promote(string $package, string $from, string $to, bool $draft, string $metadata): void
+{
+    $edit = call('POST', API."{$package}/edits", []);
+    $source = call('GET', API."{$package}/edits/{$edit['id']}/tracks/{$from}");
+    $codes = [];
+    foreach ((array) ($source['releases'] ?? []) as $release) {
+        foreach ((array) ($release['versionCodes'] ?? []) as $code) {
+            $codes[] = (int) $code;
+        }
+    }
+    if ($codes === []) {
+        call('DELETE', API."{$package}/edits/{$edit['id']}");
+
+        throw new RuntimeException("Nenhuma versão na faixa {$from}.");
+    }
+    $code = max($codes);
+    $notes = releaseNotes($metadata);
+    $release = array_filter([
+        'versionCodes' => [(string) $code],
+        'status' => $draft ? 'draft' : 'completed',
+        'releaseNotes' => $notes !== null ? [['language' => 'pt-BR', 'text' => $notes]] : null,
+    ]);
+    call('PUT', API."{$package}/edits/{$edit['id']}/tracks/{$to}", ['track' => $to, 'releases' => [$release]]);
+    call('POST', API."{$package}/edits/{$edit['id']}:commit", []);
+    echo "Versão {$code} levada de {$from} para {$to}".($draft ? ' como rascunho' : '').".\n";
+    if ($summary = getenv('GITHUB_STEP_SUMMARY')) {
+        file_put_contents($summary, "Android: versão {$code} levada de **{$from}** para **{$to}**".($draft ? ' (rascunho)' : ' (enviada à análise do Google)').".\n", FILE_APPEND);
     }
 }
 

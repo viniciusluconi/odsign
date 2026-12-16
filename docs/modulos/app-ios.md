@@ -276,6 +276,15 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    ambiente; assim ela não envia para outros apps da equipe); o teste de Superadmin › Integrações usa produção.
 6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
    `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
+   **Assinatura (16/12/2026):** o certificado Apple Distribution do ODSign (`9G5U6KCZ24`) foi revogado, provavelmente por
+   outro CI da equipe Orvya Digital, que está no limite de 3 certificados. Por decisão do dono, o ODSign reusa o
+   certificado do CI do Orvya, que vale para a equipe inteira:
+   - o perfil "ODSign App Store" foi gerado com os três certificados ativos (`asc.php profile --extra-certificates`,
+     válido até 09/12/2027);
+   - o dono grava os secrets com `ios/scripts/ci/secrets-from-p12.sh`, que recebe o `.p12` e o perfil.
+
+   Na opção `testflight`, o simulador roda só os testes de unidade; os de interface e as capturas ficam na `testes` e nas
+   tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64).
    **Codemagic** (alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
    Orvya, da mesma empresa): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar

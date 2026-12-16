@@ -22,9 +22,9 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 
 | Elemento | Medida no Firebase | No ODSign |
 |---|---|---|
-| Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **Google Sans Flex** (OFL 1.1, a versão aberta da Google Sans) em tudo; **Material Symbols Outlined** (Apache 2.0) |
+| Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **HubSpot Sans** (16/12/2026, licença assumida pelo dono; antes, a Google Sans Flex) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
-| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 32 (32 px desde 12/12/2026, medida do dono; 38 de 09 a 12/12/2026), raio 16, `6px 14px`, ícone 24 + 8 de espaço (12/12/2026; antes, 20 + 16), 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 38 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 38 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
+| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 36 em pílula (36 px desde 16/12/2026; 32 de 12 a 16/12/2026 e 38 de 09 a 12/12/2026, medidas do dono), `6px 14px`, ícone 24 + 8 de espaço (12/12/2026; antes, 20 + 16), 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 38 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 38 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
 | Barra superior | 54 px (desde 09/12/2026, medida do dono; 48 no Firebase), `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
 | Título da página | 32/38 500, com 24 px até a barra superior (16 no celular, 08/12/2026; no Firebase, 4) e 8 até as abas; 32 px de respiro lateral (24 até 08/12/2026; 16 no celular) | `UiPageHeader`, `.ods-page-title` |
 | Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px (`--outline-control`) embaixo de toda a faixa, a partir do texto da primeira aba; só o texto, sem ícone, e com o mouse só a cor dele (08/12/2026); conteúdo 40 px abaixo; as da página sempre na linha toda do conteúdo, acima das colunas (08/12/2026) | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
@@ -42,7 +42,7 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 | Cartão de métricas | cabeçalho com o ícone de 20, "Seção \| Métrica" (seção 14/20 400 em on-surface-variant) e a legenda 12/16 à direita; embaixo, os números (rótulo 14/20 com o período 12/16, valor 26/32) e o gráfico com os valores do eixo, as linhas de referência e as datas das pontas (09/12/2026, Relatórios) | `.ods-metric-panel` |
 | Aviso (callout) | raio 12, o contêiner da cor e tudo na tinta dele: ícone de 24, texto 14/20 500, ações em botão de texto à direita | `UiAlert` |
 | Janela | raio 16, elevação 4, respiro de 24, título 20/28 500, o X de 40 no canto, véu de 40%; ações à direita (Cancelar de texto, ação preenchida) | `UiModal`, `ConfirmDialog` |
-| Menu | raio 8, `8px 0`; itens de 36 px, `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4%. No ODSign, o desenho do submenu do menu lateral (08/12/2026): raio 16, `12px 4px`, itens de 32 px em pílula, `6px 14px`, 14/20 500 | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
+| Menu | raio 8, `8px 0`; itens de 36 px, `6px 16px`, ícone de 24 + 16 de espaço, 14/20; mouse a 4%. No ODSign, o desenho do submenu do menu lateral (08/12/2026): raio 16, `12px 4px`, itens de 32 px em pílula, `6px 14px`, 14/20 400 (500 até 16/12/2026) | `UiDropdown`, `UiRowMenu`, `.ods-menu` |
 | Notificações | folha encaixada à direita, abaixo da barra, que empurra o conteúdo (544 px), no canvas; cabeçalho de 48 px; cada aviso num cartão de raio 16 com o círculo de 32 e o X | `NotificationBell`, `.ods-notice` |
 | Indicador | rótulo 14/20 500 ink-2 e o valor 26/32 500 em ink-1 | `UiMetricCard`, `StatCard` |
 | Dica | fundo escuro (inverso), raio 4 | `v-tooltip` |
@@ -57,7 +57,7 @@ celular com raio 28. Documento pessoal e selfie seguem com as telas de 02/12/202
 
 ## Tokens (resources/css/tokens.css)
 
-**Tipografia (Google Sans Flex, pesos 400 e 500; o negrito dos textos, `<b>`, também é 500).** Escala do M3 nas medidas do
+**Tipografia (HubSpot Sans desde 16/12/2026, pesos 400 e 500; o negrito dos textos, `<b>`, também é 500, e o 600 sai no Medium).** Escala do M3 nas medidas do
 Firebase:
 
 | Papel | Tamanho/linha | Peso | Uso |
@@ -112,7 +112,7 @@ secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
 
 **Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
-continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 54 px (`--topbar-h`); botões 40 px e itens do menu lateral 32 px (12/12/2026, medidas do dono).
+continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 54 px (`--topbar-h`); botões 40 px e itens do menu lateral 36 px (16/12/2026, no lugar dos 32 de 12/12/2026, medidas do dono).
 
 ## Layout (WorkspaceLayout)
 
@@ -128,7 +128,7 @@ janela; a barra de seleção acompanha), que continua com a largura de computado
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
 aberto fica no primary-container. O menu
 lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app, com o ícone Send preenchido, `SendFilled`, antes do texto, como nos outros botões Enviar documento e no Enviar para assinatura e Enviar correções de Preparar, 12/12/2026; o mesmo ícone sozinho no recolhido; com a IA disponível, abre a janela das duas formas), os itens
-(Início, Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos, Relatórios; 32 px, raio 16, `6px 14px`, ícone de 24 (12/12/2026; 20 antes) a 8 px do texto, o de Envelopes com 1 px de folga de cada lado na mesma caixa (uns 17 px de largura), porque o envelope dos Material Symbols é mais largo,
+(Início, Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos, Relatórios; 36 px em pílula (32 e raio 16 de 12 a 16/12/2026), `6px 14px`, ícone de 24 (12/12/2026; 20 antes) a 8 px do texto, o de Envelopes com 1 px de folga de cada lado na mesma caixa (uns 17 px de largura), porque o envelope dos Material Symbols é mais largo,
 14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
 (no app, **Configurações** no pé do menu, acima de uma linha e do plano, 12/12/2026, no lugar do fim da lista; abaixo dela, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Envelopes, com as situações e as pastas, abre a lista no próprio menu (12/12/2026; recolhido, o painel ao lado), e
 Configurações abre o submenu ao lado do menu (`UiNavGroup`, `.ods-nav-flyout`) ao passar o mouse e o
@@ -179,7 +179,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiAlert` | callout do Firebase (raio 12, ícone 20, texto 14/20 500, tudo na tinta do contêiner); ações de texto no slot `action`; `prominent` (12/12/2026) para o aviso que abre uma tela, como o Aceite via WhatsApp no topo de Preparar: 16px 24px, contorno de 1 px na tinta a 24%, o ícone de 24 num círculo de 40 cheio e o título 16/24 |
 | `UiModal`, `ConfirmDialog` | janela do Firebase: raio 16, `--surface`, elevação 4, título 20/28 500, o X de 40 no canto, texto 14/20, ações à direita; no celular, a folha inferior do M3 (raio 28 em cima) |
 | `UiDrawer` | painel lateral modal do M3: cantos de 16 do lado de dentro, elevação 1, título 22/28, botão de fechar de ícone |
-| `UiDropdown`, `UiRowMenu`, `.ods-menu` | o desenho do submenu do menu lateral (08/12/2026): raio 16, elevação 1, `12px 4px`, itens de 32 px (48 no toque) em pílula (`--shape-xl`), 14/20 500 em on-surface-variant, divisórias de 1 px; ícone de 20 só nas ações (⋮), e os menus da barra superior (conta, ajuda e perfil) só com o texto; o mesmo item nas listas dos seletores, nas sugestões e nas buscas |
+| `UiDropdown`, `UiRowMenu`, `.ods-menu` | o desenho do submenu do menu lateral (08/12/2026): raio 16, elevação 1, `12px 4px`, itens de 32 px (48 no toque) em pílula (`--shape-xl`), 14/20 400 (500 até 16/12/2026) em on-surface-variant, divisórias de 1 px; ícone de 20 só nas ações (⋮), e os menus da barra superior (conta, ajuda e perfil) só com o texto; o mesmo item nas listas dos seletores, nas sugestões e nas buscas |
 | `UiToaster` | snackbar do M3: inverso, raio 4, 48 px, elevação 3, ação de texto no primary claro |
 | `UiTooltip`, `v-tooltip` | dica simples do M3 (inverso, raio 4, 12/16, `4px 8px`) |
 | `UiProgress`, `UiSpinner` | indicador linear de 4 px e circular do M3 (trilho no primary-container) |
@@ -376,9 +376,10 @@ Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); con
 
 ## Tipografia
 
-Google Sans Flex (fonte variável, licença OFL; `@fontsource-variable/google-sans-flex` na web, a TTF oficial sem alteração
-no app do Android; o iPhone usa a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e
-das páginas públicas, com a escala do M3 da seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm`
+HubSpot Sans (16/12/2026, no lugar da Google Sans Flex: Book 400 e Medium 500 em WOFF2, sem alteração, de
+`resources/fonts/web/hubspot-sans`, com a licença assumida pelo dono; o app do Android segue com a Google Sans Flex e o
+iPhone com a SF Pro do sistema desde 05/12/2026) em todo texto do app, do Superadmin, da assinatura e das páginas
+públicas, com a escala do M3 da seção Tokens (`--type-*` e as classes do Tailwind de `theme.css`: `text-sm`
 14/20, `text-base` 16/24, `text-2xl` 24/32…; `font-semibold` = 500 e `font-bold` = 600, sem caixa-alta nem espaçamento
 extra entre letras nos rótulos). Roboto Mono em códigos (`font-mono`). `tabular-nums` só onde os números precisam se
 alinhar (colunas à direita, resumos de valores, contagens que mudam e o código de verificação): solto no texto, ele afasta

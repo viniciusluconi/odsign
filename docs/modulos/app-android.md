@@ -214,6 +214,7 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 - **Envio ao Play**, no disparo manual (Actions › Android › Run workflow) ou por uma tag `android-v*`:
   - `interno`: AAB assinado enviado aos testes internos, que saem na hora para os testadores;
   - `producao`: enviado à Produção como rascunho, para conferir e mandar à análise no Play Console;
+  - `promover`: leva a versão mais nova dos testes internos à Produção, sem gerar AAB, e a envia à análise do Google. Sem a publicação gerenciada, ela sai sozinha quando aprovada;
   - `situacao`: só mostra as faixas.
 - **Script do envio:** `android/scripts/play.php` (Google Play Developer API, só PHP com curl). As notas da versão vêm do primeiro bloco de "Notas da versão" de `android/metadata/pt-BR/textos.md`.
 - **Sem chave de conta de serviço guardada:** o envio usa a federação de identidade do Google Cloud, no projeto `odsign-76992`.
@@ -225,7 +226,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 - **Secrets da assinatura**, no mesmo ambiente: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PROPERTIES` e `ANDROID_FIREBASE_PROPERTIES`. Quem grava é o dono, com `android/scripts/github-secrets.sh`, que lê os arquivos de `android/signing/` e o `android/firebase.properties` sem mostrar os valores.
 - **Versão:** o `versionCode` é o do `android/app/build.gradle.kts`, e cada envio precisa de um número novo.
 - **Situação (16/12/2026):** a versão 5 (1.3.0, sessão do Firebase) foi enviada aos testes internos pela primeira execução
-  do `android.yml` (`interno`). A Produção segue na versão 4 (1.2.1).
+  do `android.yml` (`interno`) e, no mesmo dia, levada à Produção pelo `promover`: lançamento completo enviado à
+  análise do Google, sem publicação gerenciada (sai sozinha quando aprovada).
 
 ## Resumo das regras
 

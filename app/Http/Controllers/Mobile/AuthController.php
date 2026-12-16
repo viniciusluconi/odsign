@@ -253,7 +253,7 @@ class AuthController extends Controller
         if (! $held) {
             return $this->refusedWith('O tempo para digitar o código acabou. Entre de novo.');
         }
-        $twoFactor->verify($held['user'], $data['code']);
+        $twoFactor->verify($held['user'], $data['code'], $held['firebase']);
         $twoFactor->forgetChallenge($data['challenge']);
 
         return $this->enter($held['user'], $held['method'], ($data['device'] ?? []) ?: $held['device'], true);
