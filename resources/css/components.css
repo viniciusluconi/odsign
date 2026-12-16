@@ -1180,7 +1180,7 @@
     /* ---------------------------------------------------------------- Menus (UiDropdown, UiSelect, .ods-menu) */
     /* O mesmo desenho do submenu do menu lateral (.ods-nav-flyout, 08/12/2026): raio 16, surface, elevação 1, 12px 4px;
        itens de 32 px (6px 14px; 48 no toque) a 2 px um do outro, em pílula (28 px, para o item de mais linhas não virar um
-       círculo), 14/20 500 em on-surface-variant, com o mouse ou o teclado a 4% e o texto em on-surface; a escolhida no
+       círculo), 14/20 400 (500 até 16/12/2026) em on-surface-variant, com o mouse ou o teclado a 4% e o texto em on-surface; a escolhida no
        contêiner do primary; ícone de 20 a 16 px do texto, só nas ações; divisórias de 1 px; rótulo de grupo 13/20. */
     .ods-menu {
         padding: .75rem .25rem;
@@ -1203,6 +1203,7 @@
         background-color: transparent;
         color: var(--on-surface-variant);
         font: var(--type-label-large);
+        font-weight: 400; /* 14/20 400 (16/12/2026), como os itens do menu lateral, no lugar do 500 do label-large. */
         text-align: left;
     }
     .ods-menu-item + .ods-menu-item {

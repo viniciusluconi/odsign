@@ -65,10 +65,10 @@
         align-items: center;
         /* Ícone a 8 px do texto em todos os itens (12/12/2026, no lugar dos 16). */
         gap: .5rem;
-        /* 32 px no computador (12/12/2026, no lugar dos 38 de 09/12/2026); 56 na gaveta do celular e 48 no toque. */
-        min-height: 2rem;
+        /* 36 px no computador (16/12/2026, no lugar dos 32 de 12/12/2026), em pílula; 56 na gaveta do celular e 48 no toque. */
+        min-height: 2.25rem;
         padding: .25rem .875rem;
-        border-radius: var(--shape-lg);
+        border-radius: var(--shape-full);
         color: var(--on-surface-variant);
         font: var(--type-label-large);
         font-weight: 400; /* 14/20 400 (12/12/2026, no lugar do 500 do label-large). */
