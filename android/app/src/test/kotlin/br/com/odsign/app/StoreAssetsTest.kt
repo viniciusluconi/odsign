@@ -21,8 +21,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import br.com.odsign.app.design.OdsTheme
-import br.com.odsign.app.design.Theme
+import br.com.odsign.app.ui.theme.LightOdsColors
+import br.com.odsign.app.ui.theme.OdsTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -58,19 +58,19 @@ class StoreAssetsTest {
     fun featureGraphic() {
         compose.setContent {
             OdsTheme {
-                Box(Modifier.fillMaxSize().background(Theme.primaryContainer).padding(horizontal = 72.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxSize().background(LightOdsColors.primaryContainer).padding(horizontal = 72.dp), contentAlignment = Alignment.CenterStart) {
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                         Image(painterResource(R.drawable.brand_logo_horizontal), contentDescription = null, modifier = Modifier.height(56.dp))
                         Text(
                             "Seus documentos assinados, onde você estiver",
                             style = MaterialTheme.typography.displayMedium.copy(fontSize = 52.sp, lineHeight = 60.sp),
-                            color = Theme.foreground,
+                            color = LightOdsColors.onSurface,
                             modifier = Modifier.fillMaxWidth(0.82f),
                         )
                         Text(
                             "Envie para assinatura, acompanhe cada destinatário e compartilhe o documento assinado.",
                             style = MaterialTheme.typography.titleLarge,
-                            color = Theme.mutedForeground,
+                            color = LightOdsColors.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(0.8f),
                         )
                     }

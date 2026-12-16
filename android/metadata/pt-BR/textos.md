@@ -48,7 +48,13 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
-Versão 1.3.0 (versão 5, ainda não enviada):
+Versão 1.4.0 (versão 6, ainda não enviada):
+
+• Visual novo, igual ao ODSign no navegador: menu lateral com os envelopes recentes, busca e notificações no topo
+• Tema escuro, que acompanha o do aparelho
+• Melhorias e correções
+
+Versão 1.3.0 (versão 5, nos testes internos):
 
 • Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo
 • Melhorias e correções

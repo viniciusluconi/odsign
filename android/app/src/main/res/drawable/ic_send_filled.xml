@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): send_fill). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M140.00146484375 -190.002197265625V-769.997802734375L828.457763671875 -480ZM200 -280 674 -480 200 -680V-532.30712890625L416.92138671875 -480L200 -427.69287109375ZM200 -280 674 -480 200 -680V-532.30712890625L140.00146484375 -546.922119140625V-413.077880859375L200 -427.69287109375Z" />
+    </group>
+</vector>

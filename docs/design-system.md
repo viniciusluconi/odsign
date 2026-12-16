@@ -200,7 +200,7 @@ Regras: as telas usam só os `Ui*` e as classes `ods-*`; nada de raio, sombra ou
 
 ## Ícones
 
-Material Symbols Outlined (FILL 0, GRAD 0 e wght 300 desde 12/12/2026, no lugar dos 400 do console do Firebase: `WGHT` em `scripts/icons/material/extract.py`), nas telas web e no app do Android (o iPhone usa os SF Symbols desde 05/12/2026). O app do Android só ganha o peso 300 quando `node scripts/icons/build.mjs` gerar os vetores de novo e ele for compilado.
+Material Symbols Outlined (FILL 0, GRAD 0 e wght 300 desde 12/12/2026, no lugar dos 400 do console do Firebase: `WGHT` em `scripts/icons/material/extract.py`), nas telas web e no app do Android (o iPhone usa os SF Symbols desde 05/12/2026). O app do Android tem o peso 300 desde a versão 1.4.0 (16/12/2026), com os vetores gerados de novo.
 `scripts/icons/map.json` liga o nome usado nas telas (o mesmo de antes: `Plus`, `Trash2`, `FileText`…) ao símbolo
 (`add`, `delete`, `description`…); os desenhos ficam em `resources/icons/material-symbols/{20,24,48}` (tamanhos ópticos
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
@@ -281,7 +281,8 @@ cobrança (regra das lojas), nem Aceite via WhatsApp, Modelos, Contatos e Relat�
   cartões: **Documentos** (a área de envio enquanto vazia; depois a lista com a lixeira e a faixa **Adicionar mais
   documentos**, com arquivo, digitalização e fotos), **Destinatários** (um cartão com a lista: ordem, nome, contato, forma
   de envio, papel e autenticação; **Adicionar destinatário**; **Seguir a ordem da lista**) e **Mensagem** (assunto e
-  mensagem); as conferências antes de enviar num callout de erro. O destinatário abre numa folha (Nome; Forma de envio em
+  mensagem); as conferências antes de enviar num callout de erro. O destinatário abre numa folha no iPhone e na tela
+  cheia por cima no Android (Nome; Forma de envio em
   botões segmentados; e-mail ou celular; Papel; Forma de autenticação em lista com uma escolha, as indisponíveis fora;
   **Pedir CPF/CNPJ**; contatos e recentes para preencher; Remover).
 - **Notificações**: o título, as abas de página do M3 (**Todas** e **Não lidas**, só o texto, alinhadas à margem) e o menu
@@ -422,6 +423,6 @@ de escolha (`.ods-choice-card`) e os incluídos do plano. Fundo no contêiner do
 um anel de 2 px no primary e o indisponível vai ao surface-container. Os cartões de conteúdo (`UiCard`, com formulários,
 tabelas e listas) seguem brancos e contornados. Itens do menu lateral no peso 400 (14/20), no lugar do 500.
 
-Ícone de envio de arquivo (12/12/2026): o **Upload 2** preenchido (`UploadFilled`, `upload_2` com FILL 1) em toda área de envio e botão de carregar das telas web (Início, Preparar, Aceite via WhatsApp, envio em massa, verificação, assinatura, documentos pedidos e certificado do selo), no lugar do `cloud_upload` e do `upload`; os apps seguem com os de antes.
+Ícone de envio de arquivo (12/12/2026): o **Upload 2** preenchido (`UploadFilled`, `upload_2` com FILL 1) em toda área de envio e botão de carregar das telas web (Início, Preparar, Aceite via WhatsApp, envio em massa, verificação, assinatura, documentos pedidos e certificado do selo), no lugar do `cloud_upload` e do `upload`; no Android também desde 16/12/2026 (o iPhone usa o símbolo equivalente dos SF Symbols).
 
 Logotipo do menu lateral do app (12/12/2026): 32 px de altura (`AppLogo size="xl"`; a barra do celular segue com 28), centrado na largura do menu, 6 px abaixo do meio da faixa de 54 px e com 12 px a mais até o **Enviar documento**; na gaveta do celular, à esquerda com o botão de fechar à direita.

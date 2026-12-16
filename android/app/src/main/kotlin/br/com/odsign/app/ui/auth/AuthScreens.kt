@@ -1,4 +1,4 @@
-package br.com.odsign.app.features.auth
+package br.com.odsign.app.ui.auth
 
 import android.app.Activity
 import android.content.Context
@@ -79,24 +79,30 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.R
-import br.com.odsign.app.design.ButtonKind
-import br.com.odsign.app.design.CodeBoxes
-import br.com.odsign.app.design.ListDivider
-import br.com.odsign.app.design.NoticeBanner
-import br.com.odsign.app.design.OdsButton
-import br.com.odsign.app.design.OdsIconButton
-import br.com.odsign.app.design.OdsTextField
-import br.com.odsign.app.design.OdsTopBar
-import br.com.odsign.app.design.OtherWay
-import br.com.odsign.app.design.OtherWays
-import br.com.odsign.app.design.ResendCodeButton
-import br.com.odsign.app.design.Theme
-import br.com.odsign.app.design.VerificationHeader
+import br.com.odsign.app.auth.AuthBusy
+import br.com.odsign.app.auth.AuthModel
+import br.com.odsign.app.auth.AuthSheet
+import br.com.odsign.app.auth.AuthStep
+import br.com.odsign.app.design.Icon
 import br.com.odsign.app.design.WebPages
-import br.com.odsign.app.design.consumeTouches
-import br.com.odsign.app.design.contentWidth
-import br.com.odsign.app.design.tabular
-import br.com.odsign.app.design.testTagged
+import br.com.odsign.app.ui.components.ButtonKind
+import br.com.odsign.app.ui.components.Callout
+import br.com.odsign.app.ui.components.CodeBoxes
+import br.com.odsign.app.ui.components.ListDivider
+import br.com.odsign.app.ui.components.OdsButton
+import br.com.odsign.app.ui.components.OdsIconButton
+import br.com.odsign.app.ui.components.OdsTextField
+import br.com.odsign.app.ui.components.OtherWay
+import br.com.odsign.app.ui.components.OtherWays
+import br.com.odsign.app.ui.components.ResendCodeButton
+import br.com.odsign.app.ui.components.VerificationHeader
+import br.com.odsign.app.ui.components.consumeTouches
+import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.testTagged
+import br.com.odsign.app.ui.shell.FocusBar
+import br.com.odsign.app.ui.theme.Brand
+import br.com.odsign.app.ui.theme.Ods
+import br.com.odsign.app.ui.theme.tabular
 import br.com.odsign.core.auth.TwoFactorFlow
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.Tone
@@ -158,16 +164,16 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
 
 /** Fundo do topo do site: nanquim com o brilho de ultramar no alto, à direita, e o de luz embaixo, à esquerda. */
 private fun Modifier.heroBackground(): Modifier = drawBehind {
-    drawRect(Theme.nanquim)
+    drawRect(Brand.nanquim)
     drawRect(
         Brush.radialGradient(
-            0f to Theme.ultramar.copy(alpha = 0.7f), 0.7f to Color.Transparent,
+            0f to Brand.ultramar.copy(alpha = 0.7f), 0.7f to Color.Transparent,
             center = Offset(size.width, size.height * -0.04f), radius = 520.dp.toPx(),
         ),
     )
     drawRect(
         Brush.radialGradient(
-            0f to Theme.luz.copy(alpha = 0.35f), 0.7f to Color.Transparent,
+            0f to Brand.luz.copy(alpha = 0.35f), 0.7f to Color.Transparent,
             center = Offset(size.width * -0.12f, size.height * 1.04f), radius = 460.dp.toPx(),
         ),
     )
@@ -187,7 +193,7 @@ private fun WelcomePage(auth: AuthModel) {
             BasicText(
                 buildAnnotatedString {
                     append("Do combinado\n")
-                    withStyle(SpanStyle(color = Theme.luz)) { append("ao assinado.") }
+                    withStyle(SpanStyle(color = Brand.luz)) { append("ao assinado.") }
                 },
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.W500, lineHeight = 1.08.em, letterSpacing = (-0.02).em,
@@ -202,11 +208,11 @@ private fun WelcomePage(auth: AuthModel) {
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
             )
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                auth.error?.let { NoticeBanner(it) }
+                auth.error?.let { Callout(it) }
                 Button(
                     { auth.openSheet(AuthSheet.START) },
                     Modifier.fillMaxWidth().testTagged("welcome-start"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Theme.nanquim),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.nanquim),
                 ) { Text("Primeiros passos") }
                 OutlinedButton(
                     { auth.openSheet(AuthSheet.SIGN_IN) },
@@ -257,7 +263,7 @@ private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit,
     ModalBottomSheet(
         onDismissRequest = auth::dismissSheet,
         sheetState = state,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = Ods.colors.card,
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp),
@@ -268,10 +274,10 @@ private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit,
                 if (kind == AuthSheet.START) "Primeiros passos" else "Entrar", style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
             )
-            auth.error?.let { NoticeBanner(it) }
+            auth.error?.let { Callout(it) }
             if (auth.googleAvailable) {
                 OdsButton(
-                    "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED,
+                    "Continuar com Google", onGoogle, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY,
                     enabled = auth.busy == null || auth.busy == AuthBusy.GOOGLE, loading = auth.busy == AuthBusy.GOOGLE, testTag = "sheet-google",
                     leading = { Image(painterResource(R.drawable.brand_google), contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
@@ -279,11 +285,11 @@ private fun EntrySheet(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit,
             OdsButton(
                 if (signup) "Continuar com um e-mail" else "Usar e-mail e senha",
                 { close { if (signup) auth.startSignup() else auth.backToLogin() } },
-                Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED, enabled = auth.busy == null,
+                Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, enabled = auth.busy == null,
                 icon = if (signup) "Mail" else "CircleUser", testTag = "sheet-email",
             )
             TermsText(auth.termsLink, auth.privacyLink, open)
-            OdsButton("Cancelar", { close(auth::dismissSheet) }, kind = ButtonKind.TEXT, testTag = "sheet-cancel")
+            OdsButton("Cancelar", { close(auth::dismissSheet) }, kind = ButtonKind.GHOST, testTag = "sheet-cancel")
         }
     }
 }
@@ -300,7 +306,7 @@ private fun LoginPage(auth: AuthModel, onSubmit: () -> Unit) {
             null
         },
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         EmailField(auth, testTag = "login-email")
         OdsTextField(
             auth.password, { auth.password = it; auth.edited("password") }, "Senha",
@@ -309,7 +315,7 @@ private fun LoginPage(auth: AuthModel, onSubmit: () -> Unit) {
         )
         SubmitButton("Entrar", onSubmit, auth, filled = auth.email.isNotBlank() && auth.password.isNotEmpty(), testTag = "login-button")
         if (auth.passwordResetAvailable) {
-            OdsButton("Esqueceu a senha?", auth::startPasswordReset, kind = ButtonKind.TEXT, testTag = "forgot-password")
+            OdsButton("Esqueceu a senha?", auth::startPasswordReset, kind = ButtonKind.GHOST, testTag = "forgot-password")
         }
     }
 }
@@ -322,7 +328,7 @@ private fun ForgotEmailPage(auth: AuthModel, onSubmit: () -> Unit) {
         "Crie uma senha nova", onClose = { auth.back() }, closeIsBack = true,
         subtitle = AnnotatedString("Informe o e-mail da sua conta. Enviaremos um código de 6 dígitos para criar uma senha nova."),
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         EmailField(auth, imeAction = ImeAction.Done, onDone = onSubmit, testTag = "forgot-email")
         SubmitButton("Enviar código", onSubmit, auth, filled = auth.email.isNotBlank(), testTag = "forgot-send")
     }
@@ -334,11 +340,11 @@ private fun ForgotResetPage(auth: AuthModel, onSubmit: () -> Unit, onResend: () 
         "Digite o código", onClose = { auth.back() }, closeIsBack = true, icon = "Mail",
         subtitle = buildAnnotatedString {
             append("Se houver uma conta com ")
-            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(auth.email.trim()) }
+            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = Ods.colors.onSurface)) { append(auth.email.trim()) }
             append(", enviamos para ele um código de 6 dígitos. Digite o código e crie uma senha nova.")
         },
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         CodeBoxes(auth.code, { auth.code = it; auth.edited("code") }, error = auth.fieldError("code"), testTag = "reset-code")
         OdsTextField(
             auth.password, { auth.password = it; auth.edited("password") }, "Nova senha",
@@ -362,9 +368,9 @@ private fun SignupEmailPage(auth: AuthModel, open: (String) -> Unit, onSubmit: (
         subtitle = AnnotatedString(if (google) "Continue com o e-mail da sua conta Google" else "Insira seu e-mail para começar"),
         footer = { FooterLink("Entrar em uma conta existente", { auth.backToLogin() }, testTag = "signup-sign-in") },
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         auth.existing?.let {
-            NoticeBanner("O e-mail ${auth.email.trim()} já tem conta no ODSign.", tone = Tone.INFO, actionTitle = "Entrar com ele") {
+            Callout("O e-mail ${auth.email.trim()} já tem conta no ODSign.", tone = Tone.INFO, actionTitle = "Entrar com ele") {
                 auth.backToLogin(auth.email.trim())
             }
         }
@@ -387,7 +393,7 @@ private fun SignupDetailsPage(auth: AuthModel, onSubmit: () -> Unit) {
         "Seus dados", onClose = { auth.back() }, closeIsBack = true, step = 2, steps = if (auth.withoutPassword) 2 else 3,
         subtitle = AnnotatedString("Conte um pouco sobre você."), footer = { AccountEmail(auth) },
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         OdsTextField(
             auth.firstName, { auth.firstName = it; auth.edited("first_name") }, "Nome", error = auth.fieldError("first_name"),
             capitalization = KeyboardCapitalization.Words, autoCorrect = false, imeAction = ImeAction.Next,
@@ -423,11 +429,11 @@ private fun SignupCodePage(auth: AuthModel, onSubmit: () -> Unit, onResend: () -
         "Confirme seu e-mail", onClose = { auth.back() }, closeIsBack = true, step = 3, icon = "Mail",
         subtitle = buildAnnotatedString {
             append("Enviamos um código de 6 dígitos para ")
-            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(auth.masked ?: auth.email) }
+            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = Ods.colors.onSurface)) { append(auth.masked ?: auth.email) }
             append(". Digite-o para liberar o acesso.")
         },
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         CodeBoxes(
             auth.code, { auth.code = it; auth.edited("code") }, error = auth.fieldError("code"),
             help = "O código vale por ${auth.ttl} minutos.", onDone = onSubmit, testTag = "signup-code",
@@ -458,7 +464,7 @@ private fun TwoFactorPage(auth: AuthModel, onSubmit: () -> Unit, onChoose: (TwoF
         TwoFactorFlow.TITLE, onClose = { auth.back() }, closeIsBack = true, icon = twoFactorIcon(mode),
         subtitle = AnnotatedString(flow.message(mode)),
     ) {
-        auth.error?.let { NoticeBanner(it) }
+        auth.error?.let { Callout(it) }
         if (recovery) {
             OdsTextField(
                 auth.code, auth::updateTwoFactorCode, "Código de recuperação", error = auth.fieldError("code"),
@@ -498,10 +504,10 @@ private fun AccountEmail(auth: AuthModel) {
     Text(
         buildAnnotatedString {
             append("E-mail da conta: ")
-            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.onSurface)) { append(auth.email) }
+            withStyle(SpanStyle(fontWeight = FontWeight.W500, color = Ods.colors.onSurface)) { append(auth.email) }
             if (auth.identity != null || auth.withoutPassword) append(" (entra com o Google)")
         },
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall, color = Ods.colors.onSurfaceVariant,
         textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp),
     )
 }
@@ -510,7 +516,7 @@ private fun AccountEmail(auth: AuthModel) {
 @Composable
 private fun TermsText(termsUrl: String?, privacyUrl: String?, open: (String) -> Unit) {
     if (termsUrl == null && privacyUrl == null) return
-    val strong = SpanStyle(fontWeight = FontWeight.W500, color = MaterialTheme.colorScheme.primary)
+    val strong = SpanStyle(fontWeight = FontWeight.W500, color = Ods.colors.accent)
     fun AnnotatedString.Builder.part(tag: String, label: String, url: String?) {
         if (url == null) {
             withStyle(strong) { append(label) }
@@ -526,7 +532,7 @@ private fun TermsText(termsUrl: String?, privacyUrl: String?, open: (String) -> 
             part("privacidade", "Política de privacidade", privacyUrl)
             append(".")
         },
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall, color = Ods.colors.onSurfaceVariant,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -537,7 +543,7 @@ private fun StepIndicator(step: Int, steps: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) { }) {
         LinearProgressIndicator(progress = { step / steps.toFloat() }, modifier = Modifier.width(72.dp), strokeCap = StrokeCap.Round)
         Text(
-            "Etapa $step de $steps", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "Etapa $step de $steps", style = MaterialTheme.typography.labelMedium.tabular(), color = Ods.colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -547,8 +553,8 @@ private fun StepIndicator(step: Int, steps: Int) {
 @Composable
 private fun ConfirmGooglePage(auth: AuthModel, onConfirm: () -> Unit) {
     val pending = auth.confirm ?: return
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).consumeTouches()) {
-        OdsTopBar("Continuar com o Google", onBack = { if (auth.busy == null) auth.dismissConfirm() }, navigationIcon = "X", navigationLabel = "Cancelar")
+    Column(Modifier.fillMaxSize().background(Ods.colors.card).consumeTouches()) {
+        FocusBar("Continuar com o Google", { if (auth.busy == null) auth.dismissConfirm() }, closeLabel = "Cancelar")
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.contentWidth().fillMaxSize().navigationBarsPadding().imePadding()
@@ -561,7 +567,7 @@ private fun ConfirmGooglePage(auth: AuthModel, onConfirm: () -> Unit) {
                     "Ligar a sua conta Google", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text(pending.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(pending.message, style = MaterialTheme.typography.bodyMedium, color = Ods.colors.onSurfaceVariant, textAlign = TextAlign.Center)
                 OdsTextField(
                     auth.confirmPassword, { auth.confirmPassword = it }, "Senha do ODSign", error = auth.confirmError, password = true,
                     imeAction = ImeAction.Done, onDone = onConfirm, autofill = ContentType.Password, testTag = "confirm-password",
@@ -572,7 +578,7 @@ private fun ConfirmGooglePage(auth: AuthModel, onConfirm: () -> Unit) {
                 )
                 Text(
                     "Depois disso, você também entra com o Google nesta conta.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    color = Ods.colors.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -598,11 +604,11 @@ private fun AuthFrame(
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(Ods.colors.card).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
             OdsIconButton(
                 if (closeIsBack) "ArrowLeft" else "X", if (closeIsBack) "Voltar" else "Fechar", onClose,
-                Modifier.testTagged("auth-close"), tint = MaterialTheme.colorScheme.onSurface,
+                Modifier.testTagged("auth-close"), tint = Ods.colors.onSurface,
             )
         }
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -610,20 +616,25 @@ private fun AuthFrame(
                 Modifier.contentWidth().fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // O cabeçalho do AuthLayout do web: o logotipo, o ícone num círculo do primary-container (nas de código),
+                // o título 24/32 e o subtítulo.
+                Image(
+                    painterResource(if (Ods.colors.dark) R.drawable.brand_logo_negativo else R.drawable.brand_logo_horizontal),
+                    contentDescription = "ODSign", modifier = Modifier.height(28.dp),
+                )
+                Spacer(Modifier.height(24.dp))
                 if (icon != null) {
                     VerificationHeader(icon, title, subtitle ?: AnnotatedString(""))
                     step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it, steps) } }
                 } else {
-                    Image(painterResource(R.drawable.brand_symbol), contentDescription = null, modifier = Modifier.size(48.dp))
-                    Spacer(Modifier.height(16.dp))
                     Text(
-                        title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface,
+                        title, style = MaterialTheme.typography.headlineSmall, color = Ods.colors.onSurface,
                         textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() },
                     )
                     step?.let { Box(Modifier.padding(top = 12.dp)) { StepIndicator(it, steps) } }
                     subtitle?.let {
                         Text(
-                            it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            it, style = MaterialTheme.typography.bodyMedium, color = Ods.colors.onSurfaceVariant,
                             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                         )
                     }
@@ -641,7 +652,7 @@ private fun AuthFrame(
 
 @Composable
 private fun FooterLink(text: String, onClick: () -> Unit, testTag: String) {
-    OdsButton(text, onClick, kind = ButtonKind.TEXT, testTag = testTag)
+    OdsButton(text, onClick, kind = ButtonKind.GHOST, testTag = testTag)
 }
 
 /** Botão principal das telas de entrada: preenchido do M3, desligado até os campos estarem preenchidos. */

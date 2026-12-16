@@ -7,9 +7,9 @@ import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.auth.TwoFactorMode
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
-import br.com.odsign.app.features.auth.AuthSheet
-import br.com.odsign.app.features.auth.AuthStep
-import br.com.odsign.app.features.notifications.NotificationsModel
+import br.com.odsign.app.auth.AuthSheet
+import br.com.odsign.app.auth.AuthStep
+import br.com.odsign.app.ui.notifications.NotificationsModel
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationAction
@@ -41,18 +41,23 @@ class AppModelTest {
         val app = model(backgroundScope)
         app.start()
         app.open(DeepLink.fromUrl("https://app.odsign.com.br/envelopes/0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")!!)
-        assertEquals(AppTab.ENVELOPES, app.selectedTab)
-        assertEquals(listOf(Route.Envelope("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")), app.stacks.getValue(AppTab.ENVELOPES).toList())
+        assertEquals(Destination.ENVELOPES, app.destination)
+        assertEquals(listOf(Route.Envelope("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")), app.stack.toList())
 
         app.open(DeepLink.Notifications)
-        assertEquals(AppTab.NOTIFICATIONS, app.selectedTab)
+        assertEquals(listOf<Route>(Route.Notifications), app.stack.toList())
+
+        app.open(DeepLink.Home)
+        assertEquals(Destination.HOME, app.destination)
+        assertTrue(app.stack.isEmpty())
     }
 
     @Test
     fun linkBeforeLoginWaitsForTheSession() = runTest(UnconfinedTestDispatcher()) {
         val app = model(backgroundScope, mock = false)
         app.open(DeepLink.Notifications)
-        assertEquals("sem sessão, o link espera o login", AppTab.HOME, app.selectedTab)
+        assertEquals("sem sessão, o link espera o login", Destination.HOME, app.destination)
+        assertTrue(app.stack.isEmpty())
     }
 
     @Test
@@ -71,24 +76,38 @@ class AppModelTest {
         val app = model(backgroundScope)
         app.start()
         app.showEnvelopes(EnvelopeFilter.COMPLETED)
-        assertEquals(AppTab.ENVELOPES, app.selectedTab)
+        assertEquals(Destination.ENVELOPES, app.destination)
         assertEquals(EnvelopeFilter.COMPLETED, app.envelopesFilter)
         app.push(Route.Envelope("x"))
+        app.push(Route.Envelope("x"))
+        assertEquals("a mesma tela no topo não abre de novo", 1, app.stack.size)
+        app.push(Route.Audit("x"))
         assertTrue(app.back())
-        assertTrue(app.stacks.getValue(AppTab.ENVELOPES).isEmpty())
-        assertTrue("da aba volta ao Início", app.back())
-        assertEquals(AppTab.HOME, app.selectedTab)
+        assertEquals(listOf<Route>(Route.Envelope("x")), app.stack.toList())
+        assertTrue(app.back())
+        assertTrue(app.stack.isEmpty())
+        assertTrue("da página da gaveta volta ao Início", app.back())
+        assertEquals(Destination.HOME, app.destination)
         assertFalse("no Início, o voltar fecha o app", app.back())
     }
 
     @Test
-    fun sendTabOpensTheSendScreenOnTop() = runTest(UnconfinedTestDispatcher()) {
+    fun drawerNavigationClearsTheStackAndSendOpensOnTop() = runTest(UnconfinedTestDispatcher()) {
         val app = model(backgroundScope)
         app.start()
-        app.select(AppTab.NOTIFICATIONS)
-        app.select(AppTab.SEND)
-        assertEquals(AppTab.NOTIFICATIONS, app.selectedTab)
+        app.navigate(Destination.SETTINGS)
+        app.push(Route.Settings(SettingsSection.SECURITY))
+        app.push(Route.Notifications)
+        app.navigate(Destination.ENVELOPES)
+        assertEquals(Destination.ENVELOPES, app.destination)
+        assertTrue("escolher na gaveta fecha as telas por cima", app.stack.isEmpty())
+        app.startNewEnvelope(pick = true)
+        assertEquals("Enviar documento abre por cima, na mesma página", Destination.ENVELOPES, app.destination)
         assertNotNull(app.newEnvelope)
+        assertTrue("a área de envio já pede os arquivos", app.newEnvelope!!.pick)
+        app.signOut()
+        assertEquals(Destination.HOME, app.destination)
+        assertNull(app.newEnvelope)
     }
 
     /** Servidor do login com respostas por rota (em fila): guarda o corpo de cada chamada. */

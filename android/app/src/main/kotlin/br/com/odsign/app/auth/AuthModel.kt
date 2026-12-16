@@ -1,4 +1,4 @@
-package br.com.odsign.app.features.auth
+package br.com.odsign.app.auth
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf

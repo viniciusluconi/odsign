@@ -13,9 +13,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.hasScrollAction
-import br.com.odsign.app.design.OdsTheme
-import br.com.odsign.app.features.root.RootScreen
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import br.com.odsign.app.ui.root.RootScreen
+import br.com.odsign.app.ui.theme.OdsTheme
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.mock.SampleData
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -50,10 +51,10 @@ class ScreensTest {
         Formatting.zone = ZoneId.of("America/Sao_Paulo")
     }
 
-    private fun launch(mock: Boolean = true): AppModel {
+    private fun launch(mock: Boolean = true, dark: Boolean = false): AppModel {
         val app = model(MainScope(), mock = mock)
         compose.setContent {
-            OdsTheme { RootScreen(app, google = { GoogleSignInResult.Cancelled }, onUnlock = {}) }
+            OdsTheme(darkTheme = dark) { RootScreen(app, google = { GoogleSignInResult.Cancelled }, onUnlock = {}) }
             LaunchedEffect(Unit) { app.start() }
         }
         return app
@@ -61,6 +62,16 @@ class ScreensTest {
 
     private fun waitFor(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForTag(tag: String) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Abre a gaveta pelo botão Menu do cabeçalho. */
+    private fun openDrawer() {
+        compose.onNodeWithTag("menu-button").performClick()
+        compose.waitForIdle()
     }
 
     private fun capture(name: String) {
@@ -96,7 +107,7 @@ class ScreensTest {
         capture("00-login-senha-errada")
         compose.onNodeWithTag("login-password").performTextInput("1")
         compose.onNodeWithTag("login-button").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
@@ -115,7 +126,7 @@ class ScreensTest {
         compose.onNodeWithTag("reset-password").performTextInput("nova-senha")
         capture("00-senha-2-codigo")
         compose.onNodeWithTag("reset-submit").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
@@ -152,7 +163,7 @@ class ScreensTest {
         }
         compose.onNodeWithTag("signup-code").performTextInput("123456")
         compose.onNodeWithTag("signup-verify").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
@@ -172,7 +183,7 @@ class ScreensTest {
         compose.onNodeWithTag("two-factor-recovery").performTextInput("abcd-efgh")
         capture("00-duas-etapas-recuperacao")
         compose.onNodeWithTag("two-factor-verify").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
@@ -188,7 +199,7 @@ class ScreensTest {
         capture("00-duas-etapas-whatsapp")
         compose.onNodeWithTag("two-factor-code").performTextInput("123456")
         compose.onNodeWithTag("two-factor-verify").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
@@ -208,39 +219,114 @@ class ScreensTest {
         compose.onNodeWithTag("confirm-password").performTextInput("segredo")
         capture("00-google-confirmar")
         compose.onNodeWithTag("confirm-google").performClick()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         assertEquals(SessionState.SignedIn, app.state)
     }
 
     @Test
     fun mainScreensWithSampleData() {
-        launch()
-        waitFor("Olá, Carla")
-        waitFor("Aguardando a sua assinatura")
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        waitFor("Visão geral")
         capture("01-inicio")
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("task-$ADITIVO"))
+        capture("01b-inicio-aguardando")
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("recent-all"))
+        capture("01c-inicio-ultimos")
 
-        compose.onNodeWithTag("tab-envelopes").performClick()
-        waitFor("Grupo Vértice")
+        openDrawer()
+        compose.onNodeWithTag("nav-envelopes").performClick()
+        compose.waitForIdle()
+        capture("15-gaveta")
+        compose.onNodeWithTag("nav-envelopes-all").performClick()
+        waitForTag("row-$VERTICE")
+        compose.onNodeWithTag("page-title").assertExists()
         capture("02-envelopes")
 
-        compose.onNodeWithText("Contrato de prestação de serviços — Grupo Vértice").performClick()
+        compose.onNodeWithTag("row-$VERTICE").performClick()
+        waitForTag("envelope")
         waitFor("Destinatários")
         capture("03-envelope")
 
-        compose.onNodeWithTag("tab-notifications").performClick()
+        compose.onNodeWithTag("header-notifications").performClick()
         waitFor("Bruno Lima assinou")
         capture("04-notificacoes")
 
-        compose.onNodeWithTag("tab-send").performClick()
-        waitFor("Enviar documento")
+        app.navigate(Destination.HOME)
+        waitForTag("menu-button")
+        openDrawer()
+        compose.onNodeWithTag("drawer-send").performClick()
+        waitFor("Enviar para assinatura")
         capture("05-enviar")
+    }
+
+    @Test
+    fun drawerOpensTheSituationsAndTheRecentEnvelopes() {
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        openDrawer()
+        compose.onNodeWithTag("nav-envelopes").performClick()
+        compose.onNodeWithTag("nav-envelopes-action").performClick()
+        compose.waitUntil(10_000) { app.destination == Destination.ENVELOPES }
+        assertEquals(br.com.odsign.core.domain.EnvelopeFilter.ACTION, app.envelopesFilter)
+        waitFor("Aguardando você")
+
+        openDrawer()
+        compose.onNodeWithTag("nav-recent-$VERTICE").performClick()
+        compose.waitUntil(10_000) { app.stack.lastOrNull() == Route.Envelope(VERTICE) }
+        waitForTag("nav-back")
+        compose.onNodeWithTag("nav-back").performClick()
+        compose.waitUntil(10_000) { app.stack.isEmpty() }
+
+        openDrawer()
+        compose.onNodeWithTag("nav-account").performClick()
+        compose.waitUntil(10_000) { app.stack.lastOrNull() == Route.Settings(SettingsSection.PROFILE) }
+        waitFor("Editar no site")
+        capture("16-meu-perfil")
+    }
+
+    @Test
+    fun headerSearchFindsEnvelopes() {
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        compose.onNodeWithTag("header-search").performClick()
+        waitForTag("search-field")
+        compose.onNodeWithTag("search-field").performTextInput("Vértice")
+        waitForTag("row-$VERTICE")
+        capture("17-busca")
+        compose.onNodeWithTag("row-$VERTICE").performClick()
+        compose.waitUntil(10_000) { app.stack.lastOrNull() == Route.Envelope(VERTICE) }
+    }
+
+    @Test
+    fun profileMenuHasTheSettingsAndSignOut() {
+        val app = launch()
+        waitFor("Boas-vindas, Carla")
+        compose.onNodeWithTag("header-profile").performClick()
+        waitFor("carla@estudioaurora.com.br")
+        captureScreen("18-menu-do-perfil")
+        compose.onNodeWithTag("profile-menu-sign-out").performClick()
+        waitFor("Sair do ODSign neste aparelho?")
+        compose.onNodeWithTag("dialog-confirm").performClick()
+        compose.waitUntil(10_000) { app.state == SessionState.SignedOut }
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun darkThemeScreens() {
+        launch(dark = true)
+        waitFor("Boas-vindas, Carla")
+        waitFor("Visão geral")
+        capture("19-escuro-inicio")
+        openDrawer()
+        capture("20-escuro-gaveta")
     }
 
     @Test
     fun notificationsDeleteOnlyAfterConfirming() {
         launch()
-        waitFor("Olá, Carla")
-        compose.onNodeWithTag("tab-notifications").performClick()
+        waitFor("Boas-vindas, Carla")
+        compose.onNodeWithTag("header-notifications").performClick()
         waitFor("Ana Souza abriu")
         assertTrue("sem a aba Arquivadas", compose.onAllNodesWithText("Arquivadas").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("notifications-more").performClick()
@@ -255,20 +341,22 @@ class ScreensTest {
     @Test
     fun signNowOpensTheSigningPage() {
         launch()
-        waitFor("Aditivo contratual")
-        compose.onAllNodesWithText("Aditivo contratual", substring = true)[0].performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("sign-now")).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("Visão geral")
+        compose.onNodeWithTag("home").performScrollToNode(hasTestTag("task-$ADITIVO"))
+        compose.onNodeWithTag("task-$ADITIVO").performClick()
+        waitForTag("sign-now")
         capture("06-assinar-agora")
     }
 
     @Test
     fun completedEnvelopeHasTheFilesAndTheHistory() {
         val app = launch()
-        waitFor("Olá, Carla")
-        app.open(br.com.odsign.core.auth.DeepLink.Envelope("2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f03"))
-        waitFor("Baixar e compartilhar")
+        waitFor("Boas-vindas, Carla")
+        app.open(br.com.odsign.core.auth.DeepLink.Envelope(ATLAS))
+        waitFor("Documentos assinados")
         capture("07-concluido")
-        compose.onNodeWithTag("history").performScrollTo().performClick()
+        compose.onNodeWithTag("envelope-more").performClick()
+        compose.onNodeWithTag("history").performClick()
         waitFor("Convite enviado")
         capture("08-historico")
     }
@@ -276,15 +364,15 @@ class ScreensTest {
     @Test
     fun sendFlowChecksBeforeSending() {
         val app = launch()
-        waitFor("Olá, Carla")
+        waitFor("Boas-vindas, Carla")
         app.startNewEnvelope()
-        waitFor("Adicionar documento")
+        waitFor("Enviar para assinatura")
         compose.onNodeWithTag("send-envelope").performClick()
         waitFor("Antes de enviar")
         compose.onNodeWithTag("send-form").performScrollToNode(hasText("Antes de enviar", ignoreCase = true))
         capture("09-enviar-problemas")
 
-        compose.onNodeWithTag("send-form").performScrollToNode(hasText("Adicionar destinatário"))
+        compose.onNodeWithTag("send-form").performScrollToNode(hasTestTag("add-recipient"))
         compose.onNodeWithTag("add-recipient").performClick()
         waitFor("Novo destinatário")
         compose.onNodeWithTag("recipient-name").performTextInput("Ana Souza")
@@ -294,15 +382,16 @@ class ScreensTest {
     }
 
     @Test
-    fun accountHasDeletionAndNoPlans() {
+    fun settingsHaveDeletionAndNoPlans() {
         launch()
-        waitFor("Olá, Carla")
-        compose.onNodeWithTag("tab-account").performClick()
-        waitFor("Segurança")
-        capture("11-conta")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Excluir minha conta"))
-        compose.onNodeWithText("Excluir minha conta").assertExists()
+        waitFor("Boas-vindas, Carla")
+        openDrawer()
+        compose.onNodeWithTag("nav-settings").performClick()
+        waitForTag("settings")
+        waitFor("Ajuda e informações")
+        capture("11-configuracoes")
         assertTrue("o app não fala de plano nem de contratação", compose.onAllNodesWithText("plano", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("settings").performScrollToNode(hasTestTag("delete-account"))
         compose.onNodeWithTag("delete-account").performClick()
         waitFor("Pedir a exclusão da conta")
         capture("12-excluir-conta")
@@ -325,5 +414,11 @@ class ScreensTest {
         waitFor("ODSign bloqueado")
         capture("14-bloqueado")
         assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    private companion object {
+        const val ADITIVO = "0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01"
+        const val VERTICE = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e02"
+        const val ATLAS = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f03"
     }
 }

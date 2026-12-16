@@ -2,6 +2,6 @@
 <!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): arrow_upward). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
     <group android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M440 -160V-647L216 -423L160 -480L480 -800L800 -480L744 -423L520 -647V-160Z" />
+        <path android:fillColor="#FF000000" android:pathData="M450.000732421875 -180.00146484375V-665.0782470703125L222.154296875 -437.2318115234375L180.00146484375 -480L480 -779.99853515625L779.99853515625 -480L737.845703125 -437.2318115234375L509.999267578125 -665.0782470703125V-180.00146484375Z" />
     </group>
 </vector>

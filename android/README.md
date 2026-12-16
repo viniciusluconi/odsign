@@ -1,8 +1,8 @@
 # ODSign para Android
 
 App nativo (Kotlin + Jetpack Compose, Android 9+, celular) de quem envia documentos para assinatura: as mesmas telas,
-funções e regras do app do iPhone (`ios/`), no Material Design 3 (desde 04/12/2026; o iPhone no Liquid Glass desde 05/12/2026), só com as
-cores do ODSign. Funcionamento e diferenças de plataforma em
+funções e regras do app do iPhone (`ios/`), no layout do app web com a gaveta lateral no estilo do app do Claude (desde
+16/12/2026, versão 1.4.0), em Compose com o Material 3 e os papéis de cor do ODSign. Funcionamento e diferenças de plataforma em
 [`docs/modulos/app-android.md`](../docs/modulos/app-android.md); estratégia e regras das lojas em
 [`docs/estrategia-app-ios.md`](../docs/estrategia-app-ios.md) (valem para o Android, com as notas do módulo).
 
@@ -109,8 +109,9 @@ Pelo GitHub Actions (desde 16/12/2026): Actions › Android › Run workflow, co
   Os testes rodam na JVM 21, mas o núcleo vai para o Android 9: só APIs do Java que existem na API 28 (ex.:
   `URLEncoder.encode(texto, "UTF-8")`, nunca com `Charsets.UTF_8`, que é da API 33 e fechava o app no Entrar). O lint do
   Android não confere módulo JVM; o `AndroidCompatibilityTest` barra os casos conhecidos.
-- `app/`: o app (Compose): `design/` (tema do Material 3 com a paleta, Google Sans Flex, ícones, componentes, barras e
-  as telas de código), `features/` (Login e
-  cadastro, Início, Envelopes, Enviar, Notificações, Conta), `AppModel` (sessão, navegação, push, bloqueio), serviços do Android e testes.
+- `app/`: o app (Compose): `ui/` (a camada de telas de 16/12/2026: tema com os papéis de `palette.css`, componentes, a
+  gaveta e o cabeçalho, entrada, Início, Envelopes, Enviar, Notificações, Pesquisar e Configurações), `design/` (ícones e
+  serviços do sistema), `auth/AuthModel` e `AppModel` (sessão, a página da gaveta e a pilha de telas, push, bloqueio),
+  serviços do Android e testes.
 - `scripts/`: Gradle no contêiner e a marca.
 - `metadata/`: textos da página da Play Store, segurança dos dados e notas para a revisão.

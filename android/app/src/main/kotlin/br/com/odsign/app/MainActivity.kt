@@ -16,9 +16,9 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import br.com.odsign.app.design.IncomingFiles
-import br.com.odsign.app.design.OdsTheme
+import br.com.odsign.app.ui.theme.OdsTheme
 import br.com.odsign.app.design.WebPages
-import br.com.odsign.app.features.root.RootScreen
+import br.com.odsign.app.ui.root.RootScreen
 import br.com.odsign.core.auth.DeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

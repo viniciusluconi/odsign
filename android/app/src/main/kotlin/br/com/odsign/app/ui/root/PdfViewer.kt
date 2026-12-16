@@ -1,4 +1,4 @@
-package br.com.odsign.app.features.root
+package br.com.odsign.app.ui.root
 
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -37,12 +37,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.core.graphics.createBitmap
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.PreviewDocument
-import br.com.odsign.app.design.EmptyState
-import br.com.odsign.app.design.LoadingView
-import br.com.odsign.app.design.OdsIconButton
-import br.com.odsign.app.design.OdsTopBar
 import br.com.odsign.app.design.TemporaryFiles
-import br.com.odsign.app.design.consumeTouches
+import br.com.odsign.app.ui.components.EmptyState
+import br.com.odsign.app.ui.components.LoadingView
+import br.com.odsign.app.ui.components.OdsIconButton
+import br.com.odsign.app.ui.components.consumeTouches
+import br.com.odsign.app.ui.shell.FocusBar
+import br.com.odsign.app.ui.theme.Ods
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -87,8 +88,8 @@ fun PdfViewer(document: PreviewDocument, onClose: () -> Unit) {
     }
     BackHandler(onBack = onClose)
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).consumeTouches()) {
-        OdsTopBar(document.title, onClose, navigationIcon = "X", navigationLabel = "Fechar") {
+    Column(Modifier.fillMaxSize().background(Ods.colors.surfaceContainer).consumeTouches()) {
+        FocusBar(document.title, onClose) {
             OdsIconButton("Share", "Compartilhar", { TemporaryFiles.share(context, document.file) })
         }
         val loaded = pages

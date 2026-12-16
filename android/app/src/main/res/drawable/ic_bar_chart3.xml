@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por scripts/icons/build.mjs (Material Symbols Outlined (Apache 2.0): bar_chart). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M640 -180.00146484375V-416.152099609375H779.99853515625V-180.00146484375ZM410.000732421875 -180.00146484375V-779.99853515625H549.999267578125V-180.00146484375ZM180.00146484375 -180.00146484375V-583.844970703125H320V-180.00146484375Z" />
+    </group>
+</vector>

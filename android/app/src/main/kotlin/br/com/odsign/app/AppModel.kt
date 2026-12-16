@@ -5,10 +5,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
+import br.com.odsign.app.auth.AuthModel
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
-import br.com.odsign.app.features.auth.AuthModel
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
@@ -31,17 +30,29 @@ sealed class SessionState {
     data class Inactive(val message: String) : SessionState()
 }
 
-enum class AppTab { HOME, ENVELOPES, SEND, NOTIFICATIONS, ACCOUNT }
+/** Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes e Configurações. */
+enum class Destination { HOME, ENVELOPES, SETTINGS }
 
-/** Telas empilhadas dentro de uma aba (o NavigationStack do iPhone). */
+/** Seções de Configurações que a API do app tem (as do web, na mesma ordem). */
+enum class SettingsSection(val title: String, val icon: String) {
+    PROFILE("Meu perfil", "CircleUser"),
+    SECURITY("Segurança", "ShieldLock"),
+    NOTIFICATIONS("Notificações", "Bell"),
+    HELP("Ajuda e informações", "CircleHelp"),
+}
+
+/** Telas empilhadas sobre a página da gaveta (o cabeçalho troca o Menu pela seta Voltar). */
 sealed class Route {
     data class Envelope(val id: String) : Route()
     data class Audit(val id: String) : Route()
+    data object Notifications : Route()
+    data object Search : Route()
+    data class Settings(val section: SettingsSection) : Route()
     data object DeleteAccount : Route()
 }
 
 /** Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver). */
-data class NewEnvelopeRequest(val file: UploadFile? = null, val id: String = UUID.randomUUID().toString())
+data class NewEnvelopeRequest(val file: UploadFile? = null, val pick: Boolean = false, val id: String = UUID.randomUUID().toString())
 
 data class Toast(val message: String, val isError: Boolean = false, val id: String = UUID.randomUUID().toString())
 
@@ -87,7 +98,7 @@ fun interface GoogleSignIn {
     suspend fun idToken(serverClientId: String): GoogleSignInResult
 }
 
-/** Estado do app: sessão, quem está logado, contadores, navegação entre abas e links que abrem uma tela. */
+/** Estado do app: sessão, quem está logado, contadores, a página da gaveta com a pilha de telas e os links que abrem uma tela. */
 class AppModel(
     val api: ApiClient,
     val isMock: Boolean,
@@ -102,10 +113,11 @@ class AppModel(
     var me by mutableStateOf<Me?>(null)
     var summary by mutableStateOf(NotificationSummary.ZERO)
 
-    var selectedTab by mutableStateOf(AppTab.HOME)
-    val stacks: Map<AppTab, SnapshotStateList<Route>> = AppTab.entries.associateWith { mutableStateListOf() }
+    /** A página escolhida na gaveta e as telas abertas por cima dela. */
+    var destination by mutableStateOf(Destination.HOME)
+    val stack = mutableStateListOf<Route>()
 
-    /** O filtro da lista de envelopes fica guardado ao trocar de aba ou voltar de um envelope. */
+    /** A situação escolhida na lista de envelopes fica guardada ao trocar de página ou voltar de um envelope. */
     var envelopesFilter by mutableStateOf(EnvelopeFilter.ALL)
     var newEnvelope by mutableStateOf<NewEnvelopeRequest?>(null)
     var preview by mutableStateOf<PreviewDocument?>(null)
@@ -194,8 +206,8 @@ class AppModel(
         tokens.delete()
         me = null
         summary = NotificationSummary.ZERO
-        stacks.values.forEach { it.clear() }
-        selectedTab = AppTab.HOME
+        stack.clear()
+        destination = Destination.HOME
         newEnvelope = null
         preview = null
         isLocked = false
@@ -297,17 +309,16 @@ class AppModel(
         when (link) {
             is DeepLink.Envelope -> {
                 newEnvelope = null
-                selectedTab = AppTab.ENVELOPES
-                stacks.getValue(AppTab.ENVELOPES).apply {
-                    clear()
-                    add(Route.Envelope(link.id))
-                }
+                destination = Destination.ENVELOPES
+                stack.clear()
+                stack.add(Route.Envelope(link.id))
             }
             DeepLink.Notifications -> {
-                selectedTab = AppTab.NOTIFICATIONS
-                stacks.getValue(AppTab.NOTIFICATIONS).clear()
+                newEnvelope = null
+                stack.clear()
+                stack.add(Route.Notifications)
             }
-            DeepLink.Home -> selectedTab = AppTab.HOME
+            DeepLink.Home -> navigate(Destination.HOME)
         }
     }
 
@@ -318,39 +329,32 @@ class AppModel(
         }
     }
 
-    /** Abre uma tela na aba atual. */
+    /** Abre uma tela por cima da página atual (a mesma tela no topo não abre de novo). */
     fun push(route: Route) {
-        stacks.getValue(selectedTab).add(route)
+        if (stack.lastOrNull() != route) stack.add(route)
     }
 
-    /** Volta uma tela (botão voltar do Android); falso quando não há o que voltar. */
+    /** Escolha na gaveta: a página, sem as telas que estavam por cima. */
+    fun navigate(to: Destination) {
+        stack.clear()
+        destination = to
+    }
+
+    /** Volta uma tela (botão voltar do Android e a seta do cabeçalho); falso quando não há o que voltar. */
     fun back(): Boolean {
         preview?.let {
             preview = null
             return true
         }
-        val stack = stacks.getValue(selectedTab)
         if (stack.isNotEmpty()) {
             stack.removeAt(stack.lastIndex)
             return true
         }
-        if (selectedTab != AppTab.HOME) {
-            selectedTab = AppTab.HOME
+        if (destination != Destination.HOME) {
+            destination = Destination.HOME
             return true
         }
         return false
-    }
-
-    /** Toque na aba: troca de aba; tocar na aba atual volta ao começo dela (como no iPhone). */
-    fun select(tab: AppTab) {
-        if (tab == AppTab.SEND) {
-            startNewEnvelope()
-            return
-        }
-        if (tab == selectedTab) {
-            stacks.getValue(tab).clear()
-        }
-        selectedTab = tab
     }
 
     /** Arquivo do "Compartilhar"/"Abrir com" de outro app. */
@@ -366,18 +370,18 @@ class AppModel(
         }
     }
 
-    fun startNewEnvelope(file: UploadFile? = null) {
+    /** Abre Enviar documento (Preparar); [pick] já abre a escolha dos arquivos (a área de envio do Início). */
+    fun startNewEnvelope(file: UploadFile? = null, pick: Boolean = false) {
         if (me?.user?.canSend != true) {
             toast = Toast("O seu perfil não envia envelopes. Fale com o administrador da conta.", isError = true)
             return
         }
-        newEnvelope = NewEnvelopeRequest(file)
+        newEnvelope = NewEnvelopeRequest(file, pick = pick && file == null)
     }
 
     fun showEnvelopes(filter: EnvelopeFilter) {
         envelopesFilter = filter
-        stacks.getValue(AppTab.ENVELOPES).clear()
-        selectedTab = AppTab.ENVELOPES
+        navigate(Destination.ENVELOPES)
     }
 
     // Bloqueio com a biometria
