@@ -62,7 +62,7 @@ Com um usuário de teste (`mfa-teste-claude`, já excluído) e um número de tes
 - **TOTP pelo servidor funciona:** o `start` devolve o segredo em base32 (SHA1, 6 dígitos, 30 s), e o servidor monta o QR Code. O mesmo código não vale duas vezes na mesma janela.
 - **Entrada com senha** (`accounts:signInWithPassword`) de quem tem fator devolve `mfaPendingCredential` e `mfaInfo`, sem o ID token; o `mfaSignIn:finalize` com o código devolve o ID token com `sign_in_second_factor` (`totp` ou `phone`), que se mantém no cookie de sessão e na renovação pelo refresh token.
 - **O custom token pula a segunda etapa** (`sign_in_provider: custom`, sem `sign_in_second_factor`). A segunda etapa do Firebase só vale nas entradas por senha ou provedor, e a sessão tem de nascer do ID token do `finalize`, não do custom token.
-- **SMS pelo servidor, sem reCAPTCHA**, funcionou no cadastro e na entrada com o número de teste, que dispensa a verificação do aplicativo. Com um número real, ainda não testado.
+- **SMS pelo servidor, sem reCAPTCHA**, funcionou no cadastro e na entrada com o número de teste, que dispensa a verificação do aplicativo. Com um número real (o celular do dono, com a autorização dele), o Firebase recusa antes de enviar: `MISSING_CLIENT_IDENTIFIER`. O SMS da segunda etapa precisa de uma prova do aparelho: reCAPTCHA no navegador (o mesmo do `firebaseSms.ts`), recibo do APNs no iPhone ou Play Integrity no Android, que hoje só o SDK do Firebase dá.
 - **O Admin tira os fatores** (`accounts:update` com `mfa.enrollments` vazio), para os códigos de recuperação.
 
 ### Fase 2: por que pelo servidor e não pelo SDK no navegador
