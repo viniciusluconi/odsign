@@ -4,6 +4,7 @@ use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
@@ -100,6 +101,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'phone.verified' => EnsurePhoneVerified::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
+        // A versão mínima dos apps (Fase 4) vem antes do token: a versão antiga sempre recebe a mensagem para atualizar.
+        $middleware->prependToPriorityList(before: AuthenticateToken::class, prepend: EnsureAppVersion::class);
         // Antes do Authenticate: a sessão encerrada pelo cookie do Firebase já chega a ele sem usuário.
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: FirebaseSession::class);
         $middleware->redirectGuestsTo(fn () => route('login'));

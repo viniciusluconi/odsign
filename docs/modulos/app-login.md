@@ -190,6 +190,13 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 - **Fixtures:** `auth-signed-in-firebase`, `firebase-session-required`, `me-firebase`, `firebase-refreshed`,
   `firebase-session-active` e `firebase-legacy`.
 
+### Versão mínima (16/12/2026, Fase 4 de `docs/integracoes/firebase-auth.md`)
+
+Definida em Superadmin › Configurações › Apps do celular. Abaixo dela, toda rota `/api/app/*` responde
+`403 {code: "inactive", update: true, minimum, message}`, com a mensagem para atualizar na loja (`EnsureAppVersion`,
+pela versão do User-Agent). Todas as versões publicadas mostram esse `inactive` na tela cheia de acesso suspenso, com a
+mensagem do servidor.
+
 ## No servidor
 
 | Peça | O que faz |

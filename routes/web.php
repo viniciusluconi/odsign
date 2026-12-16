@@ -423,6 +423,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/configuracoes/gerais', [Superadmin\SettingsController::class, 'general'])->name('settings.general');
             Route::get('/configuracoes/cadastro/previa', [Superadmin\SettingsController::class, 'signupPreview'])->name('settings.signup.preview');
             Route::get('/configuracoes/vps', [Superadmin\SettingsController::class, 'vps'])->name('settings.vps');
+            // Versão mínima dos apps do celular (Fase 4 da entrada pelo Firebase, docs/integracoes/firebase-auth.md).
+            Route::get('/configuracoes/apps', [Superadmin\AppVersionController::class, 'show'])->name('settings.apps');
+            Route::put('/configuracoes/apps', [Superadmin\AppVersionController::class, 'update'])->name('settings.apps.update');
             Route::get('/configuracoes/vps/status', [Superadmin\SettingsController::class, 'status'])->name('settings.vps.status');
             Route::post('/configuracoes/vps/nome-do-host', [Superadmin\SettingsController::class, 'hostname'])->middleware('throttle:10,1')->name('settings.vps.hostname');
             Route::post('/configuracoes/vps/dns', [Superadmin\SettingsController::class, 'dns'])->middleware('throttle:10,1')->name('settings.vps.dns');

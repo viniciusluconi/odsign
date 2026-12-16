@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
+use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\SiteApiKey;
 use App\Services\Billing\PlanCatalog;
 use Illuminate\Support\Facades\Route;
@@ -53,7 +54,8 @@ Route::prefix('atende/ferramentas')->middleware('throttle:240,1')->name('support
 // App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login, o
 // cadastro e a nova senha são nas telas do app (docs/modulos/app-login.md); o login pelo navegador com PKCE
 // (App\Services\Auth\AppLogins) segue para as versões já publicadas. Depois, o token do aparelho (auth.token:device).
-Route::prefix('app')->name('mobile.')->group(function () {
+// Versão mínima dos apps (Fase 4, AppVersions): abaixo dela, toda rota do app pede para atualizar.
+Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->group(function () {
     Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:20,1')->name('sessions.store');
     Route::get('/auth/options', [Mobile\AuthController::class, 'options'])->middleware('throttle:60,1')->name('auth.options');
     Route::post('/auth/login', [Mobile\AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');

@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<string, string> = {
     google_linked: 'vinculou o Google em',
     apple_linked: 'vinculou a Apple em',
     google_unlinked: 'desvinculou o Google de',
+    app_min_version: 'alterou a versão mínima dos apps:',
     two_factor_enabled: 'ativou a verificação em duas etapas de',
     two_factor_disabled: 'desativou a verificação em duas etapas de',
     two_factor_codes: 'gerou novos códigos de recuperação de',
