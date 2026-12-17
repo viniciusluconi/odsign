@@ -30,9 +30,11 @@ Criada pelo comando `php artisan ios:review-account` (`App\Services\Mobile\Revie
 ```
 ODSign is a B2B electronic signature service sold to companies (accounts are business accounts with
 multiple users, contracted directly with ODSign under a service agreement). This iOS app is a free
-companion for the users of those business accounts (guideline 3.1.3(c)): there is no pricing, no plan
-information and no purchase flow in the app. "Criar conta" creates a free business account (e-mail
-confirmed by a 6-digit code, name and password) without any plan or price shown.
+companion for the users of those business accounts (guideline 3.1.3(c)): there is no in-app purchase.
+"Criar conta" creates a free business account (e-mail confirmed by a 6-digit code, name and password)
+without any plan or price shown. Account administrators (like the demo user) also see "Plano e
+cobrança" in the side menu, which opens the company account's plan and billing page on the ODSign
+website in SFSafariViewController; nothing is bought inside the app.
 
 Sign-in: on the first screen tap "Já tenho uma conta", then "Usar e-mail e senha", type the demo
 e-mail and password above and tap "Entrar". "Continuar com a Apple" (Sign in with Apple) is offered
@@ -40,16 +42,21 @@ next to "Continuar com o Google" (guideline 4.8).
 "Esqueci minha senha" sends a 6-digit code by e-mail to create a new password in the app.
 
 Main features to review:
-1. Início (Home): documents waiting for your signature and counters.
-2. Envelopes: list, filters and search; open one to see recipients, documents (preview), history,
-   resend and void.
-3. "Enviar documento" (button in Início and in Envelopes): pick a PDF from Files, scan a paper document with the camera or choose
-   photos; add a recipient (name + e-mail) and tap "Enviar". The recipient receives an e-mail invite.
-4. In the envelope "Aditivo contratual nº 2", tap "Assinar agora" to sign your own part in our
-   secure signing page (SFSafariViewController).
-5. Notificações: envelope notices; push notifications when someone signs (optional permission).
-6. Conta (Account): Face ID lock, help, terms, privacy policy, sign out and "Excluir minha conta"
-   (account deletion request, confirmed by e-mail within 15 days).
+1. Side menu (button at the top left, or swipe from the left edge): Enviar documento, Início,
+   Envelopes (by status and folders), Aceite via WhatsApp, Modelos, Contatos, Relatórios and
+   Configurações, the same items as the ODSign website.
+2. Início (Home): upload area, overview counters and quick access.
+3. Envelopes: list by status, folders and search; open one to see recipients, documents (preview),
+   history, resend and void.
+4. "Enviar documento": pick a PDF from Files, scan a paper document with the camera or choose
+   photos; add a recipient (name + e-mail) and tap "Enviar para assinatura". The recipient receives
+   an e-mail invite.
+5. In the envelope "Aditivo contratual nº 2", tap "Assinar" to sign your own part in our secure
+   signing page (SFSafariViewController).
+6. Notificações: envelope notices; push notifications when someone signs (optional permission).
+7. Configurações: Meu perfil (name and e-mail change confirmed by a code), Segurança (password,
+   two-step verification and Face ID lock), notifications, help, terms, privacy policy, sign out and
+   "Excluir minha conta" (account deletion request, confirmed by e-mail within 15 days).
 
 Camera is used only to scan paper documents. Contacts are chosen with the system contact picker
 (no Contacts permission requested). The demo account holds fictitious sample data: recipients use
