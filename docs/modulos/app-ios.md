@@ -282,6 +282,8 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    - o perfil "ODSign App Store" foi gerado com os três certificados ativos (`asc.php profile --extra-certificates`,
      válido até 09/12/2027);
    - o dono grava os secrets com `ios/scripts/ci/secrets-from-p12.sh`, que recebe o `.p12` e o perfil.
+   Em 17/12/2026 o `testflight` da 1.5.0 ainda falhou com o certificado revogado nos secrets: falta o dono rodar esse
+   script (o `.p12` do Codemagic em `ios/signing/codemagic` é o mesmo certificado revogado).
 
    Na opção `testflight`, o simulador roda só os testes de unidade; os de interface e as capturas ficam na `testes` e nas
    tags. A máquina do macOS vem da variável `IOS_MACOS_RUNNER` (hoje `macos-15-intel`, por falta de máquinas arm64).

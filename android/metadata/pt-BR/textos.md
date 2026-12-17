@@ -48,7 +48,7 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 ## Notas da versão (500)
 
-Versão 1.4.0 (versão 6, ainda não enviada):
+Versão 1.4.0 (versão 6, enviada à análise em 17/12/2026):
 
 • Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios), busca e notificações no topo
 • Meu perfil, senha e verificação em duas etapas direto no app

@@ -227,7 +227,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 - **Versão:** o `versionCode` é o do `android/app/build.gradle.kts`, e cada envio precisa de um número novo.
 - **Situação (16/12/2026):** a versão 5 (1.3.0, sessão do Firebase) foi enviada aos testes internos pela primeira execução
   do `android.yml` (`interno`) e, no mesmo dia, levada à Produção pelo `promover`: lançamento completo enviado à
-  análise do Google, sem publicação gerenciada (sai sozinha quando aprovada).
+  análise do Google, sem publicação gerenciada (sai sozinha quando aprovada). A versão 6 (1.4.0, layout do app web,
+  menu do site e Configurações editáveis) seguiu o mesmo caminho em 17/12/2026: `interno` e, depois, `promover`.
 
 ## Resumo das regras
 
