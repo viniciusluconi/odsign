@@ -50,7 +50,8 @@ Já usa o ODSign? Entre com a sua conta. Se ainda não usa, crie a sua conta no 
 
 Versão 1.4.0 (versão 6, ainda não enviada):
 
-• Visual novo, igual ao ODSign no navegador: menu lateral com os envelopes recentes, busca e notificações no topo
+• Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios), busca e notificações no topo
+• Meu perfil, senha e verificação em duas etapas direto no app
 • Tema escuro, que acompanha o do aparelho
 • Melhorias e correções
 
