@@ -1,11 +1,13 @@
 package br.com.odsign.app
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import br.com.odsign.core.api.NetworkException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,5 +70,44 @@ class PrepareScreenTest : ScreenTest() {
             assertTrue("$fields", "recipients[0][auth_methods][1]=document" in fields)
         }
         assertTrue("o segundo envio é outro envelope", sent[1].contains("recipients[0][name]=Bruno Lima"))
+    }
+
+    private fun prepareAndSend(server: TestServer, latency: Long): AppModel {
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.startNewEnvelope(pdf("Contrato.pdf")) }
+        addRecipient("Ana Souza", email = "ana@x.test")
+        server.latency = latency
+        compose.onNodeWithTag("send-envelope").performClick()
+        waitUntil { server.calls("POST envelopes").isNotEmpty() }
+        return app
+    }
+
+    /** Com o envio em curso, não dá para descartar nem mudar o envelope: o que está na tela é o que está saindo. */
+    @Test
+    fun nothingCanBeDiscardedOrChangedWhileSending() {
+        val server = TestServer()
+        val app = prepareAndSend(server, latency = 3_000)
+        compose.onNodeWithTag("discard-envelope").assertIsNotEnabled()
+        compose.onNodeWithTag("focus-close").assertIsNotEnabled()
+        pressBack()
+        compose.onNodeWithText("Ana Souza").performClick()
+        compose.waitForIdle()
+        assertFalse(has("Descartar este envelope?"))
+        assertFalse("o destinatário não abre", hasTag("recipient-name"))
+        assertNotNull(app.newEnvelope)
+        compose.runOnIdle { app.newEnvelope!!.model.remove(app.newEnvelope!!.model.draft.recipients.first().id) }
+        assertEquals(1, app.newEnvelope!!.model.draft.recipients.size)
+        waitFor("Você recebe um aviso a cada assinatura")
+    }
+
+    /** Se Preparar fechar no meio do envio, o envio termina e a pessoa fica sabendo. */
+    @Test
+    fun sendThatFinishesWithTheScreenClosedTellsThePerson() {
+        val app = prepareAndSend(TestServer(), latency = 1_000)
+        compose.runOnIdle { app.newEnvelope = null }
+        waitUntil { app.toast != null }
+        assertEquals("Envelope enviado.", app.toast?.message)
+        assertEquals(1, app.sentCount)
     }
 }

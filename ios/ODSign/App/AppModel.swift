@@ -52,11 +52,17 @@ enum AppRoute: Hashable {
 }
 
 /// Pedido para abrir Preparar (com os arquivos escolhidos no Início ou o que veio do "Compartilhar", quando houver), no
-/// envio padrão ou no Aceite via WhatsApp.
+/// envio padrão ou no Aceite via WhatsApp. O envelope em montagem mora aqui, no estado do app, e não na tela.
 struct NewEnvelopeRequest: Identifiable {
     let id = UUID()
-    var files: [UploadFile] = []
-    var mode: SendMode = .standard
+    var model: NewEnvelopeModel
+
+    @MainActor
+    init(files: [UploadFile] = [], mode: SendMode = .standard) {
+        model = NewEnvelopeModel(files: files, mode: mode)
+    }
+
+    @MainActor var files: [UploadFile] { model.draft.files }
 }
 
 struct Toast: Identifiable, Equatable {

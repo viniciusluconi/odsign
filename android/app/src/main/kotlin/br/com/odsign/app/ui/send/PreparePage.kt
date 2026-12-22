@@ -159,6 +159,8 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     }
 
     fun close() {
+        // Com o envio em curso, descartar prometeria que nada sai.
+        if (model.sending) return
         if (model.isDirty && model.created == null) confirmDiscard = true else onClose()
     }
 
@@ -176,7 +178,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                FocusBar(if (whatsapp) "Aceite via WhatsApp" else "Enviar documento", ::close, closeLabel = "Descartar")
+                FocusBar(if (whatsapp) "Aceite via WhatsApp" else "Enviar documento", ::close, closeLabel = "Descartar", closeEnabled = !model.sending)
                 val problems = if (model.attempted) model.draft.problems(capabilities) else emptyList()
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(
@@ -212,7 +214,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                                                     )
                                                 }
-                                                OdsIconButton("Trash", "Tirar ${file.filename}", { model.draft = model.draft.copy(files = model.draft.files - file) })
+                                                OdsIconButton("Trash", "Tirar ${file.filename}", { model.edit { it.copy(files = it.files - file) } })
                                             }
                                         }
                                     }
@@ -258,25 +260,27 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                             )
                             ListDivider()
                             SwitchRow(
-                                "Seguir a ordem da lista", model.draft.signingOrder, { model.draft = model.draft.copy(signingOrder = it) }, icon = "ListOrdered",
+                                "Seguir a ordem da lista", model.draft.signingOrder, { inOrder -> model.edit { it.copy(signingOrder = inOrder) } }, icon = "ListOrdered",
                                 supporting = if (model.draft.signingOrder) "Cada pessoa recebe o convite depois que a anterior concluir." else "Todos recebem o convite ao mesmo tempo.",
                             )
                         }
 
                         ContentCard(title = "Mensagem") {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OdsTextField(model.draft.subject, {
-                                    model.draft = model.draft.copy(subject = it.take(100))
+                                OdsTextField(model.draft.subject, { text ->
+                                    model.edit { it.copy(subject = text.take(100)) }
                                     model.subjectEdited = true
                                 }, "Assunto", testTag = "subject")
                                 OdsTextField(
-                                    model.draft.message, { model.draft = model.draft.copy(message = it) }, "Mensagem para os destinatários (opcional)",
+                                    model.draft.message, { text -> model.edit { it.copy(message = text) } }, "Mensagem para os destinatários (opcional)",
                                     singleLine = false, minLines = 3,
                                 )
                             }
                         }
 
                     }
+                    // Enquanto envia, a tela não recebe toque: o que está nela é o que está saindo.
+                    if (model.sending) Box(Modifier.matchParentSize().consumeTouches())
                 }
                 // Barra fixa embaixo (o celular do web): Descartar e a ação principal por último, na largura que sobra.
                 HorizontalDivider(color = c.outlineVariant)
@@ -285,11 +289,12 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, testTag = "discard-envelope")
+                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, enabled = !model.sending, testTag = "discard-envelope")
                     OdsButton(
                         "Enviar para assinatura", {
+                            val sending = app.launch { model.send(app) }
                             scope.launch {
-                                model.send(app)
+                                sending.join()
                                 if (model.created == null) scroll.animateScrollTo(0)
                             }
                         }, Modifier.weight(1f),

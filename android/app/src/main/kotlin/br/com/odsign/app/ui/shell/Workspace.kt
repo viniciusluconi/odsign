@@ -596,6 +596,7 @@ fun FocusBar(
     onClose: () -> Unit,
     closeIcon: String = "X",
     closeLabel: String = "Fechar",
+    closeEnabled: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = Ods.colors
@@ -603,7 +604,7 @@ fun FocusBar(
         Modifier.fillMaxWidth().background(c.card).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OdsIconButton(closeIcon, closeLabel, onClose, Modifier.testTagged("focus-close"), tint = c.onSurface)
+        OdsIconButton(closeIcon, closeLabel, onClose, Modifier.testTagged("focus-close"), tint = c.onSurface, enabled = closeEnabled)
         Text(
             title, style = MaterialTheme.typography.titleLarge, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },

@@ -18,6 +18,13 @@ final class NewEnvelopeModel {
     var unanswered = false
     @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
 
+    init(files: [UploadFile] = [], mode: SendMode = .standard) {
+        draft.mode = mode
+        for file in files {
+            add(file)
+        }
+    }
+
     var isDirty: Bool { !draft.files.isEmpty || !draft.recipients.isEmpty || !draft.subject.isEmpty }
 
     func add(_ file: UploadFile) {
@@ -54,17 +61,25 @@ final class NewEnvelopeModel {
     func send(_ app: AppModel) async {
         attempted = true
         error = nil
-        guard draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
+        guard !sending, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
         sending = true
         defer { sending = false }
         do {
             created = try await app.api.createEnvelope(draft, key: sendKey.key(for: draft))
+            // Preparar fechou no meio do envio: a pessoa fica sabendo como terminou.
+            if app.newEnvelope?.model !== self {
+                app.show(message: "Envelope enviado.")
+            }
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
             unanswered = (error as? APIError) == APIError.noAnswer
-            self.error = app.sendingMessage(for: error)
+            let text = app.sendingMessage(for: error)
+            self.error = text
+            if app.newEnvelope?.model !== self {
+                app.toast = Toast(message: text, isError: true)
+            }
         }
     }
 }
@@ -77,7 +92,7 @@ final class NewEnvelopeModel {
 struct PrepareView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var model = NewEnvelopeModel()
+    @State private var model: NewEnvelopeModel
     @State private var showImporter = false
     @State private var showScanner = false
     @State private var showPhotos = false
@@ -85,8 +100,6 @@ struct PrepareView: View {
     @State private var editing: EditingRecipient?
     @State private var confirmingDiscard = false
     @State private var previewURL: URL?
-    let initialFiles: [UploadFile]
-    let mode: SendMode
 
     struct EditingRecipient: Identifiable {
         let recipient: DraftRecipient
@@ -94,12 +107,11 @@ struct PrepareView: View {
         var id: UUID { recipient.id }
     }
 
-    init(initialFiles: [UploadFile] = [], mode: SendMode = .standard) {
-        self.initialFiles = initialFiles
-        self.mode = mode
+    init(model: NewEnvelopeModel) {
+        _model = State(initialValue: model)
     }
 
-    private var isWhatsApp: Bool { mode == .whatsapp }
+    private var isWhatsApp: Bool { model.draft.isWhatsApp }
 
     var body: some View {
         @Bindable var model = model
@@ -110,15 +122,17 @@ struct PrepareView: View {
                     dismiss()
                     app.open(.envelope(created.id))
                 } onNew: {
-                    let fresh = NewEnvelopeModel()
-                    fresh.draft.mode = mode
+                    let fresh = NewEnvelopeModel(mode: model.draft.mode)
+                    app.newEnvelope?.model = fresh
                     self.model = fresh
                     Task { await self.model.loadRecent(app) }
                 } onClose: {
                     dismiss()
                 }
             } else {
+                // Com o envio em curso, a tela não muda: o que está nela é o que está saindo.
                 form
+                    .disabled(model.sending)
                 bottomBar
             }
         }
@@ -168,12 +182,6 @@ struct PrepareView: View {
             }
         }
         .task {
-            model.draft.mode = mode
-            if !initialFiles.isEmpty && model.draft.files.isEmpty {
-                for file in initialFiles {
-                    model.add(file)
-                }
-            }
             await model.loadRecent(app)
         }
         .toast(Binding(get: { app.toast }, set: { app.toast = $0 }))
@@ -195,6 +203,8 @@ struct PrepareView: View {
                     dismiss()
                 }
             }
+            .disabled(model.sending)
+            .opacity(model.sending ? 0.38 : 1)
             Text(model.created == nil ? (isWhatsApp ? "Aceite via WhatsApp" : "Enviar documento") : "Enviado")
                 .font(.title3)
                 .foregroundStyle(Theme.onSurface)
@@ -219,6 +229,7 @@ struct PrepareView: View {
                 }
             }
             .pill(.text)
+            .disabled(model.sending)
             .accessibilityIdentifier("prepare-discard")
             Spacer(minLength: 0)
             Button {

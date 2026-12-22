@@ -2,7 +2,9 @@ package br.com.odsign.app
 
 import android.app.Application
 import android.net.Uri
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
@@ -105,6 +107,7 @@ abstract class ScreenTest {
 
     protected val platform = FakePlatform()
     protected val tokens = MemoryTokens("ods_teste")
+    private lateinit var back: OnBackPressedDispatcher
 
     @Before
     fun zone() {
@@ -116,6 +119,7 @@ abstract class ScreenTest {
         val app = model(MainScope(), mock = false, transport = server, tokens = tokens, platform = platform)
         before(app)
         compose.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val owner = remember { picked?.let(::FakePicker) } ?: LocalActivityResultRegistryOwner.current!!
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
                 OdsTheme(darkTheme = false) { RootScreen(app, google = { GoogleSignInResult.Cancelled }, onUnlock = {}) }
@@ -170,6 +174,9 @@ abstract class ScreenTest {
         waitForTag(tag)
         compose.onNodeWithTag(tag).performClick()
     }
+
+    /** O voltar do Android (o botão ou o gesto da borda). */
+    protected fun pressBack() = compose.runOnIdle { back.onBackPressed() }
 
     /** Adicionar destinatário em Preparar: o nome e, conforme a forma de envio, o e-mail ou o celular. */
     protected fun addRecipient(name: String, email: String? = null, phone: String? = null, choose: () -> Unit = {}) {

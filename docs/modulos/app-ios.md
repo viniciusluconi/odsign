@@ -99,6 +99,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
 - **O envelope em montagem** mora no pedido de abrir Preparar (`NewEnvelopeRequest`), e não na tela. O modo dele (o envio padrão
   ou o Aceite via WhatsApp) é o único que vale para a tela, as conferências e o formulário, também em Enviar outro documento.
+- **Envio em curso:** o X, o Descartar, o voltar do Android e o formulário ficam desativados, porque o que está na tela é o que
+  está saindo. Se a tela fechar por outro motivo (a sessão que caiu) ou a pessoa sair de Usar modelo, o envio termina assim
+  mesmo e um aviso diz como terminou.
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão
   que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
   conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word

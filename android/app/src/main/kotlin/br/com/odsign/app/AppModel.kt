@@ -18,6 +18,7 @@ import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -159,6 +160,9 @@ class AppModel(
     private var backgroundedAt: Long? = null
 
     val biometryName: String get() = platform.biometryName
+
+    /** Trabalho que vai até o fim mesmo se a tela fechar (o envio de um envelope). */
+    fun launch(block: suspend () -> Unit): Job = scope.launch { block() }
 
     fun updateLockEnabled(value: Boolean) {
         lockEnabled = value

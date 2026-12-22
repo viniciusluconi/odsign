@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -147,7 +146,6 @@ fun TemplatePage(app: AppModel, id: String) {
     var sending by remember(id) { mutableStateOf(false) }
     val roles = remember(id) { mutableStateListOf<RoleInput>() }
     val sendKey = remember(id) { SendKey<List<TemplateRecipient>>() }
-    val scope = rememberCoroutineScope()
     val c = Ods.colors
     val channels = Channel.entries.filter { app.me?.capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
     LaunchedEffect(id) {
@@ -162,7 +160,8 @@ fun TemplatePage(app: AppModel, id: String) {
             error = app.message(failure)
         }
     }
-    fun send() = scope.launch {
+    // Pelo processo do app: sair da página no meio do envio não esconde como ele terminou.
+    fun send() = app.launch {
         sending = true
         errors = emptyMap()
         error = null
@@ -174,13 +173,17 @@ fun TemplatePage(app: AppModel, id: String) {
             }
             val sent = app.api.useTemplate(id, people, key = sendKey.of(people))
             app.show("Envelope enviado.")
-            app.back()
-            app.push(Route.Envelope(sent.id))
+            if (app.stack.lastOrNull() == Route.Template(id)) {
+                app.back()
+                app.push(Route.Envelope(sent.id))
+            }
         } catch (failure: ApiError.Validation) {
             errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
             error = failure.message
         } catch (failure: Exception) {
-            error = app.sendingMessage(failure)
+            val text = app.sendingMessage(failure)
+            error = text
+            if (app.stack.lastOrNull() != Route.Template(id)) app.show(text, isError = true)
         } finally {
             sending = false
         }

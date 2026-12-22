@@ -413,11 +413,19 @@ struct UseTemplateView: View {
             let text = subject.trimmingCharacters(in: .whitespacesAndNewlines)
             let use = TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text)
             sent = try await app.api.useTemplate(id: template.id, use, key: sendKey.key(for: use))
+            // Saiu da página no meio do envio: a pessoa fica sabendo como terminou.
+            if app.path.last != .useTemplate(id) {
+                app.show(message: "Envelope enviado.")
+            }
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            self.error = app.sendingMessage(for: error)
+            let text = app.sendingMessage(for: error)
+            self.error = text
+            if app.path.last != .useTemplate(id) {
+                app.toast = Toast(message: text, isError: true)
+            }
         }
     }
 }

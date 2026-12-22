@@ -14,6 +14,7 @@ import br.com.odsign.core.models.UploadFile
 /** O envelope em montagem em Preparar; [whatsapp] é o Aceite via WhatsApp, e o modo do rascunho é o único que vale. */
 class PrepareModel(whatsapp: Boolean = false) {
     var draft by mutableStateOf(EnvelopeDraft(whatsapp = whatsapp))
+        private set
     var recent by mutableStateOf<List<RecentRecipient>>(emptyList())
     var sending by mutableStateOf(false)
     var attempted by mutableStateOf(false)
@@ -27,43 +28,50 @@ class PrepareModel(whatsapp: Boolean = false) {
 
     val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
 
-    fun add(file: UploadFile) {
-        draft = draft.copy(files = draft.files + file)
-        if (!subjectEdited && draft.subject.isEmpty()) {
-            draft = draft.copy(subject = file.baseName.take(100))
-        }
+    /** Muda o envelope. Com o envio em curso, nada muda: o que está na tela é o que está saindo. */
+    fun edit(change: (EnvelopeDraft) -> EnvelopeDraft) {
+        if (!sending) draft = change(draft)
     }
 
-    fun upsert(recipient: DraftRecipient) {
-        val index = draft.recipients.indexOfFirst { it.id == recipient.id }
-        draft = draft.copy(recipients = if (index >= 0) draft.recipients.toMutableList().also { it[index] = recipient } else draft.recipients + recipient)
+    fun add(file: UploadFile) = edit {
+        val subject = if (!subjectEdited && it.subject.isEmpty()) file.baseName.take(100) else it.subject
+        it.copy(files = it.files + file, subject = subject)
     }
 
-    fun remove(id: String) {
-        draft = draft.copy(recipients = draft.recipients.filterNot { it.id == id })
+    fun upsert(recipient: DraftRecipient) = edit { draft ->
+        val people = draft.recipients.toMutableList()
+        val index = people.indexOfFirst { it.id == recipient.id }
+        if (index >= 0) people[index] = recipient else people += recipient
+        draft.copy(recipients = people)
     }
+
+    fun remove(id: String) = edit { draft -> draft.copy(recipients = draft.recipients.filterNot { it.id == id }) }
 
     fun move(from: Int, to: Int) {
         if (to !in draft.recipients.indices) return
-        draft = draft.copy(recipients = draft.recipients.toMutableList().also { it.add(to, it.removeAt(from)) })
+        edit { draft -> draft.copy(recipients = draft.recipients.toMutableList().also { it.add(to, it.removeAt(from)) }) }
     }
 
     suspend fun loadRecent(app: AppModel) {
         recent = runCatching { app.api.recentRecipients() }.getOrDefault(emptyList())
     }
 
+    /** Envia pelo processo do app ([AppModel.launch]): se Preparar fechar no meio, a pessoa fica sabendo como terminou. */
     suspend fun send(app: AppModel) {
         attempted = true
         error = null
-        if (draft.problems(app.me?.capabilities).isNotEmpty()) return
+        if (sending || draft.problems(app.me?.capabilities).isNotEmpty()) return
         sending = true
         try {
             created = app.api.createEnvelope(draft, sendKey.of(draft))
+            if (app.newEnvelope?.model !== this) app.show("Envelope enviado.")
             app.incrementSent()
             app.refreshSummary()
         } catch (failure: Exception) {
             unanswered = failure == ApiError.NoAnswer
-            error = app.sendingMessage(failure)
+            val text = app.sendingMessage(failure)
+            error = text
+            if (app.newEnvelope?.model !== this) app.show(text, isError = true)
         } finally {
             sending = false
         }
