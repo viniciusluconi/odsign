@@ -17,6 +17,7 @@ use App\Services\Verification\EmailCodes;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Dates;
+use App\Support\Raster;
 use App\Support\ShortLink;
 use App\Support\TaxId;
 use App\Support\Tenant;
@@ -366,20 +367,7 @@ class SigningService
 
     protected function decodePng(string $data): string
     {
-        $raw = base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $data), true);
-        if (! $raw || strlen($raw) > 3 * 1024 * 1024) {
-            throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida (máx. 3 MB).']);
-        }
-        $img = @imagecreatefromstring($raw);
-        if (! $img) {
-            throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida.']);
-        }
-        imagesavealpha($img, true);
-        ob_start();
-        imagepng($img);
-        imagedestroy($img);
-
-        return (string) ob_get_clean();
+        return Raster::signature($data) ?? throw ValidationException::withMessages(['signature' => 'Imagem de assinatura inválida ou grande demais (até 3 MB). Faça a assinatura de novo.']);
     }
 
     /** Estado da rubrica para a tela (null quando o remetente não pediu). */

@@ -148,7 +148,8 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 ## Verificação no servidor (`IdDocumentService::capture`)
 
 0. Antes do serviço (`SigningController::identityCapture`): forma `document`, arquivo JPEG/PNG de até 8 MB e até
-   4000 px por lado (pelo cabeçalho, sem decodificar), destinatário na vez de assinar e termo aceito.
+   4000 px por lado (pelo cabeçalho, sem decodificar), destinatário na vez de assinar e termo aceito. Pelo WhatsApp, a foto
+   passa pelo limite geral do `App\Support\Raster` (50 megapixels).
 1. Limite de 30 tentativas por signatário e hora (recusa sem log, contra abuso). Antes dele, o da rota
    (`throttle:signing-proof`, 23/12/2026, também do CPF e dos documentos pedidos): 30 por minuto por link, para quem assina
    ao lado pela mesma internet não contar, e 300 por minuto para a rede toda.

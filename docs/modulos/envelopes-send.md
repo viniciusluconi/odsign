@@ -71,6 +71,11 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - Arquivos: até 10 por envelope, 25 MB cada e 30 MB no mesmo pedido (22/12/2026). As telas enviam um arquivo por pedido; a
   API e os apps, todos juntos, e recebem os três limites em `capabilities` (`max_files`, `max_file_mb`, `max_total_mb`) e o
   413 com o motivo (`docs/instalacao.md` › Limites do envio).
+- **Imagens enviadas** (22/12/2026): quem abre imagem no servidor usa `App\Support\Raster`, que confere as medidas no
+  cabeçalho antes (até 50 megapixels, o que cabe na memória de um processo): assinatura, rubrica, foto do documento pelo
+  WhatsApp, foto do perfil e PNG enviado como documento. A foto JPEG entra no PDF sem ser aberta, com qualquer resolução de
+  câmera; o PNG com transparência sai sobre o branco e a no máximo 300 dpi. A assinatura e a rubrica são guardadas em até
+  800 × 400 pixels, com a transparência (nos PDFs elas saem em no máximo 317 × 70).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
 - **Pesquisa e listas** (22/12/2026): `Envelope::matching` é a pesquisa da lista, do cabeçalho, dos apps e do atendimento: o

@@ -20,20 +20,12 @@ class Avatar
     /** Gera a imagem quadrada; null se o arquivo não for uma imagem suportada. */
     public static function process(UploadedFile $file): ?string
     {
-        $info = @getimagesize($file->getRealPath());
-        if (! $info || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-            return null;
-        }
-        [$w, $h] = $info;
-        // Evita estourar a memória com imagens gigantes (o GD descomprime tudo).
-        if ($w < 1 || $h < 1 || $w * $h > 40_000_000) {
-            return null;
-        }
-        $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
+        $src = Raster::open((string) @file_get_contents($file->getRealPath()));
         if (! $src) {
             return null;
         }
-        $src = self::orient($src, $file, $info[2]);
+        // Reduzida antes de girar: a cópia girada da foto inteira dobraria a memória.
+        $src = self::orient(Raster::shrink($src, 4 * self::SIZE, 4 * self::SIZE), $file);
         $w = imagesx($src);
         $h = imagesy($src);
         $side = min($w, $h);
@@ -50,9 +42,9 @@ class Avatar
     }
 
     /** Fotos de celular vêm deitadas com a rotação só no EXIF: aplica a orientação antes de descartar os metadados. */
-    protected static function orient(\GdImage $img, UploadedFile $file, int $type): \GdImage
+    protected static function orient(\GdImage $img, UploadedFile $file): \GdImage
     {
-        if ($type !== IMAGETYPE_JPEG || ! function_exists('exif_read_data')) {
+        if (! function_exists('exif_read_data')) {
             return $img;
         }
         $orientation = (int) (@exif_read_data($file->getRealPath())['Orientation'] ?? 1);

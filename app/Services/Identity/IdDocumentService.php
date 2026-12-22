@@ -7,6 +7,7 @@ use App\Models\Recipient;
 use App\Services\AuditLogger;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Raster;
 use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -163,8 +164,8 @@ class IdDocumentService
         }
         RateLimiter::hit($key, 3600);
 
-        $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
-        if (! $img instanceof GdImage) {
+        $img = Raster::open($raw);
+        if (! $img) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
         if (imagesx($img) > self::MAX_WIDTH) {

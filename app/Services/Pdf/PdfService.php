@@ -10,6 +10,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
 use App\Support\ImageMetadata;
+use App\Support\Raster;
 use App\Support\Text;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
@@ -38,11 +39,6 @@ class PdfService
     protected const INITIALS_GAP = 6;
 
     protected const INITIALS_EDGE = 7;
-
-    /** Maior lado de uma imagem e, no PNG, quantos pontos: cabem as fotos dos celulares, e quem assina consegue abrir a página. */
-    protected const MAX_SIDE = 20_000;
-
-    protected const MAX_PIXELS = 50_000_000;
 
     /** Orientação EXIF da foto (como o celular estava): se está espelhada e quanto girar, em graus, no sentido do relógio. */
     protected const ORIENTATIONS = [2 => [true, 0], 3 => [false, 180], 4 => [true, 180], 5 => [true, 270], 6 => [false, 90], 7 => [true, 90], 8 => [false, 270]];
@@ -294,7 +290,7 @@ class PdfService
             if (! $w || ! $h || ! in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
                 throw new RuntimeException(self::BAD_IMAGE);
             }
-            if (max($w, $h) > self::MAX_SIDE || ($type === IMAGETYPE_PNG && $w * $h > self::MAX_PIXELS)) {
+            if ($type === IMAGETYPE_JPEG ? max($w, $h) > Raster::MAX_SIDE : ! Raster::fits([$w, $h, $type])) {
                 throw new RuntimeException(self::LARGE_IMAGE);
             }
             if (! self::isComplete($path)) {

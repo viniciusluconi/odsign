@@ -32,6 +32,7 @@ use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
+use App\Support\Raster;
 use App\Support\RecentPassword;
 use App\Support\TaxId;
 use Illuminate\Http\RedirectResponse;
@@ -267,18 +268,9 @@ class SettingsController extends Controller
             'initials_image' => ['nullable', 'string'],
             'font' => ['nullable', 'string', 'max:50'],
         ], [], ['full_name' => 'nome completo', 'initials' => 'iniciais']);
-        $invalid = ['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.'];
-        $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
-        $sig = $decode($data['signature']);
-        if (! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig)) {
-            throw ValidationException::withMessages($invalid);
-        }
-        $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
-        // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
-        if ($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw))) {
-            throw ValidationException::withMessages($invalid);
-        }
-        UserSignature::replace($request->user(), $data, $sig, $raw);
+        // As duas vão para o PDF final na assinatura: guardadas só depois de abertas e reduzidas.
+        $image = fn (string $data) => Raster::signature($data) ?? throw ValidationException::withMessages(['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.']);
+        UserSignature::replace($request->user(), $data, $image($data['signature']), ! empty($data['initials_image']) ? $image($data['initials_image']) : null);
 
         return back()->with('success', 'Assinatura salva.');
     }
