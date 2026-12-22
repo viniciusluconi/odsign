@@ -9,6 +9,7 @@
  * a análise com os mesmos critérios e recusa a foto escura, sem a forma de um documento ou borrada
  * (app/Services/Identity/IdDocumentService.php), sem confiar nestas medidas.
  */
+import { HttpError } from '@/lib/http';
 
 /** Proporção do cartão ID-1 (RG novo/CIN, CNH em cartão): 85,60 × 53,98 mm. */
 export const CARD_RATIO = 85.6 / 53.98;
@@ -411,12 +412,9 @@ export class FrameAnalyzer {
     }
 
     /**
-     * Analisa o quadro atual dentro da moldura (`guide` em pixels do vídeo). `loose` (selfie): o documento seguro na mão
-     * raramente fica alinhado às linhas, então, se as bordas não estiverem junto delas, elas são procuradas também numa
-     * faixa mais larga (até 25% para dentro, 3 trechos de 8). Faixas largas demais pegariam as linhas de texto do
-     * documento no lugar da borda.
+     * Analisa o quadro atual dentro da moldura (`guide` em pixels do vídeo).
      */
-    analyze(video: HTMLVideoElement, guide: Rect, loose = false): FrameReport {
+    analyze(video: HTMLVideoElement, guide: Rect): FrameReport {
         // Região analisada: a moldura com 15% de folga, para achar as bordas do cartão em volta das linhas.
         const region = expand(guide, 0.15, 0.15, video.videoWidth, video.videoHeight);
         const w = AW;
@@ -472,21 +470,12 @@ export class FrameAnalyzer {
         // Lados do documento junto às linhas da moldura e, se não estiverem, bem para dentro (documento longe).
         const bx = gw * 0.09;
         const by = gh * 0.12;
-        let flags = [
+        const flags = [
             edge(l, w, h, true, gy0 - by, gy0 + by, gx0, gx1),
             edge(l, w, h, true, gy1 - by, gy1 + by, gx0, gx1),
             edge(l, w, h, false, gx0 - bx, gx0 + bx, gy0, gy1),
             edge(l, w, h, false, gx1 - bx, gx1 + bx, gy0, gy1),
         ];
-        if (loose && flags.filter(Boolean).length < LIVE.minSides) {
-            const wide = [
-                edge(l, w, h, true, gy0 - by, gy0 + gh * 0.25, gx0, gx1, 3),
-                edge(l, w, h, true, gy1 - gh * 0.25, gy1 + by, gx0, gx1, 3),
-                edge(l, w, h, false, gx0 - bx, gx0 + gw * 0.25, gy0, gy1, 3),
-                edge(l, w, h, false, gx1 - gw * 0.25, gx1 + bx, gy0, gy1, 3),
-            ];
-            flags = flags.map((f, i) => f || wide[i]);
-        }
         const sides = flags.filter(Boolean).length;
         // Fora do alinhamento: o documento está longe (faixa interna da moldura vazia, só fundo) ou perto demais
         // (texto e bordas também na faixa de fora da moldura).
@@ -644,6 +633,20 @@ export async function captureSharpest(
     const shot = best!;
     const blob = await new Promise<Blob>((resolve, reject) => shot.toBlob((b) => (b ? resolve(b) : reject(new Error('Não foi possível gerar a foto.'))), 'image/jpeg', 0.92));
     return { blob, width, height, blur: bestBlur };
+}
+
+/**
+ * Mensagem para a foto que não chegou a ser conferida. O 422 traz o texto do próprio app; nos demais (limite de pedidos,
+ * sessão vencida, servidor ou internet fora) a resposta vem em inglês ou vazia, e a pessoa precisa saber só o que fazer.
+ */
+export function captureFailure(e: unknown): string {
+    // O fetch sem resposta (sem internet, servidor fora) dá TypeError; o resto falhou antes do envio, ao gerar a foto.
+    if (e instanceof TypeError) return 'Não conseguimos enviar a foto. Confira sua internet e tente de novo.';
+    if (!(e instanceof HttpError)) return 'Não conseguimos tirar a foto. Tente de novo.';
+    if (e.status === 422) return e.message;
+    if (e.status === 429) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
+    if (e.status < 500 && e.status !== 413) return 'Esta página ficou aberta por muito tempo. Atualize a página e tire a foto de novo.';
+    return 'Não conseguimos conferir a foto agora. Espere um instante e tente de novo.';
 }
 
 /** Aparelho de toque (celular/tablet): a captura é feita nele; no computador, oferece continuar no celular. */

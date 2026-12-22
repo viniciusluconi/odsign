@@ -12,7 +12,7 @@ import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { http } from '@/lib/http';
-import { CameraError, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
+import { CameraError, captureFailure, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
 import { SelfieAnalyzer, VIDEO_POS_Y, captureSelfie, displayRect, selfieGuidance, selfieGuides, type CardSide, type SelfieReport } from '@/lib/selfieCapture';
 
 /**
@@ -75,6 +75,8 @@ const report = ref<SelfieReport | null>(null);
 const startedAt = ref(0);
 const now = ref(Date.now());
 const rejection = ref<string | null>(null);
+/** Motivo da recusa do servidor: só a moldura do que faltou fica vermelha. */
+const reason = ref<string | null>(null);
 const busy = ref(false);
 let preview: string | null = null;
 let attempts = 0;
@@ -134,7 +136,15 @@ function stop() {
 /** Análise a cada ~150 ms só para orientar: a foto sai apenas quando a pessoa toca em "Tirar a foto". */
 function loop() {
     clearTimeout(timer);
-    timer = setTimeout(loop, 150);
+    try {
+        look();
+    } finally {
+        // A pausa conta depois da análise: num celular lento, a tela continua respondendo.
+        timer = setTimeout(loop, 150);
+    }
+}
+
+function look() {
     const v = video.value;
     if (step.value !== 'camera' || busy.value || rejection.value || !v || v.readyState < 2 || !v.videoWidth || !size.value.w) return;
     // A resolução pode mudar com o celular girado: as molduras acompanham o quadro.
@@ -176,6 +186,7 @@ const message = computed(() => {
 interface CaptureResult {
     accepted: boolean;
     message: string;
+    reason?: string;
     recognized?: string;
     captured_at?: string;
 }
@@ -212,7 +223,7 @@ async function shoot() {
                 layout: cardSide.value,
                 metrics: r && {
                     face: { found: r.face.found, ratio: round(r.face.ratio), dx: round(r.face.dx), dy: round(r.face.dy), brightness: Math.round(r.face.brightness) },
-                    card: { density: round(r.card.density), sides: r.card.sides, glare: round(r.card.glare), sharpness: Math.round(r.card.sharpness) },
+                    card: { score: r.cardScore === null ? null : round(r.cardScore), photo: r.docPhoto, density: round(r.card.density), glare: round(r.card.glare), sharpness: Math.round(r.card.sharpness) },
                     detector: detector.value,
                 },
                 attempt: attempts,
@@ -228,11 +239,13 @@ async function shoot() {
             step.value = 'done';
         } else {
             rejection.value = res.message;
+            reason.value = res.reason ?? null;
             step.value = 'camera';
             await v.play().catch(() => undefined);
         }
     } catch (e) {
-        rejection.value = (e as Error).message || 'Não foi possível enviar a foto. Tente de novo.';
+        rejection.value = captureFailure(e);
+        reason.value = null;
         step.value = 'camera';
         await video.value?.play().catch(() => undefined);
     } finally {
@@ -310,7 +323,11 @@ onBeforeUnmount(() => {
     if (preview) URL.revokeObjectURL(preview);
 });
 
-const tone = (ok: boolean) => (rejection.value ? 'stroke-danger-600' : ok ? 'stroke-success-600' : 'stroke-white');
+/** Recusas que são só do rosto; a do documento é `no_document`, e as demais (luz, foco, envio) valem para a foto toda. */
+const FACE_REASONS = ['no_face', 'face_small', 'face_dark', 'backlight'];
+const tone = (ok: boolean, failed: boolean) => (rejection.value && failed ? 'stroke-danger-600' : ok ? 'stroke-success-600' : 'stroke-white');
+const faceTone = computed(() => tone(faceOk.value, reason.value !== 'no_document'));
+const cardTone = computed(() => tone(cardOk.value, !FACE_REASONS.includes(reason.value ?? '')));
 const oval = computed(() => {
     const f = guides.value.face;
     return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, rx: f.w / 2, ry: f.h / 2 };
@@ -406,8 +423,8 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 </defs>
                 <!-- Fora das molduras escurecido; cada moldura fica verde quando o rosto ou o documento está bem enquadrado -->
                 <rect :width="size.w" :height="size.h" class="fill-nanquim/65" mask="url(#ods-selfie-mask)" />
-                <ellipse :cx="oval.cx" :cy="oval.cy" :rx="oval.rx" :ry="oval.ry" fill="none" stroke-width="3" class="transition-colors duration-200" :class="tone(faceOk)" />
-                <rect :x="guides.card.x" :y="guides.card.y" :width="guides.card.w" :height="guides.card.h" rx="10" fill="none" stroke-width="3" class="transition-colors duration-200" :class="tone(cardOk)" />
+                <ellipse :cx="oval.cx" :cy="oval.cy" :rx="oval.rx" :ry="oval.ry" fill="none" stroke-width="3" class="transition-colors duration-200" :class="faceTone" />
+                <rect :x="guides.card.x" :y="guides.card.y" :width="guides.card.w" :height="guides.card.h" rx="10" fill="none" stroke-width="3" class="transition-colors duration-200" :class="cardTone" />
                 <!-- Silhueta do documento (some quando ele entra na moldura) -->
                 <svg v-if="!cardOk && step === 'camera'" :x="guides.card.x + guides.card.w * 0.12" :y="guides.card.y + guides.card.h * 0.14" :width="guides.card.w * 0.76" :height="guides.card.h * 0.72" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="3" opacity="0.45">
                     <rect x="6" y="14" width="44" height="58" rx="4" />

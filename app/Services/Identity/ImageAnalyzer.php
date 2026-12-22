@@ -23,14 +23,13 @@ final class ImageAnalyzer
     public const BLUR_FILTER = 11;
 
     /**
-     * $band: até onde, a partir de cada margem, as bordas do cartão são procuradas (fração do lado). O recorte do
-     * documento pessoal tem só 5% de folga (0,24 basta); na selfie, o documento seguro na mão fica em qualquer ponto da
-     * moldura (0,42). $tolerant: bordas pelo critério tolerante da análise ao vivo (documento pessoal), que acha também
-     * a borda suave do cartão claro sobre a mesa clara.
+     * As bordas do cartão são procuradas junto às margens (o recorte do documento pessoal tem só 5% de folga; o da selfie
+     * é procurado pelo CardFinder). $tolerant: bordas pelo critério tolerante da análise ao vivo, que acha também a borda
+     * suave do cartão claro sobre a mesa clara.
      *
      * @return array{brightness: float, contrast: float, sharpness: float, glare: float, density: float, sides: int, side_flags: array<string, bool>, coverage: int}
      */
-    public function analyze(GdImage $img, float $band = 0.24, bool $tolerant = false): array
+    public function analyze(GdImage $img, bool $tolerant = false): array
     {
         ['w' => $w, 'h' => $h, 'l' => $l] = $this->luma($img);
         // Área interna: sem as faixas das margens (fundo e bordas do cartão).
@@ -70,7 +69,7 @@ final class ImageAnalyzer
         $n = max(1, $n);
         $mean = $sum / $n;
         $lapMean = $lap / $n;
-        $flags = $this->cardSides($l, $w, $h, 0.0, $band, $tolerant);
+        $flags = $this->cardSides($l, $w, $h, tolerant: $tolerant);
 
         return [
             'brightness' => round($mean, 1),

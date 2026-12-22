@@ -24,9 +24,10 @@ use Illuminate\Support\Str;
  * identidade da pessoa.
  *
  * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
- * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (bordas retas do
- * cartão, a foto do titular impressa nele ou o texto oficial, quando o OCR lê) e guarda a foto aceita do mesmo jeito.
- * Também não compara o rosto com a foto do documento.
+ * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (CardFinder: o
+ * retângulo do cartão; ou a foto do titular impressa nele ou o texto oficial, quando o OCR lê) e guarda a foto aceita do
+ * mesmo jeito. Sem o rosto ou sem o documento, a pessoa lê o que faltou e tira de novo. Não diz qual é o documento nem
+ * compara o rosto com a foto dele.
  */
 class IdDocumentService
 {
@@ -78,8 +79,16 @@ class IdDocumentService
      */
     public const SELFIE_FACE_IN_CARD = 0.25;
 
-    /** Selfie: largura usada na busca do rosto (o rosto ocupa boa parte do recorte enviado). */
-    public const FACE_WIDTH = 360;
+    /** Selfie: pontuação mínima do retângulo do documento (CardFinder), calibrada em docs/modulos/auth-selfie.md. */
+    public const CARD_MIN_SCORE = 0.0;
+
+    /**
+     * Selfie: pontuação mínima depois de CARD_STRIKES recusas por falta do documento na mesma hora, para um documento
+     * difícil (gasto, plastificado, da cor do fundo) não travar a assinatura.
+     */
+    public const CARD_MIN_SCORE_RELAXED = -1.5;
+
+    public const CARD_STRIKES = 2;
 
     public function __construct(
         protected ImageAnalyzer $analyzer,
@@ -88,6 +97,7 @@ class IdDocumentService
         protected DocumentStorage $storage,
         protected AuditLogger $audit,
         protected FaceDetector $faces,
+        protected CardFinder $cards,
     ) {}
 
     /** A selfie com documento depende só do detector de rosto; o reconhecimento do texto, quando instalado, é um extra. */
@@ -213,42 +223,42 @@ class IdDocumentService
         if ($quality['brightness'] < 40) {
             return $this->reject($r, $side, 'A foto ficou escura. Fique de frente para uma janela ou lâmpada e tente de novo.', 'dark', $quality);
         }
-        $found = $this->faces->detect($img, self::FACE_WIDTH, 0.12);
+        $found = collect($this->faces->detect($img));
         $hint = $this->hintRect($client['guides']['card'] ?? null, $w, $h);
         // A foto do titular impressa no documento também é um rosto: o da pessoa é o maior fora da moldura do documento.
-        $face = collect($found)->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
-        $tilted = null;
+        $face = $found->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
         if (! $face || $face['size'] < $w * self::SELFIE_FACE_MIN) {
-            // Sem rosto fora da moldura do documento, ou só um pequeno (pode ser a foto impressa num documento fora dela).
-            if ($swapped = collect($found)->first(fn ($f) => $f['size'] >= $w * self::SELFIE_FACE_IN_CARD)) {
-                // Rosto e documento em lados trocados: um rosto deste tamanho na moldura do documento é o da pessoa. A
-                // moldura deixa de valer e o documento é procurado dos dois lados do rosto.
+            // Rosto e documento em lados trocados: um rosto deste tamanho na moldura do documento é o da pessoa. A
+            // moldura deixa de valer e o documento é procurado dos dois lados do rosto.
+            if ($swapped = $found->first(fn ($f) => $f['size'] >= $w * self::SELFIE_FACE_IN_CARD)) {
                 [$face, $hint] = [$swapped, null];
-            } elseif ($oval = $this->hintRect($client['guides']['face'] ?? null, $w, $h)) {
-                // Cabeça inclinada: a busca se repete com a foto girada, só na moldura do rosto e com pontuação maior.
-                $tilted = $this->faces->detectTilted($img, $oval);
-                $face = $tilted && $tilted['score'] >= FaceDetector::TILT_MIN_SCORE ? $tilted : $face;
             }
         }
         if (! $face) {
-            // No log, o melhor candidato e a pontuação dele, para calibrar.
-            return $this->reject($r, $side, 'Não encontramos seu rosto na foto. Encaixe o rosto na moldura oval, olhando para a câmera, sem boné nem óculos escuros.', 'no_face', $quality + ($tilted ? ['face' => $this->faceInfo($img, $tilted)] : []));
+            // Nem o rosto nem o documento: uma mensagem só, para a pessoa não corrigir um e voltar pelo outro.
+            $card = $hint ? $this->findCard($img, null, $hint, self::CARD_MIN_SCORE) : null;
+            if ($card && ! $card['present']) {
+                return $this->reject($r, $side, 'Não identificamos seu rosto nem o documento: a foto não ficou boa. Encaixe os dois nas molduras e tente de novo.', 'no_face_no_document', $quality + ['card' => $card]);
+            }
+
+            return $this->reject($r, $side, 'Não identificamos seu rosto: a foto não ficou boa. Encaixe o rosto na moldura oval e tente de novo.', 'no_face', $quality + ($card ? ['card' => $card] : []));
         }
         $faceInfo = $this->faceInfo($img, $face) + ['ratio' => round($face['size'] / $w, 3)];
         if ($face['size'] < $w * self::SELFIE_FACE_MIN) {
-            return $this->reject($r, $side, 'Seu rosto ficou pequeno na foto. Aproxime o celular até o rosto preencher a moldura oval.', 'face_small', $quality + ['face' => $faceInfo]);
+            return $this->reject($r, $side, 'Seu rosto ficou pequeno na foto. Aproxime o celular até o rosto preencher a moldura oval e tente de novo.', 'face_small', $quality + ['face' => $faceInfo]);
         }
         if ($faceInfo['brightness'] < 70 && $quality['brightness'] - $faceInfo['brightness'] > 60) {
             return $this->reject($r, $side, 'Há uma luz forte atrás de você e o rosto ficou escuro. Vire-se de frente para a luz e tente de novo.', 'backlight', $quality + ['face' => $faceInfo]);
         }
         if ($faceInfo['brightness'] < 45) {
-            return $this->reject($r, $side, 'Seu rosto ficou escuro na foto. Procure um lugar mais iluminado, com a luz à sua frente.', 'face_dark', $quality + ['face' => $faceInfo]);
+            return $this->reject($r, $side, 'Seu rosto ficou escuro na foto. Procure um lugar mais iluminado, com a luz à sua frente, e tente de novo.', 'face_dark', $quality + ['face' => $faceInfo]);
         }
         if ($quality['sharpness'] < self::SELFIE_SHARPNESS_MIN) {
             return $this->reject($r, $side, 'A foto ficou tremida ou fora de foco. Segure o celular firme e tente de novo.', 'blur', $quality + ['face' => $faceInfo]);
         }
 
-        $card = $this->findCard($img, $face, $hint);
+        $strikes = "identity-selfie-card:{$r->id}";
+        $card = $this->findCard($img, $face, $hint, (int) Cache::get($strikes, 0) >= self::CARD_STRIKES ? self::CARD_MIN_SCORE_RELAXED : self::CARD_MIN_SCORE);
         $verdict = $this->emptyVerdict();
         if ($this->ocr->available()) {
             // O texto do documento numa selfie é pequeno: quando o OCR lê os marcadores oficiais, o tipo fica registrado
@@ -260,8 +270,11 @@ class IdDocumentService
         }
         $summary = ['score' => $verdict['score'], 'type' => $verdict['type']];
         if (! $card['present'] && ! $verdict['document']) {
-            return $this->reject($r, $side, 'Não encontramos o documento ao lado do seu rosto. Segure o documento dentro da moldura retangular, com a foto dele virada para a câmera.', 'no_document', $quality + ['face' => $faceInfo, 'card' => $card, 'ocr' => $summary]);
+            Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
+
+            return $this->reject($r, $side, 'Não identificamos o documento: a foto não ficou boa. Segure-o inteiro na moldura ao lado do rosto e tente de novo.', 'no_document', $quality + ['face' => $faceInfo, 'card' => $card, 'ocr' => $summary]);
         }
+        Cache::forget($strikes);
 
         return $this->store($r, $side, $type, $img, $quality, $verdict, $client, ['face' => $faceInfo, 'card' => $card]);
     }
@@ -286,59 +299,56 @@ class IdDocumentService
             'size' => round($face['size'] / $w, 3),
             'score' => $face['score'],
             'brightness' => $l ? round(array_sum($l) / count($l), 1) : 0.0,
-        ] + (empty($face['tilt']) ? [] : ['tilt' => $face['tilt']]);
+        ];
     }
 
     /**
-     * Documento junto do rosto: na moldura informada pela página ou, sem ela (ou sem documento nela), dos dois lados do
-     * rosto. Conta como documento: ao menos 2 bordas retas do cartão com conteúdo dentro, ou a foto do titular impressa
-     * nele (um rosto pequeno na área do documento).
+     * Documento junto do rosto: na moldura informada pela página ou, sem ela, dos dois lados do rosto. Conta como
+     * documento o retângulo de um cartão com ao menos $minScore (CardFinder) ou a foto do titular impressa nele (um rosto
+     * pequeno na área do documento).
      *
-     * @param  array{x: float, y: float, size: float, score: float}  $face
+     * @param  array{x: float, y: float, size: float, score: float}|null  $face  null quando o rosto não foi achado
      * @param  array{x: float, y: float, w: float, h: float}|null  $hint  moldura do documento informada pela página, em pixels
-     * @return array{present: bool, zone: array{x: int, y: int, width: int, height: int}, sides: int, density: float, contrast: float, photo: bool, source: string}
+     * @return array{present: bool, zone: array{x: int, y: int, width: int, height: int}, score: float|null, sides: list<float>, angle: int|null, photo: bool, source: string}
      */
-    protected function findCard(GdImage $img, array $face, ?array $hint): array
+    protected function findCard(GdImage $img, ?array $face, ?array $hint, float $minScore): array
     {
         $w = imagesx($img);
         $h = imagesy($img);
-        $zones = [];
-        if ($hint) {
-            $zones['guide'] = ['x' => $hint['x'] - $hint['w'] * 0.12, 'y' => $hint['y'] - $hint['h'] * 0.12, 'w' => $hint['w'] * 1.24, 'h' => $hint['h'] * 1.24];
-        }
-        $s = $face['size'];
-        foreach (['left' => -1, 'right' => 1] as $name => $dir) {
-            $zones[$name] = ['x' => $face['x'] + $dir * 1.1 * $s - 0.65 * $s, 'y' => $face['y'] - 0.4 * $s, 'w' => 1.3 * $s, 'h' => 1.1 * $s];
+        $frames = $hint ? ['guide' => $hint] : [];
+        if (! $hint && $face) {
+            // Sem a moldura, um cartão do tamanho esperado (cerca de 85% da largura do rosto) de cada lado do rosto.
+            [$cw, $ch] = [0.85 * $face['size'], 0.54 * $face['size']];
+            foreach (['left' => -1, 'right' => 1] as $name => $dir) {
+                $frames[$name] = ['x' => $face['x'] + $dir * 1.05 * $face['size'] - $cw / 2, 'y' => $face['y'] + 0.15 * $face['size'] - $ch / 2, 'w' => $cw, 'h' => $ch];
+            }
         }
         $best = null;
-        foreach ($zones as $source => $zone) {
-            $rect = $this->clampRect($zone, $w, $h);
-            if ($rect['width'] < 60 || $rect['height'] < 40 || ! ($crop = imagecrop($img, $rect))) {
+        foreach ($frames as $source => $frame) {
+            $zone = $this->clampRect(['x' => $frame['x'] - $frame['w'] * 0.12, 'y' => $frame['y'] - $frame['h'] * 0.12, 'w' => $frame['w'] * 1.24, 'h' => $frame['h'] * 1.24], $w, $h);
+            if ($zone['width'] < 60 || $zone['height'] < 40) {
                 continue;
             }
-            // O documento seguro na mão raramente encosta nas linhas da moldura: sem 2 bordas junto às margens, elas são
-            // procuradas também até 42% para dentro (vale a que achar mais).
-            $q = $this->analyzer->analyze($crop);
-            if ($q['sides'] < 2) {
-                $wide = $this->analyzer->analyze($crop, 0.42);
-                $q['sides'] = max($q['sides'], $wide['sides']);
-            }
-            // A foto do titular impressa no documento é um rosto pequeno (cerca de 1/5 da altura do cartão).
-            $photo = collect($this->faces->detect($crop, 480, 0.08))
-                ->contains(fn ($f) => $f['size'] < 0.7 * $s && ! $this->inside($f['x'] + $rect['x'], $f['y'] + $rect['y'], $face));
+            $found = $this->cards->find($img, $frame);
             $candidate = [
-                'present' => ($q['sides'] >= 2 && $q['density'] >= 0.012 && $q['contrast'] >= 10) || $photo,
-                'zone' => $rect, 'sides' => $q['sides'], 'density' => $q['density'], 'contrast' => $q['contrast'], 'photo' => $photo, 'source' => $source,
+                'present' => $found && $found['score'] >= $minScore,
+                'zone' => $zone, 'score' => $found['score'] ?? null, 'sides' => $found['sides'] ?? [], 'angle' => $found['angle'] ?? null, 'photo' => false, 'source' => $source,
             ];
+            if (! $candidate['present'] && ($crop = imagecrop($img, $zone))) {
+                // A foto do titular impressa no documento é um rosto pequeno, fora do rosto da pessoa.
+                $limit = 0.7 * ($face['size'] ?? $frame['w']);
+                $candidate['photo'] = $candidate['present'] = collect($this->faces->detect($crop))
+                    ->contains(fn ($f) => $f['size'] < $limit && ! ($face && $this->inside($f['x'] + $zone['x'], $f['y'] + $zone['y'], $face)));
+            }
             if ($candidate['present']) {
                 return $candidate;
             }
-            if (! $best || [$candidate['sides'], $candidate['density']] > [$best['sides'], $best['density']]) {
+            if (! $best || $candidate['score'] > $best['score']) {
                 $best = $candidate;
             }
         }
 
-        return $best ?? ['present' => false, 'zone' => $this->clampRect(['x' => 0, 'y' => 0, 'w' => $w, 'h' => $h], $w, $h), 'sides' => 0, 'density' => 0.0, 'contrast' => 0.0, 'photo' => false, 'source' => 'none'];
+        return $best ?? ['present' => false, 'zone' => $this->clampRect(['x' => 0, 'y' => 0, 'w' => $w, 'h' => $h], $w, $h), 'score' => null, 'sides' => [], 'angle' => null, 'photo' => false, 'source' => 'none'];
     }
 
     /**
