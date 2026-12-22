@@ -178,11 +178,16 @@ class UploadedFilesTest extends TestCase
         $this->assertColor([255, 255, 255], $page, 30, 400, 'margem');
         $this->assertColor([255, 255, 255], $page, 300, 740, 'embaixo da foto');
 
-        // Planta de 12.000 × 12.000 em preto e branco: aberta, passaria de 500 MB.
-        memory_reset_peak_usage();
-        $before = memory_get_usage();
-        $this->upload($this->png(12000, 12000, 1, 0, str_repeat("\0".str_repeat("\xFF", 1500), 12000)), 'planta.png')->assertOk()->assertJsonPath('documents.0.pages', 1);
-        $this->assertLessThan(60 * 1024 * 1024, memory_get_peak_usage() - $before);
+        // Foto de 50 megapixels e planta de 7.000 × 7.000 em preto e branco: abertas, passariam de 190 MB.
+        $jpeg = $this->photo();
+        $camera = substr_replace($jpeg, pack('nn', 6120, 8160), (int) strpos($jpeg, "\xFF\xC0") + 5, 4);
+        $plan = $this->png(7000, 7000, 1, 0, str_repeat("\0".str_repeat("\xFF", 875), 7000));
+        foreach (['camera.jpg' => $camera, 'planta.png' => $plan] as $name => $content) {
+            memory_reset_peak_usage();
+            $before = memory_get_usage();
+            $this->upload($content, $name)->assertOk()->assertJsonPath('documents.0.pages', 1);
+            $this->assertLessThan(60 * 1024 * 1024, memory_get_peak_usage() - $before, $name);
+        }
     }
 
     public function test_a_transparent_image_is_drawn_on_white_paper(): void
@@ -207,8 +212,7 @@ class UploadedFilesTest extends TestCase
 
     public function test_an_image_that_does_not_open_says_what_to_do(): void
     {
-        $this->upload($this->png(12000, 12000, 8, 6, "\0"), 'arte.png')->assertStatus(422)
-            ->assertJsonPath('errors.files.0', 'A imagem é grande demais para virar PDF (12000 × 12000 pontos). Salve em JPG ou em PDF e envie outra vez.');
+        $this->upload($this->png(8000, 8000, 8, 6, "\0"), 'arte.png')->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::LARGE_IMAGE);
 
         $image = imagecreatetruecolor(300, 300);
         ob_start();

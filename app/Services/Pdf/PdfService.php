@@ -38,13 +38,17 @@ class PdfService
 
     protected const INITIALS_EDGE = 7;
 
-    /** Maior imagem que a GD abre (40 milhões de pontos): ela gasta 8 bytes por ponto, e acima disso o PHP fica sem memória. */
-    protected const MAX_DECODED = 40_000_000;
+    /** Maior lado de uma imagem e, no PNG, quantos pontos: cabem as fotos dos celulares, e quem assina consegue abrir a página. */
+    protected const MAX_SIDE = 20_000;
+
+    protected const MAX_PIXELS = 50_000_000;
 
     /** Orientação EXIF da foto (como o celular estava): se está espelhada e quanto girar, em graus, no sentido do relógio. */
     protected const ORIENTATIONS = [2 => [true, 0], 3 => [false, 180], 4 => [true, 180], 5 => [true, 270], 6 => [false, 90], 7 => [true, 90], 8 => [false, 270]];
 
-    public const BAD_IMAGE = 'Não foi possível ler a imagem. Confira se ela abre no computador, salve de novo em JPG ou em PDF e envie outra vez.';
+    public const BAD_IMAGE = 'Não foi possível abrir a imagem. Confira o arquivo e envie de novo.';
+
+    public const LARGE_IMAGE = 'Esta imagem tem resolução maior que a aceita. Salve-a menor ou em PDF e envie de novo.';
 
     public function __construct(protected DocumentStorage $storage) {}
 
@@ -237,6 +241,9 @@ class PdfService
             if (! $w || ! $h || ! in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
                 throw new RuntimeException(self::BAD_IMAGE);
             }
+            if (max($w, $h) > self::MAX_SIDE || ($type === IMAGETYPE_PNG && $w * $h > self::MAX_PIXELS)) {
+                throw new RuntimeException(self::LARGE_IMAGE);
+            }
             $exif = $type === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($path) ?: []) : [];
             [$mirrored, $turn] = self::ORIENTATIONS[(int) ($exif['Orientation'] ?? 1)] ?? [false, 0];
             [$pageW, $pageH] = [595.28, 841.89];
@@ -276,8 +283,6 @@ class PdfService
     /**
      * PNG com transparência ou entrelaçado, que não entra no PDF como veio: o mesmo desenho sobre o branco da folha, reduzido por
      * $scale (300 pontos por polegada bastam para imprimir). Null quando ele entra direto.
-     *
-     * @throws RuntimeException mensagem para a pessoa
      */
     protected function flatten(string $path, int $w, int $h, float $scale): ?string
     {
@@ -285,9 +290,6 @@ class PdfService
         $header = strstr($start, 'IDAT', true) ?: $start;
         if (in_array(ord($header[25]), [0, 2, 3], true) && ! ord($header[28]) && ! str_contains($header, 'tRNS')) {
             return null;
-        }
-        if ($w * $h > self::MAX_DECODED) {
-            throw new RuntimeException("A imagem é grande demais para virar PDF ({$w} × {$h} pontos). Salve em JPG ou em PDF e envie outra vez.");
         }
         $image = imagecreatefrompng($path);
         $page = imagecreatetruecolor(max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale)));

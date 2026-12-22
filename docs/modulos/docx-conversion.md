@@ -33,8 +33,9 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   pela extensão, e nenhum nome leva um arquivo ao conversor com a funcionalidade desligada.
 - **Fotos e imagens** (`PdfService::imageToPdf`, 22/12/2026): numa folha A4, de pé como o celular mostra (orientação EXIF, por
   um giro no PDF). O JPEG e o PNG comum entram como vieram, sem abrir os pontos: a memória não cresce com a foto. O PNG com
-  transparência ou entrelaçado é redesenhado sobre o branco, com 300 pontos por polegada, até 40 milhões de pontos; acima
-  disso, a mensagem pede JPG ou PDF. Imagem que não abre é recusada, nunca vira página em branco.
+  transparência ou entrelaçado é redesenhado sobre o branco, com 300 pontos por polegada. Limites: 20.000 pontos de lado e, no
+  PNG, 50 milhões de pontos, o que quem assina consegue abrir no celular. Imagem que não abre é recusada, nunca vira página em
+  branco.
 - **PDF protegido** (`PdfService::protection`, 22/12/2026): o que pede senha para abrir é recusado com o que fazer
   (`DocumentConverter::PROTECTED`). O que só não deixa editar, copiar ou imprimir entra, e Preparar avisa, embaixo do nome,
   que a restrição não vai para o documento assinado (`documents.restricted`, também no documento da API v1). O app não
