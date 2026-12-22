@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Setting;
+use App\Services\Mail\MailFailure;
 use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
@@ -12,7 +13,9 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
 use Illuminate\Mail\Mailables\Headers;
+use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Queue\SerializesModels;
+use Throwable;
 
 /**
  * E-mail transacional único, parametrizado por modelo: convite, lembrete, concluído, recusado, anulado, código... Um só
@@ -27,6 +30,21 @@ use Illuminate\Queue\SerializesModels;
 class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
 {
     use Queueable, SerializesModels;
+
+    /** Seis tentativas em pouco mais de 4 h: a queda passageira do provedor só atrasa o e-mail. */
+    public int $tries = 6;
+
+    /** @return list<int> segundos até cada nova tentativa */
+    public function backoff(): array
+    {
+        return [60, 300, 900, 3600, 10800];
+    }
+
+    /** Endereço recusado e e-mail que pode ter saído terminam na hora: tentar de novo não adianta ou manda em dobro. */
+    public function middleware(): array
+    {
+        return [new FailOnException(static fn (Throwable $e) => ! MailFailure::retryable($e))];
+    }
 
     /**
      * Modelos do aviso. Só identificam o e-mail (a campanha do link do site); o layout é o mesmo em todos, sem ícone. Os
@@ -58,7 +76,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     {
         try {
             $legal = LegalInfo::get();
-        } catch (\Throwable) {
+        } catch (Throwable) {
             $legal = ['company' => null, 'address' => null];
         }
 

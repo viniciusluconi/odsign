@@ -29,8 +29,8 @@ return [
     | when delivering an email. You may specify which one you're using for
     | your mailers below. You may also add additional mailers if needed.
     |
-    | Em uso: smtp e ses (a integração de e-mail do Superadmin escolhe e tem
-    | prioridade), log e array (testes) e failover.
+    | Em uso: smtp, ses e hostinger (a integração de e-mail do Superadmin
+    | escolhe e tem prioridade), log e array (testes).
     |
     */
 

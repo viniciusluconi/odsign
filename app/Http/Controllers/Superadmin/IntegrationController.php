@@ -492,6 +492,7 @@ class IntegrationController extends Controller
                         config(['mail.from.name' => $fromName]);
                     }
                     Mail::purge(config('mail.default'));
+                    Mail::purge('smtp'); // a reserva da Hostinger
                     $to = $request->input('to') ?: $request->user()->email;
                     // Mesmo layout dos avisos (logotipo, remetente), na hora; erro sem as credenciais.
                     app(Notifier::class)->connectionTest($to);
