@@ -331,11 +331,7 @@ class WhatsAppService
         $status = $this->qrStatus($action);
         $blocking = $test ? array_values(array_diff($status['issues'], ['Ação desligada.'])) : ($status['ready'] ? [] : ['indisponível']);
         if ($blocking) {
-            if (! $test && $this->cloudReady($action)) {
-                return $this->sendNowCloud($action, $def, $to, $values, $context);
-            }
-
-            throw $test ? new RuntimeException($blocking[0]) : new QrUnavailable($unavailable);
+            return $test ? throw new RuntimeException($blocking[0]) : $this->qrFallback($action, $def, $to, $values, $context, $unavailable);
         }
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
         if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
@@ -369,14 +365,20 @@ class WhatsAppService
         return $message;
     }
 
-    /** Reserva de um código que não saiu pelo QR Code: a Cloud API, com a ação pronta lá; senão, QrUnavailable. */
+    /**
+     * Reserva de um código que não saiu pelo QR Code: a Cloud API, com a ação pronta lá. Sem ela, ou se a Meta também recusar
+     * (token vencido, pagamento, limite), QrUnavailable: o mesmo código vai por SMS.
+     */
     protected function qrFallback(string $action, array $def, string $to, array $values, array $context, string $unavailable): WhatsappMessage
     {
-        if ($this->cloudReady($action)) {
-            return $this->sendNowCloud($action, $def, $to, $values, $context);
+        if (! $this->cloudReady($action)) {
+            throw new QrUnavailable($unavailable);
         }
-
-        throw new QrUnavailable($unavailable);
+        try {
+            return $this->sendNowCloud($action, $def, $to, $values, $context);
+        } catch (RuntimeException $e) {
+            throw new QrUnavailable($e->getMessage(), previous: $e);
+        }
     }
 
     /**

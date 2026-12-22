@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Notifier;
+use App\Services\SigningService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -104,6 +105,7 @@ class Recipient extends Model
         'require_tax_id' => 'boolean',
         'sign_as' => 'array',
         'auth_methods' => 'array',
+        'code_via' => 'array',
         'initials' => 'boolean',
         'initialed_at' => 'datetime',
         'attachment_requests' => 'array',
@@ -233,7 +235,7 @@ class Recipient extends Model
             default => 'Link pessoal enviado por e-mail',
         };
         $confirm = array_filter([
-            $this->whatsapp_auth ? 'confirmação por código no WhatsApp' : null,
+            $this->whatsapp_auth ? 'confirmação por código '.(($this->code_via['open'] ?? null) === 'sms' ? 'por SMS' : 'no WhatsApp') : null,
             $this->sms_auth ? 'confirmação por código por SMS' : null,
             $this->access_code ? 'código de acesso' : null,
         ]);
@@ -242,7 +244,7 @@ class Recipient extends Model
             'signature' => 'assinatura desenhada na tela',
             'email' => 'assinatura confirmada por token enviado por e-mail',
             'sms' => 'assinatura confirmada por token enviado por SMS',
-            'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
+            'whatsapp' => 'assinatura confirmada por token enviado '.SigningService::tokenVia($this->tokenVia()),
             'document' => $this->documentSides(),
             'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
             'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
@@ -340,6 +342,21 @@ class Recipient extends Model
         }
 
         return null;
+    }
+
+    /** Por onde saiu o código que a pessoa confirmou ao assinar: a forma escolhida ou a reserva que entrou no lugar dela. */
+    public function tokenVia(): ?string
+    {
+        return $this->code_via['token'] ?? $this->tokenMethod();
+    }
+
+    /** Guarda o canal de um código confirmado (open: para abrir; token: na assinatura) quando não foi o pedido ($via nulo: foi). */
+    public function rememberCodeVia(string $step, ?string $via): void
+    {
+        $codes = array_filter([$step => $via] + ($this->code_via ?? []));
+        if ($codes !== ($this->code_via ?? [])) {
+            $this->forceFill(['code_via' => $codes ?: null])->save();
+        }
     }
 
     public function signs(): bool
@@ -503,6 +520,12 @@ class Recipient extends Model
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
     }
 
+    /** As mesmas formas como foram usadas: o código pelo WhatsApp que saiu por SMS aparece como Código por SMS. */
+    public function usedAuthLabel(): ?string
+    {
+        return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[isset(self::TOKEN_METHODS[$m]) ? $this->tokenVia() : $m], $this->authMethods())) ?: null;
+    }
+
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {
@@ -516,7 +539,7 @@ class Recipient extends Model
             'signature' => 'Assinatura desenhada na tela',
             'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
             'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
-            'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'whatsapp' => 'Token de 6 dígitos enviado '.SigningService::tokenVia($this->tokenVia()).' para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'document' => $this->documentEvidence(),
             'selfie' => $this->selfieEvidence(),
             'whatsapp_sign' => $this->whatsappSignEvidence(),

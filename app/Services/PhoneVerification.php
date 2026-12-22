@@ -48,6 +48,12 @@ class PhoneVerification
         return $channel === 'sms' ? app(SmsCodes::class) : app(WhatsAppCodes::class);
     }
 
+    /** O código pedido pelo WhatsApp pode sair por SMS: a última reserva do número conectado por QR Code (WhatsAppCodes). */
+    public function smsReserve(string $action): bool
+    {
+        return $this->whatsapp->qrMode() && $this->sms->ready($action);
+    }
+
     /** Canal válido entre os prontos (o pedido ou, sem ele, o primeiro disponível). */
     public function pick(?string $wanted, string $action = 'phone_verification'): ?string
     {

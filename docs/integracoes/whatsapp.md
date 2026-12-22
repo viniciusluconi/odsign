@@ -108,8 +108,12 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   antes de cada aviso, nunca nos códigos. O número de destino passa por `check-exists` (acerta o 9º dígito; guardado 30
   dias).
 - **Reserva dos códigos:** o código que não sai pelo número (sessão fora, freio, limite ou erro) vai pela Cloud API, se
-  a ação estiver pronta lá; senão `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS
-  (`SmsService::sendNow`) nas finalidades com SMS (celular, senha e signatário). Na verificação em duas etapas, sem SMS,
+  a ação estiver pronta lá; sem ela, ou se a Meta também recusar (token vencido, pagamento, limite; 22/12/2026),
+  `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS (`SmsService::sendNow`) nas finalidades com SMS
+  (celular, senha e signatário). O registro guarda por onde o código saiu (`whatsapp_codes.via`, `sentVia`), e a tela, a
+  trilha (`sms_code_sent`, `signature_token_verified`), o comprovante e a verificação dizem esse canal
+  (`recipients.code_via`, 22/12/2026). Na recuperação de senha, a tela cita as duas possibilidades para qualquer e-mail: o
+  canal de verdade diria se a conta existe. Na verificação em duas etapas, sem SMS,
   a pessoa tenta de novo ou usa um código de recuperação. Os avisos não têm reserva: esperam na fila
   (`SendWhatsAppQrMessage`, até 24 h) e depois ficam em Envios com falha.
 - **Webhook:** `POST /webhooks/whatsapp-qr`, HMAC SHA-512 do corpo (`X-Webhook-Hmac`) com o segredo da integração. O WAHA

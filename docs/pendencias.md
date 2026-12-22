@@ -59,8 +59,6 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   `docker compose --profile waha up -d waha`; (3) conectar um número **dedicado** e ligar o método; (4) a Política de
   privacidade: a mensagem comum não tem os Termos de Tratamento de Dados da Meta da plataforma comercial (revisão do
   dono antes de ligar); (5) aquecer o número (poucas mensagens por dia nas primeiras semanas).
-- Não feito: a tela de código ainda diz "pelo WhatsApp" quando a reserva mandou o código por SMS (`WhatsAppCodes::$via`
-  já diz o canal, falta levar às telas), e a trilha do envelope registra o código como enviado pelo WhatsApp.
 
 ### Texto comum com a conversa aberta na Cloud API (15/12/2026, `docs/integracoes/whatsapp.md`)
 

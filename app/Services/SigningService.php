@@ -409,7 +409,7 @@ class SigningService
                 $pages = (int) $e->documents->sum('pages');
                 $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
             }
-            $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
+            $how = $r->authLabel() ? ' ('.mb_strtolower($r->usedAuthLabel()).')' : '';
             $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));
 
             return true;
@@ -498,14 +498,17 @@ class SigningService
                 if ($digits === '') {
                     throw ValidationException::withMessages(['code' => $method === 'email' ? 'Informe o código de 6 dígitos enviado ao seu e-mail.' : 'Informe o código de 6 dígitos enviado ao seu celular.']);
                 }
+                $codes = $this->tokenCodes($r);
+                $via = $codes->sentVia('signing', $r);
                 try {
-                    $this->tokenCodes($r)->verify('signing', $r, $digits);
+                    $codes->verify('signing', $r, $digits);
                 } catch (RuntimeException $ex) {
-                    $this->audit->log($r->envelope, "{$method}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
+                    $this->audit->log($r->envelope, "{$via}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
 
                     throw ValidationException::withMessages(['code' => $ex->getMessage()]);
                 }
-                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($method).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $method]);
+                $r->rememberCodeVia('token', $via === $method ? null : $via);
+                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($via).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $via]);
                 break;
             case 'document':
                 // Pela página, a frente e o verso; pelo WhatsApp (12/12/2026), a foto do lado com a foto basta (o Flow pede
@@ -560,10 +563,12 @@ class SigningService
         $e = $r->envelope;
         $method = (string) $r->tokenMethod();
         $sms = $method === 'sms';
-        $this->tokenCodes($r)->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
+        $codes = $this->tokenCodes($r);
+        $codes->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
             'nome' => $sms ? SmsService::firstName($r->name) : null, 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
         ], fn ($v) => $v !== null));
-        $this->audit->log($e, "{$method}_code_sent", 'Token de assinatura enviado '.self::tokenVia($method)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
+        $via = $codes->sentVia('signing', $r);
+        $this->audit->log($e, "{$via}_code_sent", 'Token de assinatura enviado '.self::tokenVia($via)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
     }
 
     /**
@@ -587,10 +592,13 @@ class SigningService
         $state = ['method' => $method, 'methods' => array_values(array_diff($r->authMethods(), ['whatsapp_sign'])), 'label' => $r->authLabel()];
         if ($r->usesToken()) {
             $codes = $this->tokenCodes($r);
+            $sent = (bool) $codes->pending('signing', $r);
             $state['token'] = [
                 'channel' => $r->tokenMethod(),
+                // Por onde o código na mão da pessoa saiu (a reserva por SMS do WhatsApp): só muda o texto da tela.
+                'via' => $sent ? $codes->sentVia('signing', $r) : $r->tokenMethod(),
                 'masked' => $r->tokenDestinationMasked(),
-                'sent' => (bool) $codes->pending('signing', $r),
+                'sent' => $sent,
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => VerificationCodes::TTL_MINUTES,
             ];
