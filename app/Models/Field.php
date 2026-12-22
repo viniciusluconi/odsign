@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Field extends Model
 {
+    use HasNumericKey;
+
     public const TYPES = [
         'signature' => ['label' => 'Assinatura', 'w' => 120, 'h' => 40],
         'initials' => ['label' => 'Iniciais', 'w' => 60, 'h' => 36],

@@ -177,7 +177,8 @@ class ApiReferenceTest extends TestCase
             'envelope na API' => ['personal', 'GET', '/api/v1/envelopes/123', 'Envelope não encontrado.'],
             'modelo no app' => ['device', 'GET', '/api/app/templates/123', 'Modelo não encontrado.'],
             'contato no app' => ['device', 'DELETE', '/api/app/contacts/123', 'Contato não encontrado.'],
-            'contato que não é um número' => ['device', 'DELETE', '/api/app/contacts/abc', 'Endpoint não encontrado. Confira o método e o caminho na referência da API.'],
+            'contato que não é um número' => ['device', 'DELETE', '/api/app/contacts/abc', 'Contato não encontrado.'],
+            'contato com um número grande demais' => ['device', 'DELETE', '/api/app/contacts/99999999999999999999999', 'Contato não encontrado.'],
         ];
     }
 
@@ -192,7 +193,25 @@ class ApiReferenceTest extends TestCase
 
         $this->api($user, $kind)->json($method, $url)->assertNotFound()->assertExactJson(['message' => $message]);
         // O PostgreSQL recusa comparar uma chave com um texto de outro formato (erro 500): a consulta nem chega a ele.
-        $this->assertEmpty(array_intersect(['contrato', 'abc', ...(str_contains($url, 'contacts') ? [] : ['123'])], $asked));
+        $this->assertEmpty(array_intersect(['contrato', 'abc', '99999999999999999999999', ...(str_contains($url, 'contacts') ? [] : ['123'])], $asked));
+    }
+
+    public function test_an_unknown_id_is_not_found_on_the_site_too(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        foreach (['contacts.destroy', 'folders.destroy', 'settings.users.destroy', 'settings.webhooks.destroy', 'templates.destroy'] as $route) {
+            $this->delete(route($route, 'abc'))->assertNotFound();
+            $this->delete(route($route, '99999999999999999999999'))->assertNotFound();
+        }
+    }
+
+    /** O mapa de rotas vai em toda página: uma regra que valesse para todas as rotas (Route::pattern) se repetiria em cada uma. */
+    public function test_each_route_only_carries_the_rules_of_its_own_parameters(): void
+    {
+        foreach (Route::getRoutes() as $route) {
+            $this->assertSame([], array_values(array_diff(array_keys($route->wheres), $route->parameterNames())), $route->uri());
+        }
     }
 
     public function test_the_list_filters_accept_the_formats_of_the_contract(): void

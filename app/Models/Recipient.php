@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifier;
 use App\Support\Dates;
 use App\Support\Phone;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 
 class Recipient extends Model
 {
-    use HasFactory;
+    use HasFactory, HasNumericKey;
 
     /** Como a pessoa participa (Preparar mostra no campo Papel; "presencial" só chega pela API e assina como os outros). */
     public const TYPES = [

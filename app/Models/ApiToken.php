@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class ApiToken extends Model
 {
-    use LogsActivity, MassPrunable;
+    use HasNumericKey, LogsActivity, MassPrunable;
 
     public const KINDS = ['personal', 'device', 'oauth'];
 

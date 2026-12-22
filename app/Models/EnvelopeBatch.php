@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use App\Models\Concerns\HasNumericKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class EnvelopeBatch extends Model
 {
-    use BelongsToAccount;
+    use BelongsToAccount, HasNumericKey;
 
     public const STATUS_LABELS = [
         'pending' => 'Na fila',

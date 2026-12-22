@@ -63,8 +63,6 @@ class AppServiceProvider extends ServiceProvider
 
         // Só modelos da conta; o que não é um UUID é 404 (o PostgreSQL recusaria a consulta).
         Route::bind('template', fn ($v) => (new Envelope)->resolveRouteBindingQuery(Envelope::templates(), $v)->firstOrFail());
-        // Chaves numéricas: outro texto no lugar do número também é 404.
-        Route::patterns(array_fill_keys(['attachment', 'batch', 'contact', 'document', 'field', 'folder', 'identityDocument', 'recipient'], '[0-9]{1,18}'));
 
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
         Gate::define('account-admin', fn (User $u) => $u->isAdmin());
