@@ -19,6 +19,7 @@ use App\Support\Trail;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /**
@@ -182,6 +183,31 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->assertStringContainsString('abriu o documento “Comprovante de residência”', AuditEvent::where('action', 'attachment_viewed')->value('description'));
         $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
         $this->actingAs($other)->get(route('envelopes.attachments.show', [$env, $file]))->assertForbidden();
+    }
+
+    public function test_a_requested_pdf_must_open_without_a_password_and_may_have_something_before_the_header(): void
+    {
+        $env = $this->draft(User::factory()->create());
+        [$t] = $this->send($env, [$this->signer(['attachment_requests' => [['name' => 'Extrato bancário']]])]);
+        $id = SignerAttachments::requests($env->recipients()->first())[0]['id'];
+        $this->post(route('signing.consent', $t));
+        $plain = base_path('tests/Fixtures/contrato-teste.pdf');
+        $locked = function (string $password) use ($plain): string {
+            $out = tempnam(sys_get_temp_dir(), 'pdf');
+            (new Process(['qpdf', '--encrypt', $password, 'dono', '256', '--print=none', '--', $plain, $out]))->mustRun();
+
+            return tap((string) file_get_contents($out), fn () => unlink($out));
+        };
+        $send = fn (string $bytes) => $this->postJson(route('signing.attachments.store', $t), ['request_id' => $id, 'file' => UploadedFile::fake()->createWithContent('extrato.pdf', $bytes)]);
+
+        $send($locked('segredo'))->assertStatus(422)->assertJsonPath('errors.file.0', 'Este PDF pede senha para abrir. Envie uma cópia sem senha ou uma foto do documento.');
+        $this->assertSame(0, RecipientAttachment::count());
+
+        // Abre sem senha, só não deixa imprimir: serve. E o que vem antes do cabeçalho não atrapalha os leitores.
+        $pdf = (string) file_get_contents($plain);
+        foreach ([$locked(''), "\xEF\xBB\xBF".$pdf, "\r\n".$pdf, str_repeat(' ', 900).$pdf] as $i => $bytes) {
+            $send($bytes)->assertOk()->assertJsonPath("attachments.0.files.{$i}.sha256", hash('sha256', $bytes));
+        }
     }
 
     public function test_requested_documents_stay_with_their_envelope_signer_and_account(): void
