@@ -22,7 +22,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Envio em massa por planilha (Modelos › Enviar em massa): planilha de exemplo do modelo, conferência linha a linha,
- * envio pela fila e acompanhamento do lote. Só quem envia; o lote é de quem o criou (e dos administradores da conta).
+ * envio pela fila e acompanhamento do lote. Começar um envio pede o plano e a permissão de enviar; acompanhar, cancelar e
+ * anular o que já começou, não: o lote é de quem o criou (e dos administradores da conta).
  */
 class BatchController extends Controller implements HasMiddleware
 {
@@ -62,15 +63,17 @@ class BatchController extends Controller implements HasMiddleware
             $q->where('user_id', $u->id);
         }
         $page = $q->paginate(25)->withQueryString();
+        $canCreate = $u->can('send') && feature('templates') && feature('bulk_send');
 
         return Inertia::render('Batches/Index', [
+            'canCreate' => $canCreate,
             'batches' => [
                 'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
             ],
             // Novo envio em massa: os modelos da conta que podem ser enviados (com documento), para escolher na janela.
-            'templates' => Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])
-                ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values(),
+            'templates' => $canCreate ? Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])
+                ->map(fn (Envelope $t) => ['id' => $t->id, 'name' => $t->template_name ?: 'Modelo sem título'])->values() : [],
         ]);
     }
 
@@ -126,6 +129,7 @@ class BatchController extends Controller implements HasMiddleware
             'token' => $token,
             'valid' => $preview['valid'],
             'invalid' => $preview['invalid'],
+            'flagged' => $preview['flagged'],
             'warnings' => $preview['warnings'],
             'remaining' => $preview['remaining'],
             'rows' => collect($preview['rows'])->map(fn ($r) => [

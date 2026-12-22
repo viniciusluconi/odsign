@@ -204,13 +204,14 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::post('/modelos/{template}/copiar', [TemplateController::class, 'duplicate'])->middleware('can:send')->name('templates.duplicate');
         Route::delete('/modelos/{template}', [TemplateController::class, 'destroy'])->name('templates.destroy');
     });
-    // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila).
+    // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila). O que já começou segue ao alcance de
+    // quem iniciou e dos administradores (BatchController::authorizeBatch), também depois de mudar de plano.
+    Route::get('/envios-em-massa', [BatchController::class, 'index'])->name('batches.index');
+    Route::get('/envios-em-massa/{batch}', [BatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
+    Route::post('/envios-em-massa/{batch}/cancelar', [BatchController::class, 'cancel'])->whereNumber('batch')->name('batches.cancel');
+    Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
+    Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
     Route::middleware(['feature:templates', 'feature:bulk_send', 'can:send'])->group(function () {
-        Route::get('/envios-em-massa', [BatchController::class, 'index'])->name('batches.index');
-        Route::get('/envios-em-massa/{batch}', [BatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
-        Route::post('/envios-em-massa/{batch}/cancelar', [BatchController::class, 'cancel'])->whereNumber('batch')->name('batches.cancel');
-        Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
-        Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
         Route::get('/modelos/{template}/envio-em-massa', [BatchController::class, 'create'])->name('batches.create');
         Route::get('/modelos/{template}/envio-em-massa/planilha', [BatchController::class, 'sample'])->name('batches.sample');
         Route::post('/modelos/{template}/envio-em-massa/conferir', [BatchController::class, 'preview'])->middleware('throttle:20,1')->name('batches.preview');

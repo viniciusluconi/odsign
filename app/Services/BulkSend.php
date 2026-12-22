@@ -37,6 +37,11 @@ class BulkSend
     /** Linhas enviadas por vez na fila. */
     public const CHUNK = 15;
 
+    /** Tempo de um bloco: passado ele, as linhas que faltam vão no próximo (o job tem 120 s, e a fila é uma só). */
+    public const BLOCK_SECONDS = 60;
+
+    public const TEMPLATE_CHANGED = 'O modelo mudou depois da conferência. Envie a planilha de novo.';
+
     /** A prévia conferida fica guardada até a confirmação. */
     public const PREVIEW_TTL_MINUTES = 30;
 
@@ -46,7 +51,7 @@ class BulkSend
      * Funções do modelo, na ordem do envelope: o nome da coluna, o tipo, se é fixa (já tem nome e e-mail ou celular no
      * modelo) e a forma de envio e de autenticação de cada uma.
      *
-     * @return list<array{index: int, label: string, type: string, fixed: bool, name: ?string, email: ?string, phone: ?string, channel: string, auth_method: ?string}>
+     * @return list<array{index: int, label: string, type: string, fixed: bool, name: ?string, email: ?string, phone: ?string, channel: string, auth_methods: list<string>}>
      */
     public function roles(Envelope $template): array
     {
@@ -54,12 +59,11 @@ class BulkSend
         $seen = [];
 
         return $template->recipients->values()->map(function (Recipient $r, int $i) use (&$seen) {
-            $label = trim((string) ($r->role_name ?: $r->name ?: 'Destinatário '.($i + 1)));
-            $key = Str::lower(Str::ascii($label));
-            $seen[$key] = ($seen[$key] ?? 0) + 1;
-            if ($seen[$key] > 1) {
-                $label .= ' '.$seen[$key];
+            $base = $label = trim((string) ($r->role_name ?: $r->name ?: 'Destinatário '.($i + 1)));
+            for ($n = 2; isset($seen[self::norm($label)]); $n++) {
+                $label = "{$base} {$n}";
             }
+            $seen[self::norm($label)] = true;
 
             return [
                 'index' => $i,
@@ -70,7 +74,6 @@ class BulkSend
                 'email' => $r->email,
                 'phone' => $r->phone,
                 'channel' => $r->channel(),
-                'auth_method' => $r->authMethod(),
                 'auth_methods' => $r->authMethods(),
             ];
         })->all();
@@ -100,7 +103,7 @@ class BulkSend
     /**
      * Lê e confere a planilha: cada linha com as pessoas de cada função e os erros. Não envia nada.
      *
-     * @return array{rows: list<array<string, mixed>>, valid: int, invalid: int, warnings: list<string>, remaining: int|null}
+     * @return array{rows: list<array<string, mixed>>, valid: int, invalid: int, flagged: int, warnings: list<string>, remaining: int|null} flagged: linhas com aviso
      *
      * @throws ValidationException planilha ilegível ou sem as colunas
      */
@@ -113,7 +116,7 @@ class BulkSend
         if (! $template->documents()->exists()) {
             throw ValidationException::withMessages(['file' => 'Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.']);
         }
-        $content = (string) preg_replace('/^\xEF\xBB\xBF/', '', $content);
+        $content = self::readable($content);
         if (! mb_check_encoding($content, 'UTF-8')) {
             // CSV salvo pelo Excel em português (Windows-1252).
             $content = (string) mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
@@ -124,6 +127,10 @@ class BulkSend
             throw ValidationException::withMessages(['file' => 'A planilha está vazia. Baixe a planilha de exemplo e preencha uma linha por envelope.']);
         }
         $roles = $this->roles($template);
+        // O que impede o envio com qualquer linha (forma de autenticação indisponível, por exemplo) é do modelo: um aviso só.
+        if ($problems = $this->sendProblems($template, array_map(fn ($r) => ['channel' => in_array('whatsapp_sign', $r['auth_methods'], true) ? 'whatsapp' : 'email'], $roles), 'Assunto')) {
+            throw ValidationException::withMessages(['file' => implode(' ', $problems).' Edite o modelo e envie a planilha de novo.']);
+        }
         [$map, $warnings] = $this->mapHeader($header, $roles);
         foreach ($roles as $role) {
             if (! $role['fixed'] && ! isset($map['roles'][$role['index']])) {
@@ -146,8 +153,14 @@ class BulkSend
         $channels = $this->channels($account);
         $rows = [];
         $seen = [];
+        $checked = [];
         foreach ($data as $item) {
             $row = $this->row($item['line'], $item['cells'], $roles, $map, $channels);
+            if (! $row['errors']) {
+                // As regras do envio, uma vez para cada combinação de formas de envio e contatos.
+                $key = json_encode([filled($row['subject']), array_map(fn ($p) => [$p['channel'], filled($p['phone'])], $row['people'])]);
+                $row['errors'] = $checked[$key] ??= $this->sendProblems($template, $row['people'], $row['subject']);
+            }
             // Linha repetida (as mesmas pessoas nas mesmas funções e o mesmo assunto): o mesmo envelope sairia duas vezes.
             // A mesma pessoa em várias linhas é normal (a empresa ou a testemunha de todos os contratos) e não é avisada.
             $key = collect($row['people'])->map(fn ($p) => $p['index'].':'.mb_strtolower((string) ($p['email'] ?: $p['phone'] ?: $p['name'])))->implode('|').'|'.mb_strtolower((string) $row['subject']);
@@ -157,9 +170,58 @@ class BulkSend
             $seen[$key] ??= $item['line'];
             $rows[] = $row;
         }
+        $rows = $this->withinQuota($rows, $channels);
         $valid = count(array_filter($rows, fn ($r) => ! $r['errors']));
 
-        return ['rows' => $rows, 'valid' => $valid, 'invalid' => count($rows) - $valid, 'warnings' => $warnings, 'remaining' => $this->envelopes->remainingThisMonth($account)];
+        return ['rows' => $rows, 'valid' => $valid, 'invalid' => count($rows) - $valid, 'flagged' => count(array_filter($rows, fn ($r) => $r['warnings'])), 'warnings' => $warnings, 'remaining' => $this->envelopes->remainingThisMonth($account)];
+    }
+
+    /**
+     * O que o envio recusaria para estas pessoas (EnvelopeService::sendErrors), sem criar nada, com o nome da função no lugar
+     * do nome de cada uma.
+     *
+     * @param  list<array{channel: string, phone?: string|null}>  $people  na ordem das funções; sem `phone`, com um celular
+     * @return list<string>
+     */
+    protected function sendProblems(Envelope $template, array $people, ?string $subject): array
+    {
+        $template->loadMissing(['documents', 'recipients.fields']);
+        $labels = array_column($this->roles($template), 'label');
+        $envelope = clone $template;
+        $envelope->subject = $subject ?: ($template->subject ?: (string) $template->template_name);
+        $envelope->setRelation('recipients', $template->recipients->values()->map(function (Recipient $r, int $i) use ($people, $labels) {
+            $copy = clone $r;
+            $phone = array_key_exists('phone', $people[$i]) ? $people[$i]['phone'] : '5511999999999';
+
+            return $copy->forceFill(['name' => $labels[$i], 'email' => $people[$i]['channel'] === 'email' ? 'pessoa@exemplo.com' : null, 'phone' => $phone, 'channel' => $people[$i]['channel'], 'whatsapp_auth' => false, 'sms_auth' => false]);
+        }));
+
+        return $this->envelopes->sendErrorsOf($envelope);
+    }
+
+    /**
+     * Cotas de WhatsApp e de SMS do mês: cada linha leva os convites dela, na ordem da planilha, e a que não cabe já fica com o
+     * erro na conferência.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array{remaining: array{whatsapp: int|null, sms: int|null}}  $channels
+     * @return list<array<string, mixed>>
+     */
+    protected function withinQuota(array $rows, array $channels): array
+    {
+        foreach (['whatsapp' => 'mensagens por WhatsApp', 'sms' => 'SMS'] as $channel => $what) {
+            $left = $channels['remaining'][$channel];
+            foreach ($left === null ? [] : array_keys($rows) as $i) {
+                $needed = $rows[$i]['errors'] ? 0 : count(array_filter($rows[$i]['people'], fn ($p) => $p['channel'] === $channel));
+                if ($needed > $left) {
+                    $rows[$i]['errors'][] = "O limite mensal de {$what} do seu plano não comporta os convites desta linha. Use o e-mail ou envie menos linhas.";
+                } else {
+                    $left -= $needed;
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /** Guarda a prévia conferida até a confirmação (o envio não lê a planilha de novo). */
@@ -204,6 +266,9 @@ class BulkSend
         if (! $rows) {
             throw ValidationException::withMessages(['token' => 'Nenhuma linha da planilha pode ser enviada. Corrija os erros e envie a planilha de novo.']);
         }
+        if (! $this->sameRoles($rows[0]['people'], $this->roles($template))) {
+            throw ValidationException::withMessages(['token' => self::TEMPLATE_CHANGED]);
+        }
         $remaining = $this->envelopes->remainingThisMonth($user->account);
         if ($remaining !== null && count($rows) > $remaining) {
             throw ValidationException::withMessages(['token' => $remaining === 0
@@ -232,13 +297,73 @@ class BulkSend
     }
 
     /**
+     * As funções do modelo ainda são as que foram conferidas? A pessoa vai para a função dela pelo nome, em qualquer ordem.
+     *
+     * @param  list<array<string, mixed>>  $people  as pessoas de uma linha
+     * @param  list<array<string, mixed>>  $roles
+     */
+    protected function sameRoles(array $people, array $roles): bool
+    {
+        $checked = array_column($people, 'role');
+        $current = array_column($roles, 'label');
+        sort($checked);
+        sort($current);
+
+        return $checked === $current;
+    }
+
+    /**
      * Envia o próximo bloco de linhas do lote (fila). Cada linha vira um envelope a partir do modelo, com as pessoas da
      * planilha; linha que falha fica com o motivo e o rascunho é descartado. Devolve true quando ainda falta enviar.
      */
     public function process(int $batchId, int $limit = self::CHUNK): bool
     {
         $batch = EnvelopeBatch::withoutGlobalScopes()->find($batchId);
-        if (! $batch || ! $batch->isRunning()) {
+
+        return $batch && $this->asSender($batch, fn () => $this->sendBlock($batch, $limit));
+    }
+
+    /**
+     * A fila desistiu do bloco, interrompido em todas as tentativas: o que falta termina com o motivo, e quem iniciou é
+     * avisado (o lote não fica "Enviando" para sempre).
+     */
+    public function giveUp(int $batchId): void
+    {
+        $batch = EnvelopeBatch::withoutGlobalScopes()->find($batchId);
+        if ($batch) {
+            $this->asSender($batch, function () use ($batch) {
+                $this->settle($batch);
+                if ($batch->isRunning()) {
+                    $this->failRemaining($batch, 'O envio foi interrompido antes desta linha. Envie uma planilha só com as linhas que faltaram.');
+                }
+            });
+        }
+    }
+
+    /**
+     * Roda na conta do lote e em nome de quem o iniciou (trilha, avisos e regras do plano dele). Quem estava antes volta no fim
+     * (com a fila síncrona, o job roda dentro da requisição de quem enviou).
+     */
+    protected function asSender(EnvelopeBatch $batch, \Closure $run): mixed
+    {
+        $previousUser = Auth::user();
+        $previousTenant = Tenant::id();
+        Tenant::set($batch->account_id);
+        if ($batch->user) {
+            Auth::setUser($batch->user);
+        }
+        try {
+            return $run();
+        } finally {
+            $previousUser ? Auth::setUser($previousUser) : Auth::forgetUser();
+            Tenant::set($previousTenant);
+        }
+    }
+
+    protected function sendBlock(EnvelopeBatch $batch, int $limit): bool
+    {
+        $this->settle($batch);
+        if (! $batch->isRunning()) {
             return false;
         }
         $user = $batch->user;
@@ -250,37 +375,50 @@ class BulkSend
 
             return false;
         }
-        // Os envelopes saem em nome de quem iniciou o envio (trilha, avisos e regras do plano dele). Quem estava antes volta
-        // no fim (com a fila síncrona, o job roda dentro da requisição de quem enviou).
-        $previousUser = Auth::user();
-        $previousTenant = Tenant::id();
-        Tenant::set($batch->account_id);
-        Auth::setUser($user);
-        try {
-            if ($batch->status === 'pending') {
-                $batch->update(['status' => 'processing', 'started_at' => now()]);
+        if ($batch->status === 'pending') {
+            $batch->update(['status' => 'processing', 'started_at' => now()]);
+        }
+        $until = now()->addSeconds(self::BLOCK_SECONDS);
+        foreach ($batch->rows()->where('status', 'pending')->orderBy('line')->limit($limit)->get() as $row) {
+            if (EnvelopeBatch::withoutGlobalScopes()->whereKey($batch->id)->value('status') === 'canceled') {
+                return false;
             }
-            $rows = $batch->rows()->where('status', 'pending')->orderBy('line')->limit($limit)->get();
-            foreach ($rows as $row) {
-                if (EnvelopeBatch::withoutGlobalScopes()->whereKey($batch->id)->value('status') === 'canceled') {
-                    return false;
-                }
-                if ($this->envelopes->remainingThisMonth($batch->account) === 0) {
-                    $this->failRemaining($batch, 'O limite de envelopes do mês do plano foi atingido.');
+            if ($this->envelopes->remainingThisMonth($batch->account) === 0) {
+                $this->failRemaining($batch, 'O limite de envelopes do mês do plano foi atingido.');
 
-                    return false;
-                }
-                $this->sendRow($batch, $row, $template, $user);
+                return false;
             }
-            $more = $batch->rows()->where('status', 'pending')->exists();
-            if (! $more) {
-                $this->finish($batch->fresh());
+            $this->sendRow($batch, $row, $template, $user);
+            if (now()->gte($until)) {
+                break;
             }
+        }
+        $more = $batch->rows()->where('status', 'pending')->exists();
+        if (! $more) {
+            $this->finish($batch->fresh());
+        }
 
-            return $more;
-        } finally {
-            $previousUser ? Auth::setUser($previousUser) : Auth::forgetUser();
-            Tenant::set($previousTenant);
+        return $more;
+    }
+
+    /**
+     * Linhas que um processo interrompido deixou com o envelope criado e sem a situação. O que já saiu conta como enviado, com
+     * os convites que faltavam; o rascunho do que não saiu é apagado, e a linha sai de novo: um envelope só por linha.
+     */
+    protected function settle(EnvelopeBatch $batch): void
+    {
+        foreach ($batch->rows()->where('status', '!=', 'sent')->whereNotNull('envelope_id')->get() as $row) {
+            $envelope = Envelope::withoutGlobalScopes()->find($row->envelope_id);
+            if ($envelope?->sent_at) {
+                $this->envelopes->activateRoutingOrder($envelope);
+                $this->sent($batch, $row, $envelope);
+
+                continue;
+            }
+            if ($envelope) {
+                $this->envelopes->discardDraft($envelope);
+            }
+            $row->update(['envelope_id' => null]);
         }
     }
 
@@ -288,24 +426,34 @@ class BulkSend
     {
         $envelope = null;
         try {
-            $envelope = $this->envelopes->duplicate($template, $user, fromTemplate: true);
-            $subject = Str::limit(trim((string) ($row->data['subject'] ?? '')) ?: ($template->subject ?: (string) $template->template_name), 100, '');
-            $envelope->forceFill(['batch_id' => $batch->id, 'subject' => $subject] + (filled($row->data['message'] ?? null) ? ['message' => Str::limit((string) $row->data['message'], 10000, '')] : []))->save();
-            $people = collect($row->data['people'] ?? [])->keyBy('index');
+            $envelope = DB::transaction(function () use ($batch, $row, $template, $user) {
+                $copy = $this->envelopes->duplicate($template, $user, fromTemplate: true);
+                $subject = Str::limit(trim((string) ($row->data['subject'] ?? '')) ?: ($template->subject ?: (string) $template->template_name), 100, '');
+                $copy->forceFill(['batch_id' => $batch->id, 'subject' => $subject] + (filled($row->data['message'] ?? null) ? ['message' => Str::limit((string) $row->data['message'], 10000, '')] : []))->save();
+                // A linha já guarda o envelope antes de ele sair: se o processo parar no meio, settle() sabe o que houve.
+                $row->update(['envelope_id' => $copy->id]);
+
+                return $copy;
+            });
+            $people = collect($row->data['people'] ?? [])->keyBy('role');
+            $roles = $this->roles($envelope->load('recipients'));
+            if (! $this->sameRoles($people->values()->all(), $roles)) {
+                throw ValidationException::withMessages(['envelope' => self::TEMPLATE_CHANGED]);
+            }
             // "Adicionar as pessoas aos contatos" do lote vale para cada destinatário (a opção gravada no modelo, nula ou
             // vinda de uma cópia, não decide: sem isso, ContactBook::remember não cadastrava ninguém).
-            $save = (bool) ($batch->options['save_contacts'] ?? true);
-            $items = $envelope->recipients()->get()->values()->map(function (Recipient $r, int $i) use ($people, $save) {
-                $p = $people->get($i);
+            $save = $this->savesContacts($batch);
+            $items = $envelope->recipients->values()->map(function (Recipient $r, int $i) use ($people, $roles, $save) {
+                $p = $people->get($roles[$i]['label']);
 
                 return [
                     'id' => $r->id,
                     'type' => $r->type,
                     'name' => $p['name'] ?? $r->name,
                     'email' => ($p['channel'] ?? $r->channel()) === 'email' ? ($p['email'] ?? $r->email) : null,
-                    // O celular é o da linha, também quando ela não tem (a função fixa com outro e-mail na planilha não
-                    // leva o celular da pessoa do modelo); só sem a função na linha vale o do modelo.
-                    'phone' => Phone::format(is_array($p) && array_key_exists('phone', $p) ? $p['phone'] : $r->phone),
+                    // O celular é o da linha, também quando ela não tem: a função fixa com outro e-mail na planilha não leva o
+                    // celular da pessoa do modelo.
+                    'phone' => Phone::format(array_key_exists('phone', $p) ? $p['phone'] : $r->phone),
                     'channel' => $p['channel'] ?? $r->channel(),
                     'role_name' => $r->role_name,
                     'routing_order' => $r->routing_order,
@@ -314,11 +462,7 @@ class BulkSend
             })->all();
             $this->envelopes->syncRecipients($envelope, $items, (bool) $envelope->signing_order_enabled);
             $this->envelopes->send($envelope->fresh());
-            if ($save) {
-                app(ContactBook::class)->remember($envelope->fresh(), $user);
-            }
-            $row->update(['status' => 'sent', 'envelope_id' => $envelope->id, 'error' => null]);
-            $batch->increment('sent');
+            $this->sent($batch, $row, $envelope);
         } catch (\Throwable $e) {
             $message = $e instanceof ValidationException ? collect($e->errors())->flatten()->unique()->implode(' ') : 'Não foi possível enviar este envelope. Tente de novo mais tarde.';
             if (! $e instanceof ValidationException) {
@@ -326,17 +470,41 @@ class BulkSend
             }
             // Já enviado (a falha veio depois, na agenda de contatos ou num aviso): conta como enviado.
             if ($envelope && $envelope->fresh()?->sent_at) {
-                $row->update(['status' => 'sent', 'envelope_id' => $envelope->id, 'error' => null]);
-                $batch->increment('sent');
+                $this->mark($batch, $row, 'sent', $envelope->id);
 
                 return;
             }
             if ($envelope) {
                 $this->envelopes->discardDraft($envelope);
             }
-            $row->update(['status' => 'failed', 'error' => Str::limit($message, 500, '')]);
-            $batch->increment('failed');
+            $this->mark($batch, $row, 'failed', error: Str::limit($message, 500, ''));
         }
+    }
+
+    protected function savesContacts(EnvelopeBatch $batch): bool
+    {
+        return (bool) ($batch->options['save_contacts'] ?? true);
+    }
+
+    protected function sent(EnvelopeBatch $batch, EnvelopeBatchRow $row, Envelope $envelope): void
+    {
+        if ($this->savesContacts($batch) && $batch->user) {
+            app(ContactBook::class)->remember($envelope->fresh(), $batch->user);
+        }
+        $this->mark($batch, $row, 'sent', $envelope->id);
+    }
+
+    protected function mark(EnvelopeBatch $batch, EnvelopeBatchRow $row, string $status, ?string $envelopeId = null, ?string $error = null): void
+    {
+        $row->update(['status' => $status, 'envelope_id' => $envelopeId, 'error' => $error]);
+        $this->recount($batch);
+    }
+
+    /** As contagens do lote saem das linhas, e não de somas: um processo interrompido não as deixa erradas. */
+    protected function recount(EnvelopeBatch $batch): void
+    {
+        $rows = $batch->rows()->reorder()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $batch->update(['sent' => (int) ($rows['sent'] ?? 0), 'failed' => (int) ($rows['failed'] ?? 0)]);
     }
 
     /** Cancela o que ainda não saiu (os envelopes já enviados seguem; para pará-los, anule). */
@@ -350,10 +518,8 @@ class BulkSend
 
     protected function failRemaining(EnvelopeBatch $batch, string $reason): void
     {
-        $count = $batch->rows()->where('status', 'pending')->update(['status' => 'failed', 'error' => $reason]);
-        if ($count) {
-            $batch->increment('failed', $count);
-        }
+        $batch->rows()->where('status', 'pending')->update(['status' => 'failed', 'error' => $reason]);
+        $this->recount($batch);
         $this->finish($batch->fresh());
     }
 
@@ -374,7 +540,7 @@ class BulkSend
      * @param  list<string|null>  $cells
      * @param  list<array<string, mixed>>  $roles
      * @param  array{roles: array<int, array<string, int>>, subject: int|null, message: int|null}  $map
-     * @param  array{email: bool, whatsapp: bool, sms: bool}  $channels
+     * @param  array{email: bool, whatsapp: bool, sms: bool, remaining: array{whatsapp: int|null, sms: int|null}}  $channels
      * @return array<string, mixed>
      */
     protected function row(int $line, array $cells, array $roles, array $map, array $channels): array
@@ -393,34 +559,37 @@ class BulkSend
             $who = $role['label'];
             if ($name === '') {
                 $errors[] = "{$who}: informe o nome.";
+            } elseif (mb_strlen($name) > 150) {
+                $errors[] = "{$who}: o nome pode ter no máximo 150 caracteres.";
             }
             if ($emailCell !== '' && ! filter_var($emailCell, FILTER_VALIDATE_EMAIL)) {
                 $errors[] = "{$who}: e-mail inválido ({$emailCell}).";
                 $email = '';
+            } elseif (mb_strlen($emailCell) > 190) {
+                $errors[] = "{$who}: o e-mail pode ter no máximo 190 caracteres.";
             }
             if ($phoneCell !== '' && ! $phone) {
                 $errors[] = "{$who}: celular inválido ({$phoneCell}). Use o DDD, como (11) 91234-5678.";
             }
             $validEmail = $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL);
-            // Forma de envio: a do modelo quando a linha tem o contato dela; senão, a outra que estiver disponível.
-            $channel = match (true) {
-                $role['channel'] === 'email' && $validEmail => 'email',
-                $role['channel'] !== 'email' && $phone && $channels[$role['channel']] => $role['channel'],
-                (bool) $validEmail => 'email',
-                $phone && $channels['whatsapp'] => 'whatsapp',
-                $phone && $channels['sms'] => 'sms',
-                default => null,
-            };
+            // Forma de envio: a que a autenticação do modelo exige; senão, a do modelo, quando a linha tem o contato dela; senão, a
+            // outra que estiver disponível.
+            $auth = $role['auth_methods'];
+            $required = in_array('whatsapp_sign', $auth, true) ? 'whatsapp' : (in_array('email', $auth, true) ? 'email' : null);
+            $can = array_filter(['email' => (bool) $validEmail, 'whatsapp' => $phone && $channels['whatsapp'], 'sms' => $phone && $channels['sms']]);
+            $channel = collect([$required, $role['channel'], 'email', 'whatsapp', 'sms'])->first(fn (?string $c) => $c && isset($can[$c]));
             if (! $channel && ($validEmail || $phone || $emailCell !== '' || $phoneCell !== '' || $name !== '')) {
                 $errors[] = $phone ? "{$who}: informe o e-mail (o envio por WhatsApp e SMS não está disponível no seu plano)." : "{$who}: informe o e-mail ou o celular.";
             } elseif (! $channel) {
                 $errors[] = "{$who}: informe o nome e o e-mail ou o celular.";
             }
-            if ($role['auth_method'] === 'email' && $channel && $channel !== 'email') {
-                $errors[] = "{$who}: o token por e-mail do modelo exige o e-mail.";
+            if ($required && $channel && $channel !== $required) {
+                $errors[] = $required === 'email' ? "{$who}: o token por e-mail do modelo exige o e-mail." : "{$who}: informe o celular: neste modelo, a assinatura é pelo WhatsApp.";
             }
-            if (in_array($role['auth_method'], ['sms', 'whatsapp'], true) && ! $phone) {
-                $errors[] = "{$who}: informe o celular, que recebe o token ".($role['auth_method'] === 'sms' ? 'por SMS' : 'pelo WhatsApp').'.';
+            foreach (['sms' => 'por SMS', 'whatsapp' => 'pelo WhatsApp'] as $method => $via) {
+                if (in_array($method, $auth, true) && ! $phone) {
+                    $errors[] = "{$who}: informe o celular, que recebe o token {$via}.";
+                }
             }
             $people[] = ['index' => $role['index'], 'role' => $who, 'name' => $name, 'email' => $validEmail ? $email : null, 'phone' => $phone, 'channel' => $channel ?? 'email'];
         }
@@ -494,6 +663,23 @@ class BulkSend
     }
 
     /**
+     * O texto da planilha como o Excel o salva em cada sistema: tira a marca de codificação (BOM) e a linha "sep=" do começo,
+     * converte o Texto Unicode (UTF-16) e o CSV do Mac antigo (Mac Roman, com as linhas separadas só por CR).
+     */
+    protected static function readable(string $content): string
+    {
+        $content = match (true) {
+            str_starts_with($content, "\xEF\xBB\xBF") => substr($content, 3),
+            str_starts_with($content, "\xFF\xFE") => (string) mb_convert_encoding(substr($content, 2), 'UTF-8', 'UTF-16LE'),
+            str_starts_with($content, "\xFE\xFF") => (string) mb_convert_encoding(substr($content, 2), 'UTF-8', 'UTF-16BE'),
+            str_contains($content, "\r") && ! str_contains($content, "\n") && ! mb_check_encoding($content, 'UTF-8') => @iconv('MACINTOSH', 'UTF-8', $content) ?: $content,
+            default => $content,
+        };
+
+        return (string) preg_replace('/^sep=.?\n/i', '', str_replace(["\r\n", "\r"], "\n", $content));
+    }
+
+    /**
      * CSV com o separador da primeira linha (ponto e vírgula, vírgula ou tabulação) e campos entre aspas.
      *
      * @return list<list<string|null>>
@@ -527,12 +713,12 @@ class BulkSend
         return $rows;
     }
 
-    /** @return array{email: bool, whatsapp: bool, sms: bool} formas de envio do convite disponíveis para a conta */
+    /** @return array{email: bool, whatsapp: bool, sms: bool, remaining: array{whatsapp: int|null, sms: int|null}} formas de envio do convite disponíveis para a conta e o que resta da cota do mês */
     protected function channels(?Account $account): array
     {
         $wa = app(WhatsAppService::class)->senderOptions($account);
         $sms = app(SmsService::class)->senderOptions($account);
 
-        return ['email' => true, 'whatsapp' => $wa['available'] && $wa['invite'], 'sms' => $sms['available'] && $sms['invite']];
+        return ['email' => true, 'whatsapp' => $wa['available'] && $wa['invite'], 'sms' => $sms['available'] && $sms['invite'], 'remaining' => ['whatsapp' => $wa['remaining'], 'sms' => $sms['remaining']]];
     }
 }

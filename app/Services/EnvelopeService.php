@@ -441,7 +441,17 @@ class EnvelopeService
     /** @return array<int,string> lista de pendências que impedem o envio */
     public function sendErrors(Envelope $envelope): array
     {
-        $envelope->load(['documents', 'recipients.fields']);
+        return $this->sendErrorsOf($envelope->load(['documents', 'recipients.fields']));
+    }
+
+    /**
+     * As mesmas pendências com os documentos e os destinatários que já estão no objeto: o envio em massa confere assim cada
+     * linha da planilha, antes de o envelope existir.
+     *
+     * @return list<string>
+     */
+    public function sendErrorsOf(Envelope $envelope): array
+    {
         $errors = [];
         if (! $envelope->subject) {
             $errors[] = 'Informe o assunto.';

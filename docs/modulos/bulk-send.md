@@ -11,10 +11,10 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
 
 | Onde | O quê |
 |---|---|
-| `routes/web.php` (grupo `feature:templates`, `feature:bulk_send`, `can:send`, dentro de `auth` + `phone.verified`) | `batches.index` `GET /envios-em-massa`, `batches.show` `GET /envios-em-massa/{batch}`, `batches.cancel` `POST …/{batch}/cancelar`, `batches.void` `POST …/{batch}/anular`, `batches.report` `GET …/{batch}/relatorio`, `batches.create` `GET /modelos/{template}/envio-em-massa`, `batches.sample` `GET …/planilha`, `batches.preview` `POST …/conferir` (20 por minuto) e `batches.store` `POST /modelos/{template}/envio-em-massa` (10 por minuto). |
+| `routes/web.php` (dentro de `auth` + `phone.verified`) | Acompanhar e parar, sem pedir o plano (22/12/2026): `batches.index` `GET /envios-em-massa`, `batches.show` `GET /envios-em-massa/{batch}`, `batches.cancel` `POST …/{batch}/cancelar`, `batches.void` `POST …/{batch}/anular` e `batches.report` `GET …/{batch}/relatorio`. Começar, com `feature:templates`, `feature:bulk_send` e `can:send`: `batches.create` `GET /modelos/{template}/envio-em-massa`, `batches.sample` `GET …/planilha`, `batches.preview` `POST …/conferir` (20 por minuto) e `batches.store` `POST /modelos/{template}/envio-em-massa` (10 por minuto). |
 | `App\Http\Controllers\BatchController` | Barreira de conta (403 para usuário sem conta), lista (os lotes da pessoa; o administrador vê os da conta) com os modelos que têm documento para o **Novo envio em massa**, tela do novo envio, planilha de exemplo, conferência (JSON), confirmação, detalhe com as linhas, cancelar o que falta, anular os em curso (pela fila) e o relatório em CSV. |
-| `App\Services\BulkSend` | Funções do modelo (`roles`, rótulos repetidos ganham número), cabeçalho e planilha de exemplo (`;`, UTF-8 com BOM), leitura da planilha (`parse`: UTF-8 ou Windows-1252, separador `;`, `,` ou tabulação, colunas reconhecidas sem acento e com "Nome/E-mail/Celular"; com uma só função a preencher, só "Nome", "E-mail" e "Celular"), conferência de cada linha (`row`), prévia guardada no cache por 30 minutos (`remember`), confirmação (`create`), envio de cada bloco (`process`/`sendRow`), `cancel` e fim do lote com o aviso no sino. |
-| `App\Jobs\SendEnvelopeBatch` (fila `slow`) | Um bloco de `BulkSend::CHUNK` (15) linhas por vez, com a trava `envelope-batch:{id}`; se ainda faltar, agenda o próximo. |
+| `App\Services\BulkSend` | Funções do modelo (`roles`, rótulos repetidos ganham número), cabeçalho e planilha de exemplo (`;`, UTF-8 com BOM), leitura da planilha (`parse`: UTF-8, Windows-1252, UTF-16 e o CSV do Mac antigo, com ou sem a linha `sep=`; separador `;`, `,` ou tabulação; colunas reconhecidas sem acento e com "Nome/E-mail/Celular"; com uma só função a preencher, só "Nome", "E-mail" e "Celular"), conferência de cada linha (`row`, `sendProblems`, `withinQuota`), prévia guardada no cache por 30 minutos (`remember`), confirmação (`create`), envio de cada bloco (`process`/`sendRow`), retomada do que parou no meio (`settle`), desistência (`giveUp`), `cancel` e fim do lote com o aviso no sino. |
+| `App\Jobs\SendEnvelopeBatch` (fila `slow`) | Um bloco de `BulkSend::CHUNK` (15) linhas por vez, ou o que couber em `BLOCK_SECONDS` (60 s, metade do tempo do job), com a trava `envelope-batch:{id}`; se ainda faltar, agenda o próximo. Interrompido nas 5 tentativas, `failed()` encerra o lote com o motivo. |
 | `App\Jobs\VoidEnvelopeBatch` (fila `slow`) | Anula, em blocos de 100, os envelopes em curso do lote, em nome de quem pediu, com o motivo. Usa a mesma trava do envio. |
 | `App\Models\EnvelopeBatch` (`BelongsToAccount`) e `EnvelopeBatchRow` | Lote (situação `pending`, `processing`, `done`, `canceled`, contagens e a opção `save_contacts`) e linhas (pessoas, assunto e mensagem da linha, situação `pending`, `sent`, `failed`, `canceled`, motivo e o envelope criado). `envelopes.batch_id` liga cada envelope ao lote. |
 | `App\Services\Notifications\EnvelopeAlerts::batchDone` | Aviso `envelope.batch_done` no sino de quem iniciou, uma vez por lote ("Ver envio"). |
@@ -25,16 +25,25 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
 
 ## Regras importantes
 
-- **Quem usa**: quem envia (portão `send`) com `templates` e `bulk_send`. O lote é de quem o criou; os administradores
-  da conta veem, cancelam e anulam os de todos. Usuário sem conta (Superadmin da plataforma, sem tenant) recebe 403 em
+- **Quem usa**: começa um envio quem envia (portão `send`) com `templates` e `bulk_send`. O lote é de quem o criou; os
+  administradores da conta veem, cancelam e anulam os de todos. Quem muda de plano no meio continua acompanhando,
+  cancelando e anulando o que começou, e a fila termina o que falta (22/12/2026). Usuário sem conta (Superadmin da plataforma, sem tenant) recebe 403 em
   todas as rotas, senão alcançaria os lotes de todas as contas.
 - **Isolamento**: lote e modelo pelo escopo da conta (route model binding com o tenant); a fila põe o tenant e o usuário
   do lote e devolve os anteriores no fim (com a fila síncrona, o job roda dentro da requisição).
 - **Conferência**: planilha até 2 MB e 500 linhas preenchidas (linhas em branco, também as só com separadores, não
   contam); modelo sem documento é recusado; faltar as colunas de uma função a preencher é erro da planilha. Por linha:
-  nome, e-mail ou celular válidos, a forma de envio do modelo quando a linha tem o contato dela (senão a outra
-  disponível no plano), token por e-mail exige o e-mail e token por SMS ou WhatsApp exige o celular. Linha igual a outra
-  é avisada. Só as linhas sem erro entram no lote.
+  nome (até 150 letras), e-mail (até 190) ou celular válidos, a forma de envio que a autenticação do modelo exige ou, sem
+  exigência, a do modelo quando a linha tem o contato dela (senão a outra disponível no plano); token por e-mail exige o
+  e-mail e token por SMS ou WhatsApp exige o celular. Linha igual a outra é avisada, e o topo conta quantas. Só as linhas
+  sem erro entram no lote.
+- **A conferência usa as regras do envio** (22/12/2026): depois das regras da linha, `sendProblems` monta em memória o
+  envelope com as pessoas dela e chama `EnvelopeService::sendErrorsOf`, o mesmo de `sendErrors`. O que falharia em qualquer
+  linha (código por SMS desligado, por exemplo) é recusado uma vez só, como erro da planilha, com o que mudar no modelo. As
+  linhas que passam da cota de WhatsApp ou de SMS do mês, somando os convites da planilha, ficam com o erro.
+- **Cada pessoa na função conferida** (22/12/2026): a linha guarda o nome da função de cada um, e é por ele, nunca pela
+  posição, que a pessoa entra no envelope. Modelo com outras funções depois da conferência: a confirmação ou a linha é
+  recusada com "O modelo mudou depois da conferência. Envie a planilha de novo.".
 - **Função fixa** (já tem nome e e-mail ou celular no modelo): célula vazia mantém a pessoa do modelo; com outro contato
   na linha, valem só os dados da linha (o celular do modelo não vai para a outra pessoa).
 - **Confirmação**: uma por conferência (token de 32 caracteres, de quem conferiu e do mesmo modelo); um segundo pedido
@@ -44,6 +53,10 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
   mensagem da linha e envia em nome de quem iniciou. Linha que falha fica com o motivo e o rascunho é apagado de vez
   (`discardDraft`); falha depois do envio conta como enviada. Se quem iniciou deixar de estar ativo, de poder enviar ou
   for movido para outra conta, o que falta fica como não enviado com o motivo (nenhum envelope nasce em outra conta).
+- **Um envelope por linha, também quando a fila para no meio** (22/12/2026): a linha guarda o envelope na mesma transação que
+  o cria, antes do envio. Quando o job volta, `settle` olha as linhas com envelope e sem situação: o que já saiu conta como
+  enviado, com os convites que faltavam, e o rascunho do que não saiu é apagado para a linha sair de novo. As contagens do
+  lote saem das linhas. Se a fila desiste, o que falta fica "Não enviado" com o motivo, e o aviso chega no sino.
 - **Adicionar as pessoas aos contatos** decide por todo o lote (`docs/modulos/contacts.md`).
 - **Cancelar** para o que ainda não saiu; os enviados seguem. **Anular os em curso** cancela o que falta e anula, pela
   fila, os envelopes em curso; espera o bloco que estiver saindo terminar (mesma trava), para que nenhum fique em curso.
@@ -56,6 +69,9 @@ As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
   dos contatos; limite do mês; colunas que faltam e funcionalidade desligada; usuário sem conta; uma confirmação por
   conferência; quem iniciou movido de conta; função fixa com outro e-mail; linhas em branco e limite de linhas; modelo
   sem documento; anulação que espera o bloco em envio.
+- `tests/Feature/BulkSendIntegrityTest.php`: bloco interrompido, convite que faltou, fila que desiste, bloco demorado, modelo
+  que muda depois da conferência, conferência e envio com as mesmas regras, cotas do mês, formatos do Excel, linhas
+  repetidas e quem perdeu o plano.
 - `tests/Feature/SessionsAndBatchCancelTest.php` (cancelar e quem pode), `tests/Feature/TenantIsolationTest.php`
   (rotas com o lote de outra conta), `tests/Feature/NotificationCenterTest.php` (aviso do fim do lote),
   `tests/Feature/FeatureExplainTest.php` e `tests/Feature/PlanCatalogTest.php` (dependência e planos).
