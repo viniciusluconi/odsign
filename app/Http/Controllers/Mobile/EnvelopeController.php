@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
@@ -236,6 +237,7 @@ class EnvelopeController extends Controller
             default => $package->original($envelope),
         };
         abort_unless($file, 404, 'Arquivo indisponível.');
+        app(AuditLogger::class)->log($envelope, 'downloaded', $request->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name']), 'Cache-Control' => 'private, no-store']);
     }

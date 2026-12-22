@@ -1,0 +1,261 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ApiToken;
+use App\Models\Document;
+use App\Models\Envelope;
+use App\Models\User;
+use App\Services\Pdf\DocumentConverter;
+use App\Services\Pdf\PdfService;
+use App\Services\Storage\DocumentStorage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
+use Tests\Concerns\ComparesPdfPages;
+use Tests\Concerns\SendsEnvelopes;
+use Tests\Support\SamplePdf;
+use Tests\TestCase;
+
+/**
+ * Arquivos que a pessoa envia como documento (docs/modulos/docx-conversion.md): o conteúdo vale mais que o nome, a foto fica de pé,
+ * a imagem grande não derruba o envio e o PDF protegido diz o que acontece com ele.
+ */
+class UploadedFilesTest extends TestCase
+{
+    use ComparesPdfPages, SendsEnvelopes;
+
+    protected const RED = [220, 30, 30];
+
+    protected const GREEN = [30, 160, 60];
+
+    protected const BLUE = [40, 60, 210];
+
+    protected const YELLOW = [240, 200, 40];
+
+    protected User $sender;
+
+    protected Envelope $envelope;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->requireGhostscript();
+        $this->sender = User::factory()->create();
+        $this->envelope = $this->draft($this->sender, documents: 0);
+    }
+
+    /** O que Preparar manda ao soltar o arquivo. */
+    protected function upload(string $content, string $name): TestResponse
+    {
+        return $this->postJson(route('documents.store', $this->envelope), ['files' => [UploadedFile::fake()->createWithContent($name, $content)]]);
+    }
+
+    /** O PDF guardado do arquivo enviado. */
+    protected function stored(string $content, string $name): string
+    {
+        $id = $this->upload($content, $name)->assertOk()->json('documents.0.id');
+
+        return app(DocumentStorage::class)->get(Document::findOrFail($id)->pdf_path);
+    }
+
+    protected function twoPages(): string
+    {
+        return (new SamplePdf)->page(SamplePdf::text(72, 700, 'CLÁUSULA PRIMEIRA', 14))->page(SamplePdf::text(72, 700, 'CLÁUSULA SEGUNDA', 14))->bytes();
+    }
+
+    /** Foto de $w × $h com um quarto de cada cor (de pé: vermelho e verde em cima, azul e amarelo embaixo), gravada na orientação EXIF dada. */
+    protected function photo(int $orientation = 1, int $w = 200, int $h = 300): string
+    {
+        $image = $orientation < 5 ? imagecreatetruecolor($w, $h) : imagecreatetruecolor($h, $w);
+        for ($row = 0; $row < imagesy($image); $row++) {
+            for ($col = 0; $col < imagesx($image); $col++) {
+                // Onde a primeira linha e a primeira coluna do arquivo ficam na foto de pé (tabela da norma EXIF).
+                [$x, $y] = [1 => [$col, $row], 2 => [$w - 1 - $col, $row], 3 => [$w - 1 - $col, $h - 1 - $row], 4 => [$col, $h - 1 - $row],
+                    5 => [$row, $col], 6 => [$w - 1 - $row, $col], 7 => [$w - 1 - $row, $h - 1 - $col], 8 => [$row, $h - 1 - $col]][$orientation];
+                [$r, $g, $b] = [[self::RED, self::GREEN], [self::BLUE, self::YELLOW]][(int) ($y >= $h / 2)][(int) ($x >= $w / 2)];
+                imagesetpixel($image, $col, $row, $r << 16 | $g << 8 | $b);
+            }
+        }
+        ob_start();
+        imagejpeg($image, null, 95);
+        $jpeg = (string) ob_get_clean();
+        // Bloco EXIF com uma entrada só: a orientação (0x0112).
+        $exif = "Exif\0\0II*\0".pack('VvvvVvvV', 8, 1, 0x0112, 3, 1, $orientation, 0, 0);
+
+        return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($jpeg, 2);
+    }
+
+    /** @param  list<string>  $options  opções do qpdf depois das duas senhas */
+    protected function protect(string $pdf, string $open, string $owner = 'dono', array $options = []): string
+    {
+        if (! $qpdf = PdfService::qpdf()) {
+            $this->markTestSkipped('qpdf não instalado.');
+        }
+        [$in, $out] = [tempnam(sys_get_temp_dir(), 'odt'), tempnam(sys_get_temp_dir(), 'odt')];
+        try {
+            file_put_contents($in, $pdf);
+            (new Process([$qpdf, '--encrypt', $open, $owner, '256', ...$options, '--', $in, $out]))->mustRun();
+
+            return (string) file_get_contents($out);
+        } finally {
+            @unlink($in);
+            @unlink($out);
+        }
+    }
+
+    /** @param  array{0: int, 1: int, 2: int}  $expected */
+    protected function assertColor(array $expected, array $page, float $x, float $y, string $message): void
+    {
+        $pixel = $this->pixel($page, $x, $y);
+        $this->assertLessThan(60, array_sum(array_map(fn ($a, $b) => abs($a - $b), $expected, $pixel)), "{$message}: ".implode(',', $pixel));
+    }
+
+    /** PNG escrito à mão, só com o cabeçalho e os pontos dados: dá para dizer um tamanho que não caberia na memória. */
+    protected function png(int $w, int $h, int $depth, int $type, string $pixels): string
+    {
+        $chunk = fn (string $name, string $data) => pack('N', strlen($data)).$name.$data.pack('N', crc32($name.$data));
+
+        return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', $w, $h, $depth, $type, 0, 0, 0)).$chunk('IDAT', (string) gzcompress($pixels)).$chunk('IEND', '');
+    }
+
+    // ---------------------------------------------------------------- o conteúdo vale mais que o nome
+
+    public function test_a_file_is_what_its_content_says(): void
+    {
+        foreach (['contrato.jpg', 'plano.PNG', 'contrato.pdf'] as $name) {
+            $pdf = $this->stored($this->twoPages(), $name);
+            $this->assertCount(2, $this->draw($pdf), $name);
+            $this->assertStringContainsString('CLÁUSULA SEGUNDA', $this->words($pdf), $name);
+        }
+        $this->assertSame(['contrato.pdf', 'plano.pdf', 'contrato.pdf'], $this->envelope->documents()->pluck('name')->all());
+
+        [$page] = $this->draw($this->stored($this->photo(), 'foto.pdf'));
+        $this->assertColor(self::RED, $page, 248, 111, 'a foto chamada .pdf é uma foto');
+    }
+
+    public function test_a_pdf_named_as_word_is_not_converted_again(): void
+    {
+        config(['services.gotenberg.url' => 'http://gotenberg:3000']);
+        Http::fake();
+        $this->assertCount(2, $this->draw($this->stored($this->twoPages(), 'contrato.docx')));
+        Http::assertNothingSent();
+    }
+
+    // ---------------------------------------------------------------- fotos e imagens
+
+    #[DataProvider('orientations')]
+    public function test_the_photo_stands_as_the_phone_shows_it(int $orientation): void
+    {
+        $jpeg = $this->photo($orientation);
+        $pdf = $this->stored($jpeg, 'foto.jpg');
+        $this->assertStringContainsString($jpeg, $pdf, 'a foto entra como veio, sem perder qualidade');
+        [$page] = $this->draw($pdf);
+        // 200 × 300 pontos, no meio da folha, a 36 pontos do alto.
+        [$left, $top] = [(595.28 - 200) / 2, 36];
+        foreach ([[50, 75, self::RED], [150, 75, self::GREEN], [50, 225, self::BLUE], [150, 225, self::YELLOW]] as [$x, $y, $color]) {
+            $this->assertColor($color, $page, $left + $x, $top + $y, "orientação {$orientation}, ponto {$x},{$y}");
+        }
+        foreach ([[-6, 150], [206, 150], [100, -6], [100, 306]] as [$x, $y]) {
+            $this->assertColor([255, 255, 255], $page, $left + $x, $top + $y, 'nada fora do lugar');
+        }
+    }
+
+    /** @return array<string, array{0: int}> */
+    public static function orientations(): array
+    {
+        return collect(range(1, 8))->mapWithKeys(fn (int $n) => ["orientação {$n}" => [$n]])->all();
+    }
+
+    public function test_a_large_photo_fits_the_page_without_being_opened(): void
+    {
+        [$page] = $this->draw($this->stored($this->photo(6, 900, 1200), 'foto.jpg'));
+        // 900 × 1200 cabe em 523 × 698 pontos.
+        $this->assertColor(self::RED, $page, 40, 40, 'canto de cima, à esquerda');
+        $this->assertColor(self::YELLOW, $page, 555, 730, 'canto de baixo, à direita');
+        $this->assertColor([255, 255, 255], $page, 30, 400, 'margem');
+        $this->assertColor([255, 255, 255], $page, 300, 740, 'embaixo da foto');
+
+        // Foto de 50 megapixels e planta de 7.000 × 7.000 em preto e branco: abertas, passariam de 190 MB.
+        $jpeg = $this->photo();
+        $camera = substr_replace($jpeg, pack('nn', 6120, 8160), (int) strpos($jpeg, "\xFF\xC0") + 5, 4);
+        $plan = $this->png(7000, 7000, 1, 0, str_repeat("\0".str_repeat("\xFF", 875), 7000));
+        foreach (['camera.jpg' => $camera, 'planta.png' => $plan] as $name => $content) {
+            memory_reset_peak_usage();
+            $before = memory_get_usage();
+            $this->upload($content, $name)->assertOk()->assertJsonPath('documents.0.pages', 1);
+            $this->assertLessThan(60 * 1024 * 1024, memory_get_peak_usage() - $before, $name);
+        }
+    }
+
+    public function test_a_transparent_image_is_drawn_on_white_paper(): void
+    {
+        $image = imagecreatetruecolor(2600, 1300);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefilledrectangle($image, 0, 0, 2600, 1300, (int) imagecolorallocatealpha($image, 0, 0, 0, 127));
+        imagefilledrectangle($image, 0, 0, 1300, 650, (int) imagecolorallocatealpha($image, ...[...self::BLUE, 0]));
+        ob_start();
+        imagepng($image);
+        $pdf = $this->stored((string) ob_get_clean(), 'logo.png');
+        [$page] = $this->draw($pdf);
+        // 523 × 262 pontos na folha.
+        $this->assertColor(self::BLUE, $page, 160, 100, 'o desenho');
+        $this->assertColor([255, 255, 255], $page, 430, 100, 'o transparente é o branco da folha');
+        $this->assertColor([255, 255, 255], $page, 160, 230, 'o transparente é o branco da folha');
+        $this->assertStringNotContainsString('/SMask', $pdf);
+        $this->assertSame(1, preg_match('#/Subtype /Image[^>]*?/Width (\d+)#s', $pdf, $m));
+        $this->assertSame(2180, (int) $m[1], '300 pontos por polegada bastam para imprimir');
+    }
+
+    public function test_an_image_that_does_not_open_says_what_to_do(): void
+    {
+        $this->upload($this->png(8000, 8000, 8, 6, "\0"), 'arte.png')->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::LARGE_IMAGE);
+
+        $image = imagecreatetruecolor(300, 300);
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        $broken = ['cortada.png' => substr($png, 0, 60), 'sem-cores.png' => $this->png(100, 100, 8, 3, str_repeat("\0".str_repeat("\1", 100), 100)), 'vazia.jpg' => "\xFF\xD8\xFF\xE0\0\x10JFIF\0\1\1\0\0\1\0\1\0\0"];
+        foreach ($broken as $name => $content) {
+            $this->upload($content, $name)->assertStatus(422)->assertJsonPath('errors.files.0', PdfService::BAD_IMAGE);
+        }
+        $this->assertSame(0, $this->envelope->documents()->count());
+    }
+
+    // ---------------------------------------------------------------- PDF protegido
+
+    public function test_a_pdf_that_asks_for_a_password_says_so_in_every_channel(): void
+    {
+        $locked = $this->protect($this->twoPages(), 'segredo');
+        $this->assertStringContainsString('senha', DocumentConverter::PROTECTED);
+        $file = fn () => UploadedFile::fake()->createWithContent('contrato.pdf', $locked);
+        $this->upload($locked, 'contrato.pdf')->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::PROTECTED);
+        $this->post(route('envelopes.store'), ['files' => [$file()]])->assertSessionHas('error', DocumentConverter::PROTECTED);
+
+        [, $token] = ApiToken::issue($this->sender, 'teste');
+        $this->withToken($token)->post('/api/v1/envelopes', ['files' => [$file()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']]], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::PROTECTED);
+
+        // Sem o qpdf no servidor, o motivo é o mesmo.
+        config(['services.qpdf.binary' => '/nao/existe/qpdf']);
+        $this->actingAs($this->sender)->upload($locked, 'contrato.pdf')->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::PROTECTED);
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_a_pdf_with_only_restrictions_goes_in_and_the_sender_is_told(): void
+    {
+        $restricted = $this->protect($this->twoPages(), '', options: ['--print=none', '--modify=none', '--extract=n']);
+        $this->upload($restricted, 'contrato.pdf')->assertOk()->assertJsonPath('documents.0.restricted', true)->assertJsonPath('documents.0.pages', 2);
+        $this->upload($this->twoPages(), 'anexo.pdf')->assertOk()->assertJsonPath('documents.0.restricted', false);
+        $this->get(route('envelopes.prepare', $this->envelope))->assertInertia(fn ($p) => $p->where('envelope.documents.0.restricted', true)->where('envelope.documents.1.restricted', false));
+
+        // O PDF de quem assina abre sem restrição, e o aviso segue na cópia do envelope.
+        $this->assertStringNotContainsString('/Encrypt', app(DocumentStorage::class)->get($this->envelope->documents()->first()->pdf_path));
+        $this->post(route('envelopes.duplicate', $this->envelope))->assertRedirect();
+        $copy = Envelope::where('id', '!=', $this->envelope->id)->firstOrFail();
+        $this->assertSame([true, false], $copy->documents()->get()->map->restricted->all());
+    }
+}

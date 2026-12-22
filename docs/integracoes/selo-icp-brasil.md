@@ -21,7 +21,7 @@ fica gravado no certificado (`profile` = `SE-S` ou `e-CNPJ A1`) e aparece na tel
 | Perfil (SE-S ou e-CNPJ A1) | `certificatePolicies`: `2.16.76.1.2.201.*` = SE-S e `2.16.76.1.2.1.*` = A1 com CNPJ (e-CNPJ A1) são aceitos. `2.16.76.1.2.202.*` = SE-H e `2.16.76.1.2.2–4.*` = A2–A4 guardam a chave em hardware (HSM, token, cartão), que não sai para um `.pfx`: recusados. A1 sem CNPJ e outras políticas: recusados |
 | Uso da chave | digitalSignature ou nonRepudiation |
 | Cadeia | até uma raiz oficial em `resources/certs/icp-brasil` (v4, v5, v6, v7, v10, v11, v12, v13 — os selos atuais encadeiam na v12; o e-CNPJ A1 da RFB, na v5); intermediárias ausentes do PFX são buscadas pelo AIA |
-| Revogação | LCR de cada nível (folha e ACs), `openssl verify -crl_check_all`; LCR inacessível = recusa ("não confirmada") |
+| Revogação | LCR de cada nível (folha e ACs), `openssl verify -crl_check_all`; LCR inacessível ou vencida = recusa ("não confirmada") |
 
 Ao **substituir**, o novo certificado passa por todas as conferências e sela um PDF de teste antes de trocar o ativo;
 se falhar, o atual continua valendo. Substituir/remover apaga o PFX e a senha do registro antigo (fica só o
@@ -68,10 +68,14 @@ Envio: `POST /superadmin/integracoes/selo/certificado` (permissão `superadmin:i
    tentativa depois (o SHA-256 do documento é fixado na conclusão); o comprovante segue para a selagem na fila,
    independente.
 
+As ACs intermediárias conferidas na instalação ficam em `seal_certificates.chain_pem` e entram na cadeia de cada selagem
+(22/12/2026): um certificado exportado sem elas não depende de o repositório da AC responder na hora da conclusão.
+
 ## Selagem do comprovante
 1. Na conclusão, com a integração ativa e um certificado válido, a prova `seal` fica pendente; `SealCompletionCertificate`
    (fila, depois do carimbo) roda `SealService::sealEnvelope`.
-2. Reconfere vigência, cadeia e LCR (cache de 60 min), gera o comprovante (`PdfService::certificate`: o layout da
+2. Reconfere vigência, cadeia e LCR (cache de até 60 min, nunca depois da hora em que a LCR vence; a vencida é baixada de novo),
+   gera o comprovante (`PdfService::certificate`: o layout da
    trilha de assinaturas, `resources/views/pdf/certificate.blade.php` no modo `certificate`, com ID do envelope, SHA-256
    do contrato final, assinaturas, método de cada participante, log, anexos e as provas de integridade com o estado real
    do carimbo FreeTSA naquele momento) e aplica o selo **como última operação**: atualização incremental do PDF (bytes originais intactos), selo
@@ -84,13 +88,14 @@ Envio: `POST /superadmin/integracoes/selo/certificado` (permissão `superadmin:i
    do certificado ativo) antes de publicá-lo em `comprovante-selado-{sha16}.pdf`; `envelopes.certificate_path` passa
    a apontar para ele (o sem selo continua guardado em `meta.unsealed_path`).
 4. Carimbo e selo são independentes: o comprovante pode ser selado com o carimbo pendente; quando o carimbo chega,
-   os bytes do comprovante selado não mudam (a verificação mostra o carimbo atualizado). Falha passageira (LCR fora
-   do ar, disco) = pendente com novas tentativas (30 s, 2, 10, 30 e 60 min); revogado/expirado/sem certificado = falha
+   os bytes do comprovante selado não mudam (a verificação mostra o carimbo atualizado). Falha passageira (AC ou LCR fora
+   do ar, LCR vencida que a AC ainda não trocou, disco) = pendente com novas tentativas (30 s, 2, 10, 30 e 60 min);
+   revogado/expirado/sem certificado = falha
    com motivo e **Reprocessar** (também numa pendente à espera da próxima tentativa: roda na hora, sem esperar o
    atraso; `ProofManager::retry`, revisão da FreeTSA de 11/11/2026).
 
 ## Verificação pública (`verificar.odsign.com.br`)
-Com o arquivo enviado (`POST /` no subdomínio da verificação, até 30 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
+Com o arquivo enviado (`POST /` no subdomínio da verificação, até 25 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
 SHA-256 (e o carimbo FreeTSA conferido de novo sobre ele); a assinatura ICP-Brasil dele não é refeita na página (confira
 no leitor de PDF ou no VALIDAR do ITI). Um PDF com `/ByteRange` que não seja o contrato final (o comprovante selado)
 passa pelo `PadesVerifier` sobre os bytes recebidos: integridade, cobertura do arquivo inteiro, perfil

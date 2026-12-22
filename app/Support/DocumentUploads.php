@@ -7,8 +7,9 @@ use Illuminate\Http\Request;
 
 /**
  * Regra dos arquivos enviados para um envelope (Preparar e o arquivo solto no Início): PDF, imagens e, com a
- * funcionalidade, Word. Conteúdo (mimes) e nome (extensions): o conversor escolhe o caminho pela extensão, então um PDF
- * chamado ".docx" não chega à conversão com a funcionalidade desligada. O Word fora do plano diz em que plano está.
+ * funcionalidade, Word. Conteúdo (mimes) e nome (extensions): o conversor abre o PDF e a foto pelo conteúdo e o Word pela
+ * extensão, e nenhum dos dois leva um arquivo à conversão com a funcionalidade desligada. O Word fora do plano diz em que
+ * plano está.
  */
 class DocumentUploads
 {

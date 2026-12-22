@@ -4,6 +4,7 @@ namespace App\Jobs\Concerns;
 
 use App\Models\EnvelopeProof;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\ProofException;
 use Illuminate\Support\Str;
 
@@ -47,11 +48,14 @@ trait ProcessesProof
             }
             $proof->forceFill([
                 'status' => 'failed',
-                'last_error' => $transient ? "Sem sucesso após {$proof->attempts} tentativas. Último motivo: {$message}" : $message,
+                // Cabe na coluna (500) com o número de tentativas na frente.
+                'last_error' => Str::limit($transient ? "Sem sucesso após {$proof->attempts} tentativas. Último motivo: {$message}" : $message, 490),
                 'next_attempt_at' => null,
             ])->save();
             // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Painel.
             app(PlatformAlerts::class)->proofFailed($proof);
         }
+        // Emitida ou falhou de vez: o comprovante sem selo passa a dizer isso. A prova já está gravada e não depende dele.
+        rescue(fn () => app(CompletionCertificate::class)->refresh($proof));
     }
 }

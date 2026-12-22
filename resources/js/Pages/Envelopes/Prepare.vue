@@ -937,6 +937,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     <div class="ods-list-text">
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
+                                        <p v-if="d.restricted" class="ods-list-detail">A restrição de edição deste PDF não vai para o documento assinado.</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
                                     <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">

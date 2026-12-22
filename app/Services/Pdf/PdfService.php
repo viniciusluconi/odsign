@@ -9,6 +9,7 @@ use App\Services\Notifier;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
+use App\Support\Text;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
 use Dompdf\Canvas;
@@ -36,6 +37,18 @@ class PdfService
     protected const INITIALS_GAP = 6;
 
     protected const INITIALS_EDGE = 7;
+
+    /** Maior lado de uma imagem e, no PNG, quantos pontos: cabem as fotos dos celulares, e quem assina consegue abrir a página. */
+    protected const MAX_SIDE = 20_000;
+
+    protected const MAX_PIXELS = 50_000_000;
+
+    /** Orientação EXIF da foto (como o celular estava): se está espelhada e quanto girar, em graus, no sentido do relógio. */
+    protected const ORIENTATIONS = [2 => [true, 0], 3 => [false, 180], 4 => [true, 180], 5 => [true, 270], 6 => [false, 90], 7 => [true, 90], 8 => [false, 270]];
+
+    public const BAD_IMAGE = 'Não foi possível abrir a imagem. Confira o arquivo e envie de novo.';
+
+    public const LARGE_IMAGE = 'Esta imagem tem resolução maior que a aceita. Salve-a menor ou em PDF e envie de novo.';
 
     public function __construct(protected DocumentStorage $storage) {}
 
@@ -188,17 +201,102 @@ class PdfService
         return ['pages' => $count, 'sizes' => $sizes];
     }
 
+    /** O conteúdo é de PDF, qualquer que seja o nome do arquivo. */
+    public static function isPdf(string $path): bool
+    {
+        return file_get_contents($path, false, null, 0, 5) === '%PDF-';
+    }
+
+    /**
+     * Proteção do PDF: 'password' quando ele pede senha para abrir, 'restricted' quando abre sem senha, mas não deixa editar,
+     * copiar ou imprimir, e null sem nenhuma. Sem o qpdf, o arquivo protegido não se lê de jeito nenhum: conta como senha.
+     */
+    public function protection(string $path): ?string
+    {
+        if (! self::isPdf($path)) {
+            return null;
+        }
+        if (! $qpdf = self::qpdf()) {
+            return str_contains((string) file_get_contents($path), '/Encrypt') ? 'password' : null;
+        }
+        try {
+            // qpdf: 0 = pede senha, 2 = sem proteção (ou com defeito), 3 = protegido, mas abre sem senha
+            return [0 => 'password', 3 => 'restricted'][(new Process([$qpdf, '--requires-password', $path], null, null, null, 120))->run()] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Imagem numa folha A4, de pé como a pessoa a vê no celular e no computador. O JPEG e o PNG comum entram como vieram, sem
+     * abrir os pontos: a memória não cresce com a foto.
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
     public function imageToPdf(string $path): string
     {
-        [$w, $h] = getimagesize($path) ?: [595, 842];
-        $pageW = 595.28;
-        $pageH = 841.89;
-        $scale = min(($pageW - 72) / $w, ($pageH - 72) / $h, 1);
-        $pdf = $this->newPdf();
-        $pdf->AddPage('P', [$pageW, $pageH]);
-        $pdf->Image($path, ($pageW - $w * $scale) / 2, 36, $w * $scale, $h * $scale);
-        $out = $this->tempFile('odi');
-        $pdf->Output($out, 'F');
+        $flat = null;
+        try {
+            [$w, $h, $type] = @getimagesize($path) ?: [0, 0, null];
+            if (! $w || ! $h || ! in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                throw new RuntimeException(self::BAD_IMAGE);
+            }
+            if (max($w, $h) > self::MAX_SIDE || ($type === IMAGETYPE_PNG && $w * $h > self::MAX_PIXELS)) {
+                throw new RuntimeException(self::LARGE_IMAGE);
+            }
+            $exif = $type === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($path) ?: []) : [];
+            [$mirrored, $turn] = self::ORIENTATIONS[(int) ($exif['Orientation'] ?? 1)] ?? [false, 0];
+            [$pageW, $pageH] = [595.28, 841.89];
+            [$shownW, $shownH] = $turn % 180 ? [$h, $w] : [$w, $h];
+            $scale = min(($pageW - 72) / $shownW, ($pageH - 72) / $shownH, 1);
+            $flat = $type === IMAGETYPE_PNG ? $this->flatten($path, $w, $h, min(1, $scale * 300 / 72)) : null;
+
+            $pdf = $this->newPdf();
+            $pdf->AddPage('P', [$pageW, $pageH]);
+            [$x, $y] = [$pageW / 2, 36 + $shownH * $scale / 2]; // o centro da imagem, sobre o qual ela gira
+            $pdf->StartTransform();
+            if ($turn) {
+                $pdf->Rotate(-$turn, $x, $y);
+            }
+            if ($mirrored) {
+                $pdf->MirrorH($x);
+            }
+            if ($pdf->Image($flat ?? $path, $x - $w * $scale / 2, $y - $h * $scale / 2, $w * $scale, $h * $scale) === false) {
+                throw new RuntimeException(self::BAD_IMAGE);
+            }
+            $pdf->StopTransform();
+            $out = $this->tempFile('odi');
+            $pdf->Output($out, 'F');
+
+            return $out;
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new RuntimeException(self::BAD_IMAGE, previous: $e);
+        } finally {
+            if ($flat) {
+                @unlink($flat);
+            }
+        }
+    }
+
+    /**
+     * PNG com transparência ou entrelaçado, que não entra no PDF como veio: o mesmo desenho sobre o branco da folha, reduzido por
+     * $scale (300 pontos por polegada bastam para imprimir). Null quando ele entra direto.
+     */
+    protected function flatten(string $path, int $w, int $h, float $scale): ?string
+    {
+        $start = (string) file_get_contents($path, false, null, 0, 1 << 20);
+        $header = strstr($start, 'IDAT', true) ?: $start;
+        if (in_array(ord($header[25]), [0, 2, 3], true) && ! ord($header[28]) && ! str_contains($header, 'tRNS')) {
+            return null;
+        }
+        $image = imagecreatefrompng($path);
+        $page = imagecreatetruecolor(max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale)));
+        imagefilledrectangle($page, 0, 0, imagesx($page), imagesy($page), (int) imagecolorallocate($page, 255, 255, 255));
+        imagecopyresampled($page, $image, 0, 0, 0, 0, imagesx($page), imagesy($page), $w, $h);
+        $out = $this->tempFile('odi', '.png');
+        imagepng($page, $out);
 
         return $out;
     }
@@ -454,7 +552,7 @@ class PdfService
             case 'decline':
                 break;
             default:
-                $value = $field->value;
+                $value = (string) Text::nfc($field->value);
                 $pdf->SetFont(PdfFont::FAMILY, '', (int) $field->font_size);
                 $pdf->SetTextColor($r, $g, $b);
                 $pdf->SetXY($x, $y);
@@ -494,7 +592,9 @@ class PdfService
     {
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
-        $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
+        $html = view($view, $data)->render();
+        // Nomes gravados antes de 22/12/2026 podem ter o acento separado da letra, que a Arial não desenha.
+        $pdf = DomPdf::loadHTML(preg_match('/\p{M}/u', $html) ? Text::nfc($html) : $html)->setPaper('a4')->setOption([
             'defaultFont' => 'Arial', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
             // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, (1984 + 494) / 2048 =
             // 1,21 em na Inter) vezes esta razão: com 1/1,21 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
@@ -542,17 +642,30 @@ class PdfService
         });
     }
 
-    /** Une vários PDFs (conteúdos binários) em um. */
-    public function merge(array $contents): string
+    /**
+     * Une vários PDFs (conteúdos binários) num só, na ordem. O qpdf junta os arquivos sem refazer as páginas, e os mesmos
+     * arquivos dão sempre o mesmo resultado. Sem ele, as páginas são importadas uma a uma.
+     *
+     * @param  iterable<string>  $contents  um gerador lê um arquivo por vez (dez de 25 MB não cabem juntos na memória)
+     */
+    public function merge(iterable $contents): string
     {
-        $pdf = $this->newPdf();
-        $temps = [];
+        $temps = $files = [];
         try {
             foreach ($contents as $c) {
                 $t = $temps[] = $this->tempFile('odm');
                 file_put_contents($t, $c);
-                $ready = $temps[] = $this->prepare($t, strict: false);
-                $count = $pdf->setSourceFile($ready);
+                unset($c);
+                $files[] = $temps[] = $this->prepare($t, strict: false);
+            }
+            $out = $temps[] = $this->tempFile('odj');
+            $pages = array_merge(...array_map(fn (string $file) => [$file, '1-z'], $files));
+            if (($qpdf = self::qpdf()) && $this->run([$qpdf, '--empty', '--object-streams=disable', '--deterministic-id', '--pages', ...$pages, '--', $out], [0, 3]) && filesize($out) > 0) {
+                return (string) file_get_contents($out);
+            }
+            $pdf = $this->newPdf();
+            foreach ($files as $file) {
+                $count = $pdf->setSourceFile($file);
                 for ($i = 1; $i <= $count; $i++) {
                     $this->importPage($pdf, $i);
                 }

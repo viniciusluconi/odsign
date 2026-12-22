@@ -48,6 +48,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   Outra pessoa no mesmo cartão (nome, e-mail, celular, forma de envio, tipo ou ordem diferentes) começa do zero: aceite do
   termo, desenho, rubrica, campos, CPF, fotos e anexos são de quem estava antes. Acerto de acento ou maiúscula no nome não
   apaga nada, e só o nome trocado mantém o link. A correção que o servidor recusa ao enviar não grava nada.
+- **Acentos** (22/12/2026): nome de arquivo do Mac e texto colado dele podem trazer o acento separado da letra. Todo texto que chega
+  (tela, API, apps, planilha do envio em massa e nome de arquivo) é gravado com os dois juntos (`ComposeAccents`, `Text::nfc`),
+  menos a senha: separado, ele vira um quadradinho na trilha, e a busca não acha o nome.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
   `envelopes.sign-now` volta com o aviso (23/11/2026). O

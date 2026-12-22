@@ -16,6 +16,7 @@ use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
@@ -25,6 +26,7 @@ use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -74,8 +76,12 @@ class EnvelopeService
     public function addDocument(Envelope $envelope, UploadedFile $file): Document
     {
         $this->assertDocumentsEditable($envelope);
-        // Conversão que falha ou PDF que não se lê (corrompido, protegido sem o qpdf): erro do arquivo, nunca 500, nos três
-        // canais (tela, API e app).
+        $protection = $this->pdf->protection($file->getRealPath());
+        if ($protection === 'password') {
+            throw ValidationException::withMessages(['files' => DocumentConverter::PROTECTED]);
+        }
+        // Conversão que falha ou arquivo que não se lê (corrompido): erro do arquivo, nunca 500, nos três canais (tela, API
+        // e app).
         try {
             $pdfPath = $this->converter->toPdf($file);
         } catch (\RuntimeException $e) {
@@ -96,7 +102,7 @@ class EnvelopeService
                 @unlink($pdfPath);
             }
         }
-        $name = $file->getClientOriginalName();
+        $name = (string) Text::nfc($file->getClientOriginalName());
         $written = [];
         try {
             $written[] = $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
@@ -127,6 +133,11 @@ class EnvelopeService
             }
 
             throw $e;
+        }
+
+        if ($protection === 'restricted') {
+            // Só um aviso para quem envia, em Preparar: nunca impede o envio.
+            rescue(fn () => $doc->forceFill(['restricted' => true])->save());
         }
 
         // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
@@ -609,14 +620,13 @@ class EnvelopeService
             $this->assertMonthlyLimit($envelope);
         }
 
-        // Sem assinaturas a correção pode ter trocado os documentos: o original passa a ser o novo conjunto. Com alguma
-        // assinatura, os documentos não mudam (assertDocumentsEditable) e o resumo do original fica o mesmo.
-        $signedAny = $envelope->recipients->contains(fn (Recipient $r) => in_array($r->status, ['signed', 'completed'], true));
-        $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
+        // O SHA-256 original é o do arquivo que se baixa em Documento original. A correção que trocou documentos o muda; com os
+        // mesmos documentos, fica o de antes.
+        $original = app(ProofPackage::class)->keepOriginal($envelope);
         // Envio uma vez só: a troca da situação é atômica, então dois pedidos ao mesmo tempo (clique duplo, nova tentativa
         // da API) não registram o envio duas vezes na trilha nem disparam o webhook envelope.sent em dobro. Na mesma
         // transação da gravação: se ela falhar, o envelope continua como estava (nunca "enviado" sem convites).
-        DB::transaction(function () use ($envelope, $signedAny, $corrected, $original) {
+        DB::transaction(function () use ($envelope, $corrected, $original) {
             if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
                 throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
             }
@@ -633,13 +643,13 @@ class EnvelopeService
                 'expires_at' => $envelope->expire_enabled ? Dates::local(now()->addDays($envelope->expire_after_days))->endOfDay()->utc() : null,
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
-                'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
+                'original_sha256' => $original,
                 // Sugestões da IA (Envio com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
                 'ai_extraction' => null,
             ])->save();
         });
 
-        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
+        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
         // Funil: o 1º envelope enviado a outra pessoa (a correção e o envio só para si não contam).
@@ -1082,6 +1092,7 @@ class EnvelopeService
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
                     'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                    ...($d->restricted ? ['restricted' => true] : []),
                 ])->id;
             }
 

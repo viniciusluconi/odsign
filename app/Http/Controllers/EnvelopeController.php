@@ -777,7 +777,7 @@ class EnvelopeController extends Controller
             abort_unless($file, 404);
         } else {
             $file = $package->file($envelope, $kind);
-            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
+            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O comprovante ainda não está disponível.');
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 

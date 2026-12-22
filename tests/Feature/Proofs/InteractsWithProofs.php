@@ -123,7 +123,7 @@ trait InteractsWithProofs
     {
         $sender ??= User::factory()->create();
         $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $env = Envelope::latest()->latest('id')->first(); // dois no mesmo segundo: o id decide
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), [
             'subject' => 'Contrato de teste das provas',

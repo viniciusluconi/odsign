@@ -16,7 +16,7 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
 | `POST /api/v1/envelopes` → `Api\EnvelopeApiController::store` | `EnvelopeApiController::FILE_TYPES` + `doc`/`docx` só com `feature('docx_conversion', dono do token)`, pelo conteúdo e pelo nome. Arquivo recusado (422) ou armazenamento fora do ar (503): o rascunho pela metade é apagado. Contrato em `OpenApiSpec` (`files[]`) e `docs/openapi.yaml`. |
 | `POST /api/app/envelopes` → `Mobile\EnvelopeController::store`; `GET /api/app/me` → `Mobile\AccountController::payload` | Mesma regra (`AccountController::FILE_TYPES` + `doc`/`docx`); `capabilities.file_types` diz ao app o que oferecer (`NewEnvelopeView.swift`). Nada fica salvo se algo falha. |
 | `EnvelopeService::addDocument` | Converte (`DocumentConverter::toPdf`), lê as páginas (`PdfService::inspect`) e grava original e PDF. Falha de conversão ou PDF que não se lê viram erro de validação em `files` (nunca 500), nos três canais. |
-| `App\Services\Pdf\DocumentConverter` | Escolhe o caminho pela extensão do nome: PDF → `PdfService::prepare` (qpdf, com os campos e as anotações já dentro da página, `provas-do-envelope.md`); imagem → `imageToPdf`; texto (`OFFICE`) → Gotenberg (`GOTENBERG_URL`, `POST /forms/libreoffice/convert`) ou, sem ele, o LibreOffice local (`soffice`), e depois `prepare` (o Word com campos de formulário vira PDF com campos). |
+| `App\Services\Pdf\DocumentConverter` | Reconhece o PDF e a foto pelo conteúdo e o texto pela extensão do nome: PDF → `PdfService::prepare` (qpdf, com os campos e as anotações já dentro da página, `provas-do-envelope.md`); imagem → `imageToPdf`; texto (`OFFICE`) → Gotenberg (`GOTENBERG_URL`, `POST /forms/libreoffice/convert`) ou, sem ele, o LibreOffice local (`soffice`), e depois `prepare` (o Word com campos de formulário vira PDF com campos). |
 | Catálogo e site | `FeatureManager::CATALOG` (padrão ligado), `PlanCatalogSeeder` (desligada no Rubrica), `config/site.php` (comparativo e destaques do site). |
 | Superadmin › Sistema | `SystemInfo` mostra se `GOTENBERG_URL` está configurada (`SystemPanel.vue`). |
 | Central de ajuda | `envelopes/criar-envelope`, `solucao-de-problemas/problemas-com-arquivos`, `conta/funcionalidades-do-plano`, `integracoes/endpoints-da-api`. |
@@ -28,9 +28,18 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   (contrato publicado e seletor do iPhone).
 - **A funcionalidade vale em todos os canais**: tela, API v1 e app do iPhone conferem `docx_conversion` do usuário
   (usuário > conta > plano > global). Até 15/11/2026, a API aceitava DOC e DOCX sem conferir.
-- **Conteúdo e nome**: o conversor escolhe o caminho pela extensão do nome, então a validação confere as duas coisas.
-  Um PDF chamado `.docx` não chega ao conversor com a funcionalidade desligada, e um arquivo com conteúdo de outro
-  formato não passa por PDF.
+- **Conteúdo e nome**: a validação confere os dois, e o conversor abre o arquivo pelo que ele é (22/12/2026): um PDF chamado
+  `contrato.jpg` ou `contrato.docx` segue como PDF, e uma foto chamada `foto.pdf`, como foto. Só os formatos de texto vão
+  pela extensão, e nenhum nome leva um arquivo ao conversor com a funcionalidade desligada.
+- **Fotos e imagens** (`PdfService::imageToPdf`, 22/12/2026): numa folha A4, de pé como o celular mostra (orientação EXIF, por
+  um giro no PDF). O JPEG e o PNG comum entram como vieram, sem abrir os pontos: a memória não cresce com a foto. O PNG com
+  transparência ou entrelaçado é redesenhado sobre o branco, com 300 pontos por polegada. Limites: 20.000 pontos de lado e, no
+  PNG, 50 milhões de pontos, o que quem assina consegue abrir no celular. Imagem que não abre é recusada, nunca vira página em
+  branco.
+- **PDF protegido** (`PdfService::protection`, 22/12/2026): o que pede senha para abrir é recusado com o que fazer
+  (`DocumentConverter::PROTECTED`). O que só não deixa editar, copiar ou imprimir entra, e Preparar avisa, embaixo do nome,
+  que a restrição não vai para o documento assinado (`documents.restricted`, também no documento da API v1). O app não
+  mostra o aviso: ele envia os arquivos junto com o envelope.
 - **O nome digitado não sai do servidor nem vai ao disco**: o conversor recebe `documento.<ext>`; o nome do documento
   no envelope é o do arquivo com `.pdf`.
 - **Falhas**: o conversor recusou ou devolveu algo que não é PDF → `DocumentConverter::FAILED` ("Falha ao converter o
@@ -55,6 +64,8 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   resposta que não é PDF, conexão recusada), PDF ilegível como 422, sem nenhum conversor, LibreOffice local (tempo
   limite, perfil próprio, pasta apagada no sucesso e na falha, nova tentativa única no código 81), API (a funcionalidade
   conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e pelo nome).
+- `tests/Feature/UploadedFilesTest.php`: o conteúdo acima do nome, a foto de pé nas oito orientações, imagem grande,
+  transparente ou com defeito, e o PDF com senha ou só com restrição.
 - Arquivo solto no Início com PDF: `EnvelopeUxTest::test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded`.
 - Upload de PDF nos fluxos gerais: `EnvelopeFlowTest`, `S3StorageTest::test_upload_failure_shows_clear_error_and_creates_no_document`.
 

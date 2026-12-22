@@ -7,7 +7,9 @@ use App\Models\Recipient;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Proofs\SealService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
@@ -16,7 +18,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera certificado e notifica todos. */
+/** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera o comprovante e notifica todos. */
 class CompletionService
 {
     /** Dias em que o link do documento concluído funciona (o e-mail diz a data). */
@@ -46,13 +48,16 @@ class CompletionService
         // conclusões simultâneas (ou uma retentativa) nunca sobrescrevem o arquivo da outra, e o envelope aponta só
         // para a versão que venceu o bloqueio — a mesma que o carimbo e o selo usam.
         $completedAt = now();
+        // Envelope enviado antes de 22/12/2026: o SHA-256 original guardado era o de uma montagem descartada. A trilha imprime o
+        // do arquivo que se baixa em Documento original (gravado em claim, com o resto).
+        $envelope->original_sha256 = app(ProofPackage::class)->keepOriginal($envelope);
         [$final, $icp] = $this->render($envelope, $completedAt);
         $sha = hash('sha256', $final);
         $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';
         $this->storage->put($finalPath, $final);
 
         try {
-            $claimed = $this->claim($envelope, $base, $finalPath, $sha, $completedAt, $icp);
+            $claimed = $this->claim($envelope, $finalPath, $sha, $completedAt, $icp);
         } catch (\Throwable $e) {
             $this->storage->delete($finalPath);
             throw $e;
@@ -98,9 +103,9 @@ class CompletionService
     }
 
     /** @param  array<string, mixed>|null  $icp  certificado ICP-Brasil que assinou o documento */
-    protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
+    protected function claim(Envelope $envelope, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
     {
-        return DB::transaction(function () use ($envelope, $base, $finalPath, $sha, $completedAt, $icp) {
+        return DB::transaction(function () use ($envelope, $finalPath, $sha, $completedAt, $icp) {
             // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste. O mesmo vale
             // para quem recusou, anulou ou corrigiu enquanto o PDF final era gerado.
             if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true)) {
@@ -130,10 +135,9 @@ class CompletionService
             // Provas das integrações ativas agora (carimbo do tempo e selo ICP-Brasil), pendentes até a fila emitir.
             $this->proofs->register($envelope);
 
-            // Certificado depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão
-            // (nada de envelope concluído sem certificado).
-            $this->storage->put("{$base}/certificate.pdf", $this->pdf->certificate($envelope->fresh()));
-            $envelope->forceFill(['certificate_path' => "{$base}/certificate.pdf"])->save();
+            // Comprovante depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão
+            // (nada de envelope concluído sem comprovante).
+            $envelope->forceFill(['certificate_path' => app(CompletionCertificate::class)->write($envelope->fresh())])->save();
 
             return true;
         });

@@ -230,7 +230,7 @@ class QueuedNotices
     {
         [$action, $what] = self::TRAIL[$notice];
         if ($action) {
-            $this->audit->log($e, $action, $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel()), $r, system: $system);
+            $this->audit->log($e, $action, $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel()), $r, $notice === self::INVITE ? $r->invitationTerms() : [], system: $system);
         }
     }
 

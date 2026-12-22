@@ -532,6 +532,18 @@ class Recipient extends Model
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[isset(self::TOKEN_METHODS[$m]) ? $this->tokenVia() : $m], $this->authMethods())) ?: null;
     }
 
+    /**
+     * O que vale no convite de agora, guardado no registro dele na trilha: uma correção pode trocar depois a participação, a
+     * forma de envio e a de autenticação.
+     *
+     * @return array{type: string, channel: string, auth: list<string>}
+     */
+    public function invitationTerms(): array
+    {
+        // Quem tem e-mail recebe por ele; o envio pelo celular, junto, tem linha própria na trilha (QueuedNotices).
+        return ['type' => (string) $this->type, 'channel' => $this->email ? 'email' : $this->channel(), 'auth' => $this->authMethods()];
+    }
+
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {

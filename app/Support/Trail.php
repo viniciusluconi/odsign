@@ -20,6 +20,9 @@ use Illuminate\Support\HtmlString;
  */
 final class Trail
 {
+    /** Nomes de documentos, juntos, que ainda cabem num título (duas linhas) e numa linha do histórico. */
+    public const LONG_LIST = 140;
+
     protected const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
     /** "19 out 2026, 16:03:07" */
@@ -79,37 +82,33 @@ final class Trail
     /**
      * Texto de uma linha do "Log": a descrição da trilha de auditoria completada como no log da Clicksign (forma de
      * envio e de autenticação no convite, IP nas ações de quem recebeu o link, número do envelope na criação e na
-     * conclusão).
+     * conclusão). Cada linha diz o que valia na hora, mesmo que uma correção tenha mudado o envelope ou a pessoa depois.
      */
     public static function describe(AuditEvent $a, Envelope $e, bool $withIp = true): string
     {
         $id = strtoupper($e->id);
-        $r = $a->recipient_id ? $e->recipients->firstWhere('id', $a->recipient_id) : null;
         $text = match ($a->action) {
             'created' => trim(($a->actor_name ?: 'O remetente').($a->actor_email ? " ({$a->actor_email})" : ''))." criou o envelope número {$id}",
             'completed' => "Processo de assinatura concluído para o envelope número {$id}",
             default => rtrim((string) $a->description, '. '),
         };
-        if ($a->action === 'sent' && ! $r) {
-            $text = 'O envelope foi enviado para assinatura'.($e->expires_at ? '. Data limite para assinatura: '.$e->expires_at->copy()->timezone($e->sender?->timezone ?: Dates::tz())->format('d/m/Y') : '');
+        if ($a->action === 'sent') {
+            $text = str_starts_with($text, 'Convite enviado a ') ? $text.self::invitation($a, $e) : 'O envelope foi enviado para assinatura'.self::deadline($a, $e);
         }
-        if ($a->action === 'sent' && $r) {
-            $text .= ' para '.($r->type === 'viewer' ? 'visualizar' : ($r->signs() ? 'assinar' : 'receber uma cópia')).', via '.($r->email ? 'e-mail' : $r->channelLabel()); // o envio pelo celular tem linha própria
-            if ($r->authLabel()) {
-                $text .= '. Forma de autenticação: '.$r->authLabel();
-            }
+        if ($a->action === 'corrected') {
+            $text .= self::deadline($a, $e);
         }
         if ($a->action === 'downloaded') {
-            $text = (string) preg_replace_callback('/\((\w+)\)$/', fn ($m) => '('.(self::DOWNLOADS[$m[1]] ?? $m[1]).')', $text);
+            $text = self::downloadName($text);
         }
-        // Celulares sempre parcialmente ocultos, como no restante da trilha.
-        foreach ($e->recipients as $p) {
-            if ($p->phone && ($full = Phone::format($p->phone)) !== '') {
-                $text = str_replace($full, Phone::mask($p->phone), $text);
-            }
+        if ($a->action === 'opened') {
+            // Muitos documentos de nome comprido: a lista está no alto da trilha, e não em cada abertura.
+            $text = (string) preg_replace_callback('/ \[documentos: (.+)\]$/su', fn ($m) => mb_strlen($m[1]) > self::LONG_LIST && ($count = substr_count($m[1], '.pdf, ') + 1) > 1 ? " [{$count} documentos]" : $m[0], $text);
         }
-        // Ação do próprio participante pelo link (sem usuário logado do app): o IP de onde veio. A trilha nova mostra o IP
-        // numa coluna própria ($withIp = false), com a mesma regra.
+        // Celulares sempre parcialmente ocultos: também o de antes de uma correção e o de quem saiu do envelope.
+        $text = (string) preg_replace_callback('/(?<![\w.@])\+(?:55 [1-9]\d \d{4,5}-\d{4}|\d{8,15})(?![\w@])/', fn ($m) => Phone::mask($m[0]), $text);
+        // Ação do próprio participante pelo link: o IP de onde veio. A trilha nova mostra o IP numa coluna própria
+        // ($withIp = false), com a mesma regra.
         if ($withIp && ($ip = self::ip($a, $e))) {
             $text .= '. IP: '.$ip;
         }
@@ -117,12 +116,58 @@ final class Trail
         return $text.'.';
     }
 
-    /** IP de uma linha do histórico: só nas ações do próprio participante pelo link (sem usuário logado do app). */
+    /**
+     * " para assinar, via WhatsApp. Forma de autenticação: Link pessoal": o que valia no convite, guardado no registro. Nos
+     * registros anteriores a 22/12/2026, sem esses dados, vale o de agora, se a pessoa não foi corrigida depois.
+     */
+    protected static function invitation(AuditEvent $a, Envelope $e): string
+    {
+        $was = $a->meta ?? [];
+        if (! isset($was['type'], $was['channel'])) {
+            $r = $a->recipient_id ? $e->recipients->firstWhere('id', $a->recipient_id) : null;
+            if (! $r || self::laterEvent($a, $e, fn (AuditEvent $x) => $x->action === 'recipient_corrected' && $x->recipient_id === $a->recipient_id)) {
+                return '';
+            }
+            $was = $r->invitationTerms();
+        }
+        $auth = implode(' + ', array_filter(array_map(fn ($m) => Recipient::AUTH_METHODS[$m] ?? null, $was['auth'] ?? [])));
+
+        return ' para '.($was['type'] === 'viewer' ? 'visualizar' : (in_array($was['type'], Recipient::SIGNER_TYPES, true) ? 'assinar' : 'receber uma cópia'))
+            .', via '.($was['channel'] === 'email' ? 'e-mail' : Recipient::CHANNELS[$was['channel']] ?? $was['channel'])
+            .($auth !== '' ? '. Forma de autenticação: '.$auth : '');
+    }
+
+    /** ". Data limite para assinatura: 21/04/2027": o prazo daquele envio (a correção pode mudar o do envelope). */
+    protected static function deadline(AuditEvent $a, Envelope $e): string
+    {
+        $until = match (true) {
+            array_key_exists('expires_at', $a->meta ?? []) => $a->meta['expires_at'],
+            self::laterEvent($a, $e, fn (AuditEvent $x) => $x->action === 'corrected') => null,
+            default => $e->expires_at,
+        };
+
+        // A mesma data das mensagens: o prazo vale até o fim do dia em Brasília (Envelope::deadline).
+        return $until ? '. Data limite para assinatura: '.Dates::date($until) : '';
+    }
+
+    /** @param  callable(AuditEvent): bool  $is */
+    protected static function laterEvent(AuditEvent $a, Envelope $e, callable $is): bool
+    {
+        return $e->auditEvents->contains(fn (AuditEvent $x) => $x->id > $a->id && $is($x));
+    }
+
+    /** "Maria transferiu o documento (documento assinado)": o registro guarda o tipo técnico do arquivo entre parênteses. */
+    public static function downloadName(string $text): string
+    {
+        return (string) preg_replace_callback('/\((\w+)\)$/', fn ($m) => '('.(self::DOWNLOADS[$m[1]] ?? $m[1]).')', $text);
+    }
+
+    /** IP de uma linha do histórico: só nas ações do próprio participante pelo link (as demais são do remetente ou do sistema). */
     public static function ip(AuditEvent $a, Envelope $e): ?string
     {
         $r = $a->recipient_id ? $e->recipients->firstWhere('id', $a->recipient_id) : null;
 
-        return $r && ! $a->user_id && $a->ip && in_array($a->action, self::PARTICIPANT_ACTIONS, true) ? $a->ip : null;
+        return $r && $a->ip && in_array($a->action, self::PARTICIPANT_ACTIONS, true) ? $a->ip : null;
     }
 
     /**
@@ -136,7 +181,8 @@ final class Trail
             ->sortByDesc(fn ($n) => mb_strlen($n))->map(fn ($n) => preg_quote($n, '/'))->values();
         $html = e($text);
         if ($names->isNotEmpty()) {
-            $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])/u', '<b>$1</b>', $html);
+            // O espaço depois do nome vai junto: fora do negrito, o DomPDF o perde quando o nome é comprido e quebra de linha.
+            $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])( ?)/u', '<b>$1$2</b>', $html);
         }
 
         return new HtmlString($html);
@@ -294,7 +340,7 @@ final class Trail
     }
 
     /** Ações feitas por quem recebeu o link (as demais, como avisos e cópias, são do sistema). */
-    protected const PARTICIPANT_ACTIONS = [
+    public const PARTICIPANT_ACTIONS = [
         'opened', 'consented', 'signed', 'declined', 'downloaded', 'access_code_verified', 'access_code_failed',
         'whatsapp_verified', 'sms_verified', 'whatsapp_code_failed', 'sms_code_failed', 'whatsapp_code_sent', 'sms_code_sent',
         'email_code_sent', 'email_code_failed', 'identity_document_captured', 'signature_token_verified', 'tax_id_informed',

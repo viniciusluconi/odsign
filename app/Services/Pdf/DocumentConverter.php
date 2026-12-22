@@ -14,9 +14,10 @@ use Symfony\Component\Process\ExecutableFinder;
 
 /**
  * Converte uploads para PDF: PDF (normalizado e com os campos e anotações na página, PdfService::prepare), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
- * LibreOffice instalado no servidor). Os formatos de texto só entram com a funcionalidade docx_conversion, conferida
- * por quem chama (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então
- * não citam nomes internos: o detalhe fica no log.
+ * LibreOffice instalado no servidor). O PDF e a foto são reconhecidos pelo conteúdo, e não pelo nome: "contrato.jpg" que é
+ * um PDF segue como PDF. Os formatos de texto só entram com a funcionalidade docx_conversion, conferida por quem chama
+ * (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então não citam nomes
+ * internos: o detalhe fica no log.
  */
 class DocumentConverter
 {
@@ -32,6 +33,8 @@ class DocumentConverter
 
     public const UNAVAILABLE = 'A conversão de DOCX para PDF está indisponível no momento. Envie o documento em PDF ou tente mais tarde.';
 
+    public const PROTECTED = 'Este PDF está protegido por senha. Abra o arquivo no computador, use Imprimir e Salvar como PDF, e envie o arquivo novo, sem senha.';
+
     public function __construct(protected PdfService $pdf) {}
 
     /** @return string caminho temporário de um PDF pronto */
@@ -39,11 +42,12 @@ class DocumentConverter
     {
         $ext = strtolower($file->getClientOriginalExtension() ?: (string) $file->extension());
         $src = $file->getRealPath();
+        $image = in_array(@getimagesize($src)[2] ?? null, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true);
 
-        if ($ext === 'pdf') {
+        if (PdfService::isPdf($src) || ($ext === 'pdf' && ! $image)) {
             return $this->pdf->prepare($src);
         }
-        if (in_array($ext, self::IMAGES, true)) {
+        if ($image || in_array($ext, self::IMAGES, true)) {
             return $this->pdf->imageToPdf($src);
         }
         if (in_array($ext, self::OFFICE, true)) {

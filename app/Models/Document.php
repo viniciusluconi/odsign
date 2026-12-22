@@ -10,7 +10,7 @@ class Document extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['page_sizes' => 'array'];
+    protected $casts = ['page_sizes' => 'array', 'restricted' => 'boolean'];
 
     /** Nome sem a extensão: o nome sugerido do envelope e o do documento assinado ("<nome>-ODSign.pdf"). */
     public function baseName(): string

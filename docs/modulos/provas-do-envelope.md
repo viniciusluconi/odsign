@@ -57,6 +57,78 @@ documento final com o Ghostscript e compara ponto a ponto. Tudo o que aparecia c
 acrescenta cai em espaço em branco. `INVARIANT_OUT=<pasta>` grava os PDFs para conferir com os olhos. Um tipo novo de página
 ou de anotação entra em `difficultPages()`.
 
+## Documento original e SHA-256 original (22/12/2026)
+
+O **SHA-256 original** impresso na trilha e mostrado na tela, na API (`original_sha256`) e nos apps é o do arquivo baixado em
+**Documento original**, por qualquer caminho (tela, link de quem assina, API, app e pacote): `sha256sum` do arquivo dá o mesmo
+número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
+
+- **Um documento:** o PDF guardado (`documents.sha256`), o mesmo que a página de assinatura mostra e que vai na conversa da
+  assinatura pelo WhatsApp.
+- **Vários:** os PDFs juntados na ordem do envelope pelo qpdf, sem refazer as páginas (`PdfService::merge`), e guardados em
+  `original-{documentos}-{sha16}.pdf`. Todo download sai com esses bytes. Sem o qpdf, as páginas são importadas uma a uma, e o
+  arquivo guardado continua sendo o mesmo.
+- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo.
+
+Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
+propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica
+guardado (`documents.original_path`), sem download, e o `LEIA-ME.txt` do pacote diz que ele tem outro SHA-256.
+
+Antes, o número era o de uma junção feita na hora do envio e jogada fora, que não correspondia a arquivo nenhum. O envelope que
+estava em curso recebe o número certo na conclusão. **O já concluído fica como está**: o número impresso nele não muda, e o
+`LEIA-ME.txt` explica a diferença. Teste: `OriginalDocumentTest`.
+
+## O histórico conta o que aconteceu (22/12/2026)
+
+Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger`; quem escreve a linha é `Trail::describe`.
+
+- **Quem agiu.** Pela página de assinatura (`signing.*`), é sempre o destinatário, com o nome, o e-mail e o IP dele. A sessão do
+  ODSign aberta no mesmo navegador não conta: pode ser de outra pessoa, até de outra conta. Nos registros de antes que levaram a
+  sessão, a tela e a API mostram o destinatário (`Presenter::audit`), e a trilha imprime o IP. Na assinatura pelo WhatsApp não há IP:
+  quem chama o webhook é o servidor da Meta.
+- **O que valia na hora.** O registro do convite guarda a participação, a forma de envio e a de autenticação
+  (`Recipient::invitationTerms`), e o do envio, o prazo. Uma correção muda o envelope, não o que já aconteceu; o prazo novo aparece
+  na linha "corrigido e reenviado", e o convite de quem saiu continua lá. Registro antigo, sem esses dados, só é completado se a
+  pessoa não foi corrigida depois.
+- **Celular** sempre parcialmente oculto na trilha, também o de antes da correção e o de quem saiu.
+- **Downloads** entram no histórico por qualquer caminho: tela, link, API e app (`source` diz qual). Exibir na página não conta.
+- **Nome da ação** em `AuditEvent::ACTION_LABELS`, de onde também sai a lista do contrato da API: ação nova sem nome reprova
+  `TrailHistoryTest`.
+
+## Comprovante: sempre reconhecido e com a situação de verdade (22/12/2026)
+
+- **Verificação pública.** O SHA-256 de cada comprovante entregue fica em `envelope_certificates` (`CompletionCertificate::remember`,
+  no download e no pacote), e a verificação o reconhece pelo arquivo ou pelo hash, com o selo ou sem ele (`result.sealed`). A
+  migração registrou os dos envelopes já concluídos, só lendo os arquivos. Com o envelope excluído, o registro sai junto.
+- **Carimbo e selo.** O comprovante sai na conclusão, com as provas ainda na fila. Quando elas são emitidas ou falham de vez e não há
+  selo a caminho, ele é gerado de novo (`CompletionCertificate::refresh`, chamado no fim de cada prova), cada versão no próprio
+  arquivo (`comprovante-{sha16}.pdf`). O selado já sai com a situação do carimbo e nunca é regravado, nem o dos envelopes
+  concluídos antes (`certificate.pdf`).
+- **Documento assinado** é sempre o contrato final como foi gravado, que é o que se verifica. Nos envelopes concluídos até
+  12/11/2026, a trilha não está dentro dele: vem no comprovante, na Trilha completa.
+- **Nome do arquivo:** `<envelope>-comprovante.pdf` ou `<envelope>-comprovante-selado.pdf`, igual no download e no pacote.
+- **PDF acima de 25 MB** (`VerifyController::uploadLimit`, o limite de verdade do servidor): a página calcula o SHA-256 no navegador e
+  confere só por ele, sem enviar o arquivo; o carimbo e o selo aparecem como foram registrados. O pacote em `.zip` volta com a
+  explicação de que os PDFs estão dentro dele.
+- **Horas** no fuso da trilha (o de quem enviou), com ele escrito ao lado da data de conclusão.
+
+Testes: `Proofs/CompletionCertificateTest` e `VerifyPageTest`.
+
+## Trilha com muita gente e textos compridos (22/12/2026)
+
+- **Todos aparecem, com o nome inteiro**, e nada sai da folha: palavra comprida quebra (`overflow-wrap: anywhere` nas células de
+  texto), e o IPv6, o QR Code e a assinatura ficam no lugar.
+- **Título.** O nome do documento, ou os nomes quando cabem em duas linhas. Com vários documentos de nome comprido
+  (`Trail::LONG_LIST`), o título é o assunto, a lista numerada vem embaixo em 9 px, e o histórico diz "[10 documentos]".
+- **Papel** (locador, fiador, testemunha…) no bloco de cada assinatura, além da linha do histórico.
+- **Título nunca sozinho no pé da página:** cada um vai num bloco `.keep` com o primeiro item dele. O DomPDF não segue
+  `page-break-after` no título.
+- **Acento separado da letra** (nome de arquivo do Mac, texto colado dele) vira uma letra só em todo texto que chega
+  (`ComposeAccents`, `Text::nfc`) e de novo ao montar a trilha, para o que já estava gravado: a Arial não desenha o acento sozinho.
+
+`TrailLayoutTest` confere tudo isso letra a letra, pela posição no PDF, com 1, 10, 32 e 50 pessoas, 1.000 eventos com IPv6, dez
+documentos e nomes de 1 a 200 letras; `TRAIL_LAYOUT_OUT=<pasta>` grava os PDFs para olhar.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
