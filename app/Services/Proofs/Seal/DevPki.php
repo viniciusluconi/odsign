@@ -159,8 +159,8 @@ class DevPki
         CNF;
     }
 
-    /** LCR v1 assinada pela AC (DER). @param list<int> $revoked números de série revogados */
-    public function crl(string $caCrt, string $caKey, array $revoked): string
+    /** LCR v1 assinada pela AC (DER), que vence em $validFor segundos. @param list<int> $revoked números de série revogados */
+    public function crl(string $caCrt, string $caKey, array $revoked, int $validFor = 86400 * 7): string
     {
         $info = (new CertificateInspector)->inspect((string) file_get_contents($caCrt));
         $utc = fn (int $t) => Der::tlv(0x17, gmdate('ymdHis', $t).'Z');
@@ -170,7 +170,7 @@ class DevPki
             Der::algorithm(Der::OID_SHA256_RSA),
             $info['subject_raw'],
             $utc(time() - 600),
-            $utc(time() + 86400 * 7),
+            $utc(time() + $validFor),
             ...($entries ? [Der::seq(...$entries)] : []),
         );
         openssl_sign($tbs, $sig, openssl_pkey_get_private((string) file_get_contents($caKey)), OPENSSL_ALGO_SHA256);

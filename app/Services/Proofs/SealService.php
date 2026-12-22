@@ -257,11 +257,12 @@ class SealService
         if ($cert->not_after && $cert->not_after->isPast()) {
             throw new ProofException('O certificado de selo expirou em '.$cert->not_after->format('d/m/Y').'. Envie um novo em Superadmin › Integrações.');
         }
-        $chain = $this->chains->validate($credential->certificate, $credential->chain, true);
+        // As ACs conferidas na instalação ficam guardadas (chain_pem): um arquivo sem a cadeia não depende do repositório da AC.
+        $chain = $this->chains->validate($credential->certificate, [...$credential->chain, ...Der::pemBlocks((string) $cert->chain_pem)], true);
         $cert->forceFill(['revocation_status' => $chain['revocation'], 'revocation_checked_at' => now()])->saveQuietly();
         if (! $chain['ok']) {
-            // LCR inacessível: passageiro (tenta de novo); revogado ou cadeia inválida: falha.
-            throw new ProofException((string) $chain['error'], $chain['revocation'] === 'unknown');
+            // AC fora do ar ou LCR vencida: passageiro (tenta de novo); revogado ou cadeia inválida: falha.
+            throw new ProofException((string) $chain['error'], $chain['transient']);
         }
 
         return $credential->withChain($chain['intermediates']);
