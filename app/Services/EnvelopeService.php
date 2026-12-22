@@ -25,6 +25,7 @@ use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -96,7 +97,7 @@ class EnvelopeService
                 @unlink($pdfPath);
             }
         }
-        $name = $file->getClientOriginalName();
+        $name = (string) Text::nfc($file->getClientOriginalName());
         $written = [];
         try {
             $written[] = $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));

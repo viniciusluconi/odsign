@@ -6,6 +6,7 @@ use App\Models\Recipient;
 use App\Models\RecipientAttachment;
 use App\Services\Storage\DocumentStorage;
 use App\Support\ImageMetadata;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -215,7 +216,7 @@ class SignerAttachments
      */
     public static function fileName(?string $original, string $ext): string
     {
-        $base = pathinfo((string) $original, PATHINFO_FILENAME);
+        $base = pathinfo((string) Text::nfc($original), PATHINFO_FILENAME);
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}"\\\\\/:*?<>|]+/u', ' ', $base));
         $base = Str::limit($base !== '' ? $base : 'documento', 120, '');
 

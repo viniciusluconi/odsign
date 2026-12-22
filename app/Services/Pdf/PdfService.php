@@ -9,6 +9,7 @@ use App\Services\Notifier;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
+use App\Support\Text;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
 use Dompdf\Canvas;
@@ -454,7 +455,7 @@ class PdfService
             case 'decline':
                 break;
             default:
-                $value = $field->value;
+                $value = (string) Text::nfc($field->value);
                 $pdf->SetFont(PdfFont::FAMILY, '', (int) $field->font_size);
                 $pdf->SetTextColor($r, $g, $b);
                 $pdf->SetXY($x, $y);
@@ -494,7 +495,9 @@ class PdfService
     {
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
-        $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
+        $html = view($view, $data)->render();
+        // Nomes gravados antes de 22/12/2026 podem ter o acento separado da letra, que a Arial não desenha.
+        $pdf = DomPdf::loadHTML(preg_match('/\p{M}/u', $html) ? Text::nfc($html) : $html)->setPaper('a4')->setOption([
             'defaultFont' => 'Arial', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
             // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, (1984 + 494) / 2048 =
             // 1,21 em na Inter) vezes esta razão: com 1/1,21 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
