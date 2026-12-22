@@ -1,10 +1,12 @@
 # Produção em app.odsign.com.br, no servidor da Orvya Digital (01/12/2026): o nginx do host termina o TLS (80/443) e
 # encaminha ao WAF em 127.0.0.1:8090; o Caddy fica desligado (profile caddy). Demais serviços só em localhost.
 # Assets compilados em public/build (npm run build). HMR só para o superadmin pelo profile hmr (serviço vite, abaixo).
+# Contêineres com nome explícito de produção (odsign-prod-<serviço>); o projeto segue odsign-hostinger (volumes).
 # E-mail pela integração de e-mail do Superadmin.
 # Banco: serviço postgres (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
 services:
   app:
+    container_name: odsign-prod-app
     environment:
       CLAMAV_SOCKET: /run/clamav/clamd.ctl
     volumes:
@@ -15,6 +17,7 @@ services:
   # e o timer odsign-backup-db faz o backup base diário. Binário e credencial ficam no host (scripts/install-wal-g.sh);
   # a imagem do postgres não traz certificados de CA, por isso o pacote do host é montado.
   postgres:
+    container_name: odsign-prod-postgres
     command:
       - postgres
       - -c
@@ -31,10 +34,12 @@ services:
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
     stop_grace_period: 2m
   gotenberg:
+    container_name: odsign-prod-gotenberg
     ports: !override
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
   waf:
+    container_name: odsign-prod-waf
     image: owasp/modsecurity-crs@sha256:f7b4ec036553aa65e65fe792394099f597d6130465e63ff58d84f087617f5412
     restart: unless-stopped
     environment:
@@ -92,6 +97,12 @@ services:
       - "127.0.0.1:5173:5173"
     command: ["sh", "-c", "[ $${#HMR_KEY} -ge 32 ] || { echo 'HMR_KEY (32+ caracteres) falta no .env'; exit 1; }; exec node node_modules/vite/bin/vite.js"]
     restart: unless-stopped
+  queue:
+    container_name: odsign-prod-queue
+  scheduler:
+    container_name: odsign-prod-scheduler
+  waha:
+    container_name: odsign-prod-waha
 volumes:
   caddy_data:
   caddy_config:
