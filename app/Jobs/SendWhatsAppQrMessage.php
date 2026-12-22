@@ -26,6 +26,8 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 
     public int $maxExceptions = 3;
 
+    public int $timeout = 90;
+
     public array $backoff = [30, 120, 600];
 
     /** Segundos até olhar de novo um convite parado pela correção do envelope. */

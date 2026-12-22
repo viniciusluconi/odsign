@@ -17,6 +17,8 @@ class HandleWhatsAppSigningReply implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 4;
 
+    public int $timeout = 240; // baixa da Meta as fotos do documento pessoal
+
     public array $backoff = [10, 60, 300];
 
     /** @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply */

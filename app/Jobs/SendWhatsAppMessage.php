@@ -21,6 +21,8 @@ class SendWhatsAppMessage implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 3;
 
+    public int $timeout = 60;
+
     public array $backoff = [30, 120, 600];
 
     /**

@@ -19,6 +19,8 @@ class SendWhatsAppSigningDocument implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 3;
 
+    public int $timeout = 180; // envia o PDF à Meta antes da mensagem
+
     public array $backoff = [30, 120, 600];
 
     /** @param  string|null  $audit  o que o aviso é (QueuedNotices) */

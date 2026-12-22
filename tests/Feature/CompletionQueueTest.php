@@ -162,7 +162,9 @@ class CompletionQueueTest extends TestCase
         foreach (File::files(app_path('Jobs')) as $file) {
             $class = 'App\\Jobs\\'.$file->getFilenameWithoutExtension();
             if (is_subclass_of($class, ShouldQueue::class)) {
-                $longest = max($longest, (new ReflectionClass($class))->getDefaultProperties()['timeout'] ?? 60);
+                $timeout = (new ReflectionClass($class))->getDefaultProperties()['timeout'] ?? null;
+                $this->assertNotNull($timeout, "{$class} diz quanto pode demorar: sem isso, o worker o interrompe em 60 segundos");
+                $longest = max($longest, $timeout);
             }
         }
         $this->assertLessThan(config('queue.connections.database.retry_after'), $longest);

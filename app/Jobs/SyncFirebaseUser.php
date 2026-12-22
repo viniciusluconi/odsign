@@ -23,6 +23,8 @@ class SyncFirebaseUser implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $tries = 5;
 
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [30, 120, 600, 1800];
 

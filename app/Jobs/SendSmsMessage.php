@@ -23,6 +23,8 @@ class SendSmsMessage implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 3;
 
+    public int $timeout = 60;
+
     public array $backoff = [30, 120, 600];
 
     /** @param  string|null  $notice  o que o aviso é, para a trilha (QueuedNotices) */

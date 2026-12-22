@@ -24,6 +24,8 @@ class DeleteFirebaseUser implements ShouldQueue
 
     public int $tries = 3;
 
+    public int $timeout = 60;
+
     /** @var list<int> */
     public array $backoff = [60, 600];
 
