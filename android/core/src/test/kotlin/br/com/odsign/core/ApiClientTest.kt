@@ -272,6 +272,16 @@ class ApiClientTest {
         }
     }
 
+    /** 413: a recusa vem antes do app, em HTML ou com um texto que não é para a pessoa. */
+    @Test
+    fun requestTooLargeSaysWhatToDo() = runTest {
+        for (body in listOf("<html><h1>413 Request Entity Too Large</h1></html>", """{"message":"The POST data is too large."}""")) {
+            val client = ApiClient(base, RecordingTransport(413, body)) { "t" }
+            val error = runCatching { client.createEnvelope(EnvelopeDraft()) }.exceptionOrNull() as ApiError
+            assertEquals("Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez.", error.sendingMessage)
+        }
+    }
+
     /** O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos. */
     @Test
     fun sendsWaitLongerThanTheOtherRequests() = runTest {

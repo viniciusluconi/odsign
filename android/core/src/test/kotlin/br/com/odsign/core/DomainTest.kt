@@ -54,6 +54,26 @@ class DomainTest {
         assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
     }
 
+    /** Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB. */
+    @Test
+    fun allFilesTogetherFitOneRequest() {
+        fun capabilities(total: String) = JsonCoding.json.decodeFromString(
+            Capabilities.serializer(), """{"auth_methods":[],"channels":[],"file_types":["pdf"],"max_files":10,"max_file_mb":25$total}""",
+        )
+        fun totalProblems(sizes: List<Int>, capabilities: Capabilities) = EnvelopeDraft(
+            files = sizes.map { UploadFile(filename = "foto.pdf", mimeType = "application/pdf", data = ByteArray(it * 1024 * 1024)) },
+        ).problems(capabilities).filter { it.contains("somam") }
+        val informed = capabilities(""","max_total_mb":30""")
+        assertEquals(emptyList<String>(), totalProblems(listOf(10, 10, 9), informed))
+        assertEquals(
+            listOf("Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."),
+            totalProblems(listOf(8, 8, 8, 8), informed),
+        )
+        val older = capabilities("")
+        assertEquals(emptyList<String>(), totalProblems(listOf(14, 14), older))
+        assertEquals(1, totalProblems(listOf(10, 10, 9), older).size)
+    }
+
     /** O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo. */
     @Test
     fun storedPhoneComesBackTheSameInAnyCountry() {

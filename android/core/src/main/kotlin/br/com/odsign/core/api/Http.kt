@@ -117,6 +117,11 @@ sealed class ApiError(override val message: String) : Exception(message) {
     val sendingMessage: String
         get() = if (this == NoAnswer) "Não recebemos a resposta do servidor, e o envelope pode ter saído. Confira em Envelopes antes de enviar de novo." else message
 
+    companion object {
+        /** 413: a recusa vem do servidor web, antes do app, muitas vezes em HTML. */
+        const val TOO_LARGE = "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez."
+    }
+
     /** Erros de um campo do formulário (ex.: "recipients.0.phone"). */
     fun errors(field: String): List<String> = (this as? Validation)?.errors?.get(field).orEmpty()
 }

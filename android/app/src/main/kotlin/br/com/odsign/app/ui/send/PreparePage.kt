@@ -232,7 +232,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                     ))
                                 }
                                 val types = (capabilities?.fileTypes ?: listOf("pdf", "jpg", "jpeg", "png")).filter { it != "jpeg" }.map { it.uppercase() }
-                                Text("${types.joinToString(", ")}, até ${capabilities?.maxFileMb ?: 25} MB cada.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                                Text("${types.joinToString(", ")}, até ${capabilities?.maxFileMb ?: 25} MB cada e ${capabilities?.maxTotalMb ?: 30} MB no total.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                             }
                         }
 

@@ -388,7 +388,7 @@ struct PrepareView: View {
     private var filesHint: String {
         let caps = app.me?.capabilities
         let types = (caps?.fileTypes ?? UploadTypes.defaults).filter { $0 != "jpeg" }.map { $0.uppercased() }
-        return "\(types.joined(separator: ", ")), até \(caps?.maxFileMb ?? 25) MB cada."
+        return "\(types.joined(separator: ", ")), até \(caps?.maxFileMb ?? 25) MB cada e \(caps?.totalMb ?? 30) MB no total."
     }
 
     // MARK: Destinatários

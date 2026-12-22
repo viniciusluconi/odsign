@@ -561,6 +561,7 @@ public final class APIClient: Sendable {
             }
             return body?.code == "inactive" ? .inactive(message) : .forbidden(message)
         case 404: return .notFound(message)
+        case 413: return .server(status, APIError.tooLarge)
         case 422:
             // O `code` do servidor (exists, expired, unavailable...) vai junto dos erros, em APIError.codeKey.
             var errors = body?.errors ?? [:]

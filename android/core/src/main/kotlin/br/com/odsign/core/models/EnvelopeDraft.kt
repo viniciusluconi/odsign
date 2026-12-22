@@ -137,6 +137,9 @@ data class EnvelopeDraft(
                     problems += "${file.filename} passa de ${capabilities.maxFileMb} MB."
                 }
             }
+            if (files.sumOf { it.data.size.toLong() } > capabilities.maxTotalBytes) {
+                problems += "Os documentos somam mais de ${capabilities.maxTotalMb} MB. Envie arquivos menores ou em envelopes separados."
+            }
             for (file in files) {
                 if (file.fileExtension !in capabilities.fileTypes) {
                     problems += "${file.filename}: formato não aceito (${capabilities.fileTypes.joinToString(", ") { it.uppercase() }})."

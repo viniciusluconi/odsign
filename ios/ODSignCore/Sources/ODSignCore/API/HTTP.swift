@@ -69,6 +69,9 @@ public enum APIError: Error, Equatable, Sendable {
         self == .noAnswer ? "Não recebemos a resposta do servidor, e o envelope pode ter saído. Confira em Envelopes antes de enviar de novo." : message
     }
 
+    /// 413: a recusa vem do servidor web, antes do app, muitas vezes em HTML.
+    static let tooLarge = "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez."
+
     /// Chave em que o `code` de um 422 (ex.: "exists", "expired") viaja junto dos erros de campo.
     public static let codeKey = "_code"
 

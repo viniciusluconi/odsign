@@ -29,6 +29,23 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
     }
 
+    /// Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB.
+    func testAllFilesTogetherFitOneRequest() throws {
+        func capabilities(_ total: String) throws -> Capabilities {
+            try JSONCoding.decoder().decode(Capabilities.self, from: Data(#"{"auth_methods":[],"channels":[],"file_types":["pdf"],"max_files":10,"max_file_mb":25\#(total)}"#.utf8))
+        }
+        func totalProblems(_ sizes: [Int], _ capabilities: Capabilities) -> [String] {
+            EnvelopeDraft(files: sizes.map { UploadFile(filename: "foto.pdf", mimeType: "application/pdf", data: Data(count: $0 * 1024 * 1024)) })
+                .problems(capabilities: capabilities).filter { $0.contains("somam") }
+        }
+        let informed = try capabilities(#","max_total_mb":30"#)
+        XCTAssertEqual(totalProblems([10, 10, 9], informed), [])
+        XCTAssertEqual(totalProblems([8, 8, 8, 8], informed), ["Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."])
+        let older = try capabilities("")
+        XCTAssertEqual(totalProblems([14, 14], older), [])
+        XCTAssertEqual(totalProblems([10, 10, 9], older).count, 1)
+    }
+
     /// O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo.
     func testStoredPhoneComesBackTheSameInAnyCountry() {
         let stored = [

@@ -608,6 +608,7 @@ class ApiClient(
                     else -> ApiError.Forbidden(serverMessage ?: code?.let(AppLogin::refusalMessage) ?: message, code)
                 }
                 404 -> ApiError.NotFound(message)
+                413 -> ApiError.Server(status, ApiError.TOO_LARGE)
                 422 -> ApiError.Validation(message, errors, code)
                 429 -> ApiError.RateLimited(message)
                 else -> ApiError.Server(status, if (status >= 500) "O servidor não respondeu como esperado. Tente de novo em instantes." else message)

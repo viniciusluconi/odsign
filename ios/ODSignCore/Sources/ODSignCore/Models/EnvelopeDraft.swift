@@ -162,6 +162,9 @@ public struct EnvelopeDraft: Hashable, Sendable {
             for file in files where file.data.count > capabilities.maxFileBytes {
                 problems.append("\(file.filename) passa de \(capabilities.maxFileMb) MB.")
             }
+            if files.reduce(0, { $0 + $1.data.count }) > capabilities.maxTotalBytes {
+                problems.append("Os documentos somam mais de \(capabilities.totalMb) MB. Envie arquivos menores ou em envelopes separados.")
+            }
             for file in files where !capabilities.fileTypes.contains(file.fileExtension) {
                 problems.append("\(file.filename): formato não aceito (\(capabilities.fileTypes.map { $0.uppercased() }.joined(separator: ", "))).")
             }

@@ -119,6 +119,19 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    /// 413: a recusa vem antes do app, em HTML ou com um texto que não é para a pessoa.
+    func testRequestTooLargeSaysWhatToDo() async {
+        for body in ["<html><h1>413 Request Entity Too Large</h1></html>", #"{"message":"The POST data is too large."}"#] {
+            let client = APIClient(baseURL: base, transport: RecordingTransport(status: 413, body: body), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft())
+                XCTFail("esperava erro")
+            } catch {
+                XCTAssertEqual((error as? APIError)?.sendingMessage, "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez.")
+            }
+        }
+    }
+
     /// O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos.
     func testSendsWaitLongerThanTheOtherRequests() async {
         let transport = RecordingTransport(status: 422)

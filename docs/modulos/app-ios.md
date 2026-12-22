@@ -99,6 +99,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
   e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
 - **O envelope em montagem** mora no pedido de abrir Preparar (`NewEnvelopeRequest`), e não na tela. O modo dele (o envio padrão
   ou o Aceite via WhatsApp) é o único que vale para a tela, as conferências e o formulário, também em Enviar outro documento.
+- **Tamanho do envio:** as conferências antes de enviar somam os documentos e avisam acima do limite de um pedido
+  (`max_total_mb` das capacidades: 30 MB; sem ele, no servidor que ainda não informa, 28). A recusa por tamanho (413) vem do
+  servidor web, antes do app, e tem texto próprio.
 - **Envio em curso:** o X, o Descartar, o voltar do Android e o formulário ficam desativados, porque o que está na tela é o que
   está saindo. Se a tela fechar por outro motivo (a sessão que caiu) ou a pessoa sair de Usar modelo, o envio termina assim
   mesmo e um aviso diz como terminou.
