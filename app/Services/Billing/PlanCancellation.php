@@ -102,13 +102,19 @@ class PlanCancellation
     /**
      * Cancela a renovação. Primeiro no Asaas: se ele recusar ou não responder (e a conferência não mostrar a assinatura
      * inativa), nada muda aqui e a mensagem pede para tentar de novo. Depois, aqui: a assinatura segue em vigor até
-     * ends_at, as cobranças excluídas ficam canceladas e um pedido de outro plano aguardando pagamento também.
+     * ends_at, as cobranças excluídas ficam canceladas e um pedido de outro plano aguardando pagamento também. Se esse
+     * pedido acabou de ser pago, o plano dele já entrou no lugar, e a pessoa confere antes de cancelar.
      *
      * @throws RuntimeException com a mensagem para a pessoa
      */
     public function cancel(Account $account, User $by): Subscription
     {
         return Cache::lock('plan-cancel:'.$account->id, 60)->block(10, function () use ($account, $by) {
+            $billing = app(BillingService::class);
+            $order = $account->pendingSubscription()->first();
+            if ($order && $billing->confirmPending($order) && in_array($order->status, ['active', 'overdue'], true)) {
+                throw new RuntimeException('O pagamento do plano '.$order->plan?->name.' acabou de ser aprovado, e ele já está ativo no lugar do anterior. Confira antes de cancelar.');
+            }
             $sub = $this->cancelable($account->fresh());
             if (! $sub) {
                 throw new RuntimeException('Não há um plano pago com renovação para cancelar.');
@@ -122,7 +128,7 @@ class PlanCancellation
             });
             $account = $account->fresh();
             if ($pending = $account->pendingSubscription()->first()) {
-                app(BillingService::class)->cancelPending($pending);
+                $billing->cancelPending($pending);
             }
             $plan = $sub->plan;
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'sub:'.$sub->id));

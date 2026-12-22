@@ -101,6 +101,8 @@ class NotificationCatalog
             'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
         'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
+        'platform.payment_review' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Receipt', 'tone' => 'danger',
+            'label' => 'Pagamento para conferir', 'description' => 'Um pagamento que não liberou nada na conta: de um pedido ou plano já cancelado, por exemplo. A equipe devolve o valor ou acerta com o cliente.'],
         'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
             'label' => 'Cupom esgotado', 'description' => 'O pagamento que fechou o limite de usos de um cupom (Planos › Cupons). Quem já usou continua com o desconto.'],
         'platform.plan_canceled' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'warning',
@@ -364,7 +366,13 @@ class NotificationCatalog
                 'body' => 'Convites e lembretes pelo '.self::channel($v['channel'] ?? '').' não saem até o dia 1º de '.self::month($v['month'] ?? null, 1).'. Use o e-mail como forma de envio ou contrate um plano maior.',
                 'url' => self::path('settings.plan'),
             ],
-            'billing.plan_activated' => ['title' => 'Plano '.($v['plan'] ?? '').' ativado', 'body' => 'O pagamento foi confirmado e os novos limites já valem para a conta.', 'url' => self::path('settings.plan')],
+            'billing.plan_activated' => [
+                'title' => 'Plano '.($v['plan'] ?? '').' ativado',
+                'body' => ! empty($v['until'])
+                    ? 'O pagamento do pedido cancelado foi confirmado, e o plano vale até '.Dates::date((string) $v['until']).', sem renovação. Para continuar com ele, use Desfazer cancelamento em Plano e cobrança.'
+                    : 'O pagamento foi confirmado e os novos limites já valem para a conta.',
+                'url' => self::path('settings.plan'),
+            ],
             'billing.payment_confirmed' => ['title' => 'Pagamento de '.self::money($v['value'] ?? 0).' confirmado', 'body' => self::clip((string) ($v['description'] ?? ''), 140) ?: null, 'url' => self::path('settings.plan')],
             'billing.payment_overdue' => [
                 'title' => 'A cobrança de '.self::money($v['value'] ?? 0).' venceu em '.(Dates::date((string) ($v['due_date'] ?? '')) ?? '—'),
@@ -424,6 +432,12 @@ class NotificationCatalog
                 'title' => ($v['account'] ?? 'Uma conta').' contratou o plano '.($v['plan'] ?? ''),
                 'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').(! empty($v['coupon']) ? ', com o cupom '.$v['coupon'] : '').'.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.payment_review' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' pagou '.self::money($v['value'] ?? 0).' '.($v['of'] ?? ''),
+                'body' => 'O pagamento não mudou nada na conta'.(! empty($v['plan']) ? ', que está no plano '.$v['plan'] : '').'. Devolva o valor no Asaas ou acerte com o cliente.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', ['account' => $subjectId, 'tab' => 'billing']) : null,
             ],
             'platform.coupon_exhausted' => [
                 'title' => 'O cupom '.($v['coupon'] ?? '').' esgotou',

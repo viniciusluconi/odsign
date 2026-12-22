@@ -16,6 +16,7 @@ use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
 use App\Services\Billing\Coupons;
+use App\Services\Billing\OrderPaidException;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\Referrals;
@@ -186,6 +187,7 @@ class CheckoutController extends Controller
                 'id' => $pending->id,
                 'plan' => $pending->plan?->name,
                 'cycle' => $pending->plan?->cycle,
+                'method' => self::method($pending),
                 'value' => $pending->effectiveValue(),
                 'coupon' => self::couponInfo($pending),
                 'created_at' => $pending->created_at?->toIso8601String(),
@@ -292,6 +294,12 @@ class CheckoutController extends Controller
         return response()->json(['coupon' => Coupons::summary($plan, $coupon)]);
     }
 
+    /** Forma de pagamento do pedido para as telas ("other": o cliente escolhe na página do Asaas). */
+    protected static function method(Subscription $sub): string
+    {
+        return array_search($sub->billing_type, self::METHODS, true) ?: 'other';
+    }
+
     /** Cupom de uma assinatura ou pedido para as telas (código, % e desconto por ciclo), ou null. */
     protected static function couponInfo(Subscription $sub): ?array
     {
@@ -395,6 +403,13 @@ class CheckoutController extends Controller
         } catch (AsaasUncertainException) {
             // Sem resposta do Asaas: a página espera a confirmação do pedido e consulta a situação (nada de repetir).
             $sub = Subscription::where('account_id', $account->id)->latest('id')->first();
+        } catch (OrderPaidException $e) {
+            // O pedido anterior já estava pago. Se era deste plano, a página mostra o pagamento confirmado; se era de outro, diz
+            // qual foi ativado.
+            if ((int) $e->order->plan_id !== (int) $plan->id) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+            $sub = $e->order;
         } catch (RuntimeException $e) {
             // Recusa do cartão = o Asaas recusou os dados (400/422). Chave inválida (401/403), registro de outro ambiente (404),
             // limite de requisições ou falta de rede não são culpa do cartão: não contam para a pausa.
@@ -436,7 +451,7 @@ class CheckoutController extends Controller
         $sub->refresh()->load('plan');
         $billing = $this->billing();
         $payment = $sub->asaas_subscription_id ? $billing->firstPayment($sub) : null;
-        $method = array_search($sub->billing_type, self::METHODS, true) ?: 'other';
+        $method = self::method($sub);
         $state = match (true) {
             in_array($sub->status, ['active', 'overdue'], true) => 'paid',
             $sub->status !== 'pending' => 'canceled',
@@ -585,8 +600,9 @@ class CheckoutController extends Controller
     }
 
     /**
-     * POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. O que ficou sem resposta do Asaas é conferido
-     * antes (reconcile): cancelar só aqui deixaria lá uma assinatura que talvez já tenha cobrado.
+     * POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. Ele é conferido no Asaas antes: o já pago (o
+     * webhook pode estar atrasado) ativa o plano em vez de sair, e o que ficou sem resposta espera, porque cancelar só aqui
+     * deixaria lá uma assinatura que talvez já tenha cobrado.
      */
     public function cancel(Request $request): RedirectResponse
     {
@@ -595,20 +611,16 @@ class CheckoutController extends Controller
             return redirect()->route('settings.plan')->with('error', 'Não há pedido aguardando pagamento.');
         }
         $billing = $this->billing();
-        if (! $pending->asaas_subscription_id && AsaasClient::fromConfig()->configured()) {
-            $billing->reconcile($pending);
-            $pending->refresh();
-            if (in_array($pending->status, ['active', 'overdue'], true)) {
-                return redirect()->route('settings.plan')->with('success', 'O pagamento foi aprovado e o plano '.$pending->plan?->name.' já está ativo.');
-            }
-            if ($pending->status === 'pending' && ! $pending->asaas_subscription_id) {
-                return redirect()->route('settings.plan')->with('error', BillingService::waiting($pending));
-            }
+        if (! $billing->confirmPending($pending) && ! $pending->asaas_subscription_id) {
+            return redirect()->route('settings.plan')->with('error', BillingService::waiting($pending));
         }
         $done = $billing->cancelPending($pending);
+        if (in_array($pending->status, ['active', 'overdue'], true)) {
+            return redirect()->route('settings.plan')->with('success', 'O pagamento foi aprovado e o plano '.$pending->plan?->name.' já está ativo.');
+        }
 
         return redirect()->route('settings.plan')->with('success', 'Pedido cancelado. Seu plano atual continua o mesmo.'
-            .($done ? '' : ' O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.'));
+            .($done === false ? ' O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.' : ''));
     }
 
     public static function siteUrl(string $path = '/'): string

@@ -409,7 +409,8 @@ class AsaasIntegrationTest extends TestCase
         $plan = Plan::factory()->create(['price' => 60]);
         $pending = Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'pending', 'value' => 60, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pend']);
         $open = Payment::create(['account_id' => $acc->id, 'subscription_id' => $pending->id, 'value' => 60, 'due_date' => now(), 'status' => 'pending', 'asaas_payment_id' => 'pay_pend']);
-        Http::fake(['*/subscriptions' => Http::sequence()->push(['errors' => [['description' => 'Recusada.']]], 400)->push(['id' => 'sub_new'], 200), '*/subscriptions/sub_pend' => Http::response(['deleted' => true], 200)]);
+        Http::fake(['*/subscriptions' => Http::sequence()->push(['errors' => [['description' => 'Recusada.']]], 400)->push(['id' => 'sub_new'], 200),
+            '*/subscriptions/sub_pend/payments' => Http::response(['data' => []]), '*/subscriptions/sub_pend' => Http::response(['deleted' => true], 200)]);
         $form = ['account_id' => $acc->id, 'plan_id' => $plan->id, 'billing_type' => 'PIX', 'next_due_date' => now()->addDay()->toDateString()];
 
         // Recusada pelo Asaas: o pedido da contratação online continua aberto, aqui e lá.

@@ -9,8 +9,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Assinatura que não vale mais aqui (trocada, cancelada ou de conta excluída) deixa de cobrar no Asaas. Já removida lá conta
- * como pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. A que voltou a valer nesse meio
- * tempo (o pagamento chegou depois do cancelamento) fica. Sem a integração configurada, não há o que fazer.
+ * como pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. A que está valendo aqui, com
+ * renovação, fica: um desfazer pode tê-la aproveitado nesse meio tempo. Sem a integração configurada, não há o que fazer.
  */
 class CancelAsaasSubscription implements ShouldQueue
 {
@@ -47,7 +47,7 @@ class CancelAsaasSubscription implements ShouldQueue
             ? $asaas->subscriptionsByReference((string) $this->customer, $this->subscriptionId)->pluck('id')
             : collect([$this->subscriptionId]);
         foreach ($ids as $id) {
-            if (! Subscription::where('asaas_subscription_id', $id)->where('status', '<>', 'canceled')->exists()) {
+            if (! Subscription::where('asaas_subscription_id', $id)->where('status', '<>', 'canceled')->whereNull('canceled_at')->exists()) {
                 $asaas->removeSubscription($id);
             }
         }

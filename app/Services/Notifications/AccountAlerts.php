@@ -54,10 +54,11 @@ class AccountAlerts
         });
     }
 
-    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId): void
+    /** $until: o pagamento de um pedido já cancelado vale só até esse dia, sem renovação. */
+    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId, ?string $until = null): void
     {
-        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId) {
-            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name], 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
+        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId, $until) {
+            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name] + ($until ? ['until' => $until] : []), 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
         });
     }
 

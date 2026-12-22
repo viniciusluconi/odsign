@@ -506,7 +506,7 @@ const appName = computed(() => usePage().props.app.name);
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">
-                        O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança.
+                        O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança. Se você já pagou, aguarde: não precisa cancelar nem pagar de outra forma.
                     </p>
                     <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>

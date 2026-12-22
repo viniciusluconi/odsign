@@ -33,8 +33,9 @@ Espelha no Asaas (API v3) as cobranças do Superadmin: clientes, assinaturas dos
 - **Webhook**:
   - token comparado em tempo constante (`hash_equals`); sem token configurado, tudo é recusado (401);
   - `Tenant::clear()` antes de processar; cobranças e contas são localizadas só pelos ids do Asaas (`asaas_payment_id`, `asaas_subscription_id`, `asaas_customer_id`); a referência `pay:ID`/`sub:ID` (webhook que chega antes de gravarmos o id) só é aceita se o cliente do evento for o da conta dona da cobrança;
-  - status: evento `PAYMENT_RECEIVED`/`PAYMENT_CONFIRMED` → paga; `PAYMENT_OVERDUE` → vencida; `PAYMENT_DELETED` (ou `deleted: true`) → cancelada; `PAYMENT_REFUNDED` → estornada; `PAYMENT_RECEIVED_IN_CASH_UNDONE` → pendente. Demais eventos `PAYMENT_*` usam `payment.status`: `PENDING`/`AWAITING_RISK_ANALYSIS` → pendente, `RECEIVED`/`CONFIRMED`/`RECEIVED_IN_CASH`/`DUNNING_RECEIVED` → paga, `OVERDUE`/`DUNNING_REQUESTED` → vencida, `REFUNDED` → estornada, `DELETED` → cancelada; outros (estorno em andamento, chargeback) não mudam o status local;
-  - idempotente e resistente a ordem: paga só vira estornada (ou pendente quando a baixa em dinheiro é desfeita), estornada é final e cancelada só volta com `PAYMENT_RESTORED`. Reentregas não duplicam a cobrança (trava por id da cobrança no cache) nem alteram `paid_at`;
+  - status: evento `PAYMENT_RECEIVED`/`PAYMENT_CONFIRMED` → paga; `PAYMENT_OVERDUE` → vencida; `PAYMENT_DELETED` (ou `deleted: true`, a não ser que o evento diga que ela foi paga) → cancelada; `PAYMENT_REFUNDED` → estornada; `PAYMENT_RECEIVED_IN_CASH_UNDONE` → pendente. Demais eventos `PAYMENT_*` usam `payment.status`: `PENDING`/`AWAITING_RISK_ANALYSIS` → pendente, `RECEIVED`/`CONFIRMED`/`RECEIVED_IN_CASH`/`DUNNING_RECEIVED` → paga, `OVERDUE`/`DUNNING_REQUESTED` → vencida, `REFUNDED` → estornada, `DELETED` → cancelada; outros (estorno em andamento, chargeback) não mudam o status local;
+  - idempotente e resistente a ordem: paga só vira estornada (ou pendente quando a baixa em dinheiro é desfeita), estornada é final e cancelada só volta com `PAYMENT_RESTORED` ou quando foi paga. Reentregas não duplicam a cobrança (trava por id da cobrança no cache) nem alteram `paid_at`;
+  - tudo o que um evento muda (cobrança, pedido, assinatura anterior, plano e situação da conta) vale junto, numa transação com a conta travada (`settlePayment`): interrompido no meio, nada fica pela metade, e a entrega seguinte, ou a consulta da página de pagamento, faz tudo. A cobrança já paga cujo pedido continua em aberto é terminada do mesmo jeito. Avisos, medição, cupom e indicação rodam num ponto de retorno próprio (`aside`): uma falha neles vai para o log e o pagamento segue;
   - cobrança desconhecida (ex.: mensalidade gerada pela assinatura) é espelhada como pendente e então recebe o status do evento; eventos que não são `PAYMENT_*`, sem `payment.id`, sem valor/vencimento ou de cliente desconhecido são ignorados com 200 (o Asaas pausa a fila quando recebe erros).
 - **Inadimplência**:
   - `overdue_days = 0` desliga. A suspensão atinge contas **ativas** com cobrança vencida há **mais de** N dias (vencimento anterior a hoje − N);
@@ -85,11 +86,23 @@ retomada). Campos do cartão na ordem número → validade → CVV → nome (Bay
   `services.asaas.checkout_lock_wait`, 10 s, e depois recebe "aguarde"), então dois envios simultâneos não criam dois
   pedidos nem duas assinaturas no Asaas; a ativação do pedido pago cancela qualquer outro pedido da conta que tenha
   sobrado (aqui e no Asaas). Mesmo plano e mesma forma (Pix/boleto) com cobrança em aberto reaproveita a cobrança; outra
-  forma ou plano cancela o pedido anterior. **Cancelar pedido** de uma tentativa ainda sem resposta do Asaas
-  confere antes (`reconcile`): cobrada → o plano é ativado; ainda sem saber → "aguarde"; não chegou ao Asaas → cancela. Se o Asaas não
-  responder à remoção, o pedido sai aqui, a fila continua tentando e a mensagem diz isso. Pedido no cartão com a 1ª cobrança ainda pendente não é substituído nos
-  primeiros 10 min (para não cancelar uma cobrança que a operadora ainda vai aprovar). Se mesmo assim uma cobrança de
-  pedido cancelado for paga, fica no log `checkout_paid_after_cancel` para a equipe resolver.
+  forma ou plano cancela o pedido anterior. **Antes de trocar ou cancelar um pedido, ele é conferido no Asaas**, em
+  qualquer forma (`confirmPending`), porque o Pix ou o boleto pode já ter sido pago com o webhook atrasado: pago → o plano
+  dele é ativado, nada mais é cobrado (`OrderPaidException`) e a página diz isso; sem resposta → a troca espera ("Tente de
+  novo em alguns minutos"), e o cancelamento segue, porque o que for pago depois vale (abaixo); o que ainda não se sabe se
+  chegou ao Asaas → "aguarde". Se o Asaas não responder à remoção, o pedido sai aqui, a fila continua tentando e a mensagem
+  diz isso. Pedido no cartão com a 1ª cobrança ainda pendente não é substituído nos primeiros 10 min (para não cancelar uma
+  cobrança que a operadora ainda vai aprovar). No boleto, a página de pagamento e Plano e cobrança dizem para quem já pagou
+  aguardar a compensação.
+- **Pagamento feito sempre vale ou vira um aviso para a equipe** (`activatePending`, `reviewPayment`):
+  - pago depois de o pedido ter sido trocado ou cancelado (o boleto que compensa em até 3 dias úteis): se a conta não tem
+    outro plano pago em vigor, aquele pedido é ativado pelo período pago, a contar do pagamento, **sem renovação** (a
+    assinatura dele saiu do Asaas), e o aviso diz até quando; **Desfazer cancelamento** o renova. O pedido de outro plano feito
+    depois dele continua em aberto e, pago, troca o plano; o do mesmo plano sai;
+  - nos demais casos (a conta já tem outro plano pago, a mensalidade é de um plano já encerrado, a cobrança foi cancelada ou
+    o pedido não existe mais aqui), o pagamento é registrado, fica no log `checkout_paid_after_cancel` e a equipe de cobranças
+    recebe **Pagamento para conferir** (`platform.payment_review`), com o valor, para devolver ou acertar com o cliente;
+  - ao ativar um pedido, as mensalidades dele que venceram antes de o plano valer saem, aqui e no Asaas: não são dívida.
 - **Situação** (`status`, consultada pela página a cada 3–15 s): `refreshPending` atualiza pelo Asaas no máximo a cada
   15 s por pedido, então funciona mesmo sem webhook. Estados: `paid`, `awaiting`, `processing`, `canceled`. Só pedidos
   da própria conta (404 para outras).
@@ -115,6 +128,7 @@ retomada). Campos do cartão na ordem número → validade → CVV → nome (Bay
 ## Testes
 
 - `tests/Feature/AsaasNoAnswerTest.php`: o Asaas de mentira com estado (`tests/Support/FakeAsaas.php`, com os dias passando em `tests/Concerns/BillsWithAsaas.php`) perde respostas: pedido no Pix, no boleto e no cartão, pelo chat do atendimento, cancelar e desfazer o plano, assinatura e avulsa pelo painel, sempre com uma cobrança só no fim.
+- `tests/Feature/PaymentAlwaysCountsTest.php`: pago com o webhook atrasado antes de trocar ou cancelar, boleto pago depois do cartão ou da troca, cobrança já excluída e paga, avisos para a equipe só quando cabem, eventos repetidos, fora de ordem e interrompidos no meio, e as mensalidades de antes do plano.
 - `tests/Feature/CheckoutTest.php`: página de pagamento (Pix com QR Code, boleto com linha digitável e PDF, cartão enviado sem token e nada gravado em banco/log/sessão, próximo vencimento um ano depois do plano anual pago, recusa sem efeito e pausa após recusas, cartão sem resposta não repetido e conferido por referência, descarte após 3 min, isolamento entre contas, só administradores; desde 20/11/2026, envios simultâneos da mesma conta sob a trava, pedido que sobrou cancelado ao ativar outro, cancelar pedido no cartão sem resposta conferindo antes, falhas que não são do cartão sem contar como recusa e com texto genérico, plano na lixeira, documento enviado ao cliente já existente e entrada pelo site só para administradores e planos à venda). Vencimentos comparados com o dia de Brasília (`Dates::today()`), não com o de UTC.
 - `tests/Feature/AsaasIntegrationTest.php`: cliente (sandbox/produção, container, mensagens de erro sem a chave, timeout), teste de conexão pelo painel (`/myAccount/commercialInfo/`), validação ao salvar, assinatura/avulsa pelo painel com valores em reais, recusa do Asaas sem efeito parcial, troca de plano, baixa manual/cancelamento só de cobranças em aberto, webhook (token, eventos desconhecidos/malformados, espelhamento único, idempotência, fora de ordem, mapeamento de status, vínculo por referência sem cruzar contas, sem tenant), suspensão (dias, conta paga, conta do Superadmin, limite "mais de N dias", cobranças só locais marcadas como vencidas) e reativação (só automática, só depois de quitar tudo, sem contar a cobrança de pedido abandonado), pedido pendente preservado quando o Asaas recusa a assinatura, pedido cancelado nunca como assinatura em vigor (ativação do pedido pago, troca pelo painel e avulsa), uma assinatura em vigor por conta mesmo com duplicadas, próximo vencimento acompanhando as mensalidades, suspensão/reativação no histórico da própria conta, datas no fuso de exibição (dia do pagamento, recebido no mês), agendamento diário.
 - `tests/Feature/CouponTest.php`: cadastro dos cupons no Superadmin (validações, código e desconto fixos, exclusão definitiva, permissão de Planos), conferência de cada regra na página de pagamento e pelo link `?cupom=`, valor final no Asaas e nas renovações, uso só com o pagamento, vaga segura pelo pedido (e devolvida ao cancelar, e solta depois de 7 dias), aviso de esgotado uma vez por limite, recusas sem efeito (cupom desligado antes de pagar, cartão recusado), teste grátis, cancelar e desfazer com o cupom, e troca de plano sem ele.

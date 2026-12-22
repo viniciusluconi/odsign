@@ -45,6 +45,12 @@ class Payment extends Model
                 ->where(fn (Builder $oneOff) => $oneOff->whereNotNull('asaas_reference')->orWhereNull('asaas_payment_id'))));
     }
 
+    /** Avulsa (criada pela equipe), e não mensalidade do plano: tem a nossa referência ou só existe aqui. */
+    public function isOneOff(): bool
+    {
+        return $this->asaas_reference !== null || $this->asaas_payment_id === null;
+    }
+
     public function isOwed(): bool
     {
         return self::query()->whereKey($this->id)->owed()->exists();

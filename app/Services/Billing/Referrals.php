@@ -16,6 +16,7 @@ use App\Support\Phone;
 use App\Support\SignupOrigin;
 use App\Support\TaxId;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -175,7 +176,7 @@ class Referrals
             return $referral;
         });
         foreach ($rewards as $reward) {
-            ApplyReferralReward::dispatch($reward->id);
+            $this->applyLater($reward->id);
         }
 
         return $referral;
@@ -201,8 +202,13 @@ class Referrals
         if (self::$applying) {
             return;
         }
-        ReferralReward::where('account_id', $accountId)->where('status', 'pending')->pluck('id')
-            ->each(fn ($id) => ApplyReferralReward::dispatch((int) $id));
+        ReferralReward::where('account_id', $accountId)->where('status', 'pending')->pluck('id')->each(fn ($id) => $this->applyLater((int) $id));
+    }
+
+    /** Pela fila; se nem isso der, a recompensa continua esperando a próxima mensalidade (retryPending). */
+    protected function applyLater(int $rewardId): void
+    {
+        rescue(fn () => Bus::dispatch(new ApplyReferralReward($rewardId)));
     }
 
     /**

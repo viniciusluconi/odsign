@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\CancelAsaasPayment;
 use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
 use App\Models\ActivityLog;
@@ -17,6 +18,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -150,21 +152,26 @@ class BillingService
             } catch (AsaasUncertainException) {
                 throw new RuntimeException(self::NO_ANSWER);
             }
-            $sub->update(['status' => 'active']);
         }
-        $account->update(['plan_id' => $plan->id]);
-
-        // O pedido em aberto e a assinatura anterior (e qualquer outra em vigor: uma por conta) só saem depois que a nova foi
-        // aceita: se o Asaas recusar, tudo continua como estava, aqui e lá.
-        if ($pending?->status === 'pending') {
-            $this->cancelPending($pending);
-        }
-        $this->retireOthers($account, $sub);
-        // Conta suspensa aguardando um plano (fim do período grátis ou do teste): plano pago ou cortesia reativa. Com o
-        // plano gratuito de entrada, não: ele vale só no cadastro.
-        if (($courtesy || $plan->effectivePrice() > 0) && $account->reactivateWithPlan()) {
-            ActivityLog::record('reactivated_plan', $account, ['plan' => $plan->name], 'Reativada com o plano '.$plan->name);
-        }
+        DB::transaction(function () use ($account, $plan, $sub, $pending, $charge, $courtesy) {
+            $this->lockAccount($account->id);
+            if ($charge) {
+                $sub->update(['status' => 'active']);
+            }
+            $account->update(['plan_id' => $plan->id]);
+            // O pedido em aberto e a assinatura anterior (e qualquer outra em vigor: uma por conta) só saem depois que a nova
+            // foi aceita: se o Asaas recusar, tudo continua como estava, aqui e lá.
+            if ($pending?->refresh()->status === 'pending') {
+                $this->dropOrder($pending);
+                $this->removeLater($pending);
+            }
+            $this->retireOthers($account, $sub);
+            // Conta suspensa aguardando um plano (fim do período grátis ou do teste): plano pago ou cortesia reativa. Com o
+            // plano gratuito de entrada, não: ele vale só no cadastro.
+            if (($courtesy || $plan->effectivePrice() > 0) && $account->reactivateWithPlan()) {
+                ActivityLog::record('reactivated_plan', $account, ['plan' => $plan->name], 'Reativada com o plano '.$plan->name);
+            }
+        });
 
         return $sub;
     }
@@ -244,12 +251,14 @@ class BillingService
     }
 
     /**
-     * Tira a assinatura do Asaas pela fila, que tenta de novo até ele confirmar. Uma falha aqui nunca desfaz o pagamento ou
-     * a troca que chamou: a próxima cobrança dela a tira (stopStray).
+     * Tira a assinatura ou a cobrança do Asaas pela fila, que tenta de novo até ele confirmar. Uma falha aqui nunca desfaz o
+     * pagamento ou a troca que chamou: a próxima cobrança da assinatura a tira (stopStray).
      */
-    public function removeLater(Subscription $sub): void
+    public function removeLater(Subscription|Payment $gone): void
     {
-        if ($job = CancelAsaasSubscription::of($sub, $sub->account?->asaas_customer_id)) {
+        $customer = $gone->account?->asaas_customer_id;
+        $job = $gone instanceof Payment ? CancelAsaasPayment::of($gone, $customer) : CancelAsaasSubscription::of($gone, $customer);
+        if ($job) {
             rescue(fn () => Bus::dispatch($job));
         }
     }
@@ -299,6 +308,7 @@ class BillingService
      *                                                 chega pelo webhook)
      *
      * @throws AsaasUncertainException sem resposta do Asaas: o pedido fica aguardando conferência (reconcile)
+     * @throws OrderPaidException o pedido anterior já tinha sido pago: o plano dele está ativo e nada mais foi cobrado
      * @throws CouponException cupom que não pode ser usado (mensagem para a pessoa)
      */
     public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null, ?array $origin = null): array
@@ -339,28 +349,10 @@ class BillingService
         $coupon = trim((string) $couponCode) !== '' ? app(Coupons::class)->check((string) $couponCode, $account, $plan) : null;
         $quote = Coupons::quote($plan, $coupon);
         if ($pending = $account->pendingSubscription()->first()) {
-            // Tentativa que ficou sem resposta do Asaas: confere antes de criar outra (nada de cobrança dupla).
-            if (! $pending->asaas_subscription_id) {
-                $this->reconcile($pending);
-                $pending->refresh();
-                if ($pending->status !== 'pending' && $pending->status !== 'canceled') {
-                    throw new RuntimeException('O pagamento anterior foi aprovado e o plano já está ativo.');
-                }
-                if ($pending->status === 'pending' && ! $pending->asaas_subscription_id) {
-                    throw new RuntimeException(self::waiting($pending));
-                }
-            }
-            // Pedido no cartão: confere no Asaas antes de substituir. Já pago → nada a fazer; cobrança ainda sendo
-            // processada pela operadora (minutos iniciais) → espera, para não cancelar uma cobrança que vai ser aprovada.
-            if ($pending->status === 'pending' && $pending->billing_type === 'CREDIT_CARD' && $pending->asaas_subscription_id) {
-                $first = $this->firstPayment($pending, true);
-                $pending->refresh();
-                if ($pending->status !== 'pending') {
-                    throw new RuntimeException('O pagamento anterior foi aprovado e o plano já está ativo.');
-                }
-                if ($first && $first->status === 'pending' && $pending->created_at?->gt(now()->subMinutes(10))) {
-                    throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
-                }
+            // O que ficou sem resposta do Asaas é conferido antes de tudo.
+            $checked = ! $pending->asaas_subscription_id;
+            if ($checked) {
+                $this->replaceable($pending);
             }
             // Mesmo plano, mesma forma (Pix ou boleto), mesmo cupom e mesmo valor (o desconto do plano pode ter mudado) com
             // cobrança em aberto: reaproveita em vez de gerar outra.
@@ -371,8 +363,13 @@ class BillingService
                     return [$pending, $open];
                 }
             }
+            if (! $checked) {
+                $this->replaceable($pending);
+            }
             // Um pedido em aberto por vez: trocar de plano, de ciclo ou de forma antes de pagar substitui o anterior.
-            $this->cancelPending($pending);
+            if ($pending->status === 'pending' && $this->cancelPending($pending) === null) {
+                $this->replaceable($pending);
+            }
         }
 
         $customer = $this->ensureCustomer($account);
@@ -442,9 +439,33 @@ class BillingService
     }
 
     /**
-     * 1ª cobrança do pedido (a mais antiga que não foi cancelada). Sem ela aqui, ou com `$refresh`, busca no Asaas e
-     * espelha as cobranças (o webhook pode ainda não ter chegado; no cartão ela já pode vir paga, o que ativa o plano).
-     * Falha de rede não impede nada: devolve o que houver localmente.
+     * O pedido em aberto pode dar lugar a outro? Confere no Asaas antes, em qualquer forma: o Pix ou o boleto pode já ter
+     * sido pago com o webhook atrasado, e aí o plano dele é ativado e nada mais é cobrado.
+     *
+     * @throws OrderPaidException ele já foi pago
+     * @throws RuntimeException com o motivo para a pessoa
+     */
+    protected function replaceable(Subscription $pending): void
+    {
+        $known = $this->confirmPending($pending);
+        if (in_array($pending->status, ['active', 'overdue'], true)) {
+            throw new OrderPaidException($pending);
+        }
+        if ($pending->status === 'pending' && ! $known) {
+            throw new RuntimeException($pending->asaas_subscription_id
+                ? 'Não conseguimos conferir agora se o pedido anterior já foi pago. Tente de novo em alguns minutos: nada é cobrado duas vezes.'
+                : self::waiting($pending));
+        }
+        // Cobrança no cartão ainda sendo processada pela operadora (minutos iniciais): espera, para não cancelar uma que vai
+        // ser aprovada.
+        if ($pending->status === 'pending' && $pending->billing_type === 'CREDIT_CARD' && $pending->created_at?->gt(now()->subMinutes(10)) && $this->firstPayment($pending)?->status === 'pending') {
+            throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
+        }
+    }
+
+    /**
+     * 1ª cobrança do pedido (a mais antiga que não foi cancelada). Sem ela aqui, ou com `$refresh`, espelha antes as do Asaas.
+     * Falta de rede não impede nada: devolve o que houver aqui.
      */
     public function firstPayment(Subscription $sub, bool $refresh = false): ?Payment
     {
@@ -452,21 +473,38 @@ class BillingService
         if (! $refresh && ($payment = $local())) {
             return $payment;
         }
+        $this->syncPayments($sub);
+
+        return $local();
+    }
+
+    /**
+     * Espelha aqui as cobranças da assinatura no Asaas, com tudo o que elas mudam: o webhook pode ainda não ter chegado, e a
+     * que já foi paga ativa o plano. Devolve se deu para saber.
+     */
+    protected function syncPayments(Subscription $sub): bool
+    {
         if (! $sub->asaas_subscription_id || ! $this->asaas->configured()) {
-            return $local();
+            return false;
         }
         try {
             $list = $this->asaas->subscriptionPayments($sub->asaas_subscription_id)['data'] ?? [];
+        } catch (\Throwable) {
+            return false;
+        }
+        try {
             foreach (is_array($list) ? $list : [] as $data) {
-                if (is_array($data) && is_string($data['id'] ?? null) && $data['id'] !== '') {
+                if (is_array($data)) {
                     $this->handleWebhook(['event' => 'PAYMENT_CREATED', 'payment' => $data + ['subscription' => $sub->asaas_subscription_id]]);
                 }
             }
-        } catch (\Throwable) {
-            // sem rede: segue com o local
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
         }
 
-        return $local();
+        return true;
     }
 
     /** Link da página de pagamento do Asaas da cobrança em aberto do pedido (pedidos antigos, "cliente escolhe"). */
@@ -515,7 +553,7 @@ class BillingService
             return;
         }
         if ($found) {
-            $this->firstPayment($sub, true);
+            $this->syncPayments($sub);
         } elseif ($sub->created_at?->lt(now()->subMinutes(self::CONFIRM_MINUTES))) {
             $sub->update(['status' => 'canceled']);
         }
@@ -532,13 +570,14 @@ class BillingService
         }
         if (! $pending->asaas_subscription_id) {
             $this->reconcile($pending);
-
-            return $pending->refresh()->status !== 'pending' || $pending->asaas_subscription_id !== null;
+            if ($pending->refresh()->status !== 'pending' || ! $pending->asaas_subscription_id) {
+                return $pending->status !== 'pending';
+            }
         }
-        $this->firstPayment($pending, true);
+        $known = $this->syncPayments($pending);
         $pending->refresh();
 
-        return true;
+        return $known;
     }
 
     /** Por que ainda não dá para trocar nem cancelar um pedido que ficou sem resposta do Asaas. */
@@ -606,104 +645,205 @@ class BillingService
     }
 
     /**
-     * Desiste do pedido em aberto, com as cobranças dele, aqui e no Asaas. Devolve se o Asaas já confirmou; se não, a fila
-     * continua tentando.
+     * Desiste do pedido em aberto, com as cobranças dele, aqui e no Asaas. Devolve se o Asaas já confirmou (false: a fila
+     * continua tentando), ou null se o pedido não estava mais em aberto: pago nesse instante, ele já vale.
      */
-    public function cancelPending(Subscription $sub): bool
+    public function cancelPending(Subscription $sub): ?bool
     {
-        if ($sub->status !== 'pending') {
+        $canceled = DB::transaction(function () use ($sub) {
+            $this->lockAccount($sub->account_id);
+            if ($sub->refresh()->status !== 'pending') {
+                return false;
+            }
+            $this->dropOrder($sub);
+
             return true;
-        }
+        });
+
+        return $canceled ? $this->cancelRemote($sub) : null;
+    }
+
+    protected function dropOrder(Subscription $sub): void
+    {
         $sub->update(['status' => 'canceled']);
         $sub->payments()->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+    }
 
-        return $this->cancelRemote($sub);
+    /** O que mexe em pagamento, pedido e plano da conta acontece um de cada vez, na mesma transação. */
+    protected function lockAccount(int $accountId): void
+    {
+        Account::whereKey($accountId)->lockForUpdate()->value('id');
     }
 
     /**
-     * 1ª cobrança do pedido paga: o pedido vira a assinatura em vigor, a anterior (e qualquer outra em vigor) é
-     * cancelada aqui e no Asaas, e a conta passa para o plano contratado. Devolve se ativou (o aviso "plano ativado"
-     * já diz que o pagamento foi confirmado).
+     * O que acompanha um pagamento sem poder impedi-lo (aviso, medição, cupom, indicação): num ponto de retorno próprio, uma
+     * falha vai para o log e o pagamento segue. A consulta no fim acha também a falha que o próprio serviço engoliu: no
+     * PostgreSQL, sem voltar ao ponto de retorno, ela desfaria a transação inteira.
      */
-    protected function activatePending(Payment $payment): bool
+    protected function aside(\Closure $fn): void
+    {
+        rescue(fn () => DB::transaction(function () use ($fn) {
+            $fn();
+            DB::select('select 1');
+        }));
+    }
+
+    /**
+     * Grava a situação nova da cobrança e tudo o que ela muda (pedido ativado, assinatura e conta em dia ou em atraso,
+     * avisos, medição e indicação), dentro da transação de quem chamou: ou vale inteiro, ou a próxima entrega do Asaas refaz.
+     * Repetido, não muda nada; a cobrança já paga cujo pedido não chegou a ser ativado é terminada aqui.
+     */
+    protected function settlePayment(Payment $payment, string $to, array $changes = [], bool $stray = false): void
+    {
+        $from = $payment->status;
+        $changed = $to !== $from;
+        $payment->fill($changes);
+        // Pagamento do que a conta não devia: pedido trocado ou cancelado, plano já encerrado, cobrança cancelada.
+        $owed = ! $stray && in_array($from, ['pending', 'overdue'], true) && ($payment->isOneOff() || $payment->isOwed());
+        $payment->fill(['status' => $to])->save();
+        $order = $to === 'received' ? $this->activatePending($payment, $changed) : null;
+        if ($changed || $order) {
+            $this->aside(fn () => $this->trackPayment($payment, $to));
+        }
+        if ($changed && $to === 'received' && ! $order) {
+            $this->aside(fn () => app(AccountAlerts::class)->paymentConfirmed($payment));
+            if (! $owed && ! $payment->subscription?->canceledButActive()) {
+                $this->aside(fn () => $this->reviewPayment($payment));
+            }
+        }
+        if ($changed || $order) {
+            $this->aside(fn () => $this->trackReferral($payment, $to));
+        }
+        if ($to === 'overdue') {
+            $payment->subscription()->where('status', 'active')->first()?->update(['status' => 'overdue']);
+            $this->aside(fn () => app(AccountAlerts::class)->paymentOverdue($payment));
+        } elseif ($from === 'overdue' || $to === 'received') {
+            $this->settle($payment);
+        }
+        // Última consulta da transação: se algo antes a tivesse desfeito em silêncio, isto falha e o Asaas entrega de novo.
+        $payment->refresh();
+    }
+
+    /**
+     * 1ª cobrança do pedido paga: ele vira a assinatura em vigor, a anterior (e qualquer outra) e os outros pedidos em aberto
+     * são cancelados aqui e, pela fila, no Asaas, e a conta passa para o plano contratado. Os pedidos e os pagamentos da conta
+     * chegam ao mesmo plano em qualquer ordem.
+     *
+     * Pedido já trocado ou cancelado e pago mesmo assim (o boleto pago no banco, o Pix no mesmo instante): se a conta não tem
+     * outro plano pago, ele vale pelo período pago, sem renovação, porque a assinatura dele saiu do Asaas; a pessoa pode
+     * renovar por Desfazer cancelamento. Devolve o pedido ativado (o aviso "plano ativado" já diz que o pagamento foi
+     * confirmado), ou null.
+     */
+    protected function activatePending(Payment $payment, bool $justPaid): ?Subscription
     {
         $sub = $payment->subscription()->first();
-        if ($sub?->status === 'canceled' && in_array($sub->billing_type, self::CHECKOUT_TYPES, true) && ! $sub->payments()->where('status', 'received')->whereKeyNot($payment->id)->exists()) {
-            // Pedido substituído/cancelado cuja cobrança foi paga mesmo assim (corrida rara): fica no log para a equipe
-            // resolver (ativar o plano à mão ou estornar).
-            ActivityLog::record('checkout_paid_after_cancel', $sub->account, ['plan' => $sub->plan?->name, 'payment' => $payment->id], 'Pagamento recebido de um pedido já cancelado: '.$sub->plan?->name);
+        $account = $sub?->account;
+        $late = $account && $justPaid && $sub->status === 'canceled' && $this->neverValid($sub, $payment) && ! $this->hasPaidPlan($account);
+        if (! $account || ($sub->status !== 'pending' && ! $late)) {
+            return null;
         }
-        if (! $sub || $sub->status !== 'pending') {
-            return false;
-        }
-        $account = $sub->account;
         $this->retireOthers($account, $sub);
-        $sub->update(['status' => 'active']);
+        // Outro pedido da conta ainda aguardando pagamento perde o sentido e nunca vira uma segunda assinatura cobrando. Só o de
+        // outro plano, feito no lugar deste, continua: é o que a pessoa escolheu por último, e pagá-lo troca o plano.
+        Subscription::where('account_id', $account->id)->where('status', 'pending')->whereKeyNot($sub->id)->when($late, fn ($q) => $q->where('plan_id', $sub->plan_id))->get()->each(function (Subscription $other) {
+            $this->dropOrder($other);
+            $this->removeLater($other);
+        });
+        // Mensalidade do pedido que venceu antes de o plano valer não é devida: sai, e a próxima é a que está em aberto.
+        $open = $sub->payments()->whereKeyNot($payment->id)->whereIn('status', ['pending', 'overdue'])->orderBy('due_date')->get();
+        [$before, $open] = $open->partition(fn (Payment $p) => $p->due_date->toDateString() < Dates::today());
+        $before->each(function (Payment $old) {
+            $old->update(['status' => 'canceled']);
+            $this->removeLater($old);
+        });
+        $until = $late ? self::nextDue(max(Dates::today(), $payment->due_date->toDateString()), $sub->plan) : null;
+        $sub->update(['status' => 'active', 'next_due_date' => $until ?? $open->first()?->due_date ?? $sub->next_due_date]
+            + ($late ? ['canceled_at' => now(), 'ends_at' => $until] : []));
         $account->update(['plan_id' => $sub->plan_id]);
-        // Outro pedido da conta ainda aguardando pagamento (sobra de uma corrida antiga) perde o sentido: cancelado aqui e
-        // no Asaas, para nunca virar uma segunda assinatura cobrando.
-        Subscription::where('account_id', $account->id)->where('status', 'pending')->whereKeyNot($sub->id)->get()
-            ->each(fn (Subscription $other) => $this->cancelPending($other));
-        ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
-        // Cupom: o uso conta agora, com o pagamento confirmado. Uma falha aqui nunca impede a ativação.
-        try {
-            app(Coupons::class)->redeem($sub);
-        } catch (\Throwable $e) {
-            report($e);
+        if ($late) {
+            $this->removeLater($sub);
         }
+        ActivityLog::record('checkout_paid', $account, array_filter(['plan' => $sub->plan?->name, 'until' => $until]), $late
+            ? 'Pagamento de um pedido já cancelado: plano '.$sub->plan?->name.' ativo até '.Dates::date($until).', sem renovação'
+            : 'Plano ativado após o pagamento: '.$sub->plan?->name);
+        // Cupom: o uso conta agora, com o pagamento confirmado.
+        $this->aside(fn () => app(Coupons::class)->redeem($sub));
         // Suspensa aguardando um plano (fim do período grátis ou do teste): o pagamento reativa a conta.
         if ($account->reactivateWithPlan()) {
             ActivityLog::record('reactivated_plan', $account, ['plan' => $sub->plan?->name], 'Reativada após contratar o plano '.$sub->plan?->name, true);
         }
         // Sino: "plano ativado" para os administradores da conta e "plano contratado" para a equipe de cobranças.
-        app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id);
-        app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value, $sub->coupon()->value('code'));
+        $this->aside(fn () => app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id, $until));
+        $this->aside(fn () => app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value, $sub->coupon()->value('code')));
 
-        return true;
+        return $sub;
+    }
+
+    /** Pedido da contratação online que nunca chegou a valer (este é o primeiro pagamento dele). */
+    protected function neverValid(Subscription $sub, Payment $payment): bool
+    {
+        return $sub->canceled_at === null && in_array($sub->billing_type, self::CHECKOUT_TYPES, true)
+            && ! $sub->payments()->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
+    }
+
+    /** Plano pago (ou cortesia) em vigor na conta. */
+    protected function hasPaidPlan(Account $account): bool
+    {
+        $sub = $account->subscription()->first();
+
+        return $sub && ($sub->courtesy || $sub->status === 'courtesy' || $sub->effectiveValue() > 0);
+    }
+
+    /** Dinheiro recebido que não liberou nada: fica no log da conta e no sino da equipe de cobranças, para devolver ou acertar. */
+    protected function reviewPayment(Payment $payment): void
+    {
+        $sub = $payment->subscription;
+        $plan = $sub?->plan?->name;
+        $of = match (true) {
+            $payment->isOneOff() => 'de uma cobrança já cancelada',
+            ! $sub => 'de um pedido que não existe mais',
+            $sub->status === 'canceled' => 'do plano '.$plan.', já cancelado',
+            default => 'de uma cobrança já cancelada',
+        };
+        ActivityLog::record('checkout_paid_after_cancel', $payment->account, ['plan' => $plan, 'payment' => $payment->id, 'value' => (float) $payment->value], 'Pagamento '.$of.', para devolver ou acertar com o cliente', true);
+        app(PlatformAlerts::class)->paymentToReview($payment, $of);
     }
 
     /**
      * Funil (relatório Origem e conversões): o 1º pagamento da conta, as renovações (cobranças de assinatura depois da
-     * primeira; as avulsas não contam) e os estornos, com o valor. Nunca interrompe a baixa.
+     * primeira; as avulsas não contam) e os estornos, com o valor.
      */
     protected function trackPayment(Payment $payment, string $to): void
     {
-        ConversionTracker::safely(function (ConversionTracker $t) use ($payment, $to) {
-            $account = $payment->account;
-            if (! $account) {
-                return;
-            }
-            $value = ConversionTracker::cents($payment->value);
-            if ($to === 'refunded') {
-                $t->record($account, 'estorno', 'pay:'.$payment->id, $value);
-
-                return;
-            }
-            if ($to !== 'received') {
-                return;
-            }
-            $first = ! Payment::where('account_id', $account->id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
-            if ($first) {
-                $t->record($account, 'pagamento_1', 'primeiro', $value, $payment->paid_at);
-            } elseif ($payment->subscription_id) {
-                $t->record($account, 'renovacao', 'pay:'.$payment->id, $value, $payment->paid_at);
-            }
-        });
+        $account = $payment->account;
+        if (! $account || ! in_array($to, ['received', 'refunded'], true)) {
+            return;
+        }
+        $tracker = app(ConversionTracker::class);
+        $value = ConversionTracker::cents($payment->value);
+        if ($to === 'refunded') {
+            $tracker->record($account, 'estorno', 'pay:'.$payment->id, $value);
+        } elseif ($this->isFirstPaid($payment)) {
+            $tracker->record($account, 'pagamento_1', 'primeiro', $value, $payment->paid_at);
+        } elseif ($payment->subscription_id) {
+            $tracker->record($account, 'renovacao', 'pay:'.$payment->id, $value, $payment->paid_at);
+        }
     }
 
     /**
      * Programa de indicação (Referrals): o 1º pagamento da conta (cobrança de assinatura) concede o mês grátis às duas
-     * contas, já com o plano ativado; o estorno dele revoga o que não foi usado. Nunca interrompe a baixa.
+     * contas, já com o plano ativado; o estorno dele revoga o que não foi usado.
      */
     protected function trackReferral(Payment $payment, string $to): void
     {
-        if (! in_array($to, ['received', 'refunded'], true)) {
-            return;
+        if (in_array($to, ['received', 'refunded'], true)) {
+            app(Referrals::class)->paymentChanged($payment->fresh() ?? $payment, $to, $to === 'received' && $this->isFirstPaid($payment));
         }
-        Referrals::safely(function (Referrals $r) use ($payment, $to) {
-            $first = $to === 'received' && ! Payment::where('account_id', $payment->account_id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
-            $r->paymentChanged($payment->fresh() ?? $payment, $to, $first);
-        });
+    }
+
+    protected function isFirstPaid(Payment $payment): bool
+    {
+        return ! Payment::where('account_id', $payment->account_id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
     }
 
     /**
@@ -722,11 +862,15 @@ class BillingService
             if ($payment && $this->confirmPayment($payment)) {
                 return $payment;
             }
-            $payment ??= $account->payments()->create($data + ['subscription_id' => $account->subscription()->first()?->id, 'status' => 'pending']);
+            $payment ??= DB::transaction(function () use ($account, $data, $customer) {
+                $new = $account->payments()->create($data + ['subscription_id' => $account->subscription()->first()?->id, 'status' => 'pending']);
+                $customer && $new->update(['asaas_reference' => 'pay:'.$new->id]);
+
+                return $new;
+            });
             if (! $customer) {
                 return $payment;
             }
-            $payment->update(['asaas_reference' => 'pay:'.$payment->id]);
             try {
                 $remote = $this->asaas->createPayment([
                     'customer' => $customer,
@@ -798,11 +942,7 @@ class BillingService
         if ($payment->asaas_payment_id && $this->asaas->configured()) {
             $this->asaas->removePayment($payment->asaas_payment_id);
         }
-        $from = $payment->status;
-        $payment->update(['status' => 'canceled']);
-        if ($from === 'overdue') {
-            $this->settle($payment);
-        }
+        $this->settleNow($payment, 'canceled');
     }
 
     public function markPaid(Payment $payment): void
@@ -814,14 +954,18 @@ class BillingService
         if ($payment->asaas_payment_id && $this->asaas->configured()) {
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
-        $payment->update(['status' => 'received', 'paid_at' => now()]);
-        $this->trackPayment($payment->fresh(), 'received');
-        $activated = $this->activatePending($payment);
-        $this->trackReferral($payment, 'received');
-        $this->settle($payment);
-        if (! $activated) {
-            app(AccountAlerts::class)->paymentConfirmed($payment);
-        }
+        $this->settleNow($payment, 'received', ['paid_at' => now()]);
+    }
+
+    /** A equipe cancelou a cobrança ou deu baixa nela (o webhook do Asaas pode ter chegado antes, e aí já está feito). */
+    protected function settleNow(Payment $payment, string $to, array $changes = []): void
+    {
+        DB::transaction(function () use ($payment, $to, $changes) {
+            $this->lockAccount($payment->account_id);
+            if (in_array($payment->refresh()->status, ['pending', 'overdue'], true)) {
+                $this->settlePayment($payment, $to, $changes);
+            }
+        });
     }
 
     /**
@@ -843,74 +987,75 @@ class BillingService
 
     protected function applyPaymentEvent(string $event, array $data): void
     {
-        $remoteStatus = is_string($data['status'] ?? null) ? $data['status'] : '';
-        $target = ($data['deleted'] ?? false) === true ? 'canceled' : (self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[$remoteStatus] ?? null);
-
-        $sub = $this->findSubscription($data);
-        $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data);
-        if ($this->isStray($data, $sub)) {
-            if (in_array($target, ['pending', 'overdue'], true)) {
-                $this->stopStray(self::text($data, 'subscription'));
-            }
-            // De um pedido que não existe mais aqui, só interessa o que foi pago (e a cobrança já espelhada que sai do Asaas).
-            if (! $sub && $target !== 'received' && ! ($payment && $target === 'canceled')) {
+        $target = self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[self::text($data, 'status')] ?? null;
+        // Excluída lá, a não ser que o evento diga que ela foi paga: o boleto pago no banco pode chegar depois da exclusão.
+        if (($data['deleted'] ?? false) === true && $target !== 'received') {
+            $target = 'canceled';
+        }
+        DB::transaction(function () use ($event, $data, $target) {
+            if (! $accountId = $this->accountOf($data)) {
                 return;
             }
-        }
-        $payment ??= $this->mirrorPayment($data, $sub);
-        if (! $payment) {
-            return;
-        }
+            $this->lockAccount($accountId);
+            $sub = $this->findSubscription($data);
+            $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data);
+            $stray = $this->isStray($data, $sub);
+            if ($stray) {
+                if (in_array($target, ['pending', 'overdue'], true)) {
+                    $this->stopStray(self::text($data, 'subscription'));
+                }
+                // De um pedido que não existe mais aqui, só interessa o que foi pago (e a cobrança já espelhada que sai do
+                // Asaas).
+                if (! $sub && $target !== 'received' && ! ($payment && $target === 'canceled')) {
+                    return;
+                }
+            }
+            $payment ??= $this->mirrorPayment($data, $sub, $accountId);
+            if (! $payment) {
+                return;
+            }
 
-        $from = $payment->status;
-        $to = $target && $this->canTransition($from, $target, $event) ? $target : $from;
-        $changes = [];
-        if (is_numeric($data['value'] ?? null)) {
-            $changes['value'] = round((float) $data['value'], 2);
-        }
-        if ($due = $this->date($data['dueDate'] ?? null)) {
-            $changes['due_date'] = $due;
-        }
-        if (is_string($data['invoiceUrl'] ?? null) && $data['invoiceUrl'] !== '') {
-            $changes['invoice_url'] = $data['invoiceUrl'];
-        }
-        if (! $payment->subscription_id && $sub && (int) $sub->account_id === (int) $payment->account_id) {
-            $changes['subscription_id'] = $sub->id;
-        }
-        if (($data['externalReference'] ?? null) === 'pay:'.$payment->id) {
-            $changes['asaas_reference'] = $data['externalReference'];
-        }
-        if ($to !== $from) {
-            $changes['status'] = $to;
-            if ($to === 'received') {
+            $from = $payment->status;
+            $to = $target && $this->canTransition($from, $target, $event) ? $target : $from;
+            $changes = [];
+            if (is_numeric($data['value'] ?? null)) {
+                $changes['value'] = round((float) $data['value'], 2);
+            }
+            if ($due = $this->date($data['dueDate'] ?? null)) {
+                $changes['due_date'] = $due;
+            }
+            if (self::text($data, 'invoiceUrl') !== '') {
+                $changes['invoice_url'] = $data['invoiceUrl'];
+            }
+            if (! $payment->subscription_id && $sub && (int) $sub->account_id === (int) $payment->account_id) {
+                $changes['subscription_id'] = $sub->id;
+            }
+            if (($data['externalReference'] ?? null) === 'pay:'.$payment->id) {
+                $changes['asaas_reference'] = $data['externalReference'];
+            }
+            if ($to !== $from && $to === 'received') {
                 $changes['paid_at'] = $this->paidAt($this->date($data['paymentDate'] ?? null) ?? $this->date($data['clientPaymentDate'] ?? null));
-            } elseif (in_array($to, ['pending', 'overdue'], true)) {
+            } elseif ($to !== $from && in_array($to, ['pending', 'overdue'], true)) {
                 $changes['paid_at'] = null;
             }
-        }
-        $payment->update($changes);
+            $this->settlePayment($payment, $to, $changes, $stray);
+            $this->trackNextDue($payment, $data);
+            // Mensalidade nova em aberto: a recompensa da indicação que espera por ela é aplicada (pela fila).
+            if ($payment->status === 'pending' && $payment->subscription_id) {
+                $this->aside(fn () => app(Referrals::class)->retryPending((int) $payment->account_id));
+            }
+        });
+    }
 
-        if ($to !== $from) {
-            $this->trackPayment($payment, $to);
-            if ($to === 'received' && ! $this->activatePending($payment)) {
-                app(AccountAlerts::class)->paymentConfirmed($payment);
-            }
-            $this->trackReferral($payment, $to);
-            if ($to === 'overdue') {
-                $sub = $payment->subscription;
-                if ($sub?->status === 'active') {
-                    $sub->update(['status' => 'overdue']);
-                }
-                app(AccountAlerts::class)->paymentOverdue($payment);
-            } elseif ($from === 'overdue' || $to === 'received') {
-                $this->settle($payment);
-            }
-        }
-        $this->trackNextDue($payment, $data);
-        // Mensalidade nova em aberto: a recompensa da indicação que espera por ela é aplicada (pela fila).
-        if ($payment->status === 'pending' && $payment->subscription_id) {
-            Referrals::safely(fn (Referrals $r) => $r->retryPending((int) $payment->account_id));
-        }
+    /** A conta do evento: a da cobrança ou da assinatura já conhecidas ou a do cliente do Asaas. */
+    protected function accountOf(array $data): ?int
+    {
+        $remote = self::text($data, 'subscription');
+        $customer = self::text($data, 'customer');
+
+        return Payment::where('asaas_payment_id', $data['id'])->value('account_id')
+            ?? ($remote !== '' ? Subscription::where('asaas_subscription_id', $remote)->value('account_id') : null)
+            ?? ($customer !== '' ? Account::where('asaas_customer_id', $customer)->value('id') : null);
     }
 
     /**
@@ -928,7 +1073,7 @@ class BillingService
         }
         $due = $payment->due_date->copy();
         $next = match ($payment->status) {
-            'received' => $sub->plan?->cycle === 'yearly' ? $due->addYearNoOverflow() : $due->addMonthNoOverflow(),
+            'received' => Carbon::parse(self::nextDue($due->toDateString(), $sub->plan)),
             'pending', 'overdue' => $due,
             default => null,
         };
@@ -942,16 +1087,24 @@ class BillingService
         }
     }
 
+    /** Vencimento seguinte ao do dia informado, no ciclo do plano (o fim do mês não passa para o outro). */
+    public static function nextDue(string $due, ?Plan $plan): string
+    {
+        $date = Carbon::parse($due);
+
+        return ($plan?->cycle === 'yearly' ? $date->addYearNoOverflow() : $date->addMonthNoOverflow())->toDateString();
+    }
+
     /**
      * Pago tem precedência: paga só muda para estornada (ou volta a pendente se a baixa em dinheiro foi desfeita);
-     * estornada é final; cancelada só volta com PAYMENT_RESTORED.
+     * estornada é final; cancelada volta com PAYMENT_RESTORED ou quando foi paga mesmo assim (o dinheiro entrou).
      */
     protected function canTransition(string $from, string $to, string $event): bool
     {
         return match ($from) {
             'received' => $to === 'refunded' || ($to === 'pending' && $event === 'PAYMENT_RECEIVED_IN_CASH_UNDONE'),
             'refunded' => false,
-            'canceled' => $event === 'PAYMENT_RESTORED' && in_array($to, ['pending', 'overdue'], true),
+            'canceled' => $to === 'received' || ($event === 'PAYMENT_RESTORED' && in_array($to, ['pending', 'overdue'], true)),
             default => true,
         };
     }
@@ -972,15 +1125,10 @@ class BillingService
     }
 
     /** Cobrança gerada pelo Asaas (ex.: mensalidade da assinatura) que ainda não existe aqui. */
-    protected function mirrorPayment(array $data, ?Subscription $sub): ?Payment
+    protected function mirrorPayment(array $data, ?Subscription $sub, int $accountId): ?Payment
     {
         $due = $this->date($data['dueDate'] ?? null);
         if (! $due || ! is_numeric($data['value'] ?? null)) {
-            return null;
-        }
-        $customer = is_string($data['customer'] ?? null) && $data['customer'] !== '' ? $data['customer'] : null;
-        $accountId = $sub?->account_id ?? ($customer ? Account::where('asaas_customer_id', $customer)->value('id') : null);
-        if (! $accountId) {
             return null;
         }
 
