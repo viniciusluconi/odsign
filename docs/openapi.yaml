@@ -3094,6 +3094,7 @@ components:
             - "copy_sent"
             - "access_code_failed"
             - "access_code_verified"
+            - "not_sent"
             - "delivery_failed"
             - "whatsapp_sent"
             - "whatsapp_code_sent"

@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\Cache;
  * - Antes de sair, confere se o aviso ainda faz sentido: a fila pode voltar horas depois, com o envelope anulado, a pessoa já
  *   tendo assinado ou trocada na correção, e os avisos parados não chegam todos de uma vez.
  * - A trilha só diz que o convite saiu pelo WhatsApp ou por SMS depois que o canal o aceitou, com a hora em que isso
- *   aconteceu. O e-mail entra na trilha ao ir para a fila; recusado, a recusa também entra (EnvelopeAlerts::mailFailed).
+ *   aconteceu. O e-mail entra na trilha ao ir para a fila; se não sai (notSent) ou é recusado (EnvelopeAlerts::mailFailed), a
+ *   trilha diz também isso.
  */
 class QueuedNotices
 {
@@ -183,6 +184,25 @@ class QueuedNotices
         };
     }
 
+    /**
+     * O e-mail que perdeu o sentido na fila: a trilha registrou o envio, então registra também que ele não saiu.
+     *
+     * @param  array{notice: string, action: string, envelope: string, recipient: int}  $about
+     */
+    public function notSent(array $about, string $to, string $why): void
+    {
+        [$e, $r] = $this->find($about['envelope'], $about['recipient']);
+        if ($e && $r && self::TRAIL[$about['notice']][0]) {
+            $this->audit->system($e, 'not_sent', self::mailName($about['action'])." a {$r->name} [{$to}] não saiu: {$why}", $r);
+        }
+    }
+
+    /** O aviso por e-mail, para a trilha dizer que ele não saiu ou não chegou. */
+    public static function mailName(string $action): string
+    {
+        return (['signing_invite' => 'Convite', 'signing_reminder' => 'Lembrete'][$action] ?? 'Aviso de documento concluído').' por e-mail';
+    }
+
     /** Em correção, o convite que ainda não saiu espera: enviada, sai o novo no lugar; desistindo dela, sai este mesmo. */
     public function waitsForCorrection(WhatsappMessage $m): bool
     {
@@ -230,7 +250,9 @@ class QueuedNotices
     {
         [$action, $what] = self::TRAIL[$notice];
         if ($action) {
-            $this->audit->log($e, $action, $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel()), $r, $notice === self::INVITE ? $r->invitationTerms() : [], system: $system);
+            $text = $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel());
+            $terms = $notice === self::INVITE ? $r->invitationTerms() : [];
+            $system ? $this->audit->system($e, $action, $text, $r, $terms) : $this->audit->log($e, $action, $text, $r, $terms);
         }
     }
 
@@ -240,12 +262,12 @@ class QueuedNotices
         $to = "{$r->name} [".Phone::mask($r->phone).']';
         if ($m->action === 'signing_whatsapp') {
             $sha = $m->signing?->pdf_sha256;
-            $this->audit->log($e, 'whatsapp_signing_sent', "{$label} enviado pelo WhatsApp a {$to}, com o documento em PDF (SHA-256 {$sha})", $r, ['pdf_sha256' => $sha], $sha, system: true);
+            $this->audit->system($e, 'whatsapp_signing_sent', "{$label} enviado pelo WhatsApp a {$to}, com o documento em PDF (SHA-256 {$sha})", $r, ['pdf_sha256' => $sha], $sha);
         } elseif ($m->action === 'signing_whatsapp_signed' || $m->action === 'signing_whatsapp_document') {
-            $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$to}".($m->action === 'signing_whatsapp_document' ? ', na conversa aberta pela assinatura' : ''), $r, system: true);
+            $this->audit->system($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$to}".($m->action === 'signing_whatsapp_document' ? ', na conversa aberta pela assinatura' : ''), $r);
         } elseif ($label) {
             [$action, $channel] = $m instanceof SmsMessage ? ['sms_sent', 'SMS'] : ['whatsapp_sent', 'WhatsApp'];
-            $this->audit->log($e, $action, "{$label} enviado por {$channel} a {$to}", $r, system: true);
+            $this->audit->system($e, $action, "{$label} enviado por {$channel} a {$to}", $r);
         }
     }
 

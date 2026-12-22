@@ -15,11 +15,13 @@ trait RunsTheQueue
         config(['queue.default' => 'database']);
     }
 
-    /** O que já está na hora de sair; o que volta para a fila espera a próxima chamada. */
+    /**
+     * O que já está na hora de sair; o que volta para a fila espera a próxima chamada. Limite de memória folgado: com o de
+     * 128 MB, o processo da suíte inteira pararia a fila no primeiro job.
+     */
     protected function work(): void
     {
-        // --memory: na suíte inteira, o processo dos testes passa dos 128 MB em que o worker para depois de um job.
-        Artisan::call('queue:work', ['--stop-when-empty' => true, '--memory' => 4096, '--queue' => 'default,slow', '--tries' => 3, '--sleep' => 0]);
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--queue' => 'default,slow', '--tries' => 3, '--sleep' => 0, '--memory' => 4096]);
     }
 
     /** Integração de e-mail Hostinger ligada, sem o Mail::fake do TestCase: o e-mail passa pelo transporte (Http::fake). */
