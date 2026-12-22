@@ -511,7 +511,8 @@ class Recipient extends Model
      */
     public function invitationTerms(): array
     {
-        return ['type' => (string) $this->type, 'channel' => $this->channel(), 'auth' => $this->authMethods()];
+        // Quem tem e-mail recebe por ele; o envio pelo celular, junto, tem linha própria na trilha (QueuedNotices).
+        return ['type' => (string) $this->type, 'channel' => $this->email ? 'email' : $this->channel(), 'auth' => $this->authMethods()];
     }
 
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */

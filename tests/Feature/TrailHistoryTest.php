@@ -160,6 +160,18 @@ class TrailHistoryTest extends TestCase
         $this->assertStringContainsString('Forma de autenticação: Assinatura na tela', $invites[2]);
     }
 
+    /** Pela API, a mesma pessoa pode ter e-mail e celular: a forma de envio é a do contato que a linha mostra. */
+    public function test_the_channel_is_the_one_of_the_contact_in_the_line(): void
+    {
+        $this->whatsappReady();
+        [, $token] = ApiToken::issue(User::factory()->create(), 'teste');
+        $id = $this->withToken($token)->post('/api/v1/envelopes', ['subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'send' => 1,
+            'recipients' => [['name' => 'Maria', 'email' => 'maria@teste.test', 'phone' => '11 98765-4321', 'channel' => 'whatsapp', 'auth_method' => 'link']]], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+        $history = $this->history(Envelope::withoutGlobalScopes()->findOrFail($id));
+        $this->assertContains('Convite enviado a Maria [maria@teste.test] para assinar, via e-mail. Forma de autenticação: Link pessoal.', $history);
+        $this->assertCount(1, $history->filter(fn ($line) => str_contains($line, 'WhatsApp') && str_contains($line, 'Maria')), 'a mensagem do celular tem a linha dela');
+    }
+
     public function test_only_phone_numbers_are_hidden(): void
     {
         $env = $this->sent(User::factory()->create(), [$this->person('Ana', 'ana@teste.test')])->load('auditEvents');
