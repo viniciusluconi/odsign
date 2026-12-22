@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
@@ -219,6 +220,7 @@ class EnvelopeApiController extends Controller
             default => $package->file($envelope, $kind),
         };
         abort_unless($file, 404, $kind === 'timestamp' ? 'Carimbo do tempo ainda não emitido.' : 'Documento ainda não concluído.');
+        app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }

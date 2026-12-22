@@ -503,6 +503,17 @@ class Recipient extends Model
         return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
     }
 
+    /**
+     * O que vale no convite de agora, guardado no registro dele na trilha: uma correção pode trocar depois a participação, a
+     * forma de envio e a de autenticação.
+     *
+     * @return array{type: string, channel: string, auth: list<string>}
+     */
+    public function invitationTerms(): array
+    {
+        return ['type' => (string) $this->type, 'channel' => $this->channel(), 'auth' => $this->authMethods()];
+    }
+
     /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {

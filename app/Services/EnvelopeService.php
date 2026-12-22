@@ -638,7 +638,7 @@ class EnvelopeService
             ])->save();
         });
 
-        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
+        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, ['expires_at' => $envelope->expires_at?->toIso8601String()], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
         // Funil: o 1º envelope enviado a outra pessoa (a correção e o envio só para si não contam).
@@ -706,7 +706,7 @@ class EnvelopeService
                 $token = $corrected && $alreadyInvited ? $r->repeatToken() : $r->issueToken();
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
-                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
+                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r, $r->invitationTerms());
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
                 // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
                 app(EnvelopeAlerts::class)->actionRequired($envelope, $r, $corrected);

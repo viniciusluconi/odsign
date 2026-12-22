@@ -370,7 +370,8 @@ class WhatsAppSigningTest extends TestCase
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp_document')->sole()->counts_quota);
         $this->assertFalse(WhatsappMessage::where('action', 'envelope_completed')->exists(), 'sem o aviso com link para quem assinou pelo WhatsApp');
         foreach (['whatsapp_signing_clicked', 'consented', 'tax_id_informed', 'signed', 'completed'] as $action) {
-            $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', $action)->exists(), $action);
+            $event = AuditEvent::where('envelope_id', $env->id)->where('action', $action)->sole();
+            $this->assertSame([null, null], [$event->ip, $event->user_agent], "{$action}: quem chama é o servidor da Meta, não a pessoa");
         }
 
         // 5. A Meta reenvia o mesmo webhook, ou a pessoa toca de novo em Assinar: nada muda, só a resposta curta.

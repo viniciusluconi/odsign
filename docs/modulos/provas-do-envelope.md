@@ -78,6 +78,23 @@ Antes, o número era o de uma junção feita na hora do envio e jogada fora, que
 estava em curso recebe o número certo na conclusão. **O já concluído fica como está**: o número impresso nele não muda, e o
 `LEIA-ME.txt` explica a diferença. Teste: `OriginalDocumentTest`.
 
+## O histórico conta o que aconteceu (22/12/2026)
+
+Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger`; quem escreve a linha é `Trail::describe`.
+
+- **Quem agiu.** Pela página de assinatura (`signing.*`), é sempre o destinatário, com o nome, o e-mail e o IP dele. A sessão do
+  ODSign aberta no mesmo navegador não conta: pode ser de outra pessoa, até de outra conta. Nos registros de antes que levaram a
+  sessão, a tela e a API mostram o destinatário (`Presenter::audit`), e a trilha imprime o IP. Na assinatura pelo WhatsApp não há IP:
+  quem chama o webhook é o servidor da Meta.
+- **O que valia na hora.** O registro do convite guarda a participação, a forma de envio e a de autenticação
+  (`Recipient::invitationTerms`), e o do envio, o prazo. Uma correção muda o envelope, não o que já aconteceu; o prazo novo aparece
+  na linha "corrigido e reenviado", e o convite de quem saiu continua lá. Registro antigo, sem esses dados, só é completado se a
+  pessoa não foi corrigida depois.
+- **Celular** sempre parcialmente oculto na trilha, também o de antes da correção e o de quem saiu.
+- **Downloads** entram no histórico por qualquer caminho: tela, link, API e app (`source` diz qual). Exibir na página não conta.
+- **Nome da ação** em `AuditEvent::ACTION_LABELS`, de onde também sai a lista do contrato da API: ação nova sem nome reprova
+  `TrailHistoryTest`.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
