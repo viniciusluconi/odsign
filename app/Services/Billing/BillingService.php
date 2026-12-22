@@ -355,8 +355,8 @@ class BillingService
                 $this->replaceable($pending);
             }
             // Mesmo plano, mesma forma (Pix ou boleto), mesmo cupom e mesmo valor (o desconto do plano pode ter mudado) com
-            // cobrança em aberto: reaproveita em vez de gerar outra.
-            if ($pending->status === 'pending' && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType
+            // cobrança em aberto: reaproveita em vez de gerar outra. O pedido já vencido há dias dá lugar a um novo.
+            if ($pending->status === 'pending' && ! self::expired($pending) && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType
                 && (int) $pending->coupon_id === (int) $coupon?->id && abs($pending->effectiveValue() - $quote['value']) < 0.005) {
                 $open = $this->firstPayment($pending);
                 if ($open && in_array($open->status, ['pending', 'overdue'], true)) {
@@ -578,6 +578,52 @@ class BillingService
         $pending->refresh();
 
         return $known;
+    }
+
+    /** Dias, depois do vencimento da 1ª cobrança, até o pedido não pago sair. */
+    public const ORDER_DAYS = 7;
+
+    /** Pedido que já devia ter saído: não é mais reaproveitado, e a rotina o cancela (sweepOrders). */
+    public static function expired(Subscription $order): bool
+    {
+        return $order->status === 'pending' && ($order->next_due_date ?? $order->created_at)->toDateString() < self::expiryLimit();
+    }
+
+    protected static function expiryLimit(): string
+    {
+        return Carbon::parse(Dates::today())->subDays(self::ORDER_DAYS)->toDateString();
+    }
+
+    /**
+     * Rotina de hora em hora (billing:pending-orders). O que ficou sem resposta do Asaas é conferido de novo. O pedido que
+     * venceu há mais de ORDER_DAYS sai, aqui e lá: a assinatura dele geraria uma cobrança por mês de um plano que a pessoa
+     * nunca teve. Antes, ele é conferido: o que já foi pago ativa o plano, e sem resposta do Asaas fica para a próxima vez.
+     *
+     * @return array{found: int, expired: int}
+     */
+    public function sweepOrders(): array
+    {
+        $done = ['found' => 0, 'expired' => 0];
+        if (! $this->asaas->configured()) {
+            return $done;
+        }
+        Subscription::where('status', 'pending')->where(fn ($q) => $q->whereNull('asaas_subscription_id')->orWhereNull('next_due_date')->orWhereDate('next_due_date', '<', self::expiryLimit()))
+            ->orderBy('id')->get()->each(function (Subscription $order) use (&$done) {
+                rescue(function () use ($order, &$done) {
+                    $unanswered = ! $order->asaas_subscription_id;
+                    $known = $this->confirmPending($order);
+                    $done['found'] += $unanswered && $order->asaas_subscription_id ? 1 : 0;
+                    if ($known && self::expired($order) && $this->cancelPending($order) !== null) {
+                        ActivityLog::record('checkout_expired', $order->account, ['plan' => $order->plan?->name], 'Pedido do plano '.$order->plan?->name.' cancelado: a cobrança venceu e não foi paga em '.self::ORDER_DAYS.' dias', true);
+                        $done['expired']++;
+                    }
+                });
+            });
+        Payment::unconfirmed()->orderBy('id')->get()->each(function (Payment $payment) use (&$done) {
+            $done['found'] += rescue(fn () => $this->linkPayment($payment), false, false) ? 1 : 0;
+        });
+
+        return $done;
     }
 
     /** Por que ainda não dá para trocar nem cancelar um pedido que ficou sem resposta do Asaas. */

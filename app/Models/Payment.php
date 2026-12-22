@@ -32,17 +32,18 @@ class Payment extends Model
     }
 
     /**
-     * Cobranças que a conta deve: fora as de um pedido que ainda não foi pago e as mensalidades de uma assinatura já
-     * cancelada (o plano não vale mais, e elas estão saindo do Asaas). A avulsa conta sempre, também a que só existe aqui.
+     * Cobranças que a conta deve: fora as de um pedido que ainda não foi pago, as mensalidades de uma assinatura já
+     * cancelada (o plano não vale mais, e elas estão saindo do Asaas) e a avulsa que o Asaas ainda não confirmou. A avulsa
+     * conta sempre, também depois de trocar de plano, e a que só existe aqui.
      */
     public function scopeOwed(Builder $query): Builder
     {
-        $status = fn (string $not, array $list) => fn (Builder $s) => $s->{$not}('status', $list);
+        $confirmed = fn (Builder $q) => $q->whereNotNull('asaas_payment_id')->orWhereNull('asaas_reference');
+        $oneOff = fn (Builder $q) => $q->whereNotNull('asaas_reference')->orWhereNull('asaas_payment_id');
 
-        return $query->where(fn (Builder $q) => $q->whereNull('subscription_id')
-            ->orWhereHas('subscription', $status('whereNotIn', ['pending', 'canceled']))
-            ->orWhere(fn (Builder $o) => $o->whereHas('subscription', $status('whereIn', ['canceled']))
-                ->where(fn (Builder $oneOff) => $oneOff->whereNotNull('asaas_reference')->orWhereNull('asaas_payment_id'))));
+        return $query->where($confirmed)->where(fn (Builder $q) => $q->whereNull('subscription_id')
+            ->orWhereHas('subscription', fn (Builder $s) => $s->whereNotIn('status', ['pending', 'canceled']))
+            ->orWhere(fn (Builder $o) => $o->where($oneOff)->whereHas('subscription', fn (Builder $s) => $s->where('status', 'canceled'))));
     }
 
     /** Avulsa (criada pela equipe), e não mensalidade do plano: tem a nossa referência ou só existe aqui. */

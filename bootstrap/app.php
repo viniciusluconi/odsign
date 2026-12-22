@@ -111,6 +111,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
+        // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
+        $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
         // WhatsApp por QR Code: situação da sessão e limites do número também sem o webhook.

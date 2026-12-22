@@ -103,7 +103,7 @@ trait BillsWithAsaas
             Carbon::setTestNow(Carbon::now()->setTime(12, 0));
             $this->asaas->day();
             $this->deliver();
-            $this->schedule(['billing:trials', 'billing:free-plans', 'billing:canceled-plans']);
+            $this->schedule(['billing:pending-orders', 'billing:trials', 'billing:free-plans', 'billing:canceled-plans']);
             $this->deliver();
         }
     }

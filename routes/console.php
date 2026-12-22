@@ -44,6 +44,11 @@ Artisan::command('billing:suspend-overdue', function (BillingService $billing) {
     $this->info('Contas suspensas: '.$billing->suspendOverdue($days));
 })->purpose('Suspende contas com cobranças vencidas há mais de N dias (0 desliga)');
 
+Artisan::command('billing:pending-orders', function (BillingService $billing) {
+    $r = $billing->sweepOrders();
+    $this->info("Pedidos: {$r['found']} achado(s) no Asaas e {$r['expired']} não pago(s) cancelado(s).");
+})->purpose('Pedidos de plano: confere no Asaas os que ficaram sem resposta e cancela os não pagos há mais de 7 dias');
+
 Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     if (! $whatsapp->configured()) {
         $this->info('WhatsApp não configurado.');
