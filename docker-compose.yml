@@ -31,7 +31,14 @@ services:
     # Servidor embutido do PHP direto (o mesmo do `artisan serve`): o artisan serve ignora PHP_CLI_SERVER_WORKERS
     # sem --no-reload e, com ele, congela o .env no ambiente do processo. Assim o .env segue lido a cada requisição
     # e há 4 workers (com um só, uma chamada do app a ele mesmo, como o teste de webhooks, trava até o tempo limite).
-    command: sh -c "cd public && exec php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+    # O roteador é o do Laravel sem o registro do endereço, que leva o token dos links pessoais (docker/php/server.php).
+    command: sh -c "cd public && exec php -S 0.0.0.0:8000 ../docker/php/server.php"
+    # O log do contêiner tem tamanho: até 3 arquivos de 10 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     restart: unless-stopped
     ports:
       - "8000:8000"

@@ -14,7 +14,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Firewall da VPS (19/11/2026): UFW ativo, regras para portas publicadas pelo Docker e WAF ModSecurity/OWASP CRS atrás do Caddy. Portas públicas: 22/TCP, 80/TCP, 443/TCP e 443/UDP. A política de login SSH segue a decisão do dono. Ver `docs/instalacao.md`.
 - Conferido em 18/11/2026: 2 contas e 3 usuários; cadastro público ligado (Starter); integrações ativas: e-mail (Hostinger), S3, Asaas, WhatsApp, SMS (SMS Mais e Comtele), FreeTSA, selo ICP-Brasil, Google, GitHub e webhooks; um aplicativo OAuth cadastrado.
 - Planos à venda: Starter, Team, Business e Corporate (`docs/estrategia-comercial.md`, "Catálogo à venda").
-- O container `app` roda o servidor embutido do PHP direto (`php -S` com o `server.php` do Laravel, 4 workers via `PHP_CLI_SERVER_WORKERS`), não o `artisan serve`; o plano para o PHP-FPM está em `docs/instalacao.md` (Produção atual).
+- O container `app` roda o servidor embutido do PHP direto (`php -S` com o roteador `docker/php/server.php`, 4 workers via `PHP_CLI_SERVER_WORKERS`), não o `artisan serve`; o plano para o PHP-FPM está em `docs/instalacao.md` (Produção atual).
 - Mailpit e S3 de teste (18/11/2026): saíram do compose e da produção (`up -d --remove-orphans` na publicação do alinhamento). O e-mail depende da integração de e-mail: o `MAIL_HOST=mailpit` do `.env` deixa de ter serviço, então, sem a integração, o envio falha em vez de cair no Mailpit (ajuste o `.env` para um SMTP real se quiser uma reserva).
 
 ## Pendências abertas
