@@ -115,7 +115,7 @@ class FirebasePhoneAuth
     /** "+5511987654321" a partir dos dígitos com DDI (App\Support\Phone). */
     public static function e164(string $phone): string
     {
-        return '+'.(Phone::normalize($phone) ?? preg_replace('/\D+/', '', $phone));
+        return '+'.(Phone::stored($phone) ?? preg_replace('/\D+/', '', $phone));
     }
 
     /** O "código" enviado é um token do Firebase (JWT), não os 6 dígitos. */

@@ -59,6 +59,8 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   travados), como no servidor (`sendErrors` só confere a autenticação dos pendentes) (28/11/2026).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
+- **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
+  O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
 
 ## Excluir (exclusão definitiva, 02/12/2026)
 

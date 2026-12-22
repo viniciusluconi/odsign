@@ -365,7 +365,7 @@ class SmsService
     {
         return [
             'action' => $action,
-            'to' => Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to),
+            'to' => Phone::stored($to) ?? (string) preg_replace('/\D+/', '', $to),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,

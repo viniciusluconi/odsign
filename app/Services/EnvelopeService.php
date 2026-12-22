@@ -64,7 +64,7 @@ class EnvelopeService
             $this->audit->log($envelope, 'created', "O envelope foi criado por {$user->name}");
         }
         if ($contact && ! $template) {
-            $this->syncRecipients($envelope, [['type' => 'signer', 'name' => $contact->name, 'email' => $contact->email, 'phone' => $contact->phone, 'contact_id' => $contact->id]], false);
+            $this->syncRecipients($envelope, [['type' => 'signer', 'name' => $contact->name, 'email' => $contact->email, 'phone' => Phone::format($contact->phone), 'contact_id' => $contact->id]], false);
         }
 
         return $envelope;

@@ -305,7 +305,7 @@ class BulkSend
                     'email' => ($p['channel'] ?? $r->channel()) === 'email' ? ($p['email'] ?? $r->email) : null,
                     // O celular é o da linha, também quando ela não tem (a função fixa com outro e-mail na planilha não
                     // leva o celular da pessoa do modelo); só sem a função na linha vale o do modelo.
-                    'phone' => is_array($p) && array_key_exists('phone', $p) ? $p['phone'] : $r->phone,
+                    'phone' => Phone::format(is_array($p) && array_key_exists('phone', $p) ? $p['phone'] : $r->phone),
                     'channel' => $p['channel'] ?? $r->channel(),
                     'role_name' => $r->role_name,
                     'routing_order' => $r->routing_order,

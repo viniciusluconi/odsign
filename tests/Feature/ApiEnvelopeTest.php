@@ -7,15 +7,17 @@ use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\WhatsappMessage;
 use App\Services\Storage\DocumentStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ComparesPdfPages;
+use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
 /** POST /api/v1/envelopes: cada campo com a pessoa certa e nada que prenda quem assina. */
 class ApiEnvelopeTest extends TestCase
 {
-    use ComparesPdfPages;
+    use ComparesPdfPages, SendsEnvelopes;
 
     protected const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -139,5 +141,34 @@ class ApiEnvelopeTest extends TestCase
             ->assertCreated()->assertJsonCount(50, 'data.recipients')->assertJsonCount(EnvelopeApiController::MAX_FIELDS, 'data.fields');
         $api->post('/api/v1/envelopes', $this->payload(['recipients' => $people->all(), 'fields' => $fields->push($fields->first())->all()]))
             ->assertStatus(422)->assertJsonValidationErrors('fields');
+    }
+
+    /** @return array<string, array{0: string, 1: string}> como a pessoa digita e como fica guardado */
+    public static function phones(): array
+    {
+        return [
+            'Brasil, só com o DDD' => ['11987654321', '5511987654321'],
+            'Portugal' => ['+351 912 345 678', '351912345678'],
+            'Estados Unidos' => ['+1 (415) 555-2671', '14155552671'],
+            'Peru, que sem o + pareceria de Porto Alegre' => ['+51 912 345 678', '51912345678'],
+            'Dinamarca, que sem o + pareceria do Paraná' => ['+45 32 12 34 56', '4532123456'],
+        ];
+    }
+
+    #[DataProvider('phones')]
+    public function test_the_invite_goes_to_the_phone_of_the_request_in_any_country(string $typed, string $stored): void
+    {
+        $this->whatsappReady();
+        $user = User::factory()->create();
+        $id = $this->api($user)->post('/api/v1/envelopes', $this->payload(['send' => '1', 'recipients' => [['name' => 'Ana', 'phone' => $typed, 'channel' => 'whatsapp', 'auth_method' => 'link']]]))
+            ->assertCreated()->assertJsonPath('data.recipients.0.phone', $stored)->json('data.id');
+        $this->assertSame([$stored], WhatsappMessage::where('envelope_id', $id)->pluck('to')->all());
+
+        // A cópia e o que Preparar salva de novo mantêm o número.
+        $this->flushHeaders();
+        $this->actingAs($user)->post(route('envelopes.duplicate', $id))->assertRedirect();
+        $copy = Envelope::whereKeyNot($id)->sole();
+        $this->put(route('envelopes.update', $copy), ['recipients' => $this->screenPayload($copy, [$copy->recipients()->first()->id => ['phone' => '+'.$stored]])])->assertSessionHasNoErrors();
+        $this->assertSame($stored, $copy->recipients()->first()->phone);
     }
 }
