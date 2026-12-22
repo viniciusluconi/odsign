@@ -64,8 +64,6 @@ import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.envelopes.findActivity
 import br.com.odsign.app.ui.shell.FocusBar
 import br.com.odsign.app.ui.theme.Ods
-import br.com.odsign.core.api.ApiError
-import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.Formatting
@@ -74,8 +72,6 @@ import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
-import br.com.odsign.core.models.EnvelopeDraft
-import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.UploadFile
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -83,64 +79,6 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-class PrepareModel {
-    var draft by mutableStateOf(EnvelopeDraft())
-    var recent by mutableStateOf<List<RecentRecipient>>(emptyList())
-    var sending by mutableStateOf(false)
-    var attempted by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
-    var created by mutableStateOf<EnvelopeDetail?>(null)
-    var subjectEdited = false
-
-    /** A última tentativa ficou sem resposta: o envelope pode ter saído. */
-    var unanswered by mutableStateOf(false)
-    private val sendKey = SendKey<EnvelopeDraft>()
-
-    val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
-
-    fun add(file: UploadFile) {
-        draft = draft.copy(files = draft.files + file)
-        if (!subjectEdited && draft.subject.isEmpty()) {
-            draft = draft.copy(subject = file.baseName.take(100))
-        }
-    }
-
-    fun upsert(recipient: DraftRecipient) {
-        val index = draft.recipients.indexOfFirst { it.id == recipient.id }
-        draft = draft.copy(recipients = if (index >= 0) draft.recipients.toMutableList().also { it[index] = recipient } else draft.recipients + recipient)
-    }
-
-    fun remove(id: String) {
-        draft = draft.copy(recipients = draft.recipients.filterNot { it.id == id })
-    }
-
-    fun move(from: Int, to: Int) {
-        if (to !in draft.recipients.indices) return
-        draft = draft.copy(recipients = draft.recipients.toMutableList().also { it.add(to, it.removeAt(from)) })
-    }
-
-    suspend fun loadRecent(app: AppModel) {
-        recent = runCatching { app.api.recentRecipients() }.getOrDefault(emptyList())
-    }
-
-    suspend fun send(app: AppModel) {
-        attempted = true
-        error = null
-        if (draft.problems(app.me?.capabilities).isNotEmpty()) return
-        sending = true
-        try {
-            created = app.api.createEnvelope(draft, sendKey.of(draft))
-            app.incrementSent()
-            app.refreshSummary()
-        } catch (failure: Exception) {
-            unanswered = failure == ApiError.NoAnswer
-            error = app.sendingMessage(failure)
-        } finally {
-            sending = false
-        }
-    }
-}
 
 private data class Editing(val recipient: DraftRecipient, val isNew: Boolean)
 
@@ -151,8 +89,8 @@ private data class Editing(val recipient: DraftRecipient, val isNew: Boolean)
  */
 @Composable
 fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit) {
-    var model by remember { mutableStateOf(PrepareModel().apply { draft = draft.copy(whatsapp = request.whatsapp) }) }
-    val whatsapp = request.whatsapp
+    val model = request.model
+    val whatsapp = model.draft.whatsapp
     var editing by remember { mutableStateOf<Editing?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -216,8 +154,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     }
 
     LaunchedEffect(Unit) {
-        request.file?.let { if (model.draft.files.isEmpty()) model.add(it) }
-        if (request.pick) pickFiles()
+        if (request.takePick()) pickFiles()
         model.loadRecent(app)
     }
 
@@ -235,10 +172,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 SentView(created, onOpen = {
                     onClose()
                     app.open(DeepLink.Envelope(created.id))
-                }, onNew = {
-                    model = PrepareModel()
-                    scope.launch { model.loadRecent(app) }
-                })
+                }, onNew = { app.startNewEnvelope(whatsapp = whatsapp) })
             }
         } else {
             Column(Modifier.fillMaxSize()) {

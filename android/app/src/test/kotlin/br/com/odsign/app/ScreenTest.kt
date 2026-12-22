@@ -1,7 +1,14 @@
 package br.com.odsign.app
 
 import android.app.Application
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.core.app.ActivityOptionsCompat
 import br.com.odsign.app.ui.root.RootScreen
 import br.com.odsign.app.ui.theme.OdsTheme
 import br.com.odsign.core.api.HttpRequest
@@ -27,6 +35,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -101,14 +111,34 @@ abstract class ScreenTest {
         Formatting.zone = ZoneId.of("America/Sao_Paulo")
     }
 
-    protected fun launch(server: HttpTransport, before: (AppModel) -> Unit = {}): AppModel {
+    /** [picked]: o arquivo que a escolha de arquivos do sistema devolve. */
+    protected fun launch(server: HttpTransport, picked: String? = null, before: (AppModel) -> Unit = {}): AppModel {
         val app = model(MainScope(), mock = false, transport = server, tokens = tokens, platform = platform)
         before(app)
         compose.setContent {
-            OdsTheme(darkTheme = false) { RootScreen(app, google = { GoogleSignInResult.Cancelled }, onUnlock = {}) }
+            val owner = remember { picked?.let(::FakePicker) } ?: LocalActivityResultRegistryOwner.current!!
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                OdsTheme(darkTheme = false) { RootScreen(app, google = { GoogleSignInResult.Cancelled }, onUnlock = {}) }
+            }
             LaunchedEffect(Unit) { app.start() }
         }
         return app
+    }
+
+    /** A escolha de arquivos do sistema: devolve um PDF com este nome, sem abrir nada. */
+    private class FakePicker(name: String) : ActivityResultRegistryOwner {
+        private val uri = Uri.parse("content://teste/${Uri.encode(name)}")
+
+        init {
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(uri) { SampleData.pdf.inputStream() }
+        }
+
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                @Suppress("UNCHECKED_CAST")
+                dispatchResult(requestCode, listOf(uri) as O)
+            }
+        }
     }
 
     protected fun has(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()

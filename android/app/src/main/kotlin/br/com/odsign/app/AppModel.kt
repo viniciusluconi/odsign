@@ -53,14 +53,20 @@ sealed class Route {
     data object DeleteAccount : Route()
 }
 
-/** Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver). */
+/** Pedido para abrir Preparar (com o arquivo que veio do "Compartilhar", quando houver), com o envelope em montagem. */
 data class NewEnvelopeRequest(
     val file: UploadFile? = null,
     val pick: Boolean = false,
     /** Aceite via WhatsApp: Preparar no modo WhatsApp (um documento, cada pessoa pelo celular). */
     val whatsapp: Boolean = false,
     val id: String = UUID.randomUUID().toString(),
-)
+) {
+    val model = PrepareModel(whatsapp).apply { file?.let(::add) }
+    private var picked = false
+
+    /** A escolha dos arquivos abre uma vez só, também se a tela for desenhada de novo. */
+    fun takePick(): Boolean = (pick && !picked).also { picked = true }
+}
 
 data class Toast(val message: String, val isError: Boolean = false, val id: String = UUID.randomUUID().toString())
 
