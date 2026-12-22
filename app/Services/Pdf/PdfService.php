@@ -9,6 +9,7 @@ use App\Services\Notifier;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Hosting;
+use App\Support\ImageMetadata;
 use App\Support\Text;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
@@ -249,7 +250,7 @@ class PdfService
             [$pageW, $pageH] = [595.28, 841.89];
             [$shownW, $shownH] = $turn % 180 ? [$h, $w] : [$w, $h];
             $scale = min(($pageW - 72) / $shownW, ($pageH - 72) / $shownH, 1);
-            $flat = $type === IMAGETYPE_PNG ? $this->flatten($path, $w, $h, min(1, $scale * 300 / 72)) : null;
+            $flat = $type === IMAGETYPE_PNG ? $this->flatten($path, $w, $h, min(1, $scale * 300 / 72)) : $this->withoutMetadata($path);
 
             $pdf = $this->newPdf();
             $pdf->AddPage('P', [$pageW, $pageH]);
@@ -278,6 +279,15 @@ class PdfService
                 @unlink($flat);
             }
         }
+    }
+
+    /** A foto entra no PDF sem ser aberta e sem o que a câmera grava nela (o lugar e o aparelho): o documento vai para todos. */
+    protected function withoutMetadata(string $path): string
+    {
+        $out = $this->tempFile('odi', '.jpg');
+        file_put_contents($out, ImageMetadata::strip((string) file_get_contents($path), 'image/jpeg'));
+
+        return $out;
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\Presenter;
 use App\Support\Trail;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ComparesPdfPages;
@@ -85,6 +86,35 @@ class TrailHistoryTest extends TestCase
         // O que o remetente faz continua com o nome dele.
         $sent = Presenter::audit($env->auditEvents()->where('action', 'sent')->whereNotNull('recipient_id')->firstOrFail());
         $this->assertSame($env->sender->name, $sent['actor_name']);
+    }
+
+    /** Um envelope com muita gente passa de mil linhas: abrir o histórico não pode custar uma consulta por linha. */
+    public function test_a_long_history_opens_with_the_same_queries(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [$this->person('Maria', 'maria@teste.test')]);
+        $opened = fn (int $times) => AuditEvent::insert(array_fill(0, $times, ['envelope_id' => $env->id, 'recipient_id' => $env->recipients->first()->id, 'user_id' => $sender->id,
+            'action' => 'opened', 'description' => 'Maria abriu o envelope', 'actor_name' => $sender->name, 'source' => 'web', 'envelope_status' => 'sent', 'created_at' => now()]));
+        [, $api] = ApiToken::issue($sender, 'teste');
+        [, $device] = ApiToken::issue($sender, 'App', 'device');
+        $queries = function () use ($env, $sender, $api, $device) {
+            $count = 0;
+            DB::listen(function () use (&$count) {
+                $count++;
+            });
+            $this->actingAs($sender)->get(route('envelopes.show', $env))->assertOk();
+            auth()->forgetGuards();
+            $this->getJson(route('api.envelopes.audit', $env), ['Authorization' => "Bearer {$api}"])->assertOk();
+            auth()->forgetGuards();
+            $this->getJson(route('mobile.envelopes.audit', $env), ['Authorization' => "Bearer {$device}"])->assertOk();
+
+            return $count;
+        };
+        $opened(1);
+        $queries(); // a primeira visita também enche o cache
+        $short = $queries();
+        $opened(60);
+        $this->assertSame($short, $queries());
     }
 
     // ---------------------------------------------------------------- o que valia na hora

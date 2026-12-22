@@ -267,7 +267,7 @@ class EnvelopeController extends Controller
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
+        $envelope->load(['auditEvents.recipient', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
         // Assinar: só com o envelope em curso (anulado, expirado, recusado ou em correção, o destinatário segue "Enviado").
         $myRecipient = in_array($envelope->status, ['sent', 'delivered'], true)
