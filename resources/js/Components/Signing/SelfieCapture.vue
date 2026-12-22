@@ -10,6 +10,7 @@ import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
+import RestartButton from '@/Components/Signing/RestartButton.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { http } from '@/lib/http';
 import { CameraError, captureFailure, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
@@ -442,6 +443,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     <p class="text-lg font-medium">Selfie com documento</p>
                     <p class="truncate text-sm text-white/75">{{ types[docType] }}</p>
                 </div>
+                <RestartButton class="rounded-full bg-white/10 p-2 hover:bg-white/20" />
                 <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 

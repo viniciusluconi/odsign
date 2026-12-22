@@ -1,5 +1,8 @@
 # Selfie com documento — `auth_selfie`
 
+Para testar ao vivo, há um link público de teste com o ícone Começar de novo: `docs/modulos/auth-document.md` › Links
+públicos de teste.
+
 Funcionalidade da área app (clientes), criada em 12/11/2026. Forma de autenticação **Selfie com documento**
 (`recipients.auth_method = selfie`): na hora de assinar, o signatário tira uma selfie segurando um documento oficial
 com foto ao lado do rosto, pela câmera frontal do navegador (getUserMedia, sem galeria nem aplicativo de câmera), com

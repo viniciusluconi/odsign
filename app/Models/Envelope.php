@@ -50,6 +50,8 @@ class Envelope extends Model
         'template_last_used_at' => 'datetime',
         // Envio com IA: a leitura em curso ou a última (só as sugestões; App\Services\Ai\AiReadings), apagada no envio.
         'ai_extraction' => 'array',
+        // Link público de teste (App\Services\SigningTestLinks): a página ganha o Começar de novo e nenhum aviso sai.
+        'test_link' => 'boolean',
     ];
 
     public function sender(): BelongsTo

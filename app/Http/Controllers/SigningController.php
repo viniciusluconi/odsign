@@ -12,6 +12,7 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
+use App\Services\SigningTestLinks;
 use App\Services\SignupService;
 use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
@@ -77,6 +78,8 @@ class SigningController extends Controller
             // A tela só abre conexões com o Google antes do código quando o Firebase pode enviá-lo (FirebasePhoneAuth).
             'smsFirebase' => app(FirebasePhoneAuth::class)->available('signing'),
             'needsConsent' => ! $r->consent_at,
+            // Link de teste (SigningTestLinks): o ícone Começar de novo.
+            'testLink' => (bool) $e->test_link,
             // Termo de uso de assinatura: links dos Termos e da Política de privacidade (LGPD, art. 9º).
             'legal' => ['terms_url' => app(SignupService::class)->termsUrl(), 'privacy_url' => app(SignupService::class)->privacyUrl()],
             // Forma de autenticação escolhida pelo remetente (null: assinatura pelos campos, envelopes antigos).
@@ -414,6 +417,14 @@ class SigningController extends Controller
         $r = $this->signing->resolve($token);
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Informe o motivo da recusa.']);
         $this->signing->decline($r, $data['reason']);
+
+        return redirect()->route('signing.show', $token);
+    }
+
+    /** Começar de novo (só nos links de teste). */
+    public function restart(string $token, SigningTestLinks $links)
+    {
+        $links->restart($this->signing->resolve($token));
 
         return redirect()->route('signing.show', $token);
     }

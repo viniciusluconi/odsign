@@ -29,6 +29,9 @@ class WebhookDispatcher
      */
     public function envelope(Envelope $e, string $event, ?Recipient $r = null): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum evento
+        }
         try {
             $this->dispatch($e, $event, $r);
         } catch (\Throwable $ex) {

@@ -421,6 +421,17 @@ class IdDocumentService
         }
     }
 
+    /** Links de teste (SigningTestLinks): sem as fotos, as tentativas e as recusas já contadas, como na primeira visita. */
+    public function restart(Recipient $r): void
+    {
+        $this->forget($r);
+        RateLimiter::clear("identity-capture:{$r->id}");
+        Cache::forget("identity-selfie-card:{$r->id}");
+        foreach (array_keys(IdentityDocument::SIDES) as $side) {
+            Cache::forget("identity-blur:{$r->id}:{$side}");
+        }
+    }
+
     /**
      * OCR na foto preparada e, se não reconhecer, de cabeça para baixo (documento virado). Fica com a melhor leitura.
      *

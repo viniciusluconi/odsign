@@ -85,6 +85,8 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:30,1')->name('attachments.store');
     Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->whereNumber('attachment')->name('attachments.destroy');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
+    // Começar de novo: só nos links de teste (SigningTestLinks); nos demais, 404.
+    Route::post('/recomecar', [SigningController::class, 'restart'])->name('restart');
     Route::get('/baixar/{kind}', [SigningController::class, 'download'])->name('download');
     Route::get('/documento-assinado', [SigningController::class, 'finalDocument'])->name('final');
 });
