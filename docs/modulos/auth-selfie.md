@@ -67,9 +67,8 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 - **Sem captura automática**: a foto só sai pelo botão **Tirar a foto**, liberado com as duas molduras boas ou depois de
   3 s (o servidor decide). O vídeo pausa em "Verificando a selfie…"; recusa = o que não foi identificado, só a moldura do que faltou em vermelho e **Tentar de novo**; aceita =
   **Selfie aceita** com a miniatura, **Tirar de novo** e **Concluir assinatura**.
-- **Assinar com a selfie já aceita** (janela fechada antes de concluir, ou selfie tirada no celular): conclui direto; com
-  a rubrica pendente, abre a janela em **Selfie aceita**, que mostra as iniciais junto do botão final (a rubrica nunca é
-  confirmada sem aparecer; `finish()` de `Pages/Signing/Show.vue`).
+- **Assinar com a selfie já aceita** (noutra visita, no celular ou com a janela fechada antes de concluir): abre a janela em
+  **Selfie aceita**, com a rubrica junto quando pedida, e é ali que a pessoa conclui (22/12/2026).
 - **Recorte** (`captureSelfie`): as duas molduras com 10%/12% de folga, do quadro sem espelhar, JPEG 0,92 de até 1600 px
   no lado maior, com `guides` (rosto e cartão em frações da foto, já no sentido da foto) e as medidas em `meta`.
 - Reaproveitado do documento pessoal: `CameraErrorPanel.vue` (erros da câmera e como permitir), `CaptureHandoff.vue`

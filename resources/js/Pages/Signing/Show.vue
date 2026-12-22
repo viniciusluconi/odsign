@@ -262,13 +262,14 @@ const method = computed<AuthMethod | null>(() => props.auth?.method ?? null);
 const methods = computed<AuthMethod[]>(() => props.auth?.methods ?? (props.auth?.method ? [props.auth.method] : []));
 const has = (m: AuthMethod) => methods.value.includes(m);
 const multi = computed(() => methods.value.length > 1);
-/** Fotos aceitas nesta visita (o estado da página só é recarregado depois). */
+/** Fotos confirmadas nesta visita; docOk e selfieOk, as que o servidor já aceitou, em qualquer uma. */
 const docDone = ref(false);
 const selfieDone = ref(false);
-const docOk = computed(() => docDone.value || !!(props.auth?.document?.front && props.auth.document.back));
-const selfieOk = computed(() => selfieDone.value || !!props.auth?.selfie?.photo);
-/** Assinatura na tela já desenhada nesta sessão (ou antes, pelo mesmo link). */
-const drawn = ref(props.recipient.has_signature && props.recipient.signature_type === 'draw');
+const docOk = computed(() => !!(props.auth?.document?.front && props.auth.document.back));
+const selfieOk = computed(() => !!props.auth?.selfie?.photo);
+/** Desenho confirmado nesta visita. O de uma visita anterior (savedDrawing) aparece na janela antes de valer. */
+const drawn = ref(false);
+const savedDrawing = computed(() => (props.recipient.signature_type === 'draw' ? props.recipient.signature_image : null));
 /** O desenho foi aberto pelo botão Assinar: ao adotar, a assinatura é concluída em seguida. */
 const finishAfterAdopt = ref(false);
 const captureOpen = ref(false);
@@ -363,10 +364,11 @@ function onSelfieDone() {
     else finish();
 }
 const hasFields = computed(() => fields.value.length > 0);
+const hasInitialsField = computed(() => fields.value.some((f) => f.type === 'initials'));
 // Termo da janela de assinatura: as iniciais só entram quando a janela as pede (envelopes com campos) ou quando o
 // documento tem campo Rubricar desta pessoa; na assinatura na tela, só desenhada, não há iniciais.
 const adoptTerms = computed(() =>
-    !has('signature') || fields.value.some((f) => f.type === 'initials')
+    !has('signature') || hasInitialsField.value
         ? 'concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.'
         : 'concordo que a assinatura desenhada seja a representação eletrônica da minha assinatura para todos os fins em que eu a utilizar em documentos, inclusive contratos juridicamente vinculativos.',
 );
@@ -584,15 +586,17 @@ async function adopt() {
     if (adopting.value) return;
     adopting.value = true;
     try {
-        const sig = await adopter.value?.produce();
-        if (!sig) return;
-        const res = await signingHttp<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
-        fields.value = res.fields;
+        if (!adopter.value?.kept) {
+            const sig = await adopter.value?.produce();
+            if (!sig) return;
+            const res = await signingHttp<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
+            fields.value = res.fields;
+            signaturePreview.value = sig.signature;
+            initialsPreview.value = sig.initials_image;
+        }
         hasSignature.value = true;
-        if (sig.type === 'draw') drawn.value = true;
+        drawn.value = true;
         adoptOpen.value = false;
-        signaturePreview.value = sig.signature;
-        initialsPreview.value = sig.initials_image;
         if (finishAfterAdopt.value && ready.value) {
             finishAfterAdopt.value = false;
             // Com outras formas depois do desenho (documento, selfie, código), segue para a próxima etapa.
@@ -627,15 +631,14 @@ function finish() {
         adoptOpen.value = true;
         return;
     }
-    // Fotos já aceitas (janela fechada antes de concluir, ou tiradas no celular): se esta câmera é a última etapa e a
-    // rubrica está pendente, ela abre em "aceita", com as iniciais junto do botão final; a rubrica nunca é confirmada sem
-    // aparecer.
-    if (has('document') && (!docOk.value || (finalStep.value === 'document' && initialsPending.value && !docDone.value))) {
+    // Fotos já aceitas noutra visita, no celular ou com a janela fechada antes de concluir: a câmera abre em "aceita", e a
+    // pessoa confirma o que está mandando (com a rubrica junto, quando esta é a última etapa).
+    if (has('document') && !docDone.value) {
         if (!docOk.value && !props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
         captureOpen.value = true;
         return;
     }
-    if (has('selfie') && (!selfieOk.value || (finalStep.value === 'selfie' && initialsPending.value && !selfieDone.value))) {
+    if (has('selfie') && !selfieDone.value) {
         if (!selfieOk.value && !props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
         selfieOpen.value = true;
         return;
@@ -1033,7 +1036,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
-            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" />
+            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>

@@ -7,7 +7,8 @@
  *   php tests/Browser/app.php envelope '<json>'   envelope enviado pelos serviços de verdade; devolve os links em JSON
  *
  * O JSON do envelope: {"documents": [...], "people": [...], "fields": [...], "subject": "...", "attrs": {...}}. Cada
- * documento é o nome de um arquivo de tests/Fixtures ou a lista das folhas em pontos ([[595, 842], [842, 595]]).
+ * documento é o nome de um arquivo de tests/Fixtures ou a lista das folhas em pontos ([[595, 842], [842, 595]]). Com
+ * "photos": ["front", "back"], a primeira pessoa já tem essas fotos aceitas.
  */
 
 use App\Models\Account;
@@ -93,6 +94,9 @@ switch ($argv[1] ?? '') {
             $service->syncFields($envelope, array_map(fn (array $f) => $f + ['document_id' => $first, 'recipient_id' => $recipients[0]->id, 'page' => 1], $o['fields']));
         }
         $service->send($envelope->fresh());
+        foreach ($o['photos'] ?? [] as $side) {
+            $recipients[0]->identityDocuments()->create(['envelope_id' => $envelope->id, 'side' => $side, 'document_type' => 'rg', 'path' => "teste/{$side}.enc", 'sha256' => str_repeat('0', 64), 'width' => 1600, 'height' => 1009, 'bytes' => 1]);
+        }
         echo json_encode(['id' => $envelope->id, 'tokens' => Recipient::where('envelope_id', $envelope->id)->orderBy('id')->get()->map(fn (Recipient $r) => $r->shareToken())->all()]);
         break;
 
