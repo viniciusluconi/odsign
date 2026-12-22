@@ -82,11 +82,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Antes de tudo: nenhum texto fora do UTF-8 chega ao resto do app.
         $middleware->prepend(ValidText::class);
         PreventRequestsDuringMaintenance::except('/up');
-        // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         // Um formulário maior que o PHP lê volta com o motivo, em vez de seguir com o que coube.
         $middleware->appendToGroup('web', [CompleteForm::class, ScanUploads::class]);
         $middleware->appendToGroup('api', [CompleteForm::class, ScanUploads::class]);
-        $middleware->trustProxies(at: '*');
+        // Atrás do proxy reverso: do que ele repassa, só o IP, o host, a porta e o protocolo. O caminho dos links é sempre o do app.
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
         // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
         $middleware->append(RecordAccess::class);
         // Acento separado da letra (texto colado do Mac) vira uma letra só, em todo texto que chega.

@@ -43,6 +43,8 @@ server {
         proxy_set_header X-ODSign-Client "";
         # Porta de origem posta pela borda (nginx do host ou Caddy), repassada ao app (RecordAccess).
         proxy_set_header X-ODSign-Client-Port $http_x_odsign_client_port;
+        # O que o app não usa não passa (bootstrap/app.php, trustProxies).
+        proxy_set_header X-Forwarded-Prefix "";
         proxy_set_header Forwarded "";
         proxy_set_header Proxy "";
         proxy_set_header Connection "";

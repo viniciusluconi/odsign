@@ -161,6 +161,9 @@ do anterior.
   `/etc/nginx/sites-available/10-odsign-app`, rode `nginx -t` e `systemctl reload nginx`, e recrie o WAF
   (`docker compose up -d --force-recreate waf`). Sem a linha no nginx, o campo `port` sai vazio, e um cliente poderia
   mandar o cabeçalho por conta própria.
+- **Cabeçalhos do proxy** (22/12/2026): o app usa só o IP, o host, a porta e o protocolo (`trustProxies` em
+  `bootstrap/app.php`), que o WAF preenche. O nginx do host e o WAF tiram esses e os demais `X-Forwarded-*` do que o visitante
+  manda. No nginx do host, copie as linhas `proxy_set_header X-Forwarded-*` e `Forwarded` do mesmo arquivo.
 - **Pedido judicial:** os registros só saem por ordem judicial (art. 15, § 3º e art. 22). Para achar os acessos de
   alguém: `grep '"user":ID' storage/logs/access/access-*.log` ou pelo IP.
 - **Cópia fora do servidor:** os arquivos ficam só no disco da VPS; o backup do banco não os leva.
