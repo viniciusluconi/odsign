@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use App\Models\Recipient;
+use App\Models\User;
 use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\TaxId;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -71,10 +73,9 @@ class ContactController extends Controller implements HasMiddleware
 
     /**
      * Sugestões do campo Nome dos destinatários (Preparar): contatos da conta (com o id, para ligar o destinatário ao
-     * contato) e pessoas para quem o usuário enviou recentemente. Vale o nome (sem diferença de acentos, com as palavras
-     * em qualquer ordem; antes, quem começa com o texto); com números, "@", ponto ou "_" no texto, também o e-mail, o
-     * celular e o CPF ou CNPJ. Todo contato aparece, mesmo com o e-mail de outro; o envio recente, só com um e-mail que
-     * ainda não está na lista.
+     * contato) e, depois, pessoas que já receberam envelopes (recentPeople). Vale o nome (sem diferença de acentos, com
+     * as palavras em qualquer ordem; antes, quem começa com o texto); com números, "@", ponto ou "_" no texto, também o
+     * e-mail, o celular e o CPF ou CNPJ. Todo contato aparece, mesmo com o e-mail de outro.
      */
     public function search(Request $request)
     {
@@ -86,16 +87,56 @@ class ContactController extends Controller implements HasMiddleware
             ->when($typed, fn ($q) => NameSearch::rank($q, $s))
             ->orderBy('name')->orderBy('id')->limit(8)->get()
             ->map(fn (Contact $c) => ['contact_id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone]);
+
+        return response()->json($contacts->concat($this->recentPeople($request->user(), $s, $byName, $contacts))->take(8)->values());
+    }
+
+    /**
+     * Pessoas que já receberam envelopes e que os contatos sugeridos não cobrem, pela tela ou pela API, com e-mail ou só
+     * com celular: o administrador, das que a conta enviou (ele já vê todos os envelopes); os demais, das que eles mesmos
+     * enviaram. Os envios da mesma pessoa (mesmo nome, sem e-mail ou celular diferente) viram um só, com o que cada um
+     * tem de mais recente; o mesmo e-mail aparece uma vez.
+     *
+     * @param  Collection<int, array{contact_id: ?int, name: string, email: ?string, phone: ?string}>  $contacts
+     * @return Collection<int, array{contact_id: null, name: string, email: ?string, phone: ?string}>
+     */
+    private function recentPeople(User $user, string $s, bool $byName, Collection $contacts): Collection
+    {
         $like = '%'.addcslashes($s, '%_\\').'%';
-        $recent = Recipient::query()->whereHas('envelope', fn ($e) => $e->where('sender_id', $request->user()->id))
-            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $s))->when(! $byName, fn ($e) => $e->orWhereLike('email', $like))))
-            ->whereNotNull('email')->whereNotNull('name')->latest('id')->limit(20)->get(['name', 'email'])
-            ->map(fn (Recipient $r) => ['contact_id' => null, 'name' => $r->name, 'email' => $r->email, 'phone' => null]);
+        $digits = preg_match('/[\p{L}@_]/u', $s) ? '' : (string) preg_replace('/\D+/', '', $s);
+        $rows = Recipient::query()
+            ->whereHas('envelope', fn ($e) => $e->where('account_id', $user->account_id)->where('is_template', false)->where('test_link', false)
+                ->when(! $user->isAdmin(), fn ($q) => $q->where('sender_id', $user->id)))
+            ->whereNotNull('name')->where(fn ($w) => $w->whereNotNull('email')->orWhereNotNull('phone'))
+            ->when($s !== '', fn ($q) => $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $s))
+                ->when(! $byName, fn ($e) => $e->orWhereLike('email', $like))
+                ->when(strlen($digits) >= 3, fn ($p) => $p->orWhereLike('phone', "%{$digits}%"))))
+            ->when($s !== '', fn ($q) => NameSearch::rank($q, $s))
+            ->latest('id')->limit(40)->get(['id', 'name', 'email', 'phone']);
 
-        $emails = $contacts->pluck('email')->filter()->map(fn (string $e) => mb_strtolower($e));
-        $recent = $recent->unique(fn (array $x) => mb_strtolower($x['email']))->reject(fn (array $x) => $emails->contains(mb_strtolower($x['email'])));
+        $differs = fn (?string $a, ?string $b) => $a !== null && $b !== null && $a !== $b;
+        $same = fn (array $a, array $b) => Contact::nameKey($a['name']) === Contact::nameKey($b['name'])
+            && ! $differs(Contact::normalizedEmail($a['email']), Contact::normalizedEmail($b['email'])) && ! $differs($a['phone'], $b['phone']);
+        $people = [];
+        foreach ($rows as $r) {
+            $row = ['contact_id' => null, 'name' => $r->name, 'email' => $r->email ?: null, 'phone' => $r->phone ?: null];
+            $known = array_find_key($people, fn (array $p) => $same($p, $row));
+            if ($known === null) {
+                $people[] = $row;
+            } else {
+                $people[$known]['email'] ??= $row['email'];
+                $people[$known]['phone'] ??= $row['phone'];
+            }
+        }
+        // O contato de mesmo nome só dispensa a pessoa se já tem o e-mail e o celular dela: um número a mais ajuda a escolher.
+        $covers = fn (array $c, array $p) => Contact::nameKey($c['name']) === Contact::nameKey($p['name'])
+            && in_array(Contact::normalizedEmail($p['email']), [null, Contact::normalizedEmail($c['email'])], true) && in_array($p['phone'], [null, $c['phone']], true);
+        $emails = $contacts->map(fn (array $c) => Contact::normalizedEmail($c['email']))->filter();
 
-        return response()->json($contacts->concat($recent)->take(8)->values());
+        return collect($people)
+            ->reject(fn (array $p) => $emails->contains(Contact::normalizedEmail($p['email'])) || $contacts->contains(fn (array $c) => $covers($c, $p)))
+            ->unique(fn (array $p) => Contact::normalizedEmail($p['email']) ?? 'c:'.$p['phone'].Contact::nameKey($p['name']))
+            ->values();
     }
 
     public function store(Request $request)

@@ -3,11 +3,11 @@ import { computed, nextTick, ref, useId, watch } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
 import { formatPhone } from '@/lib/phone';
 
-/** Sugestão de destinatário: contato da agenda da conta (com contact_id) ou pessoa de um envio recente. */
+/** Sugestão de destinatário: contato da agenda da conta (com contact_id) ou pessoa que já recebeu envelopes. */
 export interface Suggestion {
     name: string;
     email: string | null;
-    /** Celular do contato, só dígitos com o DDI. */
+    /** Celular, só dígitos com o DDI. */
     phone?: string | null;
     /** Contato da agenda (null: pessoa de um envio recente, que não está nos contatos). */
     contact_id?: number | null;
@@ -131,7 +131,7 @@ function onKey(e: KeyboardEvent) {
                         <span class="block truncate">{{ s.name }}</span>
                         <span v-if="details(s)" class="ods-list-detail truncate">{{ details(s) }}</span>
                     </span>
-                    <!-- De onde vem a sugestão: a agenda de contatos da conta ou um envio recente de quem prepara. -->
+                    <!-- De onde vem a sugestão: a agenda de contatos da conta ou um envio anterior. -->
                     <span class="ods-menu-secondary">{{ s.contact_id ? 'Contato' : 'Envio recente' }}</span>
                 </li>
             </ul>

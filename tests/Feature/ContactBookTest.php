@@ -149,6 +149,46 @@ class ContactBookTest extends TestCase
         $this->assertSame(['Batista Araújo'], array_column($this->getJson(route('contacts.search', ['q' => 'araujo']))->assertOk()->json(), 'name'));
     }
 
+    public function test_suggestions_bring_people_who_already_received_envelopes_also_only_by_phone(): void
+    {
+        $admin = User::factory()->create();
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+        $people = function (User $user, array $rows, array $envelope = []): void {
+            $env = Envelope::forceCreate(['account_id' => $user->account_id, 'sender_id' => $user->id, 'subject' => 'Enviado pela API', 'status' => 'completed'] + $envelope);
+            foreach ($rows as $row) {
+                $env->recipients()->create(['type' => 'signer', 'routing_order' => 1] + $row);
+            }
+        };
+        $people($admin, [
+            ['name' => 'Célia Ramos', 'phone' => '5511981110001', 'channel' => 'whatsapp'],
+            ['name' => 'Celia Ramos', 'email' => 'celia@x.test'],
+            ['name' => 'Célia Ramos', 'phone' => '5511981110002', 'channel' => 'whatsapp'],
+            ['name' => 'Célio Contato', 'phone' => '5511981110003', 'channel' => 'whatsapp'],
+        ]);
+        $people($sender, [['name' => 'Celina Prado', 'phone' => '5511981110004', 'channel' => 'whatsapp']]);
+        $people($admin, [['name' => 'Celso Teste', 'phone' => '5511981110005']], ['test_link' => true]);
+        $people($admin, [['name' => 'Celso Modelo', 'phone' => '5511981110006']], ['is_template' => true]);
+        $people(User::factory()->create(), [['name' => 'Celso de Outra Conta', 'phone' => '5511981110007']]);
+        $contact = $this->contact($admin, ['name' => 'Celio Contato', 'phone' => '5511981110003']);
+        $search = fn (User $user, string $q) => $this->actingAs($user)->getJson(route('contacts.search', ['q' => $q]))->assertOk()->json();
+
+        // O contato vem antes e não se repete; a mesma pessoa junta o e-mail e o celular; outro celular é outra pessoa.
+        $this->assertSame([
+            ['contact_id' => $contact->id, 'name' => 'Celio Contato', 'email' => null, 'phone' => '5511981110003'],
+            ['contact_id' => null, 'name' => 'Celina Prado', 'email' => null, 'phone' => '5511981110004'],
+            ['contact_id' => null, 'name' => 'Célia Ramos', 'email' => 'celia@x.test', 'phone' => '5511981110002'],
+            ['contact_id' => null, 'name' => 'Célia Ramos', 'email' => null, 'phone' => '5511981110001'],
+        ], $search($admin, 'cel'));
+        $this->assertSame(['Celina Prado'], array_column($search($admin, '1110004'), 'name'));
+        // Quem não é administrador só vê as pessoas dos próprios envios (e os contatos, que são da conta).
+        $this->assertSame(['Celio Contato', 'Celina Prado'], array_column($search($sender, 'cel'), 'name'));
+        $this->assertSame([], $search($admin, 'celso'));
+
+        // Contato de mesmo nome sem o celular do envio: os dois aparecem, para o número não se perder.
+        $contact->update(['email' => 'celio@x.test', 'phone' => null]);
+        $this->assertSame([null, '5511981110003'], array_column($search($admin, 'celio'), 'phone'));
+    }
+
     public function test_sending_with_add_to_contacts_creates_the_contact_and_links_the_recipient(): void
     {
         $sender = User::factory()->create();

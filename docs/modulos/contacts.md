@@ -14,7 +14,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | Onde | O quê |
 |---|---|
 | `routes/web.php` (grupo `feature:contacts`, dentro de `auth` + `phone.verified`) | `contacts.index` `GET /contatos`, `contacts.search` `GET /contatos/buscar` (JSON das sugestões), `contacts.store` `POST /contatos`, `contacts.bulk` `POST /contatos/lote`, `contacts.update` `PUT /contatos/{contact}`, `contacts.destroy` `DELETE /contatos/{contact}`. |
-| `App\Http\Controllers\ContactController` | Lista (pesquisa, ordenação por `SORTS` com o id de desempate, 25 por página), sugestões de Preparar (até 8: contatos da conta e, depois, destinatários recentes de quem prepara com um e-mail que ainda não está na lista; ver **Sugestões do Nome**), cadastro e edição (`validated`: nome com espaços normalizados, e-mail minúsculo, celular e CPF ou CNPJ normalizados, mensagens próprias do CPF/CNPJ), excluir de vez e lote (`delete`, até 500 ids). Barreira `middleware()`: sem conta, 403 em todas as rotas. |
+| `App\Http\Controllers\ContactController` | Lista (pesquisa, ordenação por `SORTS` com o id de desempate, 25 por página), sugestões de Preparar (até 8: contatos da conta e, depois, pessoas que já receberam envelopes, `recentPeople`; ver **Sugestões do Nome**), cadastro e edição (`validated`: nome com espaços normalizados, e-mail minúsculo, celular e CPF ou CNPJ normalizados, mensagens próprias do CPF/CNPJ), excluir de vez e lote (`delete`, até 500 ids). Barreira `middleware()`: sem conta, 403 em todas as rotas. |
 | `App\Models\Contact` | `BelongsToAccount`, `LogsActivity`; `present()` (linha da lista, CPF ou CNPJ formatado), `scopeSearch` (nome por `App\Support\NameSearch`, e-mail, empresa e, com 3 ou mais dígitos, CPF ou CNPJ e, se o texto não tem letras nem `@`, celular), `nameKey`, `normalizedEmail`/`normalizedPhone`, `activityChanges` (CPF ou CNPJ mascarado no log de atividades). |
 | `App\Services\ContactBook` | `remember` (no envio pela tela Preparar e no envio em massa, nunca pela API), `samePerson` (a regra da ligação: mesmo `nameKey` e nenhum e-mail ou celular diferente), `match` (contato de mesmo nome que é a mesma pessoa; o banco filtra pelas palavras com as letras que podem ter acento como `_`, porque o PostgreSQL e o SQLite não ignoram acentos) e `signed` (CPF ou CNPJ digitado ao assinar vai para o contato ligado que ainda é a pessoa e ainda não tem número). Falhas só vão para o `report`. |
 | `EnvelopeController::store` + `EnvelopeService::createDraft` | **Enviar documento** (menu da linha em Contatos, para quem envia): envelope novo com o contato da conta como primeiro destinatário, ligado a ele. |
@@ -36,7 +36,11 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   procura vale na lista, na busca global e nos apps); antes vêm os nomes que começam com o texto. Só com letras, vale o
   nome (o e-mail de outra pessoa não traz ninguém); com número, `@`, ponto ou `_`, também o e-mail, o celular e o CPF ou
   CNPJ. Cada sugestão tem o nome e, embaixo, o e-mail e o celular, que distinguem homônimos; dois contatos com o mesmo
-  e-mail aparecem os dois. Sem ninguém com o nome, nada abre e o preenchimento segue à mão.
+  e-mail aparecem os dois. Depois dos contatos vêm, como **Envio recente**, as pessoas que já receberam envelopes, também
+  só com celular e pela API (que não cadastra contatos): para o administrador, as de toda a conta, porque ele já vê todos
+  os envelopes; para os demais, só as dos próprios envios. Os envios da mesma pessoa (mesmo nome, sem e-mail ou celular
+  diferente) viram uma sugestão só, quem já está nos contatos sugeridos com o mesmo e-mail ou celular não
+  se repete, e modelos e links de teste ficam de fora. Sem ninguém com o nome, nada abre e o preenchimento segue à mão.
 - **Ligação com o destinatário** (`recipients.contact_id`): vale enquanto o nome é o mesmo (`nameKey`: sem acentos,
   maiúsculas e espaços extras) e nenhum e-mail ou celular **que vai no envio** difere do contato (a regra de
   `ContactBook::match`, igual à do `linked` de Preparar). Escolher a sugestão troca a pessoa toda; contato só com
@@ -62,7 +66,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 ## Testes
 
 - `tests/Feature/ContactBookTest.php` (cadastro e validação, log mascarado, pesquisa e sugestões, envio com e sem a
-  opção, sugestões sem acentos, em qualquer ordem, só da conta e com o mesmo e-mail, contato de mesmo nome sem duplicar, também sem acentos e em maiúsculas, contato escolhido e de outra conta,
+  opção, sugestões sem acentos, em qualquer ordem, só da conta, com o mesmo e-mail e de quem já recebeu envelopes só pelo celular, contato de mesmo nome sem duplicar, também sem acentos e em maiúsculas, contato escolhido e de outra conta,
   ligação que já não é a pessoa, sem a funcionalidade, CPF depois da assinatura, cópia do envelope).
 - `tests/Feature/ContactListTest.php` (ordenação, agenda da conta toda e isolamento entre contas, exclusão em lote,
   usuário sem conta, pesquisa "0" e **Enviar documento**).
