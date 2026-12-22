@@ -8,13 +8,14 @@ use Illuminate\Support\Str;
 /**
  * Procura de pessoas pelo nome: todas as palavras digitadas, em qualquer ordem, sem diferença de acentos nem de
  * maiúsculas ("jose silva" acha "José da Silva"). O PostgreSQL e o SQLite não ignoram acentos no like: as letras
- * acentuadas viram a letra simples dos dois lados. No MySQL, a collation da tabela (_ci) já ignora.
+ * acentuadas viram a letra simples dos dois lados. No MySQL, a collation da tabela (_ci) já ignora. O apóstrofo
+ * tipográfico (D’Ávila) vira o do teclado.
  */
 class NameSearch
 {
-    private const ACCENTED = 'áàâãäåéèêëíìîïóòôõöúùûüýÿçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÝŸÇÑ';
+    private const ACCENTED = 'áàâãäåéèêëíìîïóòôõöúùûüýÿçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÝŸÇÑ’‘';
 
-    private const SIMPLE = 'aaaaaaeeeeiiiiooooouuuuyycnaaaaaaeeeeiiiiooooouuuuyycn';
+    private const SIMPLE = 'aaaaaaeeeeiiiiooooouuuuyycnaaaaaaeeeeiiiiooooouuuuyycn\'\'';
 
     /** Palavras do texto que entram na procura: um nome não tem mais que isso, e o texto vem da URL. */
     private const WORDS = 12;
@@ -58,10 +59,10 @@ class NameSearch
         $name = $q->getGrammar()->wrap($column);
 
         return match ($q->getConnection()->getDriverName()) {
-            'pgsql' => "translate(lower({$name}), '".self::ACCENTED."', '".self::SIMPLE."')",
+            'pgsql' => "translate(lower({$name}), '".self::ACCENTED."', '".str_replace("'", "''", self::SIMPLE)."')",
             // O SQLite (testes) não tem translate, e o lower dele só alcança as letras sem acento.
-            'sqlite' => array_reduce(array_keys($map = self::map()), fn (string $sql, string $letter) => "replace({$sql}, '{$letter}', '{$map[$letter]}')", "lower({$name})"),
-            default => "lower({$name})",
+            'sqlite' => array_reduce(array_keys($map = self::map()), fn (string $sql, string $letter) => "replace({$sql}, '{$letter}', '".str_replace("'", "''", $map[$letter])."')", "lower({$name})"),
+            default => "replace(replace(lower({$name}), '’', ''''), '‘', '''')",
         };
     }
 }

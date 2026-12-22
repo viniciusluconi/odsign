@@ -128,6 +128,10 @@ class ContactBookTest extends TestCase
         foreach (['Zuleica', 'jose zuleica', '%', '!', 'j_se', "d'Ávila"] as $q) {
             $this->assertSame([], $names($q), $q);
         }
+        // O apóstrofo do teclado acha o tipográfico, e o contrário.
+        $this->contact($user, ['name' => 'Caio D’Ávila']);
+        $this->assertSame(['Caio D’Ávila'], $names("d'avila"));
+        $this->assertSame(['Caio D’Ávila'], $names('D’Ávila'));
         // A lista de Contatos acha do mesmo jeito.
         $this->get(route('contacts.index', ['q' => 'jose conceicao']))->assertInertia(fn ($p) => $p->has('contacts.data', 1)->where('contacts.data.0.id', $jose->id));
     }
