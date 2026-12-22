@@ -206,8 +206,9 @@ class SigningService
 
     public function consent(Recipient $r): void
     {
-        // O aceite vai para a trilha e o comprovante: só de quem já passou pelo código de acesso (ou pelo celular).
-        $this->assertUnlocked($r);
+        // O aceite vai para a trilha e o comprovante: só com o documento esperando por esta pessoa, que já passou pelo código de
+        // acesso (ou pelo celular).
+        $this->assertCanAct($r);
         if (! $r->consent_at) {
             $r->update(['consent_at' => now()]);
             $this->audit->log($r->envelope, 'consented', "{$r->name} aceitou o termo de uso de assinatura eletrônica", $r);

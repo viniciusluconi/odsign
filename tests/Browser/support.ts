@@ -29,6 +29,8 @@ interface Scenario {
     fields?: Record<string, unknown>[];
     subject?: string;
     attrs?: Record<string, unknown>;
+    /** Fotos que a primeira pessoa já tem aceitas. */
+    photos?: ('front' | 'back' | 'selfie')[];
 }
 const run = promisify(execFile);
 
@@ -61,7 +63,8 @@ export const test = base.extend<Fixtures>({
             return page;
         });
         for (const context of contexts) await context.close();
-        expect(errors.filter((e) => !expectedErrors?.test(e))).toEqual([]);
+        // A dica de desempenho do Chrome (willReadFrequently) vem de ler o canvas para conferir o desenho.
+        expect(errors.filter((e) => !e.includes('willReadFrequently') && !expectedErrors?.test(e))).toEqual([]);
     },
 });
 export { expect };

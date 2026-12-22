@@ -26,10 +26,10 @@ import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { http } from '@/lib/http';
 import { preloadFirebaseSms, resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { formatDate } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
+import { signingHttp } from '@/lib/signing';
 import { codeHint } from '@/lib/validation';
 import type { AuthMethod } from '@/types';
 import { toast } from '@/lib/toast';
@@ -247,9 +247,9 @@ function sendSmsCode() {
 const phoneGate = computed(() => {
     if (props.state !== 'sign' && props.state !== 'completed') return null;
     if (props.needsWhatsApp && props.whatsapp)
-        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
+        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token), { onSuccess: () => waForm.reset() }) };
     if (props.needsSms && props.sms)
-        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token))) };
+        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token), { onSuccess: () => smsForm.reset() })) };
     return null;
 });
 const sendPhoneCode = () => phoneGate.value?.send();
@@ -327,7 +327,7 @@ async function sendToken() {
     tokenSending.value = true;
     tokenError.value = null;
     try {
-        const res = await http<{ resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
+        const res = await signingHttp<{ resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
         // Token por SMS pelo Firebase: o navegador pede o SMS (com a SMS Mais de reserva).
         if (res.firebase) void startFirebaseSms(res.firebase);
         tokenSent.value = true;
@@ -556,7 +556,7 @@ onBeforeUnmount(() => barObserver?.disconnect());
 async function save(f: FieldInfo, value: string | null) {
     f.value = value;
     try {
-        await http(route('signing.field', [props.token, f.id]), 'PUT', { value });
+        await signingHttp(route('signing.field', [props.token, f.id]), 'PUT', { value });
     } catch (e) {
         toast((e as Error).message, 'error');
     }
@@ -581,11 +581,12 @@ function clickSignature(f: FieldInfo) {
     adoptOpen.value = true; // também permite trocar a assinatura já adotada
 }
 async function adopt() {
-    const sig = await adopter.value?.produce();
-    if (!sig) return;
+    if (adopting.value) return;
     adopting.value = true;
     try {
-        const res = await http<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
+        const sig = await adopter.value?.produce();
+        if (!sig) return;
+        const res = await signingHttp<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
         fields.value = res.fields;
         hasSignature.value = true;
         if (sig.type === 'draw') drawn.value = true;
@@ -666,11 +667,11 @@ async function submitFinish(code?: string) {
     }
     // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou as iniciais.
     router.post(route('signing.finish', props.token), { ...(code ? { code } : {}), ...(initialsPending.value ? { initials: true } : {}) }, {
-        // Com erro (token errado, documento faltando) a página fica como está: a janela do token continua aberta.
-        preserveState: 'errors',
-        preserveScroll: true,
-        onFinish: () => (finishing.value = false),
-        onError: (e) => {
+        ...outcome('assinatura', () => (finishing.value = false)),
+        // Com erro (token errado, documento faltando), a janela do token continua aberta.
+        onError: async (e) => {
+            await nextTick();
+            if (away.value) return; // a página já mostra o que houve
             if (e.code) tokenError.value = e.code as string;
             else if (e.attachments) {
                 tokenOpen.value = false;
@@ -688,6 +689,61 @@ async function submitFinish(code?: string) {
         },
     });
 }
+function decline() {
+    declineForm.post(route('signing.decline', props.token), outcome('recusa', () => undefined));
+}
+// ---------------------------------------------------------------- resposta que não chega e página que mudou de situação
+/** A assinatura ou a recusa saiu sem resposta: a página espera a conexão para perguntar ao servidor se ela valeu. */
+const unknown = ref<'assinatura' | 'recusa' | null>(null);
+let asking: ReturnType<typeof setTimeout> | undefined;
+function ask(what: 'assinatura' | 'recusa') {
+    unknown.value = what;
+    const later = () => {
+        asking = setTimeout(() => ask(what), 3000);
+        return false;
+    };
+    const answered = async (message: string) => {
+        unknown.value = null;
+        await nextTick();
+        if (!away.value) toast(message, 'error', undefined, 10000);
+    };
+    router.reload({
+        onSuccess: () => answered(`A conexão caiu e a sua ${what} ainda não foi registrada. Tente de novo.`),
+        onError: (errors) => answered(Object.values(errors)[0] as string),
+        onNetworkError: later,
+        onHttpException: (response) => (response.headers['x-inertia'] ? undefined : later()),
+    });
+}
+onBeforeUnmount(() => clearTimeout(asking));
+/** Concluir e recusar: sem a resposta, só o servidor sabe se valeu. A pessoa nunca fica na dúvida nem repete às cegas. */
+function outcome(what: 'assinatura' | 'recusa', done: () => void) {
+    const offline = !navigator.onLine;
+    let lost = false;
+    const lose = () => {
+        lost = true;
+        return false;
+    };
+    return {
+        // A página fica como está enquanto o documento espera pela pessoa; quando a situação muda, as janelas fecham (away).
+        preserveState: true,
+        preserveScroll: true,
+        onNetworkError: lose,
+        onHttpException: (response: { headers: Record<string, unknown> }) => (response.headers['x-inertia'] ? undefined : lose()),
+        onFinish: () => {
+            done();
+            if (!lost) return;
+            if (offline) toast(`Sem conexão. Sua ${what} ainda não foi registrada: confira a internet e tente de novo.`, 'error', undefined, 10000);
+            else ask(what);
+        },
+    };
+}
+/** A página mudou de situação (assinada, recusada, anulada) ou voltou a pedir o código: nada fica aberto por cima dela. */
+const away = computed(() => props.state !== 'sign' || locked.value);
+watch(away, (gone) => {
+    if (!gone) return;
+    for (const open of [adoptOpen, declineOpen, captureOpen, selfieOpen, taxIdOpen, tokenOpen, linkConfirmOpen, requestsOpen]) open.value = false;
+    finishAfterAdopt.value = continueAfterTaxId.value = continueAfterRequests.value = false;
+});
 // Os avisos seguintes chegam pela forma de envio de cada um (e-mail, WhatsApp ou SMS): os textos não citam o canal.
 const doneInfo = computed(() => {
     switch (props.state) {
@@ -744,7 +800,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Código de acesso -->
         <SigningGate v-if="needsCode" :icon="Lock" title="Código de acesso" :contact="`Não tem o código? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
-            <form @submit.prevent="codeForm.post(route('signing.code', token))">
+            <form @submit.prevent="codeForm.post(route('signing.code', token), { onSuccess: () => codeForm.reset() })">
                 <p class="mt-1 text-sm text-on-surface-variant">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
                 <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" /></div>
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
@@ -1070,13 +1126,13 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <template #footer>
                 <UiButton variant="ghost" @click="declineOpen = false">Cancelar</UiButton>
                 <UiTooltip :text="declineForm.reason.trim() ? null : 'Escreva o motivo para recusar.'">
-                    <UiButton variant="danger" class="max-sm:w-full" :loading="declineForm.processing" :disabled="!declineForm.reason.trim()" @click="declineForm.post(route('signing.decline', token))">Recusar</UiButton>
+                    <UiButton variant="danger" class="max-sm:w-full" :loading="declineForm.processing" :disabled="!declineForm.reason.trim()" @click="decline">Recusar</UiButton>
                 </UiTooltip>
             </template>
         </UiModal>
-        <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-surface/80" role="status">
+        <div v-if="finishing || unknown" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-surface/80 p-6 text-center" role="status">
             <UiSpinner size="lg" decorative />
-            <p class="font-medium text-on-surface">Finalizando a sua assinatura…</p>
+            <p class="font-medium text-on-surface">{{ unknown ? `A conexão caiu. Conferindo se a sua ${unknown} foi registrada…` : 'Finalizando a sua assinatura…' }}</p>
         </div>
         <UiToaster />
     </div>

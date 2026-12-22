@@ -12,7 +12,7 @@ import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import {
     CameraError,
     captureFailure,
@@ -207,7 +207,7 @@ async function shoot() {
                 device: mobile ? 'mobile' : 'desktop',
             }),
         );
-        const res = await http<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
+        const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
             sides[side.value] = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview: preview.value };
             preview.value = null;

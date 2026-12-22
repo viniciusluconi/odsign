@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -11,29 +12,46 @@ use Throwable;
 
 /**
  * Páginas de erro das telas em português (Pages/Error.vue), no lugar das páginas em inglês do Laravel: link de
- * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. API e pedidos JSON seguem com as
- * respostas de bootstrap/app.php. Com APP_DEBUG ligado, o 500 continua com a página de depuração.
+ * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. A ação que falha (um formulário, o
+ * Assinar) volta para a tela de onde saiu, com o aviso: a página de erro ficaria no endereço da ação, que não abre de novo.
+ * As chamadas que a própria tela faz (JSON) levam a mesma frase. A API segue com as respostas de bootstrap/app.php. Com
+ * APP_DEBUG ligado, o 500 continua com a página de depuração.
  */
 final class ErrorPage
 {
-    public const STATUSES = [403, 404, 410, 419, 429, 500, 503];
+    public const STATUSES = [403, 404, 405, 410, 419, 429, 500, 503];
+
+    /** O que a pessoa lê quando o app não escreveu a própria mensagem. */
+    private const MESSAGES = [
+        403 => 'Você não tem permissão para fazer isso.',
+        404 => 'O que você procura não existe mais. Atualize a página.',
+        405 => 'Este endereço não abre direto. Volte à página anterior e tente de novo.',
+        410 => 'Este link não vale mais.',
+        419 => 'Sua sessão expirou. Recarregue a página e tente de novo.',
+        429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
+        500 => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.',
+        503 => 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.',
+    ];
+
+    /** Frases do Laravel e do Symfony, que não vão para a tela. */
+    private const FRAMEWORK = '/^(?:The .+|No query results .+|Too Many Attempts\.|CSRF token mismatch\.|This action is unauthorized\.|Invalid signature\.|Service Unavailable|Server Error|Not Found|Forbidden|Unauthorized)$/';
 
     public static function respond(Response $response, Throwable $e, Request $request): Response
     {
         $status = $response->getStatusCode();
-        if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+        if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($status === 500 && config('app.debug'))) {
             return $response;
         }
-        if ($status === 500 && config('app.debug')) {
-            return $response;
+        $message = self::message($e);
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return $response instanceof JsonResponse ? $response->setData(['message' => $message ?? self::MESSAGES[$status]] + (array) $response->getData(true)) : $response;
         }
-        // Formulário enviado com a sessão vencida: volta para a tela com o aviso, sem perder a página.
-        if ($status === 419 && $request->header('X-Inertia')) {
-            return back()->with('error', 'Sua sessão expirou. Recarregue a página e tente de novo.');
+        if ($request->header('X-Inertia') && ! $request->isMethod('GET') && in_array($status, [419, 429, 500, 503], true)) {
+            return back(303)->with('error', $message ?? self::MESSAGES[$status]); // 303: o navegador volta sempre com GET
         }
 
         try {
-            return Inertia::render('Error', ['status' => $status, 'message' => self::message($e)])
+            return Inertia::render('Error', ['status' => $status, 'message' => $message])
                 ->toResponse($request)
                 ->setStatusCode($status);
         } catch (Throwable) {
@@ -48,10 +66,7 @@ final class ErrorPage
             return null;
         }
         $message = trim($e->getMessage());
-        if ($message === '' || str_starts_with($message, 'The route') || str_contains($message, '\\') || $message === 'Service Unavailable') {
-            return null;
-        }
 
-        return $message;
+        return $message === '' || str_contains($message, '\\') || preg_match(self::FRAMEWORK, $message) ? null : $message;
     }
 }

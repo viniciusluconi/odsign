@@ -30,6 +30,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Throwable;
 
 /** Experiência de assinatura pública (link seguro enviado por e-mail, sem login). */
 class SigningController extends Controller
@@ -132,7 +133,7 @@ class SigningController extends Controller
     {
         try {
             return $path ? 'data:image/png;base64,'.base64_encode(app(DocumentStorage::class)->get($path)) : null;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -300,8 +301,18 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $request->validate(['code' => ['nullable', 'string', 'max:8192'], 'initials' => ['nullable', 'boolean']]);
-        // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
-        $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
+        $signed = fn (?Recipient $r) => in_array($r?->status, ['signed', 'completed'], true);
+        // A resposta da primeira vez se perdeu e a pessoa tocou de novo: já está assinado, e a página mostra isso.
+        if (! $signed($r)) {
+            try {
+                // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
+                $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
+            } catch (Throwable $e) {
+                // A assinatura foi gravada e só o que vem depois dela falhou (um aviso, por exemplo): para quem assina, ela valeu.
+                throw_unless($signed($r->fresh()), $e);
+                report($e);
+            }
+        }
 
         return redirect()->route('signing.show', $token);
     }
@@ -416,7 +427,9 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Informe o motivo da recusa.']);
-        $this->signing->decline($r, $data['reason']);
+        if ($r->status !== 'declined') {
+            $this->signing->decline($r, $data['reason']);
+        }
 
         return redirect()->route('signing.show', $token);
     }

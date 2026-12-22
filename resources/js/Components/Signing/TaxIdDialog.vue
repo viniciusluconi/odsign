@@ -4,7 +4,7 @@ import { CircleCheck, Dialpad, Keyboard } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import { maskTaxId, taxIdChars, taxIdError, taxIdKind, taxIdValid } from '@/lib/taxId';
 
 /**
@@ -62,7 +62,7 @@ async function submit() {
     saving.value = true;
     serverError.value = null;
     try {
-        const res = await http<{ value: string | null }>(route('signing.tax-id', props.token), 'POST', { tax_id: chars.value });
+        const res = await signingHttp<{ value: string | null }>(route('signing.tax-id', props.token), 'POST', { tax_id: chars.value });
         emit('saved', res.value ?? maskTaxId(chars.value, letters.value));
         open.value = false;
     } catch (e) {

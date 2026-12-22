@@ -23,6 +23,23 @@ export class HttpError extends Error {
     }
 }
 
+/**
+ * O que dizer quando não há frase do app para mostrar: o pedido não teve resposta (0), algo o barrou antes do app ou o
+ * servidor está fora. As frases do app chegam prontas (App\Support\ErrorPage).
+ */
+export function httpProblem(status: number): string {
+    if (status === 0) return 'Sem conexão. Confira a internet e tente de novo.';
+    if (status === 413) return 'Arquivo grande demais para enviar (máximo 25 MB).';
+    if (status === 429) return 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+    if (status >= 500) return 'O servidor não respondeu. Tente de novo em instantes.';
+    return `Não foi possível concluir (erro ${status}). Atualize a página e tente de novo.`;
+}
+
+/** O fetch sem resposta (sem internet, conexão que caiu no meio) dá TypeError, com a mensagem do navegador em inglês. */
+function offline(e: unknown): never {
+    throw e instanceof TypeError ? new HttpError(httpProblem(0), 0) : e;
+}
+
 export async function http<T = unknown>(url: string, method = 'GET', body?: unknown): Promise<T> {
     const isForm = body instanceof FormData;
     const res = await fetch(url, {
@@ -37,13 +54,13 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
             ...(isForm || body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-    });
+    }).catch(offline);
     if (res.status === 204) return undefined as T;
-    const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch((e) => (e instanceof TypeError ? offline(e) : {}));
     if (!res.ok) {
         const errors = (data && data.errors) || {};
         const first = Object.values(errors as Record<string, string[]>)[0]?.[0];
-        throw new HttpError(first || data.message || (res.status === 413 ? "Arquivo grande demais para enviar (máximo 25 MB)." : `Erro ${res.status}`), res.status, errors);
+        throw new HttpError(first || data.message || httpProblem(res.status), res.status, errors);
     }
     return data as T;
 }

@@ -159,6 +159,19 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
   de aparecer. Quando o documento não abre, ou o pdf.js não consegue ler uma imagem da folha (ele só escreve isso no console;
   `lib/pdfWorker.ts` avisa a página), a folha diz o que houve e oferece **Tentar de novo**.
 
+## A pessoa sempre sabe o que aconteceu
+
+- **Sem conexão, limite de pedidos, servidor fora** (22/12/2026): todo aviso é em português e diz o que fazer. As chamadas da
+  tela passam por `http()` (`httpProblem`), as visitas do Inertia pelo `app.ts`, e as frases do servidor saem do
+  `App\Support\ErrorPage`. A ação que falha com 419, 429, 500 ou 503 volta para a tela de onde saiu, com o aviso: a página de
+  erro ficaria no endereço da ação, que não abre de novo.
+- **Concluir ou recusar sem resposta** (22/12/2026): só o servidor sabe se valeu. A página pergunta a ele, de novo a cada
+  poucos segundos enquanto não houver conexão, e mostra a situação nova ou pede para tentar outra vez. Repetir não assina
+  duas vezes nem dá erro: quem já assinou vê que já assinou, mesmo que um aviso posterior à assinatura tenha falhado.
+- **Página que ficou para trás** (22/12/2026): com a sessão vencida, ou o documento assinado em outra aba, recusado ou
+  anulado, a chamada da assinatura (`signingHttp`) atualiza a página, que fecha as janelas e pede o código de novo ou mostra
+  a situação. O termo só é aceito, e só entra na trilha, enquanto o documento espera pela pessoa.
+
 ## Coordenadas de campos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

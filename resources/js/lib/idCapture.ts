@@ -640,9 +640,9 @@ export async function captureSharpest(
  * sessão vencida, servidor ou internet fora) a resposta vem em inglês ou vazia, e a pessoa precisa saber só o que fazer.
  */
 export function captureFailure(e: unknown): string {
-    // O fetch sem resposta (sem internet, servidor fora) dá TypeError; o resto falhou antes do envio, ao gerar a foto.
-    if (e instanceof TypeError) return 'Não conseguimos enviar a foto. Confira sua internet e tente de novo.';
+    // O que não vem do http() falhou antes do envio, ao gerar a foto; sem resposta (sem internet, servidor fora), o status é 0.
     if (!(e instanceof HttpError)) return 'Não conseguimos tirar a foto. Tente de novo.';
+    if (e.status === 0) return 'Não conseguimos enviar a foto. Confira sua internet e tente de novo.';
     if (e.status === 422) return e.message;
     if (e.status === 429) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
     if (e.status < 500 && e.status !== 413) return 'Esta página ficou aberta por muito tempo. Atualize a página e tire a foto de novo.';
