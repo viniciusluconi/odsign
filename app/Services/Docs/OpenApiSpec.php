@@ -218,8 +218,9 @@ class OpenApiSpec
 
                         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
                         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
-                        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
-                        salvo como rascunho** (não crie de novo: corrija no app ou anule e recrie).
+                        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
+                        salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
+                        `send` e envie depois.
 
                         Envie booleanos como `1` ou `0` (multipart). O usuário do token precisa poder enviar
                         envelopes (perfil Administrador ou Remetente, com o envio liberado no plano).
@@ -294,7 +295,7 @@ class OpenApiSpec
                         MD),
                     'parameters' => [$id],
                     'responses' => $ok('Convite reenviado.', ['$ref' => '#/components/schemas/Message'], ['message' => 'Reenviado.']) + $errors('401', '403', '404', '422', '429'),
-                    'x-odsign-effect' => 'Reenvia convites reais e troca o link pessoal de quem está na vez.',
+                    'x-odsign-effect' => 'Reenvia convites reais a quem está na vez.',
                 ],
             ],
             '/envelopes/{id}/void' => [
@@ -305,8 +306,8 @@ class OpenApiSpec
                     'summary' => 'Anular envelope',
                     'description' => self::md(<<<'MD'
                         Anula um envelope em curso. Os destinatários já avisados recebem a notificação da anulação, com
-                        o motivo, e os links pessoais param de funcionar. Não dá para desfazer: para corrigir algo,
-                        anule e crie outro envelope.
+                        o motivo, e os links pessoais deixam de abrir o documento (dizem que ele foi anulado). Não dá para
+                        desfazer: para corrigir algo, anule e crie outro envelope.
                         MD),
                     'parameters' => [$id],
                     'requestBody' => ['required' => true, 'content' => ['application/json' => [
@@ -415,8 +416,8 @@ class OpenApiSpec
                         `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
                         corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
 
-                        Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como
-                        rascunho).
+                        Com `send=true`, envia em seguida. As pendências de envio respondem `422` e nada fica salvo: corrija o
+                        pedido e crie de novo.
                         MD),
                     'parameters' => [$templateId],
                     'requestBody' => [
@@ -599,13 +600,14 @@ class OpenApiSpec
                 'properties' => [
                     'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do envelope.'],
                     'is_template' => ['type' => 'boolean', 'description' => '`true` só em `/templates`; nos demais endpoints da API v1, sempre `false`.'],
+                    'sign_mode' => ['type' => ['string', 'null'], 'enum' => ['whatsapp', null], 'description' => '`whatsapp` no envelope do Aceite via WhatsApp (criado no app); `null` nos demais.'],
                     'template_name' => ['type' => ['string', 'null']],
                     'template_description' => ['type' => ['string', 'null']],
-                    'subject' => ['type' => 'string', 'description' => 'Assunto (vai no convite).'],
+                    'subject' => ['type' => ['string', 'null'], 'description' => 'Assunto (vai no convite). `null` só no rascunho e no modelo ainda sem assunto.'],
                     'message' => ['type' => ['string', 'null'], 'description' => 'Mensagem para todos os destinatários.'],
                     'status' => ['$ref' => '#/components/schemas/EnvelopeStatus'],
                     'status_label' => ['type' => 'string'],
-                    'editable' => ['type' => 'boolean', 'description' => '`true` só no rascunho.'],
+                    'editable' => ['type' => 'boolean', 'description' => 'Dá para alterar no app: no rascunho, na correção e no modelo.'],
                     'signing_order_enabled' => ['type' => 'boolean', 'description' => 'Segue a ordem de assinatura (`routing_order`).'],
                     'current_routing_order' => ['type' => 'integer', 'description' => 'Ordem que está na vez.'],
                     'reminder_enabled' => ['type' => 'boolean', 'description' => 'Lembretes automáticos (padrão da conta em Configurações › Dados da empresa).'],
@@ -629,7 +631,7 @@ class OpenApiSpec
                     'completed_at' => $date('Conclusão.'),
                     'voided_at' => $date('Anulação.'),
                     'declined_at' => $date('Recusa.'),
-                    'expires_at' => $date('Expiração prevista.'),
+                    'expires_at' => $date('Expiração prevista: o fim do último dia do prazo, no horário de Brasília.'),
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
                     'deleted_at' => $date('Sempre `null`: a exclusão é definitiva.'),
                     'documents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Document']],
@@ -721,8 +723,8 @@ class OpenApiSpec
                     'id' => ['type' => 'integer', 'description' => 'Identificador do destinatário (o mesmo dos webhooks).'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'type_label' => ['type' => 'string'],
-                    'role_name' => ['type' => ['string', 'null'], 'description' => 'Só em envelopes criados de modelo, no app.'],
-                    'name' => ['type' => 'string'],
+                    'role_name' => ['type' => ['string', 'null'], 'description' => 'Papel no modelo, no próprio modelo e nos envelopes criados dele.'],
+                    'name' => ['type' => ['string', 'null'], 'description' => '`null` só no rascunho e no modelo, enquanto a pessoa não é informada.'],
                     'email' => ['type' => ['string', 'null'], 'format' => 'email'],
                     'routing_order' => ['type' => 'integer', 'description' => 'Ordem de assinatura (vale com `signing_order_enabled`).'],
                     'status' => ['$ref' => '#/components/schemas/RecipientStatus'],
@@ -1024,6 +1026,7 @@ class OpenApiSpec
         return [
             'id' => self::SAMPLE_ID,
             'is_template' => false,
+            'sign_mode' => null,
             'template_name' => null,
             'template_description' => null,
             'subject' => 'Contrato de prestação de serviços',
@@ -1054,7 +1057,7 @@ class OpenApiSpec
             'completed_at' => null,
             'voided_at' => $status === 'voided' ? '2026-11-11T15:20:03+00:00' : null,
             'declined_at' => null,
-            'expires_at' => '2027-03-11T13:05:12+00:00',
+            'expires_at' => '2027-03-12T02:59:59+00:00',
             'updated_at' => $status === 'voided' ? '2026-11-11T15:20:03+00:00' : '2026-11-11T13:40:02+00:00',
             'deleted_at' => null,
             'documents' => [[
@@ -1146,7 +1149,7 @@ class OpenApiSpec
                 'sender_avatar_url' => null,
                 'folder_id' => null,
                 'updated_at' => '2026-11-11T13:40:02+00:00',
-                'expires_at' => '2027-03-11T13:05:12+00:00',
+                'expires_at' => '2027-03-12T02:59:59+00:00',
                 'deleted' => false,
             ]],
             'meta' => ['page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],

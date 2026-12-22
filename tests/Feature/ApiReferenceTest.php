@@ -19,12 +19,17 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\MatchesOpenApi;
+use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
 /** Contrato OpenAPI (servido pelo app e lido pela referência interativa da central de ajuda) e as respostas de erro da API. */
 class ApiReferenceTest extends TestCase
 {
+    use MatchesOpenApi, SendsEnvelopes;
+
     public function test_openapi_contract_covers_every_api_route_and_the_code_constants(): void
     {
         $spec = OpenApiSpec::document();
@@ -245,5 +250,69 @@ class ApiReferenceTest extends TestCase
         $this->assertSame([119, 119], [$left($phone, '/api/app/me'), $left($tablet, '/api/app/me')], 'cada aparelho');
         // Quem tenta adivinhar um token divide o limite do endereço, com qualquer palpite.
         $this->assertSame([119, 118], [$left('ods_palpite1', ip: '200.7.7.7'), $left('ods_palpite2', ip: '200.7.7.7')]);
+    }
+
+    /** As respostas da API em cada situação, campo a campo, contra o contrato que os sistemas dos clientes leem. */
+    public function test_real_responses_match_the_contract(): void
+    {
+        $this->whatsappReady();
+        $user = User::factory()->create();
+        $differences = [];
+        $check = function (string $schema, string $case, TestResponse $res, string $key = 'data') use (&$differences) {
+            $this->assertTrue($res->isSuccessful(), "{$case}: {$res->getContent()}");
+            $value = $key === '' ? $res->json() : $res->json($key);
+            foreach ($schema === 'AuditEvent' ? $value : [$value] as $item) {
+                array_push($differences, ...array_map(fn (string $e) => "{$case}: {$e}", $this->contractErrors($item, $schema)));
+            }
+
+            return $res;
+        };
+        $api = fn () => $this->api($user);
+        $create = fn (array $over = []) => $api()->post('/api/v1/envelopes', $over + ['subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test', 'auth_method' => 'link']], 'send' => '1']);
+
+        $check('AccountInfo', 'conta', $api()->getJson('/api/v1/account'));
+        Tenant::set($user->account_id);
+        $service = app(EnvelopeService::class);
+        $blank = $service->createDraft($user);
+        $service->syncRecipients($blank, [['type' => 'signer', 'name' => null, 'email' => null]], false);
+        $template = $service->createDraft($user, template: true);
+        $service->addDocument($template, $this->fixturePdf());
+        $service->syncRecipients($template, [['type' => 'signer', 'role_name' => 'Cliente', 'auth_method' => 'link'], ['type' => 'signer', 'name' => 'Empresa', 'email' => 'empresa@teste.test']], false);
+        Tenant::clear();
+        $check('Envelope', 'rascunho em branco', $api()->getJson("/api/v1/envelopes/{$blank->id}"));
+        $full = $check('Envelope', 'enviado com tudo', $create(['recipients' => [
+            ['name' => 'Ana', 'email' => 'ana@teste.test', 'auth_methods' => ['signature', 'email'], 'require_tax_id' => '1', 'sign_as' => ['party', 'other'], 'sign_as_label' => 'Síndico', 'initials' => '1', 'attachment_requests' => [['name' => 'RG']]],
+            ['name' => 'Bia', 'phone' => '11987654321', 'channel' => 'whatsapp', 'auth_method' => 'link'],
+            ['name' => 'Caio', 'email' => 'caio@teste.test', 'type' => 'cc'], ['name' => 'Davi', 'email' => 'davi@teste.test', 'type' => 'viewer'],
+        ]]));
+        $check('Message', 'reenviar', $api()->postJson('/api/v1/envelopes/'.$full->json('data.id').'/resend'), '');
+        $done = $check('Envelope', 'com campos', $create(['fields' => [['recipient_index' => 0, 'type' => 'text', 'page' => 1, 'x' => 72, 'y' => 400, 'required' => '0']], 'recipients' => [['name' => 'Eva', 'email' => 'eva@teste.test', 'auth_method' => 'link']]]))->json('data.id');
+        $this->signAs($this->tokenFrom($this->mailsTo('eva@teste.test')->first()));
+        $check('Envelope', 'concluído', $api()->getJson("/api/v1/envelopes/{$done}"));
+        $check('AuditEvent', 'eventos', $api()->getJson("/api/v1/envelopes/{$done}/audit-events"));
+        $correcting = $create()->json('data.id');
+        Tenant::set($user->account_id);
+        $service->correct(Envelope::findOrFail($correcting));
+        Tenant::clear();
+        $check('Envelope', 'em correção', $api()->getJson("/api/v1/envelopes/{$correcting}"));
+        $check('Envelope', 'anulado', $api()->postJson('/api/v1/envelopes/'.$create()->json('data.id').'/void', ['reason' => 'Valores revisados']));
+        $check('EnvelopeList', 'lista', $api()->getJson('/api/v1/envelopes'), '');
+        $check('Template', 'modelo', $api()->getJson("/api/v1/templates/{$template->id}"));
+        $check('TemplateList', 'lista de modelos', $api()->getJson('/api/v1/templates'), '');
+        $check('Envelope', 'de um modelo', $api()->postJson("/api/v1/templates/{$template->id}/envelopes"));
+
+        $this->assertSame([], array_values(array_unique($differences)));
+        // Os exemplos do próprio contrato seguem as mesmas regras.
+        $this->assertSame([], [...$this->contractErrors(OpenApiSpec::exampleEnvelope(), 'Envelope'), ...$this->contractErrors(OpenApiSpec::exampleTemplate(), 'Template'), ...$this->contractErrors(OpenApiSpec::exampleAccount(), 'AccountInfo')]);
+    }
+
+    /** O contrato diz que nada fica salvo quando o envio pedido na criação não acontece, e é o que acontece. */
+    public function test_a_refused_sending_saves_nothing(): void
+    {
+        $this->api(User::factory()->create())->post('/api/v1/envelopes', ['subject' => 'X', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']], 'send' => '1'])
+            ->assertStatus(422)->assertJsonPath('errors.envelope.0', 'Escolha a forma de autenticação de Ana.');
+
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->count());
+        $this->assertStringNotContainsString('salvo como rascunho', (string) preg_replace('/\\\\n|\s+/', ' ', OpenApiSpec::json()));
     }
 }

@@ -238,7 +238,7 @@ paths:
                     sender_avatar_url: null
                     folder_id: null
                     updated_at: "2026-11-11T13:40:02+00:00"
-                    expires_at: "2027-03-11T13:05:12+00:00"
+                    expires_at: "2027-03-12T02:59:59+00:00"
                     deleted: false
                 meta:
                   page: 1
@@ -281,8 +281,9 @@ paths:
 
         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
-        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
-        salvo como rascunho** (não crie de novo: corrija no app ou anule e recrie).
+        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
+        salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
+        `send` e envie depois.
 
         Envie booleanos como `1` ou `0` (multipart). O usuário do token precisa poder enviar
         envelopes (perfil Administrador ou Remetente, com o envio liberado no plano).
@@ -316,6 +317,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -351,7 +353,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -475,6 +477,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -510,7 +513,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -614,6 +617,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -649,7 +653,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -759,7 +763,7 @@ paths:
           "$ref": "#/components/responses/ValidationError"
         "429":
           "$ref": "#/components/responses/TooManyRequests"
-      x-odsign-effect: "Reenvia convites reais e troca o link pessoal de quem está na vez."
+      x-odsign-effect: "Reenvia convites reais a quem está na vez."
   "/envelopes/{id}/void":
     post:
       operationId: "voidEnvelope"
@@ -772,8 +776,8 @@ paths:
       summary: "Anular envelope"
       description: |-
         Anula um envelope em curso. Os destinatários já avisados recebem a notificação da anulação, com
-        o motivo, e os links pessoais param de funcionar. Não dá para desfazer: para corrigir algo,
-        anule e crie outro envelope.
+        o motivo, e os links pessoais deixam de abrir o documento (dizem que ele foi anulado). Não dá para
+        desfazer: para corrigir algo, anule e crie outro envelope.
       parameters:
         - name: "id"
           in: "path"
@@ -819,6 +823,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -854,7 +859,7 @@ paths:
                   completed_at: null
                   voided_at: "2026-11-11T15:20:03+00:00"
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T15:20:03+00:00"
                   deleted_at: null
                   documents:
@@ -1212,6 +1217,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: true
+                  sign_mode: null
                   template_name: "Contrato de honorários"
                   template_description: "Modelo de lançamento: contrato de honorários advocatícios."
                   subject: "Contrato de honorários"
@@ -1368,8 +1374,8 @@ paths:
         `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
         corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
 
-        Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como
-        rascunho).
+        Com `send=true`, envia em seguida. As pendências de envio respondem `422` e nada fica salvo: corrija o
+        pedido e crie de novo.
       parameters:
         - name: "template"
           in: "path"
@@ -1415,6 +1421,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -1450,7 +1457,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -2416,6 +2423,14 @@ components:
         is_template:
           type: "boolean"
           description: "`true` só em `/templates`; nos demais endpoints da API v1, sempre `false`."
+        sign_mode:
+          type:
+            - "string"
+            - "null"
+          enum:
+            - "whatsapp"
+            - null
+          description: "`whatsapp` no envelope do Aceite via WhatsApp (criado no app); `null` nos demais."
         template_name:
           type:
             - "string"
@@ -2425,8 +2440,10 @@ components:
             - "string"
             - "null"
         subject:
-          type: "string"
-          description: "Assunto (vai no convite)."
+          type:
+            - "string"
+            - "null"
+          description: "Assunto (vai no convite). `null` só no rascunho e no modelo ainda sem assunto."
         message:
           type:
             - "string"
@@ -2438,7 +2455,7 @@ components:
           type: "string"
         editable:
           type: "boolean"
-          description: "`true` só no rascunho."
+          description: "Dá para alterar no app: no rascunho, na correção e no modelo."
         signing_order_enabled:
           type: "boolean"
           description: "Segue a ordem de assinatura (`routing_order`)."
@@ -2534,7 +2551,7 @@ components:
             - "string"
             - "null"
           format: "date-time"
-          description: "Expiração prevista."
+          description: "Expiração prevista: o fim do último dia do prazo, no horário de Brasília."
         updated_at:
           type: "string"
           format: "date-time"
@@ -2771,9 +2788,12 @@ components:
           type:
             - "string"
             - "null"
-          description: "Só em envelopes criados de modelo, no app."
+          description: "Papel no modelo, no próprio modelo e nos envelopes criados dele."
         name:
-          type: "string"
+          type:
+            - "string"
+            - "null"
+          description: "`null` só no rascunho e no modelo, enquanto a pessoa não é informada."
         email:
           type:
             - "string"
