@@ -368,6 +368,11 @@ public struct Report: Codable, Hashable, Sendable {
 
     /// Os períodos das abas.
     public static let periods = [7, 30, 90, 365]
+
+    /// De quem são os números: o administrador vê os da conta; os demais, só os dos próprios envios.
+    public static func description(isAdmin: Bool) -> String {
+        isAdmin ? "Os envelopes da conta criados no período." : "Os envelopes que você criou no período."
+    }
 }
 
 public struct ReportTotals: Codable, Hashable, Sendable {
@@ -378,12 +383,12 @@ public struct ReportTotals: Codable, Hashable, Sendable {
     public let voided: Int
     public let expired: Int
     public let drafts: Int
-    /// Concluídos sobre enviados, em porcentagem (0 a 100).
-    public let completionRate: Double
+    /// Concluídos sobre enviados, em porcentagem (0 a 100; nil sem enviados no período).
+    public let completionRate: Double?
     /// Tempo médio até a conclusão, em horas (nil sem concluídos).
     public let avgHours: Double?
 
-    public init(sent: Int, completed: Int, inProgress: Int, declined: Int, voided: Int, expired: Int, drafts: Int, completionRate: Double, avgHours: Double?) {
+    public init(sent: Int, completed: Int, inProgress: Int, declined: Int, voided: Int, expired: Int, drafts: Int, completionRate: Double?, avgHours: Double?) {
         self.sent = sent
         self.completed = completed
         self.inProgress = inProgress
@@ -395,8 +400,8 @@ public struct ReportTotals: Codable, Hashable, Sendable {
         self.avgHours = avgHours
     }
 
-    /// "75%".
-    public var completionText: String { "\(Int(completionRate.rounded()))%" }
+    /// "75%" ou "—".
+    public var completionText: String { completionRate.map { "\(Int($0.rounded()))%" } ?? "—" }
 
     /// "3 h", "2,5 dias" ou "—".
     public var averageText: String {

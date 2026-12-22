@@ -98,6 +98,21 @@ final class DecodingTests: XCTestCase {
         XCTAssertNotNil(report.series.first?.day)
     }
 
+    /// Conta nova ou semana parada: os números zerados e "—" nas taxas.
+    func testReportWithoutEnvelopes() throws {
+        let report = try decode(DataEnvelope<Report>.self, "reports-empty").data
+        XCTAssertEqual(report.totals.sent, 0)
+        XCTAssertNil(report.totals.completionRate)
+        XCTAssertEqual(report.totals.completionText, "—")
+        XCTAssertEqual(report.totals.averageText, "—")
+        XCTAssertEqual(report.series.count, 7)
+    }
+
+    func testReportSaysWhoseEnvelopesTheyAre() {
+        XCTAssertEqual(Report.description(isAdmin: true), "Os envelopes da conta criados no período.")
+        XCTAssertEqual(Report.description(isAdmin: false), "Os envelopes que você criou no período.")
+    }
+
     func testEnvelopeListAndHome() throws {
         let page = try decode(Page<EnvelopeRow>.self, "envelopes")
         XCTAssertEqual(page.meta.total, 1)

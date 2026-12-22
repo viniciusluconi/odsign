@@ -211,5 +211,8 @@ class DecodingTest {
         val report = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Report.serializer()), fixture("reports")).data
         assertEquals(7, report.days)
         assertEquals(7, report.series.size)
+        val empty = JsonCoding.json.decodeFromString(DataEnvelope.serializer(Report.serializer()), fixture("reports-empty")).data
+        assertEquals(0, empty.totals.sent)
+        assertNull("sem envios, a taxa não existe", empty.totals.completionRate)
     }
 }

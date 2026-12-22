@@ -129,6 +129,18 @@ class MobileAppFixturesTest extends TestCase
         }
     }
 
+    /** Relatórios de quem ainda não enviou nada: a taxa de conclusão e o tempo médio vêm nulos. */
+    public function test_report_without_envelopes(): void
+    {
+        $user = User::factory()->create();
+        $user->account->update(['plan_id' => $this->testPlans()['Team']->id]);
+        [, $plain] = ApiToken::issue($user, 'App do celular (iPhone)', 'device');
+        $report = $this->save('reports-empty', $this->withToken($plain)->getJson('/api/app/reports?days=7')->assertOk());
+        $this->assertSame(0, $report['data']['totals']['sent']);
+        $this->assertNull($report['data']['totals']['completion_rate']);
+        $this->assertNull($report['data']['totals']['avg_hours']);
+    }
+
     /** WhatsApp ligado com a ação da verificação em duas etapas pronta e a Meta falsa (nunca chamada de verdade). */
     protected function whatsappTwoFactorReady(): void
     {
