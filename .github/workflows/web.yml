@@ -64,6 +64,40 @@ jobs:
       - name: Pint
         run: vendor/bin/pint --test
 
+  word:
+    name: Documento do Word pelo conversor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Binários do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf ghostscript poppler-utils
+
+      # O mesmo conversor da produção, com as fontes de docker/gotenberg.
+      - name: Conversor
+        run: docker run -d -p 127.0.0.1:3000:3000 -v "$PWD/docker/gotenberg/fontes.conf:/etc/fonts/conf.d/99-odsign.conf:ro" "$(grep -oE 'gotenberg/gotenberg:[^ ]+' docker-compose.yml)"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          ini-values: memory_limit=1G
+          coverage: none
+          tools: composer:v2
+
+      - name: Dependências
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ambiente de teste
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:3000/health
+
+      - name: Testes
+        run: GOTENBERG_TEST_URL=http://127.0.0.1:3000 php artisan test tests/Feature/WordConversionTest.php
+
   frontend:
     name: vue-tsc e ESLint
     runs-on: ubuntu-latest

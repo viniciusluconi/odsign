@@ -3,7 +3,7 @@
 Funcionalidade da área app (clientes). Com ela, quem envia carrega documentos de texto (DOC, DOCX, ODT, RTF e TXT na
 tela; DOC e DOCX na API e no app do iPhone) e o ODSign converte para PDF antes de guardar. O PDF convertido é o
 documento do envelope: dele saem as páginas, os tamanhos de página e o SHA-256 do original. O arquivo enviado fica
-guardado ao lado (`documents.original_path`, download `original`). Sem a funcionalidade, a conta aceita só PDF e imagens
+guardado ao lado (`documents.original_path`); o download "Documento original" é o PDF convertido. Sem a funcionalidade, a conta aceita só PDF e imagens
 (JPG, JPEG e PNG), que não dependem dela.
 
 ## Pontos de entrada
@@ -37,6 +37,15 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   documento para PDF..."). Gotenberg fora do ar, ou nenhum conversor no servidor → `DocumentConverter::UNAVAILABLE` ("A
   conversão de DOCX para PDF está indisponível no momento..."). PDF que não se lê → "Não foi possível ler o arquivo
   ...". As mensagens não citam nomes internos (Gotenberg, variáveis do `.env`); o detalhe vai para o log (`Log::warning`).
+- **O que foi preenchido no Word fica no texto** (22/12/2026): o PDF sai sem campos de formulário (`exportFormFields=false` no
+  Gotenberg, `ExportFormFields` no LibreOffice local). Com eles, o valor de um controle de conteúdo aparecia numa caixa por
+  cima do texto vizinho.
+- **Comentários do documento não chegam a quem assina** (22/12/2026): vêm na conversão como anotações do PDF, que a tela não
+  mostra, e `PdfService::prepare` as tira (também dos PDFs enviados, com os anexos e as anotações ocultas). O arquivo enviado
+  fica guardado como veio (`original_path`), e nenhum download o entrega.
+- **Fontes** (22/12/2026): `docker/gotenberg/fontes.conf`, montado no contêiner, diz qual fonte da imagem usar no lugar das do
+  Word que ela não tem (Aptos e Calibri Light → Carlito, Segoe UI e Tahoma → Noto Sans, Verdana → DejaVu Sans…). Sem ele, o
+  LibreOffice troca todas por uma com serifa. Mudou o arquivo: `docker compose up -d --force-recreate gotenberg`.
 - **Tempo limite**: 120 s por conversão (`DocumentConverter::TIMEOUT`), no Gotenberg e no LibreOffice local.
 - **LibreOffice local** (só sem `GOTENBERG_URL`): roda sem shell (`Process` com a lista de argumentos), numa pasta
   temporária própria com o perfil dentro (`-env:UserInstallation`: duas conversões simultâneas com o perfil padrão
@@ -55,6 +64,9 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   resposta que não é PDF, conexão recusada), PDF ilegível como 422, sem nenhum conversor, LibreOffice local (tempo
   limite, perfil próprio, pasta apagada no sucesso e na falha, nova tentativa única no código 81), API (a funcionalidade
   conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e pelo nome).
+- `tests/Feature/WordConversionTest.php`: um `.docx` de verdade pelo conversor de verdade (controle de conteúdo, comentário e
+  fontes). Roda no CI (job "Documento do Word pelo conversor"); aqui, com o contêiner no ar e
+  `GOTENBERG_TEST_URL=http://127.0.0.1:3000`. Nos outros lugares, é ignorado.
 - Arquivo solto no Início com PDF: `EnvelopeUxTest::test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded`.
 - Upload de PDF nos fluxos gerais: `EnvelopeFlowTest`, `S3StorageTest::test_upload_failure_shows_clear_error_and_creates_no_document`.
 

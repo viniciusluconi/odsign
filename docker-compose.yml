@@ -113,6 +113,9 @@ services:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
     image: gotenberg/gotenberg:9.9.0
+    volumes:
+      # Fontes do Word que a imagem não tem, com a parecida que ela tem (docs/modulos/docx-conversion.md).
+      - ./docker/gotenberg/fontes.conf:/etc/fonts/conf.d/99-odsign.conf:ro
     ports:
       - "3000:3000"
 

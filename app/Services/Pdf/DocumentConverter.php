@@ -28,6 +28,9 @@ class DocumentConverter
     /** Tempo máximo de uma conversão (segundos). */
     public const TIMEOUT = 120;
 
+    /** PDF pelo LibreOffice local, sem campos (como no Gotenberg). */
+    protected const LOCAL_FORMAT = 'pdf:writer_pdf_Export:{"ExportFormFields":{"type":"boolean","value":"false"}}';
+
     public const FAILED = 'Falha ao converter o documento para PDF. Abra o arquivo no editor de texto, salve como PDF e envie o PDF.';
 
     public const UNAVAILABLE = 'A conversão de DOCX para PDF está indisponível no momento. Envie o documento em PDF ou tente mais tarde.';
@@ -49,7 +52,7 @@ class DocumentConverter
         if (in_array($ext, self::OFFICE, true)) {
             $converted = $this->office($src, $ext);
             try {
-                // O Word com campos de formulário vira PDF com campos: eles também entram na página.
+                // Os comentários do Word vêm junto como anotações do PDF: saem aqui, e não chegam a quem assina.
                 $ready = $this->pdf->prepare($converted);
             } finally {
                 if (($ready ?? null) !== $converted) {
@@ -87,7 +90,8 @@ class DocumentConverter
     {
         $stream = fopen($path, 'r');
         try {
-            $res = Http::timeout(self::TIMEOUT)->attach('files', $stream, $name)->post($url.'/forms/libreoffice/convert');
+            // Sem campos no PDF: o que foi preenchido no Word sai no meio do texto, como lá, e não numa caixa por cima dele.
+            $res = Http::timeout(self::TIMEOUT)->attach('files', $stream, $name)->post($url.'/forms/libreoffice/convert', ['exportFormFields' => 'false']);
         } catch (ConnectionException $e) {
             Log::warning('Conversão de documento: Gotenberg fora do ar.', ['error' => $e->getMessage()]);
 
@@ -126,7 +130,7 @@ class DocumentConverter
             }
             try {
                 $command = [
-                    $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', 'pdf', '--outdir', $dir, $dir.'/'.$name,
+                    $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', self::LOCAL_FORMAT, '--outdir', $dir, $dir.'/'.$name,
                 ];
                 $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
                 // Com o perfil novo, o LibreOffice só cria o perfil e sai com 81 (pedido de reinício), sem converter.

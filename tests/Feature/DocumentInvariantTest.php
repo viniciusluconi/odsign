@@ -172,6 +172,28 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /** A tela não mostra os comentários de quem escreveu o documento: eles também não vão no arquivo que quem assina recebe. */
+    public function test_comments_of_the_file_never_reach_who_signs(): void
+    {
+        $pdf = new SamplePdf;
+        $note = $pdf->add('<< /Type /Annot /Subtype /Text /Rect [500 700 518 718] /T (Ana) /Contents (Comentario interno um) >>');
+        $hidden = $pdf->add('<< /Type /Annot /Subtype /Square /F 2 /Rect [60 60 90 90] /Contents (Comentario interno dois) >>');
+        $file = $pdf->add('<< /Type /Annot /Subtype /FileAttachment /Rect [500 600 518 618] /Contents (Comentario interno tres) >>');
+        // A estrutura de leitura do documento também aponta para o comentário, como nos PDFs que o Word e o LibreOffice geram.
+        $pdf->catalog['StructTreeRoot'] = "<< /Type /StructTreeRoot /K << /S /Annot /K << /Type /OBJR /Obj {$note} 0 R >> >> >>";
+        $link = '<< /Type /Annot /Subtype /Link /Rect [71 700 271 714] /Border [0 0 0] /A << /S /URI /URI (https://example.com/regras) >> >>';
+        $popup = "<< /Type /Annot /Subtype /Popup /Parent {$note} 0 R /Rect [200 200 300 300] /Contents (Comentario interno quatro) >>";
+        $original = $pdf->page(SamplePdf::contract(), annots: [$note, $hidden, $link, $popup, $file])->bytes();
+        $this->assertSame(4, substr_count($original, 'Comentario interno'));
+
+        [$screen, $final] = $this->finish(['com-comentarios' => $original]);
+        foreach (['tela' => $screen[0], 'final' => $final] as $where => $bytes) {
+            $this->assertStringNotContainsString('Comentario interno', $bytes, $where);
+            $this->assertStringContainsString('https://example.com/regras', $bytes, $where);
+        }
+        $this->assertPagesKept($this->draw($screen[0]), $this->draw($final), 'com comentários');
+    }
+
     public function test_file_that_cannot_be_kept_whole_is_refused_with_what_to_do(): void
     {
         $filled = function (string $value): string {

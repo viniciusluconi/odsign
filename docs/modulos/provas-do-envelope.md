@@ -42,6 +42,7 @@ o mesmo arquivo que vai para o documento final:
   arquivo. A que o próprio qpdf gera corta o texto de várias linhas e perde o alinhamento.
 - **Camada desligada** no arquivo (rascunho, versão anterior) fica de fora, como na tela: o arquivo é regravado sem ela pelo
   Ghostscript.
+- **Comentários, anexos e anotações ocultas**, que a tela não mostra, saem do arquivo no envio: quem assina recebe só o que vê.
 - **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas). Links internos (sumário),
   marcadores e anexos do PDF não vão para o documento final.
 - **Conteúdo em trechos**: o qpdf junta o conteúdo de cada página num trecho só. O FPDI ignora em silêncio o trecho que não
