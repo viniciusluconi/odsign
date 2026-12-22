@@ -11,7 +11,7 @@ import RemotePicker, { type PickItem } from './RemotePicker.vue';
 import { searchAccounts } from './lookups';
 import { BILLING_TYPES } from './paymentActions';
 
-/** Cobrança avulsa (BillingService::oneOff; recusa do Asaas não cria a local). Na página da conta, a conta vem fixa. */
+/** Cobrança avulsa (BillingService::oneOff; recusada pelo Asaas, não é criada; sem resposta, repetir confere a mesma). Na página da conta, a conta vem fixa. */
 const props = defineProps<{ account?: PickItem | null }>();
 const open = defineModel<boolean>('open', { default: false });
 const form = useForm({ account_id: null as number | null, value: '' as number | string, due_date: todayISO(), description: '', billing_type: 'UNDEFINED' });

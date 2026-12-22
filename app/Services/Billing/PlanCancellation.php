@@ -175,22 +175,24 @@ class PlanCancellation
      */
     protected function pauseRemote(Subscription $sub): array
     {
-        if (! $sub->asaas_subscription_id) {
-            return [[], []];
-        }
-        $this->ensureConfigured();
-        $id = $sub->asaas_subscription_id;
+        $offline = 'Não foi possível falar com o sistema de pagamentos agora. Nada foi alterado: tente de novo em alguns minutos.';
         try {
+            // Sem o id, a resposta do Asaas pode ter se perdido na contratação: só não há o que parar se ele não a conhece.
+            if (! app(BillingService::class)->linkRemote($sub)) {
+                return [[], []];
+            }
+            $this->ensureConfigured();
+            $id = $sub->asaas_subscription_id;
             $open = $this->openPayments($id);
-        } catch (\Throwable) {
-            throw new RuntimeException('Não foi possível falar com o sistema de pagamentos agora. Nada foi alterado: tente de novo em alguns minutos.');
+        } catch (AsaasRequestException) {
+            throw new RuntimeException($offline);
         }
         try {
             $this->asaas->updateSubscription($id, ['status' => 'INACTIVE']);
         } catch (\Throwable) {
             // Sem resposta ou recusa: confere se ela ficou inativa mesmo assim (ou se já não existe lá).
             $remote = $this->remote($id);
-            if (! $remote || (($remote['status'] ?? null) !== 'INACTIVE' && ($remote['deleted'] ?? false) !== true)) {
+            if (($remote['status'] ?? null) !== 'INACTIVE' && ($remote['deleted'] ?? false) !== true) {
                 throw new RuntimeException('Não foi possível cancelar a cobrança recorrente agora. Nada foi alterado: tente de novo em alguns minutos.');
             }
         }
@@ -232,7 +234,10 @@ class PlanCancellation
         return $this->replaceRemote($sub, $due);
     }
 
-    /** Assinatura nova no Asaas no lugar da inativa (mesmo valor, ciclo e vencimento); a antiga é removida. */
+    /**
+     * Assinatura nova no Asaas no lugar da inativa (mesmo valor, ciclo e vencimento); a antiga é removida. As duas levam a
+     * mesma referência: se uma tentativa anterior ficou sem resposta, a que ela criou é achada e usada, em vez de outra.
+     */
     protected function replaceRemote(Subscription $sub, string $due): bool
     {
         $old = $sub->asaas_subscription_id;
@@ -243,10 +248,9 @@ class PlanCancellation
         if (! $customer) {
             throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Fale com o suporte.');
         }
-        // Sem o id antigo enquanto a nova nasce: a 1ª cobrança dela (gerada na hora) é ligada pela referência "sub:ID".
-        $sub->update(['asaas_subscription_id' => null]);
+        $found = fn () => $this->asaas->subscriptionsByReference($customer, 'sub:'.$sub->id)->first(fn (array $s) => $s['id'] !== $old && ($s['status'] ?? null) === 'ACTIVE');
         try {
-            $remote = $this->asaas->createSubscription([
+            $new = $found() ?? $this->asaas->createSubscription([
                 'customer' => $customer,
                 'billingType' => $type,
                 'value' => $sub->effectiveValue(),
@@ -255,14 +259,14 @@ class PlanCancellation
                 'description' => 'Plano '.($plan?->name ?? ''),
                 'externalReference' => 'sub:'.$sub->id,
             ]);
-            $newId = is_string($remote['id'] ?? null) && $remote['id'] !== '' ? $remote['id'] : throw new RuntimeException('Asaas: resposta sem identificador da assinatura.');
+        } catch (AsaasUncertainException) {
+            $new = rescue($found, null, false) ?? throw new RuntimeException('O sistema de pagamentos não respondeu, e o plano segue cancelado. Tente desfazer de novo em alguns minutos: nada é cobrado duas vezes.');
         } catch (\Throwable) {
-            $sub->update(['asaas_subscription_id' => $old]);
             throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
         }
-        $sub->update(['asaas_subscription_id' => $newId, 'billing_type' => $type]);
+        $sub->update(['asaas_subscription_id' => $new['id'], 'billing_type' => $type]);
         try {
-            $this->asaas->cancelSubscription($old);
+            $this->asaas->removeSubscription($old);
         } catch (\Throwable) {
             // a antiga continua inativa: não gera cobrança
         }
@@ -272,6 +276,7 @@ class PlanCancellation
 
     /**
      * Ids das cobranças em aberto da assinatura no Asaas (pendentes e vencidas; as futuras ainda não geradas não aparecem).
+     * Assinatura que não existe mais lá não tem nenhuma.
      *
      * @return list<string>
      */
@@ -279,7 +284,11 @@ class PlanCancellation
     {
         $ids = [];
         foreach (self::OPEN_REMOTE as $status) {
-            $list = $this->asaas->subscriptionPayments($subscriptionId, ['status' => $status])['data'] ?? [];
+            try {
+                $list = $this->asaas->subscriptionPayments($subscriptionId, ['status' => $status])['data'] ?? [];
+            } catch (AsaasRequestException $e) {
+                $list = $e->status === 404 ? [] : throw $e;
+            }
             foreach (is_array($list) ? $list : [] as $p) {
                 if (is_array($p) && is_string($p['id'] ?? null) && $p['id'] !== '' && ($p['deleted'] ?? false) !== true && in_array($p['status'] ?? $status, self::OPEN_REMOTE, true)) {
                     $ids[] = $p['id'];
@@ -302,19 +311,10 @@ class PlanCancellation
         $left = [];
         foreach ($ids as $pid) {
             try {
-                $this->asaas->cancelPayment($pid);
+                $this->asaas->removePayment($pid);
                 $deleted[] = $pid;
             } catch (\Throwable) {
-                try {
-                    $gone = ($this->asaas->getPayment($pid)['deleted'] ?? false) === true;
-                } catch (\Throwable) {
-                    $gone = false;
-                }
-                if ($gone) {
-                    $deleted[] = $pid;
-                } else {
-                    $left[] = $pid;
-                }
+                $left[] = $pid;
             }
         }
 
@@ -333,13 +333,13 @@ class PlanCancellation
         }
     }
 
-    /** A assinatura no Asaas (com status e deleted), ou null sem resposta. */
+    /** A assinatura no Asaas (com status e deleted; a que não existe mais lá conta como removida), ou null sem resposta. */
     protected function remote(string $id): ?array
     {
         try {
             return $this->asaas->getSubscription($id);
-        } catch (\Throwable) {
-            return null;
+        } catch (\Throwable $e) {
+            return $e instanceof AsaasRequestException && $e->status === 404 ? ['deleted' => true] : null;
         }
     }
 

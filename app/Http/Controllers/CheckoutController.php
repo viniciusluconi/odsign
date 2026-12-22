@@ -393,10 +393,8 @@ class CheckoutController extends Controller
             // Cupom que deixou de valer (ou digitado sem conferir): nada foi cobrado; o erro volta no campo do cupom.
             return response()->json(['message' => $e->getMessage(), 'errors' => ['coupon' => [$e->getMessage()]]], 422);
         } catch (AsaasUncertainException) {
-            // Sem resposta do Asaas no cartão: a página fica em "confirmando" e consulta a situação (nada de repetir).
-            $pending = $account->fresh()->pendingSubscription;
-
-            return response()->json(['order' => $pending ? $this->orderState($pending) : null]);
+            // Sem resposta do Asaas: a página espera a confirmação do pedido e consulta a situação (nada de repetir).
+            $sub = Subscription::where('account_id', $account->id)->latest('id')->first();
         } catch (RuntimeException $e) {
             // Recusa do cartão = o Asaas recusou os dados (400/422). Chave inválida (401/403), registro de outro ambiente (404),
             // limite de requisições ou falta de rede não são culpa do cartão: não contam para a pausa.
@@ -414,7 +412,7 @@ class CheckoutController extends Controller
             unset($cardData);
         }
 
-        return response()->json(['order' => $this->orderState($sub)]);
+        return response()->json(['order' => $sub ? $this->orderState($sub) : null]);
     }
 
     /** GET /configuracoes/plano/pagamento/situacao?pedido=ID (JSON): a página consulta enquanto espera o pagamento. */
@@ -461,8 +459,8 @@ class CheckoutController extends Controller
             'pix' => $open && $method === 'pix' ? $billing->pixFor($payment) : null,
             'boleto' => $open && $method === 'boleto' ? $billing->boletoFor($payment) : null,
             'invoice_url' => $open ? $payment->invoice_url : null,
-            // Cartão sem resposta do Asaas: ainda não dá para trocar de forma (evita cobrança dupla).
-            'confirming' => $state === 'processing' && ! $sub->asaas_subscription_id,
+            // Pedido sem resposta do Asaas: ainda não dá para trocar de forma nem cancelar (evita cobrança dupla).
+            'confirming' => $sub->status === 'pending' && ! $sub->asaas_subscription_id,
         ];
     }
 
@@ -587,8 +585,8 @@ class CheckoutController extends Controller
     }
 
     /**
-     * POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. Tentativa no cartão que ficou sem resposta do
-     * Asaas é conferida antes (reconcile): cancelar só aqui deixaria uma assinatura que talvez já tenha cobrado.
+     * POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. O que ficou sem resposta do Asaas é conferido
+     * antes (reconcile): cancelar só aqui deixaria lá uma assinatura que talvez já tenha cobrado.
      */
     public function cancel(Request $request): RedirectResponse
     {
@@ -604,7 +602,7 @@ class CheckoutController extends Controller
                 return redirect()->route('settings.plan')->with('success', 'O pagamento foi aprovado e o plano '.$pending->plan?->name.' já está ativo.');
             }
             if ($pending->status === 'pending' && ! $pending->asaas_subscription_id) {
-                return redirect()->route('settings.plan')->with('error', 'Ainda estamos confirmando o pagamento no cartão com a operadora. Aguarde um minuto e confira de novo antes de cancelar.');
+                return redirect()->route('settings.plan')->with('error', BillingService::waiting($pending));
             }
         }
         $billing->cancelPending($pending);

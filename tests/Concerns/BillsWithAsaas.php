@@ -48,6 +48,12 @@ trait BillsWithAsaas
         return $this->actingAs($admin->fresh())->postJson(route('settings.plan.checkout'), $extra + ['plan_id' => $this->plans[$plan]->id, 'method' => $method] + ($method === 'credit_card' ? self::card() : []));
     }
 
+    /** A consulta que a página de pagamento faz sozinha enquanto espera. */
+    protected function orderStatus(User $admin, int $order): TestResponse
+    {
+        return $this->actingAs($admin->fresh())->getJson(route('settings.plan.payment.status', ['pedido' => $order]));
+    }
+
     /** Pede e paga: o plano fica ativo. */
     protected function contract(User $admin, string $plan, string $method = 'pix'): Subscription
     {

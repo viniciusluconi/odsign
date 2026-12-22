@@ -448,6 +448,7 @@ class CouponTest extends TestCase
 
                     return Http::response(['id' => 'sub_9']);
                 })(),
+                $r->method() === 'GET' && str_ends_with($path, '/subscriptions') => Http::response(['data' => []]),
                 $r->method() === 'DELETE' => Http::response(['deleted' => true]),
                 default => Http::response(['errors' => [['description' => 'inesperado']]], 500),
             };

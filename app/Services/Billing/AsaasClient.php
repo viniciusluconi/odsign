@@ -6,6 +6,7 @@ use App\Support\Dates;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -41,9 +42,9 @@ class AsaasClient
 
     /**
      * Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key: AsaasRequestException,
-     * com o código HTTP (0 = sem resposta). Com `$uncertain`, falta de resposta (tempo esgotado, rede) e erro 5xx viram
-     * AsaasUncertainException: o Asaas pode ter processado a requisição (ex.: cobrança no cartão), então quem chamou não
-     * pode repetir às cegas.
+     * com o código HTTP (0 = sem resposta). Com `$uncertain` (o que cria uma cobrança), falta de resposta (tempo esgotado,
+     * rede) e erro 5xx viram AsaasUncertainException: o Asaas pode ter feito o que foi pedido, então quem chamou confere pela
+     * referência antes de repetir.
      */
     protected function call(string $method, string $uri, array $data = [], ?int $timeout = null, bool $uncertain = false): array
     {
@@ -51,16 +52,21 @@ class AsaasClient
             $http = $this->http();
             $res = ($timeout ? $http->timeout($timeout) : $http)->{$method}($uri, $data);
         } catch (ConnectionException) {
-            $message = 'Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível). Tente novamente.';
-            throw $uncertain ? new AsaasUncertainException($message) : new AsaasRequestException($message, 0);
+            $message = 'Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível).';
+            throw $uncertain ? new AsaasUncertainException($message.' Confira antes de tentar de novo.') : new AsaasRequestException($message.' Tente novamente.', 0);
         }
         if (! $res->successful()) {
             $message = 'Asaas: '.$this->hideKey($this->errorMessage($res));
             throw $uncertain && $res->serverError() ? new AsaasUncertainException($message) : new AsaasRequestException($message, $res->status());
         }
         $json = $res->json();
+        $json = is_array($json) ? $json : [];
+        // Criado, mas sem dizer o quê: também precisa ser conferido.
+        if ($uncertain && (! is_string($json['id'] ?? null) || $json['id'] === '')) {
+            throw new AsaasUncertainException('Asaas: resposta sem o identificador do registro.');
+        }
 
-        return is_array($json) ? $json : [];
+        return $json;
     }
 
     protected function errorMessage(Response $res): string
@@ -107,25 +113,47 @@ class AsaasClient
         return $this->call('put', "/customers/{$id}", $data);
     }
 
+    /** @throws AsaasUncertainException sem resposta: ela pode ter sido criada (ver subscriptionsByReference) */
     public function createSubscription(array $data): array
     {
-        return $this->call('post', '/subscriptions', $data);
+        return $this->call('post', '/subscriptions', $data, null, true);
     }
 
     /**
      * Assinatura com cartão (dados do cartão e do titular enviados direto, sem tokenização). O Asaas valida o cartão e,
-     * com vencimento hoje, já cobra a 1ª mensalidade. Tempo de 60 s (recomendação do Asaas) e resultado incerto em
-     * caso de timeout: a assinatura pode ter sido criada lá (ver findSubscriptions por externalReference).
+     * com vencimento hoje, já cobra a 1ª mensalidade. Tempo de 60 s (recomendação do Asaas).
+     *
+     * @throws AsaasUncertainException sem resposta: ela pode ter sido criada, e o cartão, cobrado
      */
     public function createCardSubscription(array $data): array
     {
         return $this->call('post', '/subscriptions', $data, 60, true);
     }
 
-    /** GET /subscriptions com filtros (ex.: externalReference). */
-    public function findSubscriptions(array $query): array
+    /**
+     * Assinaturas do cliente com a nossa referência ("sub:ID"), as ativas primeiro: acha a que foi criada e ficou sem
+     * resposta. As removidas não entram.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function subscriptionsByReference(string $customer, string $reference): Collection
     {
-        return $this->call('get', '/subscriptions', $query);
+        return $this->byReference('/subscriptions', $customer, $reference)->sortBy(fn (array $s) => ($s['status'] ?? 'ACTIVE') === 'ACTIVE' ? 0 : 1)->values();
+    }
+
+    /** A cobrança avulsa do cliente com a nossa referência ("pay:ID"), ou null. */
+    public function paymentByReference(string $customer, string $reference): ?array
+    {
+        return $this->byReference('/payments', $customer, $reference)->first();
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    protected function byReference(string $uri, string $customer, string $reference): Collection
+    {
+        $rows = $this->call('get', $uri, ['customer' => $customer, 'externalReference' => $reference])['data'] ?? [];
+
+        return collect(is_array($rows) ? $rows : [])->filter(fn ($r) => is_array($r) && is_string($r['id'] ?? null) && $r['id'] !== '' && ($r['deleted'] ?? false) !== true
+            && ($r['externalReference'] ?? null) === $reference && ($r['customer'] ?? $customer) === $customer)->values();
     }
 
     /** QR Code Pix da cobrança: encodedImage (PNG base64), payload (copia e cola) e expirationDate. */
@@ -187,9 +215,10 @@ class AsaasClient
         }
     }
 
+    /** @throws AsaasUncertainException sem resposta: ela pode ter sido criada (ver paymentByReference) */
     public function createPayment(array $data): array
     {
-        return $this->call('post', '/payments', $data);
+        return $this->call('post', '/payments', $data, null, true);
     }
 
     public function getPayment(string $id): array

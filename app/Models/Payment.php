@@ -3,16 +3,21 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * Cobrança da conta: mensalidade gerada pelo Asaas (espelhada pelo webhook) ou avulsa criada pela equipe. A avulsa leva em
+ * `asaas_reference` a referência com que foi mandada ao Asaas ("pay:ID"); as que só existem aqui não têm referência nem id.
+ */
 class Payment extends Model
 {
     use LogsActivity;
 
     public const STATUS_LABELS = ['pending' => 'Pendente', 'received' => 'Paga', 'overdue' => 'Vencida', 'canceled' => 'Cancelada', 'refunded' => 'Estornada'];
 
-    protected $fillable = ['account_id', 'subscription_id', 'value', 'due_date', 'status', 'billing_type', 'description', 'invoice_url', 'asaas_payment_id', 'paid_at'];
+    protected $fillable = ['account_id', 'subscription_id', 'value', 'due_date', 'status', 'billing_type', 'description', 'invoice_url', 'asaas_payment_id', 'asaas_reference', 'paid_at'];
 
     protected $casts = ['value' => 'decimal:2', 'due_date' => 'date', 'paid_at' => 'datetime'];
 
@@ -24,6 +29,17 @@ class Payment extends Model
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    /** Mandada ao Asaas e sem resposta: não se sabe se ela existe lá (BillingService::confirmPayment). */
+    public function scopeUnconfirmed(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['pending', 'overdue'])->whereNull('asaas_payment_id')->whereNotNull('asaas_reference');
+    }
+
+    public function isUnconfirmed(): bool
+    {
+        return in_array($this->status, ['pending', 'overdue'], true) && ! $this->asaas_payment_id && $this->asaas_reference !== null;
     }
 
     public function activityLabel(): string

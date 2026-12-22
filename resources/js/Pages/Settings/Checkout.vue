@@ -467,13 +467,16 @@ const appName = computed(() => usePage().props.app.name);
                             </div>
                         </div>
                     </div>
+                    <UiAlert v-else-if="order.confirming" tone="info">
+                        O sistema de pagamentos está demorando mais que o normal. O QR Code aparece aqui assim que ele responder: não precisa pedir de novo.
+                    </UiAlert>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o QR Code agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">Assim que o Pix for pago, esta página atualiza sozinha e o plano é ativado na hora.</p>
-                    <template #footer>
+                    <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
                         <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
@@ -494,6 +497,9 @@ const appName = computed(() => usePage().props.app.name);
                             <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="18" />Baixar boleto (PDF)<span class="sr-only"> (abre em outra aba)</span></UiButton>
                         </div>
                     </div>
+                    <UiAlert v-else-if="order.confirming" tone="info">
+                        O sistema de pagamentos está demorando mais que o normal. O boleto aparece aqui assim que ele responder: não precisa pedir de novo.
+                    </UiAlert>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o boleto agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
@@ -502,7 +508,7 @@ const appName = computed(() => usePage().props.app.name);
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">
                         O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança.
                     </p>
-                    <template #footer>
+                    <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
                         <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
