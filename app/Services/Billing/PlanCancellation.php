@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Jobs\CancelAsaasSubscription;
+use App\Jobs\SendPlanEndNotice;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
@@ -390,15 +391,27 @@ class PlanCancellation
     }
 
     /**
-     * Agendador (billing:canceled-plans, uma vez por dia): a limpeza das assinaturas inativas, o aviso de fim para os
-     * planos cancelados que acabam em até REMIND_DAYS dias (uma vez, e nunca no dia do cancelamento, que já teve a
-     * confirmação) e o encerramento dos que acabaram ontem ou antes.
+     * Agendador (billing:canceled-plans): à meia-noite de Brasília, o encerramento dos que acabaram ontem ou antes; às 9h,
+     * também a limpeza das assinaturas inativas e o aviso de fim para os que acabam em até REMIND_DAYS dias (uma vez, e
+     * nunca no dia do cancelamento, que já teve a confirmação).
      *
      * @return array{reminded: int, ended: int}
      */
-    public function sweep(): array
+    public function sweep(bool $endOnly = false): array
     {
         $today = Dates::today();
+        $reminded = $endOnly ? 0 : $this->remind($today);
+        $ended = 0;
+        Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereDate('ends_at', '<', $today)->pluck('id')
+            ->each(function (int $id) use (&$ended) {
+                $ended += $this->end($id) ? 1 : 0;
+            });
+
+        return ['reminded' => $reminded, 'ended' => $ended];
+    }
+
+    protected function remind(string $today): int
+    {
         Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereNotNull('asaas_subscription_id')
             ->whereDate('ends_at', '>=', $today)->pluck('id')
             ->each(fn (int $id) => $this->cleanup($id));
@@ -419,13 +432,7 @@ class PlanCancellation
                 }
             });
 
-        $ended = 0;
-        Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereDate('ends_at', '<', $today)->pluck('id')
-            ->each(function (int $id) use (&$ended) {
-                $ended += $this->end($id) ? 1 : 0;
-            });
-
-        return ['reminded' => $reminded, 'ended' => $ended];
+        return $reminded;
     }
 
     /**
@@ -463,7 +470,7 @@ class PlanCancellation
             $plan = $sub->plan;
             ActivityLog::record('plan_ended', $account, ['plan' => $plan?->name, 'until' => $sub->ends_at?->toDateString(), 'fallback' => $fallback?->name],
                 'Plano cancelado '.$plan?->name.' encerrado no fim do período pago: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'conta suspensa até contratar um plano'), true);
-            app(AccountAlerts::class)->planEnded($account->fresh(), $sub, $fallback);
+            SendPlanEndNotice::morning('planEnded', $account, $sub, $fallback);
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'sub:'.$sub->id));
         }
 

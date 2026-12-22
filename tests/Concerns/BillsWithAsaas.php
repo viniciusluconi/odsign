@@ -99,7 +99,8 @@ trait BillsWithAsaas
     {
         for ($i = 0; $i < $days; $i++) {
             Carbon::setTestNow(Carbon::now()->addDay()->setTime(3, 0));
-            $this->schedule(['billing:suspend-overdue']);
+            $this->schedule(['billing:suspend-overdue', 'billing:trials --end-only', 'billing:free-plans --end-only', 'billing:canceled-plans --end-only']);
+            $this->work();
             Carbon::setTestNow(Carbon::now()->setTime(12, 0));
             $this->asaas->day();
             $this->deliver();

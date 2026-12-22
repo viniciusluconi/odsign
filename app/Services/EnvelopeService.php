@@ -1150,7 +1150,7 @@ class EnvelopeService
         }
         $account = $envelope->account;
         if ($limit === 0 && $account?->mustSubscribe()) {
-            throw ValidationException::withMessages(['envelope' => ($account->trialEnded() ? 'Seu teste grátis terminou.' : 'Os dias grátis da conta terminaram.')
+            throw ValidationException::withMessages(['envelope' => mb_ucfirst($account->planEndReason()).'.'
                 .' Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.']);
         }
         $sent = EnvelopeQuota::sentThisMonth($envelope->account_id);

@@ -237,6 +237,23 @@ class Account extends Model
         return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN));
     }
 
+    /** Por que a conta precisa contratar um plano, no meio da frase: "a conta está suspensa porque o teste grátis terminou". */
+    public function planEndReason(): string
+    {
+        $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
+        $reason = $awaiting['reason'] ?? match (true) {
+            $this->trialEnded() => 'trial',
+            $this->canceledPlanEnded() => 'canceled',
+            default => 'free',
+        };
+
+        return match ($reason) {
+            'trial' => 'o teste grátis terminou',
+            'canceled' => 'o plano '.($awaiting['plan'] ?? $this->plan?->name).' foi cancelado e o período pago terminou',
+            default => 'o período grátis terminou',
+        };
+    }
+
     /**
      * Suspende até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
      * plano cancelado pelo cliente (canceled).

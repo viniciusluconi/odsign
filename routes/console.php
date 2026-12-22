@@ -59,18 +59,18 @@ Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     $this->info('Modelos: '.$whatsapp->syncTemplates().' · números: '.count($snapshot['numbers']).($snapshot['error'] ? ' · erro: '.$snapshot['error'] : ''));
 })->purpose('Atualiza modelos, números e situação da conta WhatsApp Business da plataforma');
 
-Artisan::command('billing:trials', function (TrialService $trials) {
-    $r = $trials->sweep();
+Artisan::command('billing:trials {--end-only : Só encerra, sem o aviso de que está acabando}', function (TrialService $trials) {
+    $r = $trials->sweep((bool) $this->option('end-only'));
     $this->info("Teste grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} teste(s) encerrado(s).");
 })->purpose('Teste grátis dos planos: avisa os administradores 3 dias antes do fim e encerra os testes que acabaram');
 
-Artisan::command('billing:canceled-plans', function (PlanCancellation $plans) {
-    $r = $plans->sweep();
+Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (PlanCancellation $plans) {
+    $r = $plans->sweep((bool) $this->option('end-only'));
     $this->info("Planos cancelados: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Planos cancelados pelo cliente: avisa os administradores 3 dias antes do fim do período pago e encerra os que acabaram');
 
-Artisan::command('billing:free-plans', function (FreePlanService $free) {
-    $r = $free->sweep();
+Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
+    $r = $free->sweep((bool) $this->option('end-only'));
     $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
 

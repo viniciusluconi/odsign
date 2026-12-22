@@ -122,12 +122,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
-        // Teste grátis dos planos às 09:00 de Brasília: aviso 3 dias antes do fim e encerramento dos que acabaram ontem.
-        $schedule->command('billing:trials')->dailyAt('12:00')->withoutOverlapping();
-        // Mês grátis (o plano gratuito vale 1 mês por conta, sem renovação): aviso 3 dias antes e no encerramento.
-        $schedule->command('billing:free-plans')->dailyAt('12:00')->withoutOverlapping();
-        // Planos cancelados pelo cliente às 09:00 de Brasília: aviso 3 dias antes do fim do período pago e encerramento.
-        $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
+        // Teste grátis, dias grátis do plano gratuito e planos cancelados pelo cliente: terminam à meia-noite de Brasília
+        // (03:00 UTC), no fim do último dia; às 9h saem os avisos, o de encerramento e o de 3 dias antes.
+        foreach (['billing:trials', 'billing:free-plans', 'billing:canceled-plans'] as $command) {
+            $schedule->command($command, ['--end-only'])->dailyAt('03:00')->withoutOverlapping();
+            $schedule->command($command)->dailyAt('12:00')->withoutOverlapping();
+        }
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
         // Logins do app do celular e pedidos de autorização
