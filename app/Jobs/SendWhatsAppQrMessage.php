@@ -9,13 +9,14 @@ use App\Services\WhatsApp\Qr\WahaException;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\MaxAttemptsExceededException;
 
 /**
  * Aviso de envelope (convite, lembrete, documento concluído) pelo WhatsApp por QR Code, no horário reservado pelo
- * QrSender::nextSlot. Com o freio (sessão fora, 463, 475) ou os limites por hora e por dia, volta para a fila e espera,
- * por até 24 h; o que perdeu o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas de novo (3 vezes), o
- * envio sem resposta não, e o resto fica como "Falhou" em Envios com falha.
+ * QrSender::nextSlot e na vez dele (claimTurn). Com o freio (sessão fora, 463, 475) ou os limites por hora e por dia, volta
+ * para a fila e espera, por até 24 h; o que perdeu o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas
+ * de novo (3 vezes), o envio sem resposta não, e o resto fica como "Falhou" em Envios com falha.
  */
 class SendWhatsAppQrMessage implements ShouldQueue
 {
@@ -58,6 +59,12 @@ class SendWhatsAppQrMessage implements ShouldQueue
         if ($reason = $sender->blocked()) {
             $message->update(['error' => $reason]);
             $this->release($sender->retryIn());
+
+            return;
+        }
+        // A fila síncrona (testes) não tem como esperar.
+        if ($this->job && ! $this->job instanceof SyncJob && $wait = $sender->claimTurn($message)) {
+            $this->release($wait);
 
             return;
         }
