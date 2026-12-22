@@ -38,13 +38,14 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 
 const appName = computed(() => usePage().props.app?.name ?? 'ODSign');
 
+type TokenChannel = 'email' | 'sms' | 'whatsapp';
 const props = defineProps<{
     token: string;
     state: 'sign' | 'signed' | 'finalizing' | 'completed' | 'declined' | 'voided' | 'expired' | 'waiting' | 'correcting';
     needsCode: boolean;
     /** Remetente exigiu código pelo WhatsApp (depois do código de acesso, se houver os dois). */
     needsWhatsApp?: boolean;
-    whatsapp?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
+    whatsapp?: { via: 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     /** Remetente exigiu código por SMS (forma de envio SMS). */
     needsSms?: boolean;
     /** O código por SMS pode sair pelo Firebase (Google): só então a tela prepara as conexões com ele. */
@@ -61,7 +62,7 @@ const props = defineProps<{
         /** Todas as formas, na ordem das etapas (várias desde 28/11/2026); method é a primeira. */
         methods?: AuthMethod[];
         label: string;
-        token?: { channel: 'email' | 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number };
+        token?: { channel: TokenChannel; via: TokenChannel; masked: string; sent: boolean; resend_in: number; ttl: number };
         document?: {
             available: boolean;
             types: Record<string, string>;
@@ -201,7 +202,7 @@ function sendSmsCode() {
 const phoneGate = computed(() => {
     if (props.state !== 'sign' && props.state !== 'completed') return null;
     if (props.needsWhatsApp && props.whatsapp)
-        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
+        return { info: props.whatsapp, ...(props.whatsapp.via === 'sms' ? { via: 'por SMS', icon: MessageSquareText } : { via: 'pelo WhatsApp', icon: WhatsAppIcon }), inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
     if (props.needsSms && props.sms)
         return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => submitSmsCode(smsForm, 'signing', () => smsForm.post(route('signing.sms.verify', props.token))) };
     return null;
@@ -255,7 +256,10 @@ const tokenSent = ref(!!props.auth?.token?.sent);
 const { wait: tokenWait, restart: restartTokenWait } = useCountdown(() => props.auth?.token?.resend_in);
 /** O código da assinatura (e-mail, SMS ou WhatsApp), quando uma das formas pede: é sempre a última etapa. */
 const tokenMethod = computed(() => props.auth?.token?.channel ?? null);
-const tokenVia = computed(() => (tokenMethod.value === 'email' ? 'por e-mail' : tokenMethod.value === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
+/** Por onde o código saiu: com o WhatsApp fora, a reserva manda por SMS o código pedido pelo WhatsApp. */
+const tokenSentVia = ref<TokenChannel | null>(null);
+const TOKEN_VIA: Record<TokenChannel, string> = { email: 'por e-mail', sms: 'por SMS', whatsapp: 'pelo WhatsApp' };
+const tokenVia = computed(() => TOKEN_VIA[tokenSentVia.value ?? props.auth?.token?.via ?? 'whatsapp']);
 const usesToken = computed(() => !!tokenMethod.value);
 /** A etapa que conclui: o código, senão a última câmera (que mostra a rubrica e o botão final), senão a confirmação. */
 const finalStep = computed(() => (usesToken.value ? 'token' : has('selfie') ? 'selfie' : has('document') ? 'document' : 'confirm'));
@@ -281,10 +285,11 @@ async function sendToken() {
     tokenSending.value = true;
     tokenError.value = null;
     try {
-        const res = await http<{ resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
+        const res = await http<{ via: TokenChannel; resend_in: number; firebase?: FirebaseSmsChallenge }>(route('signing.token.send', props.token), 'POST');
         // Token por SMS pelo Firebase: o navegador pede o SMS (com a SMS Mais de reserva).
         if (res.firebase) void startFirebaseSms(res.firebase);
         tokenSent.value = true;
+        tokenSentVia.value = res.via;
         restartTokenWait(res.resend_in);
     } catch (e) {
         tokenError.value = (e as Error).message;

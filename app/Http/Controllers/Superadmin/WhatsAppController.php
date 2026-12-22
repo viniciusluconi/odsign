@@ -81,11 +81,11 @@ class WhatsAppController extends Controller
             'templates' => $templates->map(fn (WhatsappTemplate $t) => $this->templateRow($t))->values(),
             'actions' => collect(WhatsAppActions::ACTIONS)->map(fn ($def, $key) => $this->actionRow($key, $def, $templates))->values(),
             'kpis' => [
-                'month_total' => (int) $monthly->except(['skipped'])->sum(),
+                'month_total' => (int) $monthly->except(['skipped', 'canceled'])->sum(),
                 'delivered' => (int) (($monthly['delivered'] ?? 0) + ($monthly['read'] ?? 0)),
                 'read' => (int) ($monthly['read'] ?? 0),
-                'failed' => (int) ($monthly['failed'] ?? 0),
-                'skipped' => (int) ($monthly['skipped'] ?? 0),
+                'failed' => (int) $monthly->only(['failed', 'uncertain'])->sum(),
+                'skipped' => (int) $monthly->only(['skipped', 'canceled'])->sum(),
                 'approved' => $templates->where('status', 'APPROVED')->count(),
                 'pending' => $templates->where('status', 'PENDING')->count(),
                 'templates' => $templates->where('status', '!=', 'DELETED')->count(),
@@ -103,8 +103,8 @@ class WhatsAppController extends Controller
     }
 
     /**
-     * Aba Envios com falha: as mensagens que a Meta recusou (com o código e o texto do erro) ou que nem saíram, no
-     * período, com a ação, o destino mascarado e a conta.
+     * Aba Envios com falha: as mensagens que a Meta recusou (com o código e o texto do erro) ou não confirmou, ou que nem
+     * saíram, no período, com a ação, o destino mascarado e a conta.
      *
      * @return array{meta: array<string, int>, data: list<array<string, mixed>>}
      */
@@ -112,7 +112,7 @@ class WhatsAppController extends Controller
     {
         $filters = $this->failureFilters($request);
         $since = $this->failureSince($filters['period']);
-        $page = WhatsappMessage::with('account:id,name')->where('status', $filters['failure'])
+        $page = WhatsappMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed', 'uncertain'])
             ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
             ->latest('id')->paginate(25)->withQueryString();
 
@@ -189,7 +189,7 @@ class WhatsAppController extends Controller
             'text_examples' => PlainTexts::values(PlainTexts::examples()),
             'text_required' => PlainTexts::required($key),
             'suggested' => $this->whatsapp->suggest($key)?->id,
-            'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
+            'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
             // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
             // Meta); avisos não aceitam modelo de autenticação (que só envia código).
             'compatible' => $templates->filter(fn (WhatsappTemplate $t) => $t->status !== 'DELETED' && ($def['category'] === 'AUTHENTICATION' || $t->category !== 'AUTHENTICATION'))

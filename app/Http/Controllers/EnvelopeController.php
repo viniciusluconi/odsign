@@ -570,9 +570,19 @@ class EnvelopeController extends Controller
     public function resend(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->resend($envelope);
+        try {
+            $this->service->resend($envelope);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+    }
+
+    /** Recusa de uma ação sem campo na tela: o motivo sai no aviso do canto. */
+    protected function refused(ValidationException $e)
+    {
+        return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
     }
 
     public function void(Request $request, Envelope $envelope)
@@ -598,7 +608,11 @@ class EnvelopeController extends Controller
         $this->authorizeManage($envelope);
         abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
         abort_unless($recipient->envelope_id === $envelope->id, 404);
-        $this->service->remind($envelope, $recipient);
+        try {
+            $this->service->remind($envelope, $recipient);
+        } catch (ValidationException $e) {
+            return $this->refused($e);
+        }
 
         return back()->with('success', "Lembrete enviado a {$recipient->name}.");
     }

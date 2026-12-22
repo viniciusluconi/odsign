@@ -13,6 +13,7 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Sms\SmsService;
@@ -706,12 +707,42 @@ class EnvelopeService
                 $token = $corrected && $alreadyInvited ? $r->repeatToken() : $r->issueToken();
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
-                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
                 // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
                 app(EnvelopeAlerts::class)->actionRequired($envelope, $r, $corrected);
             }
         }
+    }
+
+    /**
+     * Minutos entre dois avisos à mesma pessoa pelo Reenviar e pelo Lembrar: repetida, a mensagem incomoda quem recebe, gasta a
+     * cota e é o que mais faz o WhatsApp bloquear o número.
+     */
+    public const RESEND_MINUTES = 5;
+
+    /**
+     * Por que esta pessoa não recebe outro aviso agora (null: recebe). Conta o último que saiu: convite, reenvio ou lembrete,
+     * também o automático. O que não chegou não conta: quem corrigiu o problema reenvia na hora.
+     */
+    protected function noticeBlocked(Envelope $envelope, Recipient $r): ?string
+    {
+        $notices = app(QueuedNotices::class);
+        if ($notices->isWaiting($r)) {
+            return "O aviso de {$r->name} ainda está na fila por ".$r->channelLabel().' e sai sozinho, sem precisar reenviar.';
+        }
+        $last = collect([$r->sent_at, $envelope->last_reminder_at])->filter()->max();
+        $from = $last?->copy()->addMinutes(self::RESEND_MINUTES)->startOfMinute();
+
+        return $from?->isFuture() && ! $notices->lastFailed($r) ? "{$r->name} recebeu um aviso agora há pouco. Tente de novo a partir das ".Dates::local($from)->format('H:i').'.' : null;
+    }
+
+    /** Reserva o aviso desta pessoa: dois pedidos ao mesmo tempo (duas abas, clique duplo na API) mandam um só. */
+    protected function claimNotice(Recipient $r): bool
+    {
+        $claimed = Recipient::whereKey($r->id)->when($r->sent_at, fn ($q, $at) => $q->where('sent_at', $at), fn ($q) => $q->whereNull('sent_at'))->update(['sent_at' => now()]) === 1;
+        $r->refresh();
+
+        return $claimed;
     }
 
     public function resend(Envelope $envelope): void
@@ -728,14 +759,22 @@ class EnvelopeService
             return;
         }
         $envelope->load('recipients');
+        [$sent, $blocked] = [0, null];
         foreach ($envelope->recipients as $r) {
-            if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
-                $token = $r->repeatToken();
-                // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois).
-                $r->update(['sent_at' => now()]);
-                $this->notifier->invitation($envelope, $r, $token, resent: true);
-                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
+            if (! $r->needsAction() || $r->isDone() || $r->routing_order !== $envelope->current_routing_order) {
+                continue;
             }
+            // Novo convite: o próximo lembrete conta a partir dele (sent_at), senão poderia sair logo depois.
+            if (($why = $this->noticeBlocked($envelope, $r)) || (! $this->claimNotice($r) && $why = $this->noticeBlocked($envelope, $r))) {
+                $blocked ??= $why;
+
+                continue;
+            }
+            $this->notifier->invitation($envelope, $r, $r->repeatToken(), resent: true);
+            $sent++;
+        }
+        if (! $sent && $blocked) {
+            throw ValidationException::withMessages(['envelope' => $blocked]);
         }
     }
 
@@ -768,10 +807,10 @@ class EnvelopeService
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
         }
-        $token = $recipient->repeatToken();
-        $recipient->update(['sent_at' => now()]);
-        $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
-        $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);
+        if (($why = $this->noticeBlocked($envelope, $recipient)) || (! $this->claimNotice($recipient) && $why = $this->noticeBlocked($envelope, $recipient))) {
+            throw ValidationException::withMessages(['envelope' => $why]);
+        }
+        $this->notifier->invitation($envelope, $recipient, $recipient->repeatToken(), reminder: true);
     }
 
     /**

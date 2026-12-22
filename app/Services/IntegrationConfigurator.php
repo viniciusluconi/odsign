@@ -55,13 +55,11 @@ class IntegrationConfigurator
     {
         $driver = in_array($c['driver'] ?? null, ['ses', 'hostinger'], true) ? $c['driver'] : 'smtp';
         $config = ['mail.default' => $driver];
-        // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva (failover), para a recusa antes de aceitar e
-        // para a mensagem com Reply-To de outro domínio, que a API não aceita (HostingerTransport).
+        // Mail API da Hostinger: com o SMTP preenchido ele fica de reserva, para o que a API não aceitou e para a mensagem com
+        // Reply-To de outro domínio, que ela não leva (HostingerTransport).
         $hasSmtp = $driver === 'hostinger' && trim((string) ($c['host'] ?? '')) !== '';
         if ($driver === 'hostinger') {
-            $config = [
-                'mail.default' => $hasSmtp ? 'failover' : 'hostinger',
-                'mail.mailers.failover.mailers' => ['hostinger', 'smtp'],
+            $config += [
                 'mail.mailers.hostinger' => [
                     'transport' => 'hostinger',
                     'token' => ($c['api_token'] ?? null) ?: null,
@@ -83,6 +81,8 @@ class IntegrationConfigurator
                 // Nenhuma: sem STARTTLS. Vazio: STARTTLS quando o servidor oferece (padrão do Symfony Mailer).
                 'mail.mailers.smtp.require_tls' => $encryption === 'tls',
                 'mail.mailers.smtp.auto_tls' => $encryption !== 'none',
+                // Servidor que não responde: a fila é uma só e o worker para cada job em 60 s.
+                'mail.mailers.smtp.timeout' => 20,
             ];
         } elseif ($driver === 'ses') {
             $config += [

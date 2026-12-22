@@ -54,7 +54,7 @@ class AppServiceProvider extends ServiceProvider
             new HostingerMailClient((string) ($config['token'] ?? '')),
             (string) ($config['mailbox'] ?? ''),
             (string) ($config['from_name'] ?? config('app.name')),
-            (bool) ($config['fallback'] ?? false),
+            ! empty($config['fallback']) ? fn () => Mail::mailer('smtp')->getSymfonyTransport() : null,
         ));
         // Decisão de produto: senha com no mínimo 6 caracteres e nenhuma outra regra.
         Password::defaults(fn () => Password::min(6));

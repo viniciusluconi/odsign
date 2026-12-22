@@ -50,7 +50,7 @@ trait ProcessesProof
                 'last_error' => $transient ? "Sem sucesso após {$proof->attempts} tentativas. Último motivo: {$message}" : $message,
                 'next_attempt_at' => null,
             ])->save();
-            // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Dashboard.
+            // Falhou de vez: a equipe (módulo Sistema) é avisada no sino para reemitir no Painel.
             app(PlatformAlerts::class)->proofFailed($proof);
         }
     }

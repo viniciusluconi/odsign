@@ -40,6 +40,8 @@ class PhoneVerificationController extends Controller
             'resendIn' => $codes?->cooldown('phone', $user) ?? 0,
             'available' => (bool) $channel,
             'channel' => $channel,
+            // Por onde o código saiu: a reserva por SMS do WhatsApp por QR Code.
+            'via' => $pending ? $codes->sentVia('phone', $user) : $channel,
             'channels' => collect($this->verification->channels())->map(fn ($c) => ['value' => $c, 'label' => PhoneVerification::LABELS[$c]])->values(),
             // Troca de número (já confirmado) x confirmação exigida para liberar o app.
             'changing' => (bool) $user->phone_verified_at,
@@ -71,14 +73,15 @@ class PhoneVerificationController extends Controller
         if (! $channel) {
             return back()->withErrors(['phone' => 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.']);
         }
+        $codes = $this->verification->codes($channel);
         try {
-            $this->verification->codes($channel)->send('phone', $user, $phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
+            $codes->send('phone', $user, $phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['phone' => $e->getMessage()]);
         }
         $request->session()->put('phone.channel', $channel);
 
-        return back()->with('success', 'Código enviado '.($channel === 'sms' ? 'por SMS' : 'pelo WhatsApp').' para '.Phone::mask($phone).'.');
+        return back()->with('success', 'Código enviado '.($codes->sentVia('phone', $user) === 'sms' ? 'por SMS' : 'pelo WhatsApp').' para '.Phone::mask($phone).'.');
     }
 
     public function verify(Request $request)

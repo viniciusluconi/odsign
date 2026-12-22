@@ -260,8 +260,10 @@ class SmsIntegrationTest extends TestCase
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sms_sent')->exists());
         $this->assertSame(['limit' => 2, 'used' => 1, 'remaining' => 1], app(SmsService::class)->quota($sender->account->fresh()));
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame(2, SmsMessage::countingQuota($sender->account_id)->count());
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', SmsMessage::latest('id')->first()->status, 'cota esgotada: não enviado');
     }
@@ -273,6 +275,7 @@ class SmsIntegrationTest extends TestCase
         $sender = User::factory()->create(['phone' => '5521999998888', 'phone_verified_at' => now()]);
         $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por SMS%')->exists());
         $env->update(['expires_at' => now()->addDays(2)]);
@@ -396,6 +399,29 @@ class SmsIntegrationTest extends TestCase
         $this->put(route('superadmin.billing.reminders'), ['before_enabled' => true, 'before_days' => [5, 1], 'overdue_enabled' => false, 'overdue_days' => []])->assertSessionHas('success');
         $this->assertSame(['before_enabled' => true, 'before_days' => [5, 1], 'overdue_enabled' => false, 'overdue_days' => []], BillingReminders::settings());
         $this->get(route('superadmin.billing.index', ['tab' => 'reminders']))->assertInertia(fn ($p) => $p->where('reminders.before_days', [5, 1])->where('reminders.before_ready.ready', true)->where('reminders.sent_month', 2));
+    }
+
+    /** Contratação aberta e não paga: o plano nem mudou, então não há dívida para lembrar nem conta para suspender. */
+    public function test_order_that_never_became_a_plan_gets_no_billing_sms(): void
+    {
+        $this->smsReady(['billing_reminder', 'billing_overdue']);
+        $this->fakeSms();
+        $today = Carbon::parse('2026-11-10');
+        $pay = function (string $subscription, string $due, string $status): void {
+            $account = User::factory()->create(['phone' => '5511987650001', 'phone_verified_at' => now()])->account_id;
+            $sub = Subscription::create(['account_id' => $account, 'status' => $subscription, 'value' => 23.8, 'billing_type' => 'PIX']);
+            Payment::create(['account_id' => $account, 'subscription_id' => $sub->id, 'value' => 23.8, 'due_date' => $due, 'status' => $status, 'billing_type' => 'PIX']);
+        };
+        $pay('pending', '2026-11-13', 'pending');
+        $pay('pending', '2026-11-09', 'overdue');
+        $pay('pending', '2026-11-07', 'pending');
+        $this->assertSame(['before' => 0, 'overdue' => 0], app(BillingReminders::class)->run($today));
+        $this->assertSame(0, SmsMessage::count());
+
+        // O plano em vigor que atrasou continua recebendo.
+        $pay('overdue', '2026-11-09', 'overdue');
+        $pay('active', '2026-11-13', 'pending');
+        $this->assertSame(['before' => 1, 'overdue' => 1], app(BillingReminders::class)->run($today));
     }
 
     // ---------------------------------------------------------------- planos e contas

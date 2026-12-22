@@ -189,6 +189,7 @@ class EnvelopeFlowTest extends TestCase
         $env->refresh();
         $this->assertSame('sent', $env->recipients[1]->status, 'sem ordem, todos recebem juntos');
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'resent')->exists());
 
