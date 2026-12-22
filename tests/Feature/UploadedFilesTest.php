@@ -151,7 +151,7 @@ class UploadedFilesTest extends TestCase
     {
         $jpeg = $this->photo($orientation);
         $pdf = $this->stored($jpeg, 'foto.jpg');
-        $this->assertStringContainsString($jpeg, $pdf, 'a foto entra como veio, sem perder qualidade');
+        $this->assertStringContainsString((string) strstr($jpeg, "\xFF\xDA"), $pdf, 'a imagem entra como veio, sem perder qualidade');
         [$page] = $this->draw($pdf);
         // 200 × 300 pontos, no meio da folha, a 36 pontos do alto.
         [$left, $top] = [(595.28 - 200) / 2, 36];
@@ -188,6 +188,16 @@ class UploadedFilesTest extends TestCase
             $this->upload($content, $name)->assertOk()->assertJsonPath('documents.0.pages', 1);
             $this->assertLessThan(60 * 1024 * 1024, memory_get_peak_usage() - $before, $name);
         }
+    }
+
+    /** A câmera grava o lugar e o aparelho dentro da foto, e o documento vai para todos os participantes. */
+    public function test_the_photo_loses_the_place_and_the_device_it_came_from(): void
+    {
+        $photo = $this->photo(6);
+        $note = 'Aparelho e lugar da foto';
+        $stored = $this->stored(substr($photo, 0, 2)."\xFF\xFE".pack('n', strlen($note) + 2).$note.substr($photo, 2), 'foto.jpg');
+        $this->assertStringContainsString('/DCTDecode', $stored);
+        $this->assertStringNotContainsString($note, $stored);
     }
 
     public function test_a_transparent_image_is_drawn_on_white_paper(): void

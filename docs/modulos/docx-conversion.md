@@ -32,7 +32,8 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
   `contrato.jpg` ou `contrato.docx` segue como PDF, e uma foto chamada `foto.pdf`, como foto. Só os formatos de texto vão
   pela extensão, e nenhum nome leva um arquivo ao conversor com a funcionalidade desligada.
 - **Fotos e imagens** (`PdfService::imageToPdf`, 22/12/2026): numa folha A4, de pé como o celular mostra (orientação EXIF, por
-  um giro no PDF). O JPEG e o PNG comum entram como vieram, sem abrir os pontos: a memória não cresce com a foto. O PNG com
+  um giro no PDF). O JPEG e o PNG comum entram como vieram, sem abrir os pontos: a memória não cresce com a foto. Do JPEG saem
+  só o lugar, o aparelho e os comentários que a câmera grava nele (`ImageMetadata`): o documento vai para todos os participantes. O PNG com
   transparência ou entrelaçado é redesenhado sobre o branco, com 300 pontos por polegada. Limites: 20.000 pontos de lado e, no
   PNG, 50 milhões de pontos, o que quem assina consegue abrir no celular. Imagem que não abre é recusada, nunca vira página em
   branco.
