@@ -20,6 +20,9 @@ use Illuminate\Support\HtmlString;
  */
 final class Trail
 {
+    /** Nomes de documentos, juntos, que ainda cabem num título (duas linhas) e numa linha do histórico. */
+    public const LONG_LIST = 140;
+
     protected const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
     /** "19 out 2026, 16:03:07" */
@@ -98,6 +101,10 @@ final class Trail
         if ($a->action === 'downloaded') {
             $text = self::downloadName($text);
         }
+        if ($a->action === 'opened') {
+            // Muitos documentos de nome comprido: a lista está no alto da trilha, e não em cada abertura.
+            $text = (string) preg_replace_callback('/ \[documentos: (.+)\]$/su', fn ($m) => mb_strlen($m[1]) > self::LONG_LIST && ($count = substr_count($m[1], '.pdf, ') + 1) > 1 ? " [{$count} documentos]" : $m[0], $text);
+        }
         // Celulares sempre parcialmente ocultos: também o de antes de uma correção e o de quem saiu do envelope.
         $text = (string) preg_replace_callback('/(?<![\w.@])\+(?:55 [1-9]\d \d{4,5}-\d{4}|\d{8,15})(?![\w@])/', fn ($m) => Phone::mask($m[0]), $text);
         // Ação do próprio participante pelo link: o IP de onde veio. A trilha nova mostra o IP numa coluna própria
@@ -174,7 +181,8 @@ final class Trail
             ->sortByDesc(fn ($n) => mb_strlen($n))->map(fn ($n) => preg_quote($n, '/'))->values();
         $html = e($text);
         if ($names->isNotEmpty()) {
-            $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])/u', '<b>$1</b>', $html);
+            // O espaço depois do nome vai junto: fora do negrito, o DomPDF o perde quando o nome é comprido e quebra de linha.
+            $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])( ?)/u', '<b>$1$2</b>', $html);
         }
 
         return new HtmlString($html);

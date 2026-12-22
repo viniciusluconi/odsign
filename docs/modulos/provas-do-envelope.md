@@ -110,6 +110,21 @@ Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger
 
 Testes: `Proofs/CompletionCertificateTest`.
 
+## Trilha com muita gente e textos compridos (22/12/2026)
+
+- **Todos aparecem, com o nome inteiro**, e nada sai da folha: palavra comprida quebra (`overflow-wrap: anywhere` nas células de
+  texto), e o IPv6, o QR Code e a assinatura ficam no lugar.
+- **Título.** O nome do documento, ou os nomes quando cabem em duas linhas. Com vários documentos de nome comprido
+  (`Trail::LONG_LIST`), o título é o assunto, a lista numerada vem embaixo em 9 px, e o histórico diz "[10 documentos]".
+- **Papel** (locador, fiador, testemunha…) no bloco de cada assinatura, além da linha do histórico.
+- **Título nunca sozinho no pé da página:** cada um vai num bloco `.keep` com o primeiro item dele. O DomPDF não segue
+  `page-break-after` no título.
+- **Acento separado da letra** (nome de arquivo do Mac, texto colado dele) vira uma letra só em todo texto que chega
+  (`ComposeAccents`, `Text::nfc`) e de novo ao montar a trilha, para o que já estava gravado: a Arial não desenha o acento sozinho.
+
+`TrailLayoutTest` confere tudo isso letra a letra, pela posição no PDF, com 1, 10, 32 e 50 pessoas, 1.000 eventos com IPv6, dez
+documentos e nomes de 1 a 200 letras; `TRAIL_LAYOUT_OUT=<pasta>` grava os PDFs para olhar.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
