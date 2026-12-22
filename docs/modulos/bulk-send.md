@@ -129,9 +129,8 @@ componentes de `Components/Batches`, a entrada em Modelos e o filtro em Envelope
 
 **Pendências fora do módulo** (registradas, sem mudança agora):
 
-- Os relatórios em CSV do app (este, a exportação de Envelopes e os do Superadmin) gravam os textos como vieram.
-  Uma célula que começa com `=`, `+`, `-` ou `@` pode virar fórmula no Excel. Tratar isso é uma decisão para todas as
-  exportações juntas.
+- As células dos relatórios em CSV que começam com sinal de fórmula: resolvido em 22/12/2026 para todas as exportações
+  (`App\Support\Csv`).
 - As opções antigas "Exigir código pelo WhatsApp/SMS para abrir" (`whatsapp_auth`/`sms_auth`) de um modelo não passam
   para os envelopes do envio em massa. É o mesmo destino que já têm ao abrir em Preparar (`docs/pendencias.md`); a
   forma de autenticação atual (`auth_method`) segue.

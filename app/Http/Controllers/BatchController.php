@@ -8,6 +8,7 @@ use App\Models\EnvelopeBatch;
 use App\Models\EnvelopeBatchRow;
 use App\Services\BulkSend;
 use App\Services\EnvelopeService;
+use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -204,18 +205,11 @@ class BatchController extends Controller implements HasMiddleware
     public function report(EnvelopeBatch $batch): StreamedResponse
     {
         $this->authorizeBatch($batch);
-        $rows = $batch->rows()->with('envelope')->get();
+        $people = fn (EnvelopeBatchRow $r) => collect($r->data['people'] ?? [])->map(fn ($p) => ($p['role'] ?? '').': '.($p['name'] ?? '').' <'.(($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)).'>')->implode(' | ');
+        $rows = $batch->rows()->with('envelope')->get()
+            ->map(fn (EnvelopeBatchRow $r) => [$r->line, EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status, $people($r), $r->envelope_id ? strtoupper($r->envelope_id) : '', $r->envelope?->statusLabel() ?? '', $r->error ?? '']);
 
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Linha', 'Situação', 'Pessoas', 'Envelope', 'Situação do envelope', 'Motivo'], ';');
-            foreach ($rows as $r) {
-                $people = collect($r->data['people'] ?? [])->map(fn ($p) => ($p['role'] ?? '').': '.($p['name'] ?? '').' <'.(($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)).'>')->implode(' | ');
-                fputcsv($out, [$r->line, EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status, $people, $r->envelope_id ? strtoupper($r->envelope_id) : '', $r->envelope?->statusLabel() ?? '', $r->error ?? ''], ';');
-            }
-            fclose($out);
-        }, 'envio-em-massa-'.$batch->id.'-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Csv::download('envio-em-massa-'.$batch->id.'-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Linha', 'Situação', 'Pessoas', 'Envelope', 'Situação do envelope', 'Motivo'], $rows);
     }
 
     /** @return array<string, mixed> */

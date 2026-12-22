@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Csv;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\Tenant;
@@ -94,10 +95,10 @@ class BulkSend
     public function sampleCsv(Envelope $template): string
     {
         $out = fopen('php://temp', 'w+');
-        fputcsv($out, $this->headers($template), ';');
+        Csv::put($out, $this->headers($template));
         rewind($out);
 
-        return "\xEF\xBB\xBF".stream_get_contents($out);
+        return Csv::BOM.stream_get_contents($out);
     }
 
     /**

@@ -67,6 +67,10 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   diferença de acentos), o e-mail e o ID. Toda lista paginada termina a ordem pelo `id`: sem o desempate, o PostgreSQL
   repete e pula registros entre as páginas quando vários têm a mesma data. O filtro de categorias e o nome do envio em massa
   mostram só o que a pessoa pode abrir. Testes em `tests/Feature/ListsAndSearchTest.php`.
+- **Planilhas CSV** (22/12/2026): a lista de envelopes e os Relatórios exportam todos os envelopes do filtro, na ordem da
+  tela e lidos de 500 em 500 (`EnvelopeCsv`), com o e-mail ou o celular de cada pessoa. Toda planilha do app sai por
+  `App\Support\Csv`: ponto e vírgula, UTF-8 com BOM e um apóstrofo antes do texto que o Excel leria como fórmula (número
+  continua número). Os Relatórios contam os dias no horário de Brasília. Testes em `SpreadsheetExportTest`.
 - **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
   O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
 

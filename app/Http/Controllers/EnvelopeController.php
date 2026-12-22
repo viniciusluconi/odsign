@@ -181,7 +181,7 @@ class EnvelopeController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        return EnvelopeCsv::download($this->query($request)->limit(5000)->get());
+        return EnvelopeCsv::download($this->query($request));
     }
 
     public function store(Request $request)

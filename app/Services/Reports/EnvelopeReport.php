@@ -4,12 +4,14 @@ namespace App\Services\Reports;
 
 use App\Models\Envelope;
 use App\Models\User;
+use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Os números de Relatórios (o site e o app do celular): os envelopes criados no período (7, 30, 90 ou 365 dias; 30 por
- * padrão), da conta inteira para o administrador e só os que a pessoa enviou para os demais.
+ * padrão), da conta inteira para o administrador e só os que a pessoa enviou para os demais. Os dias são os do horário de
+ * Brasília, como em todas as telas.
  */
 class EnvelopeReport
 {
@@ -23,7 +25,7 @@ class EnvelopeReport
     /** @return Builder<Envelope> os envelopes do período */
     public static function query(User $user, int $days): Builder
     {
-        $q = Envelope::envelopes()->where('created_at', '>=', now()->subDays($days)->startOfDay());
+        $q = Envelope::envelopes()->where('created_at', '>=', now(Dates::tz())->subDays($days)->startOfDay()->utc());
         if (! $user->isAdmin()) {
             $q->where('sender_id', $user->id);
         }
@@ -41,11 +43,11 @@ class EnvelopeReport
         $sent = (clone $q)->whereNotNull('sent_at')->count();
 
         $daily = (clone $q)->whereNotNull('sent_at')->get(['sent_at', 'status'])
-            ->groupBy(fn ($e) => $e->sent_at->format('Y-m-d'))
+            ->groupBy(fn ($e) => Dates::local($e->sent_at)->toDateString())
             ->map(fn ($g) => ['sent' => $g->count(), 'completed' => $g->where('status', 'completed')->count()]);
 
         $series = collect(range($days - 1, 0))->map(function ($i) use ($daily) {
-            $d = now()->subDays($i)->format('Y-m-d');
+            $d = now(Dates::tz())->subDays($i)->toDateString();
 
             return ['date' => $d, 'sent' => $daily[$d]['sent'] ?? 0, 'completed' => $daily[$d]['completed'] ?? 0];
         });
