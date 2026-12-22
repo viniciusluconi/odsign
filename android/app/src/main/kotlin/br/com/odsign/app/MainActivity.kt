@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,6 +96,27 @@ class MainActivity : FragmentActivity() {
             model.pushPermissionResult(true)
         } else {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onPause() {
+        hideFromRecents(leaving = true)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideFromRecents(leaving = false)
+    }
+
+    /** Com o bloqueio ligado, a miniatura dos apps recentes não mostra a tela. */
+    private fun hideFromRecents(leaving: Boolean) {
+        val hide = model.lockEnabled && model.state == SessionState.SignedIn
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> setRecentsScreenshotEnabled(!hide)
+            // Antes do Android 13, só a tela segura, e só enquanto o app sai: com ela, a pessoa não captura a tela.
+            hide && leaving -> window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else -> window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 

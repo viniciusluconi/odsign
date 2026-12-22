@@ -3,7 +3,6 @@ package br.com.odsign.app.ui.envelopes
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import br.com.odsign.app.AppModel
@@ -58,6 +55,7 @@ import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ConfirmDialog
 import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
+import br.com.odsign.app.ui.components.FullScreenDialog
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.LoadingView
@@ -465,8 +463,7 @@ fun VoidDialog(onCancel: () -> Unit, onConfirm: suspend (String) -> Unit) {
     var reason by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BackHandler(onBack = onCancel)
+    FullScreenDialog(onCancel) {
         Column(Modifier.fillMaxSize().background(Ods.colors.card)) {
             FocusBar("Anular envelope", onCancel, closeLabel = "Cancelar") {
                 OdsButton(

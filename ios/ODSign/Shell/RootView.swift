@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 /// Escolhe a tela pela sessão: abertura, boas-vindas (entrar e criar conta), conta parada ou a área da conta (com o
-/// bloqueio pela biometria por cima). As confirmações (alerta do sistema) e o aviso rápido ficam aqui, por cima de tudo.
+/// bloqueio pela biometria por cima, que o `LockWindow` leva também para cima das folhas e telas apresentadas). As
+/// confirmações (alerta do sistema) e o aviso rápido ficam aqui, por cima de tudo.
 struct RootView: View {
     @Environment(AppModel.self) private var app
 

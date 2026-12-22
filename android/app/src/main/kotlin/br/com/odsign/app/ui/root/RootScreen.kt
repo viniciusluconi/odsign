@@ -3,7 +3,7 @@ package br.com.odsign.app.ui.root
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +45,7 @@ import br.com.odsign.app.SessionState
 import br.com.odsign.app.ui.auth.AuthFlow
 import br.com.odsign.app.ui.components.ButtonKind
 import br.com.odsign.app.ui.components.IconCircle
+import br.com.odsign.app.ui.components.LocalAppLocked
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsSnackbarHost
 import br.com.odsign.app.ui.components.consumeTouches
@@ -53,21 +57,28 @@ import kotlinx.coroutines.launch
 /** Escolhe a tela pela sessão: abertura, entrada (com cadastro e senha nova), conta parada ou o app (com o bloqueio por cima). */
 @Composable
 fun RootScreen(app: AppModel, google: GoogleSignIn, onUnlock: () -> Unit) {
+    val locked = app.isLocked && app.state == SessionState.SignedIn
     Box(Modifier.fillMaxSize().background(Ods.colors.canvas)) {
-        Crossfade(app.state, label = "sessao") { state ->
-            when (state) {
-                SessionState.Launching -> LaunchScreen()
-                SessionState.SignedOut -> AuthFlow(app.auth, google)
-                is SessionState.Inactive -> InactiveScreen(app, state.message)
-                SessionState.SignedIn -> Workspace(app)
+        // Bloqueado, o que está atrás não aparece nem para o leitor de tela.
+        Box(if (locked) Modifier.clearAndSetSemantics { } else Modifier) {
+            CompositionLocalProvider(LocalAppLocked provides locked) {
+                Crossfade(app.state, label = "sessao") { state ->
+                    when (state) {
+                        SessionState.Launching -> LaunchScreen()
+                        SessionState.SignedOut -> AuthFlow(app.auth, google)
+                        is SessionState.Inactive -> InactiveScreen(app, state.message)
+                        SessionState.SignedIn -> Workspace(app)
+                    }
+                }
             }
         }
-        AnimatedVisibility(app.isLocked && app.state == SessionState.SignedIn, enter = fadeIn(), exit = fadeOut()) {
+        // Entra de uma vez: um bloqueio que aparecesse aos poucos mostraria a tela por trás.
+        AnimatedVisibility(locked, enter = EnterTransition.None, exit = fadeOut()) {
             LockScreen(app, onUnlock)
         }
         // Acima da barra de ações de Preparar (72) quando ela está na tela.
-        val aboveBar = app.state == SessionState.SignedIn && app.newEnvelope != null && !app.isLocked
-        OdsSnackbarHost(
+        val aboveBar = app.state == SessionState.SignedIn && app.newEnvelope != null
+        if (!locked) OdsSnackbarHost(
             app.toast, onDismiss = { app.toast = null },
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (aboveBar) 72.dp else 0.dp),
         )
@@ -125,7 +136,11 @@ fun InactiveScreen(app: AppModel, message: String) {
 /** Bloqueio pela biometria (opcional, em Configurações › Segurança): aparece ao voltar ao app depois de um tempo fora. */
 @Composable
 fun LockScreen(app: AppModel, onUnlock: () -> Unit) {
-    LaunchedEffect(Unit) { onUnlock() }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        focus.clearFocus(force = true)
+        onUnlock()
+    }
     BackHandler { }
     StatusPage("Lock", "ODSign bloqueado", "Use ${app.biometryName} para ver os seus envelopes.", Modifier.consumeTouches()) {
         OdsButton("Desbloquear", onUnlock, Modifier.fillMaxWidth(), icon = "Lock", testTag = "unlock")

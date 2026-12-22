@@ -1,6 +1,5 @@
 package br.com.odsign.app.ui.contacts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,8 +28,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import br.com.odsign.app.AppModel
 import br.com.odsign.app.ui.components.Avatar
 import br.com.odsign.app.ui.components.ButtonKind
@@ -38,6 +35,7 @@ import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ConfirmDialog
 import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
+import br.com.odsign.app.ui.components.FullScreenDialog
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
@@ -164,8 +162,7 @@ private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit,
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BackHandler(onBack = onClose)
+    FullScreenDialog(onClose) {
         Column(Modifier.fillMaxSize().background(Ods.colors.canvas)) {
             FocusBar(if (contact == null) "Novo contato" else "Contato", onClose, closeLabel = "Cancelar") {
                 OdsButton("Salvar", ::save, Modifier.padding(end = 12.dp), enabled = input.name.isNotBlank(), loading = saving, testTag = "contact-save")

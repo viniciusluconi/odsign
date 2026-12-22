@@ -114,6 +114,10 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Listas com páginas** (`PagedList`: envelopes, contatos, modelos, notificações e a busca): a página seguinte vem ao chegar
   perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
   o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Sair da tela ou trocar de lista antes da resposta não é erro.
+- **Bloqueio pela biometria:** fica acima de tudo, também do que o app apresenta por cima (Preparar, folhas, confirmações,
+  menus e a prévia do documento); o que a pessoa digitou volta ao desbloquear. No iPhone é uma janela própria (`LockWindow`);
+  no Android, as janelas saem de cena enquanto ele dura (`LocalAppLocked`, `FullScreenDialog`), e o que está atrás some também
+  para o leitor de tela. Com o bloqueio ligado, a miniatura dos apps recentes não mostra a tela.
 - **Sessão encerrada no servidor:** a entrada diz "Sua sessão terminou. Entre de novo." e o envelope em montagem fica na memória
   do app até a mesma pessoa entrar; Sair ou entrar com outra pessoa o descarta.
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão

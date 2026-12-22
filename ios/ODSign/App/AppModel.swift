@@ -78,7 +78,9 @@ struct Toast: Identifiable, Equatable {
 @Observable
 @MainActor
 final class AppModel {
-    var state: SessionState = .launching
+    var state: SessionState = .launching {
+        didSet { updateLockWindow() }
+    }
     var me: Me?
     var summary: NotificationSummary = .zero
 
@@ -109,7 +111,11 @@ final class AppModel {
     /// Página da web no Safari do app (ajuda, termos, privacidade, o perfil e a segurança no site).
     var webPage: WebPage?
 
-    var isLocked = false
+    var isLocked = false {
+        didSet { updateLockWindow() }
+    }
+    @ObservationIgnored let lockWindow = LockWindow()
+    @ObservationIgnored private var unlocking = false
     var lockEnabled: Bool {
         didSet { UserDefaults.standard.set(lockEnabled, forKey: Self.lockKey) }
     }
@@ -650,6 +656,22 @@ final class AppModel {
 
     // MARK: - Bloqueio com Face ID
 
+    private func updateLockWindow() {
+        if isLocked && state == .signedIn {
+            lockWindow.showLock(self)
+        } else {
+            lockWindow.hide()
+        }
+    }
+
+    /// O app saiu da tela: com o bloqueio ligado, a miniatura dos apps recentes não mostra o conteúdo. Chamado dentro do
+    /// aviso do sistema, que fotografa a tela logo depois.
+    func coverForAppSwitcher() {
+        if lockEnabled && state == .signedIn {
+            lockWindow.showCover()
+        }
+    }
+
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
@@ -658,6 +680,8 @@ final class AppModel {
             if lockEnabled, state == .signedIn, let since = backgroundedAt, Date().timeIntervalSince(since) > 30 {
                 isLocked = true
             }
+            // No lugar da capa: o bloqueio ou a tela.
+            updateLockWindow()
             backgroundedAt = nil
             Task {
                 await ensureAccount()
@@ -669,6 +693,9 @@ final class AppModel {
     }
 
     func unlock() async {
+        guard !unlocking else { return }
+        unlocking = true
+        defer { unlocking = false }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
