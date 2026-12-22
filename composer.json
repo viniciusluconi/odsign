@@ -87,6 +87,11 @@
         }
     },
     "config": {
+        "audit": {
+            "ignore": {
+                "GHSA-w76r-cf73-c2vx": "Imagem remota na TCPDF: aqui ela só recebe arquivo local e ícone próprio, nunca um endereço. A versão 7 muda a API e espera a comparação dos PDFs."
+            }
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true

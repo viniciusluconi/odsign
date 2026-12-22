@@ -1,6 +1,6 @@
 # Portões do app web, do site e da central de ajuda (os mesmos do CLAUDE.md), a cada push e pull request:
-# - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real) e o Pint;
-# - frontend: vue-tsc e ESLint.
+# - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real), o Pint e as falhas conhecidas das bibliotecas;
+# - frontend: vue-tsc, ESLint e as falhas conhecidas das bibliotecas.
 # O app do iPhone tem o próprio fluxo (ios.yml).
 name: Web
 
@@ -48,6 +48,11 @@ jobs:
       - name: Dependências
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      # Falha conhecida de gravidade alta numa biblioteca barra o merge; as demais aparecem no registro. Exceção, só com o
+      # motivo escrito em composer.json (config.audit.ignore).
+      - name: Falhas conhecidas nas bibliotecas (Composer)
+        run: composer audit --ignore-severity=low --ignore-severity=medium
+
       - name: Ambiente de teste
         run: |
           cp .env.example .env
@@ -73,6 +78,9 @@ jobs:
 
       - name: Dependências
         run: npm ci --no-audit --no-fund
+
+      - name: Falhas conhecidas nas bibliotecas (npm)
+        run: npm audit --audit-level=high
 
       - name: vue-tsc
         run: npx vue-tsc --noEmit
