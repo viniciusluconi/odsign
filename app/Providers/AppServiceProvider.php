@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\EmailUserProvider;
+use App\Http\Middleware\RouteThrottle;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\ApiToken;
@@ -10,6 +11,7 @@ use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
+use App\Services\Auth\LoginAttempts;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
@@ -21,8 +23,10 @@ use App\Services\Sms\SmsCodes;
 use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -44,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
         // Envio com IA: quem lê o documento (os testes trocam por um leitor falso).
         $this->app->bind(DocumentReader::class, AnthropicReader::class);
+        $this->app->bind(ThrottleRequests::class, RouteThrottle::class);
     }
 
     public function boot(): void
@@ -72,7 +77,8 @@ class AppServiceProvider extends ServiceProvider
         // Superadmin › Usuários é dos usuários dos clientes: quem é da equipe só é gerenciado com o módulo Equipe.
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
+        // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts).
+        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(mb_strtolower((string) $r->input('email')).'|'.$r->ip()));
         // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
         // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
         // rede protege o servidor.
@@ -103,6 +109,7 @@ class AppServiceProvider extends ServiceProvider
             $method = request()->attributes->get('login_method');
             ActivityLog::record('login', $e->user, [], is_string($method) && $method !== 'password' && isset(LoginHandoffs::METHODS[$method]) ? $e->user->activityLabel().' ('.LoginHandoffs::METHODS[$method].')' : null);
         });
+        Event::listen(PasswordReset::class, fn (PasswordReset $e) => app(LoginAttempts::class)->passwordCreated((string) $e->user->email, request()->ip()));
         Event::listen(Logout::class, fn (Logout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
     }
 }

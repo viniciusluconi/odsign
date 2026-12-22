@@ -218,9 +218,11 @@ Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de e
 - A funcionalidade `login.apple` é de base, como a `login.google`, e o botão só aparece com a integração ligada.
 - O Continuar com o Google dos apps usa a mesma integração `google`. O Android usa o Client ID de Aplicativo da Web, e
   o iPhone, o **Client ID do iOS** (campo novo da integração). O token do aparelho é aceito com qualquer um dos dois.
-- Limites: `throttle:login` (5 por minuto por e-mail e IP) no login e no pedido do código; 20 por minuto no Google e na
-  Apple; 10 por minuto nas etapas do cadastro e na nova senha. Senha errada ao ligar o Google ou a Apple: 5 tentativas
-  em 10 minutos por usuário.
+- Limites: `throttle:login` (5 por minuto por e-mail e IP) no login e no pedido do código, e os tetos de senha errada por
+  rede e por conta, os mesmos do site (`LoginAttempts`, `docs/estrategia-login.md`). Por rede e por rota, 60 por minuto no
+  Google, na Apple, no código das duas etapas e na nova senha, e 10 em cada etapa do cadastro: a rede pode ser a de um
+  escritório inteiro, e cada código tem o próprio limite por pessoa. Senha errada ao ligar o Google ou a Apple: 5
+  tentativas em 10 minutos por usuário.
 - Testes: `tests/Feature/MobileAppNativeAuthTest.php` e as respostas em `MobileAppFixturesTest::test_auth_shapes_for_the_apps`.
 
 ## Configuração (uma vez)
