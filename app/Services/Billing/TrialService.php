@@ -194,7 +194,8 @@ class TrialService
     public function end(int $subscriptionId): bool
     {
         $result = DB::transaction(function () use ($subscriptionId) {
-            $sub = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+            Account::lockForBilling((int) Subscription::whereKey($subscriptionId)->value('account_id'));
+            $sub = Subscription::find($subscriptionId);
             if (! $sub || $sub->status !== 'trial') {
                 return null;
             }

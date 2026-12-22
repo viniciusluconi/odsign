@@ -153,7 +153,7 @@ class BillingService
             }
         }
         DB::transaction(function () use ($account, $plan, $sub, $pending, $charge, $courtesy) {
-            $this->lockAccount($account->id);
+            Account::lockForBilling($account->id);
             if ($charge) {
                 $sub->update(['status' => 'active']);
             }
@@ -700,7 +700,7 @@ class BillingService
     public function cancelPending(Subscription $sub): ?bool
     {
         $canceled = DB::transaction(function () use ($sub) {
-            $this->lockAccount($sub->account_id);
+            Account::lockForBilling($sub->account_id);
             if ($sub->refresh()->status !== 'pending') {
                 return false;
             }
@@ -716,12 +716,6 @@ class BillingService
     {
         $sub->update(['status' => 'canceled']);
         $sub->payments()->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
-    }
-
-    /** O que mexe em pagamento, pedido e plano da conta acontece um de cada vez, na mesma transação. */
-    protected function lockAccount(int $accountId): void
-    {
-        Account::whereKey($accountId)->lockForUpdate()->value('id');
     }
 
     /**
@@ -828,10 +822,10 @@ class BillingService
         return $sub;
     }
 
-    /** Pedido da contratação online que nunca chegou a valer (este é o primeiro pagamento dele). */
+    /** Pedido da contratação online que nunca chegou a valer: este é o primeiro pagamento dele (a avulsa não conta). */
     protected function neverValid(Subscription $sub, Payment $payment): bool
     {
-        return $sub->canceled_at === null && in_array($sub->billing_type, self::CHECKOUT_TYPES, true)
+        return $sub->canceled_at === null && in_array($sub->billing_type, self::CHECKOUT_TYPES, true) && ! $payment->isOneOff()
             && ! $sub->payments()->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
     }
 
@@ -1010,7 +1004,7 @@ class BillingService
     protected function settleNow(Payment $payment, string $to, array $changes = []): void
     {
         DB::transaction(function () use ($payment, $to, $changes) {
-            $this->lockAccount($payment->account_id);
+            Account::lockForBilling($payment->account_id);
             if (in_array($payment->refresh()->status, ['pending', 'overdue'], true)) {
                 $this->settlePayment($payment, $to, $changes);
             }
@@ -1045,7 +1039,7 @@ class BillingService
             if (! $accountId = $this->accountOf($data)) {
                 return;
             }
-            $this->lockAccount($accountId);
+            Account::lockForBilling($accountId);
             $sub = $this->findSubscription($data);
             $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data);
             $stray = $this->isStray($data, $sub);
@@ -1053,9 +1047,9 @@ class BillingService
                 if (in_array($target, ['pending', 'overdue'], true)) {
                     $this->stopStray(self::text($data, 'subscription'));
                 }
-                // De um pedido que não existe mais aqui, só interessa o que foi pago (e a cobrança já espelhada que sai do
-                // Asaas).
-                if (! $sub && $target !== 'received' && ! ($payment && $target === 'canceled')) {
+                // A cobrança em aberto não é devida e está saindo de lá: só interessa o que foi pago e, da que já está aqui, a
+                // exclusão e o estorno.
+                if ($target !== 'received' && (! $payment || ! in_array($target, ['canceled', 'refunded'], true))) {
                     return;
                 }
             }
@@ -1338,7 +1332,7 @@ class BillingService
 
     protected function suspendForDebt(Account $a, string $limit): bool
     {
-        $this->lockAccount($a->id);
+        Account::lockForBilling($a->id);
         // De novo, com a conta travada: a cobrança pode ter sido paga enquanto a rotina rodava.
         if (! $a->payments()->where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->exists()) {
             return false;

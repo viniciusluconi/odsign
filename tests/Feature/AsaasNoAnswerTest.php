@@ -224,6 +224,26 @@ class AsaasNoAnswerTest extends TestCase
         $this->assertSame(['active', 'Starter'], [$admin->account->fresh()->status, $admin->account->fresh()->plan->name]);
     }
 
+    public function test_a_repeated_subscription_there_is_removed_and_its_charges_are_not_fees_here(): void
+    {
+        $admin = $this->customer();
+        $team = $this->contract($admin, 'Team');
+        // O Asaas tem duas assinaturas com a mesma referência, e só uma é a daqui.
+        Http::post('https://api-sandbox.asaas.com/v3/subscriptions', ['customer' => $admin->account->fresh()->asaas_customer_id, 'value' => 29.9, 'cycle' => 'MONTHLY', 'billingType' => 'PIX', 'nextDueDate' => Dates::today(), 'externalReference' => 'sub:'.$team->id, 'description' => 'Plano Team']);
+        $copy = array_values(array_diff($this->asaas->charging(), [$team->asaas_subscription_id]))[0];
+        $this->deliver();
+        $this->assertSame(1, Payment::where('subscription_id', $team->id)->count(), 'nada a mais a pagar aqui');
+
+        // Paga antes de sair de lá: a equipe devolve, e o vencimento do plano não muda.
+        $this->asaas->pay($this->asaas->chargesOf($copy)[0]);
+        $this->deliver();
+        $this->assertSame(['2027-01-22', 'active'], [$team->fresh()->next_due_date->toDateString(), $team->fresh()->status]);
+        $this->assertContains('platform.payment_review', $this->bell($this->team));
+
+        $this->nextDay(2);
+        $this->assertSame([$team->asaas_subscription_id], $this->asaas->charging());
+    }
+
     public function test_a_one_off_charge_is_still_owed_after_the_plan_changes_and_the_old_fees_are_not(): void
     {
         config(['services.asaas.overdue_days' => 3]);
@@ -243,6 +263,22 @@ class AsaasNoAnswerTest extends TestCase
         $this->asaas->pay(Payment::where('description', 'Treinamento')->value('asaas_payment_id'));
         $this->deliver();
         $this->assertSame('active', $admin->account->fresh()->status);
+    }
+
+    public function test_paying_a_one_off_charge_never_brings_back_the_plan_it_was_linked_to(): void
+    {
+        // Um plano definido pela equipe que o cliente nunca pagou, trocado depois pelo gratuito.
+        $admin = $this->customer();
+        $define = fn (string $plan) => $this->actingAs($this->team)->post(route('superadmin.billing.subscribe'), ['account_id' => $admin->account_id, 'plan_id' => $this->plans[$plan]->id, 'discount' => 0, 'courtesy' => false, 'billing_type' => 'BOLETO', 'next_due_date' => '2026-12-30'])->assertSessionHas('success');
+        $define('Team');
+        $this->actingAs($this->team)->post(route('superadmin.billing.one-off'), ['account_id' => $admin->account_id, 'value' => 500, 'due_date' => '2026-12-30', 'description' => 'Treinamento', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        $define('Starter');
+        $this->deliver();
+
+        $this->asaas->pay(Payment::where('description', 'Treinamento')->value('asaas_payment_id'));
+        $this->deliver();
+        $this->assertSame(['Starter', 'received'], [$admin->account->fresh()->plan->name, Payment::where('description', 'Treinamento')->value('status')]);
+        $this->assertNotContains('platform.payment_review', $this->bell($this->team));
     }
 
     // ---------------------------------------------------------------- pelo painel

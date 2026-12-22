@@ -48,6 +48,9 @@ class FakeAsaas
     /** Chamado quando a resposta se perde, depois de o Asaas fazer o pedido (ex.: o webhook que chega antes da consulta). */
     public ?\Closure $whenLost = null;
 
+    /** O que acontece enquanto o Asaas responde a "MÉTODO /rota" (uma vez cada): o webhook que chega no meio. @var array<string, \Closure> */
+    public array $during = [];
+
     /** Situação da 1ª cobrança de uma assinatura no cartão. */
     public string $cardStatus = 'CONFIRMED';
 
@@ -147,6 +150,10 @@ class FakeAsaas
             return self::error($fail, 'falha simulada');
         }
         $response = $this->handle($r->method(), $path, $query, $r->data());
+        if ($meanwhile = $this->during[self::route($call)] ?? null) {
+            unset($this->during[self::route($call)]);
+            $meanwhile();
+        }
         if ($fail === self::LOST) {
             if ($this->whenLost) {
                 ($this->whenLost)();

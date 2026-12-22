@@ -36,10 +36,10 @@ use RuntimeException;
  * ou a assinatura foi removida), entra uma assinatura nova com o mesmo valor e o mesmo vencimento, e quem pagava no
  * cartão passa a receber as cobranças com o link para pagar (cartão, Pix ou boleto).
  *
- * Agendador (billing:canceled-plans, uma vez por dia): exclui alguma cobrança em aberto que tenha sobrado na assinatura
- * inativa, avisa REMIND_DAYS antes do fim e, no dia seguinte ao último, encerra: a assinatura sai do Asaas e a conta vai
- * para o plano gratuito se os dias grátis dela ainda valerem nesse dia (quase nunca: ele vale só no cadastro); senão,
- * fica suspensa até contratar um plano (Account::suspendAwaitingPlan, motivo "canceled").
+ * Agendador (billing:canceled-plans): às 9h de Brasília, exclui alguma cobrança em aberto que tenha sobrado na assinatura
+ * inativa e avisa REMIND_DAYS antes do fim; à meia-noite do dia seguinte ao último, encerra: a assinatura sai do Asaas e a
+ * conta vai para o plano gratuito se os dias grátis dela ainda valerem nesse dia; senão, fica suspensa até contratar um plano
+ * (Account::suspendAwaitingPlan, motivo "canceled").
  *
  * Avisos: a confirmação do cancelamento e do desfazer (sino para os outros administradores, e-mail para todos, como
  * comprovante, e o sino da equipe de cobranças), o fim chegando e o fim.
@@ -121,11 +121,15 @@ class PlanCancellation
                 throw new RuntimeException('Não há um plano pago com renovação para cancelar.');
             }
             [$deleted, $left] = $this->pauseRemote($sub);
-            $ends = self::endsAt($sub);
-            $unpaid = self::unpaid($sub);
-            DB::transaction(function () use ($sub, $ends, $deleted) {
+            [$ends, $unpaid] = DB::transaction(function () use ($account, $sub, $deleted) {
+                Account::lockForBilling($account->id);
+                // Relida depois das chamadas ao Asaas: a mensalidade paga nesse meio tempo já passou o fim para o mês seguinte.
+                $sub->refresh();
+                [$ends, $unpaid] = [self::endsAt($sub), self::unpaid($sub)];
                 $sub->update(['canceled_at' => now(), 'ends_at' => $ends, 'ending_reminded_at' => null]);
                 $this->markCanceled($sub, $deleted);
+
+                return [$ends, $unpaid];
             });
             $account = $account->fresh();
             if ($pending = $account->pendingSubscription()->first()) {
@@ -443,7 +447,8 @@ class PlanCancellation
     public function end(int $subscriptionId): bool
     {
         $result = DB::transaction(function () use ($subscriptionId) {
-            $sub = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+            Account::lockForBilling((int) Subscription::whereKey($subscriptionId)->value('account_id'));
+            $sub = Subscription::find($subscriptionId);
             if (! $sub || ! $sub->canceledButActive() || ! $sub->ends_at || $sub->ends_at->toDateString() >= Dates::today()) {
                 return null;
             }

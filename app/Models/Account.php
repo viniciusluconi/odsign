@@ -76,6 +76,15 @@ class Account extends Model
         });
     }
 
+    /**
+     * Trava a conta até o fim da transação: pagamento, pedido, plano e suspensão dela mudam um de cada vez. Vem antes de travar
+     * ou mudar a assinatura e a cobrança, para duas operações nunca esperarem uma pela outra.
+     */
+    public static function lockForBilling(int $id): void
+    {
+        static::query()->whereKey($id)->lockForUpdate()->value('id');
+    }
+
     /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
     public static function freeUntilFrom(string $start, int $days): string
     {

@@ -215,6 +215,25 @@ class PaymentAlwaysCountsTest extends TestCase
             'Padaria Aurora pagou R$ 29,90 de um pedido que não existe mais',
         ], $titles);
         $this->assertSame('Business', $this->plan());
+
+        // A equipe devolve: a situação da cobrança acompanha.
+        $orphan = Payment::where('asaas_payment_id', 'pay_antiga')->sole();
+        $this->hook('PAYMENT_REFUNDED', ['id' => 'pay_antiga', 'status' => 'REFUNDED', 'customer' => $this->admin->account->fresh()->asaas_customer_id, 'subscription' => 'sub_antiga', 'externalReference' => 'sub:999999', 'value' => 29.9, 'dueDate' => '2026-12-20'])->assertOk();
+        $this->assertSame('refunded', $orphan->fresh()->status);
+    }
+
+    public function test_a_canceled_order_never_shows_a_new_charge_here(): void
+    {
+        $order = $this->ordered('Team');
+        // Cancelado, com o Asaas fora do ar: até sair de lá, ele ainda gera a cobrança seguinte.
+        $this->asaas->fail['DELETE /subscriptions/{id}'] = FakeAsaas::DOWN;
+        $this->cancelOrder();
+        $before = Payment::count();
+        $this->nextDay(3);
+
+        $this->assertGreaterThan($before, count($this->asaas->payments));
+        $this->assertSame([$before, 0], [Payment::count(), Payment::whereIn('status', ['pending', 'overdue'])->count()]);
+        $this->assertSame('canceled', $order->fresh()->status);
     }
 
     public function test_expected_payments_are_not_flagged_for_the_team(): void
@@ -231,6 +250,25 @@ class PaymentAlwaysCountsTest extends TestCase
 
         $this->assertNotContains('platform.payment_review', $this->bell($this->team));
         $this->assertSame('Business', $this->plan());
+    }
+
+    // ---------------------------------------------------------------- pago no meio de outra operação
+
+    public function test_a_fee_paid_while_the_plan_is_canceled_counts_for_its_month(): void
+    {
+        $team = $this->contract($this->admin, 'Team', 'boleto');
+        $this->nextDay(20);
+        $fee = Payment::where('subscription_id', $team->id)->where('status', 'pending')->orderBy('due_date')->first();
+        $this->assertSame('2027-01-25', $fee->due_date->toDateString());
+
+        // O aviso do pagamento chega enquanto o Asaas para a assinatura.
+        $this->asaas->during['PUT /subscriptions/{id}'] = function () use ($fee) {
+            $this->asaas->pay($fee->asaas_payment_id);
+            $event = array_pop($this->asaas->events);
+            $this->hook(...array_values($event))->assertOk();
+        };
+        $this->actingAs($this->admin->fresh())->post(route('settings.plan.cancel-subscription'))->assertSessionHas('success', fn ($m) => str_contains($m, '25/02/2027'));
+        $this->assertSame(['active', '2027-02-25', 'received'], [$team->fresh()->status, $team->fresh()->ends_at->toDateString(), $fee->fresh()->status]);
     }
 
     // ---------------------------------------------------------------- repetido, fora de ordem, interrompido
