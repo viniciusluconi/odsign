@@ -27,8 +27,10 @@ confirmação (`resources/js/Components/ConfirmDialog.vue`, a mesma do app) dize
 só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasure`.
 
 - **Conta** (`Erasure::account`): sai com usuários, envelopes (e os arquivos), contatos, pastas, assinaturas e
-  cobranças; a assinatura no Asaas é cancelada pela fila (`App\Jobs\CancelAsaasSubscription`; falha lá nunca impede a
-  exclusão). Conta com superadmins não pode ser excluída (mova-os antes).
+  cobranças. Só depois que ela saiu mesmo do banco os arquivos são apagados e a assinatura e as cobranças em aberto
+  saem do Asaas, pela fila (`App\Jobs\CancelAsaasSubscription` e `CancelAsaasPayment`; falha lá nunca impede a
+  exclusão). Se ela não sair, nada é apagado e a tela diz que a conta não foi excluída. Conta com superadmins não pode
+  ser excluída (mova-os antes).
 - **Usuário** (`Erasure::user`): os envelopes, modelos e pastas dele passam para o administrador ativo da conta
   (`Erasure::heirFor`); sem ninguém para receber, usuário com envelopes não pode ser excluído. O login com a Apple é
   revogado pela fila (`RevokeAppleSignIn` leva o token cifrado, porque o vínculo sai com o usuário).

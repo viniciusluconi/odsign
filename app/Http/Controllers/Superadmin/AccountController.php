@@ -296,7 +296,15 @@ class AccountController extends Controller
     public function destroy(Request $request, Account $account, Erasure $erasure)
     {
         abort_if($account->id === $request->user()->account_id, 422, 'Você não pode excluir a sua própria conta.');
-        $erasure->account($account);
+        try {
+            $erasure->account($account);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', "A conta {$account->name} não foi excluída por uma falha, e nada dela foi apagado. Tente de novo em alguns minutos.");
+        }
 
         return redirect()->route('superadmin.accounts.index')->with('success', "Conta {$account->name} excluída.");
     }
@@ -308,6 +316,7 @@ class AccountController extends Controller
         $q = Account::query()->whereIn('id', $ids);
         $n = 0;
         $skipped = 0;
+        $failed = 0;
         foreach ($q->get() as $a) {
             try {
                 match ($data['action']) {
@@ -318,10 +327,15 @@ class AccountController extends Controller
                 $n++;
             } catch (ValidationException) {
                 $skipped++;
+            } catch (\Throwable $e) {
+                // Uma conta que falha não para as outras, e continua inteira.
+                report($e);
+                $failed++;
             }
         }
         $msg = $data['action'] === 'delete' ? "{$n} conta(s) excluída(s)." : "{$n} conta(s) atualizada(s).";
+        $msg .= $skipped ? " {$skipped} com superadmins não foi(ram) excluída(s)." : '';
 
-        return back()->with('success', $msg.($skipped ? " {$skipped} com superadmins não foi(ram) excluída(s)." : ''));
+        return back()->with($failed ? 'error' : 'success', $msg.($failed ? " {$failed} não mudou(aram) por uma falha: tente de novo em alguns minutos." : ''));
     }
 }

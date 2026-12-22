@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\CancelAsaasPayment;
 use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
@@ -15,9 +17,12 @@ use App\Models\UserNotification;
 use App\Services\Billing\AccountUsage;
 use App\Services\Erasure;
 use App\Support\EnvelopeQuota;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\BillsWithAsaas;
+use Tests\Support\FakeAsaas;
 use Tests\TestCase;
 
 /**
@@ -26,6 +31,8 @@ use Tests\TestCase;
  */
 class HardDeleteTest extends TestCase
 {
+    use BillsWithAsaas;
+
     protected function envelope(User $sender, string $status = 'completed', array $attrs = []): Envelope
     {
         $e = Envelope::forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => 'Contrato', 'status' => $status, 'is_template' => false] + $attrs);
@@ -150,6 +157,82 @@ class HardDeleteTest extends TestCase
         $this->assertSame(0, Subscription::where('account_id', $account->id)->count());
         Storage::disk('local')->assertMissing("envelopes/{$account->id}/{$env->id}/assinado.pdf");
         Queue::assertPushed(CancelAsaasSubscription::class, fn ($job) => $job->subscriptionId === 'sub_123');
+    }
+
+    public function test_a_deleted_account_leaves_its_own_record_and_nothing_open_in_the_asaas(): void
+    {
+        $this->billing();
+        $sa = User::factory()->superadmin()->create();
+        $admin = $this->customer(account: ['name' => 'Padaria Aurora']);
+        $this->contract($admin, 'Team');
+        $this->nextDay();
+        $this->actingAs($sa)->post(route('superadmin.billing.one-off'), ['account_id' => $admin->account_id, 'value' => 500, 'due_date' => '2026-12-30', 'description' => 'Treinamento', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        $this->order($admin, 'Business')->assertOk();
+        $this->assertCount(2, $this->asaas->charging());
+
+        // O Asaas não responde na primeira tentativa: a fila tenta de novo.
+        $this->asaas->fail = ['DELETE /subscriptions/{id}' => [FakeAsaas::DOWN], 'DELETE /payments/{id}' => [503]];
+        $this->actingAs($sa)->delete(route('superadmin.accounts.destroy', $admin->account_id))->assertSessionHas('success', 'Conta Padaria Aurora excluída.');
+        $this->deliver();
+        $this->travel(5)->minutes();
+        $this->deliver();
+
+        $this->assertSame([[], []], [$this->asaas->charging(), $this->asaas->open()], 'nada mais é cobrado de quem não é cliente');
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+        $record = ActivityLog::where('action', 'deleted')->where('target_type', 'Account')->sole();
+        $this->assertSame([(string) $admin->account_id, 'Padaria Aurora', null, $sa->id], [$record->target_id, $record->description, $record->account_id, $record->user_id], 'o registro da exclusão fica');
+    }
+
+    public function test_a_charge_paid_before_its_removal_is_left_alone(): void
+    {
+        $this->asaas = FakeAsaas::install();
+        $this->asaas->payments = ['pay_x' => ['id' => 'pay_x', 'customer' => 'cus_x', 'status' => 'RECEIVED', 'deleted' => false, 'value' => 10]];
+
+        CancelAsaasPayment::dispatchSync('pay_x');
+        CancelAsaasPayment::dispatchSync('pay_que_nao_existe');
+        CancelAsaasSubscription::dispatchSync('sub_que_nao_existe');
+
+        $this->assertFalse($this->asaas->payments['pay_x']['deleted']);
+    }
+
+    public function test_an_account_that_does_not_leave_the_database_keeps_everything(): void
+    {
+        Queue::fake();
+        $sa = User::factory()->superadmin()->create();
+        [$stays, $goes] = User::factory()->count(2)->create()->load('account');
+        $env = $this->envelope($stays, 'completed', ['sent_at' => now()]);
+        Subscription::create(['account_id' => $stays->account_id, 'status' => 'active', 'value' => 50, 'asaas_subscription_id' => 'sub_123']);
+        // O banco não apaga a conta, e nenhuma exceção avisa.
+        Account::deleting(fn (Account $a) => $a->id !== $stays->account_id);
+
+        $this->actingAs($sa)->delete(route('superadmin.accounts.destroy', $stays->account_id))->assertSessionMissing('success')
+            ->assertSessionHas('error', "A conta {$stays->account->name} não foi excluída por uma falha, e nada dela foi apagado. Tente de novo em alguns minutos.");
+
+        $this->assertModelExists($stays->account);
+        $this->assertModelExists($stays);
+        $this->assertModelExists($env);
+        Storage::disk('local')->assertExists("envelopes/{$env->account_id}/{$env->id}/assinado.pdf");
+        Queue::assertNotPushed(CancelAsaasSubscription::class);
+
+        // Em lote, a que falha não para a outra, e a tela diz quantas ficaram.
+        $this->post(route('superadmin.accounts.bulk'), ['action' => 'delete', 'ids' => [$stays->account_id, $goes->account_id]])
+            ->assertSessionHas('error', '1 conta(s) excluída(s). 1 não mudou(aram) por uma falha: tente de novo em alguns minutos.');
+        $this->assertModelExists($env);
+        $this->assertModelMissing($goes->account);
+    }
+
+    /** No PostgreSQL, uma gravação recusada no meio da transação a desfaria inteira, sem nenhum erro. */
+    public function test_a_refused_activity_record_never_undoes_the_operation_around_it(): void
+    {
+        $plan = DB::transaction(function () {
+            $plan = Plan::factory()->create(['name' => 'Fica']);
+            ActivityLog::record('teste', (new Contact)->forceFill(['account_id' => 999999]));
+
+            return $plan->fresh();
+        });
+
+        $this->assertSame('Fica', $plan->fresh()?->name);
+        $this->assertSame(0, ActivityLog::where('action', 'teste')->count());
     }
 
     public function test_a_plan_in_use_or_the_internal_plan_is_not_deleted(): void

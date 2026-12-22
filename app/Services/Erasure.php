@@ -2,17 +2,22 @@
 
 namespace App\Services;
 
+use App\Jobs\CancelAsaasPayment;
 use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
 use App\Models\Folder;
+use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Storage\DocumentStorage;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * Exclusão definitiva (02/12/2026): nada vai para a lixeira nem pode ser desfeito. Envelope, usuário e conta saem do
@@ -36,6 +41,7 @@ class Erasure
                 DeletedEnvelopeSend::create(['account_id' => $envelope->account_id, 'sent_at' => $envelope->sent_at]);
             }
             $envelope->delete();
+            $this->assertGone($envelope);
         });
         $this->deleteDirectory("envelopes/{$envelope->account_id}/{$envelope->id}");
     }
@@ -75,8 +81,9 @@ class Erasure
     }
 
     /**
-     * Conta inteira: envelopes e modelos (com os arquivos), usuários, contatos, pastas, assinaturas e cobranças. A
-     * assinatura no Asaas é cancelada pela fila (uma falha lá nunca impede a exclusão).
+     * Conta inteira: envelopes e modelos (com os arquivos), usuários, contatos, pastas, assinaturas e cobranças. Só depois
+     * que ela saiu mesmo do banco os arquivos são apagados e a assinatura e as cobranças em aberto saem do Asaas, pela fila
+     * (uma falha lá nunca impede a exclusão).
      */
     public function account(Account $account): void
     {
@@ -84,15 +91,32 @@ class Erasure
             throw ValidationException::withMessages(['account' => 'A conta tem superadmins: mova-os para outra conta antes de excluí-la.']);
         }
         $users = User::where('account_id', $account->id)->get();
-        $asaas = Subscription::where('account_id', $account->id)->whereNotIn('status', ['canceled'])->whereNotNull('asaas_subscription_id')->pluck('asaas_subscription_id');
+        // Também as já canceladas aqui: a remoção delas no Asaas pode ainda estar na fila, e depois não resta quem confira.
+        $subscriptions = Subscription::where('account_id', $account->id)->whereNotNull('asaas_subscription_id')->pluck('asaas_subscription_id');
+        $payments = Payment::where('account_id', $account->id)->whereIn('status', ['pending', 'overdue'])->whereNotNull('asaas_payment_id')->pluck('asaas_payment_id');
         DB::transaction(function () use ($account, $users) {
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(fn (User $u) => $u->delete());
             $account->delete();
+            $this->assertGone($account);
         });
-        $asaas->each(fn ($id) => CancelAsaasSubscription::dispatch($id));
-        $users->pluck('avatar_path')->filter()->each(fn ($path) => $this->storage->delete($path));
+        // Daqui em diante a conta já saiu: uma falha vai para o log e o resto continua.
+        foreach ([...$subscriptions->map(fn (string $id) => new CancelAsaasSubscription($id)), ...$payments->map(fn (string $id) => new CancelAsaasPayment($id))] as $job) {
+            rescue(fn () => Bus::dispatch($job));
+        }
+        $users->pluck('avatar_path')->filter()->each(fn (string $path) => rescue(fn () => $this->storage->delete($path)));
         $this->deleteDirectory("envelopes/{$account->id}");
+    }
+
+    /**
+     * Última consulta da transação: o registro saiu mesmo? Senão, tudo volta. O que vem depois (apagar os arquivos, parar a
+     * cobrança) não tem volta, e no PostgreSQL uma falha engolida no meio desfaria a exclusão sem nenhum erro.
+     */
+    protected function assertGone(Model $model): void
+    {
+        if ($model->newQueryWithoutScopes()->whereKey($model->getKey())->exists()) {
+            throw new RuntimeException('Não foi possível excluir agora. Nada foi apagado: tente de novo em alguns minutos.');
+        }
     }
 
     protected function deleteDirectory(string $path): void

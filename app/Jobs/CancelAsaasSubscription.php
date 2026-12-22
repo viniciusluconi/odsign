@@ -7,16 +7,17 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Conta excluída de vez (Erasure::account): a assinatura no Asaas deixa de cobrar. Sem a integração configurada, ou
- * assinatura já removida lá, não há nada a fazer; outras falhas tentam de novo pela fila.
+ * Assinatura que não vale mais aqui deixa de cobrar no Asaas (conta excluída, Erasure::account). Já removida lá conta como
+ * pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. Sem a integração configurada, não há o
+ * que fazer.
  */
 class CancelAsaasSubscription implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 5;
+    public int $tries = 7;
 
-    public array $backoff = [60, 600, 3600, 21600];
+    public array $backoff = [60, 600, 3600, 21600, 43200, 86400];
 
     public int $timeout = 60;
 
@@ -24,18 +25,8 @@ class CancelAsaasSubscription implements ShouldQueue
 
     public function handle(AsaasClient $asaas): void
     {
-        if (! $asaas->configured()) {
-            return;
-        }
-        try {
-            $asaas->cancelSubscription($this->subscriptionId);
-        } catch (\Throwable $e) {
-            // Removida lá antes (ou numa tentativa sem resposta): pronto.
-            if (($asaas->getSubscription($this->subscriptionId)['deleted'] ?? false) === true) {
-                return;
-            }
-
-            throw $e;
+        if ($asaas->configured()) {
+            $asaas->removeSubscription($this->subscriptionId);
         }
     }
 }

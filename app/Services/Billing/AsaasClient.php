@@ -160,6 +160,33 @@ class AsaasClient
         return $this->call('get', "/subscriptions/{$id}");
     }
 
+    /**
+     * Remove a assinatura e só volta com ela fora: já removida ou inexistente (404) conta como feita. Recusa ou falta de
+     * resposta lança, e quem chamou tenta de novo.
+     */
+    public function removeSubscription(string $id): void
+    {
+        $this->remove(fn () => $this->cancelSubscription($id), fn () => $this->getSubscription($id));
+    }
+
+    /** Remove a cobrança, com a mesma certeza de removeSubscription. */
+    public function removePayment(string $id): void
+    {
+        $this->remove(fn () => $this->cancelPayment($id), fn () => $this->getPayment($id));
+    }
+
+    protected function remove(\Closure $delete, \Closure $read): void
+    {
+        try {
+            $delete();
+        } catch (AsaasRequestException $e) {
+            if ($e->status === 404 || ($read()['deleted'] ?? false) === true) {
+                return;
+            }
+            throw $e;
+        }
+    }
+
     public function createPayment(array $data): array
     {
         return $this->call('post', '/payments', $data);
