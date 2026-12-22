@@ -18,6 +18,18 @@ final class FaceDetector
     /** Pontuação mínima do agrupamento de detecções numa imagem só (a página, com 5 quadros somados, usa mais). */
     public const MIN_SCORE = 8.0;
 
+    /**
+     * Pontuação mínima do rosto inclinado (detectTilted), acima da comum porque são várias buscas. Calibrada com conjuntos
+     * públicos (LFW, com o rosto girado de 0 a 30°, e Caltech-101 sem as categorias com rosto): docs/modulos/auth-selfie.md.
+     */
+    public const TILT_MIN_SCORE = 10.0;
+
+    /** Giros da busca do rosto inclinado, em graus; cada um cobre cerca de 12° para cada lado. */
+    public const TILTS = [0, -15, 15, -28, 28];
+
+    /** Largura da imagem na busca do rosto inclinado (só rostos do tamanho da moldura). */
+    public const TILT_WIDTH = 240;
+
     protected static ?array $cascade = null;
 
     public static function path(): string
@@ -61,6 +73,49 @@ final class FaceDetector
         usort($faces, fn ($a, $b) => $b['size'] <=> $a['size']);
 
         return $faces;
+    }
+
+    /**
+     * Rosto inclinado dentro de uma moldura: a cascata só acha rostos quase na vertical (com a cabeça 20° para o lado, já
+     * perde 1 em cada 4), então a imagem é girada e a busca se repete. Devolve o de maior pontuação com o centro perto do
+     * centro da moldura e o tamanho dela, na posição da imagem original, ou null; quem chama compara com TILT_MIN_SCORE.
+     *
+     * @param  array{x: float, y: float, w: float, h: float}  $frame  moldura do rosto, em pixels
+     * @return array{x: float, y: float, size: float, score: float, tilt: int}|null
+     */
+    public function detectTilted(GdImage $img, array $frame): ?array
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $cx = $frame['x'] + $frame['w'] / 2;
+        $cy = $frame['y'] + $frame['h'] / 2;
+        $scale = min(1.0, self::TILT_WIDTH / $w);
+        $small = $scale < 1 ? (imagescale($img, self::TILT_WIDTH, max(24, (int) round($h * $scale))) ?: $img) : $img;
+        $scale = imagesx($small) / $w;
+        $best = null;
+        foreach (self::TILTS as $angle) {
+            $turned = $angle ? imagerotate($small, $angle, imagecolorallocate($small, 128, 128, 128)) : $small;
+            if (! $turned instanceof GdImage) {
+                continue;
+            }
+            $t = deg2rad($angle);
+            foreach ($this->detect($turned, imagesx($turned), 0.25, 0.5) as $f) {
+                // Desfaz o giro (em torno do centro da imagem) e a redução.
+                $dx = $f['x'] - imagesx($turned) / 2;
+                $dy = $f['y'] - imagesy($turned) / 2;
+                $x = $w / 2 + ($dx * cos($t) - $dy * sin($t)) / $scale;
+                $y = $h / 2 + ($dx * sin($t) + $dy * cos($t)) / $scale;
+                $size = $f['size'] / $scale;
+                if (abs($x - $cx) > 0.4 * $frame['w'] || abs($y - $cy) > 0.35 * $frame['h'] || $size < 0.5 * $frame['w'] || $size > 1.6 * $frame['w']) {
+                    continue;
+                }
+                if (! $best || $f['score'] > $best['score']) {
+                    $best = ['x' => $x, 'y' => $y, 'size' => $size, 'score' => $f['score'], 'tilt' => $angle];
+                }
+            }
+        }
+
+        return $best;
     }
 
     /**

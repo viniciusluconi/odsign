@@ -292,7 +292,7 @@ class OpenApiSpec
                     'summary' => 'Reenviar o convite',
                     'description' => self::md(<<<'MD'
                         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
-                        **Cada reenvio gera um novo link pessoal**: o link do convite anterior deixa de funcionar. Só
+                        O link do convite anterior continua funcionando. Só
                         vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
                         MD),
                     'parameters' => [$id],

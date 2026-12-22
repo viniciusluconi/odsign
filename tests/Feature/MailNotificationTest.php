@@ -133,8 +133,13 @@ class MailNotificationTest extends TestCase
         $new = $this->tokenFrom($mails[1]);
         $this->assertNotSame($first, $new);
         $this->assertNotNull(Recipient::findByToken($new), 'o novo link funciona');
-        $this->assertNull(Recipient::findByToken($first), 'o novo link substitui o anterior');
+        $this->assertNotNull(Recipient::findByToken($first), 'o link do primeiro convite continua valendo');
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+        // Reenviar de novo repete o link, e as três mensagens abrem o documento.
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        $this->assertSame($new, $this->tokenFrom($this->mailsTo('um@teste.test')[2]));
+        $this->get(route('signing.show', $first))->assertOk();
+        $this->get(route('signing.show', $new))->assertOk();
 
         $env->forceFill(['expire_warned' => true])->save();
         $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
@@ -144,6 +149,26 @@ class MailNotificationTest extends TestCase
         $this->assertCount(1, $corrected);
         $this->assertSame('Corrigido: Contrato de e-mail', $corrected[0]->mailSubject);
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+        // A correção que não mexeu na pessoa também não troca o link dela.
+        $this->get(route('signing.show', $first))->assertOk();
+        $this->get(route('signing.show', $this->tokenFrom($corrected[0])))->assertOk();
+
+        // Anulado: nenhum dos links vale.
+        $this->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertSessionHasNoErrors();
+        $this->assertNull(Recipient::findByToken($first));
+        $this->assertNull(Recipient::findByToken($new));
+    }
+
+    public function test_resend_issues_a_new_link_when_the_invitation_expired(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
+        $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
+        $env->recipients()->first()->update(['token_expires_at' => now()->subDay()]);
+        $this->get(route('signing.show', $first))->assertStatus(410);
+
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        $this->get(route('signing.show', $this->tokenFrom($this->mailsTo('um@teste.test')[1])))->assertOk();
     }
 
     public function test_resend_is_blocked_while_correcting(): void

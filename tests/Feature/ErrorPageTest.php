@@ -12,7 +12,7 @@ class ErrorPageTest extends TestCase
     {
         $this->get(route('signing.show', str_repeat('x', 40)))
             ->assertNotFound()
-            ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 404)->where('message', 'Link inválido.'));
+            ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 404)->where('message', 'Este link não vale mais ou está incompleto. Abra o convite mais recente que você recebeu ou peça ao remetente para enviar de novo.'));
     }
 
     public function test_unknown_page_shows_the_error_page_without_internal_names(): void

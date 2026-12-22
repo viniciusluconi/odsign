@@ -72,6 +72,12 @@ class IdDocumentService
     /** Selfie: menor rosto aceito, em fração da largura da foto (mais longe, o documento ao lado fica ilegível). */
     public const SELFIE_FACE_MIN = 0.18;
 
+    /**
+     * Selfie: na moldura do documento, um rosto a partir desta fração da largura da foto é o da pessoa. A foto do titular
+     * impressa num documento que ocupa a moldura (40% da largura) fica perto de 10%.
+     */
+    public const SELFIE_FACE_IN_CARD = 0.25;
+
     /** Selfie: largura usada na busca do rosto (o rosto ocupa boa parte do recorte enviado). */
     public const FACE_WIDTH = 360;
 
@@ -211,8 +217,22 @@ class IdDocumentService
         $hint = $this->hintRect($client['guides']['card'] ?? null, $w, $h);
         // A foto do titular impressa no documento também é um rosto: o da pessoa é o maior fora da moldura do documento.
         $face = collect($found)->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
+        $tilted = null;
+        if (! $face || $face['size'] < $w * self::SELFIE_FACE_MIN) {
+            // Sem rosto fora da moldura do documento, ou só um pequeno (pode ser a foto impressa num documento fora dela).
+            if ($swapped = collect($found)->first(fn ($f) => $f['size'] >= $w * self::SELFIE_FACE_IN_CARD)) {
+                // Rosto e documento em lados trocados: um rosto deste tamanho na moldura do documento é o da pessoa. A
+                // moldura deixa de valer e o documento é procurado dos dois lados do rosto.
+                [$face, $hint] = [$swapped, null];
+            } elseif ($oval = $this->hintRect($client['guides']['face'] ?? null, $w, $h)) {
+                // Cabeça inclinada: a busca se repete com a foto girada, só na moldura do rosto e com pontuação maior.
+                $tilted = $this->faces->detectTilted($img, $oval);
+                $face = $tilted && $tilted['score'] >= FaceDetector::TILT_MIN_SCORE ? $tilted : $face;
+            }
+        }
         if (! $face) {
-            return $this->reject($r, $side, 'Não encontramos seu rosto na foto. Encaixe o rosto na moldura oval, olhando para a câmera, sem boné nem óculos escuros.', 'no_face', $quality);
+            // No log, o melhor candidato e a pontuação dele, para calibrar.
+            return $this->reject($r, $side, 'Não encontramos seu rosto na foto. Encaixe o rosto na moldura oval, olhando para a câmera, sem boné nem óculos escuros.', 'no_face', $quality + ($tilted ? ['face' => $this->faceInfo($img, $tilted)] : []));
         }
         $faceInfo = $this->faceInfo($img, $face) + ['ratio' => round($face['size'] / $w, 3)];
         if ($face['size'] < $w * self::SELFIE_FACE_MIN) {
@@ -266,7 +286,7 @@ class IdDocumentService
             'size' => round($face['size'] / $w, 3),
             'score' => $face['score'],
             'brightness' => $l ? round(array_sum($l) / count($l), 1) : 0.0,
-        ];
+        ] + (empty($face['tilt']) ? [] : ['tilt' => $face['tilt']]);
     }
 
     /**

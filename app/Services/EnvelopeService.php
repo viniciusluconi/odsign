@@ -636,7 +636,10 @@ class EnvelopeService
             $claimed = $corrected || ($r->status === 'created'
                 && Recipient::whereKey($r->id)->where('status', 'created')->update(['status' => 'sent', 'sent_at' => now()]) === 1);
             if ($claimed) {
-                $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                // Correção de quem já tinha o convite: o link anterior continua abrindo (quem trocou de contato, tipo ou
+                // ordem já o perdeu em syncRecipients).
+                $days = max(1, (int) ($envelope->expire_after_days ?: 30));
+                $token = $corrected && $alreadyInvited ? $r->repeatToken($days) : $r->issueToken($days);
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
                 $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
@@ -659,8 +662,8 @@ class EnvelopeService
         $envelope->load('recipients');
         foreach ($envelope->recipients as $r) {
             if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
-                $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
-                // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois e trocar o link).
+                $token = $r->repeatToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois).
                 $r->update(['sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, resent: true);
                 $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
@@ -670,8 +673,8 @@ class EnvelopeService
 
     /**
      * Lembrete agora para uma pessoa só (Lembrar, na página do envelope): o convite de novo, pela forma de envio dela,
-     * com o texto de lembrete. Só para quem falta assinar na vez atual; o link novo substitui o anterior, como no
-     * lembrete automático (o link para compartilhar continua valendo).
+     * com o texto de lembrete. Só para quem falta assinar na vez atual; o link do convite continua valendo, como no
+     * lembrete automático.
      */
     public function remind(Envelope $envelope, Recipient $recipient): void
     {
@@ -681,7 +684,7 @@ class EnvelopeService
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
         }
-        $token = $recipient->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+        $token = $recipient->repeatToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
         $recipient->update(['sent_at' => now()]);
         $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
         $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);

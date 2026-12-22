@@ -23,7 +23,7 @@ Cada mensagem de utilidade é cobrada pela Meta e enche o celular da pessoa. Com
 | Confirmação do celular, Recuperação de senha | a pedido do usuário | não contam na cota |
 | Verificação em duas etapas (`two_factor_code`, 11/12/2026) | no login de quem escolheu o WhatsApp no lugar do app autenticador (e ao ativar, trocar a forma, desativar ou gerar códigos de recuperação) | modelo de autenticação (`odsign_codigo`); não conta na cota; só com a funcionalidade `two_factor.whatsapp` ligada (nasce desligada); `docs/estrategia-login.md`, seção 11 |
 | Código do signatário | ao clicar em **Assinar**, com a forma de autenticação "Token pelo WhatsApp" (em envelopes antigos com "Exigir código pelo WhatsApp", ao abrir o documento) | conta na cota, sai mesmo com ela esgotada |
-| Convite com link pessoal | vez do destinatário, **reenvio** e **correção** | o reenvio usa o mesmo modelo (o link novo substitui o anterior) |
+| Convite com link pessoal | vez do destinatário, **reenvio** e **correção** | o reenvio usa o mesmo modelo (o link do convite anterior continua valendo) |
 | Lembrete de assinatura | lembretes automáticos (até 3 por vez na ordem, `reminder_max`; recomeça na vez seguinte e nas correções enviadas, `docs/modulos/reminders.md`) e o aviso "expira em breve" | o aviso de expiração troca o link, por isso sai como lembrete para quem não tem e-mail |
 | Documento concluído | conclusão, só para quem **não tem e-mail** (assinante ou apenas cópia) | com e-mail, o aviso por e-mail já leva o link |
 

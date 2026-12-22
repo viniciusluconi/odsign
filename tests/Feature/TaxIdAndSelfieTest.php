@@ -110,13 +110,22 @@ class TaxIdAndSelfieTest extends TestCase
      * Selfie como a página envia (quadro sem espelhar, recorte das molduras). $face: lado do rosto em pixels (0 = sem
      * rosto); $card: documento ao lado, com a foto do titular e linhas de texto; $dim: escurece a foto toda.
      */
-    protected function selfiePhoto(int $face = 200, bool $card = true, int $dim = 0): UploadedFile
+    protected function selfiePhoto(int $face = 200, bool $card = true, int $dim = 0, int $tilt = 0): UploadedFile
     {
         mt_srand(7);
         $im = imagecreatetruecolor(640, 450);
         imagefill($im, 0, 0, imagecolorallocate($im, 192, 196, 204));
         if ($face) {
             $this->drawFace($im, 450, 215, $face);
+        }
+        if ($tilt) {
+            // Só o rosto está desenhado: gira em torno dele e recorta de volta no mesmo lugar.
+            $bg = imagecolorallocate($im, 192, 196, 204);
+            $head = imagecrop($im, ['x' => 275, 'y' => 40, 'width' => 350, 'height' => 350]);
+            $head = imagerotate($head, $tilt, $bg);
+            imagefill($im, 0, 0, $bg);
+            imagefilledrectangle($im, 0, 0, 639, 449, $bg);
+            imagecopy($im, $head, 450 - intdiv(imagesx($head), 2), 215 - intdiv(imagesy($head), 2), 0, 0, imagesx($head), imagesy($head));
         }
         if ($card) {
             imagefilledrectangle($im, 40, 190, 250, 322, imagecolorallocate($im, 214, 232, 214));
@@ -376,6 +385,34 @@ class TaxIdAndSelfieTest extends TestCase
         $this->captureSelfie($t, $this->selfiePhoto(), 'rg', [])->assertOk()->assertJson(['accepted' => true]);
         $this->assertSame('left', IdentityDocument::sole()->analysis['card']['source']);
         $this->assertSame(1, IdentityDocument::count(), 'a nova selfie substitui a anterior');
+    }
+
+    public function test_selfie_accepts_a_tilted_head_and_the_face_on_the_document_side(): void
+    {
+        $this->noOcr();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie', 'require_tax_id' => false])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        // Cabeça inclinada: a busca comum não acha o rosto da pessoa.
+        $tilted = $this->selfiePhoto(tilt: -34);
+        $found = app(FaceDetector::class)->detect(imagecreatefromjpeg($tilted->getRealPath()), 360, 0.12);
+        $this->assertFalse(collect($found)->contains(fn ($f) => $f['size'] > 115), 'a foto só serve se a busca comum falhar');
+        $this->captureSelfie($t, $tilted)->assertOk()->assertJson(['accepted' => true]);
+        $face = IdentityDocument::sole()->analysis['face'];
+        $this->assertNotEmpty($face['tilt']);
+        $this->assertEqualsWithDelta(450 / 640, $face['x'], 0.06, 'a posição é a da foto sem o giro');
+        $this->assertEqualsWithDelta(215 / 450, $face['y'], 0.09);
+
+        // Rosto e documento em lados trocados: o rosto na moldura do documento é o da pessoa, pelo tamanho.
+        $swapped = ['face' => [0.03, 0.06, 0.36, 0.86], 'card' => [0.55, 0.3, 0.4, 0.4]];
+        $this->captureSelfie($t, $this->selfiePhoto(), 'cnh', $swapped)->assertOk()->assertJson(['accepted' => true]);
+        $this->assertSame('left', IdentityDocument::sole()->analysis['card']['source']);
+        // E, sem o rosto da pessoa, a foto impressa no documento não conta como o rosto dela.
+        $this->captureSelfie($t, $this->selfiePhoto(face: 0))->assertOk()->assertJson(['accepted' => false, 'reason' => 'no_face']);
     }
 
     public function test_selfie_capture_is_only_for_the_selfie_signer_while_signing_and_tolerates_malformed_guides(): void

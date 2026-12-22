@@ -44,7 +44,7 @@ class SigningService
         // Link público: o destinatário pode até estar logado em outra conta; o escopo é o token.
         Tenant::clear();
         $recipient = Recipient::findByToken($token);
-        abort_if(! $recipient || ! $recipient->envelope, 404, 'Link inválido.');
+        abort_if(! $recipient || ! $recipient->envelope, 404, 'Este link não vale mais ou está incompleto. Abra o convite mais recente que você recebeu ou peça ao remetente para enviar de novo.');
         $expires = $recipient->tokenExpiresAt($token);
         abort_if($expires && $expires->isPast(), 410, 'Este link expirou. Peça ao remetente para reenviar.');
 

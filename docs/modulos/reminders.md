@@ -37,8 +37,8 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   ordem e quando as correções são enviadas; o reenvio só reinicia o relógio, não a contagem.
 - O aviso "Expira em breve" vale como lembrete daquele ciclo (`last_reminder_at`), sem segundo e-mail, e não conta no
   teto (`docs/integracoes/mail.md`).
-- Cada lembrete emite um token novo (validade de `expire_after_days` ou 30 dias) e o link anterior deixa de valer; o
-  link para compartilhar continua valendo.
+- O lembrete leva o link para compartilhar (`Recipient::repeatToken`, 22/12/2026) e o link do convite continua valendo:
+  qualquer mensagem que a pessoa abrir funciona. Só sai um link novo quando o do convite já venceu ou foi revogado.
 - Só quem precisa agir (assinar, assinar presencialmente ou visualizar) e está na vez; cópias (CC) nunca recebem.
 - Envelopes em correção, anulados, recusados, expirados ou concluídos não recebem lembretes (o comando só olha os
   enviados e visualizados).

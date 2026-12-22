@@ -122,6 +122,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 16/12/2026 | HubSpot Sans (Book 400 e Medium 500, arquivos do dono sem alteração, licença assumida por ele) no app, Superadmin, assinatura e páginas públicas, no lugar da Google Sans Flex, e no site; e-mails (Inter), PDFs (Arial) e os apps do celular sem mudança | `docs/design-system.md`, `resources/fonts/README.md` |
 | 16/12/2026 | Itens do menu lateral do app e do Superadmin com 36 px em pílula, no lugar dos 32 de 12/12/2026; itens dos menus suspensos (perfil, conta, ações e seletores) no peso 400, como os do menu lateral, no lugar do 500 | `docs/design-system.md` |
 | 22/12/2026 | Rubricas das páginas na margem lateral, uma por linha numa coluna só, sempre sem fundo e só no espaço em branco (margem direita; sem espaço nela, a esquerda), no lugar das fileiras no canto inferior direito que cobriam o texto; documentos já concluídos não mudam | `docs/modulos/provas-do-envelope.md` |
+| 22/12/2026 | Reenvio, lembrete, aviso de expiração e correção que não mudou a pessoa deixam de invalidar o link do convite (`Recipient::repeatToken`: levam o link para compartilhar), e o link que não vale mais diz para abrir o convite mais recente; selfie: o servidor acha também o rosto inclinado e o rosto e o documento em lados trocados, sem mudar a tela, a moldura nem as mensagens | `docs/integracoes/mail.md`, `docs/modulos/reminders.md`, `docs/modulos/auth-selfie.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

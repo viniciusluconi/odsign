@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
@@ -51,6 +52,18 @@ class EnvelopeUxTest extends TestCase
         $this->get(route('signing.show', $token))->assertOk();
         $this->get(route('signing.show', $invite))->assertOk(); // antes: "Link inválido"
         $this->assertSame($mine->id, Recipient::findByToken($token)?->id);
+    }
+
+    public function test_prepare_of_a_sent_envelope_goes_to_the_envelope_page(): void
+    {
+        $user = User::factory()->create();
+        $env = $this->sent($user, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+
+        // Aberta direto (Voltar do navegador, favorito): antes, erro 500 pelo tipo de retorno.
+        $this->get(route('envelopes.prepare', $env))->assertRedirect(route('envelopes.show', $env));
+        // Pela navegação do app (Inertia).
+        $this->get(route('envelopes.prepare', $env), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', route('envelopes.show', $env));
     }
 
     public function test_share_link_for_who_is_missing_and_revoked_with_the_invitation(): void
