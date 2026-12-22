@@ -292,12 +292,14 @@ class OpenApiSpec
                     'summary' => 'Reenviar o convite',
                     'description' => self::md(<<<'MD'
                         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
-                        O link do convite anterior continua funcionando. Só
+                        O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
+                        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
+                        partir do qual dá para reenviar em `errors.envelope`. Só
                         vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
                         MD),
                     'parameters' => [$id],
                     'responses' => $ok('Convite reenviado.', ['$ref' => '#/components/schemas/Message'], ['message' => 'Reenviado.']) + $errors('401', '403', '404', '422', '429'),
-                    'x-odsign-effect' => 'Reenvia convites reais e troca o link pessoal de quem está na vez.',
+                    'x-odsign-effect' => 'Reenvia convites reais a quem está na vez.',
                 ],
             ],
             '/envelopes/{id}/void' => [

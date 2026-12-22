@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Recipient;
@@ -11,6 +12,7 @@ use App\Services\AuditLogger;
 use App\Services\Notifier;
 use App\Services\SigningService;
 use App\Support\Phone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
@@ -57,6 +59,9 @@ class QueuedNotices
     /** Lembrete automático parado há mais que isto: o seguinte já foi, ou vai, no lugar dele. */
     protected const REMINDER_HOURS = 24;
 
+    /** @var array<string, class-string<WhatsappMessage|SmsMessage>> */
+    protected const MOBILE = ['whatsapp' => WhatsappMessage::class, 'sms' => SmsMessage::class];
+
     /** Situações em que a mensagem saiu. */
     protected const LEFT = ['accepted', 'sent', 'delivered', 'read'];
 
@@ -75,14 +80,42 @@ class QueuedNotices
         if (! in_array($action, self::ASKS, true)) {
             return true;
         }
-        // Um dia é o máximo que um aviso espera pelo número: registro mais velho perdeu o job e não segura os seguintes.
-        $waiting = $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)->where('created_at', '>=', now()->subHours(25));
+        $waiting = $this->waiting($model, $r);
         if ($action === 'signing_reminder' || $notice === self::RESENT) {
             return ! $waiting->exists();
         }
         $waiting->update(['status' => 'canceled', 'error' => 'Um convite mais novo para a mesma pessoa saiu no lugar.']);
 
         return true;
+    }
+
+    /** O convite ou o lembrete de quem só recebe pelo celular ainda está na fila? */
+    public function isWaiting(Recipient $r): bool
+    {
+        $model = self::MOBILE[$r->channel()] ?? null;
+
+        return $model && ! $r->email && $this->waiting($model, $r)->exists();
+    }
+
+    /** O último convite ou lembrete não chegou à pessoa, por nenhum canal dela. */
+    public function lastFailed(Recipient $r): bool
+    {
+        $model = self::MOBILE[$r->channel()] ?? null;
+        $mobile = fn () => $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', self::ASKS)->latest('id')->value('status');
+        // O e-mail recusado entra na trilha depois do registro do envio.
+        $mail = fn () => AuditEvent::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->whereIn('action', ['sent', 'resent', 'reminder_sent', 'delivery_failed'])->latest('id')->value('action');
+
+        return (! $model || in_array($mobile(), ['failed', 'skipped'], true)) && (! $r->email || $mail() === 'delivery_failed');
+    }
+
+    /**
+     * @param  class-string<WhatsappMessage|SmsMessage>  $model
+     * @return Builder<WhatsappMessage|SmsMessage>
+     */
+    protected function waiting(string $model, Recipient $r): Builder
+    {
+        // Um dia é o máximo que um aviso espera pelo número: registro mais velho perdeu o job e não segura os seguintes.
+        return $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)->where('created_at', '>=', now()->subHours(25));
     }
 
     // ---------------------------------------------------------------- antes de sair

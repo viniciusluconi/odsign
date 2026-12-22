@@ -113,6 +113,7 @@ class MobileAppApiTest extends TestCase
         $this->as($bruno)->postJson("/api/app/envelopes/{$id}/void", ['reason' => 'Não'])->assertForbidden();
 
         $this->as($token)->postJson("/api/app/envelopes/{$id}/sign")->assertNotFound();
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->as($token)->postJson("/api/app/envelopes/{$id}/resend")->assertOk()->assertJsonPath('data.status', 'sent');
         $this->as($token)->postJson("/api/app/envelopes/{$id}/void", [])->assertStatus(422)->assertJsonValidationErrors('reason');
         $this->as($token)->postJson("/api/app/envelopes/{$id}/void", ['reason' => 'Valor errado'])->assertOk()->assertJsonPath('data.status', 'voided')->assertJsonPath('data.permissions.void', false);

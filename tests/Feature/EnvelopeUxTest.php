@@ -168,6 +168,7 @@ class EnvelopeUxTest extends TestCase
         $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test']]);
         [$ana, $bruno] = [$env->recipients[0], $env->recipients[1]];
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.recipients.remind', [$env, $bruno]))->assertRedirect()->assertSessionHas('success');
         $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $bruno->id)->count());
         $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $ana->id)->count());
