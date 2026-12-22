@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Coupon;
@@ -13,9 +14,8 @@ use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
@@ -231,27 +231,46 @@ class BillingService
     }
 
     /**
-     * Uma assinatura em vigor por conta: as outras (a anterior ou uma duplicada que tenha sobrado) são canceladas aqui e
-     * no Asaas. Pedidos pendentes seguem com cancelPending.
+     * Uma assinatura em vigor por conta: as outras (a anterior ou uma duplicada que tenha sobrado) são canceladas aqui e,
+     * pela fila, no Asaas. Pedidos pendentes seguem com cancelPending.
      */
     protected function retireOthers(Account $account, Subscription $keep): void
     {
         Subscription::where('account_id', $account->id)->whereKeyNot($keep->id)->whereNotIn('status', ['pending', 'canceled'])->get()
             ->each(function (Subscription $other) {
                 $other->update(['status' => 'canceled']);
-                $this->cancelRemote($other);
+                $this->removeLater($other);
             });
     }
 
-    protected function cancelRemote(?Subscription $sub): void
+    /**
+     * Tira a assinatura do Asaas pela fila, que tenta de novo até ele confirmar. Uma falha aqui nunca desfaz o pagamento ou
+     * a troca que chamou: a próxima cobrança dela a tira (stopStray).
+     */
+    public function removeLater(Subscription $sub): void
     {
-        if ($sub?->asaas_subscription_id && $this->asaas->configured()) {
-            try {
-                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
-            } catch (\Throwable) {
-                // já cancelada/removida lá: segue com a troca
-            }
+        if ($job = CancelAsaasSubscription::of($sub, $sub->account?->asaas_customer_id)) {
+            rescue(fn () => Bus::dispatch($job));
         }
+    }
+
+    /**
+     * Assinatura cancelada aqui sai do Asaas: na hora e, se ele não confirmar, pela fila, que continua tentando. Devolve se
+     * ela já saiu.
+     */
+    public function cancelRemote(Subscription $sub): bool
+    {
+        $job = CancelAsaasSubscription::of($sub, $sub->account?->asaas_customer_id);
+        try {
+            $job?->handle($this->asaas);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->removeLater($sub);
+
+            return false;
+        }
+
+        return true;
     }
 
     /** Formas de pagamento da contratação online (página de pagamento do app). */
@@ -586,21 +605,19 @@ class BillingService
         return $data;
     }
 
-    /** Desiste do pedido pendente: cancela no Asaas (com as cobranças em aberto) e aqui. */
-    public function cancelPending(Subscription $sub): void
+    /**
+     * Desiste do pedido em aberto, com as cobranças dele, aqui e no Asaas. Devolve se o Asaas já confirmou; se não, a fila
+     * continua tentando.
+     */
+    public function cancelPending(Subscription $sub): bool
     {
         if ($sub->status !== 'pending') {
-            return;
-        }
-        if ($sub->asaas_subscription_id && $this->asaas->configured()) {
-            try {
-                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
-            } catch (\Throwable) {
-                // já removida lá: segue
-            }
+            return true;
         }
         $sub->update(['status' => 'canceled']);
         $sub->payments()->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+
+        return $this->cancelRemote($sub);
     }
 
     /**
@@ -829,7 +846,18 @@ class BillingService
         $remoteStatus = is_string($data['status'] ?? null) ? $data['status'] : '';
         $target = ($data['deleted'] ?? false) === true ? 'canceled' : (self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[$remoteStatus] ?? null);
 
-        $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data) ?? $this->mirrorPayment($data);
+        $sub = $this->findSubscription($data);
+        $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data);
+        if ($this->isStray($data, $sub)) {
+            if (in_array($target, ['pending', 'overdue'], true)) {
+                $this->stopStray(self::text($data, 'subscription'));
+            }
+            // De um pedido que não existe mais aqui, só interessa o que foi pago (e a cobrança já espelhada que sai do Asaas).
+            if (! $sub && $target !== 'received' && ! ($payment && $target === 'canceled')) {
+                return;
+            }
+        }
+        $payment ??= $this->mirrorPayment($data, $sub);
         if (! $payment) {
             return;
         }
@@ -846,8 +874,11 @@ class BillingService
         if (is_string($data['invoiceUrl'] ?? null) && $data['invoiceUrl'] !== '') {
             $changes['invoice_url'] = $data['invoiceUrl'];
         }
-        if (! $payment->subscription_id && ($sub = $this->findSubscription($data)) && (int) $sub->account_id === (int) $payment->account_id) {
+        if (! $payment->subscription_id && $sub && (int) $sub->account_id === (int) $payment->account_id) {
             $changes['subscription_id'] = $sub->id;
+        }
+        if (($data['externalReference'] ?? null) === 'pay:'.$payment->id) {
+            $changes['asaas_reference'] = $data['externalReference'];
         }
         if ($to !== $from) {
             $changes['status'] = $to;
@@ -928,8 +959,7 @@ class BillingService
     /** Cobrança criada aqui (externalReference "pay:ID") cujo webhook chegou antes de gravarmos o id do Asaas. */
     protected function linkLocalPayment(array $data): ?Payment
     {
-        $ref = is_string($data['externalReference'] ?? null) ? $data['externalReference'] : '';
-        if (! preg_match('/^pay:(\d+)$/', $ref, $m)) {
+        if (! preg_match('/^pay:(\d+)$/', self::text($data, 'externalReference'), $m)) {
             return null;
         }
         $payment = Payment::whereKey((int) $m[1])->whereNull('asaas_payment_id')->first();
@@ -942,13 +972,12 @@ class BillingService
     }
 
     /** Cobrança gerada pelo Asaas (ex.: mensalidade da assinatura) que ainda não existe aqui. */
-    protected function mirrorPayment(array $data): ?Payment
+    protected function mirrorPayment(array $data, ?Subscription $sub): ?Payment
     {
         $due = $this->date($data['dueDate'] ?? null);
         if (! $due || ! is_numeric($data['value'] ?? null)) {
             return null;
         }
-        $sub = $this->findSubscription($data);
         $customer = is_string($data['customer'] ?? null) && $data['customer'] !== '' ? $data['customer'] : null;
         $accountId = $sub?->account_id ?? ($customer ? Account::where('asaas_customer_id', $customer)->value('id') : null);
         if (! $accountId) {
@@ -974,15 +1003,14 @@ class BillingService
      */
     protected function findSubscription(array $data): ?Subscription
     {
-        $remote = is_string($data['subscription'] ?? null) && $data['subscription'] !== '' ? $data['subscription'] : null;
-        if (! $remote) {
+        $remote = self::text($data, 'subscription');
+        if ($remote === '') {
             return null;
         }
         if ($sub = Subscription::where('asaas_subscription_id', $remote)->first()) {
             return $sub;
         }
-        $ref = is_string($data['externalReference'] ?? null) ? $data['externalReference'] : '';
-        $sub = preg_match('/^sub:(\d+)$/', $ref, $m) ? Subscription::find((int) $m[1]) : null;
+        $sub = preg_match('/^sub:(\d+)$/', self::text($data, 'externalReference'), $m) ? Subscription::find((int) $m[1]) : null;
         if (! $sub || ! $this->sameCustomer($sub->account, $data)) {
             return null;
         }
@@ -991,6 +1019,39 @@ class BillingService
         }
 
         return $sub;
+    }
+
+    /**
+     * Cobrança de uma assinatura com a nossa referência que não vale aqui: cancelada, trocada por outra ou de um pedido que
+     * não existe mais.
+     */
+    protected function isStray(array $data, ?Subscription $sub): bool
+    {
+        $remote = self::text($data, 'subscription');
+        if ($remote === '') {
+            return false;
+        }
+
+        return $sub
+            ? $sub->status === 'canceled' || $sub->asaas_subscription_id !== $remote
+            : preg_match('/^sub:\d+$/', self::text($data, 'externalReference')) && Account::where('asaas_customer_id', self::text($data, 'customer'))->exists();
+    }
+
+    /**
+     * Ela segue gerando cobrança no Asaas: sai pela fila. A espera deixa terminar o que estiver no meio, como um desfazer, e
+     * o job confere de novo se ela vale.
+     */
+    protected function stopStray(string $remote): void
+    {
+        if (Cache::add('asaas-stray:'.$remote, 1, 3600)) {
+            CancelAsaasSubscription::dispatch($remote)->delay(now()->addMinutes(10));
+        }
+    }
+
+    /** Texto do evento do Asaas; ausente ou de outro tipo, vazio. */
+    protected static function text(array $data, string $key): string
+    {
+        return is_string($data[$key] ?? null) ? $data[$key] : '';
     }
 
     /** O cliente do evento precisa ser o da conta local (nada de vincular cobrança de uma conta a outra). */
@@ -1060,7 +1121,7 @@ class BillingService
             return 0;
         }
         $limit = Carbon::parse(Dates::today())->subDays($days)->toDateString();
-        $ids = $this->countingOverdue(Payment::query())->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
+        $ids = Payment::where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
         $count = 0;
         Account::whereIn('id', $ids)->where('status', 'active')
             ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))
@@ -1078,16 +1139,6 @@ class BillingService
             });
 
         return $count;
-    }
-
-    /**
-     * Cobranças vencidas que contam como inadimplência, na suspensão e na reativação: a de pedido ainda não pago
-     * (contratação online abandonada) fica fora, pois o plano nem mudou.
-     */
-    protected function countingOverdue(Builder|HasMany $query): Builder|HasMany
-    {
-        return $query->where('status', 'overdue')
-            ->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')));
     }
 
     /** Depois de uma cobrança vencida deixar de estar em aberto: assinatura volta a ativa e a conta é reativada se quitou tudo. */
@@ -1109,7 +1160,7 @@ class BillingService
         if ($account->setting(self::SUSPENSION_MARK) !== $account->suspended_at->toIso8601String()) {
             return;
         }
-        if ($this->countingOverdue($account->payments())->exists()) {
+        if ($account->payments()->where('status', 'overdue')->owed()->exists()) {
             return;
         }
         $settings = $account->settings ?? [];

@@ -91,9 +91,12 @@ class Erasure
             throw ValidationException::withMessages(['account' => 'A conta tem superadmins: mova-os para outra conta antes de excluí-la.']);
         }
         $users = User::where('account_id', $account->id)->get();
-        // Também as já canceladas aqui: a remoção delas no Asaas pode ainda estar na fila, e depois não resta quem confira.
-        $subscriptions = Subscription::where('account_id', $account->id)->whereNotNull('asaas_subscription_id')->pluck('asaas_subscription_id');
-        $payments = Payment::where('account_id', $account->id)->whereIn('status', ['pending', 'overdue'])->whereNotNull('asaas_payment_id')->pluck('asaas_payment_id');
+        // O que sai do Asaas. Também as assinaturas já canceladas aqui: a remoção delas lá pode ainda estar na fila, e
+        // depois não resta quem confira.
+        $charges = [
+            ...Subscription::where('account_id', $account->id)->get()->map(fn (Subscription $s) => CancelAsaasSubscription::of($s, $account->asaas_customer_id)),
+            ...Payment::where('account_id', $account->id)->whereIn('status', ['pending', 'overdue'])->get()->map(fn (Payment $p) => CancelAsaasPayment::of($p, $account->asaas_customer_id)),
+        ];
         DB::transaction(function () use ($account, $users) {
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(fn (User $u) => $u->delete());
@@ -101,7 +104,7 @@ class Erasure
             $this->assertGone($account);
         });
         // Daqui em diante a conta já saiu: uma falha vai para o log e o resto continua.
-        foreach ([...$subscriptions->map(fn (string $id) => new CancelAsaasSubscription($id)), ...$payments->map(fn (string $id) => new CancelAsaasPayment($id))] as $job) {
+        foreach (array_filter($charges) as $job) {
             rescue(fn () => Bus::dispatch($job));
         }
         $users->pluck('avatar_path')->filter()->each(fn (string $path) => rescue(fn () => $this->storage->delete($path)));

@@ -2,14 +2,15 @@
 
 namespace App\Jobs;
 
+use App\Models\Subscription;
 use App\Services\Billing\AsaasClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Assinatura que não vale mais aqui deixa de cobrar no Asaas (conta excluída, Erasure::account). Já removida lá conta como
- * pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. Sem a integração configurada, não há o
- * que fazer.
+ * Assinatura que não vale mais aqui (trocada, cancelada ou de conta excluída) deixa de cobrar no Asaas. Já removida lá conta
+ * como pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. A que voltou a valer nesse meio
+ * tempo (o pagamento chegou depois do cancelamento) fica. Sem a integração configurada, não há o que fazer.
  */
 class CancelAsaasSubscription implements ShouldQueue
 {
@@ -21,12 +22,34 @@ class CancelAsaasSubscription implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public string $subscriptionId) {}
+    /**
+     * @param  string  $subscriptionId  id do Asaas ou, sem ele (a resposta da criação se perdeu), a nossa referência "sub:ID"
+     * @param  string|null  $customer  cliente do Asaas, para achar pela referência
+     */
+    public function __construct(public string $subscriptionId, public ?string $customer = null) {}
+
+    /** O que tirar do Asaas de uma assinatura daqui, ou null se ela nunca foi para lá. */
+    public static function of(Subscription $sub, ?string $customer): ?self
+    {
+        return match (true) {
+            (bool) $sub->asaas_subscription_id => new self($sub->asaas_subscription_id),
+            $customer && $sub->effectiveValue() > 0 => new self('sub:'.$sub->id, $customer),
+            default => null,
+        };
+    }
 
     public function handle(AsaasClient $asaas): void
     {
-        if ($asaas->configured()) {
-            $asaas->removeSubscription($this->subscriptionId);
+        if (! $asaas->configured()) {
+            return;
+        }
+        $ids = str_starts_with($this->subscriptionId, 'sub:')
+            ? $asaas->subscriptionsByReference((string) $this->customer, $this->subscriptionId)->pluck('id')
+            : collect([$this->subscriptionId]);
+        foreach ($ids as $id) {
+            if (! Subscription::where('asaas_subscription_id', $id)->where('status', '<>', 'canceled')->exists()) {
+                $asaas->removeSubscription($id);
+            }
         }
     }
 }

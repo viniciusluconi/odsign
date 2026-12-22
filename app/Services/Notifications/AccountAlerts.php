@@ -70,12 +70,11 @@ class AccountAlerts
         });
     }
 
-    /** Cobrança vencida que conta como inadimplência (a de um pedido não pago não suspende a conta: fica de fora). */
+    /** Cobrança vencida que a conta deve (Payment::owed): a mesma que pode suspendê-la. */
     public function paymentOverdue(Payment $payment): void
     {
         NotificationCenter::safely(function () use ($payment) {
-            $sub = $payment->subscription_id ? $payment->subscription()->first() : null;
-            if (! ($account = $payment->account) || in_array($sub?->status, ['pending', 'canceled'], true)) {
+            if (! ($account = $payment->account) || ! $payment->isOwed()) {
                 return;
             }
             $this->center->send($this->admins($account), 'billing.payment_overdue', ['value' => (float) $payment->value, 'due_date' => $payment->due_date?->toDateString()], 'payment', $payment->id, "overdue:{$payment->id}", once: true);

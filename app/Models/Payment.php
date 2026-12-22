@@ -31,6 +31,25 @@ class Payment extends Model
         return $this->belongsTo(Subscription::class);
     }
 
+    /**
+     * Cobranças que a conta deve: fora as de um pedido que ainda não foi pago e as mensalidades de uma assinatura já
+     * cancelada (o plano não vale mais, e elas estão saindo do Asaas). A avulsa conta sempre, também a que só existe aqui.
+     */
+    public function scopeOwed(Builder $query): Builder
+    {
+        $status = fn (string $not, array $list) => fn (Builder $s) => $s->{$not}('status', $list);
+
+        return $query->where(fn (Builder $q) => $q->whereNull('subscription_id')
+            ->orWhereHas('subscription', $status('whereNotIn', ['pending', 'canceled']))
+            ->orWhere(fn (Builder $o) => $o->whereHas('subscription', $status('whereIn', ['canceled']))
+                ->where(fn (Builder $oneOff) => $oneOff->whereNotNull('asaas_reference')->orWhereNull('asaas_payment_id'))));
+    }
+
+    public function isOwed(): bool
+    {
+        return self::query()->whereKey($this->id)->owed()->exists();
+    }
+
     /** Mandada ao Asaas e sem resposta: não se sabe se ela existe lá (BillingService::confirmPayment). */
     public function scopeUnconfirmed(Builder $query): Builder
     {

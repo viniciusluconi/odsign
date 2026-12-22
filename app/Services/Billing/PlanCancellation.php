@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
@@ -12,6 +13,7 @@ use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -265,11 +267,7 @@ class PlanCancellation
             throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
         }
         $sub->update(['asaas_subscription_id' => $new['id'], 'billing_type' => $type]);
-        try {
-            $this->asaas->removeSubscription($old);
-        } catch (\Throwable) {
-            // a antiga continua inativa: não gera cobrança
-        }
+        rescue(fn () => Bus::dispatch(new CancelAsaasSubscription($old)));
 
         return $card;
     }
@@ -454,13 +452,7 @@ class PlanCancellation
             return false;
         }
         [$sub, $account, $fallback, $applied] = $result;
-        if ($sub->asaas_subscription_id && $this->asaas->configured()) {
-            try {
-                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
-            } catch (\Throwable) {
-                // continua inativa lá: não gera cobrança
-            }
-        }
+        app(BillingService::class)->removeLater($sub);
         if ($account && $applied) {
             $plan = $sub->plan;
             ActivityLog::record('plan_ended', $account, ['plan' => $plan?->name, 'until' => $sub->ends_at?->toDateString(), 'fallback' => $fallback?->name],

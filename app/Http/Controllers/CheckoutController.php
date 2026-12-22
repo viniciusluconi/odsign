@@ -605,9 +605,10 @@ class CheckoutController extends Controller
                 return redirect()->route('settings.plan')->with('error', BillingService::waiting($pending));
             }
         }
-        $billing->cancelPending($pending);
+        $done = $billing->cancelPending($pending);
 
-        return redirect()->route('settings.plan')->with('success', 'Pedido cancelado. Seu plano atual continua o mesmo.');
+        return redirect()->route('settings.plan')->with('success', 'Pedido cancelado. Seu plano atual continua o mesmo.'
+            .($done ? '' : ' O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.'));
     }
 
     public static function siteUrl(string $path = '/'): string

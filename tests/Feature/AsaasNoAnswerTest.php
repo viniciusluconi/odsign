@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Services\Billing\BillingService;
 use App\Services\Support\SupportTools;
 use App\Support\Dates;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
@@ -167,6 +169,80 @@ class AsaasNoAnswerTest extends TestCase
 
         $this->actingAs($admin->fresh())->post(route('settings.plan.cancel-subscription'))->assertSessionHas('success');
         $this->assertNotNull($sub->fresh()->canceled_at);
+    }
+
+    public function test_the_replaced_plan_stops_charging_even_when_its_removal_gets_no_answer(): void
+    {
+        $admin = $this->customer();
+        $this->contract($admin, 'Team');
+        $this->asaas->fail['DELETE /subscriptions/{id}'] = [FakeAsaas::DOWN, 500];
+        $this->contract($admin, 'Business');
+        $this->assertCount(2, $this->asaas->charging(), 'ainda sem resposta');
+
+        $this->nextDay(2);
+        $this->assertSame([$admin->account->fresh()->subscription->asaas_subscription_id], $this->asaas->charging());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
+    public function test_a_canceled_order_says_when_the_asaas_has_not_answered_and_leaves_no_debt(): void
+    {
+        $admin = $this->customer();
+        $cancel = fn () => $this->actingAs($admin->fresh())->post(route('settings.plan.cancel'));
+        $this->order($admin, 'Team')->assertOk();
+        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo.');
+        $this->assertSame([], $this->asaas->charging());
+
+        $this->order($admin, 'Team')->assertOk();
+        $this->asaas->fail['DELETE /subscriptions/{id}'] = [FakeAsaas::DOWN];
+        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo. O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.');
+        $this->deliver();
+        $this->nextDay(41);
+
+        $this->assertSame([[], []], [$this->asaas->charging(), $this->asaas->open()]);
+        $this->assertSame(['active', []], [$admin->account->fresh()->status, $this->bell($admin)], 'conta gratuita, sem dever nada');
+    }
+
+    public function test_a_subscription_that_is_not_valid_here_is_removed_at_its_next_charge(): void
+    {
+        $admin = $this->customer();
+        $order = Subscription::findOrFail($this->order($admin, 'Team')->assertOk()->json('order.id'));
+        $this->deliver();
+        // Cancelada aqui e viva no Asaas, sem nada na fila; e outra de um pedido que não existe mais aqui.
+        $order->update(['status' => 'canceled']);
+        Payment::where('subscription_id', $order->id)->update(['status' => 'canceled']);
+        $customer = $admin->account->fresh()->asaas_customer_id;
+        $subscribe = fn (?string $reference) => Http::post('https://api-sandbox.asaas.com/v3/subscriptions', ['customer' => $customer, 'value' => 29.9, 'cycle' => 'MONTHLY', 'billingType' => 'PIX', 'nextDueDate' => Dates::today(), 'externalReference' => $reference, 'description' => 'Plano Team'])->json('id');
+        $orphan = $subscribe('sub:999999');
+        // A criada à mão no painel do Asaas, sem a nossa referência, não é daqui para tirar.
+        $byHand = $subscribe(null);
+
+        $this->nextDay(2);
+
+        $this->assertSame([$byHand], $this->asaas->charging());
+        $this->assertSame([], array_intersect($this->asaas->chargesOf($orphan), $this->asaas->open()));
+        $this->assertSame(0, Payment::whereNotNull('subscription_id')->where('status', '<>', 'canceled')->count());
+        $this->assertSame(['active', 'Starter'], [$admin->account->fresh()->status, $admin->account->fresh()->plan->name]);
+    }
+
+    public function test_a_one_off_charge_is_still_owed_after_the_plan_changes_and_the_old_fees_are_not(): void
+    {
+        config(['services.asaas.overdue_days' => 3]);
+        $admin = $this->customer();
+        $team = $this->contract($admin, 'Team');
+        $this->actingAs($this->team)->post(route('superadmin.billing.one-off'), ['account_id' => $admin->account_id, 'value' => 500, 'due_date' => '2026-12-24', 'description' => 'Treinamento', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        $this->nextDay();
+        $this->contract($admin, 'Business');
+        // Uma mensalidade do plano trocado que tenha sobrado vencida aqui não é dívida.
+        Payment::where('subscription_id', $team->id)->where('description', 'Plano Team')->where('status', 'canceled')->update(['status' => 'overdue', 'due_date' => '2026-12-01']);
+        $this->nextDay();
+        $this->assertSame('active', $admin->account->fresh()->status);
+
+        $this->nextDay(6);
+        $this->assertSame('suspended', $admin->account->fresh()->status, 'o treinamento venceu e não foi pago');
+        $this->assertContains('billing.payment_overdue', $this->bell($admin), 'e o cliente foi avisado');
+        $this->asaas->pay(Payment::where('description', 'Treinamento')->value('asaas_payment_id'));
+        $this->deliver();
+        $this->assertSame('active', $admin->account->fresh()->status);
     }
 
     // ---------------------------------------------------------------- pelo painel
