@@ -5,6 +5,7 @@ import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.PagePreview
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
@@ -52,6 +53,17 @@ class DomainTest {
         assertEquals("+35191", PhoneNumber.typing("+351 91"))
         assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
         assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
+    }
+
+    /** A página na largura da tela; a muito comprida encolhe na mesma proporção, para caber na memória. */
+    @Test
+    fun pagePreviewFitsTheScreenAndTheMemory() {
+        assertEquals("A4", 1080 to 1528, PagePreview.pixels(1080, 595, 842))
+        assertEquals("deitada", 1080 to 763, PagePreview.pixels(1080, 842, 595))
+        val (width, height) = PagePreview.pixels(1080, 200, 14_400)
+        assertTrue("$width x $height", width * height <= 12_100_000 && height / width == 72)
+        assertEquals(1080 to 1, PagePreview.pixels(1080, 14_400, 0))
+        assertEquals("Página 61 de 70", PagePreview.label(60, 70))
     }
 
     /** Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB. */

@@ -78,7 +78,7 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 | VisionKit | Digitalização do Google (ML Kit), entregue como PDF, sem pedir a câmera | Roda no Google Play Services |
 | PhotosPicker / fileImporter | Seletor de fotos e seletor de documentos do sistema | Sem permissão de armazenamento |
 | CNContactPicker | Seletor de contatos do sistema, que entrega o e-mail (envio por e-mail) ou o celular (WhatsApp e SMS) escolhido | Sem a permissão de contatos |
-| Quick Look | Prévia do PDF no app (PdfRenderer), com zoom e compartilhar | |
+| Quick Look | Prévia do PDF no app (PdfRenderer), com zoom e compartilhar | Todas as páginas, desenhadas conforme a pessoa rola, com o número da página (22/12/2026) |
 | SFSafariViewController (Assinar agora, ajuda, termos) | Guia do navegador; ao voltar, o envelope e os contadores atualizam | |
 | Folha de compartilhar | Seletor de compartilhamento do Android (FileProvider) | |
 | Avaliação da App Store | Avaliação da Play Store (In-App Review), nas mesmas condições | |
