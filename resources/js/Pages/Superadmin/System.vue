@@ -6,8 +6,8 @@ import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
-import { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
-import { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
+import FailedJobs, { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
+import ProofQueue, { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
 import { http } from '@/lib/http';
 
 interface Resources {
@@ -62,7 +62,8 @@ const netDetail = (total: number | null) => {
     return parts.filter(Boolean).join(' · ');
 };
 const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.value.disk.total_gb)} GB`);
-// Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema e erros) e Versões (histórico e troca).
+// Abas do Painel como no Orvya (03/12/2026): Visão geral (recursos, sistema, erros, jobs com falha e provas) e Versões
+// (histórico e troca).
 const tab = useTabUrl('overview', ['overview', 'versions']);
 const panelTabs = [
     { key: 'overview', label: 'Visão geral' },
@@ -86,5 +87,10 @@ const panelTabs = [
             </div>
         </section>
         <SystemPanel :data="system" :section="tab === 'versions' ? 'versions' : 'overview'" />
+        <!-- #jobs e #provas: é para cá que os avisos do sino e do resumo levam. -->
+        <section v-if="tab === 'overview'" class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2" aria-label="Saúde da plataforma">
+            <FailedJobs id="jobs" :data="failedJobs" class="min-w-0 scroll-mt-24" />
+            <ProofQueue id="provas" :data="proofs" class="min-w-0 scroll-mt-24" />
+        </section>
     </SuperadminLayout>
 </template>

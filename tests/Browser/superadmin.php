@@ -10,12 +10,15 @@
 
 use App\Http\Controllers\Superadmin\TeamController;
 use App\Models\Account;
+use App\Models\Envelope;
+use App\Models\EnvelopeProof;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Auth\Totp;
 use App\Services\FeatureManager;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -43,7 +46,11 @@ switch ($argv[1] ?? '') {
         if (! $long) {
             $plan = Plan::create(['name' => 'Plano com desconto', 'price' => 34.52, 'discount_pct' => 16, 'cycle' => 'monthly', 'max_envelopes_month' => 20, 'active' => true]);
             $long = Account::create(['name' => 'Associação Beneficente dos Profissionais da Educação do Município de São José do Rio Preto', 'email' => 'associacao@example.com', 'plan_id' => $plan->id, 'status' => 'active']);
-            $person(['account_id' => $long->id, 'name' => 'Maria Aparecida dos Santos Oliveira', 'email' => 'maria@example.com']);
+            $maria = $person(['account_id' => $long->id, 'name' => 'Maria Aparecida dos Santos Oliveira', 'email' => 'maria@example.com']);
+            // Painel: um job que falhou de vez e uma prova que não saiu.
+            DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\DeliverWebhook']), 'exception' => 'RuntimeException: O destino não respondeu', 'failed_at' => now()]);
+            $envelope = Envelope::forceCreate(['account_id' => $long->id, 'sender_id' => $maria->id, 'subject' => 'Contrato', 'status' => 'completed', 'completed_at' => now()]);
+            EnvelopeProof::forceCreate(['envelope_id' => $envelope->id, 'account_id' => $long->id, 'kind' => 'timestamp', 'status' => 'failed', 'subject_sha256' => str_repeat('a', 64), 'attempts' => 9, 'last_attempt_at' => now(), 'last_error' => 'A autoridade do carimbo não respondeu.']);
         }
         echo json_encode(['conta' => $long->id, 'pessoa' => User::where('email', 'maria@example.com')->value('id')]);
         break;

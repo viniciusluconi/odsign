@@ -12,6 +12,7 @@ import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import { formatDateTime } from '@/lib/format';
 import { TONE_DOT } from '@/lib/tones';
@@ -63,7 +64,8 @@ export interface SystemData {
     errors: { at: string; level: string; message: string }[];
     integrations: { type: string; active: boolean; ok: boolean | null; last_error: string | null; tested_at: string | null; env: boolean }[];
     actions: Record<string, string>;
-    maintenanceSecret: string | null;
+    /** Link de acesso durante a manutenção (null fora dela). */
+    maintenanceUrl: string | null;
     deployAgent: boolean;
     releases: Release[];
 }
@@ -129,8 +131,8 @@ const CONFIRM: Record<string, () => Omit<ConfirmRequest, 'run'>> = {
     'maintenance-on': () => ({
         title: 'Ativar o modo manutenção?',
         body: [
-            'Todo o app passa a mostrar a página de manutenção até você desativar: telas, links de assinatura e API. Os webhooks recebidos (Asaas, WhatsApp, SMS) ganham erro 503 e os provedores tentam de novo depois.',
-            'Você continua entrando pelo link de acesso que aparece em seguida.',
+            'Todo o app passa a mostrar a página de manutenção até você desativar: telas, links de assinatura e API. As filas e as tarefas agendadas esperam, e os webhooks recebidos (Asaas, WhatsApp, SMS) ganham erro 503 e os provedores tentam de novo depois.',
+            'Você continua no painel por este navegador. O link para entrar por outro aparelho fica no aviso do Painel.',
         ],
         confirm: 'Ativar manutenção',
         danger: true,
@@ -314,9 +316,10 @@ const showGitFiles = ref(false);
                     </UiTooltip>
                 </template>
                 <div v-if="d.details.maintenance || !d.deployAgent || active" class="mt-1.5 mb-4 space-y-3">
-                    <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo"
-                        >Usuários veem a página de manutenção. <span v-if="d.maintenanceSecret">Acesso: /{{ d.maintenanceSecret }}</span></UiAlert
-                    >
+                    <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo">
+                        <p>Clientes e quem está assinando veem a página de manutenção. Para voltar ao normal, use Ações › Desativar modo manutenção.</p>
+                        <UiCopyField v-if="d.maintenanceUrl" class="mt-3" :value="d.maintenanceUrl" label="Link de acesso por outro aparelho" what="Link" />
+                    </UiAlert>
                     <UiAlert v-if="!d.deployAgent && d.details.hosting === 'shared'" tone="warning" title="Agente da hospedagem ainda não rodou"
                         >Confira o cron do agendador no hPanel (docs/hostinger.md): é ele que roda a troca de versão. Sem ele, os pedidos de versão ficam
                         aguardando.</UiAlert

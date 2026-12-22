@@ -8,12 +8,15 @@ use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
 use App\Services\Deploy\ReleaseService;
+use App\Services\FeatureManager;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
 use App\Support\Branding;
+use Illuminate\Foundation\Http\MaintenanceModeBypassCookie;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -62,7 +65,7 @@ class SystemController extends Controller
             'integrations' => IntegrationController::statuses(),
             'errors' => $info->recentErrors(),
             'actions' => self::ACTIONS,
-            'maintenanceSecret' => session('maintenanceSecret'),
+            'maintenanceUrl' => self::maintenanceUrl(),
             'deployAgent' => $releases->agentInstalled(),
             'releases' => AppRelease::with('requester:id,name')->latest('id')->limit(20)->get()->map(fn (AppRelease $r) => [
                 'id' => $r->id,
@@ -80,13 +83,26 @@ class SystemController extends Controller
         ];
     }
 
-    public function action(string $action)
+    /** Link que abre o app durante a manutenção, para entrar por outro navegador (null fora dela). */
+    protected static function maintenanceUrl(): ?string
+    {
+        $mode = app()->maintenanceMode();
+        $secret = $mode->active() ? ($mode->data()['secret'] ?? null) : null;
+
+        return is_string($secret) && $secret !== '' ? url($secret) : null;
+    }
+
+    public function action(string $action, FeatureManager $features): RedirectResponse
     {
         abort_unless(isset(self::ACTIONS[$action]), 404);
-        $secret = null;
+        $bypass = null;
         switch ($action) {
             case 'clear-cache':
-                Artisan::call('optimize:clear');
+                // Do cache do aplicativo, só o que se refaz sozinho: ele também guarda códigos de entrada, prévias de envio em
+                // massa e pausas de provedores, que se perderiam no meio.
+                Artisan::call('optimize:clear', ['--except' => 'cache']);
+                Cache::forget('settings.all');
+                $features->flush();
                 break;
             case 'restart-workers':
                 Artisan::call('queue:restart');
@@ -95,8 +111,10 @@ class SystemController extends Controller
                 Artisan::call('queue:retry', ['id' => ['all']]);
                 break;
             case 'maintenance-on':
+                // Sem --render: a página é a do app (ErrorPage), em português, e a API recebe o 503 em JSON.
                 $secret = Str::random(24);
-                Artisan::call('down', ['--secret' => $secret, '--render' => 'errors::503']);
+                Artisan::call('down', ['--secret' => $secret]);
+                $bypass = MaintenanceModeBypassCookie::create($secret);
                 break;
             case 'maintenance-off':
                 Artisan::call('up');
@@ -104,12 +122,10 @@ class SystemController extends Controller
         }
         ActivityLog::record('system_'.$action, null, [], self::ACTIONS[$action]);
 
-        $msg = self::ACTIONS[$action].': concluído.';
-        if ($secret) {
-            $msg .= ' Acesso administrativo durante a manutenção: '.url($secret);
-        }
+        $back = back()->with('success', self::ACTIONS[$action].': concluído.');
 
-        return back()->with('success', $msg)->with('maintenanceSecret', $secret);
+        // Quem ativou continua no painel, por este navegador, e desativa quando quiser.
+        return $bypass ? $back->withCookie($bypass) : $back;
     }
 
     public function clearErrors(SystemInfo $info): RedirectResponse

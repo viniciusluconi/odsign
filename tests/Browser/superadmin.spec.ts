@@ -84,3 +84,16 @@ test('Bloquear e Encerrar sessões só valem depois da confirmação', async ({ 
     await expect(page.getByText('Sessões encerradas.')).toBeVisible();
     expect(sent).toEqual([`POST /superadmin/usuarios/${data.pessoa}/encerrar-sessoes`]);
 });
+
+test('O Painel lista os jobs com falha e as provas que não saíram, com a ação de cada um', async ({ visit }) => {
+    const page = await enter(visit);
+    // O endereço do aviso do sino: a lista fica à vista.
+    await page.goto('/superadmin/dashboard#provas');
+    const proof = page.locator('#provas').getByRole('listitem').filter({ hasText: 'A autoridade do carimbo não respondeu.' });
+    await expect(proof).toBeInViewport();
+    await expect(proof.getByRole('button', { name: /^Reemitir Carimbo do tempo/ })).toBeVisible();
+    const job = page.locator('#jobs').getByRole('listitem').filter({ hasText: 'O destino não respondeu' });
+    await expect(job.getByRole('button', { name: 'Reprocessar DeliverWebhook' })).toBeVisible();
+    await job.getByRole('button', { name: 'Descartar DeliverWebhook' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Descartar o job com falha?' })).toBeVisible();
+});
