@@ -44,7 +44,7 @@ class TemplateController extends EnvelopeController
         return response()->json(['data' => self::row($template) + [
             'subject' => $template->subject,
             'message' => $template->message,
-            'signing_order' => (bool) $template->signing_order,
+            'signing_order' => (bool) $template->signing_order_enabled,
             'documents_list' => $template->documents->sortBy('order')->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'pages' => $d->pages])->values(),
             'recipients' => self::roles($template)->map(fn (Recipient $r) => [
                 'id' => $r->id,
@@ -60,7 +60,10 @@ class TemplateController extends EnvelopeController
         ]]);
     }
 
-    /** Usar modelo: o envelope do modelo, com cada papel preenchido (na ordem do modelo), enviado em seguida. */
+    /**
+     * Usar modelo: o envelope do modelo, com cada papel preenchido, enviado em seguida. Cada pessoa vem com o `id` do papel que
+     * ela ocupa; nas versões do app que ainda não o mandam, vale a ordem do modelo.
+     */
     public function useTemplate(Request $request, Envelope $template): JsonResponse
     {
         $this->allowed($request);
@@ -75,6 +78,7 @@ class TemplateController extends EnvelopeController
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'recipients' => ['required', 'array', 'size:'.$roles->count()],
+            'recipients.*.id' => ['nullable', 'integer'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['nullable', 'email', 'max:190'],
             'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
@@ -92,12 +96,21 @@ class TemplateController extends EnvelopeController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+        $people = collect($data['recipients'])->values();
+        if ($people->pluck('id')->filter()->isNotEmpty()) {
+            $byRole = $people->keyBy('id');
+            // Editado depois de aberto no app, com outros papéis: ninguém pode cair no papel de outra pessoa.
+            if ($roles->pluck('id')->diff($byRole->keys())->isNotEmpty()) {
+                throw ValidationException::withMessages(['recipients' => 'O modelo mudou depois que você o abriu. Volte, abra o modelo de novo e confira quem fica em cada papel.']);
+            }
+            $people = $roles->map(fn (Recipient $r) => $byRole[$r->id]);
+        }
 
         $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
         try {
             $envelope->update(array_filter(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null], fn ($v) => $v !== null));
             foreach (self::roles($envelope)->values() as $i => $recipient) {
-                $r = $data['recipients'][$i];
+                $r = $people[$i];
                 $recipient->forceFill([
                     'name' => trim($r['name']),
                     'email' => filled($r['email'] ?? null) ? mb_strtolower(trim($r['email'])) : null,

@@ -212,7 +212,7 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
     /// Um item de `recipients` do `POST /templates/{id}/use`.
     public var body: TemplateUseRecipient {
         let mail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        return TemplateUseRecipient(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: normalizedPhone.map { "+" + $0 }, channel: channel.rawValue)
+        return TemplateUseRecipient(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: normalizedPhone.map { "+" + $0 }, channel: channel.rawValue)
     }
 }
 
@@ -230,12 +230,15 @@ public struct TemplateUse: Codable, Hashable, Sendable {
 }
 
 public struct TemplateUseRecipient: Codable, Hashable, Sendable {
+    /// O papel do modelo (`TemplateRole.id`) que a pessoa ocupa.
+    public let id: Int?
     public let name: String
     public let email: String?
     public let phone: String?
     public let channel: String
 
-    public init(name: String, email: String?, phone: String?, channel: String) {
+    public init(id: Int?, name: String, email: String?, phone: String?, channel: String) {
+        self.id = id
         self.name = name
         self.email = email
         self.phone = phone

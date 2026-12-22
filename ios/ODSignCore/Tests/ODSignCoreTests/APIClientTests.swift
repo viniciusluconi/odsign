@@ -166,7 +166,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem fica como Cliente."])
         fill.name = "Bruno"
         XCTAssertTrue(fill.problems(capabilities: nil).isEmpty)
-        XCTAssertEqual(fill.body, TemplateUseRecipient(name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
+        XCTAssertEqual(fill.body, TemplateUseRecipient(id: 1, name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
         fill.channel = .email
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
     }
