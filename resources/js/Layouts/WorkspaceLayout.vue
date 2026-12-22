@@ -53,15 +53,17 @@ const superadminItem = { label: 'Superadmin', action: () => router.visit(route(h
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
 const { dark, scale } = useWorkspaceAppearance();
-// Ajuda: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget no canto; no
-// menu do avatar (sem o botão Ajuda na barra superior desde 12/12/2026).
+// Ajuda, no menu do avatar: a central de ajuda e, com o atendimento ligado, o chat (Libredesk), com o botão do próprio widget
+// no canto; com os dois desligados (22/12/2026), o Fale conosco do site.
 const chat = computed(() => page.props.help?.chat ?? null);
 onMounted(() => { if (chat.value) loadSupportChat(chat.value); });
 watch(chat, (value) => { if (value) loadSupportChat(value); });
 const help = computed(() => {
     const url = page.props.help?.url;
+    const contact = page.props.help?.contact;
     return [
         ...(url ? [{ label: 'Central de ajuda', action: () => window.open(url, '_blank', 'noopener') }] : []),
+        ...(contact && !chat.value ? [{ label: 'Fale conosco', action: () => window.open(contact, '_blank', 'noopener') }] : []),
         ...(chat.value ? [{ label: 'Falar com o atendimento', action: openSupportChat }] : []),
     ];
 });

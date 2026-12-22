@@ -2,9 +2,12 @@
 
 namespace App\Services\Help;
 
+use App\Support\SiteLinks;
+
 /**
- * Central de ajuda: a central "odsign" do Libredesk deste servidor, em ajuda.odsign.com.br (11/12/2026,
- * docs/site-e-ajuda.md). Este app só monta os links. A referência interativa da API fica no site.
+ * Central de ajuda: a central "odsign" do Libredesk, em ajuda.odsign.com.br (11/12/2026), desligada em 22/12/2026
+ * (docs/site-e-ajuda.md). Este app só monta os links: sem DOCS_DOMAIN, os guias somem e a ajuda é o Fale conosco do site. A
+ * referência interativa da API fica no site e não depende da central.
  */
 final class HelpCenter
 {
@@ -16,6 +19,12 @@ final class HelpCenter
         $domain = trim((string) config('site.docs_domain'));
 
         return $domain === '' ? null : 'https://'.$domain;
+    }
+
+    /** Onde a pessoa pede ajuda: a central ou, com ela desligada, o Fale conosco do site. */
+    public static function support(): ?string
+    {
+        return self::url() ?? SiteLinks::contact();
     }
 
     /** Artigo pelo slug, que na central não leva a categoria. */

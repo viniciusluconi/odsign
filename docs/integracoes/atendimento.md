@@ -4,7 +4,10 @@ O chat do ODSign fica na caixa **Site e app ODSign** do Libredesk deste servidor
 Orvya). Abre no site (`odsign.com.br`), na central de ajuda (`ajuda.odsign.com.br`) e no app (`app.odsign.com.br`). Quem
 responde primeiro é o **Assistente ODSign**, um agente de IA do Libredesk (modelo da Anthropic, o provedor de IA que o
 Libredesk já usa). Ele responde pela central de ajuda e resolve na conta da pessoa, com as ferramentas que o ODSign
-expõe. Quando não resolve, passa para a equipe **Suporte ODSign**. **Nasce desligado.**
+expõe. Quando não resolve, passa para a equipe **Suporte ODSign**.
+
+**Desligado desde 22/12/2026, por decisão do dono:** o chat, o assistente e a central de ajuda. O código fica, para poder
+religar: veja "Desligar e religar", no fim.
 
 ## Peças
 
@@ -69,6 +72,30 @@ php artisan support:atende --token-hash=<sha256> --url=https://atende.orvya.net 
 php artisan support:atende --envelopes-from=aaaa-mm-dd       # fim de um aviso novo de 30 dias; "nunca" fecha (hoje)
 php artisan support:atende --off                             # desliga o chat no app e as ferramentas na hora
 ```
+
+## Desligar e religar
+
+Desligado é a configuração, sem mudar código: `php artisan support:atende --off` (chat e assistente) e `DOCS_DOMAIN=` vazio no
+`.env` (central; é também o padrão de `config/site.php`), com `php artisan config:clear`, `php artisan optimize` e o reinício de
+`queue` e `scheduler`. O que cada ponto faz (`HelpCenterOffTest`):
+
+| Onde | Com o atendimento e a central desligados |
+|---|---|
+| Menu do perfil | sem Falar com o atendimento e sem Central de ajuda; no lugar, **Fale conosco**, do site |
+| Botão e script do chat | não carregam (numa aba já aberta, somem ao recarregar) |
+| `/api/atende/ferramentas` | 404 |
+| Configurações › API e automações | somem os quatro guias da central; a Referência da API e a de eventos continuam, porque são do site |
+| `/.well-known/oauth-authorization-server` | sem `service_documentation` |
+| Contrato da API | os guias apontam para `odsign.com.br/ajuda/api` |
+| Apps do iPhone e do Android | Central de ajuda abre o Fale conosco (o endereço vem do servidor) |
+| E-mails | não usam a central: os links do rodapé são os de Superadmin › Configurações gerais › E-mails |
+
+Fora deste repositório: o site tem o script do chat e links para a central, a URL de suporte da App Store é
+`https://odsign.com.br/contato` e o endereço `ajuda.` precisa responder com um redirecionamento, para os apps já instalados, os
+buscadores e os links antigos.
+
+Para religar: `support:atende --on`, `DOCS_DOMAIN=ajuda.odsign.com.br` e `php artisan api:spec`, depois de uma versão nova dos
+textos legais que preveja o chat e o assistente.
 
 Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /opt/libredesk-deploy/scripts/odsign_atende.py`
 para o Libredesk ler as definições. As instruções do assistente ficam nesse script.

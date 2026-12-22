@@ -13,7 +13,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import HelpLinks from './HelpLinks.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
-import type { ApiDocs, ApiToken } from './types';
+import { docLinks, type ApiDocs, type ApiToken } from './types';
 
 /**
  * Aba Tokens de Configurações › API: tokens pessoais (cada um age em nome de quem o criou, com o mesmo papel), criados
@@ -21,7 +21,7 @@ import type { ApiDocs, ApiToken } from './types';
  * aviso fixo (com Copiar) e revogados com confirmação (sem Desfazer: um token revogado por vazamento não pode voltar). Ao
  * lado, o endereço da API, o cabeçalho de autenticação e a ajuda.
  */
-const props = defineProps<{ tokens: ApiToken[]; newToken: string | null; apiUrl: string; docs: ApiDocs | null }>();
+const props = defineProps<{ tokens: ApiToken[]; newToken: string | null; apiUrl: string; docs: ApiDocs }>();
 const appName = computed(() => usePage().props.app.name);
 
 const createOpen = ref(false);
@@ -54,13 +54,11 @@ function revoke() {
 }
 
 const links = computed(() =>
-    props.docs
-        ? [
-              { label: 'Referência da API', href: props.docs.reference },
-              { label: 'Início rápido da API', href: props.docs.quickstart },
-              { label: 'Criar e usar um token de API', href: props.docs.token },
-          ]
-        : [],
+    docLinks([
+        { label: 'Referência da API', href: props.docs.reference },
+        { label: 'Início rápido da API', href: props.docs.quickstart },
+        { label: 'Criar e usar um token de API', href: props.docs.token },
+    ]),
 );
 const lastUse = (t: ApiToken) => (t.last_used_at ? formatDate(t.last_used_at) : 'Nunca usado');
 // Novo token: o botão fica no cabeçalho da página (Pages/Settings/Api.vue), que abre a janela por aqui.

@@ -70,7 +70,7 @@ class MobileApp
 
         return [
             'web' => rtrim((string) config('app.url'), '/'),
-            'help' => HelpCenter::url() ?? $site,
+            'help' => HelpCenter::support() ?? $site,
             'terms' => $site.'/termos-de-uso',
             'privacy' => $site.'/privacidade',
         ];

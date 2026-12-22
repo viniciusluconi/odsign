@@ -483,11 +483,11 @@ class SettingsController extends Controller
                 'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
             ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
-            // Central de ajuda (Libredesk) e referência da API (no site); sem DOCS_DOMAIN, sem os links.
-            'docs' => filled(config('site.docs_domain')) ? [
+            // Referência da API, no site, e os guias da central de ajuda, que são nulos com ela desligada.
+            'docs' => [
                 'reference' => HelpCenter::apiReference(), 'quickstart' => HelpCenter::article('inicio-rapido-da-api'), 'token' => HelpCenter::article('token-de-api'),
                 'webhooks' => HelpCenter::article('webhooks'), 'signature' => HelpCenter::article('validar-webhooks'), 'events' => HelpCenter::apiReference('eventos'),
-            ] : null,
+            ],
         ]);
     }
 
