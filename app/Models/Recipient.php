@@ -611,9 +611,9 @@ class Recipient extends Model
      * Gera um novo link seguro: token aleatório (CSPRNG) de TOKEN_LENGTH caracteres, guardado só como hash. Também é o
      * código do link curto (APP_URL/s/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
      *
-     * O novo link substitui o anterior (reenvio, correção, lembrete). $keepCurrent (só na conclusão do envelope): o
-     * link atual continua valendo até a própria validade, para quem acabou de assinar seguir na mesma página até ver
-     * o documento concluído, enquanto o novo vai no e-mail com a via assinada.
+     * O novo link substitui o anterior; reenvio, lembrete e correção usam repeatToken(), que não troca o do convite.
+     * $keepCurrent (na conclusão do envelope): o link atual continua valendo até a própria validade, para quem acabou de
+     * assinar seguir na mesma página até ver o documento concluído, enquanto o novo vai no e-mail com a via assinada.
      */
     public function issueToken(int $days = 30, bool $keepCurrent = false): string
     {
@@ -665,6 +665,21 @@ class Recipient extends Model
         }
 
         return $token;
+    }
+
+    /**
+     * Link de um novo aviso para quem já tem convite valendo (reenvio, lembrete, aviso de expiração e correção que não
+     * trocou o contato, o tipo nem a ordem): o mesmo link para compartilhar, sem trocar o do convite. Assim, qualquer
+     * mensagem que a pessoa abrir funciona (antes, o reenvio invalidava o link anterior e a mensagem antiga dava 404).
+     * Sem convite valendo (nunca enviado, revogado ou vencido), um link novo.
+     */
+    public function repeatToken(int $days = 30): string
+    {
+        if (! $this->token_hash || $this->token_expires_at?->isPast()) {
+            return $this->issueToken($days);
+        }
+
+        return $this->shareToken();
     }
 
     public static function findByToken(string $token): ?self

@@ -54,7 +54,7 @@ class ProcessEnvelopeSchedules extends Command
 
                 $current = $e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone() && $r->routing_order === $e->current_routing_order);
                 // Último convite da ordem atual (envio, vez da ordem, correção ou reenvio): lembrete e aviso contam a
-                // partir dele. Antes, saíam minutos depois do convite e o novo token invalidava o link que acabara de chegar.
+                // partir dele. Antes, saíam minutos depois do convite.
                 $invited = $current->max('sent_at');
 
                 if ($e->expire_enabled && $e->expires_at && $e->expire_warn_days > 0 && ! $e->expire_warned
@@ -65,12 +65,11 @@ class ProcessEnvelopeSchedules extends Command
                         if ($r->sent_at && $r->sent_at->gte($warnFrom)) {
                             continue;
                         }
-                        $notifier->expiring($e, $r, $r->issueToken(max(1, $e->expire_warn_days + 1)));
+                        $notifier->expiring($e, $r, $r->repeatToken(max(1, $e->expire_warn_days + 1)));
                         $sent++;
                     }
                     $alerts->expiring($e);
-                    // O aviso vale como lembrete deste ciclo: um lembrete agora mandaria um 2º e-mail e
-                    // reemitiria o token, invalidando o link do aviso que acabou de sair.
+                    // O aviso vale como lembrete deste ciclo: um lembrete agora mandaria um 2º e-mail.
                     $e->update(['expire_warned' => true] + ($sent && $e->reminder_enabled ? ['last_reminder_at' => now()] : []));
                     $warned++;
 
@@ -90,8 +89,8 @@ class ProcessEnvelopeSchedules extends Command
                     continue;
                 }
                 foreach ($current as $r) {
-                    // Mesma validade do convite (EnvelopeService::activateRoutingOrder); o novo link substitui o anterior.
-                    $notifier->invitation($e, $r, $r->issueToken(max(1, (int) ($e->expire_after_days ?: 30))), reminder: true);
+                    // Mesma validade do convite (EnvelopeService::activateRoutingOrder), que continua abrindo.
+                    $notifier->invitation($e, $r, $r->repeatToken(max(1, (int) ($e->expire_after_days ?: 30))), reminder: true);
                     $audit->log($e, 'reminder_sent', "Lembrete enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 }
                 $e->update(['reminders_sent' => $e->reminders_sent + 1, 'last_reminder_at' => now()]);

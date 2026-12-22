@@ -26,7 +26,7 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 | Onde | O quê |
 |---|---|
 | `App\Services\Identity\FaceDetector` | Porte em PHP do pico (cascata de árvores com comparações de pares de pixels, Markuš et al. 2013): `detect($img, $width, $minFraction, $minScore)` devolve os rostos de frente (centro, lado, pontuação), do maior para o menor, numa versão reduzida da imagem; `available()` = cascata legível e GD. ~0,2–0,5 s por selfie no servidor (PHP 8.3, com ou sem JIT). Não reconhece nem compara pessoas. |
-| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, média < 40); acha o rosto (`FACE_WIDTH` = 360, rostos ≥ 12% do menor lado), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa); recusa sem rosto (`no_face`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), luz atrás (`backlight`), rosto escuro (`face_dark`) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12); procura o documento (`findCard`): na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) e, sem ela ou sem documento nela, dos dois lados do rosto; documento = ao menos 2 bordas retas do cartão (`ImageAnalyzer::analyze`, bordas junto às margens da zona e, sem 2, até 42% para dentro) com conteúdo, ou um rosto pequeno dentro da zona (a foto do titular, ≥ 8% do menor lado da zona). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação com a linha do signatário travada: duas fotos ao mesmo tempo, do computador e do celular, ficam com a última, sem erro no `unique(recipient_id, side)`) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado (tipo)"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
+| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, média < 40); acha o rosto (`FACE_WIDTH` = 360, rostos ≥ 12% do menor lado), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa), fora os de ao menos 25% da largura (`SELFIE_FACE_IN_CARD`: rosto e documento em lados trocados); sem rosto, procura o inclinado na moldura do rosto (`FaceDetector::detectTilted`); recusa sem rosto (`no_face`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), luz atrás (`backlight`), rosto escuro (`face_dark`) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12); procura o documento (`findCard`): na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) e, sem ela ou sem documento nela, dos dois lados do rosto; documento = ao menos 2 bordas retas do cartão (`ImageAnalyzer::analyze`, bordas junto às margens da zona e, sem 2, até 42% para dentro) com conteúdo, ou um rosto pequeno dentro da zona (a foto do titular, ≥ 8% do menor lado da zona). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação com a linha do signatário travada: duas fotos ao mesmo tempo, do computador e do celular, ficam com a última, sem erro no `unique(recipient_id, side)`) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado (tipo)"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
 | `IdDocumentService::selfieAvailable()` | Só o detector (o OCR é extra). |
 | `SigningController::identityCapture` | Mesma rota (`signing.identity.store`): para `selfie`, `side` precisa ser `selfie`; para `document`, frente ou verso. Termo aceito antes (mensagem própria da selfie); mesma validação do arquivo. `qrCode` vale para as duas formas (continuar no celular). |
 | `SigningService` | `authenticate()`: `selfie` exige a selfie aceita (erro em `selfie`). `authState()`: `selfie` com `available`, `types`, `photo` (tipo, rótulo e data) e `handoff_url`. |
@@ -96,12 +96,39 @@ dentro da moldura, e **Abrir a câmera** logo abaixo da escolha do documento (as
 pessoal). Conferido na demonstração isolada com câmera falsa em 4:3, 16:9 e no computador, inclusive com o rosto a 1,18
 vez a oval (antes, cortado pela borda do quadro, o rosto não era achado).
 
+## Rosto inclinado e lados trocados (22/12/2026)
+
+Em 20 e 21/12/2026, 17 selfies reais foram recusadas por `no_face` (uma pessoa, 9 vezes), sem foto escura nem borrada. A
+cascata só acha rostos quase na vertical, e as aceitas dos mesmos dias pontuavam a partir de 10,3, perto do corte de 8.
+Mudou só o servidor (tela, molduras e mensagens iguais):
+
+- **Rosto inclinado**: quando a busca comum não acha o rosto da pessoa (nenhum, ou só um pequeno, como o da foto impressa), `detectTilted` repete a busca com a foto girada (0, ±15 e ±28°), só na
+  moldura do rosto e com pontuação mínima maior (`TILT_MIN_SCORE` = 10). Custa cerca de 0,2 s, e só nas que seriam
+  recusadas. A foto guardada não é girada; `analysis.face.tilt` diz o giro.
+- **Lados trocados**: um rosto de ao menos 25% da largura na moldura do documento é o da pessoa (a foto impressa fica
+  perto de 10%), e o documento é procurado dos dois lados dele.
+- **Log**: a recusa `no_face` traz o melhor candidato em `face`, com a pontuação, para a próxima calibração.
+
+Medido com conjuntos públicos, sem abrir fotos de clientes: LFW (150 rostos por linha, postos na moldura) e Caltech-101
+(800 imagens, sem as categorias com rosto).
+
+| Rosto achado | Antes | Depois |
+|---|---|---|
+| Reto | 98,0% | 98,7% |
+| Inclinado 12° | 91,3% | 97,3% |
+| Inclinado 20° | 74,7% | 98,0% |
+| Inclinado 30° | 30,7% | 96,7% |
+| Luz lateral (inclinado 8°) | 90,0% | 96,7% |
+| Imagem sem rosto (falso positivo) | 0,6% | 0,8% |
+
+As fotos recusadas não são guardadas, então não dá para conferir se cada uma das 17 passaria agora.
+
 ## Limitações conhecidas
 
 - Limites calibrados com rostos sintéticos (testes) e uma foto real de referência; calibre com fotos reais pelas linhas
   "Documento pessoal recusado na assinatura." do log do app (`reason` `no_face`, `face_small`, `backlight`, `face_dark`,
   `blur`, `no_document`, com `face` e `card`).
-- O pico detecta rostos de frente e quase na vertical: rosto muito virado, inclinado, com boné ou óculos escuros pode não
+- O pico detecta rostos de frente: rosto muito virado, inclinado mais de ~35°, com boné ou óculos escuros pode não
   ser achado ("Encaixe seu rosto…").
 - A leitura do texto do documento numa selfie raramente funciona (letras pequenas): o tipo costuma ficar o escolhido
   pela pessoa.
