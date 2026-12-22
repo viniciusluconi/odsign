@@ -542,17 +542,30 @@ class PdfService
         });
     }
 
-    /** Une vários PDFs (conteúdos binários) em um. */
-    public function merge(array $contents): string
+    /**
+     * Une vários PDFs (conteúdos binários) num só, na ordem. O qpdf junta os arquivos sem refazer as páginas, e os mesmos
+     * arquivos dão sempre o mesmo resultado. Sem ele, as páginas são importadas uma a uma.
+     *
+     * @param  iterable<string>  $contents  um gerador lê um arquivo por vez (dez de 25 MB não cabem juntos na memória)
+     */
+    public function merge(iterable $contents): string
     {
-        $pdf = $this->newPdf();
-        $temps = [];
+        $temps = $files = [];
         try {
             foreach ($contents as $c) {
                 $t = $temps[] = $this->tempFile('odm');
                 file_put_contents($t, $c);
-                $ready = $temps[] = $this->prepare($t, strict: false);
-                $count = $pdf->setSourceFile($ready);
+                unset($c);
+                $files[] = $temps[] = $this->prepare($t, strict: false);
+            }
+            $out = $temps[] = $this->tempFile('odj');
+            $pages = array_merge(...array_map(fn (string $file) => [$file, '1-z'], $files));
+            if (($qpdf = self::qpdf()) && $this->run([$qpdf, '--empty', '--object-streams=disable', '--deterministic-id', '--pages', ...$pages, '--', $out], [0, 3]) && filesize($out) > 0) {
+                return (string) file_get_contents($out);
+            }
+            $pdf = $this->newPdf();
+            foreach ($files as $file) {
+                $count = $pdf->setSourceFile($file);
                 for ($i = 1; $i <= $count; $i++) {
                     $this->importPage($pdf, $i);
                 }

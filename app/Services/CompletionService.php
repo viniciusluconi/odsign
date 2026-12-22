@@ -8,6 +8,7 @@ use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Proofs\SealService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
@@ -46,6 +47,9 @@ class CompletionService
         // conclusões simultâneas (ou uma retentativa) nunca sobrescrevem o arquivo da outra, e o envelope aponta só
         // para a versão que venceu o bloqueio — a mesma que o carimbo e o selo usam.
         $completedAt = now();
+        // Envelope enviado antes de 22/12/2026: o SHA-256 original guardado era o de uma montagem descartada. A trilha imprime o
+        // do arquivo que se baixa em Documento original (gravado em claim, com o resto).
+        $envelope->original_sha256 = app(ProofPackage::class)->keepOriginal($envelope);
         [$final, $icp] = $this->render($envelope, $completedAt);
         $sha = hash('sha256', $final);
         $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';

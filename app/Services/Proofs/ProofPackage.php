@@ -2,6 +2,7 @@
 
 namespace App\Services\Proofs;
 
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\Timestamp\TimestampAuthority;
@@ -75,16 +76,58 @@ class ProofPackage
         return $envelope->hasIssuedProofs() ? $this->zip($envelope) : $this->signed($envelope);
     }
 
-    /** "Documento original": os PDFs enviados, na ordem, antes de qualquer assinatura (o SHA-256 do original). */
+    /**
+     * "Documento original": os PDFs enviados, na ordem, antes de qualquer assinatura. Com um documento, o próprio PDF; com
+     * vários, o arquivo juntado no envio (keepOriginal), sempre os mesmos bytes. No rascunho, na correção que trocou
+     * documentos e nos envelopes concluídos antes de 22/12/2026, junta na hora.
+     */
     public function original(Envelope $e): ?array
     {
         $e->loadMissing('documents');
         if ($e->documents->isEmpty()) {
             return null;
         }
-        $contents = $e->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all();
+        $kept = self::originalPath($e, (string) $e->original_sha256);
+        $content = match (true) {
+            $e->documents->count() === 1 => $this->storage->get($e->documents->first()->pdf_path),
+            $e->original_sha256 && $this->storage->exists($kept) => $this->storage->get($kept),
+            default => $this->join($e),
+        };
 
-        return ['content' => count($contents) === 1 ? $contents[0] : app(PdfService::class)->merge($contents), 'name' => self::slug($e).'-original.pdf', 'type' => 'application/pdf'];
+        return ['content' => $content, 'name' => self::slug($e).'-original.pdf', 'type' => 'application/pdf'];
+    }
+
+    /**
+     * Fixa no envio o arquivo do "Documento original" e devolve o SHA-256 dele, o "SHA-256 original" da trilha, da tela e da
+     * API: quem baixa o original confere o número. Com os mesmos documentos, o arquivo e o número não mudam.
+     */
+    public function keepOriginal(Envelope $e): string
+    {
+        $e->loadMissing('documents');
+        if ($e->documents->count() === 1) {
+            return $e->documents->first()->sha256 ?: hash('sha256', $this->storage->get($e->documents->first()->pdf_path));
+        }
+        if ($e->original_sha256 && $this->storage->exists(self::originalPath($e, $e->original_sha256))) {
+            return $e->original_sha256;
+        }
+        $content = $this->join($e);
+        $sha = hash('sha256', $content);
+        $this->storage->put(self::originalPath($e, $sha), $content);
+
+        return $sha;
+    }
+
+    protected function join(Envelope $e): string
+    {
+        return app(PdfService::class)->merge($e->documents->lazy()->map(fn (Document $d) => $this->storage->get($d->pdf_path)));
+    }
+
+    /** O nome leva os documentos e o SHA-256 do arquivo: depois de trocar um documento na correção, o de antes não serve. */
+    protected static function originalPath(Envelope $e, string $sha): string
+    {
+        $set = hash('sha256', $e->documents->map(fn (Document $d) => $d->id.' '.$d->sha256)->implode("\n"));
+
+        return "envelopes/{$e->account_id}/{$e->id}/original-".substr($set, 0, 8).'-'.substr($sha, 0, 16).'.pdf';
     }
 
     /** Download individual: final | certificate | timestamp. @return array{content: string, name: string, type: string}|null */
@@ -118,7 +161,8 @@ class ProofPackage
                 throw new \RuntimeException('Não foi possível montar o ZIP.');
             }
             $zip->addFromString($final['name'], $final['content']);
-            if ($original = $this->original($e)) {
+            $original = $this->original($e);
+            if ($original) {
                 $zip->addFromString($original['name'], $original['content']);
             }
             if ($cert) {
@@ -130,7 +174,7 @@ class ProofPackage
                     $zip->addFromString("verificacao/{$name}", (string) file_get_contents($path));
                 }
             }
-            $zip->addFromString('LEIA-ME.txt', $this->readme($e, $final, $tsr, $seal));
+            $zip->addFromString('LEIA-ME.txt', $this->readme($e, $final, $original, $tsr, $seal));
             $zip->close();
 
             return ['content' => (string) file_get_contents($tmp), 'name' => "{$slug}-trilha-completa.zip", 'type' => 'application/zip'];
@@ -147,7 +191,7 @@ class ProofPackage
         return array_filter(["{$key}-cacert.pem" => config("proofs.{$key}.ca_file"), "{$key}-tsa.crt" => config("proofs.{$key}.tsa_cert")], fn ($path) => $path && is_file($path));
     }
 
-    protected function readme(Envelope $e, array $final, ?array $tsr, $seal): string
+    protected function readme(Envelope $e, array $final, ?array $original, ?array $tsr, $seal): string
     {
         $ts = $e->proof('timestamp');
         $tsa = TimestampAuthority::of($ts);
@@ -159,9 +203,7 @@ class ProofPackage
             'SHA-256: '.$e->final_sha256,
             '(é o mesmo SHA-256 impresso no comprovante; confira com: sha256sum '.escapeshellarg('./'.$final['name']).')',
             '',
-            'Documento original (antes das assinaturas): '.self::slug($e).'-original.pdf'.($e->documents->count() > 1 ? ' (os documentos juntos, na ordem do envelope)' : ''),
-            ...$e->documents->map(fn ($d) => '  SHA-256 de "'.$d->name.'" como enviado: '.$d->sha256)->all(),
-            '',
+            ...($original ? $this->aboutOriginal($e, $original) : []),
             'Comprovante de conclusão: a mesma trilha, com as provas de integridade (carimbo do tempo e selo).',
             '',
             'Carimbo do tempo'.($tsr ? ' — '.$tsa::NAME : '').' (RFC 3161), independente da ICP-Brasil:',
@@ -202,5 +244,24 @@ class ProofPackage
         $lines[] = 'Verificação on-line: '.ShortLink::verify($e->final_sha256);
 
         return implode("\r\n", $lines)."\r\n";
+    }
+
+    /** @return list<string> */
+    protected function aboutOriginal(Envelope $e, array $original): array
+    {
+        $sha = hash('sha256', $original['content']);
+        $documents = $e->documents->map(fn (Document $d, int $i) => '  '.($i + 1).'. '.$d->name.' ('.$d->pages.' '.((int) $d->pages === 1 ? 'página' : 'páginas').')');
+
+        return [
+            'Documento original (antes das assinaturas): '.$original['name'].($documents->count() > 1 ? ' (os documentos juntos, na ordem do envelope)' : ''),
+            ...($documents->count() > 1 ? $documents->all() : []),
+            'SHA-256: '.$sha,
+            // Até 22/12/2026 o número da trilha era o de uma montagem usada só no envio, que ninguém baixava.
+            $sha === $e->original_sha256
+                ? '(é o mesmo "SHA-256 original" impresso na trilha de assinaturas)'
+                : '(o "SHA-256 original" impresso na trilha deste envelope é o da montagem usada no envio, não o deste arquivo)',
+            'É o PDF mostrado a quem assinou, preparado a partir do arquivo enviado (que tem outro SHA-256).',
+            '',
+        ];
     }
 }

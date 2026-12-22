@@ -51,6 +51,32 @@ class DocumentInvariantTest extends TestCase
         $this->assertPagesKept($this->draw($original), $this->draw($final), 'envelope antigo');
     }
 
+    /** "Documento original" com vários documentos: um arquivo só, com cada página igual à enviada. */
+    #[DataProvider('newOrStoredBefore')]
+    public function test_the_original_download_with_several_documents_keeps_every_page(bool $before): void
+    {
+        $env = $this->draft();
+        $files = [$this->difficultPages(), (new SamplePdf)->page(SamplePdf::contract(841.89, 595.28, 40), 841.89, 595.28)->bytes()];
+        foreach ($files as $i => $bytes) {
+            $this->upload($env, "Documento {$i}", $bytes)->assertOk();
+        }
+        if ($before) {
+            app(DocumentStorage::class)->put($env->documents()->orderBy('order')->firstOrFail()->pdf_path, $files[0]);
+        }
+        $original = $this->get(route('envelopes.download', [$env, 'original']))->assertOk()->getContent();
+        $sent = [...$this->draw($files[0]), ...$this->draw($files[1])];
+        $this->assertCount(count($sent), $this->draw($original));
+        $this->assertPagesKept($sent, $this->draw($original), 'documento original');
+        $this->assertStringContainsString('R$ 250.000,00', $this->words($original));
+        $this->assertStringNotContainsString('TEXTO OCULTO', $this->words($original));
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function newOrStoredBefore(): array
+    {
+        return ['enviado agora' => [false], 'guardado como veio, antes de 22/12/2026' => [true]];
+    }
+
     /**
      * Nesses envelopes, o que a tela não desenhava (valor sem aparência, num arquivo que não avisa que falta) não surge depois
      * no documento assinado; o que ela desenhava (NeedAppearances) fica.

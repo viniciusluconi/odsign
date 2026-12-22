@@ -57,6 +57,27 @@ documento final com o Ghostscript e compara ponto a ponto. Tudo o que aparecia c
 acrescenta cai em espaço em branco. `INVARIANT_OUT=<pasta>` grava os PDFs para conferir com os olhos. Um tipo novo de página
 ou de anotação entra em `difficultPages()`.
 
+## Documento original e SHA-256 original (22/12/2026)
+
+O **SHA-256 original** impresso na trilha e mostrado na tela, na API (`original_sha256`) e nos apps é o do arquivo baixado em
+**Documento original**, por qualquer caminho (tela, link de quem assina, API, app e pacote): `sha256sum` do arquivo dá o mesmo
+número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
+
+- **Um documento:** o PDF guardado (`documents.sha256`), o mesmo que a página de assinatura mostra e que vai na conversa da
+  assinatura pelo WhatsApp.
+- **Vários:** os PDFs juntados na ordem do envelope pelo qpdf, sem refazer as páginas (`PdfService::merge`), e guardados em
+  `original-{documentos}-{sha16}.pdf`. Todo download sai com esses bytes. Sem o qpdf, as páginas são importadas uma a uma, e o
+  arquivo guardado continua sendo o mesmo.
+- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo.
+
+Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
+propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica
+guardado (`documents.original_path`), sem download, e o `LEIA-ME.txt` do pacote diz que ele tem outro SHA-256.
+
+Antes, o número era o de uma junção feita na hora do envio e jogada fora, que não correspondia a arquivo nenhum. O envelope que
+estava em curso recebe o número certo na conclusão. **O já concluído fica como está**: o número impresso nele não muda, e o
+`LEIA-ME.txt` explica a diferença. Teste: `OriginalDocumentTest`.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

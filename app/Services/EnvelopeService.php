@@ -15,6 +15,7 @@ use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\ProofPackage;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
@@ -608,14 +609,13 @@ class EnvelopeService
             $this->assertMonthlyLimit($envelope);
         }
 
-        // Sem assinaturas a correção pode ter trocado os documentos: o original passa a ser o novo conjunto. Com alguma
-        // assinatura, os documentos não mudam (assertDocumentsEditable) e o resumo do original fica o mesmo.
-        $signedAny = $envelope->recipients->contains(fn (Recipient $r) => in_array($r->status, ['signed', 'completed'], true));
-        $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
+        // O SHA-256 original é o do arquivo que se baixa em Documento original. A correção que trocou documentos o muda; com os
+        // mesmos documentos, fica o de antes.
+        $original = app(ProofPackage::class)->keepOriginal($envelope);
         // Envio uma vez só: a troca da situação é atômica, então dois pedidos ao mesmo tempo (clique duplo, nova tentativa
         // da API) não registram o envio duas vezes na trilha nem disparam o webhook envelope.sent em dobro. Na mesma
         // transação da gravação: se ela falhar, o envelope continua como estava (nunca "enviado" sem convites).
-        DB::transaction(function () use ($envelope, $signedAny, $corrected, $original) {
+        DB::transaction(function () use ($envelope, $corrected, $original) {
             if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
                 throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
             }
@@ -632,7 +632,7 @@ class EnvelopeService
                 'expires_at' => $envelope->expire_enabled ? Dates::local(now()->addDays($envelope->expire_after_days))->endOfDay()->utc() : null,
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
-                'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
+                'original_sha256' => $original,
                 // Sugestões da IA (Envio com IA) só valem até o envio: nada do que ela leu fica guardado depois dele.
                 'ai_extraction' => null,
             ])->save();
