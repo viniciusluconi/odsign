@@ -39,6 +39,9 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   teto (`docs/integracoes/mail.md`).
 - O lembrete leva o link para compartilhar (`Recipient::repeatToken`, 22/12/2026) e o link do convite continua valendo:
   qualquer mensagem que a pessoa abrir funciona. Só sai um link novo quando o do convite foi revogado (pessoa trocada).
+- Um aviso por vez pelo celular (22/12/2026): com o convite ou outro lembrete ainda esperando pelo WhatsApp ou SMS, o
+  lembrete não entra na fila, e o que ficou velho ou perdeu o sentido na fila não sai (`QueuedNotices`,
+  `docs/integracoes/mail.md`). `reminder_sent` entra na trilha com o e-mail ou, sem e-mail, quando o canal aceita.
 - A falha de um envelope vai para o log e não para a rotina: os das outras contas seguem. O lembrete e o aviso são contados
   antes de sair, então uma falha no meio não repete a mensagem a cada hora. Envelope parado entre uma ordem e outra (o
   processo caiu logo depois de uma assinatura) é retomado pela rotina e pelo Reenviar (`EnvelopeService::resumeOrder`,

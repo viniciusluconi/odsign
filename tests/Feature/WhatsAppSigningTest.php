@@ -26,6 +26,7 @@ use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning as SigningFlow;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -702,6 +703,36 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('odsign_convite', $invite['template']['name']);
         $this->assertSame(Recipient::TOKEN_LENGTH, strlen($invite['template']['components'][1]['parameters'][0]['text']));
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp')->exists());
+    }
+
+    /** A Meta recebeu o pedido e não respondeu a tempo: nada é mandado de novo, e a situação que chega confirma o envio. */
+    public function test_unanswered_send_is_not_repeated_and_the_status_of_meta_confirms_it(): void
+    {
+        $this->ready();
+        $tries = [];
+        $this->fakeMeta(['graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$tries) {
+            $tries[] = $r['biz_opaque_callback_data'];
+            throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds');
+        }]);
+        $status = fn (string $mark, string $wamid) => $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
+            ['id' => $wamid, 'status' => 'delivered', 'timestamp' => (string) now()->timestamp, 'biz_opaque_callback_data' => $mark],
+        ]]]]]]])->assertOk();
+        $trail = fn (Envelope $e) => AuditEvent::where('envelope_id', $e->id)->whereNotNull('recipient_id')->orderBy('id')->pluck('action')->all();
+
+        // O pedido com o PDF (o convite com o link seria o segundo) e o convite comum.
+        foreach (['signing_whatsapp' => [['whatsapp_sign'], 'whatsapp_signing_sent'], 'signing_invite' => [['link'], 'whatsapp_sent']] as $action => [$auth, $event]) {
+            $env = $this->draft($this->sender(), ['auth_methods' => $auth]);
+            $tries = [];
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
+            $this->assertSame([$action, 'uncertain', ["odsign:{$m->id}"], []], [$m->action, $m->status, $tries, $trail($env)]);
+
+            $status($tries[0], "wamid.{$action}");
+            $this->assertSame(['delivered', "wamid.{$action}"], [$m->refresh()->status, $m->wamid]);
+            $this->assertSame(['sent', $event], $trail($env));
+            $status($tries[0], "wamid.{$action}");
+            $this->assertCount(2, $trail($env));
+        }
     }
 
     public function test_the_link_page_still_works_as_the_personal_link(): void

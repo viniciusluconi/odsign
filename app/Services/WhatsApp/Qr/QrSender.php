@@ -24,6 +24,9 @@ class QrSender
     /** Situações em que a mensagem já saiu pelo número (contam nos limites). */
     public const SENT = ['accepted', 'sent', 'delivered', 'read'];
 
+    /** error_code da mensagem para um número sem WhatsApp. */
+    public const NO_WHATSAPP = 'no_whatsapp';
+
     public const SLOT_KEY = 'whatsapp_qr.next_slot';
 
     public function __construct(protected QrConnection $qr) {}
@@ -110,8 +113,11 @@ class QrSender
         } catch (WahaException $e) {
             if ($e->restriction) {
                 $this->qr->pause($e->restriction);
+            } elseif ($e->sessionDown) {
+                $this->qr->refresh(); // a situação guardada estava velha: relê, avisa o Superadmin e segura os próximos
             }
-            $message->update(['error_code' => $e->restriction ? (string) $e->restriction : ($e->status ? (string) $e->status : null), 'error' => $e->getMessage()]);
+            $code = $e->noWhatsApp ? self::NO_WHATSAPP : ($e->restriction ?? ($e->status ?: null));
+            $message->update(['status' => $e->unconfirmed ? 'uncertain' : $message->status, 'error_code' => $code === null ? null : (string) $code, 'error' => $e->getMessage()]);
             Log::warning('Falha no envio pelo WhatsApp por QR Code', ['message_id' => $message->id, 'action' => $message->action, 'error' => $e->getMessage()]);
 
             throw $e;

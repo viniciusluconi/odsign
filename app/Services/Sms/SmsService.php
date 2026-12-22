@@ -9,7 +9,7 @@ use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
-use App\Services\AuditLogger;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
 use App\Services\Verification\VerificationCodes;
 use App\Support\Dates;
@@ -290,25 +290,30 @@ class SmsService
     }
 
     /**
-     * Envia em segundo plano (avisos e lembretes). Nunca lança: sem configuração nada acontece; sem cota fica
-     * registrado como "Não enviado".
+     * Envia em segundo plano (avisos e lembretes). Nunca lança, e nada some em silêncio: sem a ação pronta, o aviso de
+     * envelope fica registrado como "Falhou"; sem cota, como "Não enviado" (nos dois, o remetente é avisado, EnvelopeAlerts).
+     * $notice: o que o aviso é (QueuedNotices), para a trilha depois do aceite.
      *
      * @param  array<string, string|null>  $values
      * @param  array<string, mixed>  $context
      */
-    public function queue(string $action, string $to, array $values, array $context = []): ?SmsMessage
+    public function queue(string $action, string $to, array $values, array $context = [], ?string $notice = null): ?SmsMessage
     {
         try {
             $def = SmsActions::get($action);
-            if (! $def || ! $this->ready($action)) {
+            if (! $def) {
                 return null;
+            }
+            if (! $this->ready($action)) {
+                return empty($context['envelope_id']) ? null : SmsMessage::create($this->base($action, $to, $context) + ['status' => 'failed', 'failed_at' => now(),
+                    'error' => 'O envio por SMS está indisponível: '.($this->status($action)['issues'][0] ?? 'ação não configurada.')]);
             }
             $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
             if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
                 return SmsMessage::create($this->base($action, $to, $context) + ['status' => 'skipped', 'error' => 'Limite mensal de SMS do plano atingido.']);
             }
             [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota']);
-            SendSmsMessage::dispatch($message->id, $text);
+            SendSmsMessage::dispatch($message->id, $text, $notice);
 
             return $message;
         } catch (\Throwable $e) {
@@ -320,26 +325,21 @@ class SmsService
 
     /**
      * Aviso de envelope para um destinatário com a forma de envio SMS (convite, lembrete e documento concluído
-     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. $audit: o que registrar na trilha ("Convite",
-     * "Lembrete"...); sem ele, nada é registrado.
+     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. A trilha registra o envio quando o provedor o aceita.
      */
-    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $audit = null): void
+    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $notice = null): void
     {
-        if (! $r->phone || $r->channel() !== 'sms' || $e->is_template || ! ($use = $this->resolve($action))) {
+        if (! $r->phone || $r->channel() !== 'sms' || $e->is_template || ! app(QueuedNotices::class)->takesTurn(SmsMessage::class, $r, $action, $notice)) {
             return;
         }
-        $message = $this->queue($use, $r->phone, [
+        $this->queue($this->resolve($action) ?? $action, $r->phone, [
             'nome' => self::firstName($r->name),
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
             'documento' => $e->subject ?: 'Documento',
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
             'link' => $token ? ShortLink::signing($token) : null,
-        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id]);
-
-        if ($message && $message->status !== 'skipped' && $audit) {
-            app(AuditLogger::class)->log($e, 'sms_sent', "{$audit} enviado por SMS a {$r->name} [".Phone::mask($r->phone).']', $r);
-        }
+        ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice);
     }
 
     /**
@@ -510,16 +510,33 @@ class SmsService
             return $e;
         }
         if ($found) {
-            $this->confirm($message, $key, $found);
+            $this->confirm($message, $key, $found, inQueue: true);
 
             return null;
         }
         $message->recordAttempt($key, SmsException::UNAVAILABLE, 'A consulta mostrou que o provedor não recebeu o pedido anterior.');
         $message->save();
+        if ($this->tooLate($message)) {
+            return null;
+        }
         SmsMessage::whereKey($message->id)->where('status', 'uncertain')->update(['status' => 'queued']);
         $message->refresh();
 
         return $message->status === 'queued' ? $this->deliver($message, $text, $retry, prefer: $key) : null;
+    }
+
+    /** A fila demorou, e o SMS que não chegou ao provedor não serve mais: o código venceu ou o aviso perdeu o sentido. */
+    protected function tooLate(SmsMessage $message): bool
+    {
+        if (! in_array($message->action, SmsCodes::PURPOSES, true)) {
+            return app(QueuedNotices::class)->drops($message);
+        }
+        if ($message->created_at->copy()->addMinutes(VerificationCodes::TTL_MINUTES)->isFuture()) {
+            return false;
+        }
+        $message->update(['status' => 'failed', 'failed_at' => now(), 'error' => 'O código venceu antes de sair.']);
+
+        return true;
     }
 
     /** Código sem confirmação: a fila confere a situação daqui a pouco (só com provedor que tem consulta). */
@@ -530,16 +547,20 @@ class SmsService
         }
     }
 
-    /** O provedor tem a mensagem: aceita (se estava em dúvida) e aplica a situação informada. */
-    protected function confirm(SmsMessage $message, string $provider, array $found): void
+    /** O provedor tem a mensagem: aceita (se estava em dúvida) e aplica a situação informada. $inQueue: o job registra na trilha. */
+    protected function confirm(SmsMessage $message, string $provider, array $found, bool $inQueue = false): void
     {
-        if ($message->status === 'uncertain') {
+        $doubt = $message->status === 'uncertain';
+        if ($doubt) {
             $message->recordAttempt($provider, 'accepted', 'Confirmado pela consulta da situação.');
             $message->fill(['error' => null])->save();
             SmsMessage::whereKey($message->id)->where('status', 'uncertain')->update(['status' => 'accepted']);
             $message->refresh();
         }
         $this->applyProviderStatus($message, $provider, (string) ($found['status'] ?? ''), SmsMaisClient::time($found['at'] ?? null));
+        if ($doubt && ! $inQueue) {
+            app(QueuedNotices::class)->left($message);
+        }
     }
 
     /**
@@ -705,6 +726,7 @@ class SmsService
     public function applyProviderStatus(SmsMessage $message, string $provider, string $status, ?Carbon $at = null, ?string $detail = null, array $data = []): void
     {
         $at ??= now();
+        $doubt = $message->status === 'uncertain';
         [$map, $failures] = [SmsMaisClient::STATUS_MAP, SmsMaisClient::FAILURES];
         // Situação do provedor guardada só quando o evento vale (falha ou avanço): um "Sent" atrasado não apaga o "Delivered".
         $fields = ['provider_status' => Str::limit($status, 30, ''), 'status_detail' => $detail];
@@ -737,6 +759,9 @@ class SmsService
         }
         if ($data) {
             $message->update($data);
+        }
+        if ($doubt) {
+            app(QueuedNotices::class)->left($message);
         }
     }
 }

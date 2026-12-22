@@ -15,11 +15,11 @@ use App\Services\AuditLogger;
 use App\Services\CompletionService;
 use App\Services\FeatureManager;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
-use App\Support\Phone;
 use App\Support\ShortLink;
 use App\Support\TaxId;
 use Illuminate\Support\Carbon;
@@ -123,24 +123,29 @@ class WhatsAppSigning
     /**
      * Convite (e lembrete ou reenvio) de quem assina pelo WhatsApp, no lugar do convite com link. Em segundo plano: subir
      * o PDF à Meta leva alguns segundos. $token: o link pessoal, usado só se o pedido não puder sair (convite de reserva).
+     * $notice: o que o aviso é (QueuedNotices).
      */
-    public function request(Envelope $e, Recipient $r, string $token, ?string $audit = null): void
+    public function request(Envelope $e, Recipient $r, string $token, string $notice): void
     {
         if (! $r->phone || $e->is_template) {
             return;
         }
-        SendWhatsAppSigningDocument::dispatch('request', $r->id, $token, $audit);
+        SendWhatsAppSigningDocument::dispatch('request', $r->id, $token, $notice);
     }
 
     /** Envia o pedido com o PDF (job). Sem o modo pronto ou com erro da Meta, cai para o convite com o link pessoal. */
-    public function deliverRequest(Recipient $r, string $token, ?string $audit, bool $retry = false): void
+    public function deliverRequest(Recipient $r, string $token, ?string $notice, bool $retry = false): void
     {
+        $notices = app(QueuedNotices::class);
         $e = Envelope::withoutGlobalScopes()->with(['documents', 'sender', 'account'])->find($r->envelope_id);
-        if (! $e || app(SigningService::class)->state($r->setRelation('envelope', $e)) !== 'sign') {
+        // Em correção, o documento ainda pode mudar: o pedido vai com a versão nova, ao enviar as correções.
+        if (! $e || $e->status === 'correct' || $notices->obsolete('signing_whatsapp', $e->id, $r->id, (string) $r->phone, $notice)) {
             return;
         }
+        // Outra tentativa deste mesmo pedido: a anterior não saiu e não conta na cota.
+        WhatsappMessage::where('envelope_id', $e->id)->where('recipient_id', $r->id)->where('action', 'signing_whatsapp')->where('status', 'queued')->update(['status' => 'canceled']);
         if (! $this->whatsapp->ready('signing_whatsapp') || ! app(FeatureManager::class)->enabledForAccount('whatsapp_signing', $e->account)) {
-            $this->fallback($e, $r, $token, $audit);
+            $this->fallback($e, $r, $token, $notice);
 
             return;
         }
@@ -159,18 +164,14 @@ class WhatsAppSigning
                 throw $ex;
             }
             Log::warning('Falha ao subir o PDF da assinatura pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
-            $this->fallback($e, $r, $token, $audit);
+            $this->fallback($e, $r, $token, $notice);
 
             return;
         }
         $message->update(['whatsapp_signing_id' => $signing->id]);
         $error = $this->whatsapp->deliver($message, $components, $retry);
-        if ($error) {
-            $this->fallback($e, $r, $token, $audit);
-
-            return;
-        }
-        $this->audit->log($e, 'whatsapp_signing_sent', ($audit ?: 'Pedido de assinatura').' enviado pelo WhatsApp a '.$r->name.' ['.Phone::mask($r->phone).'], com o documento em PDF (SHA-256 '.$signing->pdf_sha256.')', $r, ['pdf_sha256' => $signing->pdf_sha256], $signing->pdf_sha256);
+        // Sem confirmação, o pedido pode ter chegado: o convite com o link seria o segundo.
+        $error && ! $error->unconfirmed ? $this->fallback($e, $r, $token, $notice) : $notices->left($message, $notice);
     }
 
     /** Registro do PDF enviado (o arquivo exato, com o SHA-256), com a mídia na Meta válida (sobe de novo depois de 25 dias). */
@@ -189,9 +190,10 @@ class WhatsAppSigning
     }
 
     /** Convite de reserva: o de sempre, com o link pessoal (o WhatsApp do pedido com o PDF não saiu). */
-    protected function fallback(Envelope $e, Recipient $r, string $token, ?string $audit): void
+    protected function fallback(Envelope $e, Recipient $r, string $token, ?string $notice): void
     {
-        $this->whatsapp->notifyRecipient(str_starts_with((string) $audit, 'Lembrete') ? 'signing_reminder' : 'signing_invite', $e, $r, $token, $audit ?: 'Convite');
+        $reminder = in_array($notice, [QueuedNotices::REMINDER, QueuedNotices::SCHEDULED, QueuedNotices::EXPIRING], true);
+        $this->whatsapp->notifyRecipient($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token, $notice);
     }
 
     /** "Lida" na mensagem com o PDF: vai para a trilha uma vez por PDF, sem valer como assinatura. */
@@ -606,7 +608,7 @@ class WhatsAppSigning
             $caption = 'Documento *'.($e->subject ?: 'Documento').'* assinado por todos os participantes no *'.config('app.name').'*. Segue a via assinada, com a trilha de assinaturas. Para conferir a autenticidade, acesse verificar.odsign.com.br.';
             $sent = $this->whatsapp->sendSession('signing_whatsapp_document', (string) $r->phone, ['type' => 'document', 'document' => ['id' => $media, 'filename' => $filename, 'caption' => mb_substr($caption, 0, 1024)]], $this->context($e, $r));
             if ($sent) {
-                $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).'], na conversa aberta pela assinatura', $r);
+                app(QueuedNotices::class)->left($sent);
 
                 return;
             }
@@ -623,7 +625,7 @@ class WhatsAppSigning
     {
         if (! $this->whatsapp->ready('signing_whatsapp_signed')) {
             // Sem o modelo, o aviso de documento concluído com o link (o que o Notifier faria).
-            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), 'Documento concluído');
+            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), QueuedNotices::COMPLETED);
 
             return;
         }
@@ -646,9 +648,8 @@ class WhatsAppSigning
         }
         [$message, $components] = $this->whatsapp->prepare('signing_whatsapp_signed', (string) $r->phone, $this->values($e, $r) + ['verificacao' => ShortLink::verifyCode((string) $e->final_sha256)],
             $this->context($e, $r), true, ['document' => ['id' => $media, 'filename' => $filename]]);
-        if (! $this->whatsapp->deliver($message, $components, $retry)) {
-            $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
-        }
+        $this->whatsapp->deliver($message, $components, $retry);
+        app(QueuedNotices::class)->left($message);
     }
 
     // ---------------------------------------------------------------- apoio

@@ -706,7 +706,6 @@ class EnvelopeService
                 $token = $corrected && $alreadyInvited ? $r->repeatToken() : $r->issueToken();
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
-                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
                 // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
                 app(EnvelopeAlerts::class)->actionRequired($envelope, $r, $corrected);
@@ -734,7 +733,6 @@ class EnvelopeService
                 // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois).
                 $r->update(['sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, resent: true);
-                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
             }
         }
     }
@@ -771,7 +769,6 @@ class EnvelopeService
         $token = $recipient->repeatToken();
         $recipient->update(['sent_at' => now()]);
         $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
-        $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);
     }
 
     /**

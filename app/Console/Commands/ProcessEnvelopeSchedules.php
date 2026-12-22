@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Envelope;
-use App\Services\AuditLogger;
 use App\Services\CompletionService;
 use App\Services\EnvelopeService;
 use App\Services\Notifications\EnvelopeAlerts;
@@ -24,17 +23,15 @@ class ProcessEnvelopeSchedules extends Command
 
     protected Notifier $notifier;
 
-    protected AuditLogger $audit;
-
     protected CompletionService $completion;
 
     protected EnvelopeService $envelopes;
 
     protected EnvelopeAlerts $alerts;
 
-    public function handle(Notifier $notifier, AuditLogger $audit, CompletionService $completion, EnvelopeService $envelopes, EnvelopeAlerts $alerts): int
+    public function handle(Notifier $notifier, CompletionService $completion, EnvelopeService $envelopes, EnvelopeAlerts $alerts): int
     {
-        [$this->notifier, $this->audit, $this->completion, $this->envelopes, $this->alerts] = [$notifier, $audit, $completion, $envelopes, $alerts];
+        [$this->notifier, $this->completion, $this->envelopes, $this->alerts] = [$notifier, $completion, $envelopes, $alerts];
         Tenant::clear();
         Envelope::envelopes()->whereIn('status', Envelope::SIGNABLE)->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) {
             foreach ($envelopes as $e) {
@@ -117,8 +114,7 @@ class ProcessEnvelopeSchedules extends Command
         // Contado antes de enviar, pelo mesmo motivo do aviso.
         $e->update(['reminders_sent' => $e->reminders_sent + 1, 'last_reminder_at' => now()]);
         foreach ($current as $r) {
-            $this->notifier->invitation($e, $r, $r->repeatToken(), reminder: true);
-            $this->audit->log($e, 'reminder_sent', "Lembrete enviado a {$r->name} [{$r->contactLabel()}]", $r);
+            $this->notifier->invitation($e, $r, $r->repeatToken(), reminder: true, automatic: true);
         }
 
         return 'reminded';

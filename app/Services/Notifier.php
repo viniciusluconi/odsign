@@ -8,6 +8,7 @@ use App\Models\Recipient;
 use App\Services\Mail\MailFailure;
 use App\Services\Mail\Unsubscribe;
 use App\Services\Notifications\NotificationCatalog;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
 use App\Services\Verification\VerificationCodes;
@@ -145,8 +146,17 @@ class Notifier
         return $text ? [['label' => $label, 'text' => $text]] : [];
     }
 
-    public function invitation(Envelope $e, Recipient $r, string $token, bool $reminder = false, bool $corrected = false, bool $resent = false): void
+    /** @param  bool  $automatic  lembrete da rotina, e não do botão Lembrar */
+    public function invitation(Envelope $e, Recipient $r, string $token, bool $reminder = false, bool $corrected = false, bool $resent = false, bool $automatic = false): void
     {
+        $notice = match (true) {
+            $reminder => $automatic ? QueuedNotices::SCHEDULED : QueuedNotices::REMINDER,
+            $resent => QueuedNotices::RESENT,
+            default => QueuedNotices::INVITE,
+        };
+        if ($r->email) {
+            app(QueuedNotices::class)->log($e, $r, $notice);
+        }
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
@@ -165,7 +175,7 @@ class Notifier
             ($requests = SignerAttachments::requests($r)) ? ['label' => 'Documentos pedidos', 'value' => implode(', ', array_column($requests, 'name'))] : null,
         ]))];
         $prefix = $reminder ? 'Lembrete: ' : ($corrected ? 'Corrigido: ' : '');
-        $this->send($r->email, new EnvelopeNotification(
+        $this->send($r->email, (new EnvelopeNotification(
             $prefix.$e->subject,
             match (true) {
                 $reminder => $viewer ? 'Um documento aguarda sua visualização' : 'Um documento aguarda sua assinatura',
@@ -188,17 +198,16 @@ class Notifier
             messages: self::message('Mensagem do remetente', $e->message),
             details: self::details($e, $viewer ? 'Aguardando sua visualização' : ($verb === 'assinar' ? 'Aguardando sua assinatura' : 'Aguardando você '.$verb), null,
                 [...$extra, ...($e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : [])]),
-        ));
-        $this->mobile($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token,
-            audit: $reminder ? 'Lembrete' : ($resent ? 'Convite reenviado' : 'Convite'));
+        ))->about($notice, $action = $reminder ? 'signing_reminder' : 'signing_invite', $e, $r));
+        $this->mobile($action, $e, $r, $token, $notice);
     }
 
     /**
      * Mesmo aviso pelo celular, só para quem escolheu WhatsApp ou SMS como forma de envio (quem recebe por e-mail e
-     * informou o celular só para o código não recebe convite nem lembrete no celular). $audit: o que registrar na
-     * trilha de auditoria ("Convite", "Lembrete"...); sem ele, nada é registrado.
+     * informou o celular só para o código não recebe convite nem lembrete no celular). $notice: o que o aviso é
+     * (QueuedNotices), para a trilha, que só registra o envio quando o WhatsApp ou o provedor de SMS o aceita.
      */
-    protected function mobile(string $action, Envelope $e, Recipient $r, ?string $token, ?string $audit = null): void
+    protected function mobile(string $action, Envelope $e, Recipient $r, ?string $token, string $notice): void
     {
         $channel = $r->channel();
         if (! $r->phone || $channel === 'email') {
@@ -206,10 +215,10 @@ class Notifier
         }
         try {
             match (true) {
-                $channel === 'sms' => app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $audit),
+                $channel === 'sms' => app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $notice),
                 // Assinatura pelo WhatsApp: o pedido com o PDF e os botões, no lugar do convite e do lembrete com link.
-                $channel === 'whatsapp' && $token && $r->hasAuth('whatsapp_sign') && in_array($action, ['signing_invite', 'signing_reminder'], true) => app(WhatsAppSigning::class)->request($e, $r, $token, $audit),
-                default => app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $audit),
+                $channel === 'whatsapp' && $token && $r->hasAuth('whatsapp_sign') && in_array($action, ['signing_invite', 'signing_reminder'], true) => app(WhatsAppSigning::class)->request($e, $r, $token, $notice),
+                default => app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $notice),
             };
         } catch (\Throwable $ex) {
             Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'recipient' => $r->id, 'error' => $ex->getMessage()]);
@@ -228,7 +237,7 @@ class Notifier
             Log::warning('Falha ao preparar o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
         }
         if (! $r->email) {
-            $this->mobile('envelope_completed', $e, $r, $token);
+            $this->mobile('envelope_completed', $e, $r, $token, QueuedNotices::COMPLETED);
         }
     }
 
@@ -241,8 +250,10 @@ class Notifier
         if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
             return;
         }
-        $to = $r ? $r->email : $e->sender->email;
-        $this->send($to, new EnvelopeNotification(
+        if ($r?->email) {
+            app(QueuedNotices::class)->log($e, $r, QueuedNotices::COMPLETED);
+        }
+        $mail = new EnvelopeNotification(
             'Concluído: '.$e->subject,
             $r ? 'O documento foi concluído' : 'Seu documento foi concluído',
             self::anyoneSigned($e)
@@ -257,7 +268,8 @@ class Notifier
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
             unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
-        ));
+        );
+        $this->send($r ? $r->email : $e->sender->email, $r ? $mail->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r) : $mail);
         if ($r) {
             $this->mobileCompleted($e, $r, $token);
         }
@@ -268,7 +280,10 @@ class Notifier
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
-        $this->send($r->email, new EnvelopeNotification(
+        if ($r->email) {
+            app(QueuedNotices::class)->log($e, $r, QueuedNotices::COMPLETED);
+        }
+        $this->send($r->email, (new EnvelopeNotification(
             'Cópia: '.$e->subject,
             'Você recebeu uma cópia',
             [self::anyoneSigned($e)
@@ -282,7 +297,7 @@ class Notifier
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
-        ));
+        ))->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r));
         $this->mobileCompleted($e, $r, $token);
     }
 
@@ -362,7 +377,7 @@ class Notifier
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
         $viewer = $r->type === 'viewer';
-        $this->send($r->email, new EnvelopeNotification(
+        $this->send($r->email, (new EnvelopeNotification(
             'Expira em breve: '.$e->subject,
             'O documento expira em breve',
             ["{$e->sender->name} aguarda você ".($viewer ? 'visualizar' : 'assinar')." “{$e->subject}”."],
@@ -374,9 +389,9 @@ class Notifier
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
             details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [...self::recipientName($e, $r), ['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
-        ));
-        // Pelo celular vai como lembrete: o aviso troca o link, e quem não tem e-mail precisa receber o novo.
-        $this->mobile('signing_reminder', $e, $r, $token, audit: 'Lembrete');
+        ))->about(QueuedNotices::EXPIRING, 'signing_reminder', $e, $r));
+        // Pelo celular vai como lembrete, que também diz o prazo.
+        $this->mobile('signing_reminder', $e, $r, $token, QueuedNotices::EXPIRING);
     }
 
     /**

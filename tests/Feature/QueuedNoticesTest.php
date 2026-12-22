@@ -1,0 +1,367 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditEvent;
+use App\Models\Payment;
+use App\Models\Recipient;
+use App\Models\SmsMessage;
+use App\Models\User;
+use App\Models\WhatsappAction;
+use App\Models\WhatsappMessage;
+use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\Qr\QrConnection;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Trail;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\Concerns\FakesSms;
+use Tests\Concerns\RunsTheQueue;
+use Tests\Concerns\SendsEnvelopes;
+use Tests\TestCase;
+
+/**
+ * Avisos que esperam na fila (número do WhatsApp fora do ar, provedor de e-mail fora, fila parada): na hora de sair, só vai o
+ * que ainda vale, uma vez, e a trilha registra o envio quando o canal o aceita.
+ */
+class QueuedNoticesTest extends TestCase
+{
+    use FakesSms, RunsTheQueue, SendsEnvelopes;
+
+    protected User $sender;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        $this->freezeTime();
+        $this->useQueue();
+        $this->sender = User::factory()->create(['name' => 'João Remetente']);
+    }
+
+    protected function number(string $status): void
+    {
+        app(QrConnection::class)->remember(['status' => $status]);
+    }
+
+    /** A fila anda por este tempo, de 5 em 5 minutos. */
+    protected function workFor(int $minutes): void
+    {
+        for ($i = 0; $i <= $minutes; $i += 5) {
+            $this->work();
+            $this->travel(5)->minutes();
+        }
+    }
+
+    /** @return list<string> ações da trilha sobre a pessoa, na ordem */
+    protected function trail(Recipient $r): array
+    {
+        return AuditEvent::where('recipient_id', $r->id)->orderBy('id')->pluck('action')->all();
+    }
+
+    /** @return list<string> "endereço: assunto" de cada e-mail que saiu */
+    protected function mails(): array
+    {
+        return collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), 'api.mail.hostinger.com'))
+            ->map(fn (HttpRequest $r) => (is_array($r['to'][0]) ? $r['to'][0]['address'] ?? $r['to'][0]['email'] : $r['to'][0]).': '.$r['subject'])->values()->all();
+    }
+
+    // ---------------------------------------------------------------- na hora de sair, o que perdeu o sentido fica
+
+    public function test_invite_of_a_voided_envelope_does_not_leave(): void
+    {
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $this->work();
+        $this->assertSame('queued', WhatsappMessage::first()->status);
+        $this->post(route('envelopes.void', $env), ['reason' => 'Valor errado']);
+
+        $this->number('WORKING');
+        $this->workFor(60);
+        $this->assertCount(0, $this->whatsappTexts());
+        $this->assertSame(['canceled', 'Não saiu: o envelope foi anulado.'], [WhatsappMessage::first()->status, WhatsappMessage::first()->error]);
+        $this->assertSame(0, WhatsappMessage::countingQuota($this->sender->account_id)->count(), 'e não conta na cota');
+        $this->assertSame([], $this->trail($env->recipients->first()));
+    }
+
+    public function test_reminder_does_not_reach_who_already_signed(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321'), $this->person('Bruna Lima', 'bruna@teste.test')]);
+        $this->work();
+        $carlos = $env->recipients->firstWhere('name', 'Carlos Souza');
+        $this->travel(10)->minutes();
+        $this->number('FAILED');
+        $this->post(route('envelopes.recipients.remind', [$env, $carlos]))->assertSessionHasNoErrors();
+        $this->signAs($this->tokenFromText($this->whatsappTexts()[0]));
+
+        $this->number('WORKING');
+        $this->workFor(60);
+        $this->assertCount(1, $this->whatsappTexts());
+    }
+
+    /** SMS e e-mail seguem as mesmas regras. */
+    public function test_sms_and_email_of_an_envelope_that_ended_do_not_leave(): void
+    {
+        $this->hostingerMail();
+        Http::fake(['api.mail.hostinger.com/*' => Http::response(null, 204)]);
+        $this->smsReady(['signing_invite', 'signing_reminder', 'envelope_completed']);
+        $voided = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', null, '(11) 98765-4321', ['channel' => 'sms'])], ['subject' => 'Anulado']);
+        $this->post(route('envelopes.void', $voided), ['reason' => 'Valor errado']);
+        $signed = $this->sent($this->sender, [$this->person('Caio', 'caio@teste.test')], ['subject' => 'Assinado']);
+        $this->signAs($signed->recipients->first()->shareToken()); // pelo link copiado, com a fila parada
+        $this->assertSame('completed', $signed->fresh()->status);
+        $this->work();
+
+        $this->assertNotContains('ana@teste.test: Anulado', $this->mails());
+        $this->assertNotContains('caio@teste.test: Assinado', $this->mails());
+        $this->assertContains('caio@teste.test: Concluído: Assinado', $this->mails());
+        $this->assertSame([], $this->smsTexts());
+        $this->assertSame('canceled', SmsMessage::first()->status);
+    }
+
+    /** Cinco dias de fila parada com o agendador rodando: a pessoa recebe um aviso, não um por dia. */
+    public function test_notices_that_piled_up_do_not_arrive_all_at_once(): void
+    {
+        $this->hostingerMail();
+        Http::fake(['api.mail.hostinger.com/*' => Http::response(null, 204)]);
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', null, '(11) 98765-4321')],
+            ['reminder_enabled' => true, 'reminder_delay_days' => 1, 'reminder_frequency_days' => 1, 'expire_enabled' => true, 'expire_after_days' => 20]);
+        for ($d = 0; $d < 5; $d++) {
+            $this->travel(1)->days();
+            $this->artisan('envelopes:process-schedules')->run();
+        }
+        $this->assertSame(3, $env->fresh()->reminders_sent);
+        $this->number('WORKING');
+        $this->workFor(60);
+        $this->assertSame(['ana@teste.test: Contrato de teste'], $this->mails());
+        $this->assertLessThanOrEqual(1, $this->whatsappTexts()->count());
+    }
+
+    /** Com o convite ainda esperando pelo número, o reenvio e o lembrete não põem outro na fila nem mandam a pessoa para o fim. */
+    public function test_one_waiting_notice_per_person(): void
+    {
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Bia', null, '(11) 98765-4321')]);
+        $this->travel(10)->minutes();
+        $this->post(route('envelopes.resend', $env));
+        $this->travel(10)->minutes();
+        $this->post(route('envelopes.recipients.remind', [$env, $env->recipients->first()]));
+        $this->assertSame(1, WhatsappMessage::count());
+
+        $this->number('WORKING');
+        $this->workFor(60);
+        $this->assertCount(1, $this->whatsappTexts());
+        $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($env->recipients->first()));
+    }
+
+    /** E-mail e celular na mesma pessoa (API): o lembrete sai pelos dois, e a trilha diz cada um. */
+    public function test_person_with_both_channels_gets_both(): void
+    {
+        $this->hostingerMail();
+        Http::fake(['api.mail.hostinger.com/*' => Http::response(null, 204)]);
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Bia', 'bia@teste.test', '(11) 98765-4321', ['channel' => 'whatsapp'])], ['reminder_enabled' => true, 'reminder_delay_days' => 1]);
+        $this->work();
+        $this->travel(25)->hours();
+        $this->artisan('envelopes:process-schedules')->run();
+        $this->workFor(5);
+        $this->assertSame(['bia@teste.test: Contrato de teste', 'bia@teste.test: Lembrete: Contrato de teste'], $this->mails());
+        $this->assertCount(2, $this->whatsappTexts());
+        $bia = $env->recipients->first();
+        $this->assertSame(['sent', 'whatsapp_sent', 'reminder_sent', 'whatsapp_sent'], $this->trail($bia));
+        $this->assertStringContainsString('via e-mail', Trail::describe(AuditEvent::where('recipient_id', $bia->id)->orderBy('id')->first(), $env));
+    }
+
+    public function test_correction_with_the_invite_still_in_the_queue(): void
+    {
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $r = $env->recipients->first();
+
+        // Aberta e desistida: o convite que esperava sai do mesmo jeito.
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->number('WORKING');
+        $this->workFor(30);
+        $this->assertCount(0, $this->whatsappTexts(), 'em correção, o convite espera');
+        $this->post(route('envelopes.correct.cancel', $env))->assertSessionHasNoErrors();
+        $this->workFor(10);
+        $this->assertCount(1, $this->whatsappTexts());
+
+        // Com o celular trocado: só o número novo recebe.
+        $this->number('FAILED');
+        $this->travel(10)->minutes();
+        $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->sendFromScreen($env->fresh(), $this->screenPayload($env, [$r->id => ['phone' => '(11) 91234-5678']]))->assertSessionHasNoErrors();
+        $this->number('WORKING');
+        $this->workFor(60);
+        $this->assertCount(2, $this->whatsappTexts());
+        $this->assertSame(['5511987654321', '5511912345678'], WhatsappMessage::where('status', 'accepted')->orderBy('id')->pluck('to')->all());
+    }
+
+    /** Código de verificação pelo SMS sem confirmação do provedor: conferido depois de vencido, não é mandado de novo. */
+    public function test_expired_code_is_not_sent_again(): void
+    {
+        $answer = Http::response('Gateway Timeout', 504);
+        Http::fake(['smsmais.com/status*' => Http::response('Messages not found', 404), 'smsmais.com/send' => function () use (&$answer) {
+            return $answer;
+        }]);
+        $this->smsReady(['password_reset']);
+        $user = User::factory()->create(['phone' => '5511987654321', 'phone_verified_at' => now()]);
+        app(SmsCodes::class)->send('password', $user, $user->phone);
+        $this->assertSame('uncertain', SmsMessage::first()->status);
+        $this->travel(2)->hours();
+        $this->work();
+        $this->assertCount(1, $this->smsTexts());
+        $this->assertSame(['failed', 'O código venceu antes de sair.'], [SmsMessage::first()->status, SmsMessage::first()->error]);
+    }
+
+    public function test_billing_sms_of_a_paid_invoice_does_not_leave(): void
+    {
+        $this->smsReady(['billing_overdue']);
+        $payment = Payment::create(['account_id' => $this->sender->account_id, 'value' => 23.8, 'due_date' => now()->subDay(), 'status' => 'overdue', 'billing_type' => 'PIX']);
+        $queue = fn () => app(SmsService::class)->queue('billing_overdue', '5511987654321', ['nome' => 'João', 'valor' => 'R$ 23,80', 'vencimento' => '21/12/2026', 'link' => 'https://exemplo.test/f'], ['account_id' => $payment->account_id, 'payment_id' => $payment->id]);
+        $queue();
+        $payment->update(['status' => 'received']);
+        $this->work();
+        $this->assertSame([], $this->smsTexts());
+        $payment->update(['status' => 'overdue']);
+        $queue();
+        $this->work();
+        $this->assertCount(1, $this->smsTexts());
+    }
+
+    // ---------------------------------------------------------------- a trilha diz o que aconteceu, quando aconteceu
+
+    public function test_trail_records_the_send_when_whatsapp_accepts_it(): void
+    {
+        $this->whatsappReady();
+        $this->number('FAILED');
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $r = $env->recipients->first();
+        $this->workFor(120);
+        $this->assertSame([], $this->trail($r), 'nada saiu ainda');
+
+        $this->number('WORKING');
+        $this->workFor(15);
+        $m = WhatsappMessage::first();
+        $this->assertSame('accepted', $m->status);
+        $events = AuditEvent::where('recipient_id', $r->id)->orderBy('id')->get();
+        $this->assertSame(['Convite enviado a Carlos Souza [+55 11 98765-4321]', 'Convite enviado por WhatsApp a Carlos Souza [+55 11 •••••-4321]'], $events->pluck('description')->all());
+        $this->assertTrue($events[1]->created_at->equalTo($m->sent_at));
+        $this->assertSame(['Sistema', 'sistema', null], [$events[1]->actor_name, $events[1]->source, $events[1]->ip]);
+    }
+
+    public function test_trail_records_the_sms_only_when_the_provider_accepts_it(): void
+    {
+        $up = false;
+        Http::fake(['smsmais.com/send' => function (HttpRequest $r) use (&$up) {
+            return $up ? Http::response([['id' => 1, 'msg' => $r['messages'][0]['msg']]]) : Http::response(['error' => 'busy'], 503);
+        }]);
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent($this->sender, [$this->person('Bia', null, '(11) 98765-4321', ['channel' => 'sms'])]);
+        $this->work();
+        $this->assertSame([], $this->trail($env->recipients->first()));
+        $up = true;
+        $this->travel(1)->minutes();
+        $this->work();
+        $this->assertSame(['sent', 'sms_sent'], $this->trail($env->recipients->first()));
+    }
+
+    /** O número foi desconectado no meio do envelope: o convite do próximo espera e sai quando ele voltar. */
+    public function test_invite_waits_while_the_number_is_disconnected(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bruno', null, '(11) 98765-4321', ['routing_order' => 2])], ['signing_order_enabled' => true]);
+        $this->number('MISSING');
+        $this->signAs($env->recipients->firstWhere('name', 'Ana')->shareToken());
+        $bruno = $env->recipients->firstWhere('name', 'Bruno');
+        $this->workFor(60);
+        $this->assertSame(['queued', []], [WhatsappMessage::first()->status, $this->trail($bruno)]);
+        $this->number('WORKING');
+        $this->workFor(15);
+        $this->assertCount(1, $this->whatsappTexts());
+        $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($bruno));
+
+        // O documento concluído também não some.
+        $this->number('MISSING');
+        $this->signAs($this->tokenFromText($this->whatsappTexts()[0]));
+        $this->artisan('envelopes:process-schedules')->run();
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertNotContains('copy_sent', $this->trail($bruno));
+        $this->number('WORKING');
+        $this->workFor(15);
+        $this->assertCount(2, $this->whatsappTexts());
+        $this->assertContains('copy_sent', $this->trail($bruno));
+    }
+
+    /** Ação desligada (ou modelo pausado pela Meta) com o envelope em curso: o aviso fica registrado como falha. */
+    public function test_notice_of_an_unavailable_channel_is_recorded_as_failed(): void
+    {
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite', 'signing_reminder']);
+        $env = $this->sent($this->sender, [$this->person('Bruno', null, '(11) 98765-4321'), $this->person('Bia', null, '(11) 91234-5678', ['channel' => 'sms'])]);
+        $this->work();
+        WhatsappAction::query()->update(['active' => false]);
+        DB::table('sms_actions')->update(['active' => false]);
+        app(WhatsAppService::class)->forget();
+        app(SmsService::class)->forget();
+        $this->travel(10)->minutes();
+        $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
+        $this->work();
+
+        foreach ([WhatsappMessage::class => 'Bruno', SmsMessage::class => 'Bia'] as $model => $name) {
+            $last = $model::latest('id')->first();
+            $this->assertSame('failed', $last->status, $name);
+            $this->assertStringContainsString('está indisponível', $last->error);
+            $this->assertNotContains('resent', $this->trail($env->recipients->firstWhere('name', $name)), $name);
+        }
+    }
+
+    // ---------------------------------------------------------------- nunca duas vezes
+
+    /** O WhatsApp recebeu o pedido e não respondeu a tempo: a mensagem pode ter saído. */
+    public function test_unanswered_whatsapp_is_not_sent_again(): void
+    {
+        $tries = 0;
+        Http::fake(['waha:3000/api/sendText' => function () use (&$tries) {
+            $tries++;
+            throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds');
+        }]);
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $this->workFor(60);
+        $this->assertSame(1, $tries);
+        $this->assertSame('uncertain', WhatsappMessage::first()->status);
+        $this->assertSame(1, WhatsappMessage::countingQuota($this->sender->account_id)->count());
+        $this->assertSame([], $this->trail($env->recipients->first()));
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** Aviso posto na fila antes desta versão, sem o tipo do aviso nem cifra: sai e entra na trilha do mesmo jeito. */
+    public function test_jobs_queued_by_the_previous_version_still_run(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $row = DB::table('jobs')->first();
+        $payload = json_decode($row->payload, true);
+        $command = $payload['data']['command'];
+        $job = unserialize(str_starts_with($command, 'O:') ? $command : decrypt($command, false));
+        unset($job->notice);
+        $payload['data']['command'] = serialize($job);
+        DB::table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+        $this->work();
+        $this->assertCount(1, $this->whatsappTexts());
+        $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($env->recipients->first()));
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+}

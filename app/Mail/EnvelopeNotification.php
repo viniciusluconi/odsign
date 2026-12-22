@@ -2,8 +2,11 @@
 
 namespace App\Mail;
 
+use App\Models\Envelope;
+use App\Models\Recipient;
 use App\Models\Setting;
 use App\Services\Mail\MailFailure;
+use App\Services\Notifications\QueuedNotices;
 use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
@@ -47,16 +50,38 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         return [new FailOnException(static fn (Throwable $e) => ! MailFailure::retryable($e))];
     }
 
-    /** Na hora de sair: o e-mail parado na fila depois de o código ou o link vencer fica pelo caminho. */
+    /**
+     * Aviso de um envelope a quem o recebe, conferido antes de sair (QueuedNotices).
+     *
+     * @var array{notice: string, action: string, envelope: string, recipient: int, at: int}|null
+     */
+    public ?array $about = null;
+
+    public function about(string $notice, string $action, Envelope $e, Recipient $r): static
+    {
+        $this->about = ['notice' => $notice, 'action' => $action, 'envelope' => (string) $e->id, 'recipient' => $r->id, 'at' => now()->timestamp];
+
+        return $this;
+    }
+
+    /** Na hora de sair: o aviso que perdeu o sentido na fila e o código ou link que já venceu ficam pelo caminho. */
     public function send($mailer)
     {
-        if (($this->validUntil ?? null) && now()->timestamp > $this->validUntil) {
-            Log::info('E-mail da fila não enviado', ['heading' => $this->heading, 'reason' => 'o código ou o link venceu']);
+        $to = (string) ($this->to[0]['address'] ?? '');
+        $why = ($this->validUntil ?? null) && now()->timestamp > $this->validUntil ? 'o código ou o link venceu'
+            : ($this->about ? app(QueuedNotices::class)->obsoleteMail($this->about, $to) : null);
+        if ($why) {
+            Log::info('E-mail da fila não enviado', array_filter(['envelope' => $this->about['envelope'] ?? null, 'reason' => $why]));
 
             return null;
         }
+        $sent = parent::send($mailer);
+        if ($this->about) {
+            // O e-mail já saiu: uma falha aqui não pode fazer a fila mandar de novo.
+            rescue(fn () => app(QueuedNotices::class)->reached($this->about['recipient'], $to));
+        }
 
-        return parent::send($mailer);
+        return $sent;
     }
 
     /**

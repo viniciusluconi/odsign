@@ -94,7 +94,7 @@ final class Trail
             $text = 'O envelope foi enviado para assinatura'.($e->expires_at ? '. Data limite para assinatura: '.$e->expires_at->copy()->timezone($e->sender?->timezone ?: Dates::tz())->format('d/m/Y') : '');
         }
         if ($a->action === 'sent' && $r) {
-            $text .= ' para '.($r->type === 'viewer' ? 'visualizar' : ($r->signs() ? 'assinar' : 'receber uma cópia')).', via '.$r->channelLabel();
+            $text .= ' para '.($r->type === 'viewer' ? 'visualizar' : ($r->signs() ? 'assinar' : 'receber uma cópia')).', via '.($r->email ? 'e-mail' : $r->channelLabel()); // o envio pelo celular tem linha própria
             if ($r->authLabel()) {
                 $text .= '. Forma de autenticação: '.$r->authLabel();
             }

@@ -164,7 +164,6 @@ class CompletionService
             $token = $r->issueToken($until, keepCurrent: true);
             $url = $r->signingUrl($token);
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
-            $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".$r->channelLabel(), $r);
         }
 
         $this->webhooks->envelope($envelope, 'envelope.completed');
