@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick } from 'vue';
-// Build "legacy" do pdf.js: a padrão (moderna) chama APIs recentes sem polyfill (Map.getOrInsertComputed,
-// Math.sumPrecise...) e quebra no Safari/iOS antes mesmo de baixar o PDF. A legacy traz os polyfills.
-import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { FileText, RotateCcw } from '@/icons';
+import { openPdf, type PDFDocumentProxy } from '@/lib/pdf';
 import UiButton from './ui/UiButton.vue';
 import UiSpinner from './ui/UiSpinner.vue';
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 /**
  * Renderiza um PDF página a página em <canvas>. O slot "overlay" recebe { page, width, height, scale }
@@ -17,7 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const props = withDefaults(defineProps<{ url: string; scale?: number; documentId: number }>(), { scale: 1.25 });
 const emit = defineEmits<{ loaded: [sizes: { w: number; h: number }[]] }>();
 
-const doc = shallowRef<pdfjs.PDFDocumentProxy | null>(null);
+const doc = shallowRef<PDFDocumentProxy | null>(null);
 const sizes = ref<{ w: number; h: number }[]>([]);
 const canvases = ref<HTMLCanvasElement[]>([]);
 const error = ref<string | null>(null);
@@ -28,8 +23,7 @@ async function load() {
     loading.value = true;
     error.value = null;
     try {
-        const task = pdfjs.getDocument({ url: props.url, withCredentials: true });
-        doc.value = await task.promise;
+        doc.value = await openPdf(props.url).promise;
         const list: { w: number; h: number }[] = [];
         for (let i = 1; i <= doc.value.numPages; i++) {
             const p = await doc.value.getPage(i);

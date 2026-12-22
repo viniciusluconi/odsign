@@ -140,6 +140,16 @@ Papel, testemunha, rubrica, documentos pedidos, correção em andamento e envio 
 Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirmação e da fila, e a integridade):
 `docs/modulos/bulk-send.md`.
 
+## Leitor do documento
+
+`Components/PdfDocument.vue`, na página de assinatura e no documento concluído, com o pdf.js aberto só por
+`resources/js/lib/pdf.ts`.
+
+- **Digitalizações** (22/12/2026). O pdf.js busca pelo nome os decodificadores de fax G4, JBIG2 e JPEG 2000, os mapas de
+  caracteres, as fontes padrão e os perfis de cor. O build publica tudo em `public/build/pdfjs-<versão>/`
+  (`vite.config.ts`), da versão instalada. Sem essas pastas, a folha digitalizada sai em branco, e sem erro. Uma CSP no app
+  precisa de `'wasm-unsafe-eval'` em `script-src` e de `worker-src 'self'`.
+
 ## Coordenadas de campos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

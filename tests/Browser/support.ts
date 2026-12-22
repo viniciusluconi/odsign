@@ -79,3 +79,14 @@ export async function draw(page: Page): Promise<void> {
     for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + 40 + i * 12, box.y + 100 + 30 * Math.sin(i / 2));
     await page.mouse.up();
 }
+
+/** Parte da folha com tinta, em %, medida no que o navegador desenhou (-1: ainda não desenhada). */
+export const ink = (page: Page, number = 1): Promise<number> =>
+    page.locator(`[data-page="${number}"]`).first().evaluate((sheet) => {
+        const canvas = sheet.querySelector('canvas');
+        if (!canvas?.width) return -1;
+        const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 450) dark++;
+        return (dark * 400) / data.length;
+    });

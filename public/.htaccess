@@ -48,6 +48,11 @@
     Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>
 
+# Os decodificadores do leitor de PDF (public/build/pdfjs-*/wasm).
+<IfModule mod_mime.c>
+    AddType application/wasm .wasm
+</IfModule>
+
 # CSS, JS e fontes só existem com nome versionado (public/build, npm run build): cache longo, como no Caddy.
 <IfModule mod_expires.c>
     ExpiresActive On
@@ -55,4 +60,5 @@
     ExpiresByType application/javascript "access plus 1 year"
     ExpiresByType text/javascript "access plus 1 year"
     ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType application/wasm "access plus 1 year"
 </IfModule>
