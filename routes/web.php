@@ -126,8 +126,11 @@ Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'
 // Código por SMS pelo Firebase que o navegador não conseguiu pedir: sai pela SMS Mais (celular e signatário).
 Route::post('/codigo/sms/reserva', SmsFallbackController::class)->middleware('throttle:10,1')->name('sms.firebase.fallback');
 
-// Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
-Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
+// Link de confirmação do e-mail novo (Configurações › Usuários): vale sem estar logado; assinado, 24 h e de uso único.
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'show'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('email.confirm');
+    Route::post('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('email.confirm.store');
+});
 
 // ---------------------------------------------------------------- confirmação do celular (antes de liberar o app)
 Route::middleware('auth')->group(function () {

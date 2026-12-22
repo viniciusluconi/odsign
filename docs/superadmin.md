@@ -41,6 +41,12 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
   envelopes; envelopes de usuários excluídos passaram para um administrador ativo da conta) e removeu as colunas
   `deleted_at`. Planos excluídos que ainda tinham contas ficaram inativos e fora do site, em vez de sair.
 
+### Conta e contatos de cada um (22/12/2026)
+
+- **Senha, e-mail de login e celular** são da própria pessoa: não mudam no "acessar como" (em Meu perfil, em Segurança nem
+  em Configurações › Usuários), e o Superadmin troca os próprios em Configurações, com a senha atual, e não em Superadmin ›
+  Usuários.
+
 ### Padrão das páginas
 
 Todas as listagens (app e Superadmin) seguem o mesmo visual da lista de Envelopes, com componentes compartilhados em `resources/js/Components/ui/`:

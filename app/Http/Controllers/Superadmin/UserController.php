@@ -167,6 +167,11 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['nullable', Password::defaults()],
         ], [], ['phone' => 'celular']);
+        // Os próprios e-mail, celular e senha trocam só em Configurações, que pede a senha atual.
+        if ($user->id === $request->user()->id && (mb_strtolower($data['email']) !== mb_strtolower($user->email) || ! empty($data['password'])
+            || (array_key_exists('phone', $data) && Phone::normalize($data['phone']) !== $user->phone))) {
+            return back()->with('error', 'Troque o seu e-mail e o seu celular em Meu perfil e a sua senha em Segurança.');
+        }
         if ($user->id === $request->user()->id && (! ($data['is_superadmin'] ?? true) || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de Superadmin.');
         }

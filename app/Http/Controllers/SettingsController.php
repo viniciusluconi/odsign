@@ -378,7 +378,13 @@ class SettingsController extends Controller
         return back()->with('success', "Convite enviado para {$user->email}.");
     }
 
-    public function updateUser(Request $request, User $user)
+    /**
+     * Nome, papel, situação e contatos de um usuário da conta. O e-mail de login e o celular são canais de entrada e de
+     * recuperação da senha: os próprios trocam só em Meu perfil, e ninguém os troca no "acessar como". O e-mail de outra
+     * pessoa só vale depois que ela confirma pelo link enviado a ele (EmailChanges); o do convite que ninguém aceitou é
+     * corrigido na hora, porque só entra quem abrir o link do convite.
+     */
+    public function updateUser(Request $request, User $user, EmailChanges $changes)
     {
         abort_unless($user->account_id === $request->user()->account_id, 404);
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
@@ -389,13 +395,34 @@ class SettingsController extends Controller
             'status' => ['required', 'in:active,blocked'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
         ], [], ['phone' => 'celular']);
-        if ($user->id === $request->user()->id && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
+        $self = $user->id === $request->user()->id;
+        if ($self && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de administrador.');
+        }
+        $email = Notifier::sameEmail($data['email'], $user->email) ? null : $data['email'];
+        $phone = array_key_exists('phone', $data) && Phone::normalize($data['phone']) !== $user->phone;
+        abort_if(($email || $phone) && $request->session()->has('impersonator_id'), 403, 'O e-mail de login e o celular são da própria pessoa: não podem ser alterados no "acessar como".');
+        if ($self && ($email || $phone)) {
+            throw ValidationException::withMessages(array_filter([
+                'email' => $email ? 'Troque o seu e-mail de login em Meu perfil.' : null,
+                'phone' => $phone ? 'Troque o seu celular em Meu perfil.' : null,
+            ]));
+        }
+        $message = 'Usuário atualizado.';
+        if ($email && ($user->last_login_at || $user->email_verified_at)) {
+            if ($data['status'] !== 'active') {
+                throw ValidationException::withMessages(['email' => 'Usuário bloqueado não confirma o e-mail novo. Desbloqueie antes de trocar.']);
+            }
+            if (! $changes->request($user, $email, $request->user())) {
+                throw ValidationException::withMessages(['email' => 'Um pedido de troca acabou de ser enviado. Aguarde um minuto para enviar outro.']);
+            }
+            unset($data['email']);
+            $message .= " Enviamos um link para {$email}: o e-mail de login muda quando a pessoa confirmar.";
         }
         // A senha é só da pessoa: no lugar de defini-la, o administrador envia o link para criar uma nova.
         $user->update($data);
 
-        return back()->with('success', 'Usuário atualizado.');
+        return back()->with('success', $message);
     }
 
     /** Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou). */

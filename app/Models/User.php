@@ -92,10 +92,12 @@ class User extends Authenticatable
                 ->each(fn (UserIdentity $i) => RevokeAppleSignIn::dispatch($i->secret)->afterCommit());
         });
 
-        // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.
+        // Número ou e-mail trocado sem o código (admin, Superadmin): precisa ser confirmado de novo.
         static::updating(function (User $u) {
-            if ($u->isDirty('phone') && ! $u->isDirty('phone_verified_at')) {
-                $u->phone_verified_at = null;
+            foreach (['phone' => 'phone_verified_at', 'email' => 'email_verified_at'] as $contact => $verified) {
+                if ($u->isDirty($contact) && ! $u->isDirty($verified)) {
+                    $u->{$verified} = null;
+                }
             }
         });
     }
