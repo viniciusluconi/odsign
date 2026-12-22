@@ -11,6 +11,7 @@ use App\Models\OauthRefreshToken;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Firebase\FirebaseSessions;
 use App\Services\Help\HelpCenter;
 use App\Services\PhoneVerification;
 use Illuminate\Http\Request;
@@ -535,9 +536,13 @@ class OAuthServer
         ];
     }
 
-    /** Sai do app (Entrar com outra conta, prompt=login) mantendo a sessão para guardar o pedido de autorização. */
+    /**
+     * Sai do app (Entrar com outra conta, prompt=login) mantendo a sessão para guardar o pedido de autorização. O cookie do
+     * Firebase sai junto: ele é da conta que saiu.
+     */
     public static function logout(Request $request): void
     {
+        app(FirebaseSessions::class)->close($request);
         Auth::guard('web')->logout();
         $request->session()->forget(['impersonator_id']);
         $request->session()->regenerate(true);
