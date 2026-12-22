@@ -117,7 +117,7 @@ class SigningController extends Controller
                 'signature_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->signature_path) : null,
                 'initials_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->initials_path) : null,
             ],
-            'documents' => $locked ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
+            'documents' => ! $this->signing->showsDocument($r) ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
             'fields' => $locked || $state !== 'sign' ? [] : $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values(),
             'savedSignature' => $default ? ['full_name' => $default->full_name, 'initials' => $default->initials, 'type' => $default->type, 'font' => $default->font] : null,
             // Depois de assinar, um convite discreto para conhecer o ODSign (só com o cadastro público ligado e para quem
@@ -253,7 +253,7 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         abort_unless($document->envelope_id === $r->envelope_id, 404);
-        abort_if($this->signing->locked($r), 403);
+        abort_unless($this->signing->showsDocument($r), 403);
 
         return response($storage->get($document->pdf_path), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
     }

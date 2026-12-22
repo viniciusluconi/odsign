@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Models\Recipient;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfService;
@@ -10,6 +11,7 @@ use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\SealService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
+use App\Support\Dates;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +19,9 @@ use Illuminate\Support\Facades\Log;
 /** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera certificado e notifica todos. */
 class CompletionService
 {
+    /** Dias em que o link do documento concluído funciona (o e-mail diz a data). */
+    public const LINK_DAYS = 30;
+
     public function __construct(
         protected PdfService $pdf,
         protected DocumentStorage $storage,
@@ -30,8 +35,8 @@ class CompletionService
     {
         $envelope->refresh()->load(['documents', 'recipients', 'fields.recipient']);
         // Já concluído (outra assinatura ou o comando de hora em hora chegou antes): não regrava o PDF final
-        // nem repete os avisos de conclusão.
-        if ($envelope->status === 'completed') {
+        // nem repete os avisos de conclusão. Recusado, anulado, expirado ou em correção: não há o que concluir.
+        if (! in_array($envelope->status, Envelope::SIGNABLE, true)) {
             return;
         }
         $base = "envelopes/{$envelope->account_id}/{$envelope->id}";
@@ -96,8 +101,9 @@ class CompletionService
     protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
     {
         return DB::transaction(function () use ($envelope, $base, $finalPath, $sha, $completedAt, $icp) {
-            // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste.
-            if (Envelope::withoutGlobalScopes()->whereKey($envelope->id)->lockForUpdate()->value('status') === 'completed') {
+            // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste. O mesmo vale
+            // para quem recusou, anulou ou corrigiu enquanto o PDF final era gerado.
+            if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true)) {
                 return false;
             }
             $envelope->forceFill([
@@ -138,6 +144,11 @@ class CompletionService
         // Notificações: remetente, destinatários e cópias recebem link de download, um aviso por e-mail
         // (o remetente que também assina recebe só o dele; destinatários repetidos recebem uma vez).
         $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
+        $until = Dates::local(now()->addDays(self::LINK_DAYS))->endOfDay()->utc();
+        // Envelope sem prazo: os links sem validade passam a valer pelos mesmos dias, agora só para baixar o documento.
+        foreach (['token', 'share_token'] as $link) {
+            Recipient::where('envelope_id', $envelope->id)->whereNotNull("{$link}_hash")->whereNull("{$link}_expires_at")->update(["{$link}_expires_at" => $until]);
+        }
         $notified = [$envelope->sender?->email];
         foreach ($envelope->recipients as $r) {
             if ($r->type === 'cc') {
@@ -150,7 +161,7 @@ class CompletionService
             }
             $notified[] = $key;
             // O link atual continua valendo: quem acabou de assinar segue na mesma página até ver o documento concluído.
-            $token = $r->issueToken(30, keepCurrent: true);
+            $token = $r->issueToken($until, keepCurrent: true);
             $url = $r->signingUrl($token);
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
             $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".$r->channelLabel(), $r);

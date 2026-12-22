@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Support\DocumentUploads;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class DocumentController extends Controller
         foreach ($request->file('files') as $file) {
             try {
                 $docs[] = Presenter::document($this->service->addDocument($envelope, $file));
-            } catch (\RuntimeException $e) {
+            } catch (DocumentStorageException $e) {
                 throw ValidationException::withMessages(['files' => $e->getMessage()]);
             }
         }

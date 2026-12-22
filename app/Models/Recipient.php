@@ -6,6 +6,7 @@ use App\Services\Notifier;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -119,7 +120,7 @@ class Recipient extends Model
 
     protected static function booted(): void
     {
-        // Link revogado (correção, anulação, expiração): o anterior guardado na conclusão e o link para compartilhar
+        // Link revogado (a pessoa trocada na correção): o anterior guardado na conclusão e o link para compartilhar
         // também deixam de valer, e o próximo link para compartilhar sai diferente (share_nonce).
         static::saving(function (Recipient $r) {
             if ($r->isDirty('token_hash') && $r->token_hash === null) {
@@ -611,11 +612,12 @@ class Recipient extends Model
      * Gera um novo link seguro: token aleatório (CSPRNG) de TOKEN_LENGTH caracteres, guardado só como hash. Também é o
      * código do link curto (APP_URL/s/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
      *
-     * O novo link substitui o anterior; reenvio, lembrete e correção usam repeatToken(), que não troca o do convite.
-     * $keepCurrent (na conclusão do envelope): o link atual continua valendo até a própria validade, para quem acabou de
-     * assinar seguir na mesma página até ver o documento concluído, enquanto o novo vai no e-mail com a via assinada.
+     * Vale até o prazo do envelope (sem prazo, enquanto ele estiver em curso) ou, depois de concluído, até $until. O novo
+     * link substitui o anterior; reenvio, lembrete e correção usam repeatToken(), que não troca o do convite. $keepCurrent
+     * (na conclusão do envelope): o link atual continua valendo até a própria validade, para quem acabou de assinar seguir
+     * na mesma página até ver o documento concluído, enquanto o novo vai no e-mail com a via assinada.
      */
-    public function issueToken(int $days = 30, bool $keepCurrent = false): string
+    public function issueToken(?CarbonInterface $until = null, bool $keepCurrent = false): string
     {
         do {
             $token = Str::random(self::TOKEN_LENGTH);
@@ -624,9 +626,9 @@ class Recipient extends Model
         $keep = $keepCurrent && $this->token_hash && ! $this->token_expires_at?->isPast();
         $this->forceFill([
             'previous_token_hash' => $keep ? $this->token_hash : null,
-            'previous_token_expires_at' => $keep ? $this->token_expires_at : null,
+            'previous_token_expires_at' => $keep ? ($this->token_expires_at ?? $until) : null,
             'token_hash' => $hash,
-            'token_expires_at' => now()->addDays($days),
+            'token_expires_at' => $until ?? $this->envelope?->deadline(),
         ])->save();
 
         return $token;
@@ -636,19 +638,15 @@ class Recipient extends Model
      * Link para compartilhar ("Copiar link" na página do envelope) e o do "Assinar" do app e do iPhone: o mesmo endereço
      * enquanto valer, ao lado do link do convite, que continua valendo (antes, o "Assinar" do app trocava o link e o do
      * e-mail parava de abrir). O token é derivado da chave do app (HMAC do destinatário e de share_nonce), então não
-     * precisa ficar guardado: no banco fica só o hash, como os outros. Vale até o prazo do envelope (ou pelos dias do
-     * convite, sem prazo) e é revogado com o convite (correção, anulação, expiração), saindo diferente depois.
+     * precisa ficar guardado: no banco fica só o hash, como os outros. Vale até o prazo do envelope (sem prazo, enquanto ele
+     * estiver em curso) e é revogado quando a pessoa é trocada na correção, saindo diferente depois.
      */
     public function shareToken(): string
     {
         $token = $this->deriveShareToken();
-        $expires = $this->envelope?->expires_at && $this->envelope->expires_at->isFuture()
-            ? $this->envelope->expires_at
-            : now()->addDays(max(1, (int) ($this->envelope?->expire_after_days ?: 30)));
-        $current = $this->share_token_expires_at;
         $this->forceFill([
             'share_token_hash' => hash('sha256', $token),
-            'share_token_expires_at' => $current && $current->isFuture() && $current->gt($expires) ? $current : $expires,
+            'share_token_expires_at' => $this->envelope?->deadline(),
         ])->save();
 
         return $token;
@@ -671,13 +669,14 @@ class Recipient extends Model
      * Link de um novo aviso para quem já tem convite valendo (reenvio, lembrete, aviso de expiração e correção que não
      * trocou o contato, o tipo nem a ordem): o mesmo link para compartilhar, sem trocar o do convite. Assim, qualquer
      * mensagem que a pessoa abrir funciona (antes, o reenvio invalidava o link anterior e a mensagem antiga dava 404).
-     * Sem convite valendo (nunca enviado, revogado ou vencido), um link novo.
+     * Sem convite valendo (nunca enviado ou revogado), um link novo. Com o prazo mudado na correção, o link do convite acompanha.
      */
-    public function repeatToken(int $days = 30): string
+    public function repeatToken(): string
     {
-        if (! $this->token_hash || $this->token_expires_at?->isPast()) {
-            return $this->issueToken($days);
+        if (! $this->token_hash) {
+            return $this->issueToken();
         }
+        $this->forceFill(['token_expires_at' => $this->envelope?->deadline()]);
 
         return $this->shareToken();
     }

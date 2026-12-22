@@ -45,8 +45,14 @@ class SigningService
         Tenant::clear();
         $recipient = Recipient::findByToken($token);
         abort_if(! $recipient || ! $recipient->envelope, 404, 'Este link não vale mais ou está incompleto. Abra o convite mais recente que você recebeu ou peça ao remetente para enviar de novo.');
-        $expires = $recipient->tokenExpiresAt($token);
-        abort_if($expires && $expires->isPast(), 410, 'Este link expirou. Peça ao remetente para reenviar.');
+        // Em curso, o link vale enquanto der para assinar: o prazo é o do envelope, e a página explica quando ele acaba. A
+        // validade do próprio link conta depois de concluído (ou recusado e anulado), quando ele só serve para consultar.
+        $envelope = $recipient->envelope;
+        if (! in_array($envelope->status, [...Envelope::IN_PROGRESS, 'expired'], true) && $recipient->tokenExpiresAt($token)?->isPast()) {
+            abort(410, $envelope->status === 'completed'
+                ? 'Este link venceu. Peça uma cópia do documento assinado a '.($envelope->sender?->name ?: 'quem enviou').'.'
+                : 'Este link venceu. Se tiver dúvidas sobre o documento, fale com '.($envelope->sender?->name ?: 'quem enviou').'.');
+        }
 
         return $recipient;
     }
@@ -60,7 +66,7 @@ class SigningService
             $e->status === 'voided' => 'voided',
             $e->status === 'completed' => 'completed',
             $e->status === 'declined' => 'declined',
-            $e->status === 'expired' || ($e->expires_at && $e->expires_at->isPast()) => 'expired',
+            $e->status === 'expired' || ($e->status !== 'correct' && $e->deadline()?->isPast()) => 'expired',
             $r->status === 'declined' => 'declined',
             // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina).
             in_array($r->status, ['signed', 'completed'], true) && $e->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone()) => 'finalizing',
@@ -69,6 +75,12 @@ class SigningService
             $r->routing_order > $e->current_routing_order => 'waiting',
             default => 'sign',
         };
+    }
+
+    /** O link dá acesso ao documento: não quando ele foi anulado ou expirou, está em correção ou ainda não é a vez da pessoa. */
+    public function showsDocument(Recipient $r): bool
+    {
+        return ! $this->locked($r) && in_array($this->state($r), ['sign', 'signed', 'finalizing', 'completed'], true);
     }
 
     public function open(Recipient $r): void
@@ -364,7 +376,16 @@ class SigningService
         $e = $r->envelope;
         $tz = $e->sender?->timezone ?: Dates::tz();
 
-        DB::transaction(function () use ($r, $tz, $rubricate, $origin) {
+        // A assinatura e o registro dela na trilha entram juntos, com o envelope travado: se alguém recusou, anulou ou abriu
+        // a correção nesse meio-tempo, nada é gravado, e o segundo toque em Assinar não assina de novo.
+        $signed = DB::transaction(function () use ($r, $e, $tz, $rubricate, $origin) {
+            $e->lockStatus();
+            if (in_array(Recipient::whereKey($r->id)->value('status'), ['signed', 'completed'], true)) {
+                return false;
+            }
+            if ($this->state($r) !== 'sign') {
+                throw ValidationException::withMessages(['envelope' => 'Este documento não está mais disponível para assinatura. Abra o link de novo para ver a situação dele.']);
+            }
             if ($rubricate) {
                 $r->update(['initialed_at' => now()]);
             }
@@ -384,17 +405,22 @@ class SigningService
                 // Código da assinatura na trilha de assinaturas (o desenho já recebe o seu na adoção).
                 'signature_hash' => $r->signature_hash ?: ($r->signs() ? strtoupper(substr(hash('sha256', $r->id.'|'.$r->envelope_id.'|'.Str::random(32)), 0, 12)) : null),
             ]);
+            if ($rubricate) {
+                $pages = (int) $e->documents->sum('pages');
+                $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
+            }
+            $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
+            $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));
+
+            return true;
         });
+        if (! $signed) {
+            return;
+        }
 
         // Agenda de contatos da conta: o CPF ou CNPJ que a pessoa digitou vai para o contato ligado a ela, se ainda não tem.
         app(ContactBook::class)->signed($r);
 
-        if ($rubricate) {
-            $pages = (int) $e->documents->sum('pages');
-            $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
-        }
-        $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
-        $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));
         $this->webhooks->envelope($e, 'recipient.signed', $r);
         try {
             $this->envelopes->activateRoutingOrder($e->fresh(), deferCompletion: true);
@@ -410,9 +436,16 @@ class SigningService
     {
         $this->assertCanAct($r);
         $e = $r->envelope;
-        $r->update(['status' => 'declined', 'declined_at' => now(), 'decline_reason' => mb_substr($reason, 0, 500)]);
-        $e->update(['status' => 'declined', 'declined_at' => now(), 'status_changed_at' => now()]);
-        $this->audit->log($e, 'declined', "{$r->name} recusou-se a assinar. Motivo: {$reason}", $r);
+        DB::transaction(function () use ($r, $e, $reason) {
+            $e->lockStatus();
+            $r->refresh();
+            if ($this->state($r) !== 'sign') {
+                throw ValidationException::withMessages(['envelope' => 'Este documento não está mais disponível para recusa. Abra o link de novo para ver a situação dele.']);
+            }
+            $r->update(['status' => 'declined', 'declined_at' => now(), 'decline_reason' => mb_substr($reason, 0, 500)]);
+            $e->update(['status' => 'declined', 'declined_at' => now(), 'status_changed_at' => now()]);
+            $this->audit->log($e, 'declined', "{$r->name} recusou-se a assinar. Motivo: {$reason}", $r);
+        });
         $this->notifier->declined($e, $r);
         // Demais destinatários já notificados recebem um aviso cada (sem repetir para o remetente nem para o mesmo e-mail).
         $notified = [$e->sender?->email, $r->email];

@@ -160,7 +160,7 @@ class EnvelopeFlowTest extends TestCase
         $this->get(route('signing.show', $t2))->assertNotFound();
         $this->get(route('signing.show', $fresh))->assertOk();
         // Link revogado (anulação/expiração/correção) apaga também o anterior.
-        $kept = $r1->fresh()->issueToken(30, keepCurrent: true);
+        $kept = $r1->fresh()->issueToken(now()->addDays(30), keepCurrent: true);
         $r1->fresh()->update(['token_hash' => null]);
         $this->assertNull($r1->fresh()->previous_token_hash);
         $this->get(route('signing.show', $kept))->assertNotFound();
@@ -206,7 +206,7 @@ class EnvelopeFlowTest extends TestCase
         $this->post(route('envelopes.void', $env2), ['reason' => 'Erro no contrato'])->assertSessionHas('success');
         $env2->refresh();
         $this->assertSame('voided', $env2->status);
-        $this->assertNull($env2->recipients[0]->token_hash, 'links invalidados');
+        $this->get(route('signing.show', $this->tokenFor($env2->recipients[0])))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
     }
 
     public function test_access_code_is_required_when_configured(): void
@@ -289,7 +289,7 @@ class EnvelopeFlowTest extends TestCase
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame(1, $env->fresh()->reminders_sent);
 
-        $env->update(['expires_at' => now()->subMinute()]);
+        $env->update(['expires_at' => now()->subDay()]);
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $this->assertSame('expired', $env->fresh()->status);
     }

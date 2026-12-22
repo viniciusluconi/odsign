@@ -31,10 +31,26 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   (`BelongsToAccount`), e os contatos e destinatários informados são sempre conferidos na conta ou no envelope.
 - O envio confere tudo antes (`sendErrors`) e conta no limite do mês (a correção não conta de novo). A troca para
   "enviado" é atômica e fica na mesma transação da gravação: o mesmo envelope sai uma vez só, sem trilha nem webhook
-  `envelope.sent` em dobro (23/11/2026).
+  `envelope.sent` em dobro (23/11/2026). O limite do mês é conferido de novo dentro dela, com a conta travada: dois envios
+  ao mesmo tempo com um só no saldo não passam os dois. O mês é o civil de Brasília (`Dates::monthStart`, 22/12/2026).
+- **Situações finais** (22/12/2026): concluído, recusado, anulado e expirado não mudam mais. Assinar, recusar, anular,
+  corrigir, expirar e concluir travam a linha do envelope e releem a situação antes de gravar (`Envelope::lockStatus`): vale
+  quem chegou primeiro, e o outro recebe a mensagem certa. A assinatura e o registro dela na trilha entram na mesma
+  transação, e o segundo toque em Assinar não assina de novo. A mesma trava protege destinatários e documentos: o pedido de
+  envio que chega duas vezes não troca quem já foi convidado.
+- **O prazo vale o dia inteiro** (22/12/2026): as mensagens dizem só a data, e o envelope aceita assinatura até o fim desse
+  dia em Brasília (`Envelope::deadline`), também nos enviados antes.
+- **O link diz o que houve** (22/12/2026): em curso, ele vale enquanto der para assinar, sem validade própria; prazo
+  prorrogado na correção vale para o link que a pessoa já tem. Anulado ou expirado, ele abre a página com a situação e sem
+  acesso ao documento (`SigningService::showsDocument`): quem recebe pelo celular não tem outro aviso. Concluído, vale 30
+  dias (`CompletionService::LINK_DAYS`; o e-mail diz até quando) e depois diz a quem pedir a cópia.
+- **Correção** (22/12/2026): trocar, incluir, retirar ou reordenar documento fica na trilha e impede desistir da correção.
+  Outra pessoa no mesmo cartão (nome, e-mail, celular, forma de envio, tipo ou ordem diferentes) começa do zero: aceite do
+  termo, desenho, rubrica, campos, CPF, fotos e anexos são de quem estava antes. Acerto de acento ou maiúscula no nome não
+  apaga nada, e só o nome trocado mantém o link. A correção que o servidor recusa ao enviar não grava nada.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
-  `envelopes.sign-now` volta com o aviso, sem emitir de novo o link para compartilhar já revogado (23/11/2026). O
+  `envelopes.sign-now` volta com o aviso (23/11/2026). O
   Início confere a vez na própria consulta, como a pasta "Aguardando você" e o contador do menu (28/11/2026).
 - **Corrigir** (`envelopes.correct`) pede o portão `send`, como enviar as correções: quem gerencia mas não envia (o
   remetente que virou Visualizador) não abre a correção, que pausaria as assinaturas sem poder ser enviada, e o menu ⋮

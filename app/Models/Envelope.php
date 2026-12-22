@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
+use App\Support\Dates;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,6 +29,9 @@ class Envelope extends Model
     ];
 
     public const IN_PROGRESS = ['sent', 'delivered', 'correct'];
+
+    /** Situações em que alguém pode assinar. Concluído, recusado, anulado e expirado são finais: nada sai delas. */
+    public const SIGNABLE = ['sent', 'delivered'];
 
     protected $guarded = ['id', 'account_id'];
 
@@ -132,6 +137,28 @@ class Envelope extends Model
     public function isInProgress(): bool
     {
         return in_array($this->status, self::IN_PROGRESS, true);
+    }
+
+    /**
+     * Último instante em que dá para assinar: o fim do dia do prazo, no horário de Brasília. As mensagens e as telas dizem só a
+     * data ("Disponível até 06/03/2027"), e o dia informado vale inteiro. null: sem prazo.
+     */
+    public function deadline(): ?CarbonInterface
+    {
+        return $this->expires_at ? Dates::local($this->expires_at)->endOfDay()->utc() : null;
+    }
+
+    /**
+     * Trava a linha do envelope até o fim da transação e lê a situação gravada agora. Assinar, recusar, anular, corrigir,
+     * expirar e concluir passam por aqui antes de gravar: vale quem chegou primeiro, e o outro vê a situação nova em vez de
+     * escrever por cima dela com a que leu no começo da requisição.
+     */
+    public function lockStatus(): string
+    {
+        $status = (string) static::withoutGlobalScopes()->whereKey($this->getKey())->lockForUpdate()->value('status');
+        $this->setAttribute('status', $status)->syncOriginalAttribute('status');
+
+        return $status;
     }
 
     /**

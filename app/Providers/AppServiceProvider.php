@@ -68,7 +68,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('send', fn (User $u) => $u->canSend() && feature('envelopes.send', $u));
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
-        RateLimiter::for('signing', fn (Request $r) => Limit::perMinute(60)->by($r->ip()));
+        // Por link, e não só pela rede: num escritório ou numa assembleia, muita gente assina pela mesma internet. O teto por
+        // rede fica alto e segura quem tenta adivinhar links (o código tem 65 bits).
+        RateLimiter::for('signing', fn (Request $r) => [
+            Limit::perMinute(90)->by('link:'.hash('sha256', (string) $r->route('token')).'|'.$r->ip()),
+            Limit::perMinute(1200)->by('rede:'.$r->ip()),
+        ]);
         // API v1 e app: 120 por minuto; o aplicativo conectado (OAuth) tem o balde da conexão, achado pelo próprio access
         // token (o limitador roda antes do auth.token), para não disputar com o uso da pessoa nem com outro aplicativo.
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(($c = OAuthServer::connectionIdFor($r)) ? 'oauth:'.$c : ($r->user()?->id ?: $r->ip())));

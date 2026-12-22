@@ -122,7 +122,7 @@ final class WhatsAppActions
         'signing_invite' => [
             'group' => 'signing',
             'label' => 'Convite com link pessoal',
-            'description' => 'Convite para quem recebe pelo WhatsApp, com o botão para abrir o documento. Também no reenvio e na correção (o novo link substitui o anterior).',
+            'description' => 'Convite para quem recebe pelo WhatsApp, com o botão para abrir o documento. Também no reenvio e na correção (o link que a pessoa já tem continua valendo).',
             'category' => 'UTILITY',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,

@@ -12,6 +12,7 @@ use App\Models\Recipient;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning as SigningRecord;
 use App\Services\AuditLogger;
+use App\Services\CompletionService;
 use App\Services\FeatureManager;
 use App\Services\Identity\IdDocumentService;
 use App\Services\SignerAttachments;
@@ -407,7 +408,7 @@ class WhatsAppSigning
         ]], $this->context($e, $r), $reply['wamid']);
         if (! $sent) {
             // Sem o Flow, a pessoa assina pela página: um link pessoal novo (o pedido com o PDF não leva link).
-            $token = $r->issueToken(max(1, (int) ($e->expire_after_days ?: 30)), keepCurrent: true);
+            $token = $r->issueToken(keepCurrent: true);
             $this->say($e, $r, 'Não foi possível abrir a confirmação agora. Para assinar, use este link: '.ShortLink::signing($token), $reply['wamid'], $signing);
 
             return;
@@ -622,7 +623,7 @@ class WhatsAppSigning
     {
         if (! $this->whatsapp->ready('signing_whatsapp_signed')) {
             // Sem o modelo, o aviso de documento concluído com o link (o que o Notifier faria).
-            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(30, keepCurrent: true), 'Documento concluído');
+            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), 'Documento concluído');
 
             return;
         }

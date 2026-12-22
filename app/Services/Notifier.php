@@ -110,12 +110,32 @@ class Notifier
         ];
     }
 
+    /** Alguém assina neste envelope? O que só tem cópias ou visualizadores é concluído sem assinatura nenhuma. */
+    protected static function anyoneSigned(Envelope $e): bool
+    {
+        return $e->recipients->contains(fn (Recipient $r) => $r->signs());
+    }
+
+    /** Até quando o link do documento concluído funciona, para a pessoa guardar a cópia dela a tempo. */
+    protected static function linkUntil(?Recipient $r): array
+    {
+        return $r?->token_expires_at ? [['label' => 'Baixe até', 'value' => Dates::date($r->token_expires_at)]] : [];
+    }
+
     /** "dd/mm/aaaa às HH:mm" no fuso de exibição. */
     protected static function when(mixed $d): string
     {
         $local = Dates::local($d ?? now());
 
         return $local->format('d/m/Y').' às '.$local->format('H:i');
+    }
+
+    /** Duas pessoas com o mesmo e-mail (casal, sócios) recebem um convite cada: o nome diz de quem é cada link. */
+    protected static function recipientName(Envelope $e, Recipient $r): array
+    {
+        $shared = $e->recipients->contains(fn (Recipient $other) => $other->id !== $r->id && self::sameEmail($other->email, $r->email));
+
+        return $shared ? [['label' => 'Para', 'value' => $r->name]] : [];
     }
 
     /** @return array<int,array{label:string,text:string}> */
@@ -138,11 +158,11 @@ class Notifier
             'receipt' => 'confirmar o recebimento',
             default => 'assinar',
         };
-        $extra = array_values(array_filter([
+        $extra = [...self::recipientName($e, $r), ...array_values(array_filter([
             $r->signAsLabel() && $r->signKind() === 'sign' ? ['label' => 'Você assina como', 'value' => $r->signAsLabel()] : null,
             $r->initialsAllPages() ? ['label' => 'Rubrica', 'value' => 'Todas as páginas, junto com a assinatura'] : null,
             ($requests = SignerAttachments::requests($r)) ? ['label' => 'Documentos pedidos', 'value' => implode(', ', array_column($requests, 'name'))] : null,
-        ]));
+        ]))];
         $prefix = $reminder ? 'Lembrete: ' : ($corrected ? 'Corrigido: ' : '');
         $this->send($r->email, new EnvelopeNotification(
             $prefix.$e->subject,
@@ -159,7 +179,7 @@ class Notifier
             icon: $reminder ? 'lembrete' : 'assinar',
             lead: match (true) {
                 $reminder => "{$sender->name} ainda aguarda você {$verb} “{$e->subject}”.",
-                $corrected => 'O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo; o link anterior deixou de valer.',
+                $corrected => 'O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo.',
                 default => $viewer ? 'Abra o documento pelo botão abaixo, sem precisar criar uma conta.' : 'Revise o documento e assine em poucos minutos, sem precisar criar uma conta.',
             },
             fromName: $sender->name,
@@ -224,15 +244,17 @@ class Notifier
         $this->send($to, new EnvelopeNotification(
             'Concluído: '.$e->subject,
             $r ? 'O documento foi concluído' : 'Seu documento foi concluído',
-            ["Todas as partes concluíram a assinatura de “{$e->subject}”.", 'Baixe o documento assinado e o certificado de conclusão pelo botão acima.'],
+            self::anyoneSigned($e)
+                ? ["Todas as partes concluíram a assinatura de “{$e->subject}”.", 'Baixe o documento assinado, com a trilha de assinaturas, pelo botão acima.']
+                : ["“{$e->subject}” foi enviado e está disponível para todos.", 'Baixe o documento pelo botão acima.'],
             'Ver documento concluído',
             $url,
             $r ? self::DO_NOT_FORWARD : null,
             icon: 'concluido',
-            lead: 'Todas as partes assinaram. A versão final do documento já está disponível.',
+            lead: self::anyoneSigned($e) ? 'Todas as partes assinaram. A versão final do documento já está disponível.' : 'A versão final do documento já está disponível.',
             fromName: $r ? $e->sender->name : null,
             fromEmail: $r ? $e->sender->email : null,
-            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
+            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
             unsubscribeUrl: $r ? null : self::unsubscribe($e, 'envelope.completed'),
         ));
         if ($r) {
@@ -248,7 +270,9 @@ class Notifier
         $this->send($r->email, new EnvelopeNotification(
             'Cópia: '.$e->subject,
             'Você recebeu uma cópia',
-            ["{$e->sender->name} incluiu você como destinatário de cópia de “{$e->subject}”, já assinado por todas as partes."],
+            [self::anyoneSigned($e)
+                ? "{$e->sender->name} incluiu você como destinatário de cópia de “{$e->subject}”, já assinado por todas as partes."
+                : "{$e->sender->name} enviou a você uma cópia de “{$e->subject}”."],
             'Ver documento concluído',
             $url,
             self::DO_NOT_FORWARD,
@@ -256,7 +280,7 @@ class Notifier
             lead: 'O documento foi concluído e a versão final já está disponível.',
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
-            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
+            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
         ));
         $this->mobileCompleted($e, $r, $token);
     }
@@ -348,7 +372,7 @@ class Notifier
             lead: 'O prazo termina em '.Dates::date($e->expires_at).'. Depois disso, o link deixa de funcionar.',
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
-            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
+            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [...self::recipientName($e, $r), ['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
         ));
         // Pelo celular vai como lembrete: o aviso troca o link, e quem não tem e-mail precisa receber o novo.
         $this->mobile('signing_reminder', $e, $r, $token, audit: 'Lembrete');
