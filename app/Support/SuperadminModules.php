@@ -4,9 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 
-/**
- * Módulos do Superadmin usados fora das rotas (busca global).
- */
+/** Módulos do Superadmin de quem é da equipe (rotas com mais de um módulo, busca global). */
 final class SuperadminModules
 {
     /** Algum dos módulos (ex.: o seletor de conta vale para Contas, Usuários e Cobranças). */

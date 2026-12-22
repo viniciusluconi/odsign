@@ -13,6 +13,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ActivityTimeline from '@/Components/Superadmin/ActivityTimeline.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
@@ -30,7 +31,7 @@ const props = defineProps<{
     user: UserRow & { created_at: string | null; email_verified_at: string | null; timezone: string | null; plan: string | null; account_status: string | null };
     stats: { sessions: number; envelopes_sent: number; envelopes_month: number };
     sessions: { id: string; ip: string | null; agent: string; last_activity: string }[];
-    features: FeatureRow[];
+    featureRows: FeatureRow[];
     activity: ActivityItem[];
     roles: Record<string, string>;
     can: CustomerCan;
@@ -44,9 +45,10 @@ const status = computed(() => userStatus(props.user));
 const { request: confirmRequest, ask } = useConfirm();
 const canImpersonate = computed(() => props.user.status === 'active' && props.user.id !== me.value && !props.user.is_superadmin);
 const menu = computed(() => [
-    ...userMenu(props.user, me.value, { edit: () => (editOpen.value = true), ask }).filter((i) => !['Editar', 'Acessar como'].includes(i.label)),
+    ...userMenu(props.user, me.value, { edit: () => (editOpen.value = true), ask }).filter((i) => i.label !== 'Editar' && !i.label.startsWith('Acessar como')),
     { divider: true, label: '', hidden: !props.can.team },
-    { label: 'Promover à equipe Superadmin', hidden: !props.can.team || props.user.status !== 'active', action: () => router.post(route('superadmin.team.store'), { user_id: props.user.id }) },
+    // Só abre Adicionar à equipe com a pessoa: o acesso é escolhido e confirmado lá.
+    { label: 'Promover à equipe Superadmin', hidden: !props.can.team || props.user.status !== 'active', action: () => router.visit(route('superadmin.team.index', { add: props.user.id })) },
 ]);
 function saveFeatures(values: Record<string, string>) {
     router.put(route('superadmin.users.features', props.user.id), { features: values }, { preserveScroll: true });
@@ -73,7 +75,9 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             </p>
             <p class="mt-0.5 text-xs text-on-surface-variant">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
             <template #actions>
-                <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="18" />Acessar como</UiButton>
+                <UiTooltip v-if="canImpersonate" :text="user.impersonate_refusal" class="flex-1 sm:flex-none">
+                    <UiButton class="max-sm:w-full" :disabled="!!user.impersonate_refusal" @click="impersonating = user"><LogIn :size="18" />Acessar como</UiButton>
+                </UiTooltip>
                 <UiButton @click="editOpen = true"><Pencil :size="18" />Editar</UiButton>
                 <UiRowMenu :items="menu" label="Mais ações do usuário" />
             </template>
@@ -143,7 +147,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                         <UiEmptyState v-else title="Nenhuma sessão ativa" description="A pessoa não está conectada em nenhum aparelho." />
                     </UiDataTable>
                 </template>
-                <FeatureOverrides v-else title="Funcionalidades do usuário" :features="features" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />
+                <FeatureOverrides v-else title="Funcionalidades do usuário" :features="featureRows" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />
             </div>
         </div>
 

@@ -37,7 +37,7 @@ const set = (key: string, on: boolean) => (model.value = { ...model.value, [key]
             <div class="flex flex-wrap gap-2" role="group" :aria-labelledby="`${idPrefix}-preset`">
                 <UiTogglePill v-for="p in presets" :key="p.key" :pressed="current === p.label" @click="apply(p)">{{ p.label }}</UiTogglePill>
                 <!-- Não é botão: diz que os módulos escolhidos não batem com nenhum perfil pronto. -->
-                <span v-if="current === 'Personalizado'" class="ods-chip pointer-events-none" data-selected="true"><Check :size="18" aria-hidden="true" />Personalizado</span>
+                <span v-if="enabled.length && current === 'Personalizado'" class="ods-chip pointer-events-none" data-selected="true"><Check :size="18" aria-hidden="true" />Personalizado</span>
             </div>
         </section>
         <section :aria-labelledby="`${idPrefix}-modules`">

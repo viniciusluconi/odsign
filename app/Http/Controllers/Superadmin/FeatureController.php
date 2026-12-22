@@ -26,7 +26,7 @@ class FeatureController extends Controller
         $counts = FeatureOverride::selectRaw('feature_key, scope, count(*) as c')->groupBy('feature_key', 'scope')->get()->groupBy('feature_key');
 
         return Inertia::render('Superadmin/Features', [
-            'features' => Feature::orderBy('area')->orderBy('name')->get()->map(fn (Feature $f) => [
+            'featureRows' => Feature::orderBy('area')->orderBy('name')->get()->map(fn (Feature $f) => [
                 'key' => $f->key, 'name' => $f->name, 'area' => $f->area, 'enabled' => $f->default_enabled,
                 'overrides' => ($counts[$f->key] ?? collect())->pluck('c', 'scope'),
             ]),

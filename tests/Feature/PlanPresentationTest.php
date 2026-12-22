@@ -104,7 +104,7 @@ class PlanPresentationTest extends TestCase
         $this->actingAs(User::factory()->superadmin()->create());
 
         $this->get(route('superadmin.plans.index'))->assertInertia(fn (Assert $p) => $p
-            ->where('features', fn ($features) => collect($features)->firstWhere('key', 'contacts')['base'] === true && collect($features)->firstWhere('key', 'reports')['base'] === false)
+            ->where('featureRows', fn ($features) => collect($features)->firstWhere('key', 'contacts')['base'] === true && collect($features)->firstWhere('key', 'reports')['base'] === false)
             ->where('plans', fn ($plans) => ! array_key_exists('login.google', (array) collect($plans)->firstWhere('id', $firma->id)['features'])));
 
         $this->put(route('superadmin.plans.update', $firma), ['name' => 'Team', 'price' => 29.90, 'cycle' => 'monthly', 'active' => true, 'features' => ['contacts' => false, 'reports' => false]])->assertSessionHasNoErrors();

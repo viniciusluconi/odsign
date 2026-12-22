@@ -73,9 +73,10 @@ class SearchController extends Controller
         ]));
     }
 
-    /** Filtro Pessoa do Log de atividades: qualquer pessoa (a equipe primeiro), por nome, e-mail ou celular. */
+    /** Filtro Pessoa de Atividades: qualquer pessoa (a equipe primeiro), por nome, e-mail ou celular. */
     public function people(Request $request): JsonResponse
     {
+        abort_unless(SuperadminModules::any($request->user(), 'accounts', 'users'), 403);
         $s = self::term($request);
         if (mb_strlen($s) < 2) {
             return response()->json([]);

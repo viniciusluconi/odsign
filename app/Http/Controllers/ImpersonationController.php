@@ -27,6 +27,10 @@ class ImpersonationController extends Controller
         $admin = $request->user();
         abort_if($user->id === $admin->id, 422);
         abort_if($user->is_superadmin, 422, 'Não é possível acessar como outro Superadmin.');
+        // Quem não pode entrar também não é acessado: a sessão cairia na página seguinte, com a de quem acessa.
+        if ($refusal = self::refusal($user)) {
+            return back()->with('error', $refusal);
+        }
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:300']], [], ['reason' => 'motivo']);
         $return = self::returnPath((string) url()->previous());
         ActivityLog::record('impersonate_start', $user, array_filter(['motivo' => trim((string) ($data['reason'] ?? '')) ?: null]), "{$admin->name} acessou como {$user->name}");
@@ -34,6 +38,17 @@ class ImpersonationController extends Controller
         $request->session()->put(['impersonator_id' => $admin->id, 'impersonation_started_at' => now()->toIso8601String(), 'impersonation_return' => $return]);
 
         return redirect()->route('home')->with('success', "Você está acessando como {$user->name}. O acesso termina sozinho em ".self::MINUTES.' minutos.');
+    }
+
+    /** Por que não dá para acessar como a pessoa agora (null: dá). */
+    public static function refusal(User $user): ?string
+    {
+        return match ($user->signInRefusal()) {
+            null => null,
+            'bloqueado' => 'Usuário bloqueado: desbloqueie para acessar como ele.',
+            'plano' => 'A conta está suspensa até contratar um plano: só o administrador dela entra.',
+            default => 'Conta suspensa: reative a conta para acessar como quem usa.',
+        };
     }
 
     public function stop(Request $request)

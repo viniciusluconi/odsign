@@ -18,6 +18,7 @@ use App\Services\Mail\HostingerMailClient;
 use App\Services\Mail\HostingerTransport;
 use App\Services\OAuth\OAuthServer;
 use App\Services\Sms\SmsCodes;
+use Illuminate\Auth\Access\Response as Access;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -66,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
         Gate::define('account-admin', fn (User $u) => $u->isAdmin());
         Gate::define('send', fn (User $u) => $u->canSend() && feature('envelopes.send', $u));
+        // Superadmin › Usuários é dos usuários dos clientes: quem é da equipe só é gerenciado com o módulo Equipe.
+        Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
         // Por link, e não só pela rede: num escritório ou numa assembleia, muita gente assina pela mesma internet. O teto por

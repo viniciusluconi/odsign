@@ -45,7 +45,7 @@ const props = defineProps<{
     usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null };
     users: UserRow[];
     payments: PaymentRow[];
-    features: FeatureRow[];
+    featureRows: FeatureRow[];
     timeline: TimelineItem[];
     plans: Option[];
     subscriptionPlans: PlanOption[];
@@ -96,7 +96,7 @@ const actions = computed(() => [
     { label: 'Estender teste', hidden: !inTrial.value, action: () => (extending.value = { type: 'trial', accountId: props.account.id, until: props.account.subscription?.trial_ends_at ?? null }) },
     { label: 'Estender dias grátis', hidden: !props.account.can_extend_free, action: () => (extending.value = { type: 'free', accountId: props.account.id, until: props.account.free_until, reactivates: props.account.awaiting_plan }) },
     { divider: true, label: '' },
-    { label: 'Acessar como admin', hidden: !props.account.admin, action: () => (impersonating.value = props.account.admin) },
+    { label: props.account.admin?.refusal ? 'Acessar como admin (conta suspensa)' : 'Acessar como admin', disabled: !!props.account.admin?.refusal, hidden: !props.account.admin, action: () => (impersonating.value = props.account.admin) },
     { label: 'Editar dados da conta', action: () => (editOpen.value = true) },
     { label: 'Ver usuários na lista geral', hidden: !props.can.users, action: () => router.visit(route('superadmin.users.index', { account: props.account.id })) },
     { label: 'Ver tudo no Log', action: () => router.visit(route('superadmin.activity', { account: props.account.id, period: 'all' })) },
@@ -208,7 +208,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0 flex-1">
                                 <p class="flex min-w-0 items-center gap-1.5 text-sm">
-                                    <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                    <Link v-if="can.users && (!u.is_superadmin || can.team)" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                     <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                 </p>
                                 <p class="truncate text-xs text-on-surface-variant">{{ roles[u.role] }} · {{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca acessou' }}</p>
@@ -239,7 +239,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                                     <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                                     <div class="min-w-0">
                                         <p class="flex min-w-0 items-center gap-1.5">
-                                            <Link v-if="can.users" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
+                                            <Link v-if="can.users && (!u.is_superadmin || can.team)" :href="route('superadmin.users.show', u.id)" class="ods-row-link truncate font-medium">{{ u.name }}</Link><span v-else class="truncate font-medium">{{ u.name }}</span>
                                             <UiBadge v-if="u.is_superadmin" tone="accent">Equipe</UiBadge>
                                         </p>
                                         <p class="truncate text-xs text-on-surface-variant">{{ u.email }}</p>
@@ -265,7 +265,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </UiDataTable>
         </template>
 
-        <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="features" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
+        <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="featureRows" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
 
         <template v-else-if="tab === 'billing'">
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\Superadmin\Concerns\AppliesFeatureOverrides;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Http\Controllers\Superadmin\Concerns\ExplainsFeatures;
@@ -99,7 +100,7 @@ class AccountController extends Controller
         $sentMonth = EnvelopeQuota::sentThisMonth($account->id);
         $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
-        $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
+        $users = User::query()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get()->each->setRelation('account', $account);
         $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->is_superadmin && $u->status === 'active');
         $sub = $account->subscription;
         $billing = feature('superadmin.billing', $me);
@@ -131,7 +132,7 @@ class AccountController extends Controller
                 // Suspensa aguardando um plano pago (fim dos dias grátis ou do teste): reativa ao contratar.
                 'awaiting_plan' => $account->awaitingPlan(),
                 'admin_id' => $admin?->id,
-                'admin' => $admin ? ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email] : null,
+                'admin' => $admin ? ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'refusal' => ImpersonationController::refusal($admin)] : null,
                 // Cadastro público: campanha (UTM) e endereço de onde a pessoa veio (SignupOrigin), para medir anúncios.
                 'signup_origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
             ],
@@ -149,11 +150,12 @@ class AccountController extends Controller
             ],
             'users' => $users->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
-                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(),
+                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'impersonate_refusal' => ImpersonationController::refusal($u),
             ]),
             'payments' => $account->payments->map(fn (Payment $p) => BillingController::paymentRow($p->setRelation('account', $account))),
             // Por que cada funcionalidade vale o que vale para a conta (ajuste da conta, plano ou padrão global).
-            'features' => $this->featureRows($account, $features),
+            // Nunca `features`: a página trocaria a prop compartilhada, e o menu do membro mostraria todos os módulos.
+            'featureRows' => $this->featureRows($account, $features),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
             // Linha do tempo única: o log e as cobranças da conta.
             'timeline' => $this->timeline($account, $activity),

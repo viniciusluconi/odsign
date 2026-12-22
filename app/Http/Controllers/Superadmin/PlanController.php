@@ -47,7 +47,7 @@ class PlanController extends Controller
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
             ]),
             // base: em todos os planos (FeatureManager::BASE), sem ajuste por plano.
-            'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
+            'featureRows' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
                 ->map(fn (Feature $f) => $f->only(['key', 'name', 'default_enabled']) + ['base' => FeatureManager::isBase($f->key)]),
             // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
             'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),

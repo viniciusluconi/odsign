@@ -309,8 +309,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     // ---------------------------------------------------------------- Superadmin
     Route::prefix('superadmin')->name('superadmin.')->middleware('superadmin')->group(function () {
         Route::get('/', Superadmin\DashboardController::class)->name('dashboard');
-        Route::get('/recursos', [Superadmin\DashboardController::class, 'resources'])->name('resources');
-        Route::post('/acessar-como/{user}', [ImpersonationController::class, 'start'])->name('impersonate');
+        Route::get('/recursos', [Superadmin\DashboardController::class, 'resources'])->middleware('superadmin:system')->name('resources');
+        // O módulo da tela onde o botão está: Contas (Acessar como admin) ou Usuários.
+        Route::post('/acessar-como/{user}', [ImpersonationController::class, 'start'])->middleware('superadmin:accounts,users')->name('impersonate');
 
         Route::middleware('superadmin:accounts')->group(function () {
             Route::get('/contas', [Superadmin\AccountController::class, 'index'])->name('accounts.index');
@@ -324,13 +325,16 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:users')->group(function () {
             Route::get('/usuarios', [Superadmin\UserController::class, 'index'])->name('users.index');
             Route::post('/usuarios', [Superadmin\UserController::class, 'store'])->name('users.store');
-            Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->name('users.update');
-            Route::post('/usuarios/{user}/senha-link', [Superadmin\UserController::class, 'sendReset'])->name('users.reset-link');
-            Route::post('/usuarios/{user}/encerrar-sessoes', [Superadmin\UserController::class, 'logoutSessions'])->name('users.sessions');
-            Route::delete('/usuarios/{user}', [Superadmin\UserController::class, 'destroy'])->name('users.destroy');
             Route::post('/usuarios/lote', [Superadmin\UserController::class, 'bulk'])->name('users.bulk');
-            Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->name('users.show');
-            Route::put('/usuarios/{user}/funcionalidades', [Superadmin\UserController::class, 'features'])->name('users.features');
+            // Um usuário: quem é da equipe só com o módulo Equipe (gate manage-user).
+            Route::middleware('can:manage-user,user')->group(function () {
+                Route::get('/usuarios/{user}', [Superadmin\UserController::class, 'show'])->name('users.show');
+                Route::put('/usuarios/{user}', [Superadmin\UserController::class, 'update'])->name('users.update');
+                Route::post('/usuarios/{user}/senha-link', [Superadmin\UserController::class, 'sendReset'])->name('users.reset-link');
+                Route::post('/usuarios/{user}/encerrar-sessoes', [Superadmin\UserController::class, 'logoutSessions'])->name('users.sessions');
+                Route::delete('/usuarios/{user}', [Superadmin\UserController::class, 'destroy'])->name('users.destroy');
+                Route::put('/usuarios/{user}/funcionalidades', [Superadmin\UserController::class, 'features'])->name('users.features');
+            });
         });
         Route::middleware('superadmin:team')->group(function () {
             Route::get('/equipe', [Superadmin\TeamController::class, 'index'])->name('team.index');

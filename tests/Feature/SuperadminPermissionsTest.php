@@ -9,9 +9,13 @@ use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\FeatureManager;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
-/** Funcionalidades: quem muda o quê (módulos do Superadmin só com Equipe; as do app só com Planos) e o registro no log. */
+/**
+ * O que cada membro da equipe pode: funcionalidades (módulos do Superadmin só com Equipe; as do app só com Planos), acessar
+ * como, quem é da equipe e o menu, com o registro no log.
+ */
 class SuperadminPermissionsTest extends TestCase
 {
     /** Membro da equipe só com os módulos dados (os outros desligados por ajuste próprio, como a tela Equipe grava). */
@@ -121,5 +125,118 @@ class SuperadminPermissionsTest extends TestCase
             ->assertJsonPath('items.0.enabled', false)
             ->assertJsonPath('items.0.url', route('superadmin.accounts.show', ['account' => $acc->id, 'tab' => 'features']));
         $this->getJson(route('superadmin.features.overrides', 'nao.existe'))->assertNotFound();
+    }
+
+    public function test_impersonation_and_the_people_search_need_the_accounts_or_the_users_module(): void
+    {
+        $client = User::factory()->create(['role' => 'admin', 'name' => 'Cliente da Silva']);
+        $people = route('superadmin.search.people', ['q' => 'Cliente']);
+
+        foreach ([[], ['superadmin.integrations', 'superadmin.system'], ['superadmin.team']] as $modules) {
+            $me = $this->member($modules);
+            $this->actingAs($me)->getJson($people)->assertForbidden();
+            $this->post(route('superadmin.impersonate', $client))->assertForbidden();
+            $this->assertAuthenticatedAs($me);
+        }
+        // O uso do servidor é do módulo Sistema.
+        $this->actingAs($this->member([]))->getJson(route('superadmin.resources'))->assertForbidden();
+
+        // O botão está em Contas (Acessar como admin) e em Usuários: um dos dois basta.
+        foreach (['superadmin.accounts', 'superadmin.users'] as $module) {
+            $this->actingAs($this->member([$module]))->getJson($people)->assertOk()->assertJsonPath('0.id', $client->id);
+            $this->post(route('superadmin.impersonate', $client))->assertRedirect(route('home'));
+            $this->assertAuthenticatedAs($client);
+            $this->post(route('impersonate.stop'));
+        }
+    }
+
+    public function test_superadmins_are_managed_only_in_team(): void
+    {
+        $owner = User::factory()->superadmin()->create(['name' => 'Dona', 'email' => 'dona@odsign.test']);
+        $before = $owner->fresh()->getAttributes();
+        $this->actingAs($this->member(['superadmin.users']));
+        $data = ['name' => 'Outra', 'email' => 'outra@odsign.test', 'account_id' => $owner->account_id, 'role' => 'admin', 'status' => 'blocked', 'password' => 'senha-nova'];
+
+        $this->get(route('superadmin.users.show', $owner))->assertForbidden();
+        $this->put(route('superadmin.users.update', $owner), $data)->assertForbidden();
+        $this->post(route('superadmin.users.reset-link', $owner))->assertForbidden();
+        $this->post(route('superadmin.users.sessions', $owner))->assertForbidden();
+        $this->put(route('superadmin.users.features', $owner), ['features' => ['templates' => 'off']])->assertForbidden();
+        $this->delete(route('superadmin.users.destroy', $owner))->assertForbidden();
+        $this->assertSame($before, $owner->fresh()->getAttributes());
+
+        // Com o módulo Equipe, a pessoa abre na Equipe; e ninguém entra na equipe pela edição do usuário, só em Equipe.
+        $this->actingAs($this->member(['superadmin.users', 'superadmin.team']));
+        $this->get(route('superadmin.users.show', $owner))->assertRedirect(route('superadmin.team.index', ['user' => $owner->id]));
+        $client = User::factory()->create();
+        $this->put(route('superadmin.users.update', $client), ['name' => 'Cliente', 'email' => $client->email, 'account_id' => $client->account_id, 'role' => 'sender', 'status' => 'active', 'is_superadmin' => true])->assertSessionHas('success');
+        $this->assertFalse($client->fresh()->is_superadmin);
+    }
+
+    public function test_joining_the_team_starts_from_the_chosen_access(): void
+    {
+        $this->actingAs(User::factory()->superadmin()->create());
+        $client = User::factory()->create(['name' => 'Fernanda Alves']);
+
+        // Promover à equipe abre Adicionar à equipe com a pessoa, sem mudar nada ainda.
+        $this->get(route('superadmin.team.index', ['add' => $client->id]))->assertInertia(fn ($p) => $p->where('candidate.id', $client->id)->where('candidate.name', 'Fernanda Alves'));
+        $this->assertFalse($client->fresh()->is_superadmin);
+
+        // Sem a escolha do acesso, a pessoa entra sem nenhum módulo; com ela, só com os escolhidos.
+        $modules = fn (User $u) => collect(array_keys(TeamController::MODULES))->filter(fn ($k) => feature($k, $u->fresh()))->values()->all();
+        $this->post(route('superadmin.team.store'), ['user_id' => $client->id])->assertSessionHas('success');
+        $this->assertSame([], $modules($client));
+        $other = User::factory()->create();
+        $this->post(route('superadmin.team.store'), ['user_id' => $other->id, 'modules' => ['superadmin.users']])->assertSessionHas('success');
+        $this->assertSame(['superadmin.users'], $modules($other));
+
+        // Quem já é da equipe (ou está bloqueado) não aparece para entrar.
+        $this->get(route('superadmin.team.index', ['add' => $client->id]))->assertInertia(fn ($p) => $p->where('candidate', null));
+    }
+
+    public function test_the_menu_follows_the_modules_on_every_page(): void
+    {
+        $client = User::factory()->create(['role' => 'admin']);
+        // Todos os módulos menos Cobranças: nas páginas que a pessoa abre, o menu nunca mostra Cobranças.
+        $this->actingAs($this->member(array_diff(array_keys(TeamController::MODULES), ['superadmin.billing'])));
+        $pages = collect(Route::getRoutes())->filter(fn ($r) => str_starts_with((string) $r->getName(), 'superadmin.') && in_array('GET', $r->methods(), true) && ! $r->parameterNames())->map(fn ($r) => route($r->getName()))
+            ->push(route('superadmin.accounts.show', $client->account_id), route('superadmin.users.show', $client))->unique();
+        $seen = [];
+        foreach ($pages as $url) {
+            $response = $this->get($url);
+            if ($response->getStatusCode() === 200 && $response->headers->get('Content-Type') === 'text/html; charset=utf-8' && ($page = $response->original->getData()['page'] ?? null)) {
+                $seen[] = $page['component'];
+                $this->assertFalse($page['props']['features']['superadmin.billing'] ?? null, "{$page['component']} troca a prop features, de onde sai o menu");
+            }
+        }
+        foreach (['Accounts/Show', 'Users/Show', 'Plans/Index', 'Features'] as $component) {
+            $this->assertContains("Superadmin/{$component}", $seen);
+        }
+    }
+
+    public function test_someone_who_cannot_sign_in_is_not_impersonated(): void
+    {
+        $me = $this->member(['superadmin.accounts', 'superadmin.users']);
+        $client = User::factory()->create(['role' => 'admin']);
+        $client->account->update(['status' => 'suspended', 'suspended_at' => now()]);
+        $blocked = User::factory()->create(['status' => 'blocked']);
+
+        $this->actingAs($me);
+        $this->get(route('superadmin.accounts.show', $client->account))->assertInertia(fn ($p) => $p->where('account.admin.refusal', 'Conta suspensa: reative a conta para acessar como quem usa.')->where('users.0.impersonate_refusal', 'Conta suspensa: reative a conta para acessar como quem usa.'));
+        $this->get(route('superadmin.users.show', $client))->assertInertia(fn ($p) => $p->where('user.impersonate_refusal', 'Conta suspensa: reative a conta para acessar como quem usa.'));
+        foreach ([$client, $blocked] as $person) {
+            $this->from(route('superadmin.users.index'))->post(route('superadmin.impersonate', $person))->assertRedirect(route('superadmin.users.index'))->assertSessionHas('error');
+            $this->get(route('superadmin.dashboard'))->assertOk();
+            $this->assertAuthenticatedAs($me);
+        }
+        $this->assertSame(0, ActivityLog::where('action', 'impersonate_start')->count());
+
+        // Aguardando um plano pago, o administrador entra (só em Plano e cobrança), e a equipe também; os outros, não.
+        $client->account->suspendAwaitingPlan('free');
+        $sender = User::factory()->role('sender')->create(['account_id' => $client->account_id]);
+        $this->post(route('superadmin.impersonate', $sender))->assertSessionHas('error', 'A conta está suspensa até contratar um plano: só o administrador dela entra.');
+        $this->post(route('superadmin.impersonate', $client))->assertRedirect(route('home'));
+        $this->get(route('settings.plan'))->assertOk();
+        $this->assertAuthenticatedAs($client);
     }
 }

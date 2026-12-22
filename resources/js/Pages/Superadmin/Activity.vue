@@ -23,7 +23,7 @@ import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
-interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
+interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; target_team: boolean; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
 const props = defineProps<{
     logs: Paginated<Log>;
     filters: { q: string; type: string; period: string; actor: number | null; actor_name: string | null; account: number | null; account_name: string | null };
@@ -44,6 +44,8 @@ const draft = ref(criteria());
 const advanced = ref(criteria());
 const filtersOpen = ref(false);
 watch(() => props.filters, () => { draft.value = criteria(); });
+// Como no servidor (SearchController): pessoas só com Contas ou Usuários; contas também com Cobranças.
+const canPickPerson = computed(() => has('superadmin.accounts') || has('superadmin.users') || !!props.filters.actor);
 const canPickAccount = computed(() => has('superadmin.accounts') || has('superadmin.users') || has('superadmin.billing') || !!props.filters.account);
 const advancedCount = computed(() => Number(!!props.filters.actor) + Number(!!props.filters.account));
 const filtered = computed(() => !!props.filters.q || props.filters.type !== 'all' || !!advancedCount.value || props.filters.period !== '7d');
@@ -88,6 +90,7 @@ function show(l: Log) {
 function targetHref(l: Log): string | null {
     if (!l.target_id || l.action === 'deleted') return null;
     if (l.target_type === 'Account' && has('superadmin.accounts')) return route('superadmin.accounts.show', l.target_id);
+    if (l.target_type === 'User' && l.target_team) return has('superadmin.team') ? route('superadmin.team.index', { user: l.target_id }) : null;
     if (l.target_type === 'User' && has('superadmin.users')) return route('superadmin.users.show', l.target_id);
     return null;
 }
@@ -119,7 +122,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <SearchInput caption="Pesquisa" v-model="advanced.q" placeholder="Ação, alvo, descrição ou IP" />
                 <ViewPills v-model="advanced.type" :views="views" label="Tipo" />
                 <UiFilterMenu label="Período" default-value="7d" :model-value="advanced.period" :options="periods" @update:model-value="advanced.period = String($event)" />
-                <RemotePicker id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
+                <RemotePicker v-if="canPickPerson" id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
                 <RemotePicker v-if="canPickAccount" id="activity-account" v-model:selected="advanced.account" variant="field" label="Conta" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
             </form>
             <template #footer>

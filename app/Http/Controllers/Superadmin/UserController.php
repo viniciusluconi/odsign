@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\Superadmin\Concerns\AppliesFeatureOverrides;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Http\Controllers\Superadmin\Concerns\ExplainsFeatures;
@@ -37,7 +38,7 @@ class UserController extends Controller
     {
         // A aba Usuários lista só clientes; a equipe interna fica em Superadmin › Equipe.
         $base = fn () => User::where('is_superadmin', false);
-        $q = $base()->with('account:id,name,status');
+        $q = $base()->with('account:id,name,status,settings');
         $view = $request->input('view', 'all');
         match ($view) {
             'active' => $q->where('status', 'active'),
@@ -84,10 +85,10 @@ class UserController extends Controller
 
     public function show(Request $request, User $user): Response|RedirectResponse
     {
-        if ($user->is_superadmin && feature('superadmin.team', $request->user())) {
+        if ($user->is_superadmin) {
             return redirect()->route('superadmin.team.index', ['user' => $user->id]);
         }
-        $user->load('account:id,name,status,plan_id', 'account.plan:id,name');
+        $user->load('account:id,name,status,plan_id,settings', 'account.plan:id,name');
         $activity = ActivityLog::with('user:id,name,avatar_path')
             ->where(fn ($w) => $w->where('user_id', $user->id)->orWhere(fn ($t) => $t->where('target_type', 'User')->where('target_id', $user->id)))
             ->latest('created_at')->limit(40)->get();
@@ -108,7 +109,7 @@ class UserController extends Controller
             'sessions' => DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
                 ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]),
             // Por que cada funcionalidade vale o que vale para a pessoa (ajuste dela, da conta, do plano ou o padrão global).
-            'features' => $this->featureRows($user, app(FeatureManager::class)),
+            'featureRows' => $this->featureRows($user, app(FeatureManager::class)),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
             'roles' => User::ROLES,
         ]);
@@ -136,7 +137,7 @@ class UserController extends Controller
         return [
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
             'account_id' => $u->account_id, 'account' => $u->account?->name, 'account_suspended' => $u->account?->status === 'suspended',
-            'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(),
+            'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(), 'impersonate_refusal' => ImpersonationController::refusal($u),
         ];
     }
 
@@ -170,10 +171,8 @@ class UserController extends Controller
         if ($user->id === $request->user()->id && (! ($data['is_superadmin'] ?? true) || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de Superadmin.');
         }
-        // Conceder/revogar Superadmin é assunto da Equipe (módulo próprio).
-        if (array_key_exists('is_superadmin', $data) && (bool) $data['is_superadmin'] !== $user->is_superadmin && ! feature('superadmin.team', $request->user())) {
-            unset($data['is_superadmin']);
-        }
+        // Entrar na equipe e sair dela só em Equipe, com o perfil de acesso.
+        unset($data['is_superadmin']);
         if (empty($data['password'])) {
             unset($data['password']);
         }

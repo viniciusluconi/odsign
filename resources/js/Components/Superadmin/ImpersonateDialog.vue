@@ -10,6 +10,8 @@ export interface ImpersonateTarget {
     id: number;
     name: string;
     email?: string | null;
+    /** Por que não dá para acessar agora (a conta está suspensa); null: dá. */
+    refusal?: string | null;
 }
 
 /**

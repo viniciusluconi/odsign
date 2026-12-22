@@ -45,7 +45,7 @@ export function userMenu(u: UserRow, me: number | undefined, opts: { edit: () =>
     return [
         { label: 'Ver perfil', hidden: !opts.detail, action: () => router.visit(route('superadmin.users.show', u.id)) },
         { label: 'Editar', action: opts.edit },
-        { label: 'Acessar como', hidden: u.id === me || u.status !== 'active' || u.is_superadmin, action: opts.impersonate ? () => opts.impersonate!(u) : post('superadmin.impersonate') },
+        { label: u.impersonate_refusal ? 'Acessar como (conta suspensa)' : 'Acessar como', disabled: !!u.impersonate_refusal, hidden: u.id === me || u.status !== 'active' || u.is_superadmin, action: opts.impersonate ? () => opts.impersonate!(u) : post('superadmin.impersonate') },
         { divider: true, label: '' },
         { label: 'Enviar link de senha', action: post('superadmin.users.reset-link') },
         { label: 'Encerrar sessões', action: post('superadmin.users.sessions') },

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\Firebase\FirebaseSessions;
 use App\Support\Phone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,21 @@ class TeamController extends Controller
                 'impersonations_30d' => ActivityLog::where('action', 'impersonate_start')->where('created_at', '>=', now()->subDays(30))->count(),
             ],
             'selected' => $request->integer('user') ?: null,
+            // Promover à equipe (perfil do usuário): abre Adicionar à equipe com a pessoa, para escolher o acesso e confirmar.
+            'candidate' => $request->integer('add') && ($c = self::promotable()->find($request->integer('add'))) ? self::candidate($c) : null,
         ]);
+    }
+
+    /** Quem pode entrar na equipe: usuário comum e ativo. */
+    protected static function promotable(): Builder
+    {
+        return User::query()->where('is_superadmin', false)->where('status', 'active')->with('account:id,name');
+    }
+
+    /** @return array{id: int, name: string, email: string, avatar_url: string|null, account: string|null} */
+    protected static function candidate(User $u): array
+    {
+        return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'avatar_url' => $u->avatarUrl(), 'account' => $u->account?->name];
     }
 
     /** Busca usuários comuns para promover. */
@@ -63,10 +78,9 @@ class TeamController extends Controller
             return response()->json([]);
         }
 
-        return response()->json(User::where('is_superadmin', false)->where('status', 'active')
+        return response()->json(self::promotable()
             ->where(fn ($w) => $w->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%"))
-            ->with('account:id,name')->orderBy('name')->limit(8)->get()
-            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'avatar_url' => $u->avatarUrl(), 'account' => $u->account?->name]));
+            ->orderBy('name')->limit(8)->get()->map(fn (User $u) => self::candidate($u)));
     }
 
     public function store(Request $request, FeatureManager $fm)
@@ -91,7 +105,8 @@ class TeamController extends Controller
             ]);
             $msg = 'Superadmin criado.';
         }
-        $this->sync($user, $data['modules'] ?? array_keys(self::MODULES), $fm);
+        // Sem a escolha do acesso, a pessoa entra sem nenhum módulo.
+        $this->sync($user, $data['modules'] ?? [], $fm);
 
         return back()->with('success', $msg);
     }

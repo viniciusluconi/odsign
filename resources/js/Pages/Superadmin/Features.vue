@@ -22,7 +22,7 @@ import { planTabs } from '@/Components/Superadmin/planTabs';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 
 interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
-const props = defineProps<{ features: F[]; tab: string; can: { app: boolean; superadmin: boolean } }>();
+const props = defineProps<{ featureRows: F[]; tab: string; can: { app: boolean; superadmin: boolean } }>();
 const tab = useTabUrl(props.tab, ['app', 'superadmin']);
 const q = ref('');
 const state = ref('all');
@@ -59,8 +59,8 @@ function toggle(f: F, enabled: boolean) {
 }
 const overridesOf = ref<F | null>(null);
 
-const byArea = (a: string) => props.features.filter((f) => f.area === a);
-const sumOverrides = (scopes: string[]) => props.features.reduce((n, f) => n + scopes.reduce((m, s) => m + Number(f.overrides?.[s] ?? 0), 0), 0);
+const byArea = (a: string) => props.featureRows.filter((f) => f.area === a);
+const sumOverrides = (scopes: string[]) => props.featureRows.reduce((n, f) => n + scopes.reduce((m, s) => m + Number(f.overrides?.[s] ?? 0), 0), 0);
 const kpis = computed(() => ({
     app: byArea('app').filter((f) => f.enabled).length,
     appTotal: byArea('app').length,

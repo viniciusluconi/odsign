@@ -385,7 +385,7 @@ class SuperadminTest extends TestCase
     public function test_user_profile_and_feature_overrides(): void
     {
         $u = User::factory()->create();
-        $this->get(route('superadmin.users.show', $u))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Users/Show')->has('stats.sessions')->has('features')->has('activity'));
+        $this->get(route('superadmin.users.show', $u))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Users/Show')->has('stats.sessions')->has('featureRows')->has('activity'));
         $this->put(route('superadmin.users.features', $u), ['features' => ['webhooks' => 'off']])->assertSessionHas('success');
         $this->assertFalse(feature('webhooks', $u->fresh()));
 

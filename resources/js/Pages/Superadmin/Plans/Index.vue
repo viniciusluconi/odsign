@@ -55,7 +55,7 @@ interface P {
 const props = defineProps<{
     plans: P[];
     // base: em todos os planos (FeatureManager::BASE), fora dos ajustes por plano.
-    features: { key: string; name: string; default_enabled: boolean; base: boolean }[];
+    featureRows: { key: string; name: string; default_enabled: boolean; base: boolean }[];
     monthlyPlans: { id: number; name: string; price: string }[];
     siteUrl: string | null;
     view: string;
@@ -184,16 +184,16 @@ const limits = (p: P) => [
     p.max_whatsapp_month === null ? 'WhatsApp ilimitado' : p.max_whatsapp_month === 0 ? 'Sem WhatsApp' : `${p.max_whatsapp_month.toLocaleString('pt-BR')} WhatsApp/mês`,
     p.max_sms_month === null ? 'SMS ilimitado' : p.max_sms_month === 0 ? 'Sem SMS' : `${p.max_sms_month.toLocaleString('pt-BR')} SMS/mês`,
 ];
-const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
-const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
+const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
+const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.featureRows.find((f) => f.key === k)?.name ?? k);
 const situation = (p: P) => (p.active ? { label: 'À venda', tone: 'success' as const } : { label: 'Fora de venda', tone: 'warning' as const });
 /** Textos do cartão só com "Exibir no site" (ou com erro num deles, para o erro não ficar escondido). */
 const showSite = computed(() => form.is_public || !!(form.errors.monthly_plan_id || form.errors.sort_order || form.errors.badge || form.errors.description || form.errors.benefits || form.errors.cta_label || form.errors.purchasable));
 /** Embaixo da situação: "No site", com o selo do cartão, quando o plano à venda aparece na página de planos. */
 const siteNote = (p: P) => (p.active && p.is_public ? ['No site', p.badge].filter(Boolean).join(' · ') : '');
 // Ajustáveis por plano; as de base (envio, contatos, autenticação por documento e selfie, formas de entrar) valem em todos.
-const planFeatures = computed(() => props.features.filter((f) => !f.base));
-const baseFeatures = computed(() => props.features.filter((f) => f.base).map((f) => f.name));
+const planFeatures = computed(() => props.featureRows.filter((f) => !f.base));
+const baseFeatures = computed(() => props.featureRows.filter((f) => f.base).map((f) => f.name));
 const FEATURE_OPTS = [
     { value: 'inherit', label: 'Padrão' },
     { value: 'on', label: 'Incluída' },
