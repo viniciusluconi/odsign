@@ -214,54 +214,74 @@ class Referrals
     /**
      * Aplica a recompensa na próxima mensalidade em aberto da assinatura paga em vigor (pela fila). Sem assinatura paga ou
      * sem mensalidade gerada, fica esperando (retryPending, quando a cobrança chegar). Devolve se aplicou. Falha do Asaas
-     * lança (a fila tenta de novo).
+     * lança (a fila tenta de novo), e a mensalidade escolhida fica gravada na recompensa antes da chamada: se só a resposta
+     * se perdeu, a nova tentativa termina a mesma, em vez de dar outro mês.
      */
     public function apply(ReferralReward $reward): bool
     {
         return Cache::lock('referral-apply:'.$reward->account_id, 120)->block(30, function () use ($reward) {
             $reward->refresh();
             $account = $reward->account;
-            if ($reward->status !== 'pending' || ! $account) {
-                return false;
-            }
-            $sub = $this->paidSubscription($account);
+            $sub = $reward->status === 'pending' && $account ? $this->paidSubscription($account) : null;
             if (! $sub) {
                 return false;
             }
-            $payment = $this->nextPayment($sub);
+            $started = in_array($reward->payment?->status, ['pending', 'canceled'], true) ? $reward->payment : null;
+            $payment = $started ?? $this->nextPayment($sub);
             if (! $payment) {
                 return false;
             }
             $yearly = $sub->plan?->cycle === 'yearly';
             $value = (float) $payment->value;
-            $amount = $yearly ? round($value / 12, 2) : $value;
+            $amount = $started ? (float) $reward->amount : ($yearly ? round($value / 12, 2) : $value);
             if ($yearly && $value - $amount < self::MIN_CHARGE) {
                 return false;
             }
-            $remote = $payment->asaas_payment_id && $this->asaas->configured();
-            if ($yearly) {
-                $description = trim(($payment->description ?: 'Plano '.$sub->plan?->name).' (1 mês grátis pela indicação)');
-                if ($remote) {
-                    $this->asaas->updatePayment($payment->asaas_payment_id, ['value' => round($value - $amount, 2), 'description' => $description]);
-                }
-                $payment->update(['value' => round($value - $amount, 2), 'description' => $description]);
-            } else {
-                if ($remote) {
-                    $this->asaas->cancelPayment($payment->asaas_payment_id);
-                }
-                $payment->update(['status' => 'canceled', 'description' => trim(($payment->description ?: 'Mensalidade').' (grátis pela indicação)')]);
+            $reward->update(['payment_id' => $payment->id, 'amount' => $amount]);
+            $remote = $this->asaas->configured() ? $payment->asaas_payment_id : null;
+            $changes = $yearly
+                ? $this->discountYearly($payment, $sub, $amount, $remote, $started !== null)
+                : ['status' => 'canceled', 'description' => trim(($payment->description ?: 'Mensalidade').' (grátis pela indicação)')];
+            if ($remote && ! $yearly) {
+                $this->asaas->removePayment($remote);
+            }
+            DB::transaction(function () use ($reward, $account, $sub, $payment, $changes, $yearly, $amount) {
+                $payment->update($changes);
                 // A mensalidade grátis conta como paga: o próximo vencimento passa para o ciclo seguinte.
                 $next = $payment->due_date->copy()->addMonthNoOverflow();
-                if (! $sub->next_due_date || $next->gt($sub->next_due_date)) {
+                if (! $yearly && (! $sub->next_due_date || $next->gt($sub->next_due_date))) {
                     $sub->update(['next_due_date' => $next->toDateString()]);
                 }
-            }
-            $reward->update(['status' => 'applied', 'payment_id' => $payment->id, 'amount' => $amount, 'applied_at' => now()]);
-            ActivityLog::record('referral_reward_applied', $account, ['payment' => $payment->id, 'amount' => $amount, 'role' => $reward->role],
-                'Indicação: 1 mês grátis na cobrança de '.$payment->due_date->format('d/m/Y'), true);
+                $reward->update(['status' => 'applied', 'applied_at' => now()]);
+                ActivityLog::record('referral_reward_applied', $account, ['payment' => $payment->id, 'amount' => $amount, 'role' => $reward->role],
+                    'Indicação: 1 mês grátis na cobrança de '.$payment->due_date->format('d/m/Y'), true);
+            });
 
             return true;
         });
+    }
+
+    /** Fim da descrição da anuidade com o desconto da indicação: é por ele que se sabe, no Asaas, que ela já o tem. */
+    protected const YEARLY_NOTE = '(1 mês grátis pela indicação)';
+
+    /**
+     * O valor de um mês descontado da anuidade seguinte, no Asaas. Numa nova tentativa, a que já saiu com o desconto fica
+     * como está. Devolve o que muda na cobrança daqui.
+     *
+     * @return array{value: float, description: string}
+     */
+    protected function discountYearly(Payment $payment, Subscription $sub, float $amount, ?string $remote, bool $again): array
+    {
+        $there = $remote && $again ? $this->asaas->getPayment($remote) : [];
+        if (str_ends_with((string) ($there['description'] ?? ''), self::YEARLY_NOTE)) {
+            return ['value' => (float) $there['value'], 'description' => $there['description']];
+        }
+        $changes = ['value' => round((float) $payment->value - $amount, 2), 'description' => trim(($payment->description ?: 'Plano '.$sub->plan?->name).' '.self::YEARLY_NOTE)];
+        if ($remote) {
+            $this->asaas->updatePayment($remote, $changes);
+        }
+
+        return $changes;
     }
 
     /** Assinatura paga em vigor, com renovação (não cortesia, teste, pedido ou cancelada). */
@@ -277,26 +297,31 @@ class Referrals
 
     /**
      * Próxima mensalidade em aberto da assinatura (vence hoje ou depois e ainda não tem recompensa), conferida antes no
-     * Asaas: o webhook da cobrança gerada pode não ter chegado.
+     * Asaas: o webhook da cobrança gerada pode não ter chegado. Só entre as que o Asaas diz serem da assinatura: a avulsa,
+     * que aqui também fica ligada a ela, nunca sai de graça.
      */
     protected function nextPayment(Subscription $sub): ?Payment
     {
+        $ids = null;
         if ($sub->asaas_subscription_id && $this->asaas->configured()) {
+            $ids = [];
             self::$applying = true;
             try {
                 $list = $this->asaas->subscriptionPayments($sub->asaas_subscription_id, ['status' => 'PENDING'])['data'] ?? [];
                 foreach (is_array($list) ? $list : [] as $data) {
                     if (is_array($data) && is_string($data['id'] ?? null) && $data['id'] !== '') {
                         app(BillingService::class)->handleWebhook(['event' => 'PAYMENT_CREATED', 'payment' => $data + ['subscription' => $sub->asaas_subscription_id]]);
+                        $ids[] = $data['id'];
                     }
                 }
             } finally {
                 self::$applying = false;
             }
         }
-        $used = ReferralReward::where('status', 'applied')->whereNotNull('payment_id')->pluck('payment_id');
+        $used = ReferralReward::whereNotNull('payment_id')->pluck('payment_id');
 
         return Payment::where('subscription_id', $sub->id)->where('status', 'pending')->whereDate('due_date', '>=', Dates::today())
+            ->when($ids !== null, fn ($q) => $q->whereIn('asaas_payment_id', $ids))
             ->whereNotIn('id', $used)->orderBy('due_date')->orderBy('id')->first();
     }
 

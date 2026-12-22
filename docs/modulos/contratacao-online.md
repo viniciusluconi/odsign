@@ -51,7 +51,9 @@ para o administrador da conta, no lugar do item do menu lateral.
   aplicado pela fila (`ApplyReferralReward`, 5 tentativas): na **próxima mensalidade em aberto** da assinatura paga em
   vigor (conferida antes no Asaas, `GET /subscriptions/{id}/payments?status=PENDING`), mensal → a cobrança é excluída
   (`DELETE /payments/{id}`) e o próximo vencimento passa um mês; anual → a anuidade seguinte sai com o valor de um mês
-  descontado (`PUT /payments/{id}`, `AsaasClient::updatePayment`, nunca abaixo de R$ 5,00). Para o indicado, o mês
+  descontado (`PUT /payments/{id}`, `AsaasClient::updatePayment`, nunca abaixo de R$ 5,00). Vale só para as cobranças que
+  o Asaas diz serem da assinatura: a avulsa, que aqui também fica ligada a ela, nunca sai de graça. A mensalidade escolhida
+  fica gravada na recompensa antes da chamada: sem resposta do Asaas, a nova tentativa termina a mesma. Para o indicado, o mês
   grátis é o seguinte ao primeiro pago (o primeiro já foi pago quando a recompensa nasce). Sem assinatura paga (quem
   indicou está no Starter, em teste ou cortesia) ou sem mensalidade gerada, fica `pending` até a cobrança chegar pelo
   webhook (`Referrals::retryPending`). O programa desligado na hora do pagamento não concede nada.
@@ -69,7 +71,7 @@ para o administrador da conta, no lugar do item do menu lateral.
   Artigo da central: `ajuda.odsign.com.br/pt-BR/articles/indique-e-ganhe`.
 - **Ainda pendente (o programa já está ligado)**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
   novo (a documentação diz que não) e que o `PUT /payments/{id}` aceita o valor menor na anuidade já gerada.
-- **Testes**: `tests/Feature/ReferralTest.php`.
+- **Testes**: `tests/Feature/ReferralTest.php` e `ReferralMonthTest.php` (a avulsa fica de fora, resposta perdida, uma mensalidade por recompensa).
 - **Privacidade**: nenhum dado novo do cadastro (o código já era guardado na origem desde 18/11/2026); a ligação entre as
   contas e o uso do e-mail, domínio, celular e CPF/CNPJ para barrar a autoindicação devem ser citados na próxima revisão
   da Política de privacidade (texto legal: o dono revisa).
