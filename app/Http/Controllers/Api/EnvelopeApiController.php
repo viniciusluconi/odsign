@@ -203,7 +203,7 @@ class EnvelopeApiController extends Controller
     {
         $this->own($envelope);
 
-        return response()->json(['data' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))]);
+        return response()->json(['data' => $envelope->loadMissing('auditEvents.recipient')->auditEvents->map(fn ($a) => Presenter::audit($a))]);
     }
 
     public function download(Envelope $envelope, string $kind, DocumentStorage $storage)

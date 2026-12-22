@@ -207,7 +207,7 @@ class EnvelopeController extends Controller
     {
         $this->manage($request->user(), $envelope);
 
-        return response()->json(['data' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))->values()]);
+        return response()->json(['data' => $envelope->loadMissing('auditEvents.recipient')->auditEvents->map(fn ($a) => Presenter::audit($a))->values()]);
     }
 
     /** O documento enviado (PDF), para ver no app. */
