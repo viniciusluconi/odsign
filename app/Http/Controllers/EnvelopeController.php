@@ -27,6 +27,7 @@ use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
 use App\Support\Phone;
+use App\Support\PlanLocks;
 use App\Support\Presenter;
 use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
@@ -659,6 +660,8 @@ class EnvelopeController extends Controller
     public function duplicate(Envelope $envelope)
     {
         $this->authorizeView($envelope);
+        // Um modelo também não vira envelope por aqui sem Modelos no plano.
+        abort_if($envelope->is_template && ! feature('templates'), 403, PlanLocks::sentence(auth()->user(), 'templates') ?? 'Funcionalidade não disponível no seu plano.');
         $copy = $this->service->duplicate($envelope, auth()->user());
 
         return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia criada como rascunho.');

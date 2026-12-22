@@ -16,6 +16,8 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   - `templates.use` (`POST /modelos/{template}/usar`, portão `send`): cria o envelope a partir do modelo
     (`EnvelopeService::duplicate` com `fromTemplate`) e soma o uso.
   - `templates.duplicate` (`POST /modelos/{template}/copiar`, portão `send`): cópia do modelo com "(cópia)" no nome.
+  - `envelopes.duplicate` com o id de um modelo também exige `feature:templates` (403 com o plano que tem Modelos): o modelo
+    que sobrou de um plano maior continua guardado e pode ser excluído, mas não vira envelope.
   - `templates.destroy`: exclui de vez (02/12/2026), com confirmação antes; sem Lixeira, Restaurar nem Desfazer. O
     modelo sai com documentos, destinatários, campos e arquivos (`App\Services\Erasure::envelope`).
   - `envelopes.save-template` (`POST /envelopes/{envelope}/salvar-modelo`, `feature:templates` e portão `send`):
