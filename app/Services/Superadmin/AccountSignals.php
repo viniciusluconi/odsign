@@ -115,7 +115,7 @@ class AccountSignals
     /** @return array<int, int> envelopes enviados no mês por conta */
     public static function envelopesThisMonth(): array
     {
-        return Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())
+        return Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', Dates::monthStart())
             ->selectRaw('account_id, count(*) as c')->groupBy('account_id')->pluck('c', 'account_id')->map(fn ($c) => (int) $c)->all();
     }
 

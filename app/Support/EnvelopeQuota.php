@@ -21,7 +21,7 @@ class EnvelopeQuota
 
     public static function sentThisMonth(int $accountId): int
     {
-        return self::sentSince($accountId, now()->startOfMonth());
+        return self::sentSince($accountId, Dates::monthStart());
     }
 
     /** @return array<int, int> envios desde a data, por conta (só as que enviaram) */

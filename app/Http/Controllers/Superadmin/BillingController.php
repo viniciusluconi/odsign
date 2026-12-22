@@ -68,7 +68,7 @@ class BillingController extends Controller
             // Lembretes por SMS (antes do vencimento e em atraso): configuração e situação das ações de SMS.
             'reminders' => BillingReminders::settings() + (function () {
                 $sms = app(SmsService::class);
-                $month = now()->startOfMonth();
+                $month = Dates::monthStart();
 
                 return [
                     'sms_configured' => $sms->configured(),

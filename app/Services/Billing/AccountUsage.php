@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Models\Account;
 use App\Models\SmsMessage;
 use App\Models\WhatsappMessage;
+use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 
 /**
@@ -29,7 +30,7 @@ class AccountUsage
     /** @return array{envelopes: array{used: int, limit: int|null}, users: array{used: int, limit: int|null}, whatsapp: array{used: int, limit: int|null}, sms: array{used: int, limit: int|null}} */
     public function usage(Account $account): array
     {
-        $month = now()->startOfMonth();
+        $month = Dates::monthStart();
 
         return [
             'envelopes' => ['used' => EnvelopeQuota::sentSince($account->id, $month), 'limit' => $account->limit('max_envelopes_month')],

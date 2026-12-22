@@ -10,6 +10,7 @@ use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\FeatureManager;
+use App\Support\Dates;
 use App\Support\Hosting;
 use Illuminate\Validation\ValidationException;
 
@@ -63,7 +64,7 @@ class AiReadings
     {
         $stale = now()->subMinutes((int) config('ai.stale_minutes', 5));
 
-        return AiReading::where('account_id', $accountId)->where('created_at', '>=', now()->startOfMonth())
+        return AiReading::where('account_id', $accountId)->where('created_at', '>=', Dates::monthStart())
             ->where(fn ($q) => $q->where('status', 'done')->orWhereNotNull('input_tokens')
                 ->orWhere(fn ($p) => $p->where('status', 'pending')->where('created_at', '>=', $stale)))
             ->count();

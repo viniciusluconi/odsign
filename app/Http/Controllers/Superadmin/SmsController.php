@@ -13,6 +13,7 @@ use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
+use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,7 +35,7 @@ class SmsController extends Controller
 
     public function index(Request $request): Response
     {
-        $start = now()->startOfMonth();
+        $start = Dates::monthStart();
         // toBase(): no Collection do Eloquent, except() filtra por chave primária (estes grupos não têm id) e zerava o mês.
         $monthly = SmsMessage::where('created_at', '>=', $start)->selectRaw('status, count(*) as total, sum(segments) as parts')->groupBy('status')->get()->toBase()->keyBy('status');
         $fallback = SmsMessage::where('created_at', '>=', $start)->whereNotNull('attempts')->whereNotIn('status', ['failed', 'skipped', 'canceled'])->get(['id', 'provider', 'attempts'])->filter->usedFallback()->count();
@@ -71,7 +72,7 @@ class SmsController extends Controller
     protected function providerRows(): array
     {
         $providers = $this->sms->providers();
-        $month = SmsMessage::where('created_at', '>=', now()->startOfMonth())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
+        $month = SmsMessage::where('created_at', '>=', Dates::monthStart())->whereNotNull('provider')->whereNotIn('status', ['failed', 'skipped', 'canceled', 'queued'])
             ->selectRaw('provider, count(*) as total')->groupBy('provider')->pluck('total', 'provider');
         $rows = [];
         foreach ($providers->order() as $i => $key) {
@@ -155,7 +156,7 @@ class SmsController extends Controller
             'measure' => SmsText::measure($preview),
             'ready' => $status['ready'],
             'issues' => $status['issues'],
-            'sent_month' => SmsMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
+            'sent_month' => SmsMessage::where('action', $key)->where('created_at', '>=', Dates::monthStart())->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
         ];
     }
 
