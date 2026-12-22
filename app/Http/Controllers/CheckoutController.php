@@ -362,9 +362,10 @@ class CheckoutController extends Controller
             $changed = preg_replace('/\D/', '', (string) $account->document) !== preg_replace('/\D/', '', $data['document']);
             $account->update(['document' => self::formatDocument($data['document'])]);
             $account->refresh();
-            // Cliente do Asaas criado antes, sem o documento: recebe o CPF ou CNPJ agora (sem ele não há cobrança).
+            // Cliente do Asaas criado antes, sem o documento: recebe o CPF ou CNPJ agora (sem ele não há cobrança). Se falhar, a
+            // própria contratação mostra o erro do Asaas.
             if ($changed) {
-                $this->billing()->syncCustomerDocument($account);
+                rescue(fn () => $this->billing()->syncCustomer($account), report: false);
             }
         }
         $plan = Plan::findOrFail($data['plan_id']);

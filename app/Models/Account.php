@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\SyncAsaasCustomer;
 use App\Models\Concerns\LogsActivity;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 
 class Account extends Model
 {
@@ -62,6 +64,12 @@ class Account extends Model
         static::updated(function (Account $account) {
             if ($account->wasChanged(['plan_id', 'status', 'custom_limits'])) {
                 app(WebhookDispatcher::class)->accountChanged($account);
+            }
+        });
+        // O cliente do Asaas acompanha os dados de cobrança da conta, de onde quer que eles mudem.
+        static::updated(function (Account $account) {
+            if ($account->asaas_customer_id && $account->wasChanged(['name', 'document', 'email'])) {
+                rescue(fn () => Bus::dispatch(new SyncAsaasCustomer($account->id)));
             }
         });
     }

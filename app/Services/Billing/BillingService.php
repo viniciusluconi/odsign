@@ -14,6 +14,7 @@ use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
+use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
@@ -67,12 +68,7 @@ class BillingService
         if ($account->asaas_customer_id) {
             return $account->asaas_customer_id;
         }
-        $customer = $this->asaas->createCustomer(array_filter([
-            'name' => $account->name,
-            'cpfCnpj' => preg_replace('/\D/', '', (string) $account->document) ?: null,
-            'email' => $account->email,
-            'externalReference' => (string) $account->id,
-        ]));
+        $customer = $this->asaas->createCustomer(self::customerData($account) + ['externalReference' => (string) $account->id]);
         $id = $this->remoteId($customer);
         $account->update(['asaas_customer_id' => $id]);
 
@@ -80,21 +76,23 @@ class BillingService
     }
 
     /**
-     * CPF ou CNPJ informado agora (página de pagamento) para uma conta cujo cliente do Asaas já existe: o cliente pode ter
-     * sido criado sem documento (assinatura pelo painel antes do cadastro completo) e o Asaas não gera cobrança sem ele.
-     * Falha não impede nada: se o Asaas ainda recusar, a contratação devolve a mensagem dele.
+     * Leva os dados atuais da conta ao cliente do Asaas: as cobranças saem no nome e no documento dele e chegam ao e-mail
+     * dele. Trocados na conta, vão pela fila (SyncAsaasCustomer); na página de pagamento, na hora, porque sem o documento o
+     * Asaas não gera a cobrança.
+     *
+     * @throws AsaasRequestException
      */
-    public function syncCustomerDocument(Account $account): void
+    public function syncCustomer(Account $account): void
     {
-        $digits = preg_replace('/\D/', '', (string) $account->document);
-        if (! $account->asaas_customer_id || ! $digits || ! $this->asaas->configured()) {
-            return;
+        if ($account->asaas_customer_id && $this->asaas->configured()) {
+            $this->asaas->updateCustomer($account->asaas_customer_id, self::customerData($account));
         }
-        try {
-            $this->asaas->updateCustomer($account->asaas_customer_id, ['cpfCnpj' => $digits]);
-        } catch (\Throwable) {
-            // segue: a cobrança mostra o erro do Asaas, se houver
-        }
+    }
+
+    /** @return array<string, string> só o que está preenchido: campo vazio aqui não apaga o de lá */
+    protected static function customerData(Account $account): array
+    {
+        return array_filter(['name' => $account->name, 'cpfCnpj' => TaxId::normalize($account->document), 'email' => $account->email]);
     }
 
     /**
