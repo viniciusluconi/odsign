@@ -230,6 +230,7 @@ class DocxConversionTest extends TestCase
             && $p->command[0] === '/usr/bin/soffice'
             && in_array('-env:UserInstallation=file://'.$p->path.'/perfil', $p->command, true)
             && str_contains($p->command[4], '"ExportFormFields":{"type":"boolean","value":"false"}')
+            && [$p->environment['http_proxy'], $p->environment['https_proxy'], $p->environment['no_proxy']] === ['http://127.0.0.1:9', 'http://127.0.0.1:9', '']
             && end($p->command) === $p->path.'/documento.docx');
         $this->assertCount(1, $folders);
         $this->assertDirectoryDoesNotExist($folders[0], 'a pasta com a cópia do documento é apagada');
@@ -243,6 +244,22 @@ class DocxConversionTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])
             ->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::FAILED);
         $this->assertDirectoryDoesNotExist($folders[1]);
+    }
+
+    public function test_the_converter_container_has_no_way_out(): void
+    {
+        $service = fn (string $name, string $file = 'docker-compose.yml') => preg_match('/^  '.$name.':\\n((?:    .*\\n|\\n)+)/m', (string) file_get_contents(base_path($file)), $m) ? $m[1] : '';
+        $converter = $service('gotenberg');
+        $this->assertStringContainsString("    networks: [conversao]\n", $converter);
+        $this->assertStringContainsString('LIBREOFFICE_DENY_PRIVATE_IPS: "true"', $converter);
+        $this->assertStringContainsString('LIBREOFFICE_DENY_PUBLIC_IPS: "true"', $converter);
+        $this->assertStringNotContainsString('ports:', $converter.$service('gotenberg', 'docker-compose.override.yml'));
+        $this->assertStringContainsString("\n  conversao:\n    internal: true\n", (string) file_get_contents(base_path('docker-compose.yml')));
+        // Quem converte está nas duas redes; os outros serviços, só na de sempre.
+        foreach (['app', 'queue', 'scheduler'] as $name) {
+            $this->assertStringContainsString("    networks: [default, conversao]\n", $service($name), $name);
+        }
+        $this->assertStringNotContainsString('conversao', $service('postgres').$service('waha').$service('waf', 'docker-compose.override.yml'));
     }
 
     public function test_local_libreoffice_runs_again_once_when_it_only_created_the_profile(): void

@@ -40,6 +40,7 @@ services:
         max-size: 10m
         max-file: "3"
     restart: unless-stopped
+    networks: [default, conversao]
     ports:
       - "8000:8000"
     environment:
@@ -94,6 +95,7 @@ services:
     stop_grace_period: 310s
     environment:
       GOTENBERG_URL: http://gotenberg:3000
+    networks: [default, conversao]
     depends_on: [app]
     restart: unless-stopped
 
@@ -118,9 +120,12 @@ services:
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan schedule:work
+    networks: [default, conversao]
     depends_on: [app]
     restart: unless-stopped
 
+  # Word para PDF. O arquivo é de quem envia e pode citar imagens e estilos de outros endereços: o conversor não busca nenhum, e
+  # fica numa rede só dele com o app, a fila e o agendador, sem saída e sem porta publicada.
   gotenberg:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
@@ -128,8 +133,10 @@ services:
     volumes:
       # Fontes do Word que a imagem não tem, com a parecida que ela tem (docs/modulos/docx-conversion.md).
       - ./docker/gotenberg/fontes.conf:/etc/fonts/conf.d/99-odsign.conf:ro
-    ports:
-      - "3000:3000"
+    environment:
+      LIBREOFFICE_DENY_PRIVATE_IPS: "true"
+      LIBREOFFICE_DENY_PUBLIC_IPS: "true"
+    networks: [conversao]
 
   # WhatsApp por QR Code (15/12/2026, docs/integracoes/whatsapp.md › Método QR Code): o WAHA com o motor GOWS
   # (whatsmeow, sem navegador). Nasce desligado (profile waha): `docker compose --profile waha up -d waha`. Sem porta
@@ -160,6 +167,9 @@ volumes:
   postgres19_data:
   waha_sessions:
 
+networks:
+  conversao:
+    internal: true
 
 secrets:
   postgres_admin:

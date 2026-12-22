@@ -35,8 +35,6 @@ services:
     stop_grace_period: 2m
   gotenberg:
     container_name: odsign-prod-gotenberg
-    ports: !override
-      - "127.0.0.1:3000:3000"
     restart: unless-stopped
   waf:
     container_name: odsign-prod-waf

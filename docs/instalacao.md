@@ -32,11 +32,13 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 ```
 
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
-Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
+Serviços: app :8000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026) e
-`scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não
-responde não seguram códigos, convites e avisos.
+`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026),
+`scheduler` (agendador) e `gotenberg` (Word para PDF, numa rede só com o app, as filas e o agendador e sem saída para a internet,
+22/12/2026; para falar com ele fora do Compose: `docker compose exec app curl http://gotenberg:3000/health`). Com os dois
+processos da fila, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não responde não seguram códigos,
+convites e avisos.
 
 Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
 iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os

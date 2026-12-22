@@ -63,6 +63,11 @@ guardado ao lado (`documents.original_path`); o download "Documento original" é
 - **LibreOffice local** (só sem `GOTENBERG_URL`): roda sem shell (`Process` com a lista de argumentos), numa pasta
   temporária própria com o perfil dentro (`-env:UserInstallation`: duas conversões simultâneas com o perfil padrão
   falham) e `HOME` nela. A pasta, com a cópia do documento do cliente, é apagada no fim, com sucesso ou falha.
+- **O conversor não busca nada fora do arquivo** (22/12/2026): imagem ou estilo que o documento só cita por endereço (comum
+  em contratos gerados por outros sistemas, com um pedaço em HTML dentro) não entra no PDF, e a pessoa vê isso em Preparar; a
+  imagem que está dentro do arquivo entra como sempre. No Docker, o `gotenberg` tem as opções `LIBREOFFICE_DENY_*` e fica na
+  rede `conversao`, sem saída e sem porta publicada, só com o `app`, a `queue` e o `scheduler` (serviço novo que converta
+  documento precisa entrar nela); no LibreOffice local, o processo roda com o proxy numa porta fechada.
 - Temporários: o PDF convertido e o normalizado são apagados por `addDocument` depois de lidos; só o original e o PDF
   final ficam no armazenamento de documentos (`DocumentStorage`).
 - Documentos só mudam no rascunho, no modelo e na correção sem assinaturas (`assertDocumentsEditable`), antes de
