@@ -29,6 +29,7 @@ class AuditEvent extends Model
         'copy_sent' => 'Cópia enviada',
         'access_code_failed' => 'Falha no código de acesso',
         'access_code_verified' => 'Código de acesso confirmado',
+        'not_sent' => 'E-mail não enviado',
         'delivery_failed' => 'E-mail não entregue',
         'whatsapp_sent' => 'WhatsApp enviado',
         'whatsapp_code_sent' => 'Código enviado (WhatsApp)',

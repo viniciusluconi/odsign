@@ -74,6 +74,9 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
             : ($this->about ? app(QueuedNotices::class)->obsoleteMail($this->about, $to) : null);
         if ($why) {
             Log::info('E-mail da fila não enviado', array_filter(['envelope' => $this->about['envelope'] ?? null, 'reason' => $why]));
+            if ($this->about) {
+                app(QueuedNotices::class)->notSent($this->about, $to, $why);
+            }
 
             return null;
         }

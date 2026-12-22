@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\Cache;
  * - Antes de sair, confere se o aviso ainda faz sentido: a fila pode voltar horas depois, com o envelope anulado, a pessoa já
  *   tendo assinado ou trocada na correção, e os avisos parados não chegam todos de uma vez.
  * - A trilha só diz que o convite saiu pelo WhatsApp ou por SMS depois que o canal o aceitou, com a hora em que isso
- *   aconteceu. O e-mail entra na trilha ao ir para a fila; recusado, a recusa também entra (EnvelopeAlerts::mailFailed).
+ *   aconteceu. O e-mail entra na trilha ao ir para a fila; se não sai (notSent) ou é recusado (EnvelopeAlerts::mailFailed), a
+ *   trilha diz também isso.
  */
 class QueuedNotices
 {
@@ -181,6 +182,25 @@ class QueuedNotices
             in_array($about['action'], self::ASKS, true) && Recipient::whereKey($about['recipient'])->where('sent_at', '>', $at->copy()->addSeconds(2))->exists() => 'um convite mais novo saiu no lugar',
             default => null,
         };
+    }
+
+    /**
+     * O e-mail que perdeu o sentido na fila: a trilha registrou o envio, então registra também que ele não saiu.
+     *
+     * @param  array{notice: string, action: string, envelope: string, recipient: int}  $about
+     */
+    public function notSent(array $about, string $to, string $why): void
+    {
+        [$e, $r] = $this->find($about['envelope'], $about['recipient']);
+        if ($e && $r && self::TRAIL[$about['notice']][0]) {
+            $this->audit->system($e, 'not_sent', self::mailName($about['action'])." a {$r->name} [{$to}] não saiu: {$why}", $r);
+        }
+    }
+
+    /** O aviso por e-mail, para a trilha dizer que ele não saiu ou não chegou. */
+    public static function mailName(string $action): string
+    {
+        return (['signing_invite' => 'Convite', 'signing_reminder' => 'Lembrete'][$action] ?? 'Aviso de documento concluído').' por e-mail';
     }
 
     /** Em correção, o convite que ainda não saiu espera: enviada, sai o novo no lugar; desistindo dela, sai este mesmo. */

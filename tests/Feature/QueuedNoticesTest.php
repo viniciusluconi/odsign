@@ -145,6 +145,10 @@ class QueuedNoticesTest extends TestCase
         $this->workFor(60);
         $this->assertSame(['ana@teste.test: Contrato de teste'], $this->mails());
         $this->assertLessThanOrEqual(1, $this->whatsappTexts()->count());
+        // A trilha registrou os lembretes por e-mail ao pôr na fila: registra também que não saíram.
+        $ana = $env->recipients->firstWhere('name', 'Ana');
+        $this->assertSame(['sent', 'reminder_sent', 'reminder_sent', 'reminder_sent', 'not_sent', 'not_sent', 'not_sent'], $this->trail($ana));
+        $this->assertSame('Lembrete por e-mail a Ana [ana@teste.test] não saiu: outro aviso acabou de sair para a mesma pessoa', AuditEvent::where('action', 'not_sent')->first()->description);
     }
 
     /** Com o convite ainda esperando pelo número, o reenvio e o lembrete não põem outro na fila nem mandam a pessoa para o fim. */
