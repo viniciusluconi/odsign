@@ -15,6 +15,7 @@ import { useDialogFocus } from '@/composables/useDialogFocus';
 import { http } from '@/lib/http';
 import {
     CameraError,
+    captureFailure,
     FrameAnalyzer,
     captureSharpest,
     cropFor,
@@ -223,7 +224,7 @@ async function shoot() {
             step.value = 'camera';
         }
     } catch (e) {
-        rejection.value = (e as Error).message || 'Não foi possível enviar a foto. Tente de novo.';
+        rejection.value = captureFailure(e);
         step.value = 'camera';
     } finally {
         busy.value = false;

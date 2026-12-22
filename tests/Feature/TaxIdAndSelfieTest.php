@@ -12,6 +12,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Identity\CardFinder;
 use App\Services\Identity\FaceDetector;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Storage\DocumentStorage;
@@ -21,13 +22,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
  * CPF ou CNPJ antes de assinar (opção marcada por padrão em Preparar) e a forma de autenticação "Selfie com
  * documento" (câmera frontal, rosto na moldura oval e documento ao lado). As selfies dos testes são desenhadas com GD:
- * rostos sombreados que o detector (pico) reconhece, sem foto de pessoa real no repositório. O OCR é simulado.
+ * rostos sombreados que o detector reconhece, sem foto de pessoa real no repositório. O OCR é simulado.
  */
 class TaxIdAndSelfieTest extends TestCase
 {
@@ -291,17 +293,18 @@ class TaxIdAndSelfieTest extends TestCase
 
     // ---------------------------------------------------------------- selfie com documento
 
-    public function test_face_detector_finds_the_face_and_the_photo_printed_on_the_document(): void
+    public function test_face_detector_finds_the_face_even_tilted_and_nothing_in_a_photo_without_one(): void
     {
         $detector = app(FaceDetector::class);
         $this->assertTrue($detector->available());
-        $img = imagecreatefromjpeg($this->selfiePhoto()->getRealPath());
-        $faces = $detector->detect($img, 360, 0.05);
-        $this->assertNotEmpty($faces);
-        $this->assertEqualsWithDelta(450, $faces[0]['x'], 25, 'o rosto da pessoa');
-        $this->assertEqualsWithDelta(215, $faces[0]['y'], 25);
-        $this->assertGreaterThan(150, $faces[0]['size']);
-        $this->assertTrue(collect($faces)->contains(fn ($f) => abs($f['x'] - 80) < 20 && $f['size'] < 80), 'a foto do titular no documento');
+        foreach ([0, -34, 20] as $tilt) {
+            $faces = $detector->detect(imagecreatefromjpeg($this->selfiePhoto(tilt: $tilt)->getRealPath()));
+            $this->assertCount(1, $faces, 'o rosto da pessoa');
+            $this->assertEqualsWithDelta(450, $faces[0]['x'], 25);
+            $this->assertEqualsWithDelta(215, $faces[0]['y'], 25);
+            $this->assertEqualsWithDelta(200, $faces[0]['size'], 40);
+        }
+        $this->assertSame([], $detector->detect(imagecreatefromjpeg($this->selfiePhoto(face: 0)->getRealPath())));
 
         $blank = imagecreatetruecolor(640, 450);
         imagefill($blank, 0, 0, imagecolorallocate($blank, 190, 196, 205));
@@ -397,15 +400,7 @@ class TaxIdAndSelfieTest extends TestCase
         auth()->logout();
         $this->post(route('signing.consent', $t));
 
-        // Cabeça inclinada: a busca comum não acha o rosto da pessoa.
-        $tilted = $this->selfiePhoto(tilt: -34);
-        $found = app(FaceDetector::class)->detect(imagecreatefromjpeg($tilted->getRealPath()), 360, 0.12);
-        $this->assertFalse(collect($found)->contains(fn ($f) => $f['size'] > 115), 'a foto só serve se a busca comum falhar');
-        $this->captureSelfie($t, $tilted)->assertOk()->assertJson(['accepted' => true]);
-        $face = IdentityDocument::sole()->analysis['face'];
-        $this->assertNotEmpty($face['tilt']);
-        $this->assertEqualsWithDelta(450 / 640, $face['x'], 0.06, 'a posição é a da foto sem o giro');
-        $this->assertEqualsWithDelta(215 / 450, $face['y'], 0.09);
+        $this->captureSelfie($t, $this->selfiePhoto(tilt: -34))->assertOk()->assertJson(['accepted' => true]);
 
         // Rosto e documento em lados trocados: o rosto na moldura do documento é o da pessoa, pelo tamanho.
         $swapped = ['face' => [0.03, 0.06, 0.36, 0.86], 'card' => [0.55, 0.3, 0.4, 0.4]];
@@ -413,6 +408,79 @@ class TaxIdAndSelfieTest extends TestCase
         $this->assertSame('left', IdentityDocument::sole()->analysis['card']['source']);
         // E, sem o rosto da pessoa, a foto impressa no documento não conta como o rosto dela.
         $this->captureSelfie($t, $this->selfiePhoto(face: 0))->assertOk()->assertJson(['accepted' => false, 'reason' => 'no_face']);
+    }
+
+    /** @return list<array{string, bool}> */
+    public static function scenes(): array
+    {
+        // [cena na moldura do documento, é um documento?]
+        return [['card', true], ['green card', true], ['tilted card', true], ['bricks', false], ['two lines', false], ['foliage', false]];
+    }
+
+    #[DataProvider('scenes')]
+    public function test_only_a_whole_card_counts_as_the_document(string $scene, bool $document): void
+    {
+        mt_srand(11);
+        $im = imagecreatetruecolor(640, 450);
+        imagefill($im, 0, 0, imagecolorallocate($im, 192, 196, 204));
+        $c = fn (int $r, int $g, int $b) => imagecolorallocate($im, $r, $g, $b);
+        if (str_contains($scene, 'card')) {
+            // O RG verde claro, com letras fracas, sumia para o critério antigo, que pedia letras de alto contraste.
+            [$paper, $ink] = $scene === 'green card' ? [$c(158, 186, 160), $c(132, 158, 136)] : [$c(214, 232, 214), $c(25, 30, 40)];
+            $card = imagecreatetruecolor(210, 132);
+            imagefill($card, 0, 0, $paper);
+            for ($y = 16; $y < 116; $y += 14) {
+                for ($x = 14; $x < 190; $x += mt_rand(10, 18)) {
+                    imagefilledrectangle($card, $x, $y, $x + mt_rand(4, 8), $y + mt_rand(4, 7), $ink);
+                }
+            }
+            $card = $scene === 'tilted card' ? imagerotate($card, 13, $c(192, 196, 204)) : $card;
+            imagecopy($im, $card, 145 - intdiv(imagesx($card), 2), 256 - intdiv(imagesy($card), 2), 0, 0, imagesx($card), imagesy($card));
+        } elseif ($scene === 'bricks') {
+            for ($y = 0, $row = 0; $y < 450; $y += 60, $row++) {
+                imagefilledrectangle($im, 0, $y, 330, $y + 3, $c(120, 110, 105));
+                for ($x = $row % 2 ? 0 : 60; $x < 330; $x += 120) {
+                    imagefilledrectangle($im, $x, $y, $x + 3, $y + 60, $c(120, 110, 105));
+                }
+            }
+        } elseif ($scene === 'two lines') {
+            // Batente de porta e rodapé: duas bordas retas com textura, que o critério antigo aceitava.
+            imagefilledrectangle($im, 0, 330, 330, 449, $c(120, 90, 70));
+            imagefilledrectangle($im, 0, 0, 60, 449, $c(120, 90, 70));
+        } else {
+            for ($i = 0; $i < 900; $i++) {
+                imagefilledellipse($im, mt_rand(0, 320), mt_rand(0, 449), mt_rand(5, 26), mt_rand(5, 26), $c(mt_rand(20, 110), mt_rand(70, 170), mt_rand(20, 80)));
+            }
+        }
+        $found = app(CardFinder::class)->find($im, ['x' => 40, 'y' => 190, 'w' => 210, 'h' => 132]);
+        $this->assertSame($document, $found && $found['score'] >= IdDocumentService::CARD_MIN_SCORE, json_encode($found));
+    }
+
+    public function test_the_person_is_told_what_was_not_identified_and_to_try_again(): void
+    {
+        $this->noOcr();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie', 'require_tax_id' => false])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        foreach ([
+            'no_face' => [$this->selfiePhoto(face: 0), 'Não identificamos seu rosto: a foto não ficou boa.'],
+            'no_document' => [$this->selfiePhoto(card: false), 'Não identificamos o documento: a foto não ficou boa.'],
+            'no_face_no_document' => [$this->selfiePhoto(face: 0, card: false), 'Não identificamos seu rosto nem o documento: a foto não ficou boa.'],
+        ] as $reason => [$photo, $start]) {
+            $message = $this->captureSelfie($t, $photo)->assertOk()->assertJson(['accepted' => false, 'reason' => $reason])->json('message');
+            $this->assertStringStartsWith($start, $message);
+            $this->assertStringEndsWith('tente de novo.', $message);
+        }
+        // Mesmo com o limite mais tolerante depois de duas recusas, a foto sem documento continua voltando.
+        foreach (range(1, 3) as $i) {
+            $this->captureSelfie($t, $this->selfiePhoto(card: false))->assertOk()->assertJson(['accepted' => false, 'reason' => 'no_document']);
+        }
+        $this->assertSame(0, IdentityDocument::count());
+        $this->captureSelfie($t, $this->selfiePhoto())->assertOk()->assertJson(['accepted' => true]);
     }
 
     public function test_selfie_capture_is_only_for_the_selfie_signer_while_signing_and_tolerates_malformed_guides(): void

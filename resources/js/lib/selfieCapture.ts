@@ -11,16 +11,17 @@
  *   vídeo fica espelhado, como num espelho: a mão esquerda aparece à esquerda. Quem segura o celular com a direita segura
  *   o documento com a esquerda, por isso o cartão começa à esquerda; o lado troca sozinho quando o rosto fica do outro
  *   lado da tela (e pelo botão da tela).
- * - A cada ~150 ms: o rosto (detector pico, resources/js/lib/faceDetect.ts) é medido contra a oval (longe, perto, fora
- *   do centro, luz), com folga: o rosto pode passar um pouco da oval. O documento conta quando a moldura dele mostra as
- *   bordas retas do cartão (junto às linhas ou um pouco para dentro) ou a foto do titular impressa nele (um rosto
- *   pequeno, achado pelo mesmo detector). Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão
+ * - A cada ~150 ms: o rosto (resources/js/lib/faceDetect.ts) é medido contra a oval (longe, perto, fora do centro, luz),
+ *   com folga: o rosto pode passar um pouco da oval. O documento conta quando há perto da moldura dele o retângulo de um
+ *   cartão (resources/js/lib/cardFinder.ts) ou a foto do titular impressa nele (um rosto pequeno, achado pelo mesmo
+ *   detector). São as mesmas contas do servidor, para a moldura verde não ser recusada depois. Mensagens na ordem do que mais atrapalha; as molduras ficam verdes quando estão
  *   boas, mas a foto só sai pelo botão Tirar a foto.
  * - A foto é o recorte das duas molduras, do quadro do vídeo SEM espelhar (o texto do documento fica legível), com a
  *   posição das molduras (`guides`) em frações da foto. O servidor refaz tudo (app/Services/Identity).
  */
 import { CARD_RATIO, FrameAnalyzer, expand, toVideoRect, type FrameReport, type Rect } from '@/lib/idCapture';
-import { FaceTracker, loadFaceDetector, toGray, type Face } from '@/lib/faceDetect';
+import { CARD_MARGIN_X, CARD_MARGIN_Y, CARD_WIDTH, findCard } from '@/lib/cardFinder';
+import { FACE_INPUT, loadFaceDetector, type Face, type FaceDetector } from '@/lib/faceDetect';
 
 /** Lado da tela (espelhada) em que fica a moldura do documento. */
 export type CardSide = 'left' | 'right';
@@ -94,9 +95,8 @@ export const SELFIE_LIVE = {
     /** Luz no rosto (0–255) e diferença para o fundo que indica luz forte atrás da pessoa. */
     faceDark: 55,
     backlight: 55,
-    /** Cartão: conteúdo e bordas em qualquer ponto da moldura. */
-    cardDensity: 0.01,
-    cardSides: 2,
+    /** Cartão: pontuação do retângulo (um pouco acima do mínimo do servidor, IdDocumentService::CARD_MIN_SCORE) e reflexo. */
+    cardScore: 0.3,
     cardGlare: 0.12,
     /** Movimento do rosto entre quadros (fração da oval). */
     maxMove: 0.1,
@@ -122,7 +122,9 @@ export interface FaceReport {
 export interface SelfieReport {
     face: FaceReport;
     card: FrameReport;
-    /** A foto do titular impressa no documento apareceu na moldura do documento. */
+    /** Pontuação do retângulo mais parecido com um documento perto da moldura (null sem nenhum). */
+    cardScore: number | null;
+    /** A foto do titular impressa no documento apareceu na moldura dele (só procurada sem o retângulo). */
     docPhoto: boolean;
     faceOk: boolean;
     cardOk: boolean;
@@ -132,24 +134,44 @@ const NO_FACE: FaceReport = { found: false, x: 0, y: 0, size: 0, ratio: 0, dx: 0
 
 const inside = (x: number, y: number, r: Rect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
-export class SelfieAnalyzer {
+/** Pixels da área `r` do vídeo reduzida a w × h (`mirrored`: no sentido da tela). */
+class Sampler {
     private canvas = document.createElement('canvas');
     private ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+
+    read(video: HTMLVideoElement, r: Rect, w: number, h: number, mirrored = false): Uint8ClampedArray {
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+            this.canvas.width = w;
+            this.canvas.height = h;
+        }
+        this.ctx.imageSmoothingQuality = 'high';
+        this.ctx.setTransform(mirrored ? -1 : 1, 0, 0, 1, mirrored ? w : 0, 0);
+        this.ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, w, h);
+        return this.ctx.getImageData(0, 0, w, h).data;
+    }
+}
+
+/** Luminosidade (0–255) de cada pixel, com os pesos do servidor. */
+function luminosity(rgba: Uint8ClampedArray): Uint8Array {
+    const out = new Uint8Array(rgba.length / 4);
+    for (let i = 0, p = 0; i < out.length; i++, p += 4) out[i] = rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114;
+    return out;
+}
+
+export class SelfieAnalyzer {
     private card = new FrameAnalyzer();
-    private tracker: FaceTracker | null = null;
-    /** Foto do titular no documento: o mesmo detector, numa versão maior da moldura do documento. */
-    private docTracker: FaceTracker | null = null;
-    private docCanvas = document.createElement('canvas');
-    private docCtx = this.docCanvas.getContext('2d', { willReadFrequently: true })!;
+    private detect: FaceDetector | null = null;
+    private faceSampler = new Sampler();
+    private cardSampler = new Sampler();
+    private photoSampler = new Sampler();
     private last: Face | null = null;
+    private lastScore: number | null = null;
     /** O detector de rosto carregou (sem ele, só o cartão é analisado e o botão libera em 3 s). */
     ready = false;
 
     async load(): Promise<boolean> {
         try {
-            const classify = await loadFaceDetector();
-            this.tracker = new FaceTracker(classify);
-            this.docTracker = new FaceTracker(classify, 3);
+            this.detect = await loadFaceDetector();
             this.ready = true;
         } catch {
             this.ready = false;
@@ -159,18 +181,21 @@ export class SelfieAnalyzer {
 
     reset(): void {
         this.card.reset();
-        this.tracker?.reset();
-        this.docTracker?.reset();
         this.last = null;
+        this.lastScore = null;
     }
 
     /** Analisa o quadro atual: o rosto no quadro todo (`area` = onde ele aparece na tela) e o cartão na moldura dele. */
     analyze(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean, area: Rect): SelfieReport {
         const face = this.face(video, guides, mirrored, area);
         const cardRect = toVideoRect(video, guides.card, mirrored, 'contain', VIDEO_POS_Y);
-        const card = this.card.analyze(video, cardRect, true);
-        const docPhoto = this.docPhoto(video, cardRect);
+        const card = this.card.analyze(video, cardRect);
         const L = SELFIE_LIVE;
+        // Vale o melhor dos dois últimos quadros: um tremor não apaga a moldura verde.
+        const score = this.cardScore(video, cardRect);
+        const cardScore = Math.max(score ?? -Infinity, this.lastScore ?? -Infinity);
+        this.lastScore = score;
+        const docPhoto = cardScore < L.cardScore && this.docPhoto(video, cardRect);
         const faceOk =
             face.found &&
             face.ratio >= L.minFace &&
@@ -179,23 +204,24 @@ export class SelfieAnalyzer {
             Math.abs(face.dy) <= L.maxOffsetY &&
             face.brightness >= L.faceDark &&
             !(face.brightness < 75 && face.frame - face.brightness > L.backlight);
-        const cardOk = card.density >= L.cardDensity && card.glare <= L.cardGlare && (card.sides >= L.cardSides || docPhoto);
-        return { face, card, docPhoto, faceOk, cardOk };
+        const cardOk = card.glare <= L.cardGlare && (cardScore >= L.cardScore || docPhoto);
+        return { face, card, cardScore: score, docPhoto, faceOk, cardOk };
+    }
+
+    /** O retângulo de um documento perto da moldura, medido como no servidor (CardFinder::find). */
+    private cardScore(video: HTMLVideoElement, rect: Rect): number | null {
+        const r = expand(rect, CARD_MARGIN_X, CARD_MARGIN_Y, video.videoWidth, video.videoHeight);
+        if (r.w < 60 || r.h < 40) return null;
+        const h = Math.min(2 * CARD_WIDTH, Math.max(24, Math.round((r.h * CARD_WIDTH) / r.w)));
+        return findCard(luminosity(this.cardSampler.read(video, r, CARD_WIDTH, h)), CARD_WIDTH, h, (rect.w * CARD_WIDTH) / r.w);
     }
 
     /** A foto do titular impressa no documento (um rosto pequeno) aparece na moldura do documento? */
     private docPhoto(video: HTMLVideoElement, rect: Rect): boolean {
-        if (!this.docTracker || rect.w < 8 || rect.h < 8) return false;
+        if (!this.detect || rect.w < 8 || rect.h < 8) return false;
         const r = expand(rect, 0.06, 0.06, video.videoWidth, video.videoHeight);
-        const w = 180;
-        const h = Math.max(40, Math.round((w * r.h) / r.w));
-        if (this.docCanvas.width !== w || this.docCanvas.height !== h) {
-            this.docCanvas.width = w;
-            this.docCanvas.height = h;
-        }
-        this.docCtx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, w, h);
-        const gray = toGray(this.docCtx.getImageData(0, 0, w, h).data, w, h);
-        return this.docTracker.detect(gray, h, w, 22, Math.round(h * 0.9), 15).length > 0;
+        const h = Math.min(FACE_INPUT, Math.max(16, Math.round((FACE_INPUT * r.h) / r.w)));
+        return this.detect(this.photoSampler.read(video, r, FACE_INPUT, h), FACE_INPUT, h).some((f) => f.size < h * 0.9);
     }
 
     /**
@@ -204,27 +230,18 @@ export class SelfieAnalyzer {
      * um rosto) e com pelo menos 30% da oval (rostos pequenos ao fundo ficam de fora).
      */
     private face(video: HTMLVideoElement, guides: SelfieGuides, mirrored: boolean, area: Rect): FaceReport {
-        if (!this.tracker || !area.w || !area.h) return NO_FACE;
-        // Lado menor com ~200 px: o rosto na oval fica com 90 a 150 px, de sobra para o detector e leve no celular.
-        const k = 200 / Math.min(area.w, area.h);
-        const w = Math.max(60, Math.round(area.w * k));
-        const h = Math.max(60, Math.round(area.h * k));
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-            this.canvas.width = w;
-            this.canvas.height = h;
-        }
-        this.ctx.setTransform(mirrored ? -1 : 1, 0, 0, 1, mirrored ? w : 0, 0);
-        this.ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, 0, 0, w, h);
-        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        const px = this.ctx.getImageData(0, 0, w, h).data;
-        const gray = toGray(px, w, h);
+        if (!this.detect || !area.w || !area.h) return NO_FACE;
+        const k = FACE_INPUT / Math.max(area.w, area.h);
+        const w = Math.max(16, Math.round(area.w * k));
+        const h = Math.max(16, Math.round(area.h * k));
+        const px = this.faceSampler.read(video, { x: 0, y: 0, w: video.videoWidth, h: video.videoHeight }, w, h, mirrored);
+        const gray = luminosity(px);
         const guide = guides.face;
         const ovalW = guide.w * k;
         const toScreen = (f: Face) => ({ x: area.x + f.x / k, y: area.y + f.y / k });
         const ocx = guide.x + guide.w / 2;
         const ocy = guide.y + guide.h / 2;
-        const found = this.tracker
-            .detect(gray, h, w, Math.max(24, ovalW * 0.28), Math.min(w, h), 50)
+        const found = this.detect(px, w, h)
             .filter((f) => f.size >= ovalW * 0.3 && !inside(toScreen(f).x, toScreen(f).y, guides.card))
             .map((f) => ({ f, d: Math.hypot((toScreen(f).x - ocx) / guide.w, (toScreen(f).y - ocy) / guide.h) }))
             .sort((a, b) => a.d - b.d)[0]?.f;
@@ -277,13 +294,8 @@ export function selfieGuidance(r: SelfieReport | null, detector: boolean): strin
         if (Math.abs(f.dx) > L.maxOffsetX || Math.abs(f.dy) > L.maxOffsetY) return 'Centralize o rosto na moldura oval';
     }
     const c = r.card;
-    if (c.density < L.cardDensity) return 'Segure o documento na moldura ao lado do rosto';
     if (c.glare > L.cardGlare || c.brightness > 250) return 'Reflexo no documento: incline-o um pouco';
-    if (!r.cardOk) {
-        if (c.close) return 'Afaste um pouco o documento da câmera';
-        if (c.far) return 'Aproxime o documento da câmera';
-        return 'Mostre o documento inteiro na moldura, com a foto virada para a câmera';
-    }
+    if (!r.cardOk) return 'Segure o documento inteiro na moldura ao lado do rosto';
     if (f.move > L.maxMove || c.motion > 22) return 'Segure firme…';
     return detector ? 'Tudo certo: toque em Tirar a foto' : 'Rosto e documento nas molduras? Toque em Tirar a foto';
 }

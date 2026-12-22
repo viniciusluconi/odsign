@@ -85,6 +85,7 @@ class SigningTestLinksTest extends TestCase
         $disk = app(DocumentStorage::class)->disk();
         $before = $disk->allFiles($base);
         Cache::put("identity-blur:{$r->id}:front", 2, 3600);
+        Cache::put("identity-selfie-card:{$r->id}", 2, 3600);
 
         foreach ([1, 2] as $round) {
             $this->get(route('signing.show', $token))->assertOk();
@@ -97,6 +98,7 @@ class SigningTestLinksTest extends TestCase
             $this->assertSame(0, IdentityDocument::where('recipient_id', $r->id)->count());
             $this->assertEqualsCanonicalizing($before, $disk->allFiles($base), 'só o documento enviado fica guardado');
             $this->assertNull(Cache::get("identity-blur:{$r->id}:front"));
+            $this->assertNull(Cache::get("identity-selfie-card:{$r->id}"));
             $this->assertEqualsCanonicalizing(['created', 'sent', 'sent'], AuditEvent::where('envelope_id', $r->envelope_id)->pluck('action')->all());
             $e = $r->envelope()->withoutGlobalScopes()->first();
             $this->assertSame(['sent', null, null, null], [$e->status, $e->completed_at, $e->final_document_path, $e->final_sha256]);
