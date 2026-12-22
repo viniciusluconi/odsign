@@ -119,7 +119,11 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
     val context = LocalContext.current
     val open: (String) -> Unit = { WebPages.open(context, it) }
 
+    // Ao abrir a entrada e, se não vieram (sem rede), de novo ao abrir as opções de entrar.
     LaunchedEffect(auth) { auth.loadOptions() }
+    LaunchedEffect(auth.sheet) {
+        if (auth.sheet != null && auth.options == null) auth.loadOptions()
+    }
     BackHandler(enabled = auth.step != AuthStep.WELCOME || auth.confirm != null) {
         if (auth.confirm != null) auth.dismissConfirm() else auth.back()
     }

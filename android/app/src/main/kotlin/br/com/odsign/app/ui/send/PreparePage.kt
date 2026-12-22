@@ -321,15 +321,22 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     if (confirmDiscard) {
         ConfirmDialog(
             title = "Descartar este envelope?",
-            message = if (model.unanswered) {
-                "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
-            } else {
-                "Os documentos e destinatários escolhidos não serão enviados."
-            },
+            message = model.discardMessage,
             confirm = "Descartar",
             destructive = true,
             onConfirm = onClose,
             onDismiss = { confirmDiscard = false },
+        )
+    }
+    // Um aviso ou um link tocado com o envelope em montagem.
+    app.linkToConfirm?.let { link ->
+        ConfirmDialog(
+            title = "Descartar este envelope?",
+            message = model.discardMessage,
+            confirm = "Descartar e abrir",
+            destructive = true,
+            onConfirm = { app.discardAndOpen(link) },
+            onDismiss = { app.linkToConfirm = null },
         )
     }
 }

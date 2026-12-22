@@ -102,6 +102,14 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Envio em curso:** o X, o Descartar, o voltar do Android e o formulário ficam desativados, porque o que está na tela é o que
   está saindo. Se a tela fechar por outro motivo (a sessão que caiu) ou a pessoa sair de Usar modelo, o envio termina assim
   mesmo e um aviso diz como terminou.
+- **O que chega de fora do app** (`Arrivals`: o arquivo do Compartilhar, o link e o aviso tocado) espera a conta carregar, a
+  pessoa entrar, a conta ser reativada ou o envio em curso terminar. Com Preparar aberto, o arquivo entra no envelope em
+  montagem, e o link ou o aviso pergunta antes de descartar (Descartar e abrir).
+- **Aberto sem rede:** o app entra sem a conta, e o `ensureAccount` a carrega quando a rede volta: ao carregar o Início (também
+  ao puxar para atualizar), ao abrir a gaveta e ao voltar para o app. As opções de entrar que não vieram são lidas de novo ao
+  abrir o painel da entrada.
+- **Sessão encerrada no servidor:** a entrada diz "Sua sessão terminou. Entre de novo." e o envelope em montagem fica na memória
+  do app até a mesma pessoa entrar; Sair ou entrar com outra pessoa o descarta.
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão
   que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
   conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word

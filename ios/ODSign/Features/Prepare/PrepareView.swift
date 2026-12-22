@@ -27,6 +27,19 @@ final class NewEnvelopeModel {
 
     var isDirty: Bool { !draft.files.isEmpty || !draft.recipients.isEmpty || !draft.subject.isEmpty }
 
+    var stage: DraftStage {
+        if sending { return .sending }
+        if created != nil { return .none }
+        return isDirty ? .editing : .empty
+    }
+
+    /// O que se perde ao descartar; depois de um envio sem resposta, o envelope pode ter saído.
+    var discardMessage: String {
+        unanswered
+            ? "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
+            : "Os documentos e destinatários escolhidos não serão enviados."
+    }
+
     func add(_ file: UploadFile) {
         draft.files.append(file)
         if !subjectEdited && draft.subject.isEmpty {
@@ -63,7 +76,10 @@ final class NewEnvelopeModel {
         error = nil
         guard !sending, draft.problems(capabilities: app.me?.capabilities).isEmpty else { return }
         sending = true
-        defer { sending = false }
+        defer {
+            sending = false
+            app.sendingFinished(self)
+        }
         do {
             created = try await app.api.createEnvelope(draft, key: sendKey.key(for: draft))
             // Preparar fechou no meio do envio: a pessoa fica sabendo como terminou.
@@ -77,7 +93,7 @@ final class NewEnvelopeModel {
             unanswered = (error as? APIError) == APIError.noAnswer
             let text = app.sendingMessage(for: error)
             self.error = text
-            if app.newEnvelope?.model !== self {
+            if app.state == .signedIn, app.newEnvelope?.model !== self {
                 app.toast = Toast(message: text, isError: true)
             }
         }
@@ -143,10 +159,9 @@ struct PrepareView: View {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Continuar editando", role: .cancel) {}
         } message: {
-            Text(model.unanswered
-                ? "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
-                : "Os documentos e destinatários escolhidos não serão enviados.")
+            Text(model.discardMessage)
         }
+        .confirmsLink(app, model: model, when: !isCovered)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: !isWhatsApp) { result in
             if case .success(let urls) = result {
                 for url in urls {
@@ -180,11 +195,17 @@ struct PrepareView: View {
             } onDelete: {
                 model.remove(item.recipient.id)
             }
+            .confirmsLink(app, model: model, when: true)
         }
         .task {
             await model.loadRecent(app)
         }
         .toast(Binding(get: { app.toast }, set: { app.toast = $0 }))
+    }
+
+    /// Outra tela por cima de Preparar: a pergunta do link espera ela fechar (no destinatário, aparece sobre ele).
+    private var isCovered: Bool {
+        editing != nil || showImporter || showScanner || showPhotos || previewURL != nil
     }
 
     private var problems: [String] {
@@ -467,6 +488,26 @@ struct PrepareView: View {
             model.add(UploadFile(filename: "Foto \(number).jpg", mimeType: "image/jpeg", data: jpeg))
         }
         photoItems = []
+    }
+}
+
+private extension View {
+    /// Um aviso ou um link tocado com o envelope em montagem: pergunta antes de descartar.
+    func confirmsLink(_ app: AppModel, model: NewEnvelopeModel, when active: Bool) -> some View {
+        confirmationDialog(
+            "Descartar este envelope?",
+            isPresented: Binding(get: { active && app.linkToConfirm != nil }, set: { if !$0 { app.linkToConfirm = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Descartar e abrir", role: .destructive) { [link = app.linkToConfirm] in
+                if let link {
+                    app.discardAndOpen(link)
+                }
+            }
+            Button("Continuar editando", role: .cancel) {}
+        } message: {
+            Text(model.discardMessage)
+        }
     }
 }
 

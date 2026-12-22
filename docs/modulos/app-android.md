@@ -27,7 +27,8 @@ Comandos: [`android/README.md`](../../android/README.md).
   suspenso e bloqueio.
 - Núcleo `android/core` (Kotlin puro), espelho do `ios/ODSignCore`: os mesmos modelos, mensagens de erro, regras do
   envelope e do destinatário, telefone igual ao `App\Support\Phone`, datas em pt-BR, dados de exemplo e servidor falso.
-  Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`.
+  Os testes portam os do iPhone e decodificam as mesmas fixtures do `MobileAppFixturesTest`. O que vale igual nos dois apps
+  (celular, envio, o que chega de fora, conta e sessão) está em [`app-ios.md`](app-ios.md) › Regras comuns aos dois apps.
 - Cores: os papéis do M3 de `resources/css/palette.css`, os mesmos do app web, claro e escuro (16/12/2026).
 
 ### 1.1 Design (layout do app web, desde 16/12/2026)
@@ -161,7 +162,7 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 | Pasta | Conteúdo |
 |---|---|
 | `core/` | Núcleo Kotlin (kotlinx.serialization e coroutines): `models` (com `Auth.kt`: opções, `AuthResult` de `signed_in`, `confirm` e `signup`, código enviado, cadastro), `api` (cliente com o login, o cadastro e a senha nova, erros em português com o `code`, multipart, HttpURLConnection), `auth` (textos das recusas, links), `domain`, `mock` (o servidor falso responde também à entrada). |
-| `app/src/main/kotlin/.../app` | `AppModel` (sessão, a página da gaveta e a pilha de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`, `auth/AuthModel` (estado da entrada, sem nada do Android). |
+| `app/src/main/kotlin/.../app` | `AppModel` (sessão, a página da gaveta e a pilha de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`, `auth/AuthModel` (estado da entrada, sem nada do Android), `PrepareModel` (o envelope em montagem). |
 | `.../app/design` | `Icon` e `IconCatalog` (gerado) e `System` (guia do navegador, arquivos, compartilhar, PDF, avaliação). |
 | `.../app/ui` | A camada de telas de 16/12/2026: `theme`, `components`, `shell` (gaveta, cabeçalho e a barra de foco), `root` (abertura, acesso suspenso, bloqueio, prévia do PDF), `auth`, `home`, `envelopes`, `send`, `notifications`, `search` e `settings`. |
 | `app/src/main/res` | Vetores dos ícones (Material Symbols) e da marca (gerados), ícone adaptativo com o monocromático, Google Sans Flex (OFL) e o tema. |

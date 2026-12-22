@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import br.com.odsign.core.api.NetworkException
+import br.com.odsign.core.auth.DeepLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -99,6 +100,26 @@ class PrepareScreenTest : ScreenTest() {
         compose.runOnIdle { app.newEnvelope!!.model.remove(app.newEnvelope!!.model.draft.recipients.first().id) }
         assertEquals(1, app.newEnvelope!!.model.draft.recipients.size)
         waitFor("Você recebe um aviso a cada assinatura")
+    }
+
+    /** Um aviso tocado com o envelope em montagem: a tela pergunta antes de descartar. */
+    @Test
+    fun notificationTappedWithAnOpenEnvelopeAsksFirst() {
+        val app = launch(TestServer())
+        waitFor("Visão geral")
+        compose.runOnIdle { app.startNewEnvelope(pdf("Contrato.pdf")) }
+        addRecipient("Ana Souza", email = "ana@x.test")
+        val link = DeepLink.Envelope("0b9c6a52-1f0e-4f6d-9a77-3c2b8d1e5a01")
+        compose.runOnIdle { app.open(link) }
+        waitFor("Descartar este envelope?")
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        assertTrue("o envelope continua na tela", has("Contrato.pdf") && has("Ana Souza"))
+        compose.runOnIdle { app.open(link) }
+        waitFor("Descartar e abrir")
+        compose.onNodeWithTag("dialog-confirm").performClick()
+        waitForTag("envelope")
+        assertFalse(has("Contrato.pdf"))
     }
 
     /** Se Preparar fechar no meio do envio, o envio termina e a pessoa fica sabendo. */

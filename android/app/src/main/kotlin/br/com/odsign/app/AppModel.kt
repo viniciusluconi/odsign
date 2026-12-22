@@ -9,7 +9,10 @@ import br.com.odsign.app.auth.AuthModel
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.auth.DeepLink
+import br.com.odsign.core.domain.Arrivals
+import br.com.odsign.core.domain.DraftStage
 import br.com.odsign.core.domain.EnvelopeFilter
+import br.com.odsign.core.domain.SessionStage
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.Folder
@@ -17,6 +20,7 @@ import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.UploadFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -156,7 +160,16 @@ class AppModel(
     /** Pede a permissão das notificações (a Activity mostra o pedido do sistema). */
     var pushPermissionRequest by mutableIntStateOf(0)
 
-    private var pendingLink: DeepLink? = null
+    /** O que chegou de fora do app e ainda não pôde abrir ([Arrivals]). */
+    private var waitingLink: DeepLink? = null
+    private val waitingFiles = mutableListOf<UploadFile>()
+
+    /** Link ou aviso tocado com um envelope em montagem: Preparar pergunta antes de descartar. */
+    var linkToConfirm by mutableStateOf<DeepLink?>(null)
+
+    /** O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo. */
+    private var keptEnvelope: Pair<Int, NewEnvelopeRequest>? = null
+    private var loadingAccount = false
     private var backgroundedAt: Long? = null
 
     val biometryName: String get() = platform.biometryName
@@ -183,7 +196,7 @@ class AppModel(
             me = SampleData.me
             summary = SampleData.me.notifications
             state = SessionState.SignedIn
-            consumePendingLink()
+            openWaiting()
             return
         }
         if (tokens.read() == null) {
@@ -194,15 +207,36 @@ class AppModel(
         try {
             loadMe()
             state = SessionState.SignedIn
-            consumePendingLink()
+            openWaiting()
             registerForPushIfAllowed()
         } catch (_: ApiError.Unauthorized) {
-            forgetSession()
+            sessionEnded()
         } catch (error: ApiError.Inactive) {
             state = SessionState.Inactive(error.text)
         } catch (_: Exception) {
-            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo.
+            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo, e a conta também (ensureAccount).
             state = SessionState.SignedIn
+            openWaiting()
+        }
+    }
+
+    /**
+     * Entrou sem rede: carrega a conta que faltou e abre o que esperava por ela. Chamado ao carregar o Início (também ao
+     * puxar para atualizar), ao abrir a gaveta e ao voltar para o app; com a conta carregada, não faz nada.
+     */
+    suspend fun ensureAccount() {
+        if (state != SessionState.SignedIn || me != null || loadingAccount) return
+        loadingAccount = true
+        try {
+            loadMe()
+            openWaiting()
+            registerForPushIfAllowed()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            message(error)
+        } finally {
+            loadingAccount = false
         }
     }
 
@@ -212,7 +246,12 @@ class AppModel(
         me = session.data
         summary = session.data.notifications
         state = SessionState.SignedIn
-        consumePendingLink()
+        keptEnvelope?.let { (person, request) ->
+            request.model.error = null
+            if (person == session.data.user.id) newEnvelope = request
+        }
+        keptEnvelope = null
+        openWaiting()
         requestPushPermission()
     }
 
@@ -220,7 +259,20 @@ class AppModel(
         if (!isMock) {
             runCatching { api.logout() }
         }
+        waitingLink = null
+        waitingFiles.clear()
+        keptEnvelope = null
         forgetSession()
+    }
+
+    /** A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar. */
+    private fun sessionEnded() {
+        if (state == SessionState.SignedOut) return
+        val person = me?.user?.id
+        val open = newEnvelope?.takeIf { it.model.stage == DraftStage.EDITING || it.model.stage == DraftStage.SENDING }
+        forgetSession()
+        if (person != null && open != null) keptEnvelope = person to open
+        auth.error = ApiError.Unauthorized.message
     }
 
     private fun forgetSession() {
@@ -230,6 +282,7 @@ class AppModel(
         stack.clear()
         destination = Destination.HOME
         newEnvelope = null
+        linkToConfirm = null
         preview = null
         isLocked = false
         auth.reset()
@@ -248,8 +301,9 @@ class AppModel(
         try {
             loadMe()
             state = SessionState.SignedIn
+            openWaiting()
         } catch (_: ApiError.Unauthorized) {
-            forgetSession()
+            sessionEnded()
         } catch (error: ApiError.Inactive) {
             state = SessionState.Inactive(error.text)
         } catch (error: Exception) {
@@ -261,7 +315,7 @@ class AppModel(
     fun message(error: Throwable): String {
         if (error is ApiError) {
             when (error) {
-                is ApiError.Unauthorized -> forgetSession()
+                is ApiError.Unauthorized -> sessionEnded()
                 is ApiError.Inactive -> state = SessionState.Inactive(error.text)
                 else -> Unit
             }
@@ -277,7 +331,9 @@ class AppModel(
     }
 
     fun show(error: Throwable) {
-        toast = Toast(message(error), isError = true)
+        val text = message(error)
+        // Sessão encerrada e conta parada trocam de tela, já com o motivo.
+        if (error !is ApiError.Unauthorized && error !is ApiError.Inactive) show(text, isError = true)
     }
 
     fun show(message: String, isError: Boolean = false) {
@@ -328,11 +384,32 @@ class AppModel(
 
     // Navegação
 
-    fun open(link: DeepLink) {
-        if (state != SessionState.SignedIn) {
-            pendingLink = link
-            return
+    private val sessionStage: SessionStage
+        get() = when (state) {
+            SessionState.Launching -> SessionStage.STARTING
+            SessionState.SignedOut -> SessionStage.SIGNED_OUT
+            is SessionState.Inactive -> SessionStage.SUSPENDED
+            SessionState.SignedIn -> if (me == null) SessionStage.WITHOUT_ACCOUNT else SessionStage.READY
         }
+
+    private val draftStage: DraftStage get() = newEnvelope?.model?.stage ?: DraftStage.NONE
+
+    fun open(link: DeepLink) {
+        when (Arrivals.link(sessionStage, draftStage)) {
+            Arrivals.Link.OPEN -> show(link)
+            Arrivals.Link.WAIT -> waitingLink = link
+            Arrivals.Link.ASK -> linkToConfirm = link
+        }
+    }
+
+    /** A pessoa escolheu descartar o envelope em montagem para abrir o que tocou. */
+    fun discardAndOpen(link: DeepLink) {
+        linkToConfirm = null
+        newEnvelope = null
+        open(link)
+    }
+
+    private fun show(link: DeepLink) {
         when (link) {
             is DeepLink.Envelope -> {
                 newEnvelope = null
@@ -349,11 +426,22 @@ class AppModel(
         }
     }
 
-    private fun consumePendingLink() {
-        pendingLink?.let {
-            pendingLink = null
+    /** Abre o link e os arquivos que esperavam a conta, a entrada ou o fim de um envio. */
+    private fun openWaiting() {
+        waitingLink?.let {
+            waitingLink = null
             open(it)
         }
+        val files = waitingFiles.toList()
+        waitingFiles.clear()
+        files.forEach(::receivedFile)
+    }
+
+    /** Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso. */
+    fun sendingFinished(model: PrepareModel) {
+        if (waitingLink == null && waitingFiles.isEmpty()) return
+        if (model.created != null) show("Envelope enviado.")
+        openWaiting()
     }
 
     /** Abre uma tela por cima da página atual (a mesma tela no topo não abre de novo). */
@@ -390,17 +478,21 @@ class AppModel(
             toast = Toast("Não foi possível abrir o arquivo.", isError = true)
             return
         }
-        if (state == SessionState.SignedIn) {
-            startNewEnvelope(file)
-        } else {
-            toast = Toast("Entre na sua conta para enviar o documento.")
+        val step = Arrivals.file(sessionStage, draftStage, me?.user?.canSend == true)
+        when {
+            step == Arrivals.File.START -> startNewEnvelope(file)
+            step == Arrivals.File.ADD -> newEnvelope?.model?.add(file)
+            step.waits -> waitingFiles += file
         }
+        step.message?.let { show(it, isError = step == Arrivals.File.REFUSE) }
+        if (step == Arrivals.File.WAIT_FOR_CONNECTION) launch { ensureAccount() }
     }
 
     /** Abre Enviar documento (Preparar); [pick] já abre a escolha dos arquivos (a área de envio do Início). */
     fun startNewEnvelope(file: UploadFile? = null, pick: Boolean = false, whatsapp: Boolean = false) {
-        if (me?.user?.canSend != true) {
-            toast = Toast("O seu perfil não envia envelopes. Fale com o administrador da conta.", isError = true)
+        val user = me?.user
+        if (user?.canSend != true) {
+            show(if (user == null) ApiError.Offline.message else Arrivals.File.REFUSE.message!!, isError = true)
             return
         }
         newEnvelope = NewEnvelopeRequest(file, pick = pick && file == null, whatsapp = whatsapp)
@@ -430,7 +522,10 @@ class AppModel(
             isLocked = true
         }
         backgroundedAt = null
-        scope.launch { refreshSummary() }
+        scope.launch {
+            ensureAccount()
+            refreshSummary()
+        }
     }
 
     fun unlocked() {

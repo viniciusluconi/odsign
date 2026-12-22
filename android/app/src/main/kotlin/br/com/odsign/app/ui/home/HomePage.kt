@@ -76,6 +76,7 @@ class HomeModel {
     val list = LazyListState()
 
     suspend fun load(app: AppModel) {
+        app.launch { app.ensureAccount() }
         loading = data == null
         try {
             data = app.api.home()

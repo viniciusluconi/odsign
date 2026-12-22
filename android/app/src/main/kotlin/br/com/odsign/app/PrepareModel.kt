@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.api.SendKey
+import br.com.odsign.core.domain.DraftStage
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
 import br.com.odsign.core.models.EnvelopeDraft
@@ -27,6 +28,20 @@ class PrepareModel(whatsapp: Boolean = false) {
     private val sendKey = SendKey<EnvelopeDraft>()
 
     val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
+    val stage: DraftStage
+        get() = when {
+            sending -> DraftStage.SENDING
+            created != null -> DraftStage.NONE
+            else -> if (isDirty) DraftStage.EDITING else DraftStage.EMPTY
+        }
+
+    /** O que se perde ao descartar; depois de um envio sem resposta, o envelope pode ter saído. */
+    val discardMessage: String
+        get() = if (unanswered) {
+            "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
+        } else {
+            "Os documentos e destinatários escolhidos não serão enviados."
+        }
 
     /** Muda o envelope. Com o envio em curso, nada muda: o que está na tela é o que está saindo. */
     fun edit(change: (EnvelopeDraft) -> EnvelopeDraft) {
@@ -71,9 +86,10 @@ class PrepareModel(whatsapp: Boolean = false) {
             unanswered = failure == ApiError.NoAnswer
             val text = app.sendingMessage(failure)
             error = text
-            if (app.newEnvelope?.model !== this) app.show(text, isError = true)
+            if (app.state == SessionState.SignedIn && app.newEnvelope?.model !== this) app.show(text, isError = true)
         } finally {
             sending = false
         }
+        app.sendingFinished(this)
     }
 }
