@@ -67,8 +67,8 @@ class OpenApiSpec
                       conectados).
                     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
                       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
-                    - **Limite de uso:** 120 requisições por minuto (cabeçalhos `X-RateLimit-*`); cada aplicativo
-                      conectado tem o próprio limite.
+                    - **Limite de uso:** 120 requisições por minuto para cada usuário, somados os tokens dele (cabeçalhos
+                      `X-RateLimit-*`); cada aplicativo conectado tem o próprio limite.
                     - **Não há ambiente de testes separado:** as chamadas agem na conta real. Para testar sem enviar
                       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
                       mensal de envelopes.

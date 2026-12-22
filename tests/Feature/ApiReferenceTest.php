@@ -227,4 +227,23 @@ class ApiReferenceTest extends TestCase
         $this->api(User::factory()->create())->post('/api/v1/envelopes', ['files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']]])
             ->assertStatus(500)->assertExactJson(['message' => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.']);
     }
+
+    public function test_the_limit_of_requests_is_of_who_uses_the_token(): void
+    {
+        [$ana, $bruno] = [User::factory()->create(), User::factory()->create()];
+        $left = function (string $token, string $url = '/api/v1/envelopes', string $ip = '200.1.1.1') {
+            $this->app['auth']->forgetGuards();
+
+            return (int) $this->withServerVariables(['REMOTE_ADDR' => $ip])->getJson($url, ['Authorization' => "Bearer {$token}"])->headers->get('X-RateLimit-Remaining');
+        };
+        [$erp, $second, $phone, $tablet, $other] = [ApiToken::issue($ana, 'ERP')[1], ApiToken::issue($ana, 'Planilha')[1], ApiToken::issue($ana, 'iPhone', 'device')[1], ApiToken::issue($ana, 'iPad', 'device')[1], ApiToken::issue($bruno, 'ERP')[1]];
+
+        $this->assertSame(119, $left($erp));
+        $this->assertSame(118, $left($erp, ip: '200.9.9.9'), 'o mesmo usuário por outro endereço');
+        $this->assertSame(117, $left($second), 'outro token do mesmo usuário');
+        $this->assertSame(119, $left($other), 'outro usuário pelo mesmo endereço');
+        $this->assertSame([119, 119], [$left($phone, '/api/app/me'), $left($tablet, '/api/app/me')], 'cada aparelho');
+        // Quem tenta adivinhar um token divide o limite do endereço, com qualquer palpite.
+        $this->assertSame([119, 118], [$left('ods_palpite1', ip: '200.7.7.7'), $left('ods_palpite2', ip: '200.7.7.7')]);
+    }
 }
