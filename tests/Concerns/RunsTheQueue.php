@@ -18,7 +18,8 @@ trait RunsTheQueue
     /** O que já está na hora de sair; o que volta para a fila espera a próxima chamada. */
     protected function work(): void
     {
-        Artisan::call('queue:work', ['--stop-when-empty' => true, '--queue' => 'default,slow', '--tries' => 3, '--sleep' => 0]);
+        // --memory: na suíte inteira, o processo dos testes passa dos 128 MB em que o worker para depois de um job.
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--memory' => 4096, '--queue' => 'default,slow', '--tries' => 3, '--sleep' => 0]);
     }
 
     /** Integração de e-mail Hostinger ligada, sem o Mail::fake do TestCase: o e-mail passa pelo transporte (Http::fake). */

@@ -101,11 +101,11 @@ que aponta para a VPS sem antes migrar os dados.
 ## Limites conhecidos
 
 - Os workers vivem até ~1 minuto: um job criado logo depois do fim de um ciclo espera o início do próximo (poucos
-  segundos). Jobs longos (selo, até 180 s) ficam na fila `slow` e não seguram os avisos da `default`.
+  segundos). Jobs longos (selo do comprovante, até 180 s) ficam na fila `slow` e não seguram os avisos da `default`.
 - O que a pessoa espera na tela não passa pela fila: códigos por e-mail, WhatsApp e SMS e os links de senha, convite e
-  troca de e-mail (`Notifier::plainNow`). A conclusão do envelope (PDF final, selo e comprovante, ~4 s aqui) roda logo
-  depois da resposta da última assinatura (`defer`, com o `litespeed_finish_request`), e a página mostra
-  "Finalizando o documento…" até ficar pronto.
+  troca de e-mail (`Notifier::plainNow`). A conclusão do envelope (PDF final, selo e comprovante, ~4 s aqui) é o job
+  `CompleteEnvelope`, na `default`, que tem dois workers: a página mostra "Finalizando o documento…" até ficar pronto, e
+  um envelope demorado ocupa um deles só (`docs/modulos/provas-do-envelope.md` › Conclusão pela fila).
 - O LibreOffice guarda o perfil em `storage/app/libreoffice/perfil` depois da primeira conversão e o copia nas
   seguintes (cerca de 3 s por DOCX).
 - Sem `pcntl` no PHP de linha de comando, o tempo limite por job não é forçado pelo worker (o `max_execution_time` da

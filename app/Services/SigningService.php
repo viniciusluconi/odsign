@@ -12,7 +12,6 @@ use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\Verification\EmailCodes;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppCodes;
@@ -422,12 +421,7 @@ class SigningService
         app(ContactBook::class)->signed($r);
 
         $this->webhooks->envelope($e, 'recipient.signed', $r);
-        try {
-            $this->envelopes->activateRoutingOrder($e->fresh(), deferCompletion: true);
-        } catch (DocumentStorageException) {
-            // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
-            // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.
-        }
+        $this->envelopes->activateRoutingOrder($e->fresh());
         // Sino: "assinou" para o remetente enquanto falta alguém (concluído já avisou) e o "para você assinar" lido.
         app(EnvelopeAlerts::class)->signed($e, $r);
     }

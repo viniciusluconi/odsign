@@ -360,6 +360,29 @@ final class Trail
      */
     public static function photo(IdentityDocument $doc): ?string
     {
+        if (self::$photos === null) {
+            return self::reducedPhoto($doc);
+        }
+
+        return self::$photos[$doc->id] ??= self::reducedPhoto($doc);
+    }
+
+    /** @var array<int, string|null>|null fotos já reduzidas, só dentro de reusingPhotos() */
+    protected static ?array $photos = null;
+
+    /** Dentro de $run, cada foto é lida e reduzida uma vez só: a conclusão usa as mesmas na trilha e no comprovante. */
+    public static function reusingPhotos(callable $run): mixed
+    {
+        self::$photos = [];
+        try {
+            return $run();
+        } finally {
+            self::$photos = null;
+        }
+    }
+
+    protected static function reducedPhoto(IdentityDocument $doc): ?string
+    {
         try {
             $img = @imagecreatefromstring(app(IdDocumentService::class)->read($doc));
         } catch (DocumentStorageException $e) {
@@ -371,7 +394,10 @@ final class Trail
             return null;
         }
         if (imagesx($img) > 900) {
-            $img = imagescale($img, 900, -1, IMG_BICUBIC) ?: $img;
+            // Média dos pontos: metade do tempo do imagescale bicúbico, e as letras do documento sem serrilhado.
+            $small = imagecreatetruecolor(900, $height = max(1, (int) round(imagesy($img) * 900 / imagesx($img))));
+            imagecopyresampled($small, $img, 0, 0, 0, 0, 900, $height, imagesx($img), imagesy($img));
+            $img = $small;
         }
         ob_start();
         imagejpeg($img, null, 82);

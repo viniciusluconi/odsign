@@ -20,6 +20,28 @@ selo eletrônico ICP-Brasil da operadora. Integrações: [../integracoes/freetsa
 
 **Verificações.** A suíte PHP passou com 838 testes aprovados, 14.028 asserções e um teste ignorado. Os testes de provas usaram a PKI e a TSA de desenvolvimento com HTTP simulado. `ApiReferenceTest` conferiu a cópia do contrato OpenAPI. Pint, `vue-tsc --noEmit`, ESLint e build de produção passaram.
 
+## Conclusão pela fila (22/12/2026)
+
+A última assinatura grava só ela mesma e responde. Montar o documento assinado, a trilha, o selo e o comprovante leva de segundos
+a minutos (50 pessoas com fotos, 10 a 20 s de processador; 400 páginas digitalizadas, mais) e saiu dos processos do site:
+
+- **`App\Jobs\CompleteEnvelope`** (fila `default`): pedido por `EnvelopeService::activateRoutingOrder` quando não falta mais
+  ninguém e, para o que se perder, por `envelopes:process-schedules`, de hora em hora. Um por envelope (`ShouldBeUnique`), 4
+  tentativas (30 s, 2 min e 10 min) e até 300 s cada. Quem assinou vê "Finalizando o documento…", que se atualiza sozinho. O
+  envelope que não conclui, até por falta de memória, não segura os outros nem a rotina; esgotadas as tentativas, a equipe recebe
+  o aviso de job com falha e a rotina pede de novo.
+- **Nunca conclui duas vezes.** `CompletionService::claim` trava o envelope e só o primeiro grava o documento final, a trilha, o
+  evento e as provas; o arquivo do outro é apagado.
+- **`App\Jobs\AnnounceCompletion`**: os avisos (quem assinou, cópias, remetente, webhook e sino) entram na fila na mesma transação
+  da conclusão, porque a fila é uma tabela do mesmo banco: ou os dois ficam gravados, ou nenhum. Repetido depois de uma falha,
+  pula quem já tem `copy_sent` na trilha.
+- **Memória.** O selo assina e confere o PDF sem copiá-lo inteiro várias vezes (`PadesSigner`, `PadesVerifier`): 142 MB de
+  documentos usam 353 MB, dentro dos 512. Os documentos de um envelope somam até 100 MB (`EnvelopeService::MAX_TOTAL_MB`, nos três
+  canais); acima disso, a mensagem pede para dividir em mais de um envelope.
+- **Dois processos de fila** (`queue` e `queue-fast`, `docs/instalacao.md`): um deles nunca pega trabalho demorado.
+
+Testes: `CompletionQueueTest`.
+
 ## Envelope concluído excluído (02/12/2026)
 
 Qualquer envelope pode ser excluído, inclusive concluído (exclusão definitiva, `docs/modulos/envelopes-send.md`): sai

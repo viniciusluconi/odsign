@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\CompleteEnvelope;
 use App\Models\Account;
 use App\Models\Contact;
 use App\Models\Document;
@@ -19,7 +20,6 @@ use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Dates;
@@ -35,6 +35,9 @@ use Illuminate\Validation\ValidationException;
 
 class EnvelopeService
 {
+    /** Tamanho de todos os documentos de um envelope, somados. */
+    public const MAX_TOTAL_MB = 100;
+
     public function __construct(
         protected DocumentStorage $storage,
         protected DocumentConverter $converter,
@@ -111,6 +114,10 @@ class EnvelopeService
                 // Outra requisição pode ter enviado o envelope enquanto o arquivo era convertido.
                 $envelope->lockStatus();
                 $this->assertDocumentsEditable($envelope);
+                // O documento assinado junta todos: acima disto, ele não cabe na memória do servidor e nunca sairia.
+                if ($envelope->documents()->sum('size') + strlen($pdfBytes) > self::MAX_TOTAL_MB * 1024 * 1024) {
+                    throw ValidationException::withMessages(['files' => $name.': os documentos deste envelope passariam de '.self::MAX_TOTAL_MB.' MB. Divida em mais de um envelope.']);
+                }
                 $doc = $envelope->documents()->create([
                     'order' => ($envelope->documents()->max('order') ?? 0) + 1,
                     'name' => Str::limit(preg_replace('/\.[^.]+$/', '', $name), 200, '').'.pdf',
@@ -661,12 +668,11 @@ class EnvelopeService
     }
 
     /**
-     * Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. Com $deferCompletion (última
-     * assinatura, pela página), a conclusão (PDF final, selo e comprovante, alguns segundos) roda logo depois da
-     * resposta: a pessoa vê "Finalizando o documento…", que se atualiza sozinho. Se falhar, a rotina
-     * envelopes:process-schedules conclui depois, como quando o armazenamento está fora do ar.
+     * Ativa (envia) os destinatários da menor ordem pendente. Sem mais ninguém, pede a conclusão à fila (CompleteEnvelope): quem
+     * assinou por último vê "Finalizando o documento…", que se atualiza sozinho. O pedido que se perder a rotina
+     * envelopes:process-schedules refaz.
      */
-    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false, bool $deferCompletion = false): void
+    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false): void
     {
         // Recusado, anulado, expirado ou em correção nesse meio-tempo: ninguém mais é chamado e nada é concluído.
         if (! in_array($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->value('status'), Envelope::SIGNABLE, true)) {
@@ -676,20 +682,12 @@ class EnvelopeService
         $pending = $envelope->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
 
         if ($pending->isEmpty()) {
-            if ($deferCompletion && ! app()->runningInConsole()) {
-                defer(function () use ($envelope) {
-                    try {
-                        app(CompletionService::class)->complete($envelope);
-                    } catch (DocumentStorageException) {
-                        // Armazenamento fora do ar: a assinatura já está registrada e a rotina conclui depois.
-                    } catch (\Throwable $e) {
-                        report($e);
-                    }
-                });
-
-                return;
+            try {
+                CompleteEnvelope::dispatch($envelope->id);
+            } catch (\Throwable $e) {
+                // A assinatura já está registrada e vale: a falha em pedir a conclusão não chega a quem assinou.
+                report($e);
             }
-            app(CompletionService::class)->complete($envelope);
 
             return;
         }

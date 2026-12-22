@@ -62,9 +62,12 @@ Envio: `POST /superadmin/integracoes/selo/certificado` (permissão `superadmin:i
    "Contrato final" registra que o documento foi assinado na conclusão, antes do SHA-256.
 4. Auditoria: o evento `completed` leva `icp: true` no `meta`, e `document_sealed` ("Documento assinado com certificado
    ICP-Brasil") registra a razão social e o CNPJ ("— credencial de desenvolvimento" com a `DevPki`).
-5. **Falha** (cofre, certificado vencido, cadeia, LCR inacessível, verificação): o envelope conclui **sem** a assinatura
-   (log de aviso "Documento assinado concluído sem a assinatura ICP-Brasil da operadora."), com o documento gerado de
-   novo sem a menção: o bloco de validade diz só "Documento assinado eletronicamente com validade jurídica". Não há nova
+5. **Falha passageira** (LCR ou emissor fora do ar, a janela em que a AC já devia ter publicado a LCR nova): a conclusão espera
+   e tenta de novo pela fila (30 s, 2 min e 10 min; `CompleteEnvelope`), com quem assinou vendo "Finalizando o documento…".
+   **Falha que fica** (cofre, certificado vencido, cadeia, verificação) ou a passageira que não passou nas quatro tentativas: o
+   envelope conclui **sem** a assinatura, a equipe recebe o aviso "O selo do documento de um envelope falhou" no sino
+   (`PlatformAlerts::documentNotSealed`, junto com as provas que falharam) e o log registra "Documento assinado concluído sem a
+   assinatura ICP-Brasil da operadora.", com o documento gerado de novo sem a menção: o bloco de validade diz só "Documento assinado eletronicamente com validade jurídica". Não há nova
    tentativa depois (o SHA-256 do documento é fixado na conclusão); o comprovante segue para a selagem na fila,
    independente.
 

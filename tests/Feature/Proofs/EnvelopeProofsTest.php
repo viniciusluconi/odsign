@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Proofs;
 
+use App\Jobs\AnnounceCompletion;
+use App\Jobs\CompleteEnvelope;
 use App\Jobs\IssueTimestamp;
 use App\Jobs\SealCompletionCertificate;
 use App\Models\ApiToken;
@@ -361,7 +363,7 @@ class EnvelopeProofsTest extends TestCase
     public function test_unexpected_job_errors_keep_internal_details_out_of_the_proof(): void
     {
         $this->enableProofIntegrations(seal: false);
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $proof = $this->completedEnvelope()->proof('timestamp');
         $timestamps = $this->mock(TimestampService::class);
         $timestamps->shouldReceive('issue')->once()->andThrow(new \RuntimeException('Detalhe interno do armazenamento'));
@@ -436,7 +438,7 @@ class EnvelopeProofsTest extends TestCase
     public function test_seal_rejects_a_stored_contract_that_differs_from_the_registered_hash(): void
     {
         $this->enableProofIntegrations(freetsa: false);
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $env = $this->completedEnvelope();
         $seal = $env->proof('seal');
         $certificatePath = $env->certificate_path;
@@ -511,7 +513,7 @@ class EnvelopeProofsTest extends TestCase
         $this->assertTrue(app(PadesVerifier::class)->verify(Storage::disk('local')->get($seal->path))['valid']);
 
         // Removido com uma prova pendente na fila: falha com o motivo (integração desligada), sem tocar nas emitidas.
-        Queue::fake();
+        Queue::fake()->except([CompleteEnvelope::class, AnnounceCompletion::class]);
         $pending = $this->completedEnvelope()->proof('seal');
         $this->assertSame('pending', $pending->status);
         $this->actingAs($admin)->delete(route('superadmin.integrations.seal.destroy'))->assertSessionHas('success');

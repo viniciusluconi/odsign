@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\AnnounceCompletion;
+use App\Jobs\CompleteEnvelope;
+use App\Models\AuditEvent;
+use App\Models\Envelope;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Services\CompletionService;
+use App\Services\Proofs\ProofManager;
+use App\Services\WebhookDispatcher;
+use App\Support\Queues;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use ReflectionClass;
+use Tests\Concerns\RunsTheQueue;
+use Tests\Concerns\SendsEnvelopes;
+use Tests\Feature\Proofs\InteractsWithProofs;
+use Tests\TestCase;
+
+/** A conclusão do envelope sai pela fila: quem assina não espera, nada se perde no meio e um envelope não segura os outros. */
+class CompletionQueueTest extends TestCase
+{
+    use InteractsWithProofs, RunsTheQueue, SendsEnvelopes;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->useQueue();
+    }
+
+    /** Envelope com todos já assinados, com a conclusão ainda na fila. */
+    protected function signed(int $people = 1, array $extra = []): Envelope
+    {
+        $env = $this->sent(User::factory()->create(['email' => 'remetente@teste.test']), array_map(fn (int $i) => $this->person("Pessoa {$i}", "p{$i}@teste.test"), range(1, $people)), $extra);
+        for ($i = 1; $i <= $people; $i++) {
+            $this->signAs($this->tokenFrom($this->mailsTo("p{$i}@teste.test")->first()));
+        }
+
+        return $env->fresh();
+    }
+
+    /** @return Collection<int, mixed> avisos de documento concluído para um endereço */
+    protected function completedMails(string $email): Collection
+    {
+        return $this->mailsTo($email)->filter(fn ($m) => str_starts_with($m->mailSubject, 'Concluído'));
+    }
+
+    /** @param  class-string  $job */
+    protected function queued(string $job): int
+    {
+        return DB::table('jobs')->where('payload', 'like', '%'.class_basename($job).'%')->count();
+    }
+
+    public function test_the_last_signature_answers_at_once_and_the_queue_completes(): void
+    {
+        $env = $this->signed();
+
+        $this->assertContains($env->status, Envelope::SIGNABLE);
+        $this->assertSame(1, $this->queued(CompleteEnvelope::class));
+        $this->assertSame('finalizing', $this->pageState($this->tokenFrom($this->mailsTo('p1@teste.test')->first())));
+        $this->assertCount(0, $this->completedMails('p1@teste.test'));
+
+        $this->work();
+
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertCount(1, $this->completedMails('p1@teste.test'));
+        $this->assertCount(1, $this->completedMails('remetente@teste.test'));
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->count());
+    }
+
+    public function test_a_process_that_dies_right_after_the_completion_does_not_lose_the_notices(): void
+    {
+        $env = $this->signed(3);
+        DB::table('jobs')->delete();
+        $this->mock(ProofManager::class)->shouldReceive('register')->once()->shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('processo encerrado'));
+        rescue(fn () => app(CompletionService::class)->complete($env), report: false);
+
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame(1, $this->queued(AnnounceCompletion::class), 'o aviso entra na fila na mesma transação');
+
+        $this->work();
+        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test', 'remetente@teste.test'] as $email) {
+            $this->assertCount(1, $this->completedMails($email), $email);
+        }
+    }
+
+    public function test_repeating_the_notices_after_a_failure_does_not_notify_twice(): void
+    {
+        $env = $this->signed(3);
+        $webhooks = $this->mock(WebhookDispatcher::class);
+        $webhooks->shouldReceive('envelope')->once()->andThrow(new \RuntimeException('banco recusou'));
+        $webhooks->shouldReceive('envelope')->once();
+        app()->forgetInstance(CompletionService::class);
+        $this->work();
+        $this->assertSame('completed', $env->fresh()->status);
+
+        $this->travel(5)->minutes();
+        $this->work();
+
+        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test'] as $email) {
+            $this->assertCount(1, $this->completedMails($email), $email);
+        }
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+    }
+
+    public function test_an_envelope_that_does_not_complete_never_holds_the_others(): void
+    {
+        $broken = $this->signed();
+        Storage::disk('local')->delete($broken->documents()->value('pdf_path'));
+        DB::table('jobs')->delete();
+        $late = $this->sent(User::factory()->create(), [$this->person('Bruno', 'bruno@teste.test')], ['expire_enabled' => true, 'expire_after_days' => 1]);
+        DB::table('jobs')->delete();
+        $this->travel(3)->days();
+
+        // Duas voltas da rotina: o pedido é um só, e quem conclui é a fila.
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+
+        $this->assertSame('expired', $late->fresh()->status);
+        $this->assertSame(1, $this->queued(CompleteEnvelope::class));
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->work();
+            $this->travel(11)->minutes();
+        }
+        $this->assertContains($broken->fresh()->status, Envelope::SIGNABLE);
+        $this->assertSame(1, DB::table('failed_jobs')->count(), 'as tentativas acabam, e a equipe é avisada pela varredura de jobs com falha');
+    }
+
+    public function test_the_document_waits_for_the_certificate_authority_before_going_out_without_the_seal(): void
+    {
+        $this->setUpProofs();
+        config(['queue.default' => 'sync']);
+        $team = $this->enableProofIntegrations(freetsa: false);
+        $this->useQueue();
+        $env = $this->signed();
+        $this->pkiOverrides = ['*' => ['', 503]];
+        cache()->flush();
+
+        $this->work();
+        $this->assertContains($env->fresh()->status, Envelope::SIGNABLE, 'a autoridade fora do ar por um momento só atrasa a conclusão');
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->travel(11)->minutes();
+            $this->work();
+        }
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertFalse(AuditEvent::where('envelope_id', $env->id)->where('action', 'document_sealed')->exists());
+        $this->assertSame('selo do documento', UserNotification::where('user_id', $team->id)->where('type', 'platform.proof_failed')->first()?->data['kind'], 'a equipe fica sabendo');
+    }
+
+    public function test_workers_never_repeat_a_job_that_is_still_running(): void
+    {
+        $longest = 0;
+        foreach (File::files(app_path('Jobs')) as $file) {
+            $class = 'App\\Jobs\\'.$file->getFilenameWithoutExtension();
+            if (is_subclass_of($class, ShouldQueue::class)) {
+                $longest = max($longest, (new ReflectionClass($class))->getDefaultProperties()['timeout'] ?? 60);
+            }
+        }
+        $this->assertLessThan(config('queue.connections.database.retry_after'), $longest);
+
+        $compose = File::get(base_path('docker-compose.yml'));
+        preg_match('/^  queue: &queue\n(?:(?!^  \S).*\n)*?    stop_grace_period: (\d+)s$/m', $compose, $grace);
+        $this->assertGreaterThan($longest, (int) ($grace[1] ?? 0), 'parar o contêiner espera o trabalho em andamento');
+        preg_match_all('/queue:work --queue=(\S+)/', $compose, $workers);
+        // Um dos processos nunca pega trabalho demorado: códigos e convites não esperam por ele.
+        $this->assertContains('default,'.Queues::SLOW, $workers[1]);
+        $this->assertContains('default', $workers[1]);
+    }
+}

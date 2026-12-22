@@ -117,8 +117,8 @@ class QueuedNoticesTest extends TestCase
         $this->post(route('envelopes.void', $voided), ['reason' => 'Valor errado']);
         $signed = $this->sent($this->sender, [$this->person('Caio', 'caio@teste.test')], ['subject' => 'Assinado']);
         $this->signAs($signed->recipients->first()->shareToken()); // pelo link copiado, com a fila parada
-        $this->assertSame('completed', $signed->fresh()->status);
         $this->work();
+        $this->assertSame('completed', $signed->fresh()->status);
 
         $this->assertNotContains('ana@teste.test: Anulado', $this->mails());
         $this->assertNotContains('caio@teste.test: Assinado', $this->mails());
@@ -299,6 +299,7 @@ class QueuedNoticesTest extends TestCase
         $this->number('MISSING');
         $this->signAs($this->tokenFromText($this->whatsappTexts()[0]));
         $this->artisan('envelopes:process-schedules')->run();
+        $this->work();
         $this->assertSame('completed', $env->fresh()->status);
         $this->assertNotContains('copy_sent', $this->trail($bruno));
         $this->number('WORKING');

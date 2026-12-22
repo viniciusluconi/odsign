@@ -371,11 +371,11 @@ class EnvelopeLifecycleTest extends TestCase
         {
             public function __construct(protected string $broken) {}
 
-            public function log(Envelope $envelope, string $action, string $description, ?Recipient $recipient = null, array $meta = [], ?string $sha256 = null): AuditEvent
+            public function log(Envelope $envelope, string $action, string $description, ?Recipient $recipient = null, array $meta = [], ?string $sha256 = null, bool $system = false): AuditEvent
             {
                 throw_if($envelope->id === $this->broken, new \RuntimeException('banco recusou'));
 
-                return parent::log($envelope, $action, $description, $recipient, $meta, $sha256);
+                return parent::log($envelope, $action, $description, $recipient, $meta, $sha256, $system);
             }
         };
         $this->app->instance(AuditLogger::class, $logger);

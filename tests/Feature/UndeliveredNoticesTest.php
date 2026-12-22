@@ -177,8 +177,8 @@ class UndeliveredNoticesTest extends TestCase
 
         // O documento concluído também: não há o que reenviar.
         $this->signAs($env->recipients->firstWhere('name', 'Bruno')->shareToken());
-        $this->assertSame('completed', $env->fresh()->status);
         $this->work();
+        $this->assertSame('completed', $env->fresh()->status);
         $this->assertSame('O documento concluído “Proposta” não chegou a Bruno | Por WhatsApp: não conseguimos enviar agora. Baixe o documento no envelope e mande a essa pessoa.', $this->bell()[1]);
     }
 

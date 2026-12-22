@@ -494,7 +494,8 @@ class NotificationCatalog
                 'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
                 'body' => self::join([
                     ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
-                    'Reemita no Painel.',
+                    // O documento já concluído nunca muda: sem o selo na conclusão, ele fica sem.
+                    ! empty($v['final']) ? 'O documento saiu sem ele e não muda mais. Confira o certificado do selo.' : 'Reemita no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#provas' : null,
             ],
