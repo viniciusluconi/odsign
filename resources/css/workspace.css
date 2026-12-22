@@ -543,7 +543,7 @@
         .ods-shell { display: block; }
         .ods-main { min-height: 100dvh; }
         .ods-topbar { gap: .25rem; padding: .25rem; }
-        .ods-context { max-width: min(12rem, 40vw); }
+        .ods-context { flex: 0 1 auto; max-width: min(12rem, 40vw); }
         .ods-topbar-search { display: none; }
         .ods-topbar-search[data-open='true'] { position: absolute; top: 100%; right: 0; left: 0; display: block; max-width: none; padding: .5rem 1rem; background: var(--canvas); box-shadow: var(--elevation-1); }
         /* Gaveta modal do M3: até 360 px, cantos de 16 do lado de dentro, fundo escurecido atrás. */

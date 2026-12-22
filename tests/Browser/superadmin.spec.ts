@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { BrowserContextOptions, Page } from '@playwright/test';
 import { env, php, root } from './env.mjs';
-import { DESKTOP, expect, test } from './support';
+import { DESKTOP, PHONE, expect, test } from './support';
 
 /** As telas do Superadmin, com os dados fictícios de superadmin.php. */
 const app = async <T>(...args: string[]): Promise<T> => JSON.parse((await promisify(execFile)(php, ['tests/Browser/superadmin.php', ...args], { cwd: root, env })).stdout) as T;
@@ -26,6 +26,12 @@ async function enter(visit: (options?: BrowserContextOptions) => Promise<Page>, 
     await page.getByRole('button', { name: 'Próxima' }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/login'));
     return page;
+}
+
+/** Abre a página e espera a tela montar. */
+async function open(page: Page, url: string): Promise<void> {
+    await page.goto(url);
+    await expect(page.locator('main h1')).toBeVisible();
 }
 
 /** Pedidos que mudam alguma coisa, na ordem. */
@@ -96,4 +102,55 @@ test('O Painel lista os jobs com falha e as provas que não saíram, com a açã
     await expect(job.getByRole('button', { name: 'Reprocessar DeliverWebhook' })).toBeVisible();
     await job.getByRole('button', { name: 'Descartar DeliverWebhook' }).click();
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Descartar o job com falha?' })).toBeVisible();
+});
+
+/** Largura que sobra para o texto da coluna principal (a que encolhe) na linha que tem `text`. */
+const mainWidth = (page: Page, text: string): Promise<number> =>
+    page.locator('.ods-table tbody tr', { hasText: text }).first().locator('td.w-full').evaluate((cell) => {
+        const inner = cell.querySelector('div > .min-w-0');
+        const { paddingLeft, paddingRight } = getComputedStyle(cell);
+        const box = cell.getBoundingClientRect();
+        return Math.round(box.right - parseFloat(paddingRight) - (inner ? inner.getBoundingClientRect().left : box.left + parseFloat(paddingLeft)));
+    });
+/** Quanto a tabela passa do cartão dela. */
+const tableOverflow = (page: Page): Promise<number> => page.locator('.ods-table-scroll').evaluate((e) => e.scrollWidth - e.clientWidth);
+
+test('O nome da pessoa, da conta e do destinatário cabe nas listas em qualquer largura', async ({ visit }) => {
+    const page = await enter(visit);
+    const lists: [url: string, text: string, widths: number[], least: number][] = [
+        ['/superadmin/usuarios?q=maria@example.com', 'Maria Aparecida', [768, 1024, 1280, 1440], 160],
+        ['/superadmin/cobrancas?tab=subscriptions', 'Associação Beneficente', [390, 768, 1024, 1280], 160],
+        ['/superadmin/sms?tab=messages', 'fora do ar', [390, 1024, 1280], 160],
+        ['/superadmin/whatsapp?tab=falhas', 'Convite', [390, 1024, 1280], 160],
+    ];
+    for (const [url, text, widths, least] of lists) {
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, url);
+            expect(await mainWidth(page, text), `${url} em ${width} px`).toBeGreaterThanOrEqual(least);
+            expect(await tableOverflow(page), `${url} em ${width} px`).toBeLessThanOrEqual(0);
+        }
+    }
+
+    // No celular, Alterar a assinatura fica no menu da linha.
+    await page.setViewportSize({ width: 390, height: 900 });
+    await open(page, '/superadmin/cobrancas?tab=subscriptions');
+    await page.getByRole('button', { name: /^Ações da assinatura de Associação/ }).click();
+    await page.getByRole('menuitem', { name: 'Alterar' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('Nada rola de lado no celular, com o maior texto e nomes sem espaço', async ({ visit }) => {
+    const page = await enter(visit, PHONE);
+    await page.evaluate(() => localStorage.setItem('odsign.escala', '2'));
+    const urls = ['dashboard', `contas/${data.conta}`, `contas/${data.conta}?tab=activity`, `usuarios/${data.pessoa}`, 'usuarios', 'cobrancas', 'cobrancas?tab=subscriptions', 'cobrancas?tab=reminders', 'planos', 'whatsapp', 'sms?tab=messages', 'integracoes'];
+    for (const url of urls) {
+        await open(page, `/superadmin/${url}`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), url).toBeLessThanOrEqual(0);
+    }
+
+    // O valor do indicador fica inteiro numa linha.
+    await open(page, '/superadmin/cobrancas');
+    const value = page.locator('.ods-metric-value', { hasText: '98.765,43' });
+    expect(await value.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(1.5);
 });

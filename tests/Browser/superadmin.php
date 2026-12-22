@@ -50,6 +50,16 @@ switch ($argv[1] ?? '') {
             // Painel: um job que falhou de vez e uma prova que não saiu.
             DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\DeliverWebhook']), 'exception' => 'RuntimeException: O destino não respondeu', 'failed_at' => now()]);
             $envelope = Envelope::forceCreate(['account_id' => $long->id, 'sender_id' => $maria->id, 'subject' => 'Contrato', 'status' => 'completed', 'completed_at' => now()]);
+            // Listas: assinatura à espera do pagamento, cobrança com a descrição sem espaços e avisos que falharam.
+            $row = ['account_id' => $long->id, 'created_at' => now(), 'updated_at' => now()];
+            DB::table('subscriptions')->insert($row + ['plan_id' => $plan->id, 'status' => 'pending', 'value' => 1234.52, 'discount' => 100, 'next_due_date' => now()->addDays(9)->toDateString()]);
+            DB::table('payments')->insert($row + ['value' => 98765.43, 'due_date' => now()->subDays(3)->toDateString(), 'status' => 'overdue', 'description' => str_repeat('Descrição', 14)]);
+            $failed = $row + ['to' => '5511987654321', 'action' => 'signing_invite', 'status' => 'failed', 'failed_at' => now()];
+            DB::table('sms_messages')->insert([
+                $failed + ['provider' => 'smsmais', 'body' => 'ODSign: documento para assinar.', 'error' => 'A SMS Mais está fora do ar ou sem resposta. Tente de novo em alguns minutos.'],
+                array_replace($failed, ['status' => 'uncertain', 'failed_at' => null]) + ['provider' => 'smsmais', 'body' => 'ODSign: documento para assinar.', 'error' => null],
+            ]);
+            DB::table('whatsapp_messages')->insert($failed + ['template_name' => 'odsign_convite_para_assinar_documento', 'error_code' => '131026', 'error' => 'A Meta não entregou: o número não tem WhatsApp ou não aceitou os termos de uso.']);
             EnvelopeProof::forceCreate(['envelope_id' => $envelope->id, 'account_id' => $long->id, 'kind' => 'timestamp', 'status' => 'failed', 'subject_sha256' => str_repeat('a', 64), 'attempts' => 9, 'last_attempt_at' => now(), 'last_error' => 'A autoridade do carimbo não respondeu.']);
         }
         echo json_encode(['conta' => $long->id, 'pessoa' => User::where('email', 'maria@example.com')->value('id')]);

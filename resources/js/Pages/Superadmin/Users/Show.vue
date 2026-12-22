@@ -6,6 +6,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { LogIn, Pencil } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -94,15 +95,15 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 { key: 'features', label: 'Funcionalidades' },
             ]"
         />
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div class="space-y-6 max-lg:order-last">
-                <div class="grid grid-cols-2 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <div class="space-y-6 max-xl:order-last">
+                <StatGrid :columns="2">
                     <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
                     <StatCard label="Sessões ativas" :value="stats.sessions" />
-                </div>
+                </StatGrid>
                 <UiCard title="Detalhes">
-                    <!-- Tablet: os dados em duas colunas (a coluna lateral só existe do computador para cima). -->
-                    <dl class="grid grid-cols-1 gap-y-2.5 text-sm md:grid-cols-2 md:gap-x-8 lg:grid-cols-1">
+                    <!-- Tablet: os dados em duas colunas (a coluna lateral só existe do computador largo para cima). -->
+                    <dl class="grid grid-cols-1 gap-y-2.5 text-sm md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">
                         <UiDetail label="Conta">
                             <span class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                 <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="hover:underline">{{ user.account }}</Link><span v-else>{{ user.account ?? '—' }}</span>
@@ -124,7 +125,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                     </dl>
                 </UiCard>
             </div>
-            <div class="min-w-0 lg:col-span-2">
+            <div class="min-w-0 xl:col-span-2">
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">

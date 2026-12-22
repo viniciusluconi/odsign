@@ -128,9 +128,10 @@ const sorts = [
                             </div>
                         </div>
                     </td>
-                    <td class="hidden whitespace-nowrap md:table-cell">
-                        <Link v-if="u.account && canAccounts" :href="route('superadmin.accounts.show', u.account_id!)" class="hover:underline">{{ u.account }}</Link>
-                        <span v-else>{{ u.account ?? '—' }}</span>
+                    <!-- O nome da conta corta com reticências (inteiro na dica), para sobrar o da pessoa. -->
+                    <td class="hidden md:table-cell">
+                        <Link v-if="u.account && canAccounts" v-tooltip.truncated="u.account" :href="route('superadmin.accounts.show', u.account_id!)" class="block max-w-32 truncate hover:underline xl:max-w-52 2xl:max-w-80">{{ u.account }}</Link>
+                        <span v-else v-tooltip.truncated="u.account ?? ''" class="block max-w-32 truncate xl:max-w-52 2xl:max-w-80">{{ u.account ?? '—' }}</span>
                     </td>
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>

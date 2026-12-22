@@ -178,8 +178,8 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <!-- Armazenamento não é limite de plano (sempre ilimitado): por último e, no celular, na largura toda. -->
                 <UsageMeter class="col-span-2 md:col-span-1" label="Armazenamento" :value="usage.storage_mb" :max="null" unit="MB" />
             </div>
-            <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
-            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <!-- Até o computador largo: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
+            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
                 <UiCard title="Plano e assinatura">
                     <template v-if="can.billing" #actions><UiButton variant="ghost" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
@@ -220,7 +220,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                         <UiButton v-if="can.users" size="sm" class="mt-3" @click="openUser()"><Plus :size="18" />Adicionar usuário</UiButton>
                     </template>
                 </UiCard>
-                <UiCard title="Atividade recente" class="md:col-span-2 lg:col-span-1">
+                <UiCard title="Atividade recente" class="md:col-span-2 xl:col-span-1">
                     <template v-if="timeline.length" #actions><UiButton variant="ghost" @click="tab = 'activity'">Ver tudo</UiButton></template>
                     <AccountTimeline :items="timeline.slice(0, 5)" />
                 </UiCard>

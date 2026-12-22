@@ -185,7 +185,7 @@ const alertEvent = computed(() => {
                         <UiDetail label="Graph API" :value="connection.api_version" />
                     </dl>
                     <p v-else class="text-sm text-on-surface-variant">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
-                    <UiButton variant="ghost" size="sm" class="mt-4 -ml-3" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
+                    <UiButton variant="ghost" size="sm" class="mt-4 -ml-3 text-left whitespace-normal" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</UiButton>
                 </UiCard>
             </div>
         </div>

@@ -255,7 +255,7 @@ function sendTest() {
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
             <UiTooltip :text="saveHint">
-                <UiButton variant="primary" :loading="saving" :disabled="!!saveHint" @click="save">Salvar</UiButton>
+                <UiButton variant="primary" class="max-sm:w-full" :loading="saving" :disabled="!!saveHint" @click="save">Salvar</UiButton>
             </UiTooltip>
         </template>
     </UiDrawer>

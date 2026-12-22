@@ -43,9 +43,9 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
 </script>
 
 <template>
-    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <!-- Um formulário, um cartão e um Salvar: antes do vencimento e em atraso são duas seções do mesmo ajuste. -->
-        <form class="lg:col-span-2" @submit.prevent="save">
+        <form class="xl:col-span-2" @submit.prevent="save">
             <UiCard title="Lembretes por SMS" description="Para os administradores da conta, uma vez por fatura em cada dia escolhido.">
                 <div class="divide-y divide-outline-variant">
                     <section class="space-y-4 pb-5" aria-label="Antes do vencimento">
@@ -93,7 +93,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                 <UiDetail label="Sem celular do administrador">{{ reminders.skipped_month }}</UiDetail>
             </dl>
             <p class="ods-help mt-4">Saem todo dia às 09:00 de Brasília pelo agendador (<code>billing:sms-reminders</code>), para os administradores com celular (os confirmados primeiro). Não contam na cota de SMS do plano.</p>
-            <UiButton v-if="has('superadmin.integrations')" variant="ghost" size="sm" class="mt-3 -ml-3" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>
+            <UiButton v-if="has('superadmin.integrations')" variant="ghost" size="sm" class="mt-3 -ml-3 text-left whitespace-normal" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>
         </UiCard>
     </div>
 </template>

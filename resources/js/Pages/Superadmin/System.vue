@@ -75,15 +75,16 @@ const panelTabs = [
     <Head title="Painel" />
     <SuperadminLayout title="Painel">
         <PageTabs v-model="tab" :tabs="panelTabs" label="Seções do painel" />
-        <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
-        <section v-if="tab === 'overview'" class="ods-action-band" aria-labelledby="recursos-title">
+        <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra.
+             As colunas seguem o tamanho do texto, como no StatGrid. -->
+        <section v-if="tab === 'overview'" class="ods-action-band @container" aria-labelledby="recursos-title">
             <h2 id="recursos-title" class="ods-section-title mb-4">Uso de recursos</h2>
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
-                <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
-                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
-                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
-                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
-                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
+            <div class="grid grid-cols-1 gap-3 sm:gap-4 @xs:grid-cols-2 @2xl:grid-cols-6 @4xl:grid-cols-5">
+                <ResourceCard class="col-span-full @2xl:col-span-2 @4xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
+                <ResourceCard class="@2xl:col-span-2 @4xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
+                <ResourceCard class="@2xl:col-span-2 @4xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
+                <ResourceCard class="@2xl:col-span-3 @4xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
+                <ResourceCard class="@2xl:col-span-3 @4xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
             </div>
         </section>
         <SystemPanel :data="system" :section="tab === 'versions' ? 'versions' : 'overview'" />

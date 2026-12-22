@@ -227,7 +227,7 @@ const menu = (c: Coupon) => [
                         </td>
                         <td class="hidden whitespace-nowrap sm:table-cell"><span class="font-medium">{{ c.discount_pct }}%</span></td>
                         <td class="hidden text-sm md:table-cell">
-                            <span class="block">{{ plansLabel(c) }}</span>
+                            <span class="block min-w-40 xl:min-w-56">{{ plansLabel(c) }}</span>
                             <span class="block text-xs text-on-surface-variant">{{ cyclesLabel(c) }}</span>
                         </td>
                         <td class="hidden whitespace-nowrap text-sm xl:table-cell">

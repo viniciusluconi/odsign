@@ -89,13 +89,13 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                         </td>
                         <td class="hidden align-top whitespace-nowrap xl:table-cell">{{ r.to || '—' }}</td>
                         <td class="hidden align-top xl:table-cell">
-                            <Link v-if="r.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', r.account.id)" class="hover:underline">{{ r.account.name }}</Link>
-                            <span v-else-if="r.account">{{ r.account.name }}</span>
+                            <Link v-if="r.account && has('superadmin.accounts')" v-tooltip.truncated="r.account.name" :href="route('superadmin.accounts.show', r.account.id)" class="block max-w-40 truncate hover:underline 2xl:max-w-64">{{ r.account.name }}</Link>
+                            <span v-else-if="r.account" v-tooltip.truncated="r.account.name" class="block max-w-40 truncate 2xl:max-w-64">{{ r.account.name }}</span>
                             <span v-else class="text-xs text-on-surface-variant">Plataforma</span>
                         </td>
                         <td class="hidden align-top md:table-cell">
                             <span v-if="codeLabel(r)" class="block text-xs font-medium whitespace-nowrap text-danger-600">{{ codeLabel(r) }}</span>
-                            <span class="line-clamp-3 max-w-sm text-sm break-words text-on-surface" v-tooltip.truncated="r.error ?? ''">{{ r.error || '—' }}</span>
+                            <span class="line-clamp-3 max-w-sm min-w-56 text-sm break-words text-on-surface" v-tooltip.truncated="r.error ?? ''">{{ r.error || '—' }}</span>
                         </td>
                     </tr>
                 </tbody>
