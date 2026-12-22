@@ -126,6 +126,9 @@ class Envelope extends Model
     /** Mesma regra de `visibleTo()`, como filtro de consulta. */
     public function scopeVisibleFor(Builder $q, User $user): Builder
     {
+        // Só os da conta da pessoa: sem conta, nenhum, porque não há tenant para separar as contas.
+        $q->where($q->qualifyColumn('account_id'), $user->account_id);
+
         return $user->is_superadmin || in_array($user->role, ['admin', 'viewer'], true) ? $q : $q->ownOrReceived($user);
     }
 

@@ -46,6 +46,10 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 - **Senha, e-mail de login e celular** são da própria pessoa: não mudam no "acessar como" (em Meu perfil, em Segurança nem
   em Configurações › Usuários), e o Superadmin troca os próprios em Configurações, com a senha atual, e não em Superadmin ›
   Usuários.
+- **Superadmin sem conta** (`users.account_id` vazio): usa a área do Superadmin e as próprias Configurações. Envelopes,
+  documentos, pastas, relatórios, modelos, contatos, envios em massa e as configurações da conta respondem 403
+  (`Concerns\NeedsAccount` e o portão `account-admin`), e o Início e a busca vêm vazios. O `TenantIsolationTest` percorre
+  todas as rotas do app com um usuário assim. O que é de um cliente abre pelo "Acessar como", que fica registrado.
 
 ### Padrão das páginas
 

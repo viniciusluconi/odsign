@@ -64,7 +64,8 @@ class AppServiceProvider extends ServiceProvider
         Route::bind('template', fn ($v) => Envelope::templates()->findOrFail($v));
 
         Gate::define('superadmin', fn (User $u) => $u->is_superadmin);
-        Gate::define('account-admin', fn (User $u) => $u->isAdmin());
+        // Configurações da conta (dados, usuários, plano e API): o administrador dela. O Superadmin sem conta não tem nenhuma.
+        Gate::define('account-admin', fn (User $u) => $u->isAdmin() && $u->account_id !== null);
         Gate::define('send', fn (User $u) => $u->canSend() && feature('envelopes.send', $u));
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));

@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Folder;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
-class FolderController extends Controller
+class FolderController extends Controller implements HasMiddleware
 {
+    use NeedsAccount;
+
     public function store(Request $request)
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:80']]);
