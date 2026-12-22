@@ -89,6 +89,8 @@ public struct NotificationPage: Codable, Hashable, Sendable {
         self.next = next
         self.summary = summary
     }
+
+    public var slice: Slice<AppNotification> { Slice(items: data, next: next) }
 }
 
 /// Resposta das marcações (lida, não lida, excluída): os avisos alterados ou excluídos e os contadores novos.

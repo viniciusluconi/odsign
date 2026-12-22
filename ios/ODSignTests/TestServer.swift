@@ -1,0 +1,82 @@
+import Foundation
+import ODSignCore
+
+/// Servidor de exemplo com a rede ligada ou não, um portão por caminho e respostas trocadas na mão.
+final class TestServer: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _offline = false
+    private var _calls: [String] = []
+    private var _answers: [String: (Int, String)] = [:]
+    private var _closed: Set<String> = []
+    private var _pages: [String] = []
+    private let mock = MockTransport(store: MockStore())
+    private let total: Int
+
+    init(total: Int = 0) {
+        self.total = total
+    }
+
+    var offline: Bool {
+        get { lock.withLock { _offline } }
+        set { lock.withLock { _offline = newValue } }
+    }
+
+    var calls: [String] { lock.withLock { _calls } }
+
+    func answer(_ call: String, _ status: Int, _ body: String) {
+        lock.withLock { _answers[call] = (status, body) }
+    }
+
+    func clearAnswers() {
+        lock.withLock { _answers = [:] }
+    }
+
+    /// Segura as respostas de um caminho até `open`.
+    func close(_ call: String) {
+        lock.withLock { _ = _closed.insert(call) }
+    }
+
+    func open(_ call: String) {
+        lock.withLock { _ = _closed.remove(call) }
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let call = "\(request.httpMethod ?? "GET") \((request.url?.path ?? "").dropFirst("/api/app/".count))"
+        lock.withLock { _calls.append(call) }
+        while lock.withLock({ _closed.contains(call) }) {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let answer = lock.withLock { _answers[call] }
+        if offline { throw URLError(.notConnectedToInternet) }
+        if let answer {
+            return json(answer.1, answer.0, request)
+        }
+        if let page = try page(of: call, request) {
+            return json(page, 200, request)
+        }
+        return try await mock.send(request)
+    }
+
+    private func json(_ text: String, _ status: Int, _ request: URLRequest) -> (Data, HTTPURLResponse) {
+        (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!)
+    }
+
+    /// Com `total`, a lista de envelopes tem esse número de linhas em cada situação, em páginas de 20: "sent 21" é a 21ª de
+    /// Em curso.
+    private func page(of call: String, _ request: URLRequest) throws -> String? {
+        guard total > 0, call == "GET envelopes" else { return nil }
+        let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let filter = query.first { $0.name == "filter" }?.value ?? "all"
+        let page = query.first { $0.name == "page" }?.value.flatMap(Int.init) ?? 1
+        lock.withLock { _pages.append("\(filter) \(page)") }
+        let sample = try JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(SampleData.rows()[0])) as? [String: Any] ?? [:]
+        let rows = (((page - 1) * 20 + 1)...min(page * 20, total)).map { number in
+            sample.merging(["id": "\(filter)-\(number)", "subject": "\(filter) \(number)"]) { $1 }
+        }
+        let body: [String: Any] = ["data": rows, "meta": ["page": page, "per_page": 20, "total": total, "last_page": (total + 19) / 20]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
+    }
+
+    /// As páginas pedidas da lista de envelopes: "all 2".
+    var pages: [String] { lock.withLock { _pages } }
+}

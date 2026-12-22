@@ -4,46 +4,55 @@ import SwiftUI
 @Observable
 @MainActor
 final class EnvelopeListModel {
-    var items: [EnvelopeRow] = []
-    var meta: PageMeta?
+    /// A lista pedida: a situação ou a pasta e a busca.
+    struct Query: Hashable, Sendable {
+        let scope: EnvelopeScope
+        let search: String
+    }
+
+    private(set) var list = PagedList<EnvelopeRow, Query>()
     var search = ""
     var error: String?
     var loading = false
-    var loadingMore = false
-    private var loadedKey: String?
+
+    var items: [EnvelopeRow] { list.items }
+    var loadingMore: Bool { list.loadingMore }
 
     func reload(_ app: AppModel, scope: EnvelopeScope) async {
-        let key = "\(scope.key)|\(search)"
-        loading = items.isEmpty || loadedKey != key
+        let query = Query(scope: scope, search: search)
+        list.want(query)
+        loading = !list.answered
         defer { loading = false }
         do {
-            let page = try await app.api.envelopes(scope: scope, search: search, page: 1)
+            let page = try await app.api.envelopes(scope: scope, search: query.search, page: 1)
             if Task.isCancelled {
                 return
             }
-            items = page.data
-            meta = page.meta
-            loadedKey = key
+            list.first(query, page.slice)
             error = nil
         } catch is CancellationError {
             // Nova busca começou antes desta terminar.
         } catch {
+            list.fail(query)
             self.error = app.message(for: error)
         }
     }
 
-    func loadMore(_ app: AppModel, scope: EnvelopeScope) async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+    /// A página seguinte da lista que está na tela (a que chega depois de trocar de situação ou de busca é descartada).
+    func loadMore(_ app: AppModel) async {
+        guard let query = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
         do {
-            let page = try await app.api.envelopes(scope: scope, search: search, page: meta.page + 1)
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+            list.more(query, cursor, try await app.api.envelopes(scope: query.scope, search: query.search, page: page).slice)
         } catch {
+            list.fail(query)
             self.error = app.message(for: error)
         }
+    }
+
+    func clear() {
+        list = PagedList()
+        error = nil
     }
 }
 
@@ -52,11 +61,6 @@ final class EnvelopeListModel {
 struct EnvelopesView: View {
     @Environment(AppModel.self) private var app
     @State private var model = EnvelopeListModel()
-
-    private struct QueryKey: Equatable {
-        let scope: EnvelopeScope
-        let search: String
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -96,7 +100,7 @@ struct EnvelopesView: View {
                     ContentCard(padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, scope: app.envelopesScope) }
+                                Task { await model.loadMore(app) }
                             }
                         }
                     }
@@ -113,7 +117,7 @@ struct EnvelopesView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await model.reload(app, scope: app.envelopesScope) }
-        .task(id: QueryKey(scope: app.envelopesScope, search: model.search)) {
+        .task(id: EnvelopeListModel.Query(scope: app.envelopesScope, search: model.search)) {
             if !model.search.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 if Task.isCancelled { return }

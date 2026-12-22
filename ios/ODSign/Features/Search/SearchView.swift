@@ -32,7 +32,7 @@ struct SearchView: View {
                     ContentCard("Envelopes", padded: false) {
                         EnvelopeList(rows: model.items) { row in
                             if row.id == model.items.last?.id {
-                                Task { await model.loadMore(app, scope: .situation(.all)) }
+                                Task { await model.loadMore(app) }
                             }
                         }
                     }
@@ -45,7 +45,7 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.interactively)
         .task(id: query) {
             guard query.count >= 2 else {
-                model.items = []
+                model.clear()
                 return
             }
             try? await Task.sleep(nanoseconds: 350_000_000)

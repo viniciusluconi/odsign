@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +35,7 @@ import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.IconCircle
 import br.com.odsign.app.ui.components.ListDivider
+import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.MenuItem
 import br.com.odsign.app.ui.components.OdsIconButton
@@ -43,13 +43,14 @@ import br.com.odsign.app.ui.components.OdsMenu
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
 import br.com.odsign.app.ui.components.PageTabs
+import br.com.odsign.app.ui.components.PagedModel
 import br.com.odsign.app.ui.components.Refreshable
-import br.com.odsign.app.ui.components.Spinner
 import br.com.odsign.app.ui.components.SwipeAction
 import br.com.odsign.app.ui.components.SwipeRow
 import br.com.odsign.app.ui.components.UnreadDot
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.domain.Formatting
@@ -61,45 +62,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class NotificationsModel {
-    var items by mutableStateOf<List<AppNotification>>(emptyList())
-    var next by mutableStateOf<String?>(null)
     var filter by mutableStateOf(NotificationFilter.ALL)
-    var error by mutableStateOf<String?>(null)
-    var loading by mutableStateOf(false)
-    var loadingMore by mutableStateOf(false)
-    var refreshing by mutableStateOf(false)
-    val list = LazyListState()
-
-    suspend fun load(app: AppModel) {
-        loading = items.isEmpty()
-        try {
-            val page = app.api.notifications(filter)
-            items = page.data
-            next = page.next
-            app.summary = page.summary
-            error = null
-        } catch (failure: Exception) {
-            error = app.message(failure)
-        } finally {
-            loading = false
-        }
+    val pages = PagedModel<AppNotification, NotificationFilter>({ it.id }) { app, filter, cursor ->
+        val page = app.api.notifications(filter, cursor)
+        if (cursor == null) app.summary = page.summary
+        page.slice
     }
+    val items: List<AppNotification> get() = pages.items
 
-    suspend fun loadMore(app: AppModel) {
-        val cursor = next ?: return
-        if (loadingMore) return
-        loadingMore = true
-        try {
-            val page = app.api.notifications(filter, cursor)
-            val known = items.map { it.id }.toSet()
-            items = items + page.data.filter { it.id !in known }
-            next = page.next
-        } catch (failure: Exception) {
-            error = app.message(failure)
-        } finally {
-            loadingMore = false
-        }
-    }
+    suspend fun load(app: AppModel) = pages.reload(app, filter)
 
     /** Abriu a página: o número do sino zera (os avisos continuam não lidos). */
     suspend fun markSeen(app: AppModel) {
@@ -108,7 +79,7 @@ class NotificationsModel {
     }
 
     suspend fun apply(action: NotificationAction, ids: List<Int>?, app: AppModel) {
-        items = action.applied(items, ids, filter)
+        pages.edit { action.applied(it, ids, filter) }
         try {
             app.summary = app.api.updateNotifications(action, ids).data
         } catch (failure: Exception) {
@@ -137,11 +108,8 @@ fun NotificationsPage(app: AppModel, model: NotificationsModel) {
             model.markSeen(app)
         }
     }
-    LaunchedEffect(model.list) {
-        snapshotFlow { model.list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to model.list.layoutInfo.totalItemsCount }
-            .distinctUntilChanged()
-            .collectLatest { (last, total) -> if (last != null && total > 0 && last >= total - 2) model.loadMore(app) }
-    }
+    val pages = model.pages
+    LoadMoreAtTheEnd(app, pages)
 
     fun open(item: AppNotification) {
         if (!item.read) scope.launch { model.apply(NotificationAction.READ, listOf(item.id), app) }
@@ -169,25 +137,19 @@ fun NotificationsPage(app: AppModel, model: NotificationsModel) {
                 )
             }
         }
-        Refreshable(model.refreshing, onRefresh = {
-            scope.launch {
-                model.refreshing = true
-                model.load(app)
-                model.refreshing = false
-            }
-        }, Modifier.weight(1f)) {
+        Refreshable(pages.refreshing, onRefresh = { scope.launch { pages.refresh(app) } }, Modifier.weight(1f)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     Modifier.contentWidth().fillMaxSize(),
-                    state = model.list,
+                    state = pages.scroll,
                     contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 16.dp, bottom = 24.dp),
                 ) {
-                    model.error?.let { error ->
-                        item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { model.load(app) } }) }
+                    pages.error?.let { error ->
+                        item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
                     }
                     when {
-                        model.loading && model.items.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
-                        model.items.isEmpty() && model.error == null -> item {
+                        pages.loading && pages.items.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
+                        pages.isEmpty -> item {
                             ContentCard {
                                 EmptyState(
                                     "Bell",
@@ -216,9 +178,7 @@ fun NotificationsPage(app: AppModel, model: NotificationsModel) {
                             }
                         }
                     }
-                    if (model.loadingMore) {
-                        item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() } }
-                    }
+                    pagedFooter(pages) { scope.launch { pages.loadMore(app) } }
                     item { Box(Modifier.navigationBarsPadding()) }
                 }
             }

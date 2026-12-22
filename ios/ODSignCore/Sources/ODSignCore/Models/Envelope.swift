@@ -295,4 +295,6 @@ public struct Page<Item: Codable & Hashable & Sendable>: Codable, Hashable, Send
         self.data = data
         self.meta = meta
     }
+
+    public var slice: Slice<Item> { Slice(items: data, next: meta.hasMore ? String(meta.page + 1) : nil) }
 }

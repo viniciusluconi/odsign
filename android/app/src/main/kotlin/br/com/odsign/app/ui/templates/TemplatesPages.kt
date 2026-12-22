@@ -19,9 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -40,15 +42,19 @@ import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
+import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
+import br.com.odsign.app.ui.components.PagedModel
+import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.SegmentedControl
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.api.ApiError
@@ -59,7 +65,6 @@ import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.TemplateDetail
 import br.com.odsign.core.models.TemplateRecipient
 import br.com.odsign.core.models.TemplateRow
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,59 +74,59 @@ import kotlinx.coroutines.launch
 @Composable
 fun TemplatesPage(app: AppModel) {
     var search by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf<List<TemplateRow>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val pages = remember { PagedModel<TemplateRow, String>({ it.id }) { app, text, cursor -> app.api.templates(text, cursor?.toInt() ?: 1).slice } }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         snapshotFlow { search }.distinctUntilChanged().collectLatest { text ->
             if (text.isNotEmpty()) delay(300)
-            try {
-                items = app.api.templates(text).data
-                error = null
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                error = app.message(failure)
-            }
+            pages.reload(app, text)
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.contentWidth().fillMaxSize().testTagged("templates"),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
-        ) {
-            item { PageHeader("Modelos", description = "Use um modelo para enviar o mesmo documento com os papéis já definidos.") }
-            item { SearchPill(search, { search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
-            error?.let { item { Callout(it, Modifier.padding(bottom = 16.dp)) } }
-            val list = items
-            when {
-                list == null && error == null -> item { LoadingView(Modifier.padding(top = 48.dp)) }
-                list.isNullOrEmpty() -> item {
-                    ContentCard {
-                        EmptyState(
-                            "LayoutTemplate", if (search.isEmpty()) "Nenhum modelo ainda" else "Nada encontrado para “$search”.",
-                            if (search.isEmpty()) "Crie os modelos no ODSign pelo navegador, em Modelos." else null,
-                        )
+    LoadMoreAtTheEnd(app, pages)
+    Refreshable(pages.refreshing, onRefresh = { scope.launch { pages.refresh(app) } }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.contentWidth().fillMaxSize().testTagged("templates"),
+                state = pages.scroll,
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
+            ) {
+                item { PageHeader("Modelos", description = "Use um modelo para enviar o mesmo documento com os papéis já definidos.") }
+                item { SearchPill(search, { search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
+                pages.error?.let { error ->
+                    item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
+                }
+                val list = pages.items
+                when {
+                    pages.loading && list.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
+                    pages.isEmpty -> item {
+                        ContentCard {
+                            EmptyState(
+                                "LayoutTemplate", if (search.isEmpty()) "Nenhum modelo ainda" else "Nada encontrado para “$search”.",
+                                if (search.isEmpty()) "Crie os modelos no ODSign pelo navegador, em Modelos." else null,
+                            )
+                        }
+                    }
+                    else -> itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
+                        val c = Ods.colors
+                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
+                            ListRow(
+                                row.name,
+                                supporting = listOfNotNull(
+                                    row.roles.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                                    "${row.documents} ${if (row.documents == 1) "documento" else "documentos"} · usado ${row.uses} ${if (row.uses == 1) "vez" else "vezes"}",
+                                ).joinToString("\n"),
+                                icon = "LayoutTemplate", iconTint = c.accent,
+                                trailing = { Icon("ChevronRight", size = 20.dp, tint = c.onSurfaceVariant) },
+                                onClick = { app.push(Route.Template(row.id)) },
+                                testTag = "template-${row.id}",
+                            )
+                            if (index < list.lastIndex) ListDivider(inset = 56.dp)
+                        }
                     }
                 }
-                else -> itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
-                    val c = Ods.colors
-                    Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
-                        ListRow(
-                            row.name,
-                            supporting = listOfNotNull(
-                                row.roles.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                                "${row.documents} ${if (row.documents == 1) "documento" else "documentos"} · usado ${row.uses} ${if (row.uses == 1) "vez" else "vezes"}",
-                            ).joinToString("\n"),
-                            icon = "LayoutTemplate", iconTint = c.accent,
-                            trailing = { Icon("ChevronRight", size = 20.dp, tint = c.onSurfaceVariant) },
-                            onClick = { app.push(Route.Template(row.id)) },
-                            testTag = "template-${row.id}",
-                        )
-                        if (index < list.lastIndex) ListDivider(inset = 56.dp)
-                    }
-                }
+                pagedFooter(pages) { scope.launch { pages.loadMore(app) } }
+                item { Box(Modifier.navigationBarsPadding()) }
             }
-            item { Box(Modifier.navigationBarsPadding()) }
         }
     }
 }
@@ -144,11 +149,13 @@ fun TemplatePage(app: AppModel, id: String) {
     var error by remember(id) { mutableStateOf<String?>(null) }
     var errors by remember(id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var sending by remember(id) { mutableStateOf(false) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
     val roles = remember(id) { mutableStateListOf<RoleInput>() }
     val sendKey = remember(id) { SendKey<List<TemplateRecipient>>() }
     val c = Ods.colors
     val channels = Channel.entries.filter { app.me?.capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
-    LaunchedEffect(id) {
+    LaunchedEffect(id, attempt) {
+        error = null
         try {
             val detail = app.api.template(id)
             template = detail
@@ -191,7 +198,7 @@ fun TemplatePage(app: AppModel, id: String) {
     val detail = template
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         if (detail == null) {
-            if (error != null) Callout(error!!, Modifier.padding(PageGutter)) else LoadingView()
+            error?.let { Callout(it, Modifier.padding(PageGutter), actionTitle = "Tentar de novo", action = { attempt += 1 }) } ?: LoadingView()
             return@Box
         }
         Column(

@@ -5,11 +5,9 @@ import SwiftUI
 /// ocupa cada papel e envia. Criar e editar modelos ficam no site (precisam dos campos no documento).
 struct TemplatesView: View {
     @Environment(AppModel.self) private var app
-    @State private var items: [TemplateRow] = []
-    @State private var meta: PageMeta?
+    @State private var list = PagedList<TemplateRow, String>()
     @State private var search = ""
     @State private var loading = true
-    @State private var loadingMore = false
     @State private var error: String?
 
     var body: some View {
@@ -56,7 +54,7 @@ struct TemplatesView: View {
                             }
                         }
                     }
-                    if loadingMore {
+                    if list.loadingMore {
                         ProgressView()
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
@@ -79,30 +77,34 @@ struct TemplatesView: View {
         .workspacePage()
     }
 
+    private var items: [TemplateRow] { list.items }
+
     private func load() async {
+        let search = search
+        list.want(search)
         loading = true
         defer { loading = false }
         do {
             let page = try await app.api.templates(search: search)
             if Task.isCancelled { return }
-            items = page.data
-            meta = page.meta
+            list.first(search, page.slice)
             error = nil
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
+            list.fail(search)
             self.error = app.message(for: error)
         }
     }
 
+    /// A página seguinte da busca que está na tela (a que chega depois de trocar a busca é descartada).
     private func loadMore() async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        if let page = try? await app.api.templates(search: search, page: meta.page + 1) {
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+        guard let search = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
+        do {
+            list.more(search, cursor, try await app.api.templates(search: search, page: page).slice)
+        } catch {
+            list.fail(search)
         }
     }
 }

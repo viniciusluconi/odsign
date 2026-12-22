@@ -111,6 +111,9 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Aberto sem rede:** o app entra sem a conta, e o `ensureAccount` a carrega quando a rede volta: ao carregar o Início (também
   ao puxar para atualizar), ao abrir a gaveta e ao voltar para o app. As opções de entrar que não vieram são lidas de novo ao
   abrir o painel da entrada.
+- **Listas com páginas** (`PagedList`: envelopes, contatos, modelos, notificações e a busca): a página seguinte vem ao chegar
+  perto do fim, uma vez só; a resposta de outra lista (outra situação, aba ou busca) é descartada; sem resposta boa aparece só
+  o erro, com o Tentar de novo, nunca o "Nenhum … ainda". Sair da tela ou trocar de lista antes da resposta não é erro.
 - **Sessão encerrada no servidor:** a entrada diz "Sua sessão terminou. Entre de novo." e o envelope em montagem fica na memória
   do app até a mesma pessoa entrar; Sair ou entrar com outra pessoa o descarta.
 - **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão

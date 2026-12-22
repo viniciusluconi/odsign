@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,14 +40,18 @@ import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
+import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
+import br.com.odsign.app.ui.components.PagedModel
+import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.shell.FocusBar
 import br.com.odsign.app.ui.theme.Ods
@@ -56,7 +59,6 @@ import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.models.Contact
 import br.com.odsign.core.models.ContactInput
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -66,69 +68,68 @@ import kotlinx.coroutines.launch
 @Composable
 fun ContactsPage(app: AppModel) {
     var search by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf<List<Contact>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val pages = remember { PagedModel<Contact, String>({ it.id }) { app, text, cursor -> app.api.contacts(text, cursor?.toInt() ?: 1).slice } }
     var editing by remember { mutableStateOf<Contact?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        snapshotFlow { search to reload }.distinctUntilChanged().collectLatest { (text, _) ->
+        snapshotFlow { search }.distinctUntilChanged().collectLatest { text ->
             if (text.isNotEmpty()) delay(300)
-            try {
-                items = app.api.contacts(text).data
-                error = null
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                error = app.message(failure)
-            }
+            pages.reload(app, text)
         }
     }
+    LoadMoreAtTheEnd(app, pages)
     val c = Ods.colors
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.contentWidth().fillMaxSize().testTagged("contacts"),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
-        ) {
-            item {
-                PageHeader("Contatos", actions = {
-                    OdsButton("Adicionar contato", { adding = true }, icon = "UserPlus", testTag = "contact-add")
-                })
-            }
-            item { SearchPill(search, { search = it }, "Pesquisar por nome, e-mail ou empresa", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
-            error?.let { item { Callout(it, Modifier.padding(bottom = 16.dp)) } }
-            val list = items
-            when {
-                list == null && error == null -> item { LoadingView(Modifier.padding(top = 48.dp)) }
-                list.isNullOrEmpty() -> item {
-                    ContentCard {
-                        EmptyState(
-                            "UserRound", if (search.isEmpty()) "Nenhum contato ainda" else "Nada encontrado para “$search”.",
-                            if (search.isEmpty()) "Guarde quem recebe os seus envelopes para preencher os destinatários mais rápido." else null,
-                        )
+    Refreshable(pages.refreshing, onRefresh = { scope.launch { pages.refresh(app) } }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.contentWidth().fillMaxSize().testTagged("contacts"),
+                state = pages.scroll,
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
+            ) {
+                item {
+                    PageHeader("Contatos", actions = {
+                        OdsButton("Adicionar contato", { adding = true }, icon = "UserPlus", testTag = "contact-add")
+                    })
+                }
+                item { SearchPill(search, { search = it }, "Pesquisar por nome, e-mail ou empresa", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
+                pages.error?.let { error ->
+                    item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
+                }
+                val list = pages.items
+                when {
+                    pages.loading && list.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
+                    pages.isEmpty -> item {
+                        ContentCard {
+                            EmptyState(
+                                "UserRound", if (search.isEmpty()) "Nenhum contato ainda" else "Nada encontrado para “$search”.",
+                                if (search.isEmpty()) "Guarde quem recebe os seus envelopes para preencher os destinatários mais rápido." else null,
+                            )
+                        }
+                    }
+                    else -> itemsIndexed(list, key = { _, contact -> contact.id }) { index, contact ->
+                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
+                            ListRow(
+                                contact.name,
+                                supporting = listOfNotNull(contact.email, contact.phone?.let { PhoneNumber.format(it) }, contact.company).joinToString("\n").ifEmpty { null },
+                                leading = { Avatar(contact.name, contact.id) },
+                                onClick = { editing = contact },
+                                testTag = "contact-${contact.id}",
+                            )
+                            if (index < list.lastIndex) ListDivider(inset = 72.dp)
+                        }
                     }
                 }
-                else -> itemsIndexed(list, key = { _, contact -> contact.id }) { index, contact ->
-                    Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
-                        ListRow(
-                            contact.name,
-                            supporting = listOfNotNull(contact.email, contact.phone?.let { PhoneNumber.format(it) }, contact.company).joinToString("\n").ifEmpty { null },
-                            leading = { Avatar(contact.name, contact.id) },
-                            onClick = { editing = contact },
-                            testTag = "contact-${contact.id}",
-                        )
-                        if (index < list.lastIndex) ListDivider(inset = 72.dp)
-                    }
-                }
+                pagedFooter(pages) { scope.launch { pages.loadMore(app) } }
+                item { Box(Modifier.navigationBarsPadding()) }
             }
-            item { Box(Modifier.navigationBarsPadding()) }
         }
     }
     if (adding || editing != null) {
         ContactEditor(app, editing, onClose = {
             adding = false
             editing = null
-        }, onSaved = { reload += 1 })
+        }, onSaved = { scope.launch { pages.refresh(app) } })
     }
 }
 

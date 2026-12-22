@@ -6,6 +6,7 @@ import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
+import br.com.odsign.core.domain.Slice
 import kotlinx.serialization.Serializable
 
 /** Linha da lista de envelopes (`Presenter::envelopeRow` no servidor). */
@@ -165,4 +166,6 @@ data class PageMeta(val page: Int, val perPage: Int, val total: Int, val lastPag
 }
 
 @Serializable
-data class Page<T>(val data: List<T>, val meta: PageMeta)
+data class Page<T>(val data: List<T>, val meta: PageMeta) {
+    val slice: Slice<T> get() = Slice(data, if (meta.hasMore) (meta.page + 1).toString() else null)
+}

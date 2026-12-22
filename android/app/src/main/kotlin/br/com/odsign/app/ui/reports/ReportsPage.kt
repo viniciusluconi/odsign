@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -56,7 +57,8 @@ fun ReportsPage(app: AppModel) {
     var period by remember { mutableIntStateOf(30) }
     var report by remember { mutableStateOf<Report?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(period) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(period, attempt) {
         try {
             report = app.api.reports(period)
             error = null
@@ -77,10 +79,14 @@ fun ReportsPage(app: AppModel) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val data = report
             when {
-                error != null -> Callout(error!!, Modifier.padding(PageGutter))
+                error != null -> Callout(error!!, Modifier.padding(PageGutter), actionTitle = "Tentar de novo", action = {
+                    error = null
+                    attempt += 1
+                })
                 data == null -> LoadingView()
                 else -> Column(
-                    Modifier.contentWidth().fillMaxSize().verticalScroll(rememberScrollState()).testTagged("reports")
+                    // Esmaecidos enquanto os do período escolhido não chegam.
+                    Modifier.contentWidth().fillMaxSize().alpha(if (data.days == period) 1f else 0.6f).verticalScroll(rememberScrollState()).testTagged("reports")
                         .padding(start = PageGutter, end = PageGutter, top = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,24 +34,24 @@ import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.ListDivider
+import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
+import br.com.odsign.app.ui.components.PagedModel
 import br.com.odsign.app.ui.components.ProgressBar
 import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
-import br.com.odsign.app.ui.components.Spinner
 import br.com.odsign.app.ui.components.StatusChip
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.models.EnvelopeRow
-import br.com.odsign.core.models.PageMeta
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,50 +67,14 @@ fun EnvelopeFilter.label(): String = when (this) {
 /** O filtro da lista na API: a pasta escolhida (`f{id}`) ou a situação. */
 fun listKey(app: AppModel): String = app.envelopesFolder?.key ?: app.envelopesFilter.raw
 
+/** A lista de envelopes: a situação ou a pasta e a busca. */
+data class EnvelopeQuery(val filter: String, val search: String)
+
+/** A lista e a busca ficam guardadas ao trocar de página ou voltar de um envelope. */
 class EnvelopeListModel {
-    var items by mutableStateOf<List<EnvelopeRow>>(emptyList())
-    var meta by mutableStateOf<PageMeta?>(null)
     var search by mutableStateOf("")
-    var error by mutableStateOf<String?>(null)
-    var loading by mutableStateOf(false)
-    var loadingMore by mutableStateOf(false)
-    var refreshing by mutableStateOf(false)
-    val list = LazyListState()
-    private var loadedKey: String? = null
-
-    suspend fun reload(app: AppModel) {
-        val key = "${listKey(app)}|$search"
-        loading = items.isEmpty() || loadedKey != key
-        try {
-            val page = app.api.envelopes(listKey(app), search, 1)
-            items = page.data
-            meta = page.meta
-            if (loadedKey != key) list.scrollToItem(0)
-            loadedKey = key
-            error = null
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            this.error = app.message(error)
-        } finally {
-            loading = false
-        }
-    }
-
-    suspend fun loadMore(app: AppModel) {
-        val meta = meta ?: return
-        if (!meta.hasMore || loadingMore) return
-        loadingMore = true
-        try {
-            val page = app.api.envelopes(listKey(app), search, meta.page + 1)
-            val known = items.map { it.id }.toSet()
-            items = items + page.data.filter { it.id !in known }
-            this.meta = page.meta
-        } catch (error: Exception) {
-            this.error = app.message(error)
-        } finally {
-            loadingMore = false
-        }
+    val pages = PagedModel<EnvelopeRow, EnvelopeQuery>({ it.id }) { app, query, cursor ->
+        app.api.envelopes(query.filter, query.search, cursor?.toInt() ?: 1).slice
     }
 }
 
@@ -122,30 +85,21 @@ class EnvelopeListModel {
 @Composable
 fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
     val scope = rememberCoroutineScope()
+    val pages = model.pages
     LaunchedEffect(Unit) {
-        snapshotFlow { listKey(app) to model.search }.distinctUntilChanged().collectLatest { (_, search) ->
-            if (search.isNotEmpty()) delay(350)
-            model.reload(app)
+        snapshotFlow { EnvelopeQuery(listKey(app), model.search) }.distinctUntilChanged().collectLatest { query ->
+            if (query.search.isNotEmpty()) delay(350)
+            pages.reload(app, query)
         }
     }
-    LaunchedEffect(model.list) {
-        snapshotFlow { model.list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to model.list.layoutInfo.totalItemsCount }
-            .distinctUntilChanged()
-            .collectLatest { (last, total) -> if (last != null && total > 0 && last >= total - 2) model.loadMore(app) }
-    }
+    LoadMoreAtTheEnd(app, pages)
     val filter = app.envelopesFilter
     val folder = app.envelopesFolder
-    Refreshable(model.refreshing, onRefresh = {
-        scope.launch {
-            model.refreshing = true
-            model.reload(app)
-            model.refreshing = false
-        }
-    }) {
+    Refreshable(pages.refreshing, onRefresh = { scope.launch { pages.refresh(app) } }) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.contentWidth().fillMaxSize().testTagged("envelopes"),
-                state = model.list,
+                state = pages.scroll,
                 contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
             ) {
                 item {
@@ -164,12 +118,12 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
                         Modifier.padding(top = 16.dp, bottom = 16.dp), testTag = "envelopes-search", onClear = { model.search = "" },
                     )
                 }
-                model.error?.let { error ->
-                    item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { model.reload(app) } }) }
+                pages.error?.let { error ->
+                    item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
                 }
                 when {
-                    model.loading && model.items.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
-                    model.items.isEmpty() && model.error == null -> item {
+                    pages.loading && pages.items.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
+                    pages.isEmpty -> item {
                         ContentCard {
                             EmptyState(
                                 icon = if (model.search.isEmpty()) "Inbox" else "Search",
@@ -178,13 +132,11 @@ fun EnvelopesPage(app: AppModel, model: EnvelopeListModel) {
                             )
                         }
                     }
-                    else -> itemsIndexed(model.items, key = { _, row -> row.id }) { index, row ->
-                        EnvelopeListCell(row, index == 0, index == model.items.lastIndex) { app.push(Route.Envelope(row.id)) }
+                    else -> itemsIndexed(pages.items, key = { _, row -> row.id }) { index, row ->
+                        EnvelopeListCell(row, index == 0, index == pages.items.lastIndex) { app.push(Route.Envelope(row.id)) }
                     }
                 }
-                if (model.loadingMore) {
-                    item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() } }
-                }
+                pagedFooter(pages) { scope.launch { pages.loadMore(app) } }
                 item { Box(Modifier.navigationBarsPadding()) }
             }
         }

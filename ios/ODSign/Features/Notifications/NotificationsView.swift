@@ -4,37 +4,38 @@ import SwiftUI
 @Observable
 @MainActor
 final class NotificationsModel {
-    var items: [AppNotification] = []
-    var next: String?
+    private var list = PagedList<AppNotification, NotificationFilter>()
     var filter: NotificationFilter = .all
     var error: String?
     var loading = false
-    var loadingMore = false
+
+    var items: [AppNotification] { list.items }
+    var loadingMore: Bool { list.loadingMore }
 
     func load(_ app: AppModel) async {
-        loading = items.isEmpty
+        let filter = filter
+        list.want(filter)
+        loading = !list.answered
         defer { loading = false }
         do {
             let page = try await app.api.notifications(filter: filter)
-            items = page.data
-            next = page.next
+            list.first(filter, page.slice)
             app.summary = page.summary
             error = nil
         } catch {
+            list.fail(filter)
             self.error = app.message(for: error)
         }
     }
 
+    /// A página seguinte da aba que está na tela (a que chega depois de trocar de aba é descartada).
     func loadMore(_ app: AppModel) async {
-        guard let cursor = next, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+        guard let filter = list.wanted, let cursor = list.nextToAsk else { return }
+        list.ask(cursor)
         do {
-            let page = try await app.api.notifications(filter: filter, cursor: cursor)
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            next = page.next
+            list.more(filter, cursor, try await app.api.notifications(filter: filter, cursor: cursor).slice)
         } catch {
+            list.fail(filter)
             self.error = app.message(for: error)
         }
     }
@@ -47,7 +48,7 @@ final class NotificationsModel {
     }
 
     func apply(_ action: NotificationAction, ids: [Int]?, _ app: AppModel) async {
-        items = action.applied(to: items, ids: ids, filter: filter)
+        list.items = action.applied(to: items, ids: ids, filter: filter)
         do {
             let update = try await app.api.updateNotifications(action, ids: ids)
             app.summary = update.data

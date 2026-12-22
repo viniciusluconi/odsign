@@ -2,54 +2,6 @@
 import ODSignCore
 import XCTest
 
-/// Servidor de exemplo com a rede ligada ou não, um portão por caminho e respostas trocadas na mão.
-final class TestServer: HTTPTransport, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _offline = false
-    private var _calls: [String] = []
-    private var _answers: [String: (Int, String)] = [:]
-    private var _closed: Set<String> = []
-    private let mock = MockTransport(store: MockStore())
-
-    var offline: Bool {
-        get { lock.withLock { _offline } }
-        set { lock.withLock { _offline = newValue } }
-    }
-
-    var calls: [String] { lock.withLock { _calls } }
-
-    func answer(_ call: String, _ status: Int, _ body: String) {
-        lock.withLock { _answers[call] = (status, body) }
-    }
-
-    func clearAnswers() {
-        lock.withLock { _answers = [:] }
-    }
-
-    /// Segura as respostas de um caminho até `open`.
-    func close(_ call: String) {
-        lock.withLock { _ = _closed.insert(call) }
-    }
-
-    func open(_ call: String) {
-        lock.withLock { _ = _closed.remove(call) }
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let call = "\(request.httpMethod ?? "GET") \((request.url?.path ?? "").dropFirst("/api/app/".count))"
-        lock.withLock { _calls.append(call) }
-        while lock.withLock({ _closed.contains(call) }) {
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
-        let answer = lock.withLock { _answers[call] }
-        if offline { throw URLError(.notConnectedToInternet) }
-        if let answer {
-            return (Data(answer.1.utf8), HTTPURLResponse(url: request.url!, statusCode: answer.0, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!)
-        }
-        return try await mock.send(request)
-    }
-}
-
 /// O arquivo compartilhado, o link e o aviso tocado em cada momento do app, a conta que carrega depois e a sessão que cai.
 @MainActor
 final class ArrivalsAppTests: XCTestCase {

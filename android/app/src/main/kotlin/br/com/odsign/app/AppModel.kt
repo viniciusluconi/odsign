@@ -313,6 +313,8 @@ class AppModel(
 
     /** Texto do erro para a tela; token revogado leva ao login e conta parada, ao aviso. */
     fun message(error: Throwable): String {
+        // A tela mudou e o pedido dela foi cancelado: não é erro, e quem chamou termina aqui.
+        if (error is CancellationException) throw error
         if (error is ApiError) {
             when (error) {
                 is ApiError.Unauthorized -> sessionEnded()

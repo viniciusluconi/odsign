@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -67,6 +66,7 @@ import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
+import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SwitchRow
 import br.com.odsign.app.ui.components.contentWidth
 import br.com.odsign.app.ui.components.testTagged
@@ -151,29 +151,57 @@ fun SettingsPage(app: AppModel) {
 /** Uma seção de Configurações, com o título dela como na página do web. */
 @Composable
 fun SettingsSectionPage(app: AppModel, section: SettingsSection) {
-    SettingsScroll("settings-${section.name.lowercase()}") {
-        PageHeader(section.title)
-        when (section) {
-            SettingsSection.PROFILE -> Profile(app)
-            SettingsSection.SECURITY -> Security(app)
-            SettingsSection.NOTIFICATIONS -> Notifications(app)
-            SettingsSection.HELP -> Help(app)
+    val tag = "settings-${section.name.lowercase()}"
+    when (section) {
+        SettingsSection.PROFILE -> ProfilePage(app, section.title, tag) { model -> Profile(app, model) }
+        SettingsSection.SECURITY -> ProfilePage(app, section.title, tag) { model -> Security(app, model) }
+        SettingsSection.NOTIFICATIONS, SettingsSection.HELP -> SettingsScroll(tag) {
+            PageHeader(section.title)
+            if (section == SettingsSection.HELP) Help(app) else Notifications(app)
         }
     }
 }
 
-/** Meu perfil e Segurança leem o perfil da API (`GET /profile`) e atualizam com cada resposta. */
-@Composable
-private fun rememberProfile(app: AppModel): MutableState<Profile?> {
-    val state = remember { mutableStateOf<Profile?>(null) }
-    LaunchedEffect(Unit) {
+/** O perfil da API (`GET /profile`), que cada resposta de Meu perfil e de Segurança atualiza. */
+private class ProfileModel {
+    var profile by mutableStateOf<Profile?>(null)
+    var error by mutableStateOf<String?>(null)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+
+    suspend fun load(app: AppModel) {
         try {
-            state.value = app.api.profile()
+            profile = app.api.profile()
+            error = null
         } catch (failure: Exception) {
-            app.show(failure)
+            error = app.message(failure)
         }
     }
-    return state
+
+    suspend fun refresh(app: AppModel) {
+        refreshing = true
+        try {
+            load(app)
+        } finally {
+            refreshing = false
+        }
+    }
+}
+
+/** Meu perfil e Segurança: a página com o puxar para atualizar e, na falha, o erro com o Tentar de novo. */
+@Composable
+private fun ProfilePage(app: AppModel, title: String, tag: String, content: @Composable (ProfileModel) -> Unit) {
+    val model = remember { ProfileModel() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { model.load(app) }
+    Refreshable(model.refreshing, onRefresh = { scope.launch { model.refresh(app) } }) {
+        SettingsScroll(tag) {
+            PageHeader(title)
+            model.error?.let { Callout(it, actionTitle = "Tentar de novo", action = { scope.launch { model.refresh(app) } }) }
+            content(model)
+        }
+    }
 }
 
 /** Erro de um campo na resposta 422 (ou nulo). */
@@ -184,11 +212,11 @@ private fun ApiError.Validation.field(name: String): String? = errors[name]?.fir
  * código enviado a ele); o celular só leitura (a confirmação do celular segue no site).
  */
 @Composable
-private fun Profile(app: AppModel) {
+private fun Profile(app: AppModel, model: ProfileModel) {
     val c = Ods.colors
     val scope = rememberCoroutineScope()
-    var profile by rememberProfile(app)
-    val current = profile ?: return LoadingView(Modifier.padding(top = 48.dp))
+    var profile by model::profile
+    val current = profile ?: return if (model.error == null) LoadingView(Modifier.padding(top = 48.dp)) else Unit
     var name by remember(current.name) { mutableStateOf(current.name) }
     var saving by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf(false) }
@@ -290,11 +318,11 @@ private fun Profile(app: AppModel) {
  * atual) e o bloqueio pela biometria deste aparelho.
  */
 @Composable
-private fun Security(app: AppModel) {
+private fun Security(app: AppModel, model: ProfileModel) {
     val c = Ods.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var profile by rememberProfile(app)
+    var profile by model::profile
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -346,9 +374,8 @@ private fun Security(app: AppModel) {
         }
     }
 
-    val current = profile
-    val twoFactor = current?.twoFactor
-    ContentCard(
+    val twoFactor = profile?.twoFactor
+    if (twoFactor != null || model.error == null) ContentCard(
         title = "Verificação em duas etapas",
         description = "Depois da senha, um código de 6 dígitos do app autenticador ou do WhatsApp confirma que é você.",
         actions = twoFactor?.let { state ->

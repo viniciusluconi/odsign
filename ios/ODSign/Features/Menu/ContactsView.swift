@@ -5,11 +5,9 @@ import SwiftUI
 /// confirmação), com as regras do site.
 struct ContactsView: View {
     @Environment(AppModel.self) private var app
-    @State private var items: [Contact] = []
-    @State private var meta: PageMeta?
+    @State private var list = PagedList<Contact, String>()
     @State private var search = ""
     @State private var loading = true
-    @State private var loadingMore = false
     @State private var error: String?
     @State private var editing: EditingContact?
 
@@ -72,7 +70,7 @@ struct ContactsView: View {
                             }
                         }
                     }
-                    if loadingMore {
+                    if list.loadingMore {
                         ProgressView()
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
@@ -95,7 +93,7 @@ struct ContactsView: View {
         .sheet(item: $editing) { item in
             ContactEditorView(contact: item.contact) { saved, message in
                 if let index = items.firstIndex(where: { $0.id == saved.id }) {
-                    items[index] = saved
+                    list.items[index] = saved
                 } else {
                     Task { await load() }
                 }
@@ -121,7 +119,7 @@ struct ContactsView: View {
         do {
             let message = try await app.api.deleteContact(id: contact.id)
             withAnimation {
-                items.removeAll { $0.id == contact.id }
+                list.items.removeAll { $0.id == contact.id }
             }
             app.show(message: message)
         } catch {
@@ -129,30 +127,34 @@ struct ContactsView: View {
         }
     }
 
+    private var items: [Contact] { list.items }
+
     private func load() async {
+        let search = search
+        list.want(search)
         loading = true
         defer { loading = false }
         do {
             let page = try await app.api.contacts(search: search)
             if Task.isCancelled { return }
-            items = page.data
-            meta = page.meta
+            list.first(search, page.slice)
             error = nil
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
+            list.fail(search)
             self.error = app.message(for: error)
         }
     }
 
+    /// A página seguinte da busca que está na tela (a que chega depois de trocar a busca é descartada).
     private func loadMore() async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        if let page = try? await app.api.contacts(search: search, page: meta.page + 1) {
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+        guard let search = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
+        do {
+            list.more(search, cursor, try await app.api.contacts(search: search, page: page).slice)
+        } catch {
+            list.fail(search)
         }
     }
 }

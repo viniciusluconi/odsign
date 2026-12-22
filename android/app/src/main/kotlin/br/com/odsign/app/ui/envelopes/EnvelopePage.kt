@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -496,10 +497,13 @@ fun AuditPage(app: AppModel, id: String) {
     var events by remember(id) { mutableStateOf<List<AuditEvent>>(emptyList()) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var loading by remember(id) { mutableStateOf(true) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
     val c = Ods.colors
-    LaunchedEffect(id) {
+    LaunchedEffect(id, attempt) {
+        loading = true
         try {
             events = app.api.auditEvents(id)
+            error = null
         } catch (failure: Exception) {
             error = app.message(failure)
         } finally {
@@ -512,7 +516,7 @@ fun AuditPage(app: AppModel, id: String) {
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
         ) {
             item { PageHeader("Histórico do envelope", Modifier.padding(bottom = 16.dp)) }
-            error?.let { item { Callout(it) } }
+            error?.let { item { Callout(it, actionTitle = "Tentar de novo", action = { attempt += 1 }) } }
             if (loading && events.isEmpty()) item { LoadingView(Modifier.padding(top = 48.dp)) }
             itemsIndexed(events, key = { _, event -> event.id }) { index, event ->
                 Column(Modifier.fillMaxWidth().cardSegmentFor(index, events.size)) {
