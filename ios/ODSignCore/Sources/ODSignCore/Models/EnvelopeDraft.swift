@@ -87,9 +87,11 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
                 problems.append(channel == .email ? "Informe um e-mail válido para \(who)." : "Confira o e-mail de \(who).")
             }
         }
-        if channel.needsPhone || (kind.signs && (authMethod == .sms || authMethod == .whatsapp)) {
-            if normalizedPhone == nil {
+        if normalizedPhone == nil {
+            if channel.needsPhone || (kind.signs && (authMethod == .sms || authMethod == .whatsapp)) {
                 problems.append("Informe um celular válido com DDD para \(who).")
+            } else if !phone.trimmingCharacters(in: .whitespaces).isEmpty {
+                problems.append("Confira o celular de \(who), com o DDD.")
             }
         }
         if let capabilities, !capabilities.isAvailable(channel: channel) {
@@ -239,8 +241,8 @@ public struct EnvelopeDraft: Hashable, Sendable {
             if !email.isEmpty {
                 form.add("\(prefix)[email]", email)
             }
-            if let phone = recipient.normalizedPhone {
-                form.add("\(prefix)[phone]", "+" + phone)
+            if let phone = PhoneNumber.sendable(recipient.phone) {
+                form.add("\(prefix)[phone]", phone)
             }
             if recipient.kind.signs {
                 form.add("\(prefix)[auth_method]", recipient.authMethod.rawValue)
@@ -269,8 +271,8 @@ public struct EnvelopeDraft: Hashable, Sendable {
             form.add("\(prefix)[type]", RecipientKind.signer.rawValue)
             form.add("\(prefix)[channel]", Channel.whatsapp.rawValue)
             form.add("\(prefix)[routing_order]", "1")
-            if let phone = recipient.normalizedPhone {
-                form.add("\(prefix)[phone]", "+" + phone)
+            if let phone = PhoneNumber.sendable(recipient.phone) {
+                form.add("\(prefix)[phone]", phone)
             }
             for method in whatsappAuthMethods {
                 form.add("\(prefix)[auth_methods][]", method)

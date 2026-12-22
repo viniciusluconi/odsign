@@ -175,7 +175,7 @@ fun TemplatePage(app: AppModel, id: String) {
         try {
             val people = roles.map { r ->
                 TemplateRecipient(
-                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.normalize(r.phone)?.let { "+$it" }, r.channel.raw,
+                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.sendable(r.phone), r.channel.raw,
                 )
             }
             val sent = app.api.useTemplate(id, people, key = sendKey.of(people))

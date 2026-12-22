@@ -46,6 +46,20 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(totalProblems([10, 10, 9], older).count, 1)
     }
 
+    /// O celular digitado nunca some em silêncio: o incompleto é avisado e, se chegar a sair, o servidor recusa.
+    func testIncompletePhoneIsNotDropped() {
+        let contact = ContactInput(name: "Pedro Alves", phone: "98765-4321")
+        XCTAssertEqual(contact.problems, ["Confira o celular, com o DDD."])
+        XCTAssertEqual(contact.body.phone, "98765-4321")
+        XCTAssertNil(ContactInput(name: "Pedro Alves", phone: " ").body.phone)
+        var ana = DraftRecipient(name: "Ana", email: "ana@x.test", channel: .email)
+        XCTAssertEqual(ana.problems(capabilities: nil), [])
+        ana.phone = "98765-4321"
+        XCTAssertEqual(ana.problems(capabilities: nil), ["Confira o celular de Ana, com o DDD."])
+        ana.channel = .whatsapp
+        XCTAssertEqual(ana.problems(capabilities: nil), ["Informe um celular válido com DDD para Ana."])
+    }
+
     /// A página digitalizada cabe numa A4 a 200 dpi, de pé ou deitada, na mesma proporção.
     func testScannedPageIsReducedToA4At200Dpi() {
         func pixels(_ width: Double, _ height: Double) -> [Double] {

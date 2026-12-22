@@ -61,6 +61,15 @@ public enum PhoneNumber {
         return "+" + d
     }
 
+    /// O que vai ao servidor, com o "+" e o código do país. O que não é válido vai como está: ele recusa, em vez de sumir.
+    public static func sendable(_ typed: String) -> String? {
+        if let digits = normalize(typed) {
+            return "+" + digits
+        }
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     /// Máscara enquanto a pessoa digita: (11) 98765-4321; com "+" na frente (outro país), só os dígitos.
     public static func typing(_ input: String) -> String {
         let digits = input.filter(\.isASCIIDigit)

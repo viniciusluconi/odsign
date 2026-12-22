@@ -9,6 +9,7 @@ import br.com.odsign.core.models.AuthResponse
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.ContactBody
 import br.com.odsign.core.models.ContactInput
 import br.com.odsign.core.models.Folder
 import br.com.odsign.core.models.MessageData
@@ -312,10 +313,10 @@ class ApiClient(
     }
 
     suspend fun createContact(input: ContactInput): Contact =
-        sendJson("POST", "contacts", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+        sendJson("POST", "contacts", input.body, ContactBody.serializer(), dataOf(Contact.serializer())).data
 
     suspend fun updateContact(id: Int, input: ContactInput): Contact =
-        sendJson("PUT", "contacts/$id", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+        sendJson("PUT", "contacts/$id", input.body, ContactBody.serializer(), dataOf(Contact.serializer())).data
 
     suspend fun deleteContact(id: Int): String = send("DELETE", "contacts/$id", serializer = MessageResponse.serializer()).message
 

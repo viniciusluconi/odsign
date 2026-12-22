@@ -73,9 +73,11 @@ data class DraftRecipient(
                 problems += if (channel == Channel.EMAIL) "Informe um e-mail válido para $who." else "Confira o e-mail de $who."
             }
         }
-        if (channel.needsPhone || (kind.signs && (authMethod == AuthMethod.SMS || authMethod == AuthMethod.WHATSAPP))) {
-            if (normalizedPhone == null) {
+        if (normalizedPhone == null) {
+            if (channel.needsPhone || (kind.signs && (authMethod == AuthMethod.SMS || authMethod == AuthMethod.WHATSAPP))) {
                 problems += "Informe um celular válido com DDD para $who."
+            } else if (phone.isNotBlank()) {
+                problems += "Confira o celular de $who, com o DDD."
             }
         }
         if (capabilities != null && !capabilities.isAvailable(channel)) {
@@ -186,7 +188,7 @@ data class EnvelopeDraft(
             if (email.isNotEmpty()) {
                 form.add("$prefix[email]", email)
             }
-            recipient.normalizedPhone?.let { form.add("$prefix[phone]", "+$it") }
+            PhoneNumber.sendable(recipient.phone)?.let { form.add("$prefix[phone]", it) }
             if (whatsapp && recipient.kind.signs) {
                 form.add("$prefix[auth_methods][0]", "whatsapp_sign")
                 if (recipient.whatsappDocument) form.add("$prefix[auth_methods][1]", "document")

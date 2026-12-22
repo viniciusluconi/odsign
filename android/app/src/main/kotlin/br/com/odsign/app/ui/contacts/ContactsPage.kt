@@ -136,22 +136,19 @@ fun ContactsPage(app: AppModel) {
 /** Adicionar ou editar um contato (tela cheia por cima): nome, e-mail, celular, CPF ou CNPJ e empresa; Excluir de vez. */
 @Composable
 private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit, onSaved: () -> Unit) {
-    var name by remember { mutableStateOf(contact?.name.orEmpty()) }
-    var email by remember { mutableStateOf(contact?.email.orEmpty()) }
-    var phone by remember { mutableStateOf(PhoneNumber.editable(contact?.phone)) }
-    var taxId by remember { mutableStateOf(contact?.taxId.orEmpty()) }
-    var company by remember { mutableStateOf(contact?.company.orEmpty()) }
+    var input by remember { mutableStateOf(contact?.let(::ContactInput) ?: ContactInput()) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // O aviso do app fica atrás desta tela: o erro que não é de um campo aparece aqui.
+    var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun save() = scope.launch {
+        error = null
+        errors = input.problems
+        if (errors.isNotEmpty()) return@launch
         saving = true
-        errors = emptyMap()
-        val input = ContactInput(
-            name.trim(), email.trim().ifEmpty { null }, PhoneNumber.normalize(phone)?.let { "+$it" }, taxId.trim().ifEmpty { null }, company.trim().ifEmpty { null },
-        )
         try {
             if (contact == null) app.api.createContact(input) else app.api.updateContact(contact.id, input)
             app.show(if (contact == null) "Contato adicionado." else "Contato atualizado.")
@@ -159,8 +156,9 @@ private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit,
             onClose()
         } catch (failure: ApiError.Validation) {
             errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
+            if (errors.isEmpty()) error = failure.message
         } catch (failure: Exception) {
-            app.show(failure)
+            error = app.message(failure)
         } finally {
             saving = false
         }
@@ -170,20 +168,33 @@ private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit,
         BackHandler(onBack = onClose)
         Column(Modifier.fillMaxSize().background(Ods.colors.canvas)) {
             FocusBar(if (contact == null) "Novo contato" else "Contato", onClose, closeLabel = "Cancelar") {
-                OdsButton("Salvar", ::save, Modifier.padding(end = 12.dp), enabled = name.isNotBlank(), loading = saving, testTag = "contact-save")
+                OdsButton("Salvar", ::save, Modifier.padding(end = 12.dp), enabled = input.name.isNotBlank(), loading = saving, testTag = "contact-save")
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(PageGutter),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OdsTextField(name, { name = it }, "Nome", error = errors["name"], capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next, testTag = "contact-name")
+                error?.let { Callout(it) }
                 OdsTextField(
-                    email, { email = it.trim() }, "E-mail (opcional)", error = errors["email"], keyboardType = KeyboardType.Email,
+                    input.name, { input = input.copy(name = it) }, "Nome", error = errors["name"], capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next, testTag = "contact-name",
+                )
+                OdsTextField(
+                    input.email, { input = input.copy(email = it.trim()) }, "E-mail (opcional)", error = errors["email"], keyboardType = KeyboardType.Email,
                     capitalization = KeyboardCapitalization.None, autoCorrect = false, imeAction = ImeAction.Next, testTag = "contact-email",
                 )
-                OdsTextField(phone, { phone = PhoneNumber.typing(it) }, "Celular com DDD (opcional)", error = errors["phone"], keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next)
-                OdsTextField(taxId, { taxId = it }, "CPF ou CNPJ (opcional)", error = errors["tax_id"], keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
-                OdsTextField(company, { company = it }, "Empresa (opcional)", error = errors["company"], capitalization = KeyboardCapitalization.Words)
+                OdsTextField(
+                    input.phone, { input = input.copy(phone = PhoneNumber.typing(it)) }, "Celular com DDD (opcional)", error = errors["phone"],
+                    keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next, testTag = "contact-phone",
+                )
+                // O CNPJ também tem letras.
+                OdsTextField(
+                    input.taxId, { input = input.copy(taxId = it) }, "CPF ou CNPJ (opcional)", error = errors["tax_id"], keyboardType = KeyboardType.Ascii,
+                    capitalization = KeyboardCapitalization.Characters, autoCorrect = false, imeAction = ImeAction.Next, testTag = "contact-tax-id",
+                )
+                OdsTextField(
+                    input.company, { input = input.copy(company = it) }, "Empresa (opcional)", error = errors["company"], capitalization = KeyboardCapitalization.Words,
+                )
                 if (contact != null) {
                     OdsButton(
                         "Excluir contato", { confirmDelete = true }, Modifier.fillMaxWidth().padding(top = 16.dp), kind = ButtonKind.SECONDARY,
@@ -206,7 +217,7 @@ private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit,
                             onSaved()
                             onClose()
                         } catch (failure: Exception) {
-                            app.show(failure)
+                            error = app.message(failure)
                         }
                     }
                 },

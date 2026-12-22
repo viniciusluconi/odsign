@@ -212,7 +212,7 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
     /// Um item de `recipients` do `POST /templates/{id}/use`.
     public var body: TemplateUseRecipient {
         let mail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        return TemplateUseRecipient(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: normalizedPhone.map { "+" + $0 }, channel: channel.rawValue)
+        return TemplateUseRecipient(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: PhoneNumber.sendable(phone), channel: channel.rawValue)
     }
 }
 
@@ -311,7 +311,7 @@ public struct ContactInput: Codable, Hashable, Sendable {
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text
         }
-        return ContactBody(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: clean(email), phone: PhoneNumber.normalize(phone).map { "+" + $0 }, taxId: clean(taxId), company: clean(company))
+        return ContactBody(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: clean(email), phone: PhoneNumber.sendable(phone), taxId: clean(taxId), company: clean(company))
     }
 }
 

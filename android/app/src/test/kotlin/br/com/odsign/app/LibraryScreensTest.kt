@@ -35,6 +35,33 @@ class LibraryScreensTest : ScreenTest() {
         assertTrue(server.body("PUT contacts/7"), server.body("PUT contacts/7").contains("\"phone\":\"+351912345678\""))
     }
 
+    /** Celular sem o DDD: o campo diz o que falta, e nada é salvo sem o número. */
+    @Test
+    fun contactWithAnIncompletePhoneIsNotSaved() {
+        val server = TestServer()
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.navigate(Destination.CONTACTS) }
+        tap("contact-add")
+        waitForTag("contact-name")
+        compose.onNodeWithTag("contact-name").performTextReplacement("Pedro Alves")
+        compose.onNodeWithTag("contact-phone").performTextReplacement("98765-4321")
+        tap("contact-save")
+        waitFor("Informe um celular válido com DDD.")
+        assertTrue(server.calls("POST contacts").isEmpty())
+        // Sem rede, o erro aparece na própria tela, que cobre o aviso do app.
+        compose.onNodeWithTag("contact-phone").performTextReplacement("11987654321")
+        compose.onNodeWithTag("contact-tax-id").performTextReplacement("12ABC34501DE35")
+        server.offline = true
+        tap("contact-save")
+        waitFor("Sem conexão com a internet")
+        assertTrue("o que foi digitado continua", has("(11) 98765-4321") && has("12ABC34501DE35"))
+        server.offline = false
+        tap("contact-save")
+        waitUntil { app.toast?.message == "Contato adicionado." }
+        assertTrue(server.body("POST contacts"), server.body("POST contacts").contains("\"phone\":\"+5511987654321\""))
+    }
+
     /** O papel do modelo com uma pessoa de outro país sai para o número dela. */
     @Test
     fun templateRoleFromAnotherCountryKeepsThePhone() {

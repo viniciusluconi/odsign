@@ -62,6 +62,9 @@ object PhoneNumber {
         }
     }
 
+    /** O que vai ao servidor, com o "+" e o código do país. O que não é válido vai como está: ele recusa, em vez de sumir. */
+    fun sendable(typed: String): String? = normalize(typed)?.let { "+$it" } ?: typed.trim().ifEmpty { null }
+
     /** Máscara enquanto a pessoa digita: (11) 98765-4321; com "+" na frente (outro país), só os dígitos. */
     fun typing(input: String): String {
         val digits = input.filter { it in '0'..'9' }

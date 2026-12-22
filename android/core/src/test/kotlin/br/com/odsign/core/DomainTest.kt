@@ -13,6 +13,9 @@ import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.Capabilities
 import br.com.odsign.core.models.CapabilityOption
+import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.ContactBody
+import br.com.odsign.core.models.ContactInput
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDraft
 import br.com.odsign.core.models.JsonCoding
@@ -53,6 +56,28 @@ class DomainTest {
         assertEquals("+35191", PhoneNumber.typing("+351 91"))
         assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
         assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
+    }
+
+    /** Contato conferido campo a campo antes de salvar; o celular digitado nunca some em silêncio. */
+    @Test
+    fun contactFormIsCheckedBeforeSaving() {
+        assertEquals(mapOf("name" to "Informe o nome do contato."), ContactInput(name = " ").problems)
+        val incomplete = ContactInput(name = "Pedro Alves", email = "pedro@", phone = "98765-4321")
+        assertEquals(mapOf("email" to "Informe um e-mail válido.", "phone" to "Informe um celular válido com DDD."), incomplete.problems)
+        assertEquals("se chegar a sair, o servidor recusa o número", "98765-4321", incomplete.body.phone)
+        val complete = ContactInput(name = " Pedro Alves ", phone = "(11) 98765-4321", taxId = "12.ABC.345/01DE-35", company = " ")
+        assertEquals(emptyMap<String, String>(), complete.problems)
+        assertEquals(ContactBody("Pedro Alves", phone = "+5511987654321", taxId = "12.ABC.345/01DE-35"), complete.body)
+        assertEquals(ContactInput("Ana", "ana@x.test", "(11) 98765-4321"), ContactInput(Contact(1, "Ana", "ana@x.test", "5511987654321")))
+    }
+
+    /** O celular opcional (envio por e-mail) incompleto é avisado, em vez de sumir do envelope. */
+    @Test
+    fun incompleteOptionalPhoneIsNotDropped() {
+        val ana = DraftRecipient(name = "Ana", email = "ana@x.test", channel = Channel.EMAIL)
+        assertEquals(emptyList<String>(), ana.problems(null))
+        assertEquals(listOf("Confira o celular de Ana, com o DDD."), ana.copy(phone = "98765-4321").problems(null))
+        assertEquals(listOf("Informe um celular válido com DDD para Ana."), ana.copy(phone = "98765-4321", channel = Channel.WHATSAPP).problems(null))
     }
 
     /** A página na largura da tela; a muito comprida encolhe na mesma proporção, para caber na memória. */
