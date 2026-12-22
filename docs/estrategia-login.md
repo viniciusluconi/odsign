@@ -64,7 +64,7 @@ Onde está cada parte: CLAUDE.md, `docs/instalacao.md` (endereço do login), `do
 | Ponto | Onde |
 |---|---|
 | Login por e-mail e senha, "Manter conectado" marcado por padrão, conta ativa conferida | `Auth\LoginController`, `Pages/Auth/Login.vue` |
-| 5 tentativas por minuto por e-mail e IP | `AppServiceProvider` (`throttle:login`) |
+| 5 tentativas por minuto por e-mail e IP; ao ligar o Google com a senha, passo sem e-mail, por navegador e IP | `AppServiceProvider` (`throttle:login`) |
 | Senhas erradas, no site e nos apps (22/12/2026): até 60 em 10 min a partir da mesma rede e até 30 por hora na mesma conta. Só o erro conta, e quem já entrou por aquela rede nos últimos 180 dias tem a contagem própria nela: os erros dos colegas ou de quem tenta de outro lugar não a impedem. Criar uma nova senha libera na hora | `LoginAttempts`, chamado por `PasswordCheck` |
 | Limite por minuto de cada rota (`throttle:N,1`) contado por rota e, na página de assinatura, por link: um escritório ou uma assembleia sai todo pelo mesmo IP (22/12/2026) | `RouteThrottle`, no lugar do `ThrottleRequests` |
 | Rajada barrada antes de chegar ao app: 60 pedidos por minuto e até 120 de uma vez, por IP, para entrar e criar nova senha, no site e nos apps | `docker/waf/site.conf.template` |

@@ -112,6 +112,13 @@ class LoginLimitsTest extends TestCase
             $this->assertNotSame(429, $this->postJson('/api/app/auth/two-factor', ['challenge' => 'x', 'code' => '123456'])->status());
         }
         $this->assertNotSame(429, $this->postJson('/api/app/signup', [])->status());
+        // O passo que não leva o e-mail (a senha que liga o Google) conta por navegador.
+        for ($i = 0; $i < 8; $i++) {
+            $this->post('/google/vincular/senha', ['password' => 'x'])->assertRedirect();
+        }
+        $this->withCookie(config('session.cookie'), str_repeat('a', 40));
+        $status = array_map(fn () => $this->post('/google/vincular/senha', ['password' => 'x'])->status(), range(1, 6));
+        $this->assertSame([302, 429], [$status[4], $status[5]]);
     }
 
     public function test_an_assembly_informs_the_cpf_on_the_same_network(): void

@@ -77,8 +77,9 @@ class AppServiceProvider extends ServiceProvider
         // Superadmin › Usuários é dos usuários dos clientes: quem é da equipe só é gerenciado com o módulo Equipe.
         Gate::define('manage-user', fn (User $me, User $user) => ! $user->is_superadmin || feature('superadmin.team', $me) ? Access::allow() : Access::deny('Superadmins são gerenciados só em Equipe.'));
 
-        // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts).
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(mb_strtolower((string) $r->input('email')).'|'.$r->ip()));
+        // Pedidos seguidos da mesma pessoa; as senhas erradas têm também um teto por rede e um por conta (LoginAttempts). No passo que
+        // não leva o e-mail (a senha que liga o Google), a pessoa é a sessão.
+        RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by((mb_strtolower((string) $r->input('email')) ?: ($r->hasSession() ? $r->session()->getId() : '')).'|'.$r->ip()));
         // Foto do documento, CPF e documentos pedidos na assinatura: conferir custa mais que abrir a página, então o limite é
         // menor, mas de cada link e de cada coisa. Quem assina ao lado pela mesma internet não conta para ele, e o teto por
         // rede protege o servidor.
