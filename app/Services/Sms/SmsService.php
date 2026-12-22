@@ -478,7 +478,7 @@ class SmsService
 
             throw $last;
         }
-        $message->fill(['error' => $last->getMessage()])->save();
+        $message->fill(['error' => $last->getMessage()] + ($last->reason ? ['provider_status' => Str::limit($last->reason, 30, '')] : []))->save();
         SmsMessage::whereKey($message->id)->whereIn('status', ['queued', 'uncertain'])->update(['status' => 'failed', 'failed_at' => now()]);
         $message->refresh();
         Log::warning('Falha no envio de SMS', ['message_id' => $message->id, 'action' => $message->action, 'error' => $last->getMessage()]);

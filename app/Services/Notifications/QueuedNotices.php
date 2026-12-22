@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Cache;
  * - Antes de sair, confere se o aviso ainda faz sentido: a fila pode voltar horas depois, com o envelope anulado, a pessoa já
  *   tendo assinado ou trocada na correção, e os avisos parados não chegam todos de uma vez.
  * - A trilha só diz que o convite saiu pelo WhatsApp ou por SMS depois que o canal o aceitou, com a hora em que isso
- *   aconteceu. O e-mail entra na trilha ao ir para a fila.
+ *   aconteceu. O e-mail entra na trilha ao ir para a fila; recusado, a recusa também entra (EnvelopeAlerts::mailFailed).
  */
 class QueuedNotices
 {

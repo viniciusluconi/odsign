@@ -374,7 +374,7 @@ class NotificationCenterTest extends TestCase
         $env->save();
         $r = $env->recipients()->create(['name' => 'João Pereira', 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
         WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
-        SmsMessage::create(['action' => 'signing_reminder', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now(), 'error' => 'Número inválido']);
+        SmsMessage::create(['action' => 'signing_reminder', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now(), 'provider_status' => 'Invalid', 'error' => 'Número de celular inválido.']);
         WhatsappMessage::create(['action' => 'signing_code', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now()]);
         Tenant::clear();
 
@@ -384,8 +384,8 @@ class NotificationCenterTest extends TestCase
         $this->assertCount(2, $failures, 'convite e lembrete; o código na hora da assinatura não');
         $quota = NotificationCatalog::present($failures[0]);
         $this->assertSame('O convite de “Proposta” não chegou a João Pereira', $quota['title']);
-        $this->assertSame('Pelo WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
-        $this->assertSame('Pelo SMS: Número inválido. Confira o celular e reenvie pelo envelope.', NotificationCatalog::present($failures[1])['body']);
+        $this->assertSame('Por WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
+        $this->assertSame('Por SMS: este número não recebe mensagens. Confira o celular e corrija o destinatário no envelope.', NotificationCatalog::present($failures[1])['body']);
         $this->assertStringStartsWith('O lembrete de', NotificationCatalog::present($failures[1])['title']);
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
     }

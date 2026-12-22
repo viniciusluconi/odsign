@@ -8,24 +8,27 @@ use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\AuditLogger;
+use App\Services\Mail\MailFailure;
 use App\Services\Notifier;
+use App\Services\WhatsApp\Qr\QrConnection;
+use App\Services\WhatsApp\Qr\QrSender;
 use App\Support\Dates;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
  * Avisos do ciclo do envelope no sino. Para o remetente: abriu, assinou (enquanto falta alguém), concluiu, recusou,
- * prazo acabando, expirou, anulado por outra pessoa e convite pelo celular que não chegou. Para o usuário da conta
+ * prazo acabando, expirou, anulado por outra pessoa e convite que não chegou, por qualquer canal. Para o usuário da conta
  * que é destinatário: documento para você assinar, que sai das não lidas quando a parte dele termina ou quando o
  * envelope encerra. Ações da própria pessoa não geram aviso para ela.
  */
 class EnvelopeAlerts
 {
-    /** Ações do celular que levam o link de assinatura (as que o remetente pode corrigir e reenviar). */
-    public const DELIVERY_ACTIONS = ['signing_invite', 'signing_reminder'];
-
     /** Falhas recentes que a varredura confere (notifications:sweep); cada mensagem gera um aviso só. */
     public const DELIVERY_WINDOW_HOURS = 48;
+
+    /** Minutos na fila do celular até o remetente saber que o convite ainda não saiu. */
+    public const WAITING_MINUTES = 30;
 
     public function __construct(protected NotificationCenter $center) {}
 
@@ -157,19 +160,23 @@ class EnvelopeAlerts
         });
     }
 
+    /** @var array<string, class-string<WhatsappMessage|SmsMessage>> */
+    protected const MOBILE = ['whatsapp' => WhatsappMessage::class, 'sms' => SmsMessage::class];
+
     /**
-     * Varredura (notifications:sweep): convites e lembretes pelo WhatsApp ou SMS que falharam ou não saíram por falta
-     * de cota nas últimas 48 h. Um aviso por mensagem ao remetente, só com o envelope ainda em curso; mensagem sem cota
-     * também avisa os administradores (uma vez por mês e canal).
+     * Varredura (notifications:sweep): convite, lembrete ou documento concluído pelo WhatsApp ou SMS que falhou, não saiu por
+     * falta de cota ou ficou sem confirmação nas últimas 48 h. Um aviso por mensagem ao remetente, só enquanto a pessoa ainda
+     * precisa do que ela levava; mensagem sem cota também avisa os administradores (uma vez por mês e canal).
      */
     public function deliveryFailures(): int
     {
         $since = now()->subHours(self::DELIVERY_WINDOW_HOURS);
         $count = 0;
-        foreach (['whatsapp' => WhatsappMessage::class, 'sms' => SmsMessage::class] as $channel => $model) {
-            $model::query()->whereIn('action', self::DELIVERY_ACTIONS)->whereNotNull('recipient_id')->whereNotNull('envelope_id')
+        foreach (self::MOBILE as $channel => $model) {
+            $model::query()->whereIn('action', [...QueuedNotices::ASKS, ...QueuedNotices::DONE])->whereNotNull('recipient_id')->whereNotNull('envelope_id')
                 ->where(fn ($q) => $q->where(fn ($f) => $f->where('status', 'failed')->where('failed_at', '>=', $since))
-                    ->orWhere(fn ($s) => $s->where('status', 'skipped')->where('created_at', '>=', $since)))
+                    ->orWhere(fn ($s) => $s->where('status', 'skipped')->where('created_at', '>=', $since))
+                    ->orWhere(fn ($u) => $u->where('status', 'uncertain')->whereBetween('created_at', [$since, now()->subMinutes(self::WAITING_MINUTES)])))
                 ->chunkById(200, function (Collection $messages) use ($channel, &$count) {
                     // Uma mensagem com problema não impede as outras nem o resto da varredura (selo e jobs com falha).
                     foreach ($messages as $m) {
@@ -185,36 +192,131 @@ class EnvelopeAlerts
 
     protected function deliveryFailed(string $channel, WhatsappMessage|SmsMessage $m): int
     {
-        $e = Envelope::with(['sender', 'account'])->find($m->envelope_id);
-        $r = $e ? Recipient::where('envelope_id', $e->id)->find($m->recipient_id) : null;
-        if (! $e || ! $r || ! $e->isInProgress()) {
+        [$e, $r] = $this->missed($m->action, $m->envelope_id, $m->recipient_id);
+        if (! $e) {
             return 0;
         }
-        $quota = $m->status === 'skipped';
-        if ($quota && $e->account) {
+        // Outra mensagem com o mesmo fim já tomou o lugar desta (o convite com o link depois do pedido com o PDF, um
+        // reenvio): se ela também não chegar, o aviso é o dela.
+        $same = in_array($m->action, QueuedNotices::ASKS, true) ? QueuedNotices::ASKS : QueuedNotices::DONE;
+        if ($m::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', $same)->where('id', '>', $m->id)->where('status', '!=', 'canceled')->exists()) {
+            return 0;
+        }
+        $problem = $this->problem($m);
+        if ($problem === 'quota' && $e->account) {
             app(AccountAlerts::class)->channelQuota($e->account, $channel);
         }
+
+        return $this->undelivered($e, $r, $channel, $m->action, $problem, "delivery:{$channel}:{$m->id}");
+    }
+
+    /**
+     * Varredura: convites e lembretes parados na fila do celular (número do WhatsApp fora do ar ou bloqueado, fila parada). Um
+     * aviso por envelope, ou por envio em massa, com quem ainda não recebeu; a mensagem sai sozinha quando o canal voltar.
+     */
+    public function stillWaiting(): int
+    {
+        $count = 0;
+        foreach (self::MOBILE as $channel => $model) {
+            $waiting = $model::query()->where('status', 'queued')->whereIn('action', QueuedNotices::ASKS)->whereNotNull('recipient_id')->whereNotNull('envelope_id')
+                ->whereBetween('created_at', [now()->subHours(self::DELIVERY_WINDOW_HOURS), now()->subMinutes(self::WAITING_MINUTES)])
+                ->when($channel === 'whatsapp' && ! $this->numberStopped(), fn ($q) => $q->where('provider', '!=', 'qr'))
+                ->orderBy('id')->get(['id', 'action', 'envelope_id', 'recipient_id', 'created_at']);
+            $batches = Envelope::withoutGlobalScopes()->whereIn('id', $waiting->pluck('envelope_id')->unique())->whereNotNull('batch_id')->pluck('batch_id', 'id');
+            foreach ($waiting->groupBy(fn ($m) => isset($batches[$m->envelope_id]) ? 'batch:'.$batches[$m->envelope_id] : $m->envelope_id) as $key => $messages) {
+                NotificationCenter::safely(function () use ($channel, $key, $messages, $batches, &$count) {
+                    $first = $messages->first();
+                    $batch = isset($batches[$first->envelope_id]) ? EnvelopeBatch::withoutGlobalScopes()->find($batches[$first->envelope_id]) : null;
+                    // Quem também tem e-mail já recebeu por ele. No envio em massa, o nome do lote basta: acha um convite que ainda importa.
+                    $missed = $messages->lazy()->map(fn ($m) => $this->missed($m->action, $m->envelope_id, $m->recipient_id))->filter(fn ($x) => $x[1] && ! $x[1]->email)->take($batch ? 1 : 20)->values()->collect();
+                    $sender = $missed->isEmpty() ? null : $this->sender($missed[0][0]);
+                    $count += $sender ? $this->center->send($sender, 'envelope.delivery_failed', $this->base($missed[0][0]) + [
+                        'actors' => $missed->map(fn ($x) => $this->name($x[1]))->reverse()->values()->all(),
+                        'channel' => $channel,
+                        'action' => $first->action,
+                        'problem' => 'waiting',
+                        'batch' => $batch?->name,
+                    ], $batch ? 'envelope_batch' : 'envelope', $batch->id ?? $first->envelope_id, "waiting:{$key}:".$first->created_at->toDateString(), once: true) : 0;
+                });
+            }
+        }
+
+        return $count;
+    }
+
+    /** O número do QR Code está fora do ar ou bloqueado e nada saiu por ele nesse tempo (a fila andando no ritmo dele não conta). */
+    protected function numberStopped(): bool
+    {
+        $qr = app(QrConnection::class);
+
+        return (! $qr->connected() || $qr->pausedUntil())
+            && ! WhatsappMessage::where('provider', 'qr')->where('sent_at', '>=', now()->subMinutes(self::WAITING_MINUTES))->exists();
+    }
+
+    /**
+     * E-mail de um envelope que o provedor não aceitou, no fim das tentativas (EnvelopeNotification::failed). A trilha registrou
+     * o envio ao pôr na fila: registra também que ele não chegou.
+     *
+     * @param  array{id: string, action: string, envelope: string, recipient: int}  $about
+     * @param  string  $to  endereço para onde ele ia
+     */
+    public function mailFailed(array $about, string $to, \Throwable $ex): void
+    {
+        NotificationCenter::safely(function () use ($about, $to, $ex) {
+            $e = Envelope::withoutGlobalScopes()->find($about['envelope']);
+            $r = $e?->recipients()->find($about['recipient']);
+            if (! $e || ! $r) {
+                return;
+            }
+            $problem = MailFailure::kind($ex);
+            $what = ['signing_invite' => 'Convite', 'signing_reminder' => 'Lembrete'][$about['action']] ?? 'Aviso de documento concluído';
+            $why = [MailFailure::ADDRESS => 'o endereço foi recusado', MailFailure::UNCONFIRMED => 'sem confirmação do envio'][$problem] ?? 'o envio falhou';
+            app(AuditLogger::class)->log($e, 'delivery_failed', "{$what} por e-mail não entregue a {$r->name} [{$to}]: {$why}", $r, system: true);
+            if ($this->missed($about['action'], $e->id, $r->id)[0]) {
+                $this->undelivered($e, $r, 'email', $about['action'], $problem, "delivery:email:{$about['id']}");
+            }
+        });
+    }
+
+    /**
+     * O envelope e a pessoa de um aviso que não chegou, enquanto ela ainda precisa dele; senão, nulos. Em correção, o convite sai
+     * de novo ao enviar as correções.
+     *
+     * @return array{0: Envelope|null, 1: Recipient|null}
+     */
+    protected function missed(string $action, ?string $envelopeId, ?int $recipientId): array
+    {
+        $e = Envelope::withoutGlobalScopes()->with(['sender', 'account', 'recipients'])->find($envelopeId);
+        $r = $e?->recipients->firstWhere('id', $recipientId);
+        $needed = $r && (in_array($action, QueuedNotices::ASKS, true) ? in_array($e->status, Envelope::SIGNABLE, true) && ! $r->isDone() : $e->status === 'completed');
+
+        return $needed ? [$e, $r] : [null, null];
+    }
+
+    protected function undelivered(Envelope $e, Recipient $r, string $channel, string $action, string $problem, string $group): int
+    {
         $sender = $this->sender($e);
 
         return $sender ? $this->center->send($sender, 'envelope.delivery_failed', $this->base($e) + [
-            'actor' => $this->name($r),
-            'channel' => $channel,
-            'action' => $m->action,
-            'quota' => $quota,
-            'reason' => $quota ? null : $this->reason($m),
-        ], 'envelope', $e->id, "delivery:{$channel}:{$m->id}", once: true) : 0;
+            'actor' => $this->name($r), 'channel' => $channel, 'action' => $action, 'problem' => $problem,
+        ], 'envelope', $e->id, $group, once: true) : 0;
     }
 
-    /** Motivo da falha em português (o erro bruto da Meta ou do provedor, quando não há tradução). */
-    protected function reason(Model $m): ?string
+    /**
+     * O que houve, do ponto de vista de quem enviou (os textos ficam em NotificationCatalog). O erro técnico, com o nome do
+     * provedor e o código, fica só em Superadmin › Envios com falha.
+     */
+    protected function problem(WhatsappMessage|SmsMessage $m): string
     {
-        $code = (string) ($m->error_code ?? '');
+        $code = (string) ($m instanceof SmsMessage ? $m->provider_status : $m->error_code);
 
-        return match ($code) {
-            '131026' => 'o número não tem WhatsApp ou não pode receber a mensagem',
-            '131049', '131050' => 'o WhatsApp não entregou a mensagem a este número agora',
-            '131047' => 'a conversa com o número expirou',
-            default => $m->error ?: null,
+        return match (true) {
+            $m->status === 'skipped' => 'quota',
+            $m->status === 'uncertain' => 'unconfirmed',
+            in_array($code, ['131026', QrSender::NO_WHATSAPP, 'invalid_number', 'Invalid', 'Blocked'], true) => 'number',
+            $code === 'optout' => 'opt_out',
+            in_array($code, ['131049', '131050', 'Undelivered', 'Expired', 'Rejected'], true) => 'undelivered',
+            default => 'service',
         };
     }
 

@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Services\Mail\MailFailure;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\QueuedNotices;
 use App\Support\Brand;
 use App\Support\Branding;
@@ -19,6 +20,7 @@ use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -51,15 +53,15 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     }
 
     /**
-     * Aviso de um envelope a quem o recebe, conferido antes de sair (QueuedNotices).
+     * Aviso de um envelope a quem o recebe: conferido antes de sair (QueuedNotices) e contado ao remetente se não sair.
      *
-     * @var array{notice: string, action: string, envelope: string, recipient: int, at: int}|null
+     * @var array{id: string, notice: string, action: string, envelope: string, recipient: int, at: int}|null
      */
     public ?array $about = null;
 
     public function about(string $notice, string $action, Envelope $e, Recipient $r): static
     {
-        $this->about = ['notice' => $notice, 'action' => $action, 'envelope' => (string) $e->id, 'recipient' => $r->id, 'at' => now()->timestamp];
+        $this->about = ['id' => (string) Str::ulid(), 'notice' => $notice, 'action' => $action, 'envelope' => (string) $e->id, 'recipient' => $r->id, 'at' => now()->timestamp];
 
         return $this;
     }
@@ -82,6 +84,14 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         }
 
         return $sent;
+    }
+
+    /** Fim das tentativas na fila. */
+    public function failed(Throwable $e): void
+    {
+        if ($this->about) {
+            app(EnvelopeAlerts::class)->mailFailed($this->about, (string) ($this->to[0]['address'] ?? ''), $e);
+        }
     }
 
     /**

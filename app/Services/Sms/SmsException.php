@@ -18,7 +18,8 @@ use RuntimeException;
  *   provedor reenvia sozinho, para o SMS não chegar em dobro; a situação é conferida depois.
  *
  * $pause: segundos que o provedor fica no fim da fila de provedores (problema da conta ou do serviço, não da
- * mensagem), para os próximos SMS não esperarem pelo mesmo erro.
+ * mensagem), para os próximos SMS não esperarem pelo mesmo erro. $reason: a situação que o provedor deu à mensagem
+ * (invalid_number, optout...), guardada em provider_status.
  */
 class SmsException extends RuntimeException
 {
@@ -28,7 +29,7 @@ class SmsException extends RuntimeException
 
     public const UNCERTAIN = 'uncertain';
 
-    public function __construct(string $message, public readonly ?int $status = null, public readonly string $outcome = self::REJECTED, public readonly ?int $pause = null)
+    public function __construct(string $message, public readonly ?int $status = null, public readonly string $outcome = self::REJECTED, public readonly ?int $pause = null, public readonly ?string $reason = null)
     {
         parent::__construct($message);
     }

@@ -196,6 +196,24 @@ class WhatsAppSigning
         $this->whatsapp->notifyRecipient($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token, $notice);
     }
 
+    /** Fim das tentativas da fila (o armazenamento fora do ar, por exemplo): vai o aviso com o link no lugar do PDF. */
+    public function gaveUp(string $operation, int $recipientId, string $token, ?string $notice): void
+    {
+        $r = Recipient::find($recipientId);
+        $e = $r ? Envelope::withoutGlobalScopes()->with(['sender', 'account'])->find($r->envelope_id) : null;
+        if ($e) {
+            $operation === 'signed' ? $this->completedByLink($e, $r) : $this->fallback($e, $r, $token, $notice);
+        }
+    }
+
+    /** Documento concluído com o link, para quem não o recebeu por e-mail (o que o Notifier faria). */
+    protected function completedByLink(Envelope $e, Recipient $r): void
+    {
+        if (! $r->email) {
+            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), QueuedNotices::COMPLETED);
+        }
+    }
+
     /** "Lida" na mensagem com o PDF: vai para a trilha uma vez por PDF, sem valer como assinatura. */
     public function read(WhatsappMessage $m): void
     {
@@ -584,7 +602,7 @@ class WhatsAppSigning
     /**
      * Sobe o PDF assinado e envia na conversa (job): com a conversa aberta (24 h da última mensagem da pessoa), como
      * mensagem comum, que a Meta não cobra e não conta na cota (12/12/2026); fechada, ou se a mensagem comum falhar, pelo
-     * modelo signing_whatsapp_signed, como antes.
+     * modelo signing_whatsapp_signed; se ele também não sair, o aviso de documento concluído com o link.
      */
     public function deliverSigned(Recipient $r, bool $retry = false): void
     {
@@ -602,6 +620,7 @@ class WhatsAppSigning
                     throw $ex;
                 }
                 Log::warning('Falha ao subir o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+                $this->completedByLink($e, $r);
 
                 return;
             }
@@ -624,8 +643,7 @@ class WhatsAppSigning
     protected function sendSignedTemplate(Envelope $e, Recipient $r, ?string $media, string $filename, bool $retry): void
     {
         if (! $this->whatsapp->ready('signing_whatsapp_signed')) {
-            // Sem o modelo, o aviso de documento concluído com o link (o que o Notifier faria).
-            $this->whatsapp->notifyRecipient('envelope_completed', $e, $r, $r->issueToken(now()->addDays(CompletionService::LINK_DAYS), keepCurrent: true), QueuedNotices::COMPLETED);
+            $this->completedByLink($e, $r);
 
             return;
         }
@@ -643,13 +661,14 @@ class WhatsAppSigning
                 throw $ex;
             }
             Log::warning('Falha ao subir o documento assinado pelo WhatsApp', ['recipient' => $r->id, 'error' => $ex->getMessage()]);
+            $this->completedByLink($e, $r);
 
             return;
         }
         [$message, $components] = $this->whatsapp->prepare('signing_whatsapp_signed', (string) $r->phone, $this->values($e, $r) + ['verificacao' => ShortLink::verifyCode((string) $e->final_sha256)],
             $this->context($e, $r), true, ['document' => ['id' => $media, 'filename' => $filename]]);
-        $this->whatsapp->deliver($message, $components, $retry);
-        app(QueuedNotices::class)->left($message);
+        $error = $this->whatsapp->deliver($message, $components, $retry);
+        $error && ! $error->unconfirmed ? $this->completedByLink($e, $r) : app(QueuedNotices::class)->left($message);
     }
 
     // ---------------------------------------------------------------- apoio

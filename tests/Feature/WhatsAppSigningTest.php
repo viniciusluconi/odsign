@@ -11,6 +11,7 @@ use App\Models\Integration;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappSigning;
@@ -20,6 +21,7 @@ use App\Services\FeatureManager;
 use App\Services\IntegrationConfigurator;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
@@ -29,7 +31,9 @@ use App\Services\WhatsApp\WhatsAppSigning as SigningFlow;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\RunsTheQueue;
 use Tests\TestCase;
 
 /**
@@ -39,6 +43,8 @@ use Tests\TestCase;
  */
 class WhatsAppSigningTest extends TestCase
 {
+    use RunsTheQueue;
+
     protected const SECRET = 'segredo-do-app';
 
     protected const FLOW_ID = '123456789012345';
@@ -703,6 +709,71 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('odsign_convite', $invite['template']['name']);
         $this->assertSame(Recipient::TOKEN_LENGTH, strlen($invite['template']['components'][1]['parameters'][0]['text']));
         $this->assertFalse(WhatsappMessage::where('action', 'signing_whatsapp')->exists());
+    }
+
+    /** O número não tem WhatsApp (a situação chega depois do aceite): o remetente é avisado, como no convite com o link. */
+    public function test_request_that_was_not_delivered_reaches_the_sender(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
+            ['id' => $this->wamid('signing_whatsapp'), 'status' => 'failed', 'timestamp' => (string) now()->timestamp, 'errors' => [['code' => 131026, 'title' => 'Message undeliverable']]],
+        ]]]]]]])->assertOk();
+        $this->artisan('notifications:sweep')->run();
+        $this->assertSame(1, UserNotification::where('user_id', $env->sender_id)->where('type', 'envelope.delivery_failed')->count());
+    }
+
+    /** O PDF não pôde ser lido em nenhuma tentativa: sai o convite com o link pessoal, e ninguém fica esperando. */
+    public function test_request_whose_document_cannot_be_read_becomes_the_invite_with_the_link(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $this->useQueue();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->mock(DocumentStorage::class, fn ($m) => $m->shouldReceive('get')->andThrow(new DocumentStorageException('fora do ar')));
+        for ($i = 0; $i < 5; $i++) {
+            $this->work();
+            $this->travel(11)->minutes();
+        }
+        $this->assertSame(['odsign_convite'], array_map(fn ($m) => $m['template']['name'], $this->sent));
+        $this->artisan('notifications:sweep')->run();
+        $this->assertSame(0, UserNotification::where('user_id', $env->sender_id)->where('type', 'envelope.delivery_failed')->count());
+    }
+
+    /** A Meta recusa o PDF assinado, no arquivo ou na mensagem: quem assinou recebe o aviso com o link. */
+    public function test_signed_document_the_meta_refuses_becomes_the_notice_with_the_link(): void
+    {
+        $this->ready();
+        $refuse = null;
+        $this->fakeMeta([
+            'graph.facebook.com/v27.0/222/media*' => function () use (&$refuse) {
+                return $refuse === 'media' ? Http::response(['error' => ['code' => 131053, 'message' => 'Media upload error']], 400) : Http::response(['id' => 'MIDIA9']);
+            },
+            'graph.facebook.com/v27.0/222/messages*' => function (HttpRequest $r) use (&$refuse) {
+                $document = $r['type'] === 'document' || ($r['template']['name'] ?? '') === 'odsign_assinado';
+                if ($refuse === 'message' && $document) {
+                    return Http::response(['error' => ['code' => 131009, 'message' => 'Parameter value is not valid']], 400);
+                }
+                $this->sent[] = $r->data();
+
+                return Http::response(['contacts' => [['wa_id' => '5511987654321']], 'messages' => [['id' => 'wamid.'.Str::random(8)]]]);
+            },
+        ]);
+        foreach (['media', 'message'] as $case) {
+            [$refuse, $this->sent] = [null, []];
+            $env = $this->draft($this->sender());
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.{$case}1");
+            $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
+            $refuse = $case;
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '529.982.247-25', true, "wamid.{$case}2");
+            $this->assertSame('completed', $env->fresh()->status);
+            $this->assertSame(['odsign_assinar', 'odsign_concluido'], collect($this->sent)->pluck('template.name')->filter()->values()->all(), $case);
+            $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'copy_sent')->exists());
+        }
     }
 
     /** A Meta recebeu o pedido e não respondeu a tempo: nada é mandado de novo, e a situação que chega confirma o envio. */
