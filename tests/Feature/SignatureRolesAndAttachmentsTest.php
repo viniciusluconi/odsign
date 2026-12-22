@@ -106,10 +106,10 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         {
             public array $pages = [];
 
-            protected function initials(OdsFpdi $pdf, Collection $people, float $pageWidth, float $pageHeight, float $stampRight, string $tz): void
+            protected function initials(OdsFpdi $pdf, Collection $people, array $slots, string $tz): void
             {
                 $this->pages[] = $people->map(fn (Recipient $r) => $r->initialsText())->all();
-                parent::initials($pdf, $people, $pageWidth, $pageHeight, $stampRight, $tz);
+                parent::initials($pdf, $people, $slots, $tz);
             }
         };
         $this->app->instance(PdfService::class, $spy);

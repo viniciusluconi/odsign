@@ -145,7 +145,7 @@ interface RecipientForm {
     /** Papéis na assinatura ("assinar como"); vazio = "Assinar". "other" usa o texto de sign_as_label. */
     sign_as: string[];
     sign_as_label: string;
-    /** Rubricar todas as páginas (um clique antes de assinar; as iniciais saem no canto de cada página). */
+    /** Rubricar todas as páginas (um clique antes de assinar; as iniciais saem na margem lateral de cada página). */
     initials: boolean;
     /** Documentos pedidos a quem assina, enviados antes de assinar. */
     attachment_requests: AttachmentRequest[];
@@ -1170,7 +1170,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 @update:model-value="(v?: boolean) => (r.require_tax_id = !!v)"
                                                             />
                                                         </span>
-                                                        <!-- Rubrica: confirmada junto com a assinatura; as iniciais saem no canto de cada página do documento assinado -->
+                                                        <!-- Rubrica: confirmada junto com a assinatura; as iniciais saem na margem lateral de cada página do documento assinado -->
                                                         <UiCheckbox v-model="r.initials" label="Rubricar todas as páginas" />
                                                         <!-- Documentos pedidos a quem assina (RG, comprovante de residência...), enviados antes de assinar -->
                                                         <UiButton v-if="attachmentsEnabled || r.attachment_requests.length" variant="secondary" size="sm" @click="openDocs(r)"><FilePlus2 :size="18" aria-hidden="true" />Solicitar documentos em arquivo</UiButton>

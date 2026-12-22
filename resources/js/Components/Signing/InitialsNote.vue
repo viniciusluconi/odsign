@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Rubrica dentro da janela final da assinatura: a prévia das iniciais e da data que saem no canto de cada página. A
+ * Rubrica dentro da janela final da assinatura: a prévia das iniciais e da data que saem na margem lateral de cada página. A
  * rubrica vai junto com a assinatura (o botão diz "Rubricar e assinar"), sem um passo à parte.
  */
 defineProps<{ text: string; pages: number; date: string }>();
@@ -12,6 +12,6 @@ defineProps<{ text: string; pages: number; date: string }>();
             <p class="text-lg leading-6 font-semibold text-on-surface">{{ text }}</p>
             <p class="text-xs text-on-surface-variant">Rubrica · {{ date }}</p>
         </div>
-        <p class="text-sm text-on-surface-variant">Suas iniciais vão no canto {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado.</p>
+        <p class="text-sm text-on-surface-variant">Suas iniciais vão na margem lateral {{ pages === 1 ? 'da página' : `das ${pages} páginas` }} do documento assinado.</p>
     </div>
 </template>
