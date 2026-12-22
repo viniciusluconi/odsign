@@ -51,6 +51,12 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - **Acentos** (22/12/2026): nome de arquivo do Mac e texto colado dele podem trazer o acento separado da letra. Todo texto que chega
   (tela, API, apps, planilha do envio em massa e nome de arquivo) é gravado com os dois juntos (`ComposeAccents`, `Text::nfc`),
   menos a senha: separado, ele vira um quadradinho na trilha, e a busca não acha o nome.
+- **A pessoa só assina o que leu** (22/12/2026): a página manda em cada ação a versão que está mostrando
+  (`SigningService::version`, no cabeçalho `X-Signing-Version`: os documentos na ordem, o papel, a rubrica e os pedidos a
+  ela). Se o remetente corrigiu depois, o servidor recusa (`assertShown`) e a página abre de novo na versão atual, com o
+  aviso (`useSigningVersion`). O aceite do termo, o desenho e a rubrica dados antes saem quando o documento, o papel ou a
+  rubrica muda; o CPF, as fotos e os arquivos enviados continuam. Mudança só de prazo ou mensagem não interrompe ninguém.
+  Os apps assinam por esta mesma página. Rota nova de ação na página: resolver o link por `SigningController::acting`.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
   `envelopes.sign-now` volta com o aviso (23/11/2026). O

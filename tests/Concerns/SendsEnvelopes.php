@@ -142,13 +142,21 @@ trait SendsEnvelopes
         return $state;
     }
 
+    /** Abre a página de assinatura, sem login, e devolve o cabeçalho que ela manda em cada ação: a versão que está na tela. */
+    protected function openPage(string $token): array
+    {
+        auth()->logout();
+
+        return ['X-Signing-Version' => (string) $this->get(route('signing.show', $token))->assertOk()->viewData('page')['props']['version']];
+    }
+
     /** Assina pela página pública, sem login. */
     protected function signAs(string $token): void
     {
         $user = auth()->user();
-        auth()->logout();
-        $this->post(route('signing.consent', $token));
-        $this->post(route('signing.finish', $token))->assertSessionHasNoErrors();
+        $page = $this->openPage($token);
+        $this->post(route('signing.consent', $token), [], $page);
+        $this->post(route('signing.finish', $token), [], $page)->assertSessionHasNoErrors();
         if ($user) {
             $this->actingAs($user);
         }

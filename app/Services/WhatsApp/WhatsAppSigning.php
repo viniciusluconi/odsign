@@ -542,7 +542,9 @@ class WhatsAppSigning
         }
         $signing->update(['confirmed_at' => $at, 'confirm_wamid' => $reply['wamid']]);
         try {
-            app(SigningService::class)->finish($r, origin: ['channel' => 'whatsapp', 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$reply['wamid']]);
+            $service = app(SigningService::class);
+            // A versão que este pedido acabou de conferir (closed): uma correção que chegue agora barra a assinatura.
+            $service->finish($r, origin: ['channel' => 'whatsapp', 'user_agent' => 'WhatsApp (Cloud API da Meta) · mensagem '.$reply['wamid']], seen: $service->version($r));
         } catch (ValidationException $ex) {
             $signing->update(['confirmed_at' => null, 'confirm_wamid' => null]);
             $this->say($e, $r, collect($ex->errors())->flatten()->first() ?: 'Não foi possível concluir a assinatura.', $reply['wamid'], $signing);

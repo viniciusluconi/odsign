@@ -39,7 +39,19 @@ class SigningController extends Controller
     /** Maior lado aceito na foto do documento pessoal, em pixels (a página envia até 1600 px de largura). */
     public const IDENTITY_MAX_SIDE = 4000;
 
+    /** Cabeçalho com a versão que a página mostra (resources/js/composables/useSigningVersion.ts). */
+    public const VERSION_HEADER = 'X-Signing-Version';
+
     public function __construct(protected SigningService $signing) {}
+
+    /** Destinatário de uma ação da página, que só vale para a versão que está na tela dele. */
+    protected function acting(string $token): Recipient
+    {
+        $r = $this->signing->resolve($token);
+        $this->signing->assertShown($r, request()->header(self::VERSION_HEADER));
+
+        return $r;
+    }
 
     public function show(string $token, WhatsAppCodes $codes, SmsCodes $smsCodes): Response
     {
@@ -81,6 +93,8 @@ class SigningController extends Controller
             // A tela só abre conexões com o Google antes do código quando o Firebase pode enviá-lo (FirebasePhoneAuth).
             'smsFirebase' => app(FirebasePhoneAuth::class)->available('signing'),
             'needsConsent' => ! $r->consent_at,
+            // O que a tela mostra, devolvido em cada ação: se o remetente corrigir depois, a página abre de novo (assertShown).
+            'version' => $state === 'sign' && ! $locked ? $this->signing->version($r) : null,
             // Link de teste (SigningTestLinks): o ícone Começar de novo.
             'testLink' => (bool) $e->test_link,
             // Termo de uso de assinatura: links dos Termos e da Política de privacidade (LGPD, art. 9º).
@@ -250,7 +264,7 @@ class SigningController extends Controller
 
     public function consent(string $token)
     {
-        $this->signing->consent($this->signing->resolve($token));
+        $this->signing->consent($this->acting($token));
 
         return back();
     }
@@ -266,7 +280,7 @@ class SigningController extends Controller
 
     public function field(Request $request, string $token, Field $field)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         $request->validate(['value' => ['nullable', 'string', 'max:4000']]);
         $field = $this->signing->saveField($r, $field, $request->input('value'));
 
@@ -275,7 +289,7 @@ class SigningController extends Controller
 
     public function adopt(Request $request, string $token)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         $data = $request->validate([
             'type' => ['required', 'in:style,draw,upload'],
             'full_name' => ['required', 'string', 'max:150'],
@@ -310,7 +324,7 @@ class SigningController extends Controller
         if (! $signed($r)) {
             try {
                 // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
-                $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
+                $this->signing->finish($r, $request->input('code'), $request->boolean('initials'), seen: $request->header(self::VERSION_HEADER));
             } catch (Throwable $e) {
                 // A assinatura foi gravada e só o que vem depois dela falhou (um aviso, por exemplo): para quem assina, ela valeu.
                 throw_unless($signed($r->fresh()), $e);
@@ -324,7 +338,7 @@ class SigningController extends Controller
     /** Token de assinatura (forma de autenticação "Token por e-mail", "Token por SMS" ou "Token pelo WhatsApp"): envia ou reenvia. */
     public function tokenSend(string $token)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         abort_unless((bool) $r->tokenDestination(), 404);
         try {
             $this->signing->sendToken($r);
@@ -342,7 +356,7 @@ class SigningController extends Controller
     /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */
     public function taxId(Request $request, string $token)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         abort_unless($r->requiresTaxId(), 404);
         $data = $request->validate(['tax_id' => ['required', 'string', 'max:30']], ['tax_id.required' => 'Digite seu CPF ou CNPJ.'], ['tax_id' => 'CPF ou CNPJ']);
         $this->signing->saveTaxId($r, $data['tax_id']);
@@ -356,7 +370,7 @@ class SigningController extends Controller
      */
     public function attachmentStore(Request $request, string $token, SignerAttachments $attachments)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         $data = $request->validate([
             'request_id' => ['required', 'string', 'max:20'],
             'file' => ['required', 'file', 'max:'.RecipientAttachment::MAX_KB, 'mimetypes:'.implode(',', array_keys(RecipientAttachment::MIMES))],
@@ -377,7 +391,7 @@ class SigningController extends Controller
 
     public function attachmentDestroy(string $token, int $attachment, SignerAttachments $attachments)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         $this->signing->assertCanAct($r);
         $attachments->delete($r, $r->attachments()->findOrFail($attachment));
 
@@ -391,7 +405,7 @@ class SigningController extends Controller
      */
     public function identityCapture(Request $request, string $token, IdDocumentService $docs)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         abort_unless((bool) array_intersect($r->authMethods(), Recipient::PHOTO_METHODS), 404);
         // Documento e selfie podem vir juntos (várias formas): o lado enviado diz qual é, e só vale o que foi pedido.
         $selfie = $r->hasAuth('selfie') && (! $r->hasAuth('document') || $request->input('side') === 'selfie');
@@ -429,7 +443,7 @@ class SigningController extends Controller
 
     public function decline(Request $request, string $token)
     {
-        $r = $this->signing->resolve($token);
+        $r = $this->acting($token);
         $data = $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Informe o motivo da recusa.']);
         if ($r->status !== 'declined') {
             $this->signing->decline($r, $data['reason']);

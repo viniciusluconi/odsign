@@ -19,6 +19,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
@@ -26,6 +27,7 @@ import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { useSigningVersion } from '@/composables/useSigningVersion';
 import { preloadFirebaseSms, resolveSmsCode, startFirebaseSms, submitSmsCode, type FirebaseSmsChallenge } from '@/lib/firebaseSms';
 import { formatDate } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
@@ -52,6 +54,8 @@ const props = defineProps<{
     smsFirebase?: boolean;
     sms?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
+    /** O que esta tela mostra (documentos, papel e pedidos), devolvido em cada ação; null com o documento fechado. */
+    version?: string | null;
     /** Link de teste (App\Services\SigningTestLinks): o ícone Começar de novo no cabeçalho e nas telas da câmera. */
     testLink?: boolean;
     /** Termos de uso e Política de privacidade (links no termo e no rodapé). */
@@ -96,6 +100,8 @@ const props = defineProps<{
     siteUrl?: string | null;
 }>();
 
+/** O remetente corrigiu o documento com a página aberta: ela abriu de novo, na versão atual. */
+const corrected = useSigningVersion(() => props.version);
 const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
 /** Documento fechado até informar o código de acesso e/ou o código pelo celular (WhatsApp ou SMS). */
 const locked = computed(() => props.needsCode || !!props.needsWhatsApp || !!props.needsSms);
@@ -712,7 +718,7 @@ async function submitFinish(code?: string) {
                 taxIdOpen.value = true;
             } else if (e.document) captureOpen.value = true;
             else if (e.selfie) selfieOpen.value = true;
-            else toast(Object.values(e)[0] as string, 'error');
+            else if (!e.version) toast(Object.values(e)[0] as string, 'error');
         },
     });
 }
@@ -899,6 +905,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <main v-else class="relative flex-1 pb-8">
             <!-- Aviso do topo, alinhado ao documento: o que é, quem enviou e para quê, a mensagem e os documentos pedidos -->
             <div class="px-4 pt-4 sm:pt-6">
+                <UiAlert v-if="corrected" tone="warning" class="mx-auto mb-4" :style="alignStyle" title="O remetente corrigiu este documento">Esta é a versão atual. Leia de novo antes de {{ actionLabel.toLowerCase() }}.</UiAlert>
                 <section class="ods-panel mx-auto mb-4 w-full p-4 sm:p-5" :style="alignStyle">
                     <h2 class="text-base font-semibold break-words">{{ envelope.subject }}</h2>
                     <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>

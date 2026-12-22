@@ -192,7 +192,7 @@ class EnvelopeLifecycleTest extends TestCase
         $c = $this->tokenFrom($this->mailsTo('carlos@teste.test')[0]);
         auth()->logout();
         $this->get(route('signing.show', $c))->assertInertia(fn ($p) => $p->where('recipient.has_signature', false)->where('needsConsent', true)->where('recipient.signature_image', null));
-        $this->post(route('signing.finish', $c))->assertSessionHasErrors('signature');
+        $this->post(route('signing.finish', $c), [], $this->openPage($c))->assertSessionHasErrors('signature');
         $this->assertSame('404', $this->pageState($t), 'o link de quem saiu não abre mais');
     }
 

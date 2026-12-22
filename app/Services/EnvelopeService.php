@@ -193,13 +193,37 @@ class EnvelopeService
 
     /**
      * Na correção, toda mudança nos documentos fica na trilha. É também o que impede desistir dela depois
-     * (canCancelCorrection): sem isso, o mesmo link passaria a mostrar outro contrato sem ninguém ser avisado.
+     * (canCancelCorrection): sem isso, o mesmo link passaria a mostrar outro contrato sem ninguém ser avisado. Quem ainda não
+     * assinou lê e aceita de novo.
      */
     protected function logDocumentCorrection(Envelope $envelope, string $what): void
     {
         if ($envelope->status === 'correct') {
             $this->audit->log($envelope, 'envelope_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente').' '.$what);
+            foreach ($envelope->recipients()->whereNotIn('status', ['signed', 'completed', 'declined'])->get() as $r) {
+                $this->clearSignatureFields($r);
+                $r->update(self::AGREEMENT);
+            }
         }
+    }
+
+    /**
+     * O que a pessoa deu depois de ler: o aceite do termo, o desenho e a rubrica. Vale para aquele documento e aquele papel; se
+     * um deles muda na correção, ela confirma de novo. A identidade (fotos, CPF e documentos enviados) é dela e continua.
+     */
+    protected const AGREEMENT = ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
+
+    protected function clearSignatureFields(Recipient $r): void
+    {
+        $r->fields()->whereIn('type', ['signature', 'initials'])->update(['value' => null, 'filled_at' => null]);
+    }
+
+    /** O papel ou a rubrica que a pessoa leu antes de aceitar deixou de ser o pedido. */
+    protected static function roleChanged(Recipient $r, array $data): bool
+    {
+        $after = (clone $r)->fill($data);
+
+        return $after->signAsLabel() !== $r->signAsLabel() || $after->initialsAllPages() !== $r->initialsAllPages();
     }
 
     /**
@@ -335,10 +359,13 @@ class EnvelopeService
                     if ($reset) {
                         // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
                         // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
-                        $data += ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
+                        $data += self::AGREEMENT;
                         // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
                         // pedido continuam nos campos.
                         $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
+                    } elseif (self::roleChanged($recipient, $data)) {
+                        $data += self::AGREEMENT;
+                        $this->clearSignatureFields($recipient);
                     }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).

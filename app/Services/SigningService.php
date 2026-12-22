@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\IdentityDocument;
@@ -80,6 +81,40 @@ class SigningService
     public function showsDocument(Recipient $r): bool
     {
         return ! $this->locked($r) && in_array($this->state($r), ['sign', 'signed', 'finalizing', 'completed'], true);
+    }
+
+    /** Resposta a quem age sobre a versão que o remetente já corrigiu. */
+    public const OUTDATED = 'O remetente corrigiu este documento depois que você abriu esta página. Leia a versão atual antes de continuar.';
+
+    /**
+     * Impressão do que a página mostra a esta pessoa e que muda numa correção: os documentos, na ordem, e o que ela assina (nome,
+     * papel, rubrica, formas de autenticação e o que é pedido antes). A página a devolve em cada ação (useSigningVersion).
+     */
+    public function version(Recipient $r): string
+    {
+        $e = $r->envelope;
+
+        return hash('sha256', serialize([
+            $e->documents()->orderBy('id')->get()->map(fn (Document $d) => [$d->id, $d->sha256])->all(),
+            $e->subject, $r->name, $r->type, $r->signAsLabel(), $r->initialsAllPages(), $r->authMethods(), $r->requiresTaxId(),
+            array_map(fn (array $a) => [$a['name'], $a['help'], $a['required']], SignerAttachments::requests($r)),
+        ]));
+    }
+
+    /**
+     * A pessoa só age sobre o que leu: a versão da tela ($seen) tem de ser a atual. Sem ela no pedido (página aberta antes de 22/12/2026),
+     * vale o envelope que nunca foi corrigido. Fechado ou fora da vez, quem responde é a situação dele.
+     *
+     * @throws ValidationException
+     */
+    public function assertShown(Recipient $r, ?string $seen): void
+    {
+        if ($this->state($r) !== 'sign' || $this->locked($r)) {
+            return;
+        }
+        if ($seen === null ? $r->envelope->auditEvents()->where('action', 'corrected')->exists() : ! hash_equals($this->version($r), $seen)) {
+            throw ValidationException::withMessages(['version' => self::OUTDATED]);
+        }
     }
 
     public function open(Recipient $r): void
@@ -376,10 +411,12 @@ class SigningService
      * ao celular; documento pessoal, a frente e o verso aceitos (pelo WhatsApp, só a frente); selfie com documento, a selfie aceita. Antes de tudo,
      * o CPF ou CNPJ, quando o remetente pediu. Assinatura pelo WhatsApp: $origin ['channel' => 'whatsapp', 'user_agent'
      * => ...] vem da confirmação no WhatsApp (WhatsAppSigning), sem IP da pessoa; pela página, vale como o link pessoal.
+     * $seen: a versão que a pessoa leu (version()).
      */
-    public function finish(Recipient $r, ?string $code = null, bool $initials = false, ?array $origin = null): void
+    public function finish(Recipient $r, ?string $code = null, bool $initials = false, ?array $origin = null, ?string $seen = null): void
     {
         $this->assertCanAct($r);
+        $this->assertShown($r, $seen);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
@@ -406,13 +443,17 @@ class SigningService
 
         // A assinatura e o registro dela na trilha entram juntos, com o envelope travado: se alguém recusou, anulou ou abriu
         // a correção nesse meio-tempo, nada é gravado, e o segundo toque em Assinar não assina de novo.
-        $signed = DB::transaction(function () use ($r, $e, $tz, $rubricate, $origin) {
+        $signed = DB::transaction(function () use ($r, $e, $tz, $rubricate, $origin, $seen) {
             $e->lockStatus();
             if (in_array(Recipient::whereKey($r->id)->value('status'), ['signed', 'completed'], true)) {
                 return false;
             }
             if ($this->state($r) !== 'sign') {
                 throw ValidationException::withMessages(['envelope' => 'Este documento não está mais disponível para assinatura. Abra o link de novo para ver a situação dele.']);
+            }
+            // De novo com o envelope travado: uma correção inteira cabe entre a conferência acima e esta linha.
+            if ($current = Recipient::find($r->id)) {
+                $this->assertShown($current, $seen);
             }
             if ($rubricate) {
                 $r->update(['initialed_at' => now()]);

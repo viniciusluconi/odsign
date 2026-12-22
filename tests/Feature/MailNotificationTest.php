@@ -80,9 +80,10 @@ class MailNotificationTest extends TestCase
 
     protected function sign(string $token, string $name): void
     {
-        $this->post(route('signing.consent', $token));
-        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
-        $this->post(route('signing.finish', $token))->assertRedirect();
+        $page = ['X-Signing-Version' => app(SigningService::class)->version(Recipient::findByToken($token))];
+        $this->post(route('signing.consent', $token), [], $page);
+        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG], $page)->assertOk();
+        $this->post(route('signing.finish', $token), [], $page)->assertRedirect();
     }
 
     public function test_invitation_goes_once_to_current_routing_order_with_own_token_from_app_url(): void
