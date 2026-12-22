@@ -18,8 +18,11 @@ use App\Services\Notifications\QueuedNotices;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofPackage;
+use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Verification\EmailCodes;
+use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
 use App\Support\Dates;
@@ -201,21 +204,24 @@ class EnvelopeService
         if ($envelope->status === 'correct') {
             $this->audit->log($envelope, 'envelope_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente').' '.$what);
             foreach ($envelope->recipients()->whereNotIn('status', ['signed', 'completed', 'declined'])->get() as $r) {
-                $this->clearSignatureFields($r);
-                $r->update(self::AGREEMENT);
+                $r->update($this->dropAgreement($r));
             }
         }
     }
 
     /**
-     * O que a pessoa deu depois de ler: o aceite do termo, o desenho e a rubrica. Vale para aquele documento e aquele papel; se
-     * um deles muda na correção, ela confirma de novo. A identidade (fotos, CPF e documentos enviados) é dela e continua.
+     * Tira o que a pessoa deu depois de ler: o aceite do termo, o desenho, a rubrica e a confirmação aberta no WhatsApp. Vale
+     * para aquele documento e aquele papel; se um deles muda na correção, ela confirma de novo. A identidade (fotos, CPF e
+     * documentos enviados) é dela e continua.
+     *
+     * @return array<string, null> o que gravar no destinatário
      */
-    protected const AGREEMENT = ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
-
-    protected function clearSignatureFields(Recipient $r): void
+    protected function dropAgreement(Recipient $r): array
     {
         $r->fields()->whereIn('type', ['signature', 'initials'])->update(['value' => null, 'filled_at' => null]);
+        app(WhatsAppSigning::class)->withdraw($r);
+
+        return array_fill_keys(['consent_at', 'signature_type', 'signature_path', 'signature_hash', 'initials_path', 'initialed_at'], null);
     }
 
     /** O papel ou a rubrica que a pessoa leu antes de aceitar deixou de ser o pedido. */
@@ -347,10 +353,11 @@ class EnvelopeService
                     continue;
                 }
                 if ($recipient) {
+                    $newEmail = ($recipient->email || $data['email']) && ! Notifier::sameEmail($recipient->email, $data['email']);
+                    $newPhone = array_key_exists('phone', $data) && $recipient->phone !== $data['phone'];
                     // Já convidado (correção) e mudou e-mail (ou o celular, no envio pelo WhatsApp), tipo ou ordem: o link antigo deixa de valer (não fica com o
                     // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
-                    if ($recipient->status !== 'created' && ((($recipient->email || $data['email']) && ! Notifier::sameEmail($recipient->email, $data['email']))
-                        || (! $data['email'] && array_key_exists('phone', $data) && $recipient->phone !== $data['phone'])
+                    if ($recipient->status !== 'created' && ($newEmail || (! $data['email'] && $newPhone)
                         || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
@@ -359,13 +366,18 @@ class EnvelopeService
                     if ($reset) {
                         // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
                         // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
-                        $data += self::AGREEMENT;
                         // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
                         // pedido continuam nos campos.
                         $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
-                    } elseif (self::roleChanged($recipient, $data)) {
-                        $data += self::AGREEMENT;
-                        $this->clearSignatureFields($recipient);
+                    }
+                    if ($reset || self::roleChanged($recipient, $data)) {
+                        $data += $this->dropAgreement($recipient);
+                    }
+                    // O código que saiu para o contato antigo não confirma a pessoa certa.
+                    if ($newEmail || $newPhone) {
+                        foreach ([EmailCodes::class, SmsCodes::class, WhatsAppCodes::class] as $codes) {
+                            app($codes)->cancel('signing', $recipient);
+                        }
                     }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).

@@ -213,7 +213,7 @@ class SigningController extends Controller
 
             return back()->withErrors(['code' => $e->getMessage()]);
         }
-        session(["signing.whatsapp.{$r->id}" => true]);
+        session(["signing.whatsapp.{$r->id}" => $r->phone]);
         $r->rememberCodeVia('open', $via === 'whatsapp' ? null : $via);
         $audit->log($r->envelope, "{$via}_verified", "Identidade de {$r->name} confirmada por código enviado ".($via === 'sms' ? 'por SMS' : 'ao WhatsApp').' ['.Phone::mask($r->phone).']', $r);
 
@@ -256,7 +256,7 @@ class SigningController extends Controller
 
             return back()->withErrors(['code' => $e->getMessage()]);
         }
-        session(["signing.sms.{$r->id}" => true]);
+        session(["signing.sms.{$r->id}" => $r->phone]);
         $audit->log($r->envelope, 'sms_verified', "Identidade de {$r->name} confirmada por código enviado por SMS [".Phone::mask($r->phone).']', $r);
 
         return redirect()->route('signing.show', $token);

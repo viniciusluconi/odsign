@@ -354,9 +354,10 @@ class WhatsAppSigningTest extends TestCase
         $token = $flow['interactive']['action']['parameters']['flow_token'];
         $this->assertSame(['confirming', 'Maria', '5511987654321'], [$signing->fresh()->status, $signing->fresh()->click_profile, $signing->fresh()->click_from]);
 
-        // 3. Resposta do Flow com outro token (de uma confirmação antiga): ignorada.
+        // 3. Resposta do Flow com outro token (de uma confirmação antiga): não assina, e a pessoa fica sabendo.
         $this->flowAnswer($this->wamid('signing_whatsapp_flow'), 'token-errado', '529.982.247-25', true, 'wamid.IN2');
         $this->assertSame('sent', $env->recipients[0]->fresh()->status);
+        $this->assertStringStartsWith('Esta confirmação não vale mais.', $this->lastSent()['text']['body']);
 
         // 4. CPF e aceite: assina, conclui e manda o PDF assinado na conversa.
         $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '52998224725', true, 'wamid.IN3');
@@ -387,6 +388,96 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame($before, WhatsappMessage::count());
         $this->click(WhatsappMessage::where('action', 'signing_whatsapp')->value('wamid'), 'odsign_assinar', 'wamid.IN4');
         $this->assertSame('Você já assinou este documento.', $this->lastSent()['text']['body']);
+    }
+
+    /** O remetente corrige a pessoa do envelope e envia de novo. */
+    protected function correct(User $sender, Envelope $env, array $person): void
+    {
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->put(route('envelopes.update', $env), ['send' => true, 'subject' => $env->subject, 'recipients' => [array_replace([
+            'id' => $env->recipients[0]->id, 'type' => 'signer', 'name' => 'Maria Teste', 'email' => null, 'phone' => '(11) 98765-4321', 'channel' => 'whatsapp', 'auth_methods' => ['whatsapp_sign'], 'routing_order' => 1,
+        ], $person)]])->assertSessionHasNoErrors();
+        auth()->logout();
+    }
+
+    protected function readReceipt(string $wamid): void
+    {
+        $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [['id' => $wamid, 'status' => 'read', 'timestamp' => (string) now()->timestamp]]]]]]]]);
+    }
+
+    public function test_after_the_phone_is_corrected_only_the_new_number_answers(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $first = $this->wamid('signing_whatsapp');
+        // No primeiro número, a confirmação e os motivos da recusa ficam abertos.
+        $this->click($first, 'odsign_assinar', 'wamid.IN1');
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        $this->click($first, 'odsign_recusar', 'wamid.IN2');
+        [$reasons, $reason] = [$this->wamid('signing_whatsapp_reply'), $this->lastSent()['interactive']['action']['buttons'][0]['reply']['id']];
+
+        $this->correct($sender, $env, ['phone' => '(21) 97777-6666']);
+        $second = $this->wamid('signing_whatsapp');
+        $this->assertSame('+552177776666', $this->lastSent()['to']);
+        $trail = AuditEvent::where('envelope_id', $env->id)->count();
+
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN3');
+        $this->incoming(['id' => 'wamid.IN4', 'type' => 'interactive', 'context' => ['id' => $reasons], 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => $reason, 'title' => 'x']]]);
+        $this->click($first, 'odsign_assinar', 'wamid.IN5');
+        $this->readReceipt($first);
+        $answers = array_slice($this->sent, -3);
+        $this->assertSame(['+551187654321'], array_values(array_unique(array_column($answers, 'to'))), 'a resposta vai para quem tocou, nunca para o número novo');
+        $this->assertSame(['Este pedido de assinatura não vale mais.'], array_values(array_unique(array_map(fn ($m) => $m['text']['body'], $answers))));
+        $this->assertSame(['sent', 'sent'], [$env->fresh()->status, $env->recipients[0]->fresh()->status]);
+        $this->assertSame($trail, AuditEvent::where('envelope_id', $env->id)->count(), 'nada do número antigo entra na trilha');
+        $this->assertNull(WhatsappSigning::sole()->read_at);
+
+        // O número novo lê, toca em Assinar, confirma e conclui.
+        $this->readReceipt($second);
+        $this->click($second, 'odsign_assinar', 'wamid.IN6');
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '529.982.247-25', true, 'wamid.IN7');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'whatsapp_signing_read')->count());
+        $this->assertSame('+552177776666', collect($this->sent)->firstWhere('type', 'document')['to']);
+    }
+
+    public function test_the_confirmation_shows_the_role_and_the_one_opened_before_the_correction_is_not_accepted(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender(), ['sign_as' => ['witness']]);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $request = $this->wamid('signing_whatsapp');
+        $this->click($request, 'odsign_assinar', 'wamid.IN1');
+        $this->assertStringStartsWith('Para assinar *Contrato de locação* como testemunha, confirme o seu CPF', $this->lastSent()['interactive']['body']['text']);
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+
+        $this->correct($sender, $env, ['sign_as' => ['surety']]);
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN2');
+        $this->assertStringStartsWith('Esta confirmação não vale mais.', $this->lastSent()['text']['body']);
+        $this->assertSame('sent', $env->fresh()->status);
+
+        // O mesmo celular segue com o pedido que já tem na conversa e confirma no papel atual.
+        $this->click($request, 'odsign_assinar', 'wamid.IN3');
+        $this->assertStringStartsWith('Para assinar *Contrato de locação* como fiador, confirme o seu CPF', $this->lastSent()['interactive']['body']['text']);
+        $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], '529.982.247-25', true, 'wamid.IN4');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertStringContainsString('como fiador', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
+    }
+
+    public function test_a_correction_that_changes_nothing_for_the_person_keeps_the_open_confirmation(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($sender = $this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', 'wamid.IN1');
+        [$confirmation, $token] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        $this->correct($sender, $env, []);
+        $this->flowAnswer($confirmation, $token, '529.982.247-25', true, 'wamid.IN2');
+        $this->assertSame('completed', $env->fresh()->status);
     }
 
     public function test_signed_document_goes_by_the_template_when_the_conversation_is_closed(): void

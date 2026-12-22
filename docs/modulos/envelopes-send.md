@@ -57,6 +57,8 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   aviso (`useSigningVersion`). O aceite do termo, o desenho e a rubrica dados antes saem quando o documento, o papel ou a
   rubrica muda; o CPF, as fotos e os arquivos enviados continuam. Mudança só de prazo ou mensagem não interrompe ninguém.
   Os apps assinam por esta mesma página. Rota nova de ação na página: resolver o link por `SigningController::acting`.
+  Celular ou e-mail corrigido: o código que saiu para o contato antigo deixa de valer, e o documento aberto com o código do
+  número antigo pede o do novo.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
   `envelopes.sign-now` volta com o aviso (23/11/2026). O

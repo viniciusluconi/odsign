@@ -204,16 +204,16 @@ class SigningService
         return "signing-access-code:{$r->id}";
     }
 
-    /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão. */
+    /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão, neste celular. */
     public function needsWhatsApp(Recipient $r): bool
     {
-        return $r->whatsapp_auth && $r->phone && ! session("signing.whatsapp.{$r->id}");
+        return $r->whatsapp_auth && $r->phone && session("signing.whatsapp.{$r->id}") !== $r->phone;
     }
 
-    /** Remetente exigiu código por SMS e ele ainda não foi confirmado nesta sessão. */
+    /** Remetente exigiu código por SMS e ele ainda não foi confirmado nesta sessão, neste celular. */
     public function needsSms(Recipient $r): bool
     {
-        return (bool) $r->sms_auth && $r->phone && ! session("signing.sms.{$r->id}");
+        return (bool) $r->sms_auth && $r->phone && session("signing.sms.{$r->id}") !== $r->phone;
     }
 
     /** Documento ainda fechado: falta o código de acesso ou o código pelo celular (WhatsApp ou SMS). */
