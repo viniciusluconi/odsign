@@ -20,10 +20,29 @@ permissions:
   contents: read
 
 jobs:
+  # As duas versões do PHP em uso (8.3 na hospedagem compartilhada, 8.5 na produção) e o PostgreSQL 19 da produção: o
+  # SQLite aceita texto maior que a coluna, data errada e transação quebrada, que o PostgreSQL recusa.
   php:
-    name: Testes e Pint (PHP 8.3)
+    name: Testes e Pint (PHP ${{ matrix.php }}${{ matrix.postgres && ', PostgreSQL 19' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.3' }
+          - { php: '8.5' }
+          - { php: '8.5', postgres: 'postgres:19.0' }
+    services:
+      # Banco descartável: sem imagem, o serviço não sobe. O nome começa com odsign_teste, o único que os testes aceitam.
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: odsign
+          POSTGRES_PASSWORD: odsign
+          POSTGRES_DB: odsign_teste
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U odsign -d odsign_teste" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -33,8 +52,8 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, pdo_pgsql, bcmath, exif, pcntl, sodium, fileinfo
           ini-values: memory_limit=1G
           coverage: none
           tools: composer:v2
@@ -61,8 +80,11 @@ jobs:
 
       - name: Testes
         run: php artisan test
+        env:
+          TEST_PGSQL_DATABASE: ${{ matrix.postgres && 'odsign_teste' || '' }}
 
       - name: Pint
+        if: matrix.php == '8.3'
         run: vendor/bin/pint --test
 
   # O firewall da produção (docker/waf) na frente de um servidor de mentira: nenhum pedido do dia a dia pode ser barrado.
