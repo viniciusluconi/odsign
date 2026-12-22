@@ -95,6 +95,21 @@ Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger
 - **Nome da ação** em `AuditEvent::ACTION_LABELS`, de onde também sai a lista do contrato da API: ação nova sem nome reprova
   `TrailHistoryTest`.
 
+## Comprovante: sempre reconhecido e com a situação de verdade (22/12/2026)
+
+- **Verificação pública.** O SHA-256 de cada comprovante entregue fica em `envelope_certificates` (`CompletionCertificate::remember`,
+  no download e no pacote), e a verificação o reconhece pelo arquivo ou pelo hash, com o selo ou sem ele (`result.sealed`). A
+  migração registrou os dos envelopes já concluídos, só lendo os arquivos. Com o envelope excluído, o registro sai junto.
+- **Carimbo e selo.** O comprovante sai na conclusão, com as provas ainda na fila. Quando elas são emitidas ou falham de vez e não há
+  selo a caminho, ele é gerado de novo (`CompletionCertificate::refresh`, chamado no fim de cada prova), cada versão no próprio
+  arquivo (`comprovante-{sha16}.pdf`). O selado já sai com a situação do carimbo e nunca é regravado, nem o dos envelopes
+  concluídos antes (`certificate.pdf`).
+- **Documento assinado** é sempre o contrato final como foi gravado, que é o que se verifica. Nos envelopes concluídos até
+  12/11/2026, a trilha não está dentro dele: vem no comprovante, na Trilha completa.
+- **Nome do arquivo:** `<envelope>-comprovante.pdf` ou `<envelope>-comprovante-selado.pdf`, igual no download e no pacote.
+
+Testes: `Proofs/CompletionCertificateTest`.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

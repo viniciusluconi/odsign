@@ -449,7 +449,10 @@ class EnvelopeProofsTest extends TestCase
         $this->assertSame('failed', $seal->status);
         $this->assertStringContainsString('SHA-256', $seal->last_error);
         $this->assertNull($seal->path);
-        $this->assertSame($certificatePath, $env->fresh()->certificate_path);
+        // O comprovante publicado continua sem o selo e passa a dizer que ele não foi aplicado; o de antes segue guardado.
+        $this->assertMatchesRegularExpression('#/comprovante-[0-9a-f]{16}\.pdf$#', $env->fresh()->certificate_path);
+        $this->assertNotSame($certificatePath, $env->fresh()->certificate_path);
+        Storage::disk('local')->assertExists([$certificatePath, $env->fresh()->certificate_path]);
     }
 
     public function test_seal_certificate_change_only_affects_new_seals(): void

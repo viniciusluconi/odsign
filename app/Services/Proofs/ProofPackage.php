@@ -53,21 +53,14 @@ class ProofPackage
     }
 
     /**
-     * "Documento assinado" (documento + trilha). Com a trilha embutida, é o próprio contrato final. Nos envelopes
-     * anteriores, o documento e o comprovante num PDF só, enquanto não há prova emitida (juntar os arquivos mudaria
-     * os bytes carimbados e desfaria o selo; aí sai o contrato final e o resto fica no ZIP).
+     * "Documento assinado" (documento + trilha): o contrato final como foi gravado, que é o que a verificação pública confere. Nos
+     * envelopes concluídos até 12/11/2026, a trilha não está nele: vem no comprovante, dentro da Trilha completa.
      *
      * @return array{content: string, name: string, type: string}|null
      */
     public function signed(Envelope $e): ?array
     {
-        $e->loadMissing('proofs');
-        $final = $this->file($e, 'final');
-        if (! $final || ! $e->certificate_path || self::hasTrail($e) || $e->hasIssuedProofs()) {
-            return $final;
-        }
-
-        return ['content' => app(PdfService::class)->merge([$final['content'], $this->storage->get($e->certificate_path)]), 'name' => $final['name'], 'type' => 'application/pdf'];
+        return $this->file($e, 'final');
     }
 
     /** Download combinado nos links antigos do envelope, do signatário e da API. */
@@ -130,15 +123,23 @@ class ProofPackage
         return "envelopes/{$e->account_id}/{$e->id}/original-".substr($set, 0, 8).'-'.substr($sha, 0, 16).'.pdf';
     }
 
+    /** Comprovante de conclusão: o publicado, com o nome que também vai no pacote. Todo comprovante entregue fica registrado. */
+    protected function certificate(Envelope $e): array
+    {
+        $content = $this->storage->get($e->certificate_path);
+        CompletionCertificate::remember($e, $content);
+
+        return ['content' => $content, 'name' => self::slug($e).($e->proof('seal')?->isIssued() ? '-comprovante-selado.pdf' : '-comprovante.pdf'), 'type' => 'application/pdf'];
+    }
+
     /** Download individual: final | certificate | timestamp. @return array{content: string, name: string, type: string}|null */
     public function file(Envelope $e, string $kind): ?array
     {
         $e->loadMissing('proofs');
-        $slug = self::slug($e);
 
         return match ($kind) {
             'final' => $e->final_document_path ? ['content' => $this->storage->get($e->final_document_path), 'name' => self::signedName($e), 'type' => 'application/pdf'] : null,
-            'certificate' => $e->certificate_path ? ['content' => $this->storage->get($e->certificate_path), 'name' => "{$slug}-certificado.pdf", 'type' => 'application/pdf'] : null,
+            'certificate' => $e->certificate_path ? $this->certificate($e) : null,
             'timestamp' => ($p = $e->proof('timestamp')) && $p->isIssued() ? ['content' => $this->storage->get($p->path), 'name' => self::signedName($e).'.tsr', 'type' => 'application/timestamp-reply'] : null,
             default => null,
         };
@@ -166,7 +167,7 @@ class ProofPackage
                 $zip->addFromString($original['name'], $original['content']);
             }
             if ($cert) {
-                $zip->addFromString($seal?->isIssued() ? "{$slug}-comprovante-selado.pdf" : "{$slug}-comprovante.pdf", $cert['content']);
+                $zip->addFromString($cert['name'], $cert['content']);
             }
             if ($tsr) {
                 $zip->addFromString($tsr['name'], $tsr['content']);

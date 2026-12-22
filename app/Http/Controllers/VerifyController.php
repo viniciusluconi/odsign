@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Models\EnvelopeProof;
+use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\Seal\PadesVerifier;
 use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\Storage\DocumentStorage;
@@ -16,7 +17,7 @@ use Inertia\Response;
 
 /**
  * Verificação pública (verificar.odsign.com.br, routes/verify.php): por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
- * (contrato final ou comprovante selado registrados), verificação do carimbo do tempo e verificação do selo.
+ * (contrato final ou comprovante registrados), verificação do carimbo do tempo e verificação do selo.
  * Com o arquivo enviado, carimbo e selo são conferidos de novo, agora, sobre os bytes recebidos.
  */
 class VerifyController extends Controller
@@ -53,12 +54,16 @@ class VerifyController extends Controller
         $hash = strtolower($hash);
         $valid = preg_match('/^[a-f0-9]{64}$/', $hash) === 1;
         $match = null;
+        $sealed = false;
         $e = $valid ? Envelope::query()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs'])->first() : null;
         if ($e) {
             $match = 'contract';
         } elseif ($valid && ($p = EnvelopeProof::where('kind', 'seal')->where('status', 'issued')->where('sha256', $hash)->first())) {
             $e = Envelope::query()->with(['recipients', 'proofs'])->find($p->envelope_id);
             $match = $e ? 'certificate' : null;
+            $sealed = true;
+        } elseif ($valid && ($e = CompletionCertificate::find($hash)?->load(['recipients', 'proofs']))) {
+            $match = 'certificate';
         }
 
         $live = ['timestamp' => null, 'seal' => null];
@@ -97,6 +102,8 @@ class VerifyController extends Controller
         return [
             'valid' => true,
             'match' => $match,
+            // Comprovante com o selo ICP-Brasil ou sem ele (o de antes de o selo sair, ou de um envelope sem selo).
+            'sealed' => $sealed,
             'envelope_id' => strtoupper($e->id),
             'subject' => $e->subject,
             'completed_at' => $e->completed_at?->toIso8601String(),

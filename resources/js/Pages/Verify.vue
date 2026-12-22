@@ -18,6 +18,8 @@ interface LiveSeal { ok: boolean; integrity: boolean; covers_whole_file: boolean
 interface Result {
     valid: boolean;
     match: 'contract' | 'certificate' | null;
+    /** Comprovante com o selo ICP-Brasil; false no que não tem selo. */
+    sealed?: boolean;
     envelope_id?: string;
     subject?: string;
     completed_at?: string;
@@ -48,7 +50,7 @@ const liveSeal = computed(() => r.value?.live?.seal ?? null);
 const liveTs = computed(() => r.value?.live?.timestamp ?? null);
 const headline = computed(() => {
     if (!r.value) return '';
-    if (r.value.valid) return r.value.match === 'certificate' ? 'Comprovante selado registrado e íntegro' : 'Contrato final registrado e íntegro';
+    if (r.value.valid) return r.value.match === 'contract' ? 'Contrato final registrado e íntegro' : `Comprovante ${r.value.sealed ? 'selado ' : ''}registrado e íntegro`;
     return liveSeal.value?.ok ? 'Selo válido, mas o arquivo não está registrado aqui' : 'Documento não encontrado ou alterado';
 });
 const icon = (ok: boolean | null | undefined) => (ok ? CircleCheck : ok === false ? CircleAlert : CircleMinus);
@@ -70,7 +72,7 @@ const sealChecks = computed(() =>
         <div v-if="r" class="mb-8 space-y-6">
             <!-- Veredito -->
             <UiAlert v-if="r.valid" tone="success" :icon="ShieldCheck" :title="headline" />
-            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante selado. Qualquer alteração no arquivo muda o hash.</UiAlert>
+            <UiAlert v-else tone="danger" :icon="ShieldX" :title="headline">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante. Qualquer alteração no arquivo muda o hash.</UiAlert>
 
             <!-- Dados do envelope registrado -->
             <dl v-if="r.valid" class="ods-properties">
@@ -94,7 +96,7 @@ const sealChecks = computed(() =>
                         <p class="flex min-h-6 items-center font-medium">Correspondência de hash (SHA-256)</p>
                         <p class="mt-1 text-on-surface-variant">
                             <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
-                            <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="break-all">{{ r.final_sha256 }}</span></template>
+                            <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o de um comprovante {{ r.sealed ? 'selado ' : '' }}deste envelope. Contrato final vinculado: <span class="break-all">{{ r.final_sha256 }}</span></template>
                             <template v-else>Nenhum arquivo registrado com este SHA-256.</template>
                         </p>
                         <p class="mt-1 text-xs break-all text-on-surface-variant">{{ hash }}</p>
