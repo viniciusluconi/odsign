@@ -9,8 +9,10 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorage;
+use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -89,7 +91,6 @@ class EnvelopeApiController extends Controller
         abort_unless($request->user()->can('send'), 403, 'O usuário dono deste token não pode enviar envelopes (perfil sem envio ou envio não incluído no plano).');
         // DOC e DOCX só com a conversão no plano (a mesma regra da tela e do app), conferidos pelo conteúdo e pelo nome.
         $types = feature('docx_conversion', $request->user()) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES;
-        $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
         // recipient_index e document_index são posições nas listas do pedido.
         $last = fn (string $list) => max(0, count(is_array($request->input($list)) ? $request->input($list) : (array) $request->file($list)) - 1);
         [$lastRecipient, $lastDocument] = [$last('recipients'), $last('files')];
@@ -97,8 +98,8 @@ class EnvelopeApiController extends Controller
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['boolean'],
-            'files' => ['required', 'array', 'min:1', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
+            'files' => ['required', 'array', 'min:1', 'max:'.SendingCapabilities::MAX_FILES],
+            'files.*' => DocumentUploads::rules($types),
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             // E-mail só para quem recebe por e-mail (o padrão): pelo WhatsApp ou SMS basta o celular, como na tela Preparar.
@@ -136,10 +137,7 @@ class EnvelopeApiController extends Controller
             'fields.*.height' => ['nullable', 'numeric', 'min:8', 'max:14400'],
             'fields.*.required' => ['nullable', 'boolean'],
             'send' => ['boolean'],
-        ], [
-            'files.*.mimes' => $unsupported,
-            'files.*.extensions' => $unsupported,
-            'files.*.max' => 'Arquivo acima de 25 MB.',
+        ], DocumentUploads::messages($types) + [
             'recipients.*.email.required_unless' => 'Informe o e-mail do destinatário ou envie pelo WhatsApp ou SMS (channel=whatsapp ou sms, com phone).',
             'recipients.*.phone.required_if' => 'Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.',
             'fields.*.recipient_index.max' => $lastRecipient ? "Não há destinatário nessa posição: recipients tem as posições de 0 a {$lastRecipient}." : 'Não há destinatário nessa posição: recipients só tem a posição 0.',

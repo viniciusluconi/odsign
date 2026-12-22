@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Models\ApiToken;
+use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Support\ErrorPage;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -58,5 +60,76 @@ class UploadLimitsTest extends TestCase
         $this->postJson('/api/app/envelopes')->assertStatus(413)->assertJsonPath('message', ErrorPage::TOO_LARGE);
         $this->post(route('envelopes.store'))->assertStatus(413)
             ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 413)->where('message', null));
+    }
+
+    /** Arquivo de verdade, com o tipo lido do conteúdo (o de UploadedFile::fake diz o tipo pelo nome). */
+    private function upload(string $bytes, string $name): UploadedFile
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'odsign-up');
+        file_put_contents($path, $bytes);
+        $this->beforeApplicationDestroyed(fn () => @unlink($path));
+
+        return new UploadedFile($path, $name, null, null, true);
+    }
+
+    public function test_a_refused_file_says_what_happened_in_every_channel(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->post(route('envelopes.store'))->assertRedirect();
+        $draft = Envelope::sole();
+        [, $api] = ApiToken::issue($user, 'ERP');
+        [, $app] = ApiToken::issue($user, 'iPhone', 'device');
+        $rest = ['subject' => 'Contrato', 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']]];
+        $files = [
+            'O arquivo está vazio.' => fn () => $this->upload('', 'contrato.pdf'),
+            'O arquivo está com defeito ou não é do formato que o nome diz.' => fn () => $this->upload("\x00\x01\x02\xff".str_repeat("\x00\xfe", 500), 'contrato.pdf'),
+            'Formato não suportado. Use: pdf, ' => fn () => $this->upload('MZ', 'programa.exe'),
+            'Arquivo acima de 25 MB.' => fn () => UploadedFile::fake()->create('contrato.pdf', 25 * 1024 + 1, 'application/pdf'),
+        ];
+        foreach ($files as $message => $file) {
+            foreach (['tela' => [route('documents.store', $draft), null], 'API' => ['/api/v1/envelopes', $api], 'apps' => ['/api/app/envelopes', $app]] as $channel => [$url, $token]) {
+                $this->app['auth']->forgetGuards();
+                $res = $token ? $this->post($url, ['files' => [$file()]] + $rest, ['Accept' => 'application/json', 'Authorization' => "Bearer {$token}"])
+                    : $this->actingAs($user)->post($url, ['files' => [$file()]], ['Accept' => 'application/json']);
+                $errors = $res->assertStatus(422)->json('errors');
+                $this->assertSame(['files.0'], array_keys($errors), "{$channel}: {$message}");
+                $this->assertCount(1, $errors['files.0'], 'um motivo só');
+                $this->assertStringStartsWith($message, $errors['files.0'][0], $channel);
+            }
+        }
+        $this->assertSame(1, Envelope::withoutGlobalScopes()->count());
+        $this->assertSame(0, $draft->documents()->count());
+    }
+
+    /** O Início envia um arquivo por requisição: o primeiro que serve cria o envelope, e os demais entram nele. */
+    public function test_the_home_page_uploads_one_file_at_a_time(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $post = fn (string $url, UploadedFile $file) => $this->post($url, ['files' => [$file]], ['Accept' => 'application/json']);
+
+        $post(route('envelopes.store'), $this->upload('', 'vazio.pdf'))->assertStatus(422);
+        $this->assertSame(0, Envelope::count(), 'o arquivo recusado não deixa rascunho');
+
+        $res = $post(route('envelopes.store'), $this->fixturePdf('um.pdf'))->assertCreated()->assertJsonPath('error', null);
+        $envelope = Envelope::sole();
+        $res->assertJsonPath('id', $envelope->id)->assertJsonPath('url', route('envelopes.prepare', $envelope));
+        $post(route('documents.store', $envelope), $this->upload(substr((string) file_get_contents(base_path('tests/Fixtures/contrato-teste.pdf')), 0, 700), 'dois.pdf'))
+            ->assertStatus(422)->assertJsonPath('errors.files.0', fn (string $m) => str_starts_with($m, 'Não foi possível ler o arquivo dois.pdf.'));
+        $post(route('documents.store', $envelope), $this->fixturePdf('tres.pdf'))->assertOk();
+
+        $this->assertSame(['um.pdf', 'tres.pdf'], $envelope->documents()->orderBy('order')->pluck('name')->all());
+        $this->assertSame('um', $envelope->fresh()->subject);
+    }
+
+    public function test_a_file_that_fails_does_not_leave_the_next_ones_out(): void
+    {
+        $broken = fn (string $name) => $this->upload(substr((string) file_get_contents(base_path('tests/Fixtures/contrato-teste.pdf')), 0, 700), $name);
+        $res = $this->actingAs(User::factory()->create())->post(route('envelopes.store'), ['files' => [$this->fixturePdf('um.pdf'), $broken('dois.pdf'), $this->fixturePdf('tres.pdf'), $broken('quatro.pdf')]]);
+
+        $envelope = Envelope::sole();
+        $res->assertRedirect(route('envelopes.prepare', $envelope));
+        $this->assertSame(['um.pdf', 'tres.pdf'], $envelope->documents()->orderBy('order')->pluck('name')->all());
+        $this->assertStringContainsString('dois.pdf: ', session('error'));
+        $this->assertStringContainsString('quatro.pdf: ', session('error'));
     }
 }

@@ -211,17 +211,24 @@ class EnvelopeController extends Controller
         if ($mode === 'whatsapp') {
             $envelope->forceFill(['sign_mode' => 'whatsapp'])->save();
         }
+        // Conversão do Word que falhou, PDF que não se lê (ValidationException de addDocument) ou armazenamento fora do ar: os
+        // outros arquivos entram, e a pessoa segue para o rascunho, que já existe, com o erro de cada um que ficou de fora.
+        $failed = [];
         foreach ($files as $file) {
-            // Conversão do Word que falhou ou PDF que não se lê (ValidationException de addDocument) e armazenamento fora do
-            // ar: o rascunho já existe, então a pessoa segue para ele com o erro (e os arquivos que entraram), em vez de
-            // voltar ao Início com um rascunho pela metade escondido nos Rascunhos.
             try {
                 $this->service->addDocument($envelope, $file);
-            } catch (ValidationException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
-            } catch (DocumentStorageException $e) {
-                return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
+            } catch (ValidationException|DocumentStorageException $e) {
+                $reason = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
+                $failed[] = count($files) > 1 ? $file->getClientOriginalName().': '.$reason : $reason;
             }
+        }
+        $error = implode(' ', $failed) ?: null;
+        // O Início envia um arquivo por requisição: o primeiro cria o envelope aqui e os demais vão por documents.store.
+        if ($request->wantsJson()) {
+            return response()->json(['id' => $envelope->id, 'url' => route('envelopes.prepare', $envelope), 'error' => $error], 201);
+        }
+        if ($error) {
+            return redirect()->route('envelopes.prepare', $envelope)->with('error', $error);
         }
 
         // Início › Enviar com IA: o envelope nasce com o arquivo e Preparar já abre lendo. A leitura que não começa (IA
