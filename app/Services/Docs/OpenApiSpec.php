@@ -186,7 +186,7 @@ class OpenApiSpec
                         MD),
                     'parameters' => [
                         ['name' => 'status', 'in' => 'query', 'description' => 'Um ou mais estados separados por vírgula (`'.implode('`, `', array_keys(Envelope::STATUS_LABELS)).'`). Estado desconhecido não dá erro: só não traz nada.', 'schema' => ['type' => 'string'], 'example' => 'sent,delivered'],
-                        ['name' => 'from_date', 'in' => 'query', 'description' => 'Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601).', 'schema' => ['type' => 'string', 'format' => 'date'], 'example' => '2026-11-01'],
+                        ['name' => 'from_date', 'in' => 'query', 'description' => 'Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601, com o fuso). Sem o fuso, vale o UTC.', 'schema' => ['type' => 'string', 'format' => 'date'], 'example' => '2026-11-01'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
                         ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
                     ],
@@ -483,7 +483,7 @@ class OpenApiSpec
                 'properties' => [
                     'message' => ['type' => 'string', 'description' => 'Resumo do problema, para exibir ou registrar.'],
                     'code' => ['type' => 'string', 'enum' => ['insufficient_scope', 'inactive', 'awaiting_plan'], 'description' => 'Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano.'],
-                    'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens de validação de formato vêm em inglês; as pendências do envio, em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
+                    'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens vêm em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
                 ],
             ],
             'Message' => ['type' => 'object', 'required' => ['message'], 'properties' => ['message' => ['type' => 'string']]],

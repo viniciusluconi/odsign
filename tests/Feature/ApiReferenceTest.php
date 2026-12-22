@@ -11,10 +11,15 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\EnvelopeService;
+use App\Support\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Contrato OpenAPI (servido pelo app e lido pela referência interativa da central de ajuda) e as respostas de erro da API. */
@@ -149,5 +154,77 @@ class ApiReferenceTest extends TestCase
         $this->withHeaders($h)->getJson('/api/v1/envelopes')->assertOk();
         $this->withHeaders($h)->getJson('/api/v1/envelopes')->assertStatus(429)->assertHeader('Retry-After')
             ->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Limite de requisições atingido.'));
+    }
+
+    protected function api(User $user, string $kind = 'personal'): static
+    {
+        [, $token] = ApiToken::issue($user, 'ERP', $kind);
+
+        return $this->withToken($token)->withHeader('Accept', 'application/json');
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: string, 3: string}> token, método, endereço e mensagem */
+    public static function unknownIds(): array
+    {
+        return [
+            'modelo na API' => ['personal', 'GET', '/api/v1/templates/123', 'Modelo não encontrado.'],
+            'usar um modelo na API' => ['personal', 'POST', '/api/v1/templates/contrato/envelopes', 'Modelo não encontrado.'],
+            'envelope na API' => ['personal', 'GET', '/api/v1/envelopes/123', 'Envelope não encontrado.'],
+            'modelo no app' => ['device', 'GET', '/api/app/templates/123', 'Modelo não encontrado.'],
+            'contato no app' => ['device', 'DELETE', '/api/app/contacts/123', 'Contato não encontrado.'],
+            'contato que não é um número' => ['device', 'DELETE', '/api/app/contacts/abc', 'Endpoint não encontrado. Confira o método e o caminho na referência da API.'],
+        ];
+    }
+
+    #[DataProvider('unknownIds')]
+    public function test_an_unknown_id_is_not_found_and_the_message_says_what(string $kind, string $method, string $url, string $message): void
+    {
+        $user = User::factory()->create();
+        $asked = [];
+        DB::listen(function ($query) use (&$asked) {
+            array_push($asked, ...array_filter($query->bindings, 'is_string'));
+        });
+
+        $this->api($user, $kind)->json($method, $url)->assertNotFound()->assertExactJson(['message' => $message]);
+        // O PostgreSQL recusa comparar uma chave com um texto de outro formato (erro 500): a consulta nem chega a ele.
+        $this->assertEmpty(array_intersect(['contrato', 'abc', ...(str_contains($url, 'contacts') ? [] : ['123'])], $asked));
+    }
+
+    public function test_the_list_filters_accept_the_formats_of_the_contract(): void
+    {
+        $user = User::factory()->create();
+        Tenant::set($user->account_id);
+        foreach (['2026-12-01 01:30:00' => '22h30 de 30/11 em Brasília', '2026-12-01 04:00:00' => '1h de 01/12 em Brasília'] as $utc => $subject) {
+            $id = app(EnvelopeService::class)->createDraft($user)->id;
+            DB::table('envelopes')->where('id', $id)->update(['subject' => $subject, 'updated_at' => $utc]);
+        }
+        Tenant::clear();
+        $api = $this->api($user);
+        $found = fn (string $from) => $api->getJson('/api/v1/envelopes?from_date='.urlencode($from))->assertOk()->json('meta.total');
+
+        $this->assertSame(2, $found('2026-12-01'), 'sem fuso, vale UTC');
+        $this->assertSame(1, $found('2026-12-01T00:00:00-03:00'), 'o fuso informado vale');
+        $this->assertSame(1, $found('2026-12-01T03:00:00Z'));
+        $this->assertSame(2, $found('@'.Carbon::parse('2026-12-01 00:00:00')->timestamp));
+        $this->assertSame(2, $found('2026-W48-2'));
+        $api->getJson('/api/v1/envelopes?status[]=sent')->assertStatus(422)->assertJsonValidationErrors('status');
+        $api->getJson('/api/v1/templates?q[]=x')->assertStatus(422)->assertJsonValidationErrors('q');
+    }
+
+    public function test_the_summary_of_several_errors_is_in_portuguese(): void
+    {
+        $api = $this->api(User::factory()->create());
+        $api->post('/api/v1/envelopes', ['files' => [$this->fixturePdf()], 'recipients' => [['name' => '', 'email' => 'x']]])
+            ->assertStatus(422)->assertJsonPath('message', fn (string $m) => str_ends_with($m, '(e mais 1 erro)'));
+        $api->post('/api/v1/envelopes', ['recipients' => [['name' => '', 'email' => 'x']]])
+            ->assertStatus(422)->assertJsonPath('message', fn (string $m) => str_ends_with($m, '(e mais 2 erros)'));
+    }
+
+    public function test_an_internal_failure_is_told_in_portuguese_without_details(): void
+    {
+        config(['app.debug' => false]);
+        $this->app->instance(EnvelopeService::class, \Mockery::mock(EnvelopeService::class, fn ($mock) => $mock->shouldReceive('createDraft')->andThrow(new \RuntimeException('detalhe interno'))));
+        $this->api(User::factory()->create())->post('/api/v1/envelopes', ['files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']]])
+            ->assertStatus(500)->assertExactJson(['message' => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.']);
     }
 }

@@ -48,6 +48,7 @@ class TemplateApiController extends Controller
     public function index(Request $request)
     {
         $this->requireTemplates();
+        $request->validate(['q' => ['nullable', 'string']]);
 
         $q = Envelope::templates()->with(['sender', 'recipients', 'documents'])->orderByDesc('updated_at');
         if ($s = trim((string) $request->input('q'))) {

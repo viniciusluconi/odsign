@@ -19,7 +19,9 @@ use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
+use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
+use App\Models\Document;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Models\WhatsappWindow;
@@ -164,11 +166,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // cabeçalhos (Allow, Retry-After, X-RateLimit-*) continuam os do Laravel.
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') && ($e->getPrevious() instanceof ModelNotFoundException || $e->getMessage() === '' || str_starts_with($e->getMessage(), 'The route '))) {
-                $message = $e->getPrevious() instanceof ModelNotFoundException ? 'Envelope não encontrado.' : 'Endpoint não encontrado. Confira o método e o caminho na referência da API.';
-                if ($e->getPrevious() instanceof ModelNotFoundException && $request->is('api/v1/templates/*')) {
+                $missing = $e->getPrevious() instanceof ModelNotFoundException ? $e->getPrevious()->getModel() : null;
+                $message = match (true) {
+                    $missing === null => 'Endpoint não encontrado. Confira o método e o caminho na referência da API.',
                     // Modelo que não existe ou é de outra conta (o binding `{template}` só resolve modelos da conta).
-                    $message = 'Modelo não encontrado.';
-                }
+                    $request->is('api/*/templates/*') => 'Modelo não encontrado.',
+                    $missing === Contact::class => 'Contato não encontrado.',
+                    $missing === Document::class => 'Documento não encontrado.',
+                    default => 'Envelope não encontrado.',
+                };
 
                 return response()->json(['message' => $message], 404, $e->getHeaders());
             }

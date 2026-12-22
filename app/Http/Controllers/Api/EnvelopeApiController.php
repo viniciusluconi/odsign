@@ -15,6 +15,7 @@ use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -44,7 +45,7 @@ class EnvelopeApiController extends Controller
 
     public function index(Request $request)
     {
-        $request->validate(['from_date' => ['nullable', 'date']]);
+        $request->validate(['status' => ['nullable', 'string'], 'from_date' => ['nullable', 'date']]);
         $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at');
         if (! $request->user()->isAdmin()) {
             $q->where('sender_id', $request->user()->id);
@@ -53,7 +54,8 @@ class EnvelopeApiController extends Controller
             $q->whereIn('status', explode(',', $s));
         }
         if ($from = $request->input('from_date')) {
-            $q->where('updated_at', '>=', $from);
+            // Convertida aqui: o banco não lê todos os formatos aceitos e ignoraria o fuso informado. Sem fuso, vale UTC.
+            $q->where('updated_at', '>=', Carbon::parse($from)->utc());
         }
         $page = $q->paginate(min(100, max(1, (int) $request->input('per_page', 25))));
 

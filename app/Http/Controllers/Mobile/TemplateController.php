@@ -21,6 +21,7 @@ class TemplateController extends EnvelopeController
     public function templates(Request $request): JsonResponse
     {
         $this->allowed($request);
+        $request->validate(['q' => ['nullable', 'string']]);
         $q = Envelope::templates()->with(['sender', 'recipients', 'documents']);
         if (($s = trim((string) $request->input('q'))) !== '') {
             $like = '%'.addcslashes(mb_substr($s, 0, 100), '%_\\').'%';
