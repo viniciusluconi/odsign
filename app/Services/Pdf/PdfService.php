@@ -25,6 +25,15 @@ class PdfService
     /** Marcadores invisíveis da trilha (data-numero) sobre os quais os números de página são desenhados. */
     protected const PAGE_MARKS = ['rodape', 'total'];
 
+    /** Rubrica na margem, em pontos: largura, altura, espaço entre uma e outra e distância da borda da página. */
+    protected const INITIALS_W = 27;
+
+    protected const INITIALS_H = 22;
+
+    protected const INITIALS_GAP = 6;
+
+    protected const INITIALS_EDGE = 7;
+
     public function __construct(protected DocumentStorage $storage) {}
 
     /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
@@ -110,6 +119,7 @@ class PdfService
         $envelope->loadMissing(['documents', 'fields.recipient', 'recipients', 'sender']);
         $pdf = $this->newPdf();
         $temps = [];
+        $ink = null;
         // Quem rubricou todas as páginas (opção do remetente; um clique antes de assinar), na ordem do envelope.
         $initialers = $envelope->recipients
             ->filter(fn (Recipient $r) => $r->initialsAllPages() && $r->initialed_at && in_array($r->status, ['signed', 'completed'], true))
@@ -121,6 +131,8 @@ class PdfService
                 $local = $temps[] = $this->storage->toTemp($doc->pdf_path);
                 $count = $pdf->setSourceFile($local);
                 $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
+                $ink?->close();
+                $ink = $initialers->isNotEmpty() ? PageInk::open($local) : null;
 
                 for ($i = 1; $i <= $count; $i++) {
                     $tpl = $pdf->importPage($i);
@@ -130,7 +142,14 @@ class PdfService
 
                     $stampRight = $envelope->envelope_id_stamping ? $this->stamp($pdf, $envelope, (float) $size['height']) : 0.0;
                     if ($initialers->isNotEmpty()) {
-                        $this->initials($pdf, $initialers, (float) $size['width'], (float) $size['height'], $stampRight, $tz);
+                        [$w, $h] = [(float) $size['width'], (float) $size['height']];
+                        $taken = $byPage->get($i, collect())->filter(fn (Field $f) => $f->isFilled())
+                            ->map(fn (Field $f) => ['x' => (float) $f->x, 'y' => (float) $f->y, 'w' => (float) $f->width, 'h' => (float) $f->height])->values()->all();
+                        if ($stampRight > 0) {
+                            $taken[] = ['x' => 0.0, 'y' => $h - 28, 'w' => $stampRight + 4, 'h' => 28.0];
+                        }
+                        $slots = $this->initialsSlots($initialers->count(), $w, $h, $taken, fn (float $x, float $y, float $bw, float $bh) => $ink?->blank($i, $w, $h, $x, $y, $bw, $bh) ?? true);
+                        $this->initials($pdf, $initialers, $slots, $tz);
                     }
 
                     foreach ($byPage->get($i, collect()) as $field) {
@@ -158,6 +177,7 @@ class PdfService
             return $pdf->Output('', 'S');
         } finally {
             // Temporários apagados também quando a leitura do disco ou o FPDI falham no meio.
+            $ink?->close();
             foreach ($temps as $t) {
                 @unlink($t);
             }
@@ -203,44 +223,79 @@ class PdfService
     }
 
     /**
-     * Rubricas eletrônicas no canto inferior direito da página, uma por pessoa que rubricou, da direita para a esquerda e
-     * na mesma linha de base do carimbo do envelope (subindo uma linha quando não cabem ao lado dele): as iniciais em
-     * destaque e a data da rubrica, sem moldura (02/12/2026). A trilha diz quem rubricou e quando.
+     * Rubricas eletrônicas na margem lateral da página, uma por linha numa coluna só e sem fundo (22/12/2026): as iniciais
+     * em destaque e, embaixo, "Rubrica" e a data, sem moldura. A coluna é estreita para caber na margem de 1,27 cm do Word e
+     * só ocupa espaço em branco (initialsSlots). A trilha diz quem rubricou e quando.
      *
      * @param  Collection<int, Recipient>  $people
+     * @param  list<array{x: float, y: float, scale: float}>  $slots  um lugar por pessoa, na mesma ordem
      */
-    protected function initials(OdsFpdi $pdf, Collection $people, float $pageWidth, float $pageHeight, float $stampRight, string $tz): void
+    protected function initials(OdsFpdi $pdf, Collection $people, array $slots, string $tz): void
     {
         PdfFont::register($pdf);
-        $px = 0.75;
-        $w = 78 * $px;
-        $h = 34 * $px;
-        $gap = 4;
-        $right = $pageWidth - 18;
-        $left = max(18.0, $stampRight + 8);
-        $perRow = max(1, (int) floor(($right - $left + $gap) / ($w + $gap)));
         $paddings = $pdf->getCellPaddings();
         $pdf->setCellPaddings(0, 0, 0, 0);
         foreach ($people->values() as $i => $r) {
-            $row = intdiv($i, $perRow);
-            $col = $i % $perRow;
-            $x = $right - ($col + 1) * $w - $col * $gap;
-            $y = $pageHeight - 16 - $h - $row * ($h + $gap);
-            if ($row > 0 && $x < 18) {
-                $x = 18;
+            ['x' => $x, 'y' => $y, 'scale' => $k] = $slots[$i];
+            $lines = [
+                [$r->initialsText(), 'B', 9, 10, [14, 19, 47]], // nanquim
+                ['Rubrica', '', 5.25, 6, [87, 93, 111]], // grafite
+                [$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), '', 5.25, 6, [87, 93, 111]],
+            ];
+            foreach ($lines as [$text, $style, $size, $height, $rgb]) {
+                $pdf->SetFont(PdfFont::FAMILY, $style, $size * $k);
+                $pdf->SetTextColor(...$rgb);
+                $pdf->SetXY($x, $y);
+                $pdf->Cell(self::INITIALS_W * $k, $height * $k, $text, 0, 0, 'L', false, '', 1, false, 'T', 'M');
+                $y += $height * $k;
             }
-            $pdf->SetFillColor(255, 255, 255);
-            $pdf->Rect($x, $y, $w, $h, 'F');
-            $pdf->SetTextColor(14, 19, 47); // nanquim
-            $pdf->SetFont(PdfFont::FAMILY, 'B', 12 * $px);
-            $pdf->SetXY($x + 7 * $px, $y + 4 * $px);
-            $pdf->Cell($w - 10 * $px, 15 * $px, $r->initialsText(), 0, 0, 'L', false, '', 1, false, 'T', 'M');
-            $pdf->SetTextColor(87, 93, 111); // grafite
-            $pdf->SetFont(PdfFont::FAMILY, '', 7 * $px);
-            $pdf->SetXY($x + 7 * $px, $y + 20 * $px);
-            $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
         }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
+    }
+
+    /**
+     * Lugares das rubricas na página, de cima para baixo e encostados no pé: a coluna da margem direita; se ela não tem
+     * espaço em branco para todos, a da esquerda; depois, as duas. O que já tem conteúdo ($blank) ou foi desenhado pelo
+     * ODSign ($taken) é pulado. Quando nenhuma margem comporta (página com imagem até a borda), ficam na margem direita
+     * assim mesmo, sem fundo, e encolhem se forem mais do que cabe na altura.
+     *
+     * @param  list<array{x: float, y: float, w: float, h: float}>  $taken
+     * @param  callable(float, float, float, float): bool  $blank
+     * @return list<array{x: float, y: float, scale: float}>
+     */
+    protected function initialsSlots(int $count, float $pageWidth, float $pageHeight, array $taken, callable $blank): array
+    {
+        $free = fn (float $x, float $y) => ! collect($taken)->contains(fn (array $t) => $x < $t['x'] + $t['w'] && $x + self::INITIALS_W > $t['x'] && $y < $t['y'] + $t['h'] && $y + self::INITIALS_H > $t['y']);
+        $column = function (float $x, callable $fits) use ($count, $pageHeight): array {
+            $slots = [];
+            for ($y = $pageHeight - 16 - self::INITIALS_H; $y >= 16 && count($slots) < $count;) {
+                $ok = $fits($x, $y);
+                if ($ok) {
+                    array_unshift($slots, ['x' => $x, 'y' => $y, 'scale' => 1.0]);
+                }
+                $y -= $ok ? self::INITIALS_H + self::INITIALS_GAP : 2;
+            }
+
+            return $slots;
+        };
+        $right = $pageWidth - self::INITIALS_EDGE - self::INITIALS_W;
+        foreach ([fn (float $x, float $y) => $free($x, $y) && $blank($x - 1, $y - 1, self::INITIALS_W + 2, self::INITIALS_H + 2), $free] as $fits) {
+            $first = $column($right, $fits);
+            if (count($first) === $count) {
+                return $first;
+            }
+            $second = $column(self::INITIALS_EDGE, $fits);
+            if (count($second) === $count) {
+                return $second;
+            }
+            if (count($first) + count($second) >= $count) {
+                return [...$first, ...array_slice($second, count($first) - $count)];
+            }
+        }
+        $step = self::INITIALS_H + self::INITIALS_GAP;
+        $scale = min(1.0, max(1.0, $pageHeight - 32) / ($count * $step));
+
+        return array_map(fn (int $i) => ['x' => $pageWidth - self::INITIALS_EDGE - self::INITIALS_W * $scale, 'y' => $pageHeight - 16 - ($count - $i) * $step * $scale, 'scale' => $scale], range(0, $count - 1));
     }
 
     protected function drawField(OdsFpdi $pdf, Field $field): void

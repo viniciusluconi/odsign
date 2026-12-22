@@ -18,6 +18,7 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 | Nome do host e DNS (Configurações › VPS) | `scripts/host-agent.sh` (root) | da Hostinger: a tela fica só para leitura e os pedidos são recusados |
 | Backup do banco | `scripts/backup-db.sh` pelo timer da VPS (destino em `docs/backup.md`) | `scripts/hostinger/backup-db.sh`, pelo agendador às 06:00 UTC: dump conferido e cópia do `.env` em `~/odsign-backups` (14 dias), levados também pelos backups da própria Hostinger |
 | qpdf | pacote do sistema | binário oficial em `~/.local/opt/qpdf` (`QPDF_BINARY`) |
+| Ghostscript (espaço em branco para as rubricas) | pacote do sistema | opcional (`GHOSTSCRIPT_BINARY`): sem ele, as rubricas saem na margem direita sem conferir o conteúdo |
 | DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
 | OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
 | Domínios (`app.`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
