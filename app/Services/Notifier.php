@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\EnvelopeNotification;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Services\Mail\MailFailure;
 use App\Services\Mail\Unsubscribe;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Sms\SmsService;
@@ -544,8 +545,8 @@ class Notifier
 
     /**
      * Como o plain, mas sai na hora, sem esperar a fila: links que a pessoa espera na tela (criar senha, convite,
-     * esqueci a senha, confirmar o novo e-mail). Se o envio falhar agora, vai para a fila, que tenta de novo; o fluxo
-     * nunca é interrompido.
+     * esqueci a senha, confirmar o novo e-mail). Se o envio falhar agora, vai para a fila, que tenta de novo quando adianta
+     * (MailFailure); o fluxo nunca é interrompido.
      *
      * @param  array<int,string>  $lines
      * @param  array<string,mixed>  $options
@@ -554,10 +555,13 @@ class Notifier
     {
         $mail = new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options);
         try {
-            Mail::to($to)->send($mail);
+            // Uma cópia: o envio deixa no e-mail o que a fila não consegue guardar.
+            Mail::to($to)->send(clone $mail);
         } catch (\Throwable $e) {
-            Log::warning('E-mail não saiu na hora; vai pela fila', ['subject' => $subject, 'error' => self::safeError($e)]);
-            $this->send($to, $mail);
+            Log::warning('E-mail não saiu na hora', ['heading' => $heading, 'error' => self::safeError($e)]);
+            if (MailFailure::retryable($e)) {
+                $this->send($to, $mail);
+            }
         }
     }
 }

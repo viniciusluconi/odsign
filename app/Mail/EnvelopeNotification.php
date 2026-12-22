@@ -15,6 +15,7 @@ use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
 use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -44,6 +45,18 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     public function middleware(): array
     {
         return [new FailOnException(static fn (Throwable $e) => ! MailFailure::retryable($e))];
+    }
+
+    /** Na hora de sair: o e-mail parado na fila depois de o código ou o link vencer fica pelo caminho. */
+    public function send($mailer)
+    {
+        if (($this->validUntil ?? null) && now()->timestamp > $this->validUntil) {
+            Log::info('E-mail da fila não enviado', ['heading' => $this->heading, 'reason' => 'o código ou o link venceu']);
+
+            return null;
+        }
+
+        return parent::send($mailer);
     }
 
     /**
@@ -106,6 +119,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
      * @param  array<int,array{label:string,text:string}>  $messages  caixas opcionais (mensagem do remetente, mensagem para você, motivo)
      * @param  array<int,array{label:string,value:string,tone?:?string}>  $details  linhas de detalhes; tone: success|danger|mono
      * @param  ?string  $code  código em destaque (modelo Código de acesso, sem botão)
+     * @param  ?int  $validUntil  até quando o código ou o link vale (timestamp): depois disso, o e-mail parado na fila não sai
      */
     public function __construct(
         public string $mailSubject,
@@ -126,6 +140,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public string $noteTitle = self::NOTE_TITLE,
         /** Descadastro em um clique do aviso ao remetente (rodapé e List-Unsubscribe). */
         public ?string $unsubscribeUrl = null,
+        public ?int $validUntil = null,
     ) {
         $this->locale = 'pt_BR';
         if (! in_array($this->icon, self::MODELS, true)) {

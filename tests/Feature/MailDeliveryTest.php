@@ -72,6 +72,32 @@ class MailDeliveryTest extends TestCase
         $this->assertSame([0, 1], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
     }
 
+    /** Link que a pessoa espera na tela (senha, convite, novo e-mail): não saiu na hora, sai pela fila enquanto valer. */
+    public function test_link_that_did_not_leave_right_away_goes_by_the_queue_while_it_is_valid(): void
+    {
+        $this->freezeTime();
+        $this->hostingerMail();
+        $down = true;
+        Http::fake(['api.mail.hostinger.com/*' => function () use (&$down) {
+            return $down ? Http::response(['error' => 'Service Unavailable'], 503) : Http::response(null, 204);
+        }]);
+        $user = User::factory()->create(['email' => 'ana@teste.test']);
+        $user->sendPasswordResetNotification('primeiro');
+        $this->travel(1)->minutes();
+        $down = false;
+        $this->work();
+        $this->assertCount(2, $this->viaApi());
+
+        $down = true;
+        $user->sendPasswordResetNotification('segundo');
+        $this->assertSame(1, DB::table('jobs')->count());
+        $this->travel(61)->minutes();
+        $down = false;
+        $this->work();
+        $this->assertCount(3, $this->viaApi(), 'o link vale por 60 minutos: depois disso, não sai');
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
     /** Recusa da própria mensagem e envio sem resposta: a segunda tentativa daria a mesma recusa ou um e-mail em dobro. */
     public function test_refused_address_and_unconfirmed_send_are_tried_once(): void
     {
