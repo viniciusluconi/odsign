@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, ArrowDown, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
@@ -140,16 +140,62 @@ const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
 const adopting = ref(false);
 const finishing = ref(false);
 const started = ref(false);
-const zoom = ref(window.innerWidth < 900 ? Math.max(0.5, (window.innerWidth - 32) / 612) : 1.2);
+/** Largura da página: muda ao girar o aparelho, no zoom do navegador e com a barra de rolagem. */
+const root = ref<HTMLElement | null>(null);
+const pageWidth = ref(document.documentElement.clientWidth);
+/** Largura livre para o documento, com a margem dos lados. */
+const room = computed(() => pageWidth.value - 32);
+const zoom = computed(() => (pageWidth.value < 900 ? Math.max(0.5, room.value / 612) : 1.2));
+/** Girar o aparelho muda o tamanho das folhas: a que está sendo lida continua no mesmo ponto da tela. */
+function keepPlace(change: () => void) {
+    const top = root.value!.querySelector('header')!.offsetHeight + 1;
+    const sheet = Array.from(root.value!.querySelectorAll('[data-page]')).find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top <= top && r.bottom > top;
+    });
+    const before = sheet?.getBoundingClientRect();
+    change();
+    if (!sheet || !before) return;
+    void nextTick(() => {
+        const after = sheet.getBoundingClientRect();
+        window.scrollBy(0, after.top + ((top - before.top) / before.height) * after.height - top);
+    });
+}
+let pageObserver: ResizeObserver | undefined;
+onMounted(() => {
+    pageObserver = new ResizeObserver(() => {
+        const width = root.value?.clientWidth;
+        if (width && width !== pageWidth.value) keepPlace(() => (pageWidth.value = width));
+    });
+    pageObserver.observe(root.value!);
+});
+onBeforeUnmount(() => pageObserver?.disconnect());
 /**
  * Largura da primeira página na tela: o aviso do topo e a barra de baixo ficam alinhados ao documento (até ele abrir, a
  * largura de uma página Carta; no mínimo 480 px, ou a tela inteira no celular, para um documento estreito não espremer).
  */
-const pageWidth = ref<number | null>(null);
-function onDocumentLoaded(sizes: { w: number; h: number }[]) {
-    if (pageWidth.value === null && sizes[0]) pageWidth.value = Math.ceil(sizes[0].w * zoom.value);
+const firstSheet = ref(612);
+const alignStyle = computed(() => ({ maxWidth: `${Math.max(Math.ceil(Math.min(firstSheet.value * zoom.value, room.value)), Math.min(480, room.value))}px` }));
+// ---------------------------------------------------------------- documento aberto na tela
+type Reader = InstanceType<typeof PdfDocument>;
+const readers: Record<number, Reader | null> = {};
+const reading = reactive<Record<number, 'opening' | 'ready' | 'failed'>>({});
+/** Só dá para assinar com todos os documentos abertos e nenhuma folha incompleta. */
+const opened = computed(() => {
+    const all = props.documents.map((d) => reading[d.id] ?? 'opening');
+    return all.includes('failed') ? 'failed' : all.includes('opening') ? 'opening' : 'ready';
+});
+const settling = ref(false);
+/** O botão Assinar: espera o que está na tela terminar de aparecer; o que não abriu vem para a vista, com o que fazer. */
+async function sign() {
+    if (settling.value) return;
+    settling.value = true;
+    const shown = (await Promise.all(props.documents.map((d) => readers[d.id]?.settled()))).every(Boolean);
+    settling.value = false;
+    if (shown) return finish();
+    scrollToElement(document.querySelector('[data-problem]'), 'center');
+    toast(`Parte do documento não apareceu. Selecione Tentar de novo antes de ${actionLabel.value.toLowerCase()}.`, 'error');
 }
-const alignStyle = computed(() => ({ maxWidth: `${Math.max(pageWidth.value ?? Math.ceil(612 * zoom.value), Math.min(480, window.innerWidth - 32))}px` }));
 const codeForm = useForm({ code: '' });
 // ---------------------------------------------------------------- código pelo WhatsApp
 const waForm = useForm({ code: '' });
@@ -415,8 +461,8 @@ const continueAfterRequests = ref(false);
 /** A janela foi pedida pelo "Enviar agora" do aviso: o carregamento do aceite do termo aparece nele, não no Assinar. */
 const requestsFromNotice = ref(false);
 watch(consenting, (v) => !v && (requestsFromNotice.value = false));
-/** Assinar carregando (cabeçalho e barra): aceitando o termo por ele ou concluindo a assinatura. */
-const signBusy = computed(() => finishing.value || (consenting.value && !requestsFromNotice.value));
+/** Assinar carregando (cabeçalho e barra): o documento ainda abre, o termo está sendo aceito ou a assinatura, concluída. */
+const signBusy = computed(() => opened.value === 'opening' || settling.value || finishing.value || (consenting.value && !requestsFromNotice.value));
 function openRequests(continueAfter = false) {
     // Enviar os documentos pedidos já é parte da assinatura: o termo vale a partir daqui.
     if (!consented.value) return ensureConsent(() => openRequests(continueAfter));
@@ -485,7 +531,7 @@ const ready = computed(() => pending.value.length === 0);
 /** Barra "Pronto para assinar?" no rodapé (com ela, no celular, o botão do cabeçalho some). */
 const barVisible = computed(() => ready.value && (started.value || !hasFields.value) && !locked.value && !doneInfo.value);
 /** Envelope com campos no documento: o botão flutuante que leva ao próximo campo, até a barra de baixo entrar. */
-const guideVisible = computed(() => hasFields.value && (!ready.value || !started.value) && !locked.value && !doneInfo.value);
+const guideVisible = computed(() => hasFields.value && opened.value === 'ready' && (!ready.value || !started.value) && !locked.value && !doneInfo.value);
 /**
  * Altura da barra de baixo, medida: o fim da página reserva o mesmo espaço, para a barra nunca cobrir o fim do documento
  * nem o rodapé (no celular, a frase dos passos, a do termo e o CPF podem somar quatro ou cinco linhas). Até medir, a
@@ -671,7 +717,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 <template>
     <Head :title="envelope.subject" />
     <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
-    <div class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : guideVisible ? { paddingBottom: '5.5rem', '--ods-bottom-bar': '4.5rem' } : undefined">
+    <div ref="root" class="flex min-h-screen flex-col bg-canvas" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : guideVisible ? { paddingBottom: '5.5rem', '--ods-bottom-bar': '4.5rem' } : undefined">
         <header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-outline-variant bg-surface px-4 sm:gap-4 sm:px-5">
             <AppLogo name="" />
             <div class="min-w-0 flex-1">
@@ -686,7 +732,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     :variant="ready ? 'primary' : 'secondary'"
                     :class="{ 'max-sm:hidden': barVisible }"
                     :loading="signBusy"
-                    @click="finish"
+                    @click="sign"
                     >{{ actionLabel }}</UiButton
                 >
                 <UiRowMenu
@@ -754,7 +800,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </div>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
-                <PdfDocument :url="envelope.final_url" :scale="zoom" :document-id="0" />
+                <PdfDocument :url="envelope.final_url" :scale="zoom" :room="room" :document-id="0" />
             </div>
         </main>
 
@@ -796,7 +842,15 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <p class="min-w-0 truncate font-medium text-on-surface" v-tooltip.truncated="d.name">Documento {{ i + 1 }} de {{ documents.length }} · {{ d.name }}</p>
                     <span class="shrink-0 text-xs text-on-surface-variant tabular-nums">{{ d.pages === 1 ? '1 página' : `${d.pages} páginas` }}</span>
                 </div>
-                <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id" @loaded="(sizes) => i === 0 && onDocumentLoaded(sizes)">
+                <PdfDocument
+                    :ref="(el) => (readers[d.id] = el as Reader | null)"
+                    :url="d.url"
+                    :scale="zoom"
+                    :room="room"
+                    :document-id="d.id"
+                    @loaded="(sizes) => i === 0 && sizes[0] && (firstSheet = sizes[0].w)"
+                    @status="(s) => (reading[d.id] = s)"
+                >
                     <template #overlay="{ page, scale }">
                         <div
                             v-for="f in fields.filter((x) => x.document_id === d.id && x.page === page)"
@@ -875,8 +929,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
                         <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
                         <div class="min-w-0">
-                            <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
-                            <p class="text-sm text-on-surface-variant sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
+                            <h2 class="text-xl font-semibold max-sm:hidden">{{ opened === 'failed' ? 'Falta abrir o documento' : readyTitle }}</h2>
+                            <p class="text-sm text-on-surface-variant sm:mt-0.5 sm:text-base">{{ opened === 'failed' ? `Parte do documento não apareceu. Selecione Tentar de novo na página para ler tudo antes de ${actionLabel.toLowerCase()}.` : stepsText }}</p>
                             <p v-if="!consented" class="mt-1 text-xs text-on-surface-variant">
                                 Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
                             </p>
@@ -886,7 +940,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             </p>
                         </div>
                     </div>
-                    <UiButton variant="primary" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="finish">{{ actionLabel }}</UiButton>
+                    <UiButton variant="primary" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="sign">{{ actionLabel }}</UiButton>
                 </div>
             </div>
         </main>

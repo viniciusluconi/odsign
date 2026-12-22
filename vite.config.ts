@@ -71,4 +71,6 @@ export default defineConfig({
     build: {
         chunkSizeWarningLimit: 1500,
     },
+    // O processo do pdf.js (resources/js/lib/pdfWorker.ts) é um módulo, como o original.
+    worker: { format: 'es' },
 });
