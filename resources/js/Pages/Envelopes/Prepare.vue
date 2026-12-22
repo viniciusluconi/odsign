@@ -276,16 +276,19 @@ function linkContact(r: RecipientForm, s: Suggestion) {
 const isSelf = (r: RecipientForm) => !!r.email.trim() && r.email.trim().toLowerCase() === (page.props.auth.user?.email ?? '').toLowerCase();
 /**
  * Sugestão escolhida (contato da agenda ou envio recente): a pessoa toda é trocada (nome, e-mail e celular). Com
- * celular, o convite vai pela forma padrão (WhatsApp, quando disponível); sem celular, ou com o código por e-mail
- * marcado, pelo e-mail; só com celular e sem o WhatsApp, por SMS, se disponível.
+ * celular, o convite vai pelo WhatsApp ou SMS já escolhido ou, vindo do e-mail, pela forma padrão (WhatsApp, quando
+ * disponível); sem celular, ou com o código por e-mail marcado, pelo e-mail; só com celular e sem o WhatsApp, por SMS,
+ * se disponível. O contato só com o nome não muda a forma de envio.
  */
 function pickContact(r: RecipientForm, s: Suggestion) {
     r.name = s.name;
     r.email = s.email ?? '';
     r.phone = phoneFieldValue(s.phone);
     linkContact(r, s);
-    const keepEmail = !!s.email && (defaultChannel === 'email' || hasAuth(r, 'email'));
-    const byPhone = s.phone && !keepEmail ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
+    if (!s.email && !s.phone) return;
+    const keepEmail = !!s.email && ((defaultChannel === 'email' && r.channel === 'email') || hasAuth(r, 'email'));
+    const chosen = r.channel !== 'email' ? r.channel : channelOptions(r).find((o) => o.value !== 'email')?.value;
+    const byPhone = s.phone && !keepEmail ? chosen : undefined;
     setChannel(r, byPhone ?? 'email');
 }
 /**
@@ -1017,7 +1020,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <UiButton variant="link" @click="cancelAi">Preencher manualmente</UiButton>
                             </div>
                             <template v-if="aiStatus !== 'reading'">
-                            <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex ods-panel" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
+                            <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex ods-panel focus-within:z-10" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <!-- Só a borda do bloco, sem a faixa colorida à esquerda (28/11/2026). -->
                                 <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
                                 <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-6">

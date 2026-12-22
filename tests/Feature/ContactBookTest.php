@@ -102,6 +102,49 @@ class ContactBookTest extends TestCase
         ]);
     }
 
+    public function test_suggestions_match_the_name_without_accents_in_any_order_and_only_in_the_account(): void
+    {
+        $user = User::factory()->create();
+        $jose = $this->contact($user, ['name' => 'José Antônio da Conceição', 'phone' => '5511981112233']);
+        $this->contact($user, ['name' => 'Maria José Lima', 'email' => 'mj@x.test']);
+        $this->contact($user, ['name' => 'Ângela Prado', 'email' => 'conceicao@x.test']);
+        $this->contact(User::factory()->create(), ['name' => 'José de Outra Conta', 'email' => 'jose@outra.test']);
+        $this->actingAs($user);
+        $names = fn (string $q) => array_column($this->getJson(route('contacts.search', ['q' => $q]))->assertOk()->json(), 'name');
+
+        // Quem começa com o texto vem antes de quem só tem a palavra no meio; nunca o contato de outra conta.
+        $this->assertSame(['José Antônio da Conceição', 'Maria José Lima'], $names('jose'));
+        $this->assertSame(['José Antônio da Conceição', 'Maria José Lima'], $names('JOSÉ'));
+        // Sem o nome do meio, fora de ordem, com espaço a mais e com acento a mais.
+        foreach (['jose conceicao', 'Conceição José', 'josé  antonio', 'Jôse Antonio'] as $q) {
+            $this->assertSame(['José Antônio da Conceição'], $names($q), $q);
+        }
+        $this->assertSame(['Ângela Prado'], $names('ANGELA'));
+        // Só letras: vale o nome, não o e-mail de outra pessoa. Com "@", ponto ou números, também o e-mail e o celular.
+        $this->assertSame(['José Antônio da Conceição'], $names('conceicao'));
+        $this->assertSame(['Ângela Prado'], $names('conceicao@'));
+        $this->assertSame(['José Antônio da Conceição'], $names('98111'));
+        // Sem contato com o nome, nada aparece; "%", "!" e "_" são texto.
+        foreach (['Zuleica', 'jose zuleica', '%', '!', 'j_se', "d'Ávila"] as $q) {
+            $this->assertSame([], $names($q), $q);
+        }
+        // A lista de Contatos acha do mesmo jeito.
+        $this->get(route('contacts.index', ['q' => 'jose conceicao']))->assertInertia(fn ($p) => $p->has('contacts.data', 1)->where('contacts.data.0.id', $jose->id));
+    }
+
+    public function test_suggestions_keep_contacts_that_share_an_email_and_recent_people_without_accents(): void
+    {
+        $user = User::factory()->create();
+        $this->contact($user, ['name' => 'João Batista', 'email' => 'familia@x.test']);
+        $this->contact($user, ['name' => 'Joana Batista', 'email' => 'familia@x.test']);
+        $env = $this->draft($user);
+        $env->recipients()->create(['type' => 'signer', 'name' => 'J. Batista', 'email' => 'Familia@x.test', 'routing_order' => 1]);
+        $env->recipients()->create(['type' => 'signer', 'name' => 'Batista Araújo', 'email' => 'araujo@x.test', 'routing_order' => 1]);
+
+        $this->assertSame(['Joana Batista', 'João Batista', 'Batista Araújo'], array_column($this->getJson(route('contacts.search', ['q' => 'batista']))->assertOk()->json(), 'name'));
+        $this->assertSame(['Batista Araújo'], array_column($this->getJson(route('contacts.search', ['q' => 'araujo']))->assertOk()->json(), 'name'));
+    }
+
     public function test_sending_with_add_to_contacts_creates_the_contact_and_links_the_recipient(): void
     {
         $sender = User::factory()->create();

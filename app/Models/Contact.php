@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,9 +36,9 @@ class Contact extends Model
     }
 
     /**
-     * Pesquisa da lista e das sugestões: nome, e-mail e empresa e, quando o texto tem números, o celular e o CPF ou
-     * CNPJ (sem a pontuação digitada). O celular só com um texto sem letras (dígitos e pontuação): os números de
-     * "joao123@…" não trazem quem tem 123 no celular.
+     * Pesquisa da lista e das sugestões: nome (todas as palavras, sem diferença de acentos: NameSearch), e-mail e empresa
+     * e, quando o texto tem números, o celular e o CPF ou CNPJ (sem a pontuação digitada). O celular só com um texto sem
+     * letras (dígitos e pontuação): os números de "joao123@…" não trazem quem tem 123 no celular.
      */
     public function scopeSearch(Builder $q, string $text, bool $company = true): Builder
     {
@@ -46,7 +47,7 @@ class Contact extends Model
         $phone = ! preg_match('/[\p{L}@_]/u', $text);
 
         return $q->where(function ($w) use ($like, $digits, $company, $text, $phone) {
-            $w->whereLike('name', $like)->orWhereLike('email', $like);
+            $w->where(fn ($n) => NameSearch::apply($n, $text))->orWhereLike('email', $like);
             if ($company) {
                 $w->orWhereLike('company', $like);
             }

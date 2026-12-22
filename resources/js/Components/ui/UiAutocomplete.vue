@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import UiField, { fieldDescription } from './UiField.vue';
 import { formatPhone } from '@/lib/phone';
 
@@ -16,9 +16,10 @@ export interface Suggestion {
 /**
  * Campo com sugestões (o nome do destinatário em Preparar): a partir de 2 letras, `fetcher` traz as sugestões, que abrem
  * numa lista ligada ao campo (combobox com aria-controls e a opção ativa em aria-activedescendant). ↑ ↓ escolhem, Enter
- * usa, Esc fecha; `select` devolve a sugestão escolhida. `label`, `help`, `error` e `required` como nos outros campos
+ * usa, Esc fecha; `select` devolve a sugestão escolhida. Cada uma em duas linhas: o nome e, embaixo, o e-mail e o
+ * celular, que distinguem as pessoas de mesmo nome. `label`, `help`, `error` e `required` como nos outros campos
  * (UiField, ligados por aria-describedby); sem `id`, um é gerado. A lista é o menu do Material 3, com a opção ativa na
- * camada de estado, como no UiSelect.
+ * camada de estado, como no UiSelect, e rola quando não cabe.
  */
 const props = defineProps<{ label?: string; error?: string | null; help?: string; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string; disabled?: boolean }>();
 const model = defineModel<string | null>();
@@ -26,6 +27,8 @@ const emit = defineEmits<{ select: [s: Suggestion] }>();
 const items = ref<Suggestion[]>([]);
 const open = ref(false);
 const active = ref(-1);
+const list = ref<HTMLElement | null>(null);
+const details = (s: Suggestion) => [s.email, formatPhone(s.phone)].filter(Boolean).join(' · ');
 const uid = useId();
 const fieldId = computed(() => props.id ?? `campo-${uid}`);
 const listId = computed(() => `${fieldId.value}-sugestoes`);
@@ -69,6 +72,9 @@ function onBlur() {
     focused.value = false;
     open.value = false;
 }
+watch(active, (i) => {
+    if (i >= 0) void nextTick(() => list.value?.children[i]?.scrollIntoView({ block: 'nearest' }));
+});
 function onKey(e: KeyboardEvent) {
     if (!open.value) return;
     if (e.key === 'ArrowDown') {
@@ -110,20 +116,20 @@ function onKey(e: KeyboardEvent) {
                 @focus="focused = true"
                 @blur="onBlur"
             />
-            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 w-full overflow-hidden">
+            <ul v-show="open" :id="listId" ref="list" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 max-h-72 w-full overflow-y-auto" @mousedown.prevent>
                 <li
                     v-for="(s, i) in items"
                     :id="`${listId}-${i}`"
                     :key="i"
                     role="option"
                     :aria-selected="i === active"
-                    class="ods-menu-item"
+                    class="ods-menu-item ods-menu-item--double"
                     :data-active="i === active ? 'true' : undefined"
-                    @mousedown.prevent
                     @click="choose(s)"
                 >
-                    <span class="min-w-0 flex-1 truncate">
-                        <span class="font-medium">{{ s.name }}</span> <span class="text-on-surface-variant">{{ s.email || formatPhone(s.phone) }}</span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate">{{ s.name }}</span>
+                        <span v-if="details(s)" class="ods-list-detail truncate">{{ details(s) }}</span>
                     </span>
                     <!-- De onde vem a sugestão: a agenda de contatos da conta ou um envio recente de quem prepara. -->
                     <span class="ods-menu-secondary">{{ s.contact_id ? 'Contato' : 'Envio recente' }}</span>

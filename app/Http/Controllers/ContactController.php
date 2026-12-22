@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use App\Models\Recipient;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\TaxId;
 use Closure;
@@ -70,24 +71,31 @@ class ContactController extends Controller implements HasMiddleware
 
     /**
      * Sugestões do campo Nome dos destinatários (Preparar): contatos da conta (com o id, para ligar o destinatário ao
-     * contato) e pessoas para quem o usuário enviou recentemente. O mesmo e-mail aparece uma vez, com o contato antes.
+     * contato) e pessoas para quem o usuário enviou recentemente. Vale o nome (sem diferença de acentos, com as palavras
+     * em qualquer ordem; antes, quem começa com o texto); com números, "@", ponto ou "_" no texto, também o e-mail, o
+     * celular e o CPF ou CNPJ. Todo contato aparece, mesmo com o e-mail de outro; o envio recente, só com um e-mail que
+     * ainda não está na lista.
      */
     public function search(Request $request)
     {
         $s = trim((string) $request->input('q'));
         $typed = $s !== '';
-        $contacts = Contact::query()->when($typed, fn ($q) => $q->search($s, company: false))
+        $byName = ! preg_match('/[\d@._]/', $s);
+        $contacts = Contact::query()
+            ->when($typed, fn ($q) => $byName ? NameSearch::apply($q, $s) : $q->search($s, company: false))
+            ->when($typed, fn ($q) => NameSearch::rank($q, $s))
             ->orderBy('name')->orderBy('id')->limit(8)->get()
             ->map(fn (Contact $c) => ['contact_id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone]);
         $like = '%'.addcslashes($s, '%_\\').'%';
         $recent = Recipient::query()->whereHas('envelope', fn ($e) => $e->where('sender_id', $request->user()->id))
-            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('email', $like)))
+            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $s))->when(! $byName, fn ($e) => $e->orWhereLike('email', $like))))
             ->whereNotNull('email')->whereNotNull('name')->latest('id')->limit(20)->get(['name', 'email'])
             ->map(fn (Recipient $r) => ['contact_id' => null, 'name' => $r->name, 'email' => $r->email, 'phone' => null]);
 
-        return response()->json($contacts->concat($recent)
-            ->unique(fn (array $x) => $x['email'] ? 'e:'.mb_strtolower($x['email']) : 'c:'.$x['contact_id'])
-            ->take(8)->values());
+        $emails = $contacts->pluck('email')->filter()->map(fn (string $e) => mb_strtolower($e));
+        $recent = $recent->unique(fn (array $x) => mb_strtolower($x['email']))->reject(fn (array $x) => $emails->contains(mb_strtolower($x['email'])));
+
+        return response()->json($contacts->concat($recent)->take(8)->values());
     }
 
     public function store(Request $request)
