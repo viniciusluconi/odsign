@@ -77,6 +77,29 @@ class NoticeTextsTest extends TestCase
         $this->assertNotSame('', $this->tokenFromText($this->smsTexts()[0]));
     }
 
+    /** Assunto que é nome de arquivo e nome sem espaço: todo texto que os leva pode quebrar, e o e-mail cabe em 390 px. */
+    public function test_long_words_wrap_everywhere_in_the_email(): void
+    {
+        $word = str_repeat('CONTRATO_DE_LOCACAO_', 7);
+        $html = (new EnvelopeNotification($word, "{$word} enviou um documento", ["Documento {$word}."], 'Abrir', 'https://exemplo.test/s/abc', lead: $word, fromName: $word,
+            fromEmail: "{$word}@teste.test", messages: [['label' => 'Mensagem do remetente', 'text' => $word]], details: [['label' => 'Documento', 'value' => $word]]))->render();
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8">'.$html);
+        $seen = 0;
+        foreach ((new \DOMXPath($dom))->query("//body//text()[contains(., '{$word}')]") as $text) {
+            $styles = '';
+            for ($node = $text->parentNode; $node instanceof \DOMElement; $node = $node->parentNode) {
+                $styles .= $node->getAttribute('style');
+            }
+            if (str_contains($styles, 'display:none')) {
+                continue; // a prévia da caixa de entrada
+            }
+            $this->assertStringContainsString('overflow-wrap:anywhere', $styles, trim($text->nodeValue));
+            $seen++;
+        }
+        $this->assertSame(8, $seen, 'título, apoio, remetente, e-mail, texto, mensagem, detalhe e rodapé');
+    }
+
     // ---------------------------------------------------------------- o que se pede a cada pessoa
 
     public function test_each_person_is_asked_for_what_they_do(): void
