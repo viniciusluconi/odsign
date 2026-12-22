@@ -402,7 +402,22 @@ class OpenApiSpec
                     'security' => $security('envelopes:write'),
                     'tags' => ['Modelos'],
                     'summary' => 'Criar envelope a partir de um modelo',
-                    'description' => 'Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis enviados por `role_name`; os papéis não enviados ficam em branco, como no uso pelo app. As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`); não há substituição de texto dentro do PDF. Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como rascunho).',
+                    'description' => self::md(<<<'MD'
+                        Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis
+                        enviados por `role_name`. Papel não enviado continua como está no modelo, com a pessoa que já estiver
+                        nele. Com papéis de mesmo nome (duas testemunhas), repita o `role_name`: eles são preenchidos na ordem
+                        do modelo.
+
+                        O e-mail e o celular são sempre os do pedido: o contato de quem estava no modelo não passa para a pessoa
+                        nova.
+
+                        As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`,
+                        `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
+                        corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
+
+                        Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como
+                        rascunho).
+                        MD),
                     'parameters' => [$templateId],
                     'requestBody' => [
                         'required' => true,
@@ -626,7 +641,7 @@ class OpenApiSpec
                 'allOf' => [
                     ['$ref' => '#/components/schemas/Envelope'],
                     ['type' => 'object', 'description' => 'O mesmo formato de `Envelope`, com os papéis do modelo e o uso dele.', 'properties' => [
-                        'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name` dos destinatários), na ordem de assinatura.'],
+                        'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name` dos destinatários; sem ele, o nome da pessoa), na ordem de assinatura.'],
                         'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
                         'last_used_at' => $date('Último uso do modelo.'),
                     ]],
@@ -638,7 +653,7 @@ class OpenApiSpec
                     'id' => ['type' => 'string', 'format' => 'uuid', 'description' => 'Identificador do modelo.'],
                     'name' => ['type' => 'string', 'description' => 'Nome do modelo (`template_name`).'],
                     'description' => ['type' => ['string', 'null'], 'description' => 'Descrição do modelo (`template_description`).'],
-                    'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name`), na ordem de assinatura.'],
+                    'roles' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Papéis do modelo (`role_name`; sem ele, o nome da pessoa), na ordem de assinatura.'],
                     'documents' => ['type' => 'integer', 'description' => 'Quantidade de documentos do modelo.'],
                     'uses' => ['type' => 'integer', 'description' => 'Quantas vezes o modelo já foi usado.'],
                     'sender' => ['type' => ['string', 'null'], 'description' => 'Quem criou o modelo.'],
@@ -659,13 +674,13 @@ class OpenApiSpec
                 'type' => 'object',
                 'required' => ['role_name'],
                 'properties' => [
-                    'role_name' => ['type' => 'string', 'description' => 'Papel do modelo, igual ao `role_name` do destinatário do modelo (ex.: `Contratante`).'],
+                    'role_name' => ['type' => 'string', 'description' => 'Papel do modelo, igual a um dos `roles` dele (ex.: `Contratante`). Repita o nome para preencher papéis iguais, na ordem do modelo.'],
                     'name' => ['type' => 'string', 'maxLength' => 150],
                     'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 190, 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'routing_order' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Ordem de assinatura (padrão: a do modelo). Vale com a ordem de assinatura ligada.'],
                     'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
-                    'channel' => ['$ref' => '#/components/schemas/Channel'],
+                    'channel' => ['allOf' => [['$ref' => '#/components/schemas/Channel']], 'description' => 'Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail.'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
                     'auth_methods' => ['type' => 'array', 'maxItems' => count(Recipient::AUTH_METHODS), 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Várias formas de autenticação, no lugar de `auth_method`. O link pessoal vale só sozinho e há um código por pessoa.'],
                     'require_tax_id' => ['type' => 'boolean', 'default' => false, 'description' => '`true`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas.'],
@@ -684,8 +699,8 @@ class OpenApiSpec
                     'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o assunto do modelo.'],
                     'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
                     'send' => ['type' => 'boolean', 'default' => false, 'description' => '`true` envia em seguida; sem ele, o envelope fica como rascunho.'],
-                    'recipients' => ['type' => 'array', 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/TemplateRecipientInput'], 'description' => 'Destinatários por papel. Papéis do modelo não enviados ficam em branco.'],
-                    'variables' => ['type' => 'object', 'description' => 'Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Não substituem texto dentro do PDF.', 'additionalProperties' => ['type' => 'string']],
+                    'recipients' => ['type' => 'array', 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/TemplateRecipientInput'], 'description' => 'Destinatários por papel. Papel do modelo não enviado continua como está no modelo.'],
+                    'variables' => ['type' => 'object', 'description' => 'Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Aparecem preenchidas para quem assina e saem no documento; não substituem texto dentro do PDF.', 'additionalProperties' => ['type' => 'string']],
                 ],
             ],
             'Document' => [

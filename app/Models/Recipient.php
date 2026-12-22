@@ -587,15 +587,22 @@ class Recipient extends Model
         return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
     }
 
+    /** Papel no modelo (Cliente, Testemunha); sem ele, o nome da pessoa que já está no modelo. */
+    public function roleLabel(): ?string
+    {
+        return $this->role_name ?: $this->name;
+    }
+
     /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */
     public function contactLabel(): string
     {
         return $this->email ?: Phone::format($this->phone);
     }
 
+    /** Na ordem em que foram postos (a do botão Próximo na assinatura), como Envelope::fields. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function needsAction(): bool

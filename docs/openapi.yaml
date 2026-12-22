@@ -1355,7 +1355,21 @@ paths:
       tags:
         - "Modelos"
       summary: "Criar envelope a partir de um modelo"
-      description: "Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis enviados por `role_name`; os papéis não enviados ficam em branco, como no uso pelo app. As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`); não há substituição de texto dentro do PDF. Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como rascunho)."
+      description: |-
+        Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis
+        enviados por `role_name`. Papel não enviado continua como está no modelo, com a pessoa que já estiver
+        nele. Com papéis de mesmo nome (duas testemunhas), repita o `role_name`: eles são preenchidos na ordem
+        do modelo.
+
+        O e-mail e o celular são sempre os do pedido: o contato de quem estava no modelo não passa para a pessoa
+        nova.
+
+        As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`,
+        `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
+        corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
+
+        Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como
+        rascunho).
       parameters:
         - name: "template"
           in: "path"
@@ -2553,7 +2567,7 @@ components:
               type: "array"
               items:
                 type: "string"
-              description: "Papéis do modelo (`role_name` dos destinatários), na ordem de assinatura."
+              description: "Papéis do modelo (`role_name` dos destinatários; sem ele, o nome da pessoa), na ordem de assinatura."
             uses:
               type: "integer"
               description: "Quantas vezes o modelo já foi usado."
@@ -2582,7 +2596,7 @@ components:
           type: "array"
           items:
             type: "string"
-          description: "Papéis do modelo (`role_name`), na ordem de assinatura."
+          description: "Papéis do modelo (`role_name`; sem ele, o nome da pessoa), na ordem de assinatura."
         documents:
           type: "integer"
           description: "Quantidade de documentos do modelo."
@@ -2621,7 +2635,7 @@ components:
       properties:
         role_name:
           type: "string"
-          description: "Papel do modelo, igual ao `role_name` do destinatário do modelo (ex.: `Contratante`)."
+          description: "Papel do modelo, igual a um dos `roles` dele (ex.: `Contratante`). Repita o nome para preencher papéis iguais, na ordem do modelo."
         name:
           type: "string"
           maxLength: 150
@@ -2642,7 +2656,9 @@ components:
           maxLength: 30
           description: "Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`."
         channel:
-          "$ref": "#/components/schemas/Channel"
+          allOf:
+            - "$ref": "#/components/schemas/Channel"
+          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail."
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:
@@ -2706,10 +2722,10 @@ components:
           maxItems: 50
           items:
             "$ref": "#/components/schemas/TemplateRecipientInput"
-          description: "Destinatários por papel. Papéis do modelo não enviados ficam em branco."
+          description: "Destinatários por papel. Papel do modelo não enviado continua como está no modelo."
         variables:
           type: "object"
-          description: "Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Não substituem texto dentro do PDF."
+          description: "Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Aparecem preenchidas para quem assina e saem no documento; não substituem texto dentro do PDF."
           additionalProperties:
             type: "string"
     Document:

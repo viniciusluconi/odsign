@@ -314,7 +314,9 @@ class EnvelopeService
                         // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
                         // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
                         $data += ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
-                        $recipient->fields()->where('read_only', false)->update(['value' => null, 'filled_at' => null]);
+                        // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
+                        // pedido continuam nos campos.
+                        $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
                     }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).
@@ -1079,9 +1081,10 @@ class EnvelopeService
                 if (! isset($docMap[$f->document_id], $recMap[$f->recipient_id])) {
                     continue;
                 }
-                $copy->fields()->create(collect($f->getAttributes())->except(['id', 'envelope_id', 'document_id', 'recipient_id', 'value', 'filled_at', 'created_at', 'updated_at'])->all() + [
+                $copy->fields()->create(collect($f->getAttributes())->except(['id', 'envelope_id', 'document_id', 'recipient_id', 'options', 'value', 'filled_at', 'created_at', 'updated_at'])->all() + [
                     'document_id' => $docMap[$f->document_id],
                     'recipient_id' => $recMap[$f->recipient_id],
+                    'options' => $f->options,
                     'value' => $f->read_only ? $f->default_value : null,
                 ]);
             }

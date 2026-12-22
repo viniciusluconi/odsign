@@ -79,9 +79,10 @@ class Envelope extends Model
         return $this->hasMany(Recipient::class)->orderBy('routing_order')->orderBy('id');
     }
 
+    /** Na ordem em que foram postos: sem ela, o PostgreSQL devolve por último o campo que acabou de ser gravado. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function auditEvents(): HasMany
