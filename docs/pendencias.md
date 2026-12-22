@@ -60,6 +60,16 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   privacidade: a mensagem comum não tem os Termos de Tratamento de Dados da Meta da plataforma comercial (revisão do
   dono antes de ligar); (5) aquecer o número (poucas mensagens por dia nas primeiras semanas).
 
+### Avisos por e-mail, WhatsApp e SMS (22/12/2026, `docs/integracoes/mail.md`, `whatsapp.md`, `sms.md`)
+
+- Feito: conferência na hora de sair, trilha no aceite, aviso ao remetente do que não chega, ritmo do QR Code, SMS que
+  sempre cabe, verbo de cada pessoa e intervalo do Reenviar e do Lembrar.
+- Falta, na próxima revisão dos modelos da Meta (a mudança pede nova aprovação): `odsign_convite` e `odsign_lembrete`
+  com um texto que sirva a quem não assina, e `odsign_concluido` sem "certificado de conclusão" ("a via assinada, com a
+  trilha de assinaturas").
+- Falta decidir: ler a devolução do e-mail que chega depois do aceite (caixa inexistente), que hoje fica na caixa que
+  envia; e o ritmo do envio em massa pelo QR Code, que divide o limite por hora e por dia com os outros envios.
+
 ### Texto comum com a conversa aberta na Cloud API (15/12/2026, `docs/integracoes/whatsapp.md`)
 
 - Feito: o mesmo texto do QR Code sai pela Cloud API para quem escreveu ao número nas últimas 24 h, com o modelo de
