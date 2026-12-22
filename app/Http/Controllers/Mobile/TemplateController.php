@@ -105,9 +105,10 @@ class TemplateController extends EnvelopeController
                 ])->save();
             }
             $this->service->send($envelope->fresh());
-        } catch (ValidationException $e) {
-            $this->service->discardDraft($envelope->fresh());
-            throw self::neutral($e);
+        } catch (\Throwable $e) {
+            // Como no envio de um documento: o app não recebeu o envelope, então nada fica pela metade.
+            $this->service->discardDraft($envelope);
+            throw $e instanceof ValidationException ? self::neutral($e) : $e;
         }
 
         return response()->json(['data' => $this->present($user, $envelope->fresh())], 201);

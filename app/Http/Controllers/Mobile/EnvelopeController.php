@@ -12,7 +12,6 @@ use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SendModes;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Support\Downloads;
 use App\Support\MobileApp;
 use App\Support\Phone;
@@ -153,14 +152,9 @@ class EnvelopeController extends Controller
             if ($request->boolean('send', true)) {
                 $this->service->send($e->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
+        } catch (\Throwable $ex) {
             // O app não recebeu o envelope: nada de rascunho pela metade nem arquivos no disco.
-            if ($e->fresh()?->isDraft()) {
-                foreach ($e->documents()->get() as $doc) {
-                    $this->service->removeDocument($e, $doc);
-                }
-                $e->delete();
-            }
+            $this->service->discardDraft($e);
             throw $ex instanceof ValidationException ? self::neutral($ex) : $ex;
         }
 

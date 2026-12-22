@@ -11,7 +11,6 @@ use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -162,16 +161,11 @@ class EnvelopeApiController extends Controller
             if ($request->boolean('send')) {
                 $this->service->send($e->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
-            // Armazenamento fora do ar (503) ou arquivo recusado (422, ex.: conversão do DOCX que falhou): o cliente não
-            // recebe o id, então o rascunho pela metade não fica nos Rascunhos do usuário nem os arquivos já gravados no
-            // disco. Já enviado (falha depois, na conclusão), fica.
-            if ($e->fresh()?->isDraft()) {
-                foreach ($e->documents()->get() as $doc) {
-                    $this->service->removeDocument($e, $doc);
-                }
-                $e->delete();
-            }
+        } catch (\Throwable $ex) {
+            // Qualquer falha (arquivo ou campo recusado, armazenamento fora do ar, erro interno): o cliente não recebe o id,
+            // então o rascunho pela metade não fica nos Rascunhos do usuário nem os arquivos já gravados no disco. Já
+            // enviado (falha depois, na conclusão), fica.
+            $this->service->discardDraft($e);
 
             throw $ex;
         }

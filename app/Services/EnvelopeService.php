@@ -1129,15 +1129,15 @@ class EnvelopeService
     }
 
     /**
-     * Apaga um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
-     * registro.
+     * Apaga um rascunho que nunca saiu (criação que falhou na API ou no app, linha do envio em massa que não foi enviada,
+     * rascunho vazio): os arquivos e o registro. Vale a situação gravada agora: o que já foi enviado fica.
      */
     public function discardDraft(Envelope $envelope): void
     {
-        if ($envelope->sent_at || ! $envelope->isDraft()) {
+        $envelope = $envelope->fresh(['documents']);
+        if (! $envelope || $envelope->sent_at || ! $envelope->isDraft()) {
             return;
         }
-        $envelope->loadMissing('documents');
         $paths = $envelope->documents->flatMap(fn (Document $d) => array_filter([$d->pdf_path, $d->original_path]))->all();
         $envelope->delete();
         foreach ($paths as $path) {

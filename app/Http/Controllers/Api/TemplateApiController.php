@@ -8,7 +8,6 @@ use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Notifier;
 use App\Services\SignerAttachments;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\TemplateVariables;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -156,7 +155,7 @@ class TemplateApiController extends Controller
             if ($request->boolean('send')) {
                 $this->service->send($envelope->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
+        } catch (\Throwable $ex) {
             // Como no POST /envelopes: sem o id na resposta, o rascunho pela metade não fica nos Rascunhos do
             // usuário nem os arquivos já gravados no disco. O contador de usos não volta — a pré-validação acima
             // é o que impede o 422 de chegar aqui.

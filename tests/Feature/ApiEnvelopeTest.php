@@ -8,22 +8,25 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\EnvelopeService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Tenant;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ComparesPdfPages;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
-/** POST /api/v1/envelopes: cada campo com a pessoa certa e nada que prenda quem assina. */
+/** POST /api/v1/envelopes: cada campo com a pessoa certa, nada que prenda quem assina e nada pela metade. */
 class ApiEnvelopeTest extends TestCase
 {
     use ComparesPdfPages, SendsEnvelopes;
 
     protected const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-    protected function api(User $user): static
+    protected function api(User $user, string $kind = 'personal'): static
     {
-        [, $token] = ApiToken::issue($user, 'ERP');
+        [, $token] = ApiToken::issue($user, 'ERP', $kind);
 
         return $this->withToken($token)->withHeader('Accept', 'application/json');
     }
@@ -170,5 +173,45 @@ class ApiEnvelopeTest extends TestCase
         $copy = Envelope::whereKeyNot($id)->sole();
         $this->put(route('envelopes.update', $copy), ['recipients' => $this->screenPayload($copy, [$copy->recipients()->first()->id => ['phone' => '+'.$stored]])])->assertSessionHasNoErrors();
         $this->assertSame($stored, $copy->recipients()->first()->phone);
+    }
+
+    /** @return array<string, array{0: string, 1: bool}> o tipo do token e se o envelope parte de um modelo */
+    public static function creations(): array
+    {
+        return ['API' => ['personal', false], 'API, de um modelo' => ['personal', true], 'app' => ['device', false], 'app, de um modelo' => ['device', true]];
+    }
+
+    #[DataProvider('creations')]
+    public function test_a_failure_leaves_no_draft_behind_and_never_erases_what_was_sent(string $kind, bool $fromTemplate): void
+    {
+        $user = User::factory()->create();
+        $service = app(EnvelopeService::class);
+        Tenant::set($user->account_id);
+        $template = $service->createDraft($user, template: true);
+        $template->update(['subject' => 'Contrato']);
+        $service->addDocument($template, $this->fixturePdf());
+        $service->syncRecipients($template, [['type' => 'signer', 'role_name' => 'Cliente', 'auth_method' => 'link']], false);
+        Tenant::clear();
+        $files = Storage::disk('local')->allFiles();
+        $sends = false;
+        $failing = \Mockery::mock($service)->makePartial();
+        $failing->shouldReceive('send')->andReturnUsing(function (Envelope $e) use (&$sends, $service) {
+            if ($sends) {
+                $service->send($e);
+            }
+            throw new \RuntimeException('falha interna');
+        });
+        $this->app->instance(EnvelopeService::class, $failing);
+        $url = $kind === 'device' ? ($fromTemplate ? "/api/app/templates/{$template->id}/use" : '/api/app/envelopes') : ($fromTemplate ? "/api/v1/templates/{$template->id}/envelopes" : '/api/v1/envelopes');
+        $create = fn () => $this->api($user, $kind)->post($url, $fromTemplate ? ['send' => '1', 'recipients' => [['role_name' => 'Cliente', 'name' => 'Ana', 'email' => 'ana@teste.test']]] : $this->payload(['send' => '1']));
+
+        $create()->assertStatus(500);
+        $this->assertSame(0, $this->drafts());
+        $this->assertSame($files, Storage::disk('local')->allFiles(), 'nenhum arquivo sem dono');
+
+        // A falha depois do envio (na conclusão, por exemplo) não apaga o envelope que as pessoas já receberam.
+        $sends = true;
+        $create()->assertStatus(500);
+        $this->assertSame(['sent'], Envelope::withoutGlobalScopes()->where('is_template', false)->pluck('status')->all());
     }
 }
