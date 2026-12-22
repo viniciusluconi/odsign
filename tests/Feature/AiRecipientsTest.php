@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use Anthropic\Client;
+use App\Jobs\ExtractRecipients;
 use App\Models\Account;
 use App\Models\AiReading;
 use App\Models\Contact;
@@ -12,8 +14,16 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\Ai\AiReadingFailed;
 use App\Services\Ai\AiReadings;
+use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
 use App\Services\FeatureManager;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Tests\TestCase;
 
 /**
@@ -279,5 +289,111 @@ class AiRecipientsTest extends TestCase
         $this->assertSame('failed', $env->fresh()->ai_extraction['status']);
         // O limite (2 leituras) segue inteiro: a próxima leitura sai.
         $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+    }
+
+    /** Os convites de todos esperam na mesma fila: a leitura desiste no tempo dela, sempre antes do limite que encerra a fila. */
+    public function test_a_reading_without_an_answer_gives_up_in_time(): void
+    {
+        // Um servidor que aceita a conexão e nunca responde.
+        $silent = stream_socket_server('tcp://127.0.0.1:0');
+        putenv('ANTHROPIC_BASE_URL=http://'.stream_socket_get_name($silent, false));
+        try {
+            (new AnthropicReader)->read('sk-ant-teste', 'claude-haiku-5-5', 's', '%PDF-1.4', 'i', ['type' => 'object', 'additionalProperties' => false], 1);
+            $this->fail('sem resposta');
+        } catch (AiReadingFailed $e) {
+            $this->assertSame('Sem resposta da API da Anthropic (tempo esgotado ou falha de conexão).', $e->getMessage());
+        } finally {
+            putenv('ANTHROPIC_BASE_URL');
+        }
+        $asked = 0;
+        while (@stream_socket_accept($silent, 0)) {
+            $asked++;
+        }
+        fclose($silent);
+        $this->assertSame(1, $asked, 'a espera que se esgotou não recomeça');
+
+        foreach ([60, 90] as $seconds) {
+            config(['ai.timeout' => $seconds]);
+            $this->assertGreaterThanOrEqual($seconds + 60, (new ExtractRecipients(1))->timeout);
+        }
+    }
+
+    public function test_an_overloaded_api_gets_a_second_try_within_the_same_time(): void
+    {
+        Sleep::fake();
+        $api = new class implements ClientInterface
+        {
+            public int $requests = 0;
+
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $answer = ['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5', 'content' => [['type' => 'text', 'text' => '{"signers":[]}']], 'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 10, 'output_tokens' => 5]];
+
+                return ++$this->requests % 2 ? new Response(529, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')
+                    : new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($answer));
+            }
+        };
+        $reader = new class($api) extends AnthropicReader
+        {
+            /** @var list<float> */
+            public array $times = [];
+
+            public function __construct(private ClientInterface $api) {}
+
+            protected function client(string $apiKey, float $timeout): Client
+            {
+                $this->times[] = $timeout;
+
+                return new Client(apiKey: $apiKey, requestOptions: ['transporter' => $this->api, 'maxRetries' => 0]);
+            }
+        };
+        $read = fn (int $timeout) => $reader->read('sk-ant-teste', 'claude-haiku-5-5', 's', '%PDF-1.4', 'i', ['type' => 'object', 'additionalProperties' => false], $timeout);
+
+        $this->assertSame(['signers' => []], $read(60)['data']);
+        $this->assertSame(2, $api->requests);
+        $this->assertLessThanOrEqual(59, $reader->times[1], 'só o tempo que sobrou');
+
+        // Sem tempo para ler de novo, a falha volta na hora.
+        $this->expectException(AiReadingFailed::class);
+        try {
+            $read(10);
+        } finally {
+            $this->assertSame(3, $api->requests);
+        }
+    }
+
+    public function test_a_reading_the_queue_dropped_frees_the_screen_with_the_reason(): void
+    {
+        $this->enableAi();
+        config(['queue.default' => 'database']);
+        $env = $this->draftWithDocument(User::factory()->create());
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'reading');
+
+        // O processo parou no meio da única tentativa, e o job volta à fila.
+        DB::table('jobs')->update(['attempts' => 1]);
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $this->assertSame([], $this->calls);
+        $this->assertSame(['failed', 'A fila parou antes de a leitura terminar.'], [AiReading::sole()->status, AiReading::sole()->error]);
+        $this->getJson(route('envelopes.ai.status', $env))->assertJsonPath('ai.status', 'failed')->assertJsonPath('ai.error', 'Não consegui ler os destinatários deste documento. Preencha abaixo.');
+    }
+
+    public function test_everyone_who_fits_the_envelope_comes_and_the_rest_is_counted(): void
+    {
+        $this->enableAi();
+        $this->answer['signers'] = array_map(fn ($i) => ['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'reason' => 'Parte'] + $this->answer['signers'][2], range(1, 53));
+        $this->answer['signers'][0] = ['name' => str_repeat('á', 160), 'roles' => ['other'], 'role_label' => str_repeat('b', 80)] + $this->answer['signers'][0];
+        $this->answer['signers'][1]['name'] = str_repeat('c', 150);
+        $env = $this->draftWithDocument(User::factory()->create());
+
+        $ai = $this->postJson(route('envelopes.ai.start', $env))->assertOk()->json('ai');
+
+        $this->assertCount(50, $ai['recipients']);
+        $this->assertSame(3, $ai['omitted']);
+        $this->assertSame([str_repeat('á', 149).'…', str_repeat('b', 59).'…'], [$ai['recipients'][0]['name'], $ai['recipients'][0]['role_label']]);
+        $this->assertSame(str_repeat('c', 150), $ai['recipients'][1]['name']);
+        // Como a tela salva: nenhum texto passa dos limites de Preparar.
+        $this->put(route('envelopes.update', $env), ['recipients' => array_map(fn ($r) => ['type' => 'signer', 'name' => $r['name'], 'email' => $r['email'], 'sign_as' => $r['roles'], 'sign_as_label' => $r['role_label'], 'auth_methods' => ['link']], $ai['recipients'])])->assertSessionHasNoErrors();
+        $this->assertSame(50, $env->recipients()->count());
     }
 }
