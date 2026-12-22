@@ -38,6 +38,14 @@ class PdfService
 
     protected const INITIALS_EDGE = 7;
 
+    /** Maior imagem que a GD abre (40 milhões de pontos): ela gasta 8 bytes por ponto, e acima disso o PHP fica sem memória. */
+    protected const MAX_DECODED = 40_000_000;
+
+    /** Orientação EXIF da foto (como o celular estava): se está espelhada e quanto girar, em graus, no sentido do relógio. */
+    protected const ORIENTATIONS = [2 => [true, 0], 3 => [false, 180], 4 => [true, 180], 5 => [true, 270], 6 => [false, 90], 7 => [true, 90], 8 => [false, 270]];
+
+    public const BAD_IMAGE = 'Não foi possível ler a imagem. Confira se ela abre no computador, salve de novo em JPG ou em PDF e envie outra vez.';
+
     public function __construct(protected DocumentStorage $storage) {}
 
     /**
@@ -189,17 +197,104 @@ class PdfService
         return ['pages' => $count, 'sizes' => $sizes];
     }
 
+    /** O conteúdo é de PDF, qualquer que seja o nome do arquivo. */
+    public static function isPdf(string $path): bool
+    {
+        return file_get_contents($path, false, null, 0, 5) === '%PDF-';
+    }
+
+    /**
+     * Proteção do PDF: 'password' quando ele pede senha para abrir, 'restricted' quando abre sem senha, mas não deixa editar,
+     * copiar ou imprimir, e null sem nenhuma. Sem o qpdf, o arquivo protegido não se lê de jeito nenhum: conta como senha.
+     */
+    public function protection(string $path): ?string
+    {
+        if (! self::isPdf($path)) {
+            return null;
+        }
+        if (! $qpdf = self::qpdf()) {
+            return str_contains((string) file_get_contents($path), '/Encrypt') ? 'password' : null;
+        }
+        try {
+            // qpdf: 0 = pede senha, 2 = sem proteção (ou com defeito), 3 = protegido, mas abre sem senha
+            return [0 => 'password', 3 => 'restricted'][(new Process([$qpdf, '--requires-password', $path], null, null, null, 120))->run()] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Imagem numa folha A4, de pé como a pessoa a vê no celular e no computador. O JPEG e o PNG comum entram como vieram, sem
+     * abrir os pontos: a memória não cresce com a foto.
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
     public function imageToPdf(string $path): string
     {
-        [$w, $h] = getimagesize($path) ?: [595, 842];
-        $pageW = 595.28;
-        $pageH = 841.89;
-        $scale = min(($pageW - 72) / $w, ($pageH - 72) / $h, 1);
-        $pdf = $this->newPdf();
-        $pdf->AddPage('P', [$pageW, $pageH]);
-        $pdf->Image($path, ($pageW - $w * $scale) / 2, 36, $w * $scale, $h * $scale);
-        $out = $this->tempFile('odi');
-        $pdf->Output($out, 'F');
+        $flat = null;
+        try {
+            [$w, $h, $type] = @getimagesize($path) ?: [0, 0, null];
+            if (! $w || ! $h || ! in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                throw new RuntimeException(self::BAD_IMAGE);
+            }
+            $exif = $type === IMAGETYPE_JPEG && function_exists('exif_read_data') ? (@exif_read_data($path) ?: []) : [];
+            [$mirrored, $turn] = self::ORIENTATIONS[(int) ($exif['Orientation'] ?? 1)] ?? [false, 0];
+            [$pageW, $pageH] = [595.28, 841.89];
+            [$shownW, $shownH] = $turn % 180 ? [$h, $w] : [$w, $h];
+            $scale = min(($pageW - 72) / $shownW, ($pageH - 72) / $shownH, 1);
+            $flat = $type === IMAGETYPE_PNG ? $this->flatten($path, $w, $h, min(1, $scale * 300 / 72)) : null;
+
+            $pdf = $this->newPdf();
+            $pdf->AddPage('P', [$pageW, $pageH]);
+            [$x, $y] = [$pageW / 2, 36 + $shownH * $scale / 2]; // o centro da imagem, sobre o qual ela gira
+            $pdf->StartTransform();
+            if ($turn) {
+                $pdf->Rotate(-$turn, $x, $y);
+            }
+            if ($mirrored) {
+                $pdf->MirrorH($x);
+            }
+            if ($pdf->Image($flat ?? $path, $x - $w * $scale / 2, $y - $h * $scale / 2, $w * $scale, $h * $scale) === false) {
+                throw new RuntimeException(self::BAD_IMAGE);
+            }
+            $pdf->StopTransform();
+            $out = $this->tempFile('odi');
+            $pdf->Output($out, 'F');
+
+            return $out;
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new RuntimeException(self::BAD_IMAGE, previous: $e);
+        } finally {
+            if ($flat) {
+                @unlink($flat);
+            }
+        }
+    }
+
+    /**
+     * PNG com transparência ou entrelaçado, que não entra no PDF como veio: o mesmo desenho sobre o branco da folha, reduzido por
+     * $scale (300 pontos por polegada bastam para imprimir). Null quando ele entra direto.
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
+    protected function flatten(string $path, int $w, int $h, float $scale): ?string
+    {
+        $start = (string) file_get_contents($path, false, null, 0, 1 << 20);
+        $header = strstr($start, 'IDAT', true) ?: $start;
+        if (in_array(ord($header[25]), [0, 2, 3], true) && ! ord($header[28]) && ! str_contains($header, 'tRNS')) {
+            return null;
+        }
+        if ($w * $h > self::MAX_DECODED) {
+            throw new RuntimeException("A imagem é grande demais para virar PDF ({$w} × {$h} pontos). Salve em JPG ou em PDF e envie outra vez.");
+        }
+        $image = imagecreatefrompng($path);
+        $page = imagecreatetruecolor(max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale)));
+        imagefilledrectangle($page, 0, 0, imagesx($page), imagesy($page), (int) imagecolorallocate($page, 255, 255, 255));
+        imagecopyresampled($page, $image, 0, 0, 0, 0, imagesx($page), imagesy($page), $w, $h);
+        $out = $this->tempFile('odi', '.png');
+        imagepng($page, $out);
 
         return $out;
     }

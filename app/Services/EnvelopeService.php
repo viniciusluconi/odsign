@@ -75,8 +75,12 @@ class EnvelopeService
     public function addDocument(Envelope $envelope, UploadedFile $file): Document
     {
         $this->assertDocumentsEditable($envelope);
-        // Conversão que falha ou PDF que não se lê (corrompido, protegido sem o qpdf): erro do arquivo, nunca 500, nos três
-        // canais (tela, API e app).
+        $protection = $this->pdf->protection($file->getRealPath());
+        if ($protection === 'password') {
+            throw ValidationException::withMessages(['files' => DocumentConverter::PROTECTED]);
+        }
+        // Conversão que falha ou arquivo que não se lê (corrompido): erro do arquivo, nunca 500, nos três canais (tela, API
+        // e app).
         try {
             $pdfPath = $this->converter->toPdf($file);
         } catch (\RuntimeException $e) {
@@ -128,6 +132,11 @@ class EnvelopeService
             }
 
             throw $e;
+        }
+
+        if ($protection === 'restricted') {
+            // Só um aviso para quem envia, em Preparar: nunca impede o envio.
+            rescue(fn () => $doc->forceFill(['restricted' => true])->save());
         }
 
         // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
@@ -1044,6 +1053,7 @@ class EnvelopeService
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
                     'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                    ...($d->restricted ? ['restricted' => true] : []),
                 ])->id;
             }
 

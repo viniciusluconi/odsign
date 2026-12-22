@@ -367,6 +367,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -526,6 +527,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -665,6 +667,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -870,6 +873,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1263,6 +1267,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1452,6 +1457,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -2738,6 +2744,9 @@ components:
         size:
           type: "integer"
           description: "Tamanho do PDF em bytes."
+        restricted:
+          type: "boolean"
+          description: "O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`)."
         url:
           type: "string"
           description: "Endereço no app (exige login). Para baixar pela API, use os downloads."

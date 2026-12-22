@@ -700,6 +700,7 @@ class OpenApiSpec
                     'pages' => ['type' => 'integer'],
                     'page_sizes' => ['type' => 'array', 'description' => 'Tamanho de cada página em pontos PDF (A4 = 595 × 842).', 'items' => ['type' => 'object', 'properties' => ['w' => ['type' => 'number'], 'h' => ['type' => 'number']]]],
                     'size' => ['type' => 'integer', 'description' => 'Tamanho do PDF em bytes.'],
+                    'restricted' => ['type' => 'boolean', 'description' => 'O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`).'],
                     'url' => ['type' => 'string', 'description' => 'Endereço no app (exige login). Para baixar pela API, use os downloads.'],
                 ],
             ],
@@ -1049,6 +1050,7 @@ class OpenApiSpec
                 'id' => 812, 'name' => 'contrato.pdf', 'order' => 1, 'pages' => 3,
                 'page_sizes' => [['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89]],
                 'size' => 184233,
+                'restricted' => false,
                 'url' => self::appUrl().'/envelopes/'.self::SAMPLE_ID.'/documentos/812',
             ]],
             'recipients' => [[

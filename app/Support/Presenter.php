@@ -187,6 +187,7 @@ class Presenter
             'pages' => $d->pages,
             'page_sizes' => $d->page_sizes,
             'size' => $d->size,
+            'restricted' => (bool) $d->restricted,
             'url' => $url ?? route('documents.show', [$d->envelope_id, $d->id]),
         ];
     }
