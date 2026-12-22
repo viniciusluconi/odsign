@@ -117,3 +117,15 @@ test('girar o celular com o quadro aberto: o traço continua embaixo do dedo, e 
     await dialog(page).getByRole('button', { name: 'Assinar', exact: true }).click();
     await expect(done(page)).toBeVisible();
 });
+
+test('rubrica: a prévia é a que sai na margem do documento, em três linhas e sem moldura', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ name: 'Maria da Silva Souza', initials: true }, {}] });
+    const page = await visit(PHONE);
+    await page.goto(link);
+    await signButton(page).click();
+    const note = dialog(page).getByText('Suas iniciais vão na margem lateral das 2 páginas').locator('..').locator('div');
+    const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    await expect(note.locator('p')).toHaveText(['MSS', 'Rubrica', date]);
+    await expect(note).toHaveCSS('border-top-width', '0px');
+    await expect(note).toHaveCSS('font-family', /^Arial/);
+});
