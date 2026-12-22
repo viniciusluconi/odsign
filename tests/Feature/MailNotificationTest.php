@@ -153,21 +153,25 @@ class MailNotificationTest extends TestCase
         $this->get(route('signing.show', $first))->assertOk();
         $this->get(route('signing.show', $this->tokenFrom($corrected[0])))->assertOk();
 
-        // Anulado: nenhum dos links vale.
+        // Anulado: os links só dizem o que houve, sem dar acesso ao documento.
         $this->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertSessionHasNoErrors();
-        $this->assertNull(Recipient::findByToken($first));
-        $this->assertNull(Recipient::findByToken($new));
+        foreach ([$first, $new] as $t) {
+            $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
+            $this->get(route('signing.document', [$t, $env->documents()->first()]))->assertForbidden();
+        }
     }
 
-    public function test_resend_issues_a_new_link_when_the_invitation_expired(): void
+    /** Com o envelope em curso, o prazo que conta é o dele: a validade antiga guardada no link não barra ninguém. */
+    public function test_link_works_while_the_envelope_is_in_progress(): void
     {
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
         $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
         $env->recipients()->first()->update(['token_expires_at' => now()->subDay()]);
-        $this->get(route('signing.show', $first))->assertStatus(410);
+        $this->get(route('signing.show', $first))->assertOk();
 
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        $this->get(route('signing.show', $first))->assertOk();
         $this->get(route('signing.show', $this->tokenFrom($this->mailsTo('um@teste.test')[1])))->assertOk();
     }
 

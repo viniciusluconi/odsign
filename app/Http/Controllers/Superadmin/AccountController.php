@@ -40,7 +40,7 @@ class AccountController extends Controller
 
     public function index(Request $request, AccountSignals $signals): Response
     {
-        $monthStart = now()->startOfMonth();
+        $monthStart = Dates::monthStart();
         $q = Account::with(['plan', 'subscription'])->withCount('users')
             ->withMax('users as last_activity_at', 'last_login_at')
             ->withCount(['envelopes as envelopes_month' => fn ($e) => $e->withoutGlobalScopes()->where('is_template', false)->where('sent_at', '>=', $monthStart)]);

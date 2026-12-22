@@ -15,6 +15,7 @@ use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\Firebase\FirebaseSessions;
 use App\Services\PhoneVerification;
+use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -102,7 +103,7 @@ class UserController extends Controller
             'stats' => [
                 'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
                 'envelopes_sent' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->whereNotNull('sent_at')->count(),
-                'envelopes_month' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->where('sent_at', '>=', now()->startOfMonth())->count(),
+                'envelopes_month' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->where('sent_at', '>=', Dates::monthStart())->count(),
             ],
             'sessions' => DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
                 ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]),

@@ -1330,7 +1330,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
         <UiModal v-model:open="confirmOpen" title="Enviar as correções?" size="md">
             <div class="space-y-3 text-sm">
                 <template v-if="pendingRecipients.length">
-                    <p>Ao enviar, {{ willInvite.length === 1 ? 'esta pessoa recebe' : 'estas pessoas recebem' }} um novo convite agora (o link anterior deixa de valer):</p>
+                    <p>Ao enviar, {{ willInvite.length === 1 ? 'esta pessoa recebe' : 'estas pessoas recebem' }} um novo convite agora:</p>
                     <ul class="list-disc space-y-1 pl-5">
                         <li v-for="r in willInvite" :key="r.key"><b>{{ r.name || 'Sem nome' }}</b> · {{ r.channel === 'email' ? r.email : formatPhone(r.phone) }}</li>
                     </ul>

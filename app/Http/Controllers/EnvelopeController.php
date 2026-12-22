@@ -20,6 +20,7 @@ use App\Services\SendModes;
 use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
 use App\Support\DocumentUploads;
@@ -32,6 +33,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -217,7 +219,7 @@ class EnvelopeController extends Controller
                 $this->service->addDocument($envelope, $file);
             } catch (ValidationException $e) {
                 return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
-            } catch (\RuntimeException $e) {
+            } catch (DocumentStorageException $e) {
                 return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
             }
         }
@@ -461,8 +463,6 @@ class EnvelopeController extends Controller
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
         }
-        // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
-        $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
         if (array_key_exists('recipients', $data)) {
             // Sem a funcionalidade não se define nem troca código; remover um já existente (vindo de modelo/cópia ou
             // de antes de mudar de plano) continua permitido, para o remetente não ficar com uma exigência que não vê.
@@ -489,9 +489,24 @@ class EnvelopeController extends Controller
                 }
                 unset($r);
             }
-            $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
         }
-        $envelope->update(collect($data)->except('recipients')->all());
+        // Envio da correção que o servidor recusa (forma de autenticação indisponível, celular faltando): nada fica gravado,
+        // para a trilha não contar mudanças que ninguém recebeu nem repeti-las na nova tentativa.
+        try {
+            DB::transaction(function () use ($envelope, $data, $send) {
+                // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
+                $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
+                if (array_key_exists('recipients', $data)) {
+                    $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
+                }
+                $envelope->update(collect($data)->except('recipients')->all());
+                if ($send && $envelope->status === 'correct' && $errors = $this->service->sendErrors($envelope->fresh())) {
+                    throw ValidationException::withMessages(['envelope' => $errors]);
+                }
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors(['envelope' => collect($e->errors())->flatten()->unique()->implode(' ')]);
+        }
 
         // "Enviar para assinatura" (no topo de Preparar): salva e envia na mesma ação, sem a etapa de campos.
         if ($send) {

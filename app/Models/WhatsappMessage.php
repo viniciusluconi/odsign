@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,6 +52,6 @@ class WhatsappMessage extends Model
     public function scopeCountingQuota(Builder $q, int $accountId): Builder
     {
         return $q->where('account_id', $accountId)->where('counts_quota', true)
-            ->whereNotIn('status', ['failed', 'skipped'])->where('created_at', '>=', now()->startOfMonth());
+            ->whereNotIn('status', ['failed', 'skipped'])->where('created_at', '>=', Dates::monthStart());
     }
 }

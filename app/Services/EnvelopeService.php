@@ -20,6 +20,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Services\WhatsApp\WhatsAppSigning;
+use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
@@ -94,27 +95,38 @@ class EnvelopeService
                 @unlink($pdfPath);
             }
         }
-        $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
+        $name = $file->getClientOriginalName();
+        $written = [];
         try {
-            $this->storage->put("{$base}.pdf", $pdfBytes);
-        } catch (DocumentStorageException $e) {
-            $this->storage->delete("{$base}-original.{$originalExt}");
+            $written[] = $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
+            $written[] = $this->storage->put("{$base}.pdf", $pdfBytes);
+            $doc = DB::transaction(function () use ($envelope, $file, $name, $base, $originalExt, $pdfBytes, $info) {
+                // Outra requisição pode ter enviado o envelope enquanto o arquivo era convertido.
+                $envelope->lockStatus();
+                $this->assertDocumentsEditable($envelope);
+                $doc = $envelope->documents()->create([
+                    'order' => ($envelope->documents()->max('order') ?? 0) + 1,
+                    'name' => Str::limit(preg_replace('/\.[^.]+$/', '', $name), 200, '').'.pdf',
+                    'original_path' => "{$base}-original.{$originalExt}",
+                    'pdf_path' => "{$base}.pdf",
+                    'mime' => $file->getMimeType(),
+                    'size' => strlen($pdfBytes),
+                    'pages' => $info['pages'],
+                    'page_sizes' => $info['sizes'],
+                    'sha256' => hash('sha256', $pdfBytes),
+                ]);
+                $this->logDocumentCorrection($envelope, 'incluiu o documento “'.$doc->name.'”');
+
+                return $doc;
+            });
+        } catch (\Throwable $e) {
+            // Sem o registro, os arquivos já gravados saem (nada de documento sem dono no armazenamento).
+            foreach ($written as $path) {
+                $this->storage->delete($path);
+            }
 
             throw $e;
         }
-
-        $name = $file->getClientOriginalName();
-        $doc = $envelope->documents()->create([
-            'order' => ($envelope->documents()->max('order') ?? 0) + 1,
-            'name' => preg_replace('/\.[^.]+$/', '', $name).'.pdf',
-            'original_path' => "{$base}-original.{$originalExt}",
-            'pdf_path' => "{$base}.pdf",
-            'mime' => $file->getMimeType(),
-            'size' => strlen($pdfBytes),
-            'pages' => $info['pages'],
-            'page_sizes' => $info['sizes'],
-            'sha256' => hash('sha256', $pdfBytes),
-        ]);
 
         // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
         $title = Str::limit($doc->baseName(), 100, '');
@@ -130,7 +142,12 @@ class EnvelopeService
         $this->assertDocumentsEditable($envelope);
         // Remoção definitiva (rascunho/correção, sem desfazer): registro primeiro, depois os arquivos.
         // Se o disco falhar, sobra um arquivo órfão (fica no log), nunca um documento apontando para arquivo apagado.
-        $doc->delete();
+        DB::transaction(function () use ($envelope, $doc) {
+            $envelope->lockStatus();
+            $this->assertDocumentsEditable($envelope);
+            $doc->delete();
+            $this->logDocumentCorrection($envelope, 'retirou o documento “'.$doc->name.'”');
+        });
         $this->storage->delete($doc->pdf_path);
         if ($doc->original_path) {
             $this->storage->delete($doc->original_path);
@@ -139,9 +156,27 @@ class EnvelopeService
 
     public function reorderDocuments(Envelope $envelope, array $ids): void
     {
-        $this->assertDocumentsEditable($envelope);
-        foreach (array_values($ids) as $i => $id) {
-            $envelope->documents()->whereKey($id)->update(['order' => $i + 1]);
+        DB::transaction(function () use ($envelope, $ids) {
+            $envelope->lockStatus();
+            $this->assertDocumentsEditable($envelope);
+            $before = $envelope->documents()->pluck('id')->all();
+            foreach (array_values($ids) as $i => $id) {
+                $envelope->documents()->whereKey($id)->update(['order' => $i + 1]);
+            }
+            if ($envelope->documents()->pluck('id')->all() !== $before) {
+                $this->logDocumentCorrection($envelope, 'mudou a ordem dos documentos');
+            }
+        });
+    }
+
+    /**
+     * Na correção, toda mudança nos documentos fica na trilha. É também o que impede desistir dela depois
+     * (canCancelCorrection): sem isso, o mesmo link passaria a mostrar outro contrato sem ninguém ser avisado.
+     */
+    protected function logDocumentCorrection(Envelope $envelope, string $what): void
+    {
+        if ($envelope->status === 'correct') {
+            $this->audit->log($envelope, 'envelope_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente').' '.$what);
         }
     }
 
@@ -166,6 +201,9 @@ class EnvelopeService
         // assinou; a mesma ordem vale como "em paralelo").
         $floor = $envelope->status === 'correct' ? max(1, (int) $envelope->recipients()->whereIn('status', ['signed', 'completed'])->max('routing_order')) : 1;
         DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts, $floor) {
+            // O mesmo pedido chegando duas vezes (rede que cai, duas abas): se o primeiro já enviou, este não mexe em ninguém.
+            $envelope->lockStatus();
+            $this->assertEditable($envelope);
             $keep = [];
             foreach (array_values($items) as $i => $item) {
                 $data = [
@@ -265,13 +303,19 @@ class EnvelopeService
                 if ($recipient) {
                     // Já convidado (correção) e mudou e-mail (ou o celular, no envio pelo WhatsApp), tipo ou ordem: o link antigo deixa de valer (não fica com o
                     // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
-                    if ($recipient->status !== 'created' && (! Notifier::sameEmail($recipient->email, $data['email'])
+                    if ($recipient->status !== 'created' && ((($recipient->email || $data['email']) && ! Notifier::sameEmail($recipient->email, $data['email']))
                         || (! $data['email'] && array_key_exists('phone', $data) && $recipient->phone !== $data['phone'])
                         || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
                     }
-                    $reset = ($data['status'] ?? null) === 'created' && $recipient->status !== 'created';
+                    $reset = (($data['status'] ?? null) === 'created' && $recipient->status !== 'created') || ! self::samePerson($recipient->name, $data['name']);
+                    if ($reset) {
+                        // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
+                        // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
+                        $data += ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
+                        $recipient->fields()->where('read_only', false)->update(['value' => null, 'filled_at' => null]);
+                    }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).
                     if ($recipient->identityDocuments()->exists() && ($reset
@@ -318,6 +362,14 @@ class EnvelopeService
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
         });
+    }
+
+    /** O mesmo nome, sem contar acento, maiúscula nem espaço a mais: corrigir a grafia não apaga o que a pessoa já fez. */
+    protected static function samePerson(?string $before, ?string $after): bool
+    {
+        $plain = fn (?string $name) => mb_strtolower(Str::ascii(Str::squish((string) $name)));
+
+        return $plain($before) === $plain($after);
     }
 
     /** O código pedido (texto digitado; vazio/nulo = sem código) é o que o destinatário já tem. */
@@ -567,11 +619,17 @@ class EnvelopeService
             if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
                 throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
             }
+            // Conferido de novo com a conta travada: dois envios ao mesmo tempo com um só no saldo não passam os dois.
+            if (! $corrected && $envelope->account) {
+                Account::whereKey($envelope->account_id)->lockForUpdate()->value('id');
+                $this->assertMonthlyLimit($envelope);
+            }
             $envelope->forceFill([
                 'status' => 'sent',
                 'sent_at' => $envelope->sent_at ?? now(),
                 'status_changed_at' => now(),
-                'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
+                // O dia do prazo vale inteiro (Envelope::deadline).
+                'expires_at' => $envelope->expire_enabled ? Dates::local(now()->addDays($envelope->expire_after_days))->endOfDay()->utc() : null,
                 // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
                 'expire_warned' => false,
                 'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
@@ -599,6 +657,10 @@ class EnvelopeService
      */
     public function activateRoutingOrder(Envelope $envelope, bool $corrected = false, bool $deferCompletion = false): void
     {
+        // Recusado, anulado, expirado ou em correção nesse meio-tempo: ninguém mais é chamado e nada é concluído.
+        if (! in_array($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->value('status'), Envelope::SIGNABLE, true)) {
+            return;
+        }
         $envelope->load('recipients');
         $pending = $envelope->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
 
@@ -634,12 +696,14 @@ class EnvelopeService
             // Convite uma vez só: a troca "created" → "sent" é atômica, então duas assinaturas simultâneas da ordem
             // anterior não mandam dois convites (o segundo token invalidaria o link do primeiro).
             $claimed = $corrected || ($r->status === 'created'
-                && Recipient::whereKey($r->id)->where('status', 'created')->update(['status' => 'sent', 'sent_at' => now()]) === 1);
+                && Recipient::whereKey($r->id)->where('status', 'created')
+                    ->whereIn('envelope_id', Envelope::withoutGlobalScopes()->whereKey($envelope->getKey())->whereIn('status', Envelope::SIGNABLE)->select('id'))
+                    ->update(['status' => 'sent', 'sent_at' => now()]) === 1);
             if ($claimed) {
                 // Correção de quem já tinha o convite: o link anterior continua abrindo (quem trocou de contato, tipo ou
                 // ordem já o perdeu em syncRecipients).
-                $days = max(1, (int) ($envelope->expire_after_days ?: 30));
-                $token = $corrected && $alreadyInvited ? $r->repeatToken($days) : $r->issueToken($days);
+                $r->setRelation('envelope', $envelope); // com o prazo que acabou de ser gravado
+                $token = $corrected && $alreadyInvited ? $r->repeatToken() : $r->issueToken();
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
                 $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
@@ -659,16 +723,36 @@ class EnvelopeService
             // Em correção o link mostra "em correção": o novo convite ("Corrigido:") sai ao enviar as correções.
             throw ValidationException::withMessages(['envelope' => 'Envie as correções para reenviar o envelope.']);
         }
+        // Quem está na vez já terminou e o próximo nunca foi chamado (o processo caiu logo depois da assinatura): chama agora.
+        if ($this->resumeOrder($envelope)) {
+            return;
+        }
         $envelope->load('recipients');
         foreach ($envelope->recipients as $r) {
             if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
-                $token = $r->repeatToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                $token = $r->repeatToken();
                 // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois).
                 $r->update(['sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, resent: true);
                 $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
             }
         }
+    }
+
+    /**
+     * Retoma o envelope parado entre uma ordem e outra: ninguém da vez atual falta assinar, mas há quem falte depois. Acontece
+     * quando o processo é interrompido logo depois de gravar a assinatura. true: a próxima ordem foi chamada.
+     */
+    public function resumeOrder(Envelope $envelope): bool
+    {
+        $pending = $envelope->recipients()->get()->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
+        if (! in_array($envelope->status, Envelope::SIGNABLE, true) || $pending->isEmpty()
+            || $pending->contains(fn (Recipient $r) => $r->routing_order === $envelope->current_routing_order)) {
+            return false;
+        }
+        $this->activateRoutingOrder($envelope);
+
+        return true;
     }
 
     /**
@@ -684,7 +768,7 @@ class EnvelopeService
         if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
             throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
         }
-        $token = $recipient->repeatToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+        $token = $recipient->repeatToken();
         $recipient->update(['sent_at' => now()]);
         $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
         $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);
@@ -712,16 +796,41 @@ class EnvelopeService
                 ? 'A correção já mudou o envelope: envie as correções para os destinatários voltarem a assinar.'
                 : 'Este envelope não está em correção.']);
         }
-        $envelope->update(['status' => $envelope->delivered_at ? 'delivered' : 'sent', 'status_changed_at' => now()]);
-        $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
+        DB::transaction(function () use ($envelope) {
+            if ($envelope->lockStatus() !== 'correct') {
+                throw ValidationException::withMessages(['envelope' => 'Este envelope não está em correção.']);
+            }
+            $envelope->update(['status' => $envelope->delivered_at ? 'delivered' : 'sent', 'status_changed_at' => now()]);
+            $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
+        });
+    }
+
+    /** Prazo vencido sem todas as assinaturas. false: alguém concluiu, recusou, anulou ou abriu a correção antes. */
+    public function expire(Envelope $envelope): bool
+    {
+        return DB::transaction(function () use ($envelope) {
+            if (! in_array($envelope->lockStatus(), Envelope::SIGNABLE, true)) {
+                return false;
+            }
+            $envelope->update(['status' => 'expired', 'status_changed_at' => now()]);
+            $this->audit->log($envelope, 'expired', 'O envelope expirou sem ser concluído');
+
+            return true;
+        });
     }
 
     public function void(Envelope $envelope, string $reason): void
     {
-        if (! $envelope->isInProgress()) {
-            throw ValidationException::withMessages(['envelope' => 'Só é possível anular envelopes em curso.']);
-        }
-        $envelope->forceFill(['status' => 'voided', 'voided_at' => now(), 'status_changed_at' => now(), 'void_reason' => mb_substr($reason, 0, 200)])->save();
+        DB::transaction(function () use ($envelope, $reason) {
+            $envelope->lockStatus();
+            if (! $envelope->isInProgress()) {
+                throw ValidationException::withMessages(['envelope' => $envelope->status === 'completed'
+                    ? 'Este envelope acabou de ser concluído e não pode mais ser anulado.'
+                    : 'Só é possível anular envelopes em curso.']);
+            }
+            $envelope->forceFill(['status' => 'voided', 'voided_at' => now(), 'status_changed_at' => now(), 'void_reason' => mb_substr($reason, 0, 200)])->save();
+            $this->audit->log($envelope, 'voided', 'O envelope foi anulado. Motivo: '.$envelope->void_reason);
+        });
         $envelope->load('recipients');
         // Só quem já foi notificado recebe o aviso, uma vez por e-mail (o remetente que anulou não recebe).
         $notified = [$envelope->sender?->email];
@@ -731,9 +840,9 @@ class EnvelopeService
                 $notified[] = $r->email;
                 $this->notifier->voided($envelope, $r);
             }
-            $r->update(['token_hash' => null]);
+            // O link continua abrindo, só para dizer que o documento foi anulado (SigningService::showsDocument): quem recebe
+            // pelo celular não tem outro aviso.
         }
-        $this->audit->log($envelope, 'voided', 'O envelope foi anulado. Motivo: '.$envelope->void_reason);
         $this->webhooks->envelope($envelope, 'envelope.voided');
         app(EnvelopeAlerts::class)->voided($envelope, auth()->user());
     }
@@ -746,11 +855,20 @@ class EnvelopeService
      */
     public function correct(Envelope $envelope): void
     {
-        if (! $envelope->isInProgress() || $envelope->status === 'correct') {
-            throw ValidationException::withMessages(['envelope' => 'Só é possível corrigir envelopes em curso.']);
-        }
-        $envelope->update(['status' => 'correct', 'status_changed_at' => now()]);
-        $this->audit->log($envelope, 'correction_started', (auth()->user()?->name ?? 'O remetente').' abriu o envelope para correção');
+        DB::transaction(function () use ($envelope) {
+            $envelope->lockStatus();
+            if (! in_array($envelope->status, Envelope::SIGNABLE, true)) {
+                throw ValidationException::withMessages(['envelope' => $envelope->status === 'completed'
+                    ? 'Este envelope acabou de ser concluído e não pode mais ser corrigido.'
+                    : 'Só é possível corrigir envelopes em curso.']);
+            }
+            // Todos já assinaram e o documento final está sendo gerado: não há mais o que corrigir.
+            if ($envelope->recipients()->get()->every(fn (Recipient $r) => ! $r->needsAction() || $r->isDone())) {
+                throw ValidationException::withMessages(['envelope' => 'Todos já assinaram: o documento está sendo finalizado.']);
+            }
+            $envelope->update(['status' => 'correct', 'status_changed_at' => now()]);
+            $this->audit->log($envelope, 'correction_started', (auth()->user()?->name ?? 'O remetente').' abriu o envelope para correção');
+        });
     }
 
     /**

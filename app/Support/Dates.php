@@ -43,6 +43,12 @@ class Dates
         return self::local($d)?->format($seconds ? 'd/m/Y H:i:s' : 'd/m/Y H:i');
     }
 
+    /** Começo do mês civil no horário de Brasília, em UTC: os limites do plano viram à meia-noite daqui, não às 21h do dia 31. */
+    public static function monthStart(): CarbonInterface
+    {
+        return now(self::tz())->startOfMonth()->utc();
+    }
+
     /** Data de hoje (aaaa-mm-dd) no fuso de exibição — para vencimentos e validação "a partir de hoje". */
     public static function today(): string
     {

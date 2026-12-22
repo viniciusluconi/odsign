@@ -32,7 +32,7 @@ class AccountAlerts
             if (! $account || ! $limit || $limit <= 0) {
                 return;
             }
-            $month = now()->startOfMonth();
+            $month = Dates::monthStart();
             $used = EnvelopeQuota::sentSince($account->id, $month);
             $ym = $month->format('Y-m');
             $data = ['used' => $used, 'limit' => $limit, 'month' => $ym];

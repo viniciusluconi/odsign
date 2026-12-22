@@ -115,7 +115,7 @@ class SupportTools
                 'Diagnóstico de um envelope: situação, prazo, cada destinatário (forma de envio, autenticação, quando recebeu, viu e assinou), entrega por WhatsApp e SMS com o erro, o que impede o envio de um rascunho, provas e os últimos eventos. Use antes de qualquer ação no envelope.',
                 true, $envelope, ['envelope_id']),
             $tool('odsign_reenviar_convite', 'Reenviar convite',
-                'Reenvia o convite a quem falta assinar na vez atual. O link anterior deixa de valer e o envio pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta. Peça a confirmação da pessoa antes.',
+                'Reenvia o convite a quem falta assinar na vez atual. O link que a pessoa já tem continua valendo, e o envio pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta. Peça a confirmação da pessoa antes.',
                 false, $envelope, ['envelope_id']),
             $tool('odsign_reprocessar_prova', 'Reprocessar prova',
                 'Manda de novo para a fila o carimbo do tempo ou o selo eletrônico, parado ou com falha, de um envelope concluído. Só para quem enviou o envelope ou administra a conta.',

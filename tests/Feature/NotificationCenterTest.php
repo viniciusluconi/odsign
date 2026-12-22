@@ -290,7 +290,7 @@ class NotificationCenterTest extends TestCase
         $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')], ['expire_enabled' => true, 'expire_after_days' => 5, 'expire_warn_days' => 2]);
         $this->assertNotNull($env->fresh()->expires_at);
 
-        $this->travel(74)->hours();
+        $this->travel(4)->days();
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $expiring = $this->presented($sender, 'envelope.expiring');
         $this->assertStringStartsWith('“Contrato de locação” expira em ', $expiring['title']);

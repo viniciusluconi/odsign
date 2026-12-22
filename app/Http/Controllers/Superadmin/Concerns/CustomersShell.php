@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\User;
+use App\Support\Dates;
 use Illuminate\Http\Request;
 
 /**
@@ -27,7 +28,7 @@ trait CustomersShell
                 'users' => (clone $clients)->count(),
                 'users_active_7d' => (clone $clients)->where('last_login_at', '>=', now()->subDays(7))->count(),
                 'users_blocked' => (clone $clients)->where('status', 'blocked')->count(),
-                'envelopes_month' => Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count(),
+                'envelopes_month' => Envelope::withoutGlobalScopes()->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', Dates::monthStart())->count(),
             ],
             'can' => [
                 'accounts' => feature('superadmin.accounts', $user),

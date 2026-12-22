@@ -66,7 +66,7 @@ class EnvelopeUxTest extends TestCase
             ->assertStatus(409)->assertHeader('X-Inertia-Location', route('envelopes.show', $env));
     }
 
-    public function test_share_link_for_who_is_missing_and_revoked_with_the_invitation(): void
+    public function test_share_link_for_who_is_missing_and_closed_with_the_envelope(): void
     {
         $sender = User::factory()->create();
         $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
@@ -84,9 +84,9 @@ class EnvelopeUxTest extends TestCase
         $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
         $this->actingAs($other)->postJson(route('envelopes.recipients.link', [$env, $ana]))->assertForbidden();
 
-        // Anulado: o link para compartilhar para de abrir junto com o convite.
+        // Anulado: o link para compartilhar só diz o que houve, como o do convite.
         $this->actingAs($sender)->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertRedirect();
-        $this->get(route('signing.show', $token))->assertNotFound();
+        $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'voided')->where('documents', []));
     }
 
     public function test_history_shows_the_envelope_status_in_portuguese(): void
