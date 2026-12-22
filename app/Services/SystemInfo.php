@@ -46,8 +46,49 @@ class SystemInfo
             'cache' => $cache + ['driver' => config('cache.default')],
             'redis' => $redis,
             'storage' => $storage + ['disk' => app(DocumentStorage::class)->diskName()],
-            'queue' => ['ok' => true, 'driver' => config('queue.default'), 'pending' => $this->safe(fn () => DB::table('jobs')->count()), 'failed' => $this->safe(fn () => DB::table('failed_jobs')->count())],
+            'queue' => $this->queue() + ['driver' => config('queue.default'), 'pending' => $this->safe(fn () => DB::table('jobs')->count()), 'failed' => $this->safe(fn () => DB::table('failed_jobs')->count())],
+            'scheduler' => $this->scheduler(),
         ];
+    }
+
+    /** Minutos que um trabalho pronto pode esperar na fila, e que o agendador pode ficar sem rodar, antes de virar problema. */
+    public const QUEUE_LATE = 10;
+
+    public const SCHEDULER_LATE = 5;
+
+    /** Chave do cache com a hora da última volta do agendador (bootstrap/app.php, a cada minuto). */
+    public const SCHEDULER_SEEN = 'system:scheduler';
+
+    /**
+     * A fila anda? O trabalho pronto há mais tempo diz: convites, avisos e conclusões esperam por ela.
+     *
+     * @return array{ok: bool|null, error: string|null}
+     */
+    public function queue(): array
+    {
+        if (config('queue.connections.'.config('queue.default').'.driver') !== 'database') {
+            return ['ok' => true, 'error' => null];
+        }
+        $oldest = $this->safe(fn () => DB::table('jobs')->whereNull('reserved_at')->where('available_at', '<=', now()->getTimestamp())->min('available_at'));
+        $late = $oldest ? intdiv(now()->getTimestamp() - (int) $oldest, 60) : 0;
+
+        return $late >= self::QUEUE_LATE
+            ? ['ok' => false, 'error' => "Parada ou atrasada: há trabalho esperando há {$late} min."]
+            : ['ok' => true, 'error' => null];
+    }
+
+    /** O agendador roda? Sem ele não saem lembretes, prazos, expirações nem as limpezas. @return array{ok: bool|null, error: string|null} */
+    public function scheduler(): array
+    {
+        $seen = (int) $this->safe(fn () => Cache::get(self::SCHEDULER_SEEN));
+        if (! $seen) {
+            return ['ok' => null, 'error' => 'Ainda sem registro.'];
+        }
+        $late = intdiv(max(0, now()->getTimestamp() - $seen), 60);
+
+        return $late >= self::SCHEDULER_LATE
+            ? ['ok' => false, 'error' => "Parado: a última volta foi há {$late} min."]
+            : ['ok' => true, 'error' => null];
     }
 
     public function details(): array

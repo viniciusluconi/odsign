@@ -54,6 +54,8 @@ case "${1:-monitor}" in
         else
             rm -f "$state/alert-protection"
         fi
+        # A fila e o agendador do app: conferidos aqui porque um agendador parado não avisa que parou.
+        if "${compose[@]}" exec -T app php artisan system:check > /dev/null; then rm -f "$state/alert-queue"; else report queue; fi
         if systemctl is-failed --quiet odsign-backup-db.service ||
             [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name .last-remote-success -mmin -1800 -print -quit) ]] ||
             [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin -1800 -print -quit) ]] ||

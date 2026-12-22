@@ -79,6 +79,7 @@ const names: Record<string, string> = {
     redis: 'Redis',
     storage: 'Armazenamento',
     queue: 'Filas',
+    scheduler: 'Agendador',
 };
 type Dot = 'ok' | 'warn' | 'fail' | 'off';
 /** A bolinha de cada serviço e integração (lib/tones, desligado em ink-500) e o que ela diz, para o leitor de tela. */

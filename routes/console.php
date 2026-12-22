@@ -20,9 +20,12 @@ use App\Services\Proofs\SealService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
+use App\Services\SystemInfo;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 
 // Quem perdeu o celular e os códigos de recuperação: o suporte desativa a verificação em duas etapas depois de conferir a
 // identidade por fora (fica no log de atividades). Com SUPERADMIN_TWO_FACTOR=true, o Superadmin ativa de novo ao entrar.
@@ -105,6 +108,33 @@ Artisan::command('sms:sync', function (SmsService $sms) {
 Artisan::command('notifications:sweep', function (EnvelopeAlerts $envelopes, PlatformAlerts $platform) {
     $this->info('Sino: '.$envelopes->deliveryFailures().' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo · '.$platform->failedJobs().' de jobs com falha.');
 })->purpose('Sino: convites e lembretes pelo WhatsApp ou SMS que não chegaram, certificado do selo perto de vencer e jobs com falha na fila');
+
+// Fora do agendador, que pode ser o que parou: quem chama é o timer do servidor (scripts/security-monitor.sh).
+Artisan::command('system:check', function (SystemInfo $info) {
+    $problems = array_filter(['Fila' => $info->queue(), 'Agendador' => $info->scheduler()], fn (array $s) => $s['ok'] === false);
+    foreach ($problems as $name => $state) {
+        $this->error("{$name}: {$state['error']}");
+    }
+    $problems ?: $this->info('Fila e agendador em dia.');
+
+    return $problems ? 1 : 0;
+})->purpose('Confere se a fila e o agendador estão rodando (código 1 se não estiverem)');
+
+Artisan::command('system:prune', function () {
+    $cache = config('cache.stores.'.config('cache.default'));
+    $expired = ($cache['driver'] ?? null) === 'database'
+        ? DB::connection($cache['connection'] ?? null)->table($cache['table'] ?? 'cache')->where('expiration', '<=', now()->getTimestamp())->delete() : 0;
+    $this->callSilently('queue:prune-failed', ['--hours' => 24 * 30]);
+    $this->callSilently('auth:clear-resets');
+    // Cópias de documentos que um processo interrompido deixou para trás (PdfService e DocumentStorage apagam as suas).
+    $files = 0;
+    foreach (glob(sys_get_temp_dir().'/od[acgimnrstz]*') ?: [] as $path) {
+        if (@filemtime($path) < now()->subDay()->getTimestamp()) {
+            $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
+        }
+    }
+    $this->info("Limpeza: {$expired} linha(s) do cache e {$files} temporário(s).");
+})->purpose('Apaga o que só cresce: cache vencido, falhas da fila com mais de 30 dias, links de senha vencidos e temporários');
 
 Artisan::command('notifications:prune', function (NotificationCenter $center) {
     $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');

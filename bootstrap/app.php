@@ -24,6 +24,7 @@ use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Models\WhatsappWindow;
 use App\Services\Storage\DocumentStorageException;
+use App\Services\SystemInfo;
 use App\Support\ErrorPage;
 use App\Support\Hosting;
 use App\Support\Queues;
@@ -38,6 +39,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -109,6 +111,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('home'));
     })
     ->withSchedule(function (Schedule $schedule): void {
+        // Sinal de vida do agendador (Superadmin › Painel e scripts/security-monitor.sh).
+        $schedule->call(fn () => Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp()))->everyMinute()->name('system:scheduler');
+        // O que só cresce e não serve mais: cache vencido, falhas antigas da fila, links de senha vencidos e temporários.
+        $schedule->command('system:prune')->dailyAt('04:20');
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
