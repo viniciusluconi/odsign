@@ -18,12 +18,16 @@ use Throwable;
  */
 final class ErrorPage
 {
-    public const STATUSES = [403, 404, 410, 419, 429, 500, 503];
+    public const STATUSES = [403, 404, 410, 413, 419, 429, 500, 503];
+
+    /** Pedido acima de SendingCapabilities::MAX_TOTAL_MB (a mesma frase dos proxies: docker/nginx e docker/waf). */
+    public const TOO_LARGE = 'O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.';
 
     /** Frases do Laravel, em inglês, que chegariam assim à API, aos apps e aos avisos das telas. */
     private const TRANSLATED = [
         'Server Error' => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.',
         'Service Unavailable' => 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.',
+        'The POST data is too large.' => self::TOO_LARGE,
         'This action is unauthorized.' => 'Você não tem permissão para fazer isso.',
         'Unauthenticated.' => 'Sua sessão expirou. Entre de novo para continuar.',
         'CSRF token mismatch.' => 'Sua sessão expirou. Recarregue a página e tente de novo.',

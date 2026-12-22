@@ -109,13 +109,16 @@ public struct Capabilities: Codable, Hashable, Sendable {
     public let fileTypes: [String]
     public let maxFiles: Int
     public let maxFileMb: Int
+    /// Todos os documentos juntos, num envio só (nulo no servidor que ainda não informa: `totalMb`).
+    public let maxTotalMb: Int?
 
-    public init(authMethods: [CapabilityOption], channels: [CapabilityOption], fileTypes: [String], maxFiles: Int, maxFileMb: Int) {
+    public init(authMethods: [CapabilityOption], channels: [CapabilityOption], fileTypes: [String], maxFiles: Int, maxFileMb: Int, maxTotalMb: Int? = nil) {
         self.authMethods = authMethods
         self.channels = channels
         self.fileTypes = fileTypes
         self.maxFiles = maxFiles
         self.maxFileMb = maxFileMb
+        self.maxTotalMb = maxTotalMb
     }
 
     public func option(method: AuthMethod) -> CapabilityOption? {
@@ -139,6 +142,9 @@ public struct Capabilities: Codable, Hashable, Sendable {
     }
 
     public var maxFileBytes: Int { maxFileMb * 1024 * 1024 }
+    /// 28 no servidor que ainda não informa, que para um pouco antes dos 30.
+    public var totalMb: Int { maxTotalMb ?? 28 }
+    public var maxTotalBytes: Int { totalMb * 1024 * 1024 }
 }
 
 public struct CapabilityOption: Codable, Hashable, Identifiable, Sendable {

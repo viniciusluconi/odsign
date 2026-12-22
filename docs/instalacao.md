@@ -112,6 +112,12 @@ O que muda em relação ao resto deste documento:
   com o IP de quem acessa em `X-ODSign-Client` e a porta de origem em `X-ODSign-Client-Port` (desde 03/12/2026, para os
   registros de acesso; o WAF repassa as duas), como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
   pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
+- **Limites do envio** (22/12/2026): 25 MB por arquivo (o app confere e diz) e 30 MB no pedido inteiro, iguais no nginx do
+  host, no WAF (`client_max_body_size`, `MODSEC_REQ_BODY_LIMIT`), no PHP (`docker/php/php.ini`) e no que a API informa
+  (`SendingCapabilities`). Acima disso, o nginx responde 413 com o motivo: JSON em `/api/`, uma página em português nas
+  telas (`@odsign_413`, também no WAF). Um pedido leva até 10.000 valores (`max_input_vars` e `MODSEC_ARGUMENTS_LIMIT`).
+  O `UploadLimitsTest` confere que todos concordam. O nginx do host não muda sozinho no deploy: copie para o arquivo dele os
+  dois `map $uri $odsign_413_*` e o bloco `error_page 413` do modelo, rode `nginx -t` e `systemctl reload nginx`.
 - **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
   `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
   renovado pelo `certbot.timer` do host, com o gancho que recarrega o nginx.

@@ -24,7 +24,10 @@ class SendingCapabilities
 
     public const MAX_FILE_MB = 25;
 
-    /** @return array{auth_methods: list<array<string, mixed>>, channels: list<array<string, mixed>>, file_types: list<string>, max_files: int, max_file_mb: int} */
+    /** O pedido inteiro, com todos os arquivos: post_max_size em docker/php/php.ini e o limite dos proxies na frente do app. */
+    public const MAX_TOTAL_MB = 30;
+
+    /** @return array{auth_methods: list<array<string, mixed>>, channels: list<array<string, mixed>>, file_types: list<string>, max_files: int, max_file_mb: int, max_total_mb: int} */
     public function forUser(User $user, bool $neutral = true): array
     {
         $account = $user->account;
@@ -53,6 +56,7 @@ class SendingCapabilities
             'file_types' => feature('docx_conversion', $user) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES,
             'max_files' => self::MAX_FILES,
             'max_file_mb' => self::MAX_FILE_MB,
+            'max_total_mb' => self::MAX_TOTAL_MB,
         ];
     }
 

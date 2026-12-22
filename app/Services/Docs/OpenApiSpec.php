@@ -13,8 +13,10 @@ use App\Models\Webhook;
 use App\Services\Billing\AccountUsage;
 use App\Services\Help\HelpCenter;
 use App\Services\OAuth\OAuthServer;
+use App\Services\SendingCapabilities;
 use App\Services\SignerAttachments;
 use App\Support\Brand;
+use App\Support\ErrorPage;
 
 /**
  * Contrato da API REST v1 (OpenAPI 3.1), montado a partir das constantes do código (estados, tipos, formas de
@@ -234,7 +236,7 @@ class OpenApiSpec
                     ],
                     'responses' => [
                         '201' => ['description' => 'Envelope criado (e enviado, com `send=1`).', 'headers' => self::rateHeaders(), 'content' => ['application/json' => ['schema' => $envelopeData, 'example' => ['data' => self::exampleEnvelope()]]]],
-                    ] + $errors('401', '403', '422', '429'),
+                    ] + $errors('401', '403', '413', '422', '429'),
                     'x-odsign-effect' => 'Com send=1, envia convites reais (e-mail, WhatsApp ou SMS) e conta no limite mensal de envelopes do plano.',
                     'x-odsign-sample' => [
                         'multipart' => [
@@ -440,7 +442,7 @@ class OpenApiSpec
     }
 
     /** Código de resposta => componente reutilizável. */
-    public const RESPONSE_REFS = ['401' => 'Unauthorized', '403' => 'Forbidden', '404' => 'NotFound', '422' => 'ValidationError', '429' => 'TooManyRequests'];
+    public const RESPONSE_REFS = ['401' => 'Unauthorized', '403' => 'Forbidden', '404' => 'NotFound', '413' => 'PayloadTooLarge', '422' => 'ValidationError', '429' => 'TooManyRequests'];
 
     protected static function responses(): array
     {
@@ -454,6 +456,7 @@ class OpenApiSpec
             'Unauthorized' => $error('Token ausente, inválido, de usuário bloqueado ou excluído, ou de conta suspensa.', ['message' => 'Não autenticado.']),
             'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta ou o usuário parados (`code: inactive` ou `awaiting_plan`).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
             'NotFound' => $error('Envelope inexistente ou de outra conta, endpoint errado, tipo de documento inválido ou documento ainda não concluído.', ['message' => 'Envelope não encontrado.']),
+            'PayloadTooLarge' => $error('O pedido inteiro, com os arquivos, passa de 30 MB. Nada foi criado.', ['message' => ErrorPage::TOO_LARGE]),
             'ValidationError' => $error('Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`).', ['message' => 'Escolha a forma de autenticação de Maria Souza.', 'errors' => ['envelope' => ['Escolha a forma de autenticação de Maria Souza.']]]),
             'TooManyRequests' => $error('Limite de 120 requisições por minuto atingido. Espere `Retry-After` segundos.', ['message' => 'Limite de requisições atingido. Tente de novo em 42 s.'], self::rateHeaders() + [
                 'Retry-After' => ['$ref' => '#/components/headers/Retry-After'],
@@ -527,8 +530,9 @@ class OpenApiSpec
                         'channels' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
                         'auth_methods' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
                         'file_types' => ['type' => 'array', 'items' => ['type' => 'string']],
-                        'max_files' => ['type' => 'integer'],
-                        'max_file_mb' => ['type' => 'integer'],
+                        'max_files' => ['type' => 'integer', 'description' => 'Arquivos por envelope.'],
+                        'max_file_mb' => ['type' => 'integer', 'description' => 'Tamanho máximo de cada arquivo, em MB.'],
+                        'max_total_mb' => ['type' => 'integer', 'description' => 'Tamanho máximo do pedido de criação inteiro, com todos os arquivos, em MB.'],
                     ]],
                     'features' => ['type' => 'object', 'description' => 'Funcionalidades do plano que mudam o envio.', 'properties' => collect(AccountApiController::FEATURES)->mapWithKeys(fn ($k) => [$k => ['type' => 'boolean']])->all()],
                     'links' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string', 'format' => 'uri', 'description' => 'Plano e cobrança no app.'], 'connected_apps' => ['type' => 'string', 'format' => 'uri', 'description' => 'Aplicativos conectados, em Configurações › API.']]],
@@ -832,7 +836,7 @@ class OpenApiSpec
                     'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o nome do primeiro documento, sem a extensão (como na tela Preparar).'],
                     'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
                     'signing_order' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` segue a ordem de `routing_order` (um de cada vez); `0` envia a todos ao mesmo tempo.'],
-                    'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
+                    'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada e **30 MB no pedido inteiro** (acima disso, `413`). Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
                     'recipients' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/RecipientInput'], 'description' => 'De 1 a 50 destinatários, como `recipients[0][name]`, `recipients[0][email]`...'],
                     'fields' => ['type' => 'array', 'maxItems' => EnvelopeApiController::MAX_FIELDS, 'items' => ['$ref' => '#/components/schemas/FieldInput'], 'description' => 'Campos posicionados (opcional com `auth_method`), como `fields[0][type]`... Campo que ninguém conseguiria preencher (página que o documento não tem, fora da folha) é recusado com `422`.'],
                     'send' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` envia logo depois de criar; `0` deixa como rascunho.'],
@@ -1011,8 +1015,9 @@ class OpenApiSpec
                     ['key' => 'sms', 'label' => Recipient::AUTH_METHODS['sms'] ?? 'sms', 'available' => false, 'reason' => 'O envio de códigos por SMS não está incluído no seu plano.'],
                 ],
                 'file_types' => ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'],
-                'max_files' => 10,
-                'max_file_mb' => 25,
+                'max_files' => SendingCapabilities::MAX_FILES,
+                'max_file_mb' => SendingCapabilities::MAX_FILE_MB,
+                'max_total_mb' => SendingCapabilities::MAX_TOTAL_MB,
             ],
             'features' => ['signer_attachments' => true, 'docx_conversion' => true, 'reminders' => false, 'templates' => true, 'access_code' => false],
             'links' => ['plan' => self::appUrl().'/configuracoes/plano', 'connected_apps' => self::appUrl().'/configuracoes/api?tab=aplicativos'],

@@ -57,6 +57,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   esconde a ação (`EnvelopeActions.ts`) (28/11/2026).
 - Na correção, quem já assinou fica como está também na conferência de Preparar (`validate()` pula os cartões
   travados), como no servidor (`sendErrors` só confere a autenticação dos pendentes) (28/11/2026).
+- Arquivos: até 10 por envelope, 25 MB cada e 30 MB no mesmo pedido (22/12/2026). As telas enviam um arquivo por pedido; a
+  API e os apps, todos juntos, e recebem os três limites em `capabilities` (`max_files`, `max_file_mb`, `max_total_mb`) e o
+  413 com o motivo (`docs/instalacao.md` › Limites do envio).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
 - **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".

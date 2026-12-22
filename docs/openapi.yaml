@@ -149,6 +149,7 @@ paths:
                       - "docx"
                     max_files: 10
                     max_file_mb: 25
+                    max_total_mb: 30
                   features:
                     signer_attachments: true
                     docx_conversion: true
@@ -409,6 +410,8 @@ paths:
           "$ref": "#/components/responses/Unauthorized"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
         "422":
           "$ref": "#/components/responses/ValidationError"
         "429":
@@ -1982,6 +1985,19 @@ components:
             "$ref": "#/components/schemas/Error"
           example:
             message: "Envelope não encontrado."
+    PayloadTooLarge:
+      description: "O pedido inteiro, com os arquivos, passa de 30 MB. Nada foi criado."
+      headers:
+        X-RateLimit-Limit:
+          "$ref": "#/components/headers/X-RateLimit-Limit"
+        X-RateLimit-Remaining:
+          "$ref": "#/components/headers/X-RateLimit-Remaining"
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/Error"
+          example:
+            message: "O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez."
     ValidationError:
       description: "Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`)."
       headers:
@@ -2187,8 +2203,13 @@ components:
                 type: "string"
             max_files:
               type: "integer"
+              description: "Arquivos por envelope."
             max_file_mb:
               type: "integer"
+              description: "Tamanho máximo de cada arquivo, em MB."
+            max_total_mb:
+              type: "integer"
+              description: "Tamanho máximo do pedido de criação inteiro, com todos os arquivos, em MB."
         features:
           type: "object"
           description: "Funcionalidades do plano que mudam o envio."
@@ -3208,7 +3229,7 @@ components:
           items:
             type: "string"
             format: "binary"
-          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422)."
+          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada e **30 MB no pedido inteiro** (acima disso, `413`). Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422)."
         recipients:
           type: "array"
           minItems: 1
