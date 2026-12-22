@@ -16,7 +16,7 @@ import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import AccountFormDrawer from './AccountFormDrawer.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
-import { confirmBulkDeleteAccounts, confirmBulkSuspend, confirmDeleteAccount, confirmSuspend } from './accountActions';
+import { confirmBulkDeleteAccounts, confirmBulkSuspend, confirmDeleteAccount, confirmSuspend, reactivate } from './accountActions';
 import { useConfirm } from '@/composables/useConfirm';
 import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
@@ -66,13 +66,12 @@ function bulk(action: string) {
     router.post(route('superadmin.accounts.bulk'), { action, ids: selected.value }, { preserveScroll: true, onSuccess: () => (selected.value = []) });
 }
 const allChecked = computed({ get: () => !!props.accounts.data.length && selected.value.length === props.accounts.data.length, set: (v: boolean) => (selected.value = v ? props.accounts.data.map((a) => a.id) : []) });
-const post = (name: string, id: number) => () => router.post(route(name, id), {}, { preserveScroll: true });
 const menu = (a: AccountRow) => [
     { label: 'Abrir conta', action: () => router.visit(route('superadmin.accounts.show', a.id)) },
     { label: 'Editar', action: () => open(a) },
     { label: 'Ver usuários', hidden: !props.canUsers, action: () => router.visit(route('superadmin.users.index', { account: a.id })) },
     { divider: true, label: '' },
-    { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: a.status === 'active' ? () => ask(confirmSuspend(a)) : post('superadmin.accounts.status', a.id) },
+    { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: () => (a.status === 'active' ? ask(confirmSuspend(a)) : reactivate(a.id)) },
     { label: 'Excluir', danger: true, action: () => ask(confirmDeleteAccount(a)) },
 ];
 const views = computed(() => [

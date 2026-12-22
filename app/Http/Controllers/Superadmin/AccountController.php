@@ -234,14 +234,13 @@ class AccountController extends Controller
         return back()->with('success', 'Dias grátis estendidos até '.Dates::date($until).($reactivate ? '; a conta voltou a funcionar.' : '.'));
     }
 
-    protected function rules(?Account $account = null): array
+    protected function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:150'],
             'document' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:190'],
             'plan_id' => ['nullable', 'exists:plans,id'],
-            'status' => ['nullable', 'in:active,suspended'],
             'custom_limits' => ['nullable', 'array'],
             'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
             'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
@@ -270,11 +269,18 @@ class AccountController extends Controller
         return back()->with('success', 'Conta criada.');
     }
 
+    /**
+     * Cadastro, limites próprios e funcionalidades da conta: só o que veio no pedido. O plano muda só pela assinatura
+     * (BillingController::subscribe) e a situação, por Suspender e Reativar.
+     */
     public function update(Request $request, Account $account, FeatureManager $features)
     {
-        $data = $request->validate($this->rules($account));
-        $limits = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all();
-        $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null] + (isset($data['status']) ? ['status' => $data['status']] : []));
+        $data = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:150']] + collect($this->rules())->except('plan_id')->all());
+        $changes = collect($data)->only(['name', 'document', 'email'])->all();
+        if ($request->has('custom_limits')) {
+            $changes['custom_limits'] = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all() ?: null;
+        }
+        $account->update($changes);
 
         // Só as funcionalidades do app: um ajuste de conta num módulo do Superadmin (`superadmin.*`) valeria para a equipe
         // inteira da conta da operação.
@@ -286,12 +292,27 @@ class AccountController extends Controller
         return back()->with('success', 'Conta atualizada.');
     }
 
-    public function toggleStatus(Account $account)
+    /**
+     * Suspender ou Reativar, conforme a situação que a tela mostrava: numa página aberta há tempo, o botão nunca faz o
+     * contrário do que diz.
+     */
+    public function setStatus(Request $request, Account $account)
     {
-        $suspend = $account->status === 'active';
-        $account->update(['status' => $suspend ? 'suspended' : 'active', 'suspended_at' => $suspend ? now() : null]);
+        $to = $request->input('status');
+        if (! in_array($to, ['active', 'suspended'], true)) {
+            return back()->with('error', 'Nada mudou: recarregue a página e tente de novo.');
+        }
+        if (! $this->changeStatus($account, $to)) {
+            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : 'A conta já estava suspensa ('.AccountSignals::suspensionReason($account).').');
+        }
 
-        return back()->with('success', $suspend ? 'Conta suspensa.' : 'Conta reativada.');
+        return back()->with('success', $to === 'active' ? 'Conta reativada.' : 'Conta suspensa.');
+    }
+
+    /** Muda a situação; na conta que já está assim não mexe em nada (a suspensa por atraso ainda volta quando pagar). */
+    protected function changeStatus(Account $account, string $to): bool
+    {
+        return $account->status !== $to && $account->update(['status' => $to, 'suspended_at' => $to === 'suspended' ? now() : null]);
     }
 
     /** Exclusão definitiva da conta, com tudo o que é dela (Erasure::account). */
@@ -313,8 +334,8 @@ class AccountController extends Controller
         foreach ($q->get() as $a) {
             try {
                 match ($data['action']) {
-                    'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
-                    'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
+                    'suspend' => $this->changeStatus($a, 'suspended'),
+                    'activate' => $this->changeStatus($a, 'active'),
                     'delete' => $erasure->account($a),
                 };
                 $n++;

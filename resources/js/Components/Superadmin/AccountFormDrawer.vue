@@ -55,8 +55,9 @@ watch(open, (v) => {
 });
 function submit() {
     const o = { preserveScroll: true, onSuccess: () => (open.value = false) };
-    if (props.account) form.put(route('superadmin.accounts.update', props.account.id), o);
-    else form.post(route('superadmin.accounts.store'), o);
+    // O plano só vai na conta nova (na existente, ele muda pela assinatura).
+    if (props.account) form.transform(({ name, document, email, custom_limits }) => ({ name, document, email, custom_limits })).put(route('superadmin.accounts.update', props.account.id), o);
+    else form.transform((d) => d).post(route('superadmin.accounts.store'), o);
 }
 </script>
 

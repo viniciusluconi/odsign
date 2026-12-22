@@ -369,7 +369,7 @@ class AsaasIntegrationTest extends TestCase
         // Suspensa manualmente pelo Superadmin: pagamento não reativa.
         $manual = Account::factory()->create(['asaas_customer_id' => 'cus_2']);
         Payment::create(['account_id' => $manual->id, 'value' => 10, 'due_date' => now()->subDays(10), 'status' => 'overdue', 'asaas_payment_id' => 'pay_3']);
-        $this->post(route('superadmin.accounts.status', $manual));
+        $this->post(route('superadmin.accounts.status', $manual), ['status' => 'suspended']);
         $this->assertSame('suspended', $manual->fresh()->status);
         $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_3', 'customer' => 'cus_2', 'status' => 'RECEIVED'])->assertOk();
         $this->assertSame('suspended', $manual->fresh()->status);

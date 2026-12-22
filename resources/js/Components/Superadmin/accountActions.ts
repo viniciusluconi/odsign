@@ -8,7 +8,7 @@ const SUSPEND_EFFECT = [
     'Para voltar, use Reativar: as pessoas entram de novo, mas as sessões encerradas não voltam.',
 ];
 
-/** Suspender uma conta (AccountController::toggleStatus). */
+/** Suspender uma conta: o pedido leva a situação escolhida (AccountController::setStatus), nunca "inverter". */
 export function confirmSuspend(a: { id: number; name: string; plan?: string | null }, done?: () => void): ConfirmRequest {
     return {
         title: `Suspender ${a.name}?`,
@@ -16,9 +16,12 @@ export function confirmSuspend(a: { id: number; name: string; plan?: string | nu
         body: SUSPEND_EFFECT,
         confirm: 'Suspender conta',
         danger: true,
-        run: (close) => router.post(route('superadmin.accounts.status', a.id), {}, { preserveScroll: true, onFinish: () => (close(), done?.()) }),
+        run: (close) => router.post(route('superadmin.accounts.status', a.id), { status: 'suspended' }, { preserveScroll: true, onFinish: () => (close(), done?.()) }),
     };
 }
+
+/** Reativar uma conta: sem confirmação, porque só devolve o acesso. */
+export const reactivate = (id: number) => router.post(route('superadmin.accounts.status', id), { status: 'active' }, { preserveScroll: true });
 
 /** Suspender várias de uma vez (lote da lista de Clientes). */
 export function confirmBulkSuspend(ids: number[], done?: () => void): ConfirmRequest {

@@ -27,7 +27,7 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
-import { confirmDeleteAccount, confirmSuspend } from '@/Components/Superadmin/accountActions';
+import { confirmDeleteAccount, confirmSuspend, reactivate } from '@/Components/Superadmin/accountActions';
 import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { useConfirm } from '@/composables/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
@@ -72,9 +72,8 @@ const subOpen = ref(false);
 const courtesy = ref(false);
 const payOpen = ref(false);
 const self = computed(() => ({ id: props.account.id, name: props.account.name }));
-const base = () => ({ name: props.account.name, document: props.account.document, email: props.account.email, plan_id: props.account.plan_id, custom_limits: props.account.custom_limits });
 function saveFeatures(values: Record<string, string>) {
-    router.put(route('superadmin.accounts.update', props.account.id), { ...base(), features: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])) } as Record<string, any>, { preserveScroll: true });
+    router.put(route('superadmin.accounts.update', props.account.id), { features: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])) } as Record<string, any>, { preserveScroll: true });
 }
 function openUser(u?: UserRow) {
     editingUser.value = u ?? null;
@@ -101,7 +100,7 @@ const actions = computed(() => [
     { label: 'Ver usuários na lista geral', hidden: !props.can.users, action: () => router.visit(route('superadmin.users.index', { account: props.account.id })) },
     { label: 'Ver tudo no Log', action: () => router.visit(route('superadmin.activity', { account: props.account.id, period: 'all' })) },
     { divider: true, label: '' },
-    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : router.post(route('superadmin.accounts.status', props.account.id), {}, { preserveScroll: true })) },
+    { label: props.account.status === 'active' ? 'Suspender conta' : 'Reativar conta', danger: props.account.status === 'active', action: () => (props.account.status === 'active' ? ask(confirmSuspend(props.account)) : reactivate(props.account.id)) },
     { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account)) },
 ]);
 const customLimits = computed(() => Object.values(props.account.custom_limits ?? {}).some((v) => v !== null));

@@ -159,4 +159,67 @@ class SuperadminAccountActionsTest extends TestCase
         $this->assertTrue(ActivityLog::where('action', 'impersonate_expired')->where('user_id', $this->sa->id)->exists());
         $this->get(route('superadmin.dashboard'))->assertOk();
     }
+
+    public function test_a_page_left_open_changes_only_what_was_edited_on_it(): void
+    {
+        $old = Plan::factory()->create(['price' => 0]);
+        $new = Plan::factory()->create(['price' => 69.9, 'max_envelopes_month' => 60]);
+        $acc = Account::factory()->create(['name' => 'Cliente', 'plan_id' => $old->id]);
+        $page = $this->get(route('superadmin.accounts.show', $acc))->viewData('page')['props']['account'];
+
+        // Com a página aberta, o cliente contrata outro plano e a equipe muda o limite da conta.
+        app(BillingService::class)->subscribe($acc->fresh(), $new);
+        $acc->fresh()->update(['custom_limits' => ['max_users' => 9]]);
+
+        // A gaveta Editar grava o CNPJ; o plano muda só pela assinatura, ainda que venha no pedido.
+        $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente', 'document' => '12.345.678/0001-90', 'email' => null, 'plan_id' => $page['plan_id'], 'custom_limits' => ['max_users' => 9]])->assertSessionHas('success');
+        $acc->refresh();
+        $this->assertSame('12.345.678/0001-90', $acc->document);
+        $this->assertSame($new->id, $acc->plan_id);
+        $this->assertSame(60, $acc->limit('max_envelopes_month'));
+
+        // Salvar as funcionalidades não mexe no cadastro nem nos limites.
+        $this->put(route('superadmin.accounts.update', $acc), ['features' => ['templates' => false]])->assertSessionHas('success');
+        $acc->refresh();
+        $this->assertSame(['Cliente', '12.345.678/0001-90', $new->id, ['max_users' => 9]], [$acc->name, $acc->document, $acc->plan_id, $acc->custom_limits]);
+        $this->assertFalse(FeatureOverride::where(['scope' => 'account', 'scope_id' => $acc->id, 'feature_key' => 'templates'])->sole()->enabled);
+    }
+
+    public function test_suspend_and_reactivate_do_what_the_page_showed(): void
+    {
+        $acc = Account::factory()->create();
+        $go = fn (?string $status) => $this->post(route('superadmin.accounts.status', $acc), array_filter(['status' => $status]));
+
+        $go('suspended')->assertSessionHas('success', 'Conta suspensa.');
+        $since = $acc->fresh()->suspended_at;
+        $this->assertNotNull($since);
+
+        // Outra pessoa já tinha suspendido: na página antiga, Suspender continua a dizer Suspender, e nada muda.
+        $this->travel(5)->minutes();
+        $go('suspended')->assertSessionHas('success', 'A conta já estava suspensa (pela equipe).');
+        $this->assertSame('suspended', $acc->fresh()->status);
+        $this->assertEquals($since, $acc->fresh()->suspended_at);
+        // A página carregada antes desta regra não diz a situação: nada muda.
+        $go(null)->assertSessionHas('error');
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        $go('active')->assertSessionHas('success', 'Conta reativada.');
+        $go('active')->assertSessionHas('success', 'A conta já estava ativa.');
+        $this->assertSame('active', $acc->fresh()->status);
+        $this->assertNull($acc->fresh()->suspended_at);
+    }
+
+    public function test_suspending_an_overdue_account_again_keeps_the_automatic_return(): void
+    {
+        $acc = Account::factory()->create();
+        $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+        app(BillingService::class)->suspendOverdue(7);
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        // No lote com outras contas, quem já estava suspensa por atraso não muda.
+        $this->travel(1)->hours();
+        $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
+        app(BillingService::class)->markPaid($charge->fresh());
+        $this->assertSame('active', $acc->fresh()->status);
+    }
 }

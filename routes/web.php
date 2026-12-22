@@ -318,7 +318,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/contas', [Superadmin\AccountController::class, 'store'])->name('accounts.store');
             Route::get('/contas/{account}', [Superadmin\AccountController::class, 'show'])->name('accounts.show');
             Route::put('/contas/{account}', [Superadmin\AccountController::class, 'update'])->name('accounts.update');
-            Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'toggleStatus'])->name('accounts.status');
+            Route::post('/contas/{account}/status', [Superadmin\AccountController::class, 'setStatus'])->name('accounts.status');
             Route::delete('/contas/{account}', [Superadmin\AccountController::class, 'destroy'])->name('accounts.destroy');
             Route::post('/contas/lote', [Superadmin\AccountController::class, 'bulk'])->name('accounts.bulk');
         });

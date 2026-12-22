@@ -38,7 +38,7 @@ class SuperadminTest extends TestCase
         $this->put(route('superadmin.accounts.update', $acc), ['name' => 'Cliente SA 2', 'plan_id' => $plan->id, 'custom_limits' => ['max_users' => 3]])->assertSessionHas('success');
         $this->assertSame(3, $acc->fresh()->limit('max_users'));
 
-        $this->post(route('superadmin.accounts.status', $acc));
+        $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended']);
         $this->assertSame('suspended', $acc->fresh()->status);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertOk();
