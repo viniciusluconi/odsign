@@ -4,13 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\EnvelopeBatch;
 use App\Models\User;
+use App\Services\Mobile\DeviceSessions;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Rotas que não tinham teste: encerrar as sessões de um usuário pelo Superadmin (superadmin.users.sessions) e cancelar
- * um envio em massa em andamento (batches.cancel), com quem pode e quem não pode.
+ * Encerrar as sessões de um usuário pelo Superadmin (UserSessions: os navegadores e os apps do celular) e cancelar um envio
+ * em massa em andamento (batches.cancel), com quem pode e quem não pode.
  */
 class SessionsAndBatchCancelTest extends TestCase
 {
@@ -30,6 +31,68 @@ class SessionsAndBatchCancelTest extends TestCase
         $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count(), 'as sessões da pessoa caem');
         $this->assertSame(1, DB::table('sessions')->where('user_id', $other->id)->count(), 'as dos outros ficam');
         $this->assertNotSame('lembrar-antigo', $user->fresh()->remember_token, 'o "lembrar de mim" deixa de valer');
+    }
+
+    /** Situação do pedido do app do celular com o token do aparelho. */
+    protected function phone(string $token): int
+    {
+        auth()->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$token])->getJson('/api/app/me')->getStatusCode();
+    }
+
+    /** Volta a ser a equipe, no navegador. */
+    protected function asTeam(User $sa): static
+    {
+        auth()->forgetGuards();
+
+        return $this->withHeaders(['Authorization' => ''])->actingAs($sa);
+    }
+
+    public function test_ending_sessions_and_a_new_password_also_disconnect_the_phone_apps(): void
+    {
+        $user = User::factory()->create();
+        $sa = User::factory()->superadmin()->create();
+        $connect = fn () => app(DeviceSessions::class)->open($user, 'password', ['platform' => 'android', 'name' => 'Celular da Bia'])['token'];
+        $browser = fn () => DB::table('sessions')->insert(['id' => 'site', 'user_id' => $user->id, 'ip_address' => '203.0.113.9', 'user_agent' => 'teste', 'payload' => '', 'last_activity' => now()->subHour()->timestamp]);
+        $token = $connect();
+        $browser();
+
+        // A página do usuário lista os navegadores e os aparelhos dos apps.
+        $this->asTeam($sa)->get(route('superadmin.users.show', $user))->assertInertia(fn ($p) => $p->where('stats.sessions', 2)->has('sessions', 2)
+            ->where('sessions.0.app', 'App do Android')->where('sessions.0.agent', 'Celular da Bia')->where('sessions.1.app', null)->where('sessions.1.ip', '203.0.113.9'));
+
+        $this->assertSame(200, $this->phone($token));
+        $this->asTeam($sa)->post(route('superadmin.users.sessions', $user))->assertSessionHas('success', 'Sessões encerradas.');
+        $this->assertSame(401, $this->phone($token), 'o app do celular entra de novo');
+        $this->asTeam($sa)->get(route('superadmin.users.show', $user))->assertInertia(fn ($p) => $p->where('stats.sessions', 0)->has('sessions', 0));
+
+        // Em lote e quando a equipe define uma senha nova, também.
+        $token = $connect();
+        $this->asTeam($sa)->post(route('superadmin.users.bulk'), ['action' => 'logout', 'ids' => [$user->id]])->assertSessionHas('success');
+        $this->assertSame(401, $this->phone($token));
+        $token = $connect();
+        $browser();
+        $data = ['name' => $user->name, 'email' => $user->email, 'account_id' => $user->account_id, 'role' => 'admin', 'status' => 'active'];
+        $this->asTeam($sa)->put(route('superadmin.users.update', $user), $data)->assertSessionHas('success');
+        $this->assertSame(200, $this->phone($token), 'editar sem trocar a senha não desconecta ninguém');
+        $this->asTeam($sa)->put(route('superadmin.users.update', $user), $data + ['password' => 'senha-nova'])->assertSessionHas('success');
+        $this->assertSame(401, $this->phone($token));
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
+    }
+
+    public function test_a_blocked_person_leaves_the_site_and_the_app_waits_for_the_unblock(): void
+    {
+        $user = User::factory()->create();
+        $sa = User::factory()->superadmin()->create();
+        $token = app(DeviceSessions::class)->open($user, 'password', ['platform' => 'ios', 'name' => 'iPhone'])['token'];
+        DB::table('sessions')->insert(['id' => 'site', 'user_id' => $user->id, 'ip_address' => '203.0.113.9', 'user_agent' => 'teste', 'payload' => '', 'last_activity' => now()->timestamp]);
+
+        $this->asTeam($sa)->post(route('superadmin.users.bulk'), ['action' => 'block', 'ids' => [$user->id]]);
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
+        $this->assertSame(403, $this->phone($token), 'o app mostra que o acesso está suspenso');
+        $this->asTeam($sa)->post(route('superadmin.users.bulk'), ['action' => 'unblock', 'ids' => [$user->id]]);
+        $this->assertSame(200, $this->phone($token));
     }
 
     public function test_cancel_stops_the_rows_not_sent_and_only_for_who_can(): void

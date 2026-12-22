@@ -12,9 +12,10 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\User;
+use App\Models\UserDevice;
+use App\Services\Auth\UserSessions;
 use App\Services\Erasure;
 use App\Services\FeatureManager;
-use App\Services\Firebase\FirebaseSessions;
 use App\Services\PhoneVerification;
 use App\Support\Dates;
 use App\Support\Phone;
@@ -102,17 +103,31 @@ class UserController extends Controller
                 'account_status' => $user->account?->status,
             ],
             'stats' => [
-                'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
+                'sessions' => DB::table('sessions')->where('user_id', $user->id)->count() + UserDevice::where('user_id', $user->id)->count(),
                 'envelopes_sent' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->whereNotNull('sent_at')->count(),
                 'envelopes_month' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->where('sent_at', '>=', Dates::monthStart())->count(),
             ],
-            'sessions' => DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
-                ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]),
+            'sessions' => self::sessions($user),
             // Por que cada funcionalidade vale o que vale para a pessoa (ajuste dela, da conta, do plano ou o padrão global).
             'featureRows' => $this->featureRows($user, app(FeatureManager::class)),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
             'roles' => User::ROLES,
         ]);
+    }
+
+    /**
+     * Onde a pessoa está conectada, do uso mais recente para o mais antigo: os navegadores e os aparelhos dos apps.
+     *
+     * @return list<array{id: string, app: string|null, ip: string|null, agent: string, last_activity: string|null}>
+     */
+    protected static function sessions(User $user): array
+    {
+        $browsers = DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
+            ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'app' => null, 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]);
+        $devices = UserDevice::where('user_id', $user->id)->with('token:id,last_used_at')->get()
+            ->map(fn (UserDevice $d) => ['id' => 'app-'.$d->id, 'app' => $d->platform === 'android' ? 'App do Android' : 'App do iPhone', 'ip' => null, 'agent' => (string) $d->name, 'last_activity' => ($d->token?->last_used_at ?? $d->last_seen_at)?->toIso8601String()]);
+
+        return $browsers->concat($devices)->sortByDesc('last_activity')->values()->all();
     }
 
     /**
@@ -156,7 +171,7 @@ class UserController extends Controller
         return back()->with('success', 'Usuário criado.');
     }
 
-    public function update(Request $request, User $user)
+    public function update(Request $request, User $user, UserSessions $sessions, Erasure $erasure)
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -176,12 +191,21 @@ class UserController extends Controller
         if (empty($data['password'])) {
             unset($data['password']);
         }
-        $user->update($data);
-        if ($data['status'] === 'blocked') {
-            $this->killSessions($user);
+        $move = (int) $data['account_id'] !== (int) $user->account_id;
+        $from = $user->account?->name;
+        $heir = DB::transaction(function () use ($user, $data, $move, $erasure) {
+            $heir = $move ? $erasure->moveUser($user, Account::findOrFail($data['account_id'])) : null;
+            $user->update($data);
+
+            return $heir;
+        });
+        if ($move || isset($data['password'])) {
+            $sessions->end($user);
+        } elseif ($data['status'] === 'blocked') {
+            $sessions->end($user, devices: false);
         }
 
-        return back()->with('success', 'Usuário atualizado.');
+        return back()->with('success', 'Usuário atualizado.'.($heir ? " Os envelopes e modelos ficaram em {$from}, com {$heir->name}." : ''));
     }
 
     public function sendReset(User $user)
@@ -197,38 +221,41 @@ class UserController extends Controller
         return back()->with('success', "Link de redefinição enviado para {$user->email}.");
     }
 
-    public function logoutSessions(User $user)
+    public function logoutSessions(User $user, UserSessions $sessions)
     {
-        $this->killSessions($user);
+        $sessions->end($user);
 
         return back()->with('success', 'Sessões encerradas.');
     }
 
-    protected function block(User $user): void
+    protected function block(User $user, UserSessions $sessions): void
     {
         $user->update(['status' => 'blocked']);
-        $this->killSessions($user);
+        $sessions->end($user, devices: false);
     }
 
-    protected function erase(User $user, Erasure $erasure): void
+    protected function erase(User $user, Erasure $erasure, UserSessions $sessions): void
     {
-        $this->killSessions($user);
+        // Os aparelhos saem com o usuário.
+        $sessions->end($user, devices: false);
         $erasure->user($user, $erasure->heirFor($user));
     }
 
-    protected function killSessions(User $user): void
+    /** Mover de conta (Erasure::moveUser). Quem já está nela não muda. */
+    protected function move(User $user, Account $to, Erasure $erasure, UserSessions $sessions): void
     {
-        DB::table('sessions')->where('user_id', $user->id)->delete();
-        $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
-        app(FirebaseSessions::class)->revoke($user);
+        if ((int) $user->account_id !== $to->id) {
+            $erasure->moveUser($user, $to);
+            $sessions->end($user);
+        }
     }
 
     /** Exclusão definitiva: os envelopes, modelos e pastas passam para o administrador da conta (Erasure::user). */
-    public function destroy(Request $request, User $user, Erasure $erasure)
+    public function destroy(Request $request, User $user, Erasure $erasure, UserSessions $sessions)
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         abort_if($user->is_superadmin && ! feature('superadmin.team', $request->user()), 403, 'Superadmins são gerenciados em Equipe.');
-        $this->killSessions($user);
+        $sessions->end($user, devices: false);
         $heir = $erasure->heirFor($user);
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
         $erasure->user($user, $heir);
@@ -240,7 +267,7 @@ class UserController extends Controller
             : back()->with('success', $msg);
     }
 
-    public function bulk(Request $request, Erasure $erasure)
+    public function bulk(Request $request, Erasure $erasure, UserSessions $sessions)
     {
         $data = $request->validate([
             'action' => ['required', Rule::in(['block', 'unblock', 'delete', 'move', 'logout'])],
@@ -248,24 +275,25 @@ class UserController extends Controller
             'account_id' => ['nullable', 'required_if:action,move', 'exists:accounts,id'],
         ]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->id);
+        $to = $data['action'] === 'move' ? Account::findOrFail($data['account_id']) : null;
         $n = 0;
         $skipped = 0;
         foreach (User::query()->where('is_superadmin', false)->whereIn('id', $ids)->get() as $u) {
             try {
                 match ($data['action']) {
-                    'block' => $this->block($u),
+                    'block' => $this->block($u, $sessions),
                     'unblock' => $u->update(['status' => 'active']),
-                    'delete' => $this->erase($u, $erasure),
-                    'move' => $u->update(['account_id' => $data['account_id']]),
-                    'logout' => $this->killSessions($u),
+                    'delete' => $this->erase($u, $erasure, $sessions),
+                    'move' => $this->move($u, $to, $erasure, $sessions),
+                    'logout' => $sessions->end($u),
                 };
                 $n++;
             } catch (ValidationException) {
                 $skipped++;
             }
         }
-        $msg = $data['action'] === 'delete' ? "{$n} usuário(s) excluído(s)." : "{$n} usuário(s) atualizado(s).";
+        $done = ['delete' => 'excluído(s)', 'move' => 'movido(s)'][$data['action']] ?? 'atualizado(s)';
 
-        return back()->with('success', $msg.($skipped ? " {$skipped} com envelopes e sem outro usuário na conta não foi(ram) excluído(s)." : ''));
+        return back()->with('success', "{$n} usuário(s) {$done}.".($skipped ? " {$skipped} com envelopes e sem outro usuário na conta não foi(ram) {$done}." : ''));
     }
 }

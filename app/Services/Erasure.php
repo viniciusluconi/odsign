@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Jobs\CancelAsaasSubscription;
 use App\Models\Account;
+use App\Models\ActivityLog;
+use App\Models\ApiToken;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
 use App\Models\Folder;
@@ -16,7 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Exclusão definitiva (02/12/2026): nada vai para a lixeira nem pode ser desfeito. Envelope, usuário e conta saem do
- * banco e do armazenamento; os envios já feitos continuam contando no limite do mês (DeletedEnvelopeSend).
+ * banco e do armazenamento; os envios já feitos continuam contando no limite do mês (DeletedEnvelopeSend). Também a mudança
+ * de conta de uma pessoa, que deixa os envelopes dela na conta pela mesma regra.
  */
 class Erasure
 {
@@ -47,15 +50,8 @@ class Erasure
     public function user(User $user, ?User $heir): void
     {
         $heir = $heir && $heir->id !== $user->id && $heir->account_id === $user->account_id ? $heir : null;
-        $owns = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        if ($owns && ! $heir) {
-            throw ValidationException::withMessages(['user' => 'Este usuário tem envelopes e a conta não tem outro administrador para recebê-los.']);
-        }
         DB::transaction(function () use ($user, $heir) {
-            if ($heir) {
-                Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->update(['sender_id' => $heir->id]);
-                Folder::withoutGlobalScopes()->where('user_id', $user->id)->update(['user_id' => $heir->id]);
-            }
+            $this->handOver($user, $heir, ['user' => 'Este usuário tem envelopes e a conta não tem outro administrador para recebê-los.']);
             $user->delete();
         });
         if ($user->avatar_path) {
@@ -63,14 +59,65 @@ class Erasure
         }
     }
 
-    /** Quem recebe os envelopes de um usuário excluído pelo Superadmin: o administrador ativo da conta (o dono). */
-    public function heirFor(User $user): ?User
+    /**
+     * Muda a pessoa de conta: ela leva só o próprio acesso. Os envelopes, modelos e pastas ficam na conta, com quem continua
+     * nela (heirFor), e os tokens da API que ela criou deixam de valer. Com envelopes e sem ninguém para recebê-los, ela não
+     * sai. Quem chama encerra as sessões (UserSessions). Devolve quem recebeu (null: não havia o que passar).
+     */
+    public function moveUser(User $user, Account $to): ?User
     {
-        if (! $user->account_id) {
-            return null;
+        $from = $user->account;
+
+        return DB::transaction(function () use ($user, $from, $to) {
+            $heir = $this->handOver($user, $this->heirFor($user), ['account_id' => "{$user->name} tem envelopes, e a conta {$from?->name} não tem outra pessoa para ficar com eles. Crie outro usuário nela antes."], $to->id);
+            // Antes da mudança: o registro fica no histórico da conta de onde a pessoa sai.
+            ActivityLog::record('user_moved', $user, array_filter(['de' => $from?->name, 'para' => $to->name, 'envelopes ficam com' => $heir?->name]), "{$user->name}, de ".($from?->name ?? 'sem conta')." para {$to->name}");
+            ApiToken::personal()->where('user_id', $user->id)->get()->each->delete();
+            $user->update(['account_id' => $to->id]);
+
+            return $heir;
+        });
+    }
+
+    /**
+     * Passa os envelopes, modelos e pastas da pessoa a quem fica, em cada conta onde ela os tem (menos $except), e nunca a
+     * alguém de outra conta. $heir recebe os da conta atual dela; nas outras (de onde ela já saiu), o administrador de lá.
+     * Sem ninguém para receber envelopes, recusa com $refusal.
+     *
+     * @param  array<string, string>  $refusal
+     */
+    protected function handOver(User $user, ?User $heir, array $refusal, ?int $except = null): ?User
+    {
+        $envelopes = fn () => Envelope::withoutGlobalScopes()->where('sender_id', $user->id);
+        $folders = fn () => Folder::withoutGlobalScopes()->where('user_id', $user->id);
+        $received = null;
+        foreach ($envelopes()->distinct()->pluck('account_id')->merge($folders()->distinct()->pluck('account_id'))->unique()->reject(fn ($id) => (int) $id === $except) as $account) {
+            $to = (int) $account === (int) $user->account_id ? $heir : $this->heirIn((int) $account, $user);
+            if (! $to && $envelopes()->where('account_id', $account)->exists()) {
+                throw ValidationException::withMessages($refusal);
+            }
+            if (! $to) {
+                $folders()->where('account_id', $account)->delete(); // sem envelopes dela na conta, estão vazias
+
+                continue;
+            }
+            $envelopes()->where('account_id', $account)->update(['sender_id' => $to->id]);
+            $folders()->where('account_id', $account)->update(['user_id' => $to->id]);
+            $received = $to === $heir ? $heir : $received;
         }
 
-        return User::where('account_id', $user->account_id)->whereKeyNot($user->id)->where('is_superadmin', false)
+        return $received;
+    }
+
+    /** Quem recebe os envelopes de quem sai da conta pelo Superadmin (excluído ou movido): o administrador ativo dela (o dono). */
+    public function heirFor(User $user): ?User
+    {
+        return $user->account_id ? $this->heirIn((int) $user->account_id, $user) : null;
+    }
+
+    protected function heirIn(int $account, User $leaving): ?User
+    {
+        return User::where('account_id', $account)->whereKeyNot($leaving->id)->where('is_superadmin', false)
             ->orderByRaw("case when role = 'admin' and status = 'active' then 0 when role = 'admin' then 1 else 2 end")->orderBy('id')->first();
     }
 
@@ -87,7 +134,11 @@ class Erasure
         $asaas = Subscription::where('account_id', $account->id)->whereNotIn('status', ['canceled'])->whereNotNull('asaas_subscription_id')->pluck('asaas_subscription_id');
         DB::transaction(function () use ($account, $users) {
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
-            $users->each(fn (User $u) => $u->delete());
+            $users->each(function (User $u) use ($account) {
+                // O que ela deixou em outra conta fica com quem está lá.
+                $this->handOver($u, null, ['account' => "{$u->name}, desta conta, tem envelopes em outra conta sem ninguém para ficar com eles."], $account->id);
+                $u->delete();
+            });
             $account->delete();
         });
         $asaas->each(fn ($id) => CancelAsaasSubscription::dispatch($id));

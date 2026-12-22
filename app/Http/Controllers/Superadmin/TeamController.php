@@ -6,14 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
 use App\Models\User;
+use App\Models\UserDevice;
+use App\Services\Auth\UserSessions;
 use App\Services\FeatureManager;
-use App\Services\Firebase\FirebaseSessions;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,13 +37,15 @@ class TeamController extends Controller
     public function index(Request $request): Response
     {
         $team = User::where('is_superadmin', true)->with('account:id,name')->orderBy('name')->get();
+        // Navegadores e aparelhos dos apps, como na página do usuário.
         $sessions = DB::table('sessions')->whereIn('user_id', $team->pluck('id'))->selectRaw('user_id, count(*) as c')->groupBy('user_id')->pluck('c', 'user_id');
+        $devices = UserDevice::whereIn('user_id', $team->pluck('id'))->selectRaw('user_id, count(*) as c')->groupBy('user_id')->pluck('c', 'user_id');
 
         return Inertia::render('Superadmin/Team/Index', [
             'members' => $team->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'avatar_url' => $u->avatarUrl(), 'status' => $u->status, 'account' => $u->account?->name,
                 'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(),
-                'sessions' => (int) ($sessions[$u->id] ?? 0), 'me' => $u->id === $request->user()->id,
+                'sessions' => (int) ($sessions[$u->id] ?? 0) + (int) ($devices[$u->id] ?? 0), 'me' => $u->id === $request->user()->id,
                 'modules' => collect(self::MODULES)->keys()->mapWithKeys(fn ($k) => [$k => feature($k, $u)]),
             ]),
             'modules' => collect(self::MODULES)->map(fn ($m, $k) => ['key' => $k, 'name' => $m[0], 'description' => $m[1]])->values(),
@@ -124,16 +126,14 @@ class TeamController extends Controller
         return back()->with('success', 'Permissões atualizadas.');
     }
 
-    public function revoke(Request $request, User $user, FeatureManager $fm)
+    public function revoke(Request $request, User $user, FeatureManager $fm, UserSessions $sessions)
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode revogar o seu próprio acesso.');
         abort_unless($user->is_superadmin, 404);
         $user->update(['is_superadmin' => false]);
         FeatureOverride::where('scope', 'user')->where('scope_id', $user->id)->whereIn('feature_key', array_keys(self::MODULES))->delete();
         $fm->flush();
-        DB::table('sessions')->where('user_id', $user->id)->delete();
-        $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
-        app(FirebaseSessions::class)->revoke($user);
+        $sessions->end($user);
 
         return back()->with('success', "Acesso de Superadmin revogado de {$user->name}.");
     }

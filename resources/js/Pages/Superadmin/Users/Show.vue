@@ -20,7 +20,7 @@ import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
-import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
+import { confirmEndSessions, userMenu, userStatus } from '@/Components/Superadmin/userActions';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import type { ActivityItem, CustomerCan, FeatureRow, UserRow } from '@/Components/Superadmin/types';
@@ -30,7 +30,8 @@ import { formatPhone } from '@/lib/phone';
 const props = defineProps<{
     user: UserRow & { created_at: string | null; email_verified_at: string | null; timezone: string | null; plan: string | null; account_status: string | null };
     stats: { sessions: number; envelopes_sent: number; envelopes_month: number };
-    sessions: { id: string; ip: string | null; agent: string; last_activity: string }[];
+    /** Navegadores e aparelhos dos apps (`app`: App do iPhone ou do Android, com o nome do aparelho em `agent`). */
+    sessions: { id: string; app: string | null; ip: string | null; agent: string; last_activity: string | null }[];
     featureRows: FeatureRow[];
     activity: ActivityItem[];
     roles: Record<string, string>;
@@ -127,24 +128,26 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">
-                        <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">Encerrar desconecta a pessoa de todos os aparelhos.</p>
-                        <UiButton @click="router.post(route('superadmin.users.sessions', user.id), {}, { preserveScroll: true })">Encerrar todas</UiButton>
+                        <p class="min-w-[12rem] flex-1 text-sm text-on-surface-variant">Encerrar desconecta a pessoa de todos os navegadores e dos apps do celular.</p>
+                        <UiButton @click="ask(confirmEndSessions(user))">Encerrar todas</UiButton>
                     </div>
                     <UiDataTable>
                         <table v-if="sessions.length" class="ods-table">
                             <thead><tr><th>Dispositivo</th><th class="hidden sm:table-cell">IP</th><th>Última atividade</th></tr></thead>
                             <tbody>
                                 <tr v-for="s in sessions" :key="s.id">
-                                    <td v-tooltip="s.agent">
-                                        {{ browser(s.agent) }} <span class="text-on-surface-variant">{{ os(s.agent) }}</span>
-                                        <span v-if="s.ip" class="block text-xs font-medium text-on-surface-variant sm:hidden">{{ s.ip }}</span>
+                                    <td v-tooltip="s.app ? null : s.agent" class="break-words">
+                                        {{ s.app ?? browser(s.agent) }} <span class="text-on-surface-variant">{{ s.app ? s.agent : os(s.agent) }}</span>
+                                        <span v-if="s.ip" class="block text-xs font-medium break-all text-on-surface-variant sm:hidden">{{ s.ip }}</span>
                                     </td>
-                                    <td class="hidden text-xs font-medium sm:table-cell">{{ s.ip ?? '—' }}</td>
+                                    <td class="hidden text-xs font-medium break-all sm:table-cell">{{ s.ip ?? '—' }}</td>
                                     <td v-tooltip="formatDate(s.last_activity)" class="whitespace-nowrap">{{ relativeTime(s.last_activity) }}</td>
                                 </tr>
                             </tbody>
                         </table>
-                        <UiEmptyState v-else title="Nenhuma sessão ativa" description="A pessoa não está conectada em nenhum aparelho." />
+                        <UiEmptyState v-else title="Nenhuma sessão recente" description="Um navegador com o Manter conectado ainda pode voltar sem pedir a senha. Encerrar sessões também o desconecta.">
+                            <UiButton @click="ask(confirmEndSessions(user))">Encerrar sessões</UiButton>
+                        </UiEmptyState>
                     </UiDataTable>
                 </template>
                 <FeatureOverrides v-else title="Funcionalidades do usuário" :features="featureRows" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />

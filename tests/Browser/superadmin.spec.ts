@@ -61,3 +61,26 @@ test('Promover à equipe abre a escolha do acesso e não muda nada antes de conf
     await expect(add).toBeEnabled();
     expect(sent).toEqual([]);
 });
+
+test('Bloquear e Encerrar sessões só valem depois da confirmação', async ({ visit }) => {
+    const page = await enter(visit);
+    await page.goto('/superadmin/usuarios?q=maria@example.com');
+    const sent = changes(page);
+    await page.getByRole('checkbox', { name: 'Selecionar Maria Aparecida dos Santos Oliveira' }).check({ force: true });
+    for (const [button, title] of [['Bloquear', 'Bloquear 1 usuário?'], ['Encerrar sessões', 'Encerrar as sessões de 1 usuário?']] as const) {
+        await page.getByRole('button', { name: button, exact: true }).click();
+        await expect(page.getByRole('dialog').getByRole('heading', { name: title })).toBeVisible();
+        await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(sent).toEqual([]);
+
+    // Uma pessoa só, na página dela: confirmado, o pedido sai.
+    await page.goto(`/superadmin/usuarios/${data.pessoa}`);
+    await page.getByRole('button', { name: 'Mais ações do usuário' }).click();
+    await page.getByRole('menuitem', { name: 'Encerrar sessões' }).click();
+    expect(sent).toEqual([]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Encerrar sessões' }).click();
+    await expect(page.getByText('Sessões encerradas.')).toBeVisible();
+    expect(sent).toEqual([`POST /superadmin/usuarios/${data.pessoa}/encerrar-sessoes`]);
+});
