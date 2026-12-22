@@ -49,7 +49,7 @@ class WhatsAppQrController extends Controller
             'limit_reached' => app(QrSender::class)->overLimit(),
             'settings' => [
                 'api_url' => $settings['api_url'],
-                'api_key' => $settings['api_key'] !== '' ? '••••'.substr($settings['api_key'], -4) : null,
+                'api_key' => Integration::mask($settings['api_key']),
                 'session' => $settings['session'],
                 'webhook_url' => Integration::where('type', QrConnection::TYPE)->first()?->credential('webhook_url'),
                 'hourly_limit' => $settings['hourly_limit'],
@@ -83,9 +83,8 @@ class WhatsAppQrController extends Controller
                 $c[$f] = $data[$f] ?? null;
             }
         }
-        $key = (string) preg_replace('/\s+/u', '', (string) ($data['api_key'] ?? ''));
-        if ($request->has('api_key') && ! str_starts_with($key, '••••')) {
-            $c['api_key'] = $key ?: null;
+        if ($request->has('api_key') && ! Integration::untouched('api_key', $data['api_key'] ?? null, $c['api_key'] ?? null)) {
+            $c['api_key'] = preg_replace('/\s+/u', '', (string) ($data['api_key'] ?? '')) ?: null;
         }
         $c['webhook_secret'] = ($c['webhook_secret'] ?? null) ?: Str::random(48);
         $active = $request->boolean('active', (bool) $i->active);
@@ -93,7 +92,7 @@ class WhatsAppQrController extends Controller
         if ($active && ! $i->active && (! filled($c['api_key'] ?? null) || ! $this->qr->paired())) {
             throw ValidationException::withMessages(['active' => 'Conecte o número pelo QR Code antes de usar este método.']);
         }
-        $i->credentials = $c;
+        $i->replaceCredentials($c);
         $i->active = $active;
         $i->save();
         $this->qr->forget();

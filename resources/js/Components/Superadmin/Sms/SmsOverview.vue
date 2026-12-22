@@ -48,11 +48,7 @@ function toggle(p: SmsProvider, on: boolean) {
 }
 const resume = (p: SmsProvider) => router.post(route('superadmin.sms.providers.resume', p.key), {}, { preserveScroll: true });
 
-const strip = ref(props.stripAccents);
-function toggleStrip(v: boolean) {
-    strip.value = v;
-    router.put(route('superadmin.sms.settings'), { strip_accents: v }, { preserveScroll: true, onError: () => (strip.value = !v) });
-}
+const toggleStrip = (v: boolean) => router.put(route('superadmin.sms.settings'), { strip_accents: v }, { preserveScroll: true });
 const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do painel' : p.source === 'env' ? 'credenciais do .env' : 'sem credenciais');
 </script>
 
@@ -133,7 +129,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
 
             <UiCard title="Texto do SMS">
                 <UiSwitch
-                    :model-value="strip"
+                    :model-value="stripAccents"
                     label="Remover acentos"
                     description="Sem acentos, cada parte do SMS tem até 160 caracteres. Com acentos, a mensagem vira Unicode e cada parte cai para 70 caracteres (cada parte é cobrada como um SMS)."
                     @update:model-value="(v) => toggleStrip(!!v)"

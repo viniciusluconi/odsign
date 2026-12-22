@@ -104,7 +104,7 @@ class IntegrationController extends Controller
     {
         $i = Integration::where('type', $type)->first();
         $creds = $i?->credentials ?? [];
-        $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) && ! empty($creds[$f]) ? '••••'.substr((string) $creds[$f], -4) : ($creds[$f] ?? null)])->all();
+        $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) ? Integration::mask($creds[$f] ?? null) : ($creds[$f] ?? null)])->all();
 
         return [
             'type' => $type, 'active' => (bool) $i?->active, 'credentials' => $masked,
@@ -294,8 +294,8 @@ class IntegrationController extends Controller
                 continue;
             }
             $v = $request->input("credentials.{$f}");
-            if (in_array($f, self::SECRETS, true) && (is_string($v) && str_starts_with($v, '••••'))) {
-                continue; // valor mascarado: manter o atual
+            if (in_array($f, self::SECRETS, true) && Integration::untouched("credentials.{$f}", $v, $current[$f] ?? null)) {
+                continue;
             }
             $current[$f] = in_array($f, self::COMPACT, true) && is_string($v) ? preg_replace('/\s+/u', '', $v) : $v;
         }
@@ -358,7 +358,7 @@ class IntegrationController extends Controller
                 return back()->with('error', 'Envie e valide o certificado de selo (.pfx/.p12) antes de ativar o selo.');
             }
         }
-        $i->credentials = $current;
+        $i->replaceCredentials($current);
         $i->active = $request->boolean('active', $i->active ?? false);
         $i->save();
         app(IntegrationConfigurator::class)->apply();

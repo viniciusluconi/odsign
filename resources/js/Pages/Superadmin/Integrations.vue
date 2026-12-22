@@ -110,17 +110,23 @@ const testTo = ref('');
 const testUrl = ref(props.webhookTestUrl);
 const saving = ref(false);
 const testing = ref(false);
-const save = (t: string, done?: () => void) => {
+const save = (t: string, done?: (saved: boolean) => void) => {
     saving.value = true;
-    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onFinish: () => ((saving.value = false), done?.()) });
+    let saved = false;
+    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onSuccess: () => (saved = true), onFinish: () => ((saving.value = false), done?.(saved)) });
 };
 const test = (t: string) => {
     testing.value = true;
     router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true, preserveState: true, onFinish: () => (testing.value = false) });
 };
+/** O interruptor só fica na posição nova quando o servidor gravou: sem resposta ou com um campo recusado, ele volta. */
 const flip = (t: string, done?: () => void) => {
-    forms[t].active = !forms[t].active;
-    save(t, done);
+    const { active } = forms[t];
+    forms[t].active = !active;
+    save(t, (saved) => {
+        if (!saved) forms[t].active = active;
+        done?.();
+    });
 };
 // Desligar para a integração na hora (cobranças, arquivos, envios...): confirma com o que muda. Ligar não pede.
 const { request: confirmRequest, ask } = useConfirm();
@@ -166,7 +172,7 @@ const stateOf = (i: I): IntegrationState => ({ active: i.active, env: !!props.en
 const source = (i: I) => (i.active ? 'Painel (banco)' : props.envFallback[i.type] ? 'Arquivo .env' : '—');
 const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
 /** Último teste em poucas palavras (sob o nome, no celular). */
-const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'nunca testada');
+const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'ainda sem teste');
 
 const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: integrationSituation(stateOf(props.integrations[c.type])) })));
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((x) => x.group === g.key) })).filter((g) => g.items.length));
@@ -265,15 +271,15 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <UiCard :title="formTitle" class="xl:col-span-2">
                     <form id="integration-form" class="space-y-6" @submit.prevent="save(current.type)">
                         <template v-if="current.type === 'asaas'">
-                            <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
+                            <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" :error="credError('api_key')" />
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                                 <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
                                 <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
                             </div>
-                            <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
+                            <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" :error="credError('webhook_token')" />
                         </template>
                         <template v-else-if="current.type === 's3'">
-                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
+                            <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" :error="credError('key')" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" :error="credError('secret')" /></div>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" :error="credError('region')" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" :error="credError('bucket')" /></div>
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
@@ -290,16 +296,16 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 </div>
                                 <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                                     <UiInput v-model="forms.mail.credentials.username" label="Usuário" />
-                                    <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" />
+                                    <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" :error="credError('password')" />
                                     <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
                                 </div>
                             </template>
-                            <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
+                            <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" :error="credError('key')" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" :error="credError('secret')" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 border-t border-outline-variant pt-6 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-on-surface-variant">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
-                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
+                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" :error="credError('token')" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
                             <dl class="ods-detail-summary grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>

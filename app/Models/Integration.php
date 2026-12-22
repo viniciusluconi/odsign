@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\ValidationException;
 
 class Integration extends Model
 {
@@ -35,6 +36,43 @@ class Integration extends Model
     public function activityLabel(): string
     {
         return 'Integração '.$this->type;
+    }
+
+    /** Ajustes que o teste da conexão não usa: trocá-los não muda o resultado dele. */
+    protected const UNTESTED = ['overdue_days', 'webhook_token', 'webhook_secret', 'webhook_url', 'verify_token', 'long_sms', 'from_name', 'hourly_limit', 'daily_limit', 'min_interval', 'icp_brand', 'feed_password'];
+
+    /** Como um segredo guardado aparece nas telas: os 4 finais, e só quando ele tem mais de 8 caracteres. */
+    public static function mask(?string $secret): ?string
+    {
+        $secret = trim((string) $secret);
+
+        return $secret === '' ? null : '••••'.(mb_strlen($secret) > 8 ? mb_substr($secret, -4) : '');
+    }
+
+    /**
+     * O campo de um segredo voltou da tela como foi mostrado (ninguém mexeu, e o guardado fica)? Uma credencial nova colada
+     * junto da máscara é recusada no campo: guardada assim não funcionaria, e ignorada pareceria trocada.
+     */
+    public static function untouched(string $field, mixed $sent, ?string $stored): bool
+    {
+        if (! is_string($sent) || ! str_contains($sent, '•')) {
+            return false;
+        }
+        if (trim($sent) !== self::mask($stored)) {
+            throw ValidationException::withMessages([$field => 'Apague o campo inteiro e cole a credencial nova. Se você não mexeu nele, recarregue a página.']);
+        }
+
+        return true;
+    }
+
+    /** Credenciais vindas de uma tela. Mudou alguma que o teste da conexão usa: o último teste era da anterior e sai. */
+    public function replaceCredentials(array $credentials): void
+    {
+        $tested = fn (?array $c) => collect($c)->except(self::UNTESTED)->reject(fn ($v, $k) => blank($v) || str_starts_with((string) $k, 'name_'))->map(fn ($v) => (string) $v)->sortKeys()->all();
+        if ($tested($this->credentials) !== $tested($credentials)) {
+            $this->fill(['last_tested_at' => null, 'last_test_ok' => null, 'last_error' => null]);
+        }
+        $this->credentials = $credentials;
     }
 
     public function credential(string $key, mixed $default = null): mixed

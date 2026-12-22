@@ -154,3 +154,31 @@ test('Nada rola de lado no celular, com o maior texto e nomes sem espaço', asyn
     const value = page.locator('.ods-metric-value', { hasText: '98.765,43' });
     expect(await value.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(1.5);
 });
+
+test.describe('sem resposta do servidor', () => {
+    test.use({ expectedErrors: /ERR_INTERNET_DISCONNECTED|Network error/ });
+
+    test('O interruptor da integração só fica na posição nova quando salvou', async ({ visit }) => {
+        const page = await enter(visit);
+        await open(page, '/superadmin/integracoes?tab=webhooks');
+        const active = page.getByRole('switch', { name: 'Ativa no painel' });
+        await expect(active).toHaveAttribute('aria-checked', 'false');
+        await page.context().setOffline(true);
+        const refused = page.waitForEvent('requestfailed');
+        await active.click();
+        await refused;
+        await expect(active).toHaveAttribute('aria-checked', 'false');
+        await page.context().setOffline(false);
+
+        // Com um campo que o servidor recusa, também volta, e o motivo aparece no campo.
+        const timeout = page.getByLabel('Tempo limite');
+        await timeout.fill('999');
+        await active.click();
+        await expect(timeout).toHaveAttribute('aria-invalid', 'true');
+        await expect(active).toHaveAttribute('aria-checked', 'false');
+        await timeout.fill('15');
+        await active.click();
+        await expect(page.getByText('Integração salva.')).toBeVisible();
+        await expect(active).toHaveAttribute('aria-checked', 'true');
+    });
+});
