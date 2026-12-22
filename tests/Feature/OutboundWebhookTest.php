@@ -458,8 +458,12 @@ class OutboundWebhookTest extends TestCase
 
     public function test_outbound_url_classifies_addresses(): void
     {
-        foreach (['93.184.216.34', '8.8.8.8', '2606:4700:4700::1111'] as $ip) {
+        foreach (['93.184.216.34', '8.8.8.8', '2606:4700:4700::1111', '2804:14c::1', '::ffff:8.8.8.8'] as $ip) {
             $this->assertTrue(OutboundUrl::isPublic($ip), $ip);
+        }
+        // Multicast, faixas do IPv6 que levam um IPv4 dentro e blocos que não são da internet.
+        foreach (['224.0.0.1', '239.255.255.250', '192.88.99.1', 'ff02::1', 'fec0::1', '::7f00:1', '::10.0.0.1', '64:ff9b::7f00:1', '64:ff9b:1::1', '2002:7f00:1::', '2001:db8::1', '3fff::1', 'não é ip'] as $ip) {
+            $this->assertFalse(OutboundUrl::isPublic($ip), $ip);
         }
         foreach (['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fc00::1', '::ffff:10.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '::', '255.255.255.255'] as $ip) {
             $this->assertFalse(OutboundUrl::isPublic($ip), $ip);
@@ -467,5 +471,36 @@ class OutboundWebhookTest extends TestCase
         $this->assertSame(['curl' => [CURLOPT_RESOLVE => ['hooks.cliente.test:443:93.184.216.34']]], OutboundUrl::pinOptions('https://hooks.cliente.test/x', ['93.184.216.34']));
         $this->assertSame(['curl' => [CURLOPT_RESOLVE => ['hooks.cliente.test:8080:[2606:4700::1]']]], OutboundUrl::pinOptions('http://hooks.cliente.test:8080/x', ['2606:4700::1']));
         $this->assertSame([], OutboundUrl::pinOptions('https://93.184.216.34/x', ['93.184.216.34']));
+    }
+
+    public function test_the_address_is_stored_checked_and_called_in_one_form(): void
+    {
+        $sent = [];
+        Http::fake(function (ClientRequest $r, array $options) use (&$sent) {
+            $sent[] = [$r->url(), $options['curl'][CURLOPT_RESOLVE][0] ?? null];
+
+            return Http::response('ok');
+        });
+        $u = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($u);
+        foreach ([
+            'https://Hooks.Cliente.Test/Caminho?Chave=A' => ['https://hooks.cliente.test/Caminho?Chave=A', 'hooks.cliente.test:443:93.184.216.34'],
+            'http://hooks.cliente.test.:8080/x' => ['http://hooks.cliente.test:8080/x', 'hooks.cliente.test:8080:93.184.216.34'],
+            'HTTPS://hooks.cliente.test./x#resumo' => ['https://hooks.cliente.test/x', 'hooks.cliente.test:443:93.184.216.34'],
+        ] as $typed => [$url, $pin]) {
+            $this->post(route('settings.webhooks.store'), ['url' => $typed, 'events' => ['envelope.sent']])->assertSessionHasNoErrors();
+            $w = Webhook::latest('id')->first();
+            $this->assertSame($url, $w->url);
+            // Um endereço guardado antes, como foi digitado, sai do mesmo jeito.
+            $w->forceFill(['url' => $typed])->save();
+            DeliverWebhook::dispatchSync($this->delivery($w)->id);
+            $this->assertSame([$url, $pin], end($sent));
+        }
+        $this->put(route('settings.webhooks.update', $w), ['url' => 'https://NOVO.cliente.test./y', 'events' => ['envelope.sent']])->assertSessionHasNoErrors();
+        $this->assertSame('https://novo.cliente.test/y', $w->fresh()->url);
+
+        foreach (['http://interno.cliente.test./', 'http://localhost./', 'http://hooks.cliente.test:0/', 'http://hooks%2ecliente.test/', 'http://usuario@hooks.cliente.test/', 'ftp://hooks.cliente.test/'] as $url) {
+            $this->assertNotNull(OutboundUrl::problem($url), $url);
+        }
     }
 }

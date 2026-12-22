@@ -588,7 +588,7 @@ class SettingsController extends Controller
         $accountId = $this->apiAccountId($request);
         $data = $request->validate($this->webhookRules(), [], ['url' => 'URL', 'events' => 'eventos']);
         $secret = 'whsec_'.Str::random(32);
-        Webhook::create(['url' => $data['url'], 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
+        Webhook::create(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
 
         // Segredo exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
         return $this->toApi('webhooks')->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
@@ -598,7 +598,7 @@ class SettingsController extends Controller
     {
         $this->apiAccountId($request, $webhook);
         $data = $request->validate($this->webhookRules() + ['active' => ['boolean']], [], ['url' => 'URL', 'events' => 'eventos']);
-        $webhook->update(['url' => $data['url'], 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
+        $webhook->update(['url' => OutboundUrl::normalize($data['url']), 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
 
         return $this->toApi('webhooks')->with('success', 'Webhook atualizado.');
     }

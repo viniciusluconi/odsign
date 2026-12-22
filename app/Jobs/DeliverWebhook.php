@@ -57,6 +57,8 @@ class DeliverWebhook implements ShouldQueue
         $delivery->increment('attempts');
 
         try {
+            // Também nos endereços guardados antes: o que se confere é o que se chama.
+            $url = OutboundUrl::normalize($url);
             $ips = OutboundUrl::check($url);
         } catch (\InvalidArgumentException $e) {
             // Endereço interno/reservado (ex.: DNS trocado depois do cadastro): bloqueado, sem novas tentativas.
