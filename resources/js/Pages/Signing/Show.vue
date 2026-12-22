@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, ArrowDown, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
@@ -11,6 +11,7 @@ import SelfieCapture from '@/Components/Signing/SelfieCapture.vue';
 import TaxIdDialog from '@/Components/Signing/TaxIdDialog.vue';
 import SignerRequests from '@/Components/Signing/SignerRequests.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
+import RestartButton, { RESTART } from '@/Components/Signing/RestartButton.vue';
 import SigningGate from '@/Components/Signing/SigningGate.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -50,6 +51,8 @@ const props = defineProps<{
     smsFirebase?: boolean;
     sms?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
+    /** Link de teste (App\Services\SigningTestLinks): o ícone Começar de novo no cabeçalho e nas telas da câmera. */
+    testLink?: boolean;
     /** Termos de uso e Política de privacidade (links no termo e no rodapé). */
     legal?: { terms_url: string | null; privacy_url: string | null };
     /** Forma de autenticação escolhida pelo remetente (null: envelope antigo, assinatura pelos campos). */
@@ -120,6 +123,17 @@ function ensureConsent(then: () => void) {
         },
     });
 }
+// Começar de novo, só nos links de teste: o servidor apaga a rodada e a página volta como na primeira visita.
+const restarting = ref(false);
+function restart() {
+    router.post(route('signing.restart', props.token), {}, {
+        preserveState: 'errors',
+        onStart: () => (restarting.value = true),
+        onFinish: () => (restarting.value = false),
+        onError: (e) => toast(Object.values(e)[0] as string, 'error'),
+    });
+}
+if (props.testLink) provide(RESTART, { busy: restarting, run: restart });
 const adoptOpen = ref(false);
 const declineOpen = ref(false);
 const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
@@ -664,6 +678,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <h1 v-tooltip.truncated.bottom="envelope.subject" class="truncate text-base font-medium sm:text-lg">{{ envelope.subject }}</h1>
                 <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-on-surface-variant">Enviado por {{ envelope.sender.name }}</p>
             </div>
+            <RestartButton v-if="state !== 'finalizing'" class="ods-row-action ml-auto shrink-0" />
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
                 <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece. Com campos
                      pendentes, o contornado; pronto, o preenchido. -->

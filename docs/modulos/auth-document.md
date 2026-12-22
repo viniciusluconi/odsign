@@ -4,6 +4,15 @@ Funcionalidade da área app (clientes), criada em 11/11/2026. Na tela Preparar, 
 (`signer`, `in_person_signer`) tem uma **forma de autenticação**, junto da forma de envio, que define como ele confirma
 a assinatura:
 
+> **Links públicos de teste (22/12/2026).** `php artisan signing:test-links <e-mail do remetente>` cria (ou mostra de novo)
+> dois links, um do documento pessoal e um da selfie com documento, para testar ao vivo. São envelopes de verdade, com a
+> mesma página, o CPF, a mesma conferência das fotos e o documento assinado no fim; a única diferença na tela é o ícone
+> **Começar de novo** (no cabeçalho e ao lado do Fechar nas telas da câmera), que apaga a rodada (fotos, CPF, aceite,
+> documento assinado, provas e trilha) e volta ao início no mesmo link. Não saem e-mail, sino nem webhook desses envelopes
+> (`envelopes.test_link`, `App\Services\SigningTestLinks`). O link vale 1 ano, renovado a cada recomeço; o remetente o
+> desliga anulando ou excluindo o envelope. As fotos da última rodada ficam guardadas até o próximo Começar de novo, e
+> quem tem o link vê o documento assinado com elas.
+
 > **Decisão de 02/12/2026 (conferência mínima da foto).** O servidor volta a recusar a foto que não serve, sem ler
 > nada do documento: **escura** (lente tapada, quarto apagado), **sem a forma de um documento** na moldura (parede,
 > teto, rosto, dedo na lente) e **borrada** (tremida ou fora de foco). Os limites são tolerantes de propósito: outro

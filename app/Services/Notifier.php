@@ -126,6 +126,9 @@ class Notifier
 
     public function invitation(Envelope $e, Recipient $r, string $token, bool $reminder = false, bool $corrected = false, bool $resent = false): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         $sender = $e->sender;
         $viewer = $r->type === 'viewer';
         // Papel na assinatura: as ações trocam o verbo ("para você aprovar"); as qualificações vão nos detalhes.
@@ -210,6 +213,9 @@ class Notifier
 
     public function completed(Envelope $e, ?Recipient $r, ?string $url, ?string $token = null): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         // O remetente pode desligar este e-mail em Configurações › Preferências de notificação (o aviso no sino continua).
         if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
             return;
@@ -236,6 +242,9 @@ class Notifier
 
     public function carbonCopy(Envelope $e, Recipient $r, string $url, ?string $token = null): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         $this->send($r->email, new EnvelopeNotification(
             'Cópia: '.$e->subject,
             'Você recebeu uma cópia',
@@ -255,6 +264,9 @@ class Notifier
     /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
     public function declined(Envelope $e, Recipient $by, ?Recipient $to = null): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         if (! $to && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.declined')) {
             return;
         }
@@ -278,6 +290,9 @@ class Notifier
 
     public function voided(Envelope $e, Recipient $r): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         $this->send($r->email, new EnvelopeNotification(
             'Anulado: '.$e->subject,
             'O documento foi anulado',
@@ -293,6 +308,9 @@ class Notifier
 
     public function viewedBySender(Envelope $e, Recipient $r): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         // O próprio remetente abrindo o envelope em que também assina não gera aviso para ele mesmo.
         if (self::sameEmail($r->email, $e->sender->email) || ! NotificationCatalog::emailEnabled($e->sender, 'envelope.viewed')) {
             return;
@@ -315,6 +333,9 @@ class Notifier
 
     public function expiring(Envelope $e, Recipient $r, string $token): void
     {
+        if ($e->test_link) {
+            return; // link de teste (SigningTestLinks): nenhum aviso
+        }
         $viewer = $r->type === 'viewer';
         $this->send($r->email, new EnvelopeNotification(
             'Expira em breve: '.$e->subject,
