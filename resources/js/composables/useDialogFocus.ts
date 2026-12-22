@@ -49,8 +49,9 @@ export function trapTabWithin(el: HTMLElement, e: KeyboardEvent) {
 }
 
 /**
- * Foco das janelas do kit (UiModal e UiDrawer): ao abrir, o foco entra na janela (no próprio painel, que tem
- * tabindex="-1", a não ser que a tela já tenha focado um campo dela); o Tab e o Shift+Tab giram dentro dela; ao fechar,
+ * Foco das janelas do kit (UiModal e UiDrawer): ao abrir, o foco entra na janela: no campo com `autofocus` (o atributo
+ * sozinho só vale quando a página carrega) ou no próprio painel, que tem tabindex="-1", a não ser que a tela já tenha
+ * focado um campo dela; o Tab e o Shift+Tab giram dentro dela; ao fechar,
  * o foco volta para quem abriu (o botão ou o gatilho do menu ⋮). Sem isso, o teclado e o leitor de tela continuavam na
  * página por trás e o Esc da gaveta só funcionava depois de um clique dentro dela.
  */
@@ -71,7 +72,7 @@ export function useDialogFocus(panel: Ref<HTMLElement | null>, open: Ref<boolean
             opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
             nextTick(() => {
                 const el = panel.value;
-                if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+                if (el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus]') ?? el).focus({ preventScroll: true });
             });
         },
         { immediate: true },

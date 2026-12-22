@@ -644,7 +644,7 @@
         flex: 0 1 3rem;
         place-items: center;
         width: 3rem;
-        min-width: 2.25rem;
+        min-width: 1.5rem; /* o texto ampliado no celular: as seis caixas cabem */
         height: 3.5rem;
         border-radius: var(--shape-sm);
         background: var(--surface);
@@ -2353,6 +2353,17 @@
         .ods-modal > footer > *,
         .ods-drawer > footer > * {
             width: 100%;
+        }
+    }
+    /* Tela baixa (o teclado do celular aberto, ou o aparelho deitado): a janela rola inteira. Fixos, o título e as ações tomam
+       a tela com o texto ampliado, e a pessoa digita sem ver o campo. */
+    @media (max-height: 30rem) {
+        .ods-modal:not(.ods-modal--full) {
+            display: block;
+            overflow-y: auto;
+        }
+        .ods-modal:not(.ods-modal--full) > .ods-modal-body {
+            overflow: visible;
         }
     }
     @keyframes ods-dialog-in {

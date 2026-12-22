@@ -805,7 +805,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <SigningGate v-if="needsCode" :icon="Lock" title="Código de acesso" :contact="`Não tem o código? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
             <form @submit.prevent="codeForm.post(route('signing.code', token), { onSuccess: () => codeForm.reset() })">
                 <p class="mt-1 text-sm text-on-surface-variant">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
-                <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" /></div>
+                <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="50" :error="codeForm.errors.code" /></div>
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
             </form>
         </SigningGate>
