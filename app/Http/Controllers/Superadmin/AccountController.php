@@ -272,7 +272,10 @@ class AccountController extends Controller
     {
         $data = $request->validate($this->rules($account));
         $limits = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all();
-        $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null] + (isset($data['status']) ? ['status' => $data['status']] : []));
+        $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null]);
+        if (isset($data['status']) && $data['status'] !== $account->status) {
+            $account->setStatusByTeam($data['status'] === 'active');
+        }
 
         // Só as funcionalidades do app: um ajuste de conta num módulo do Superadmin (`superadmin.*`) valeria para a equipe
         // inteira da conta da operação.
@@ -287,7 +290,7 @@ class AccountController extends Controller
     public function toggleStatus(Account $account)
     {
         $suspend = $account->status === 'active';
-        $account->update(['status' => $suspend ? 'suspended' : 'active', 'suspended_at' => $suspend ? now() : null]);
+        $account->setStatusByTeam(! $suspend);
 
         return back()->with('success', $suspend ? 'Conta suspensa.' : 'Conta reativada.');
     }
@@ -320,8 +323,8 @@ class AccountController extends Controller
         foreach ($q->get() as $a) {
             try {
                 match ($data['action']) {
-                    'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
-                    'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
+                    'suspend' => $a->setStatusByTeam(false),
+                    'activate' => $a->setStatusByTeam(true),
                     'delete' => $erasure->account($a),
                 };
                 $n++;

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\SyncAsaasCustomer;
 use App\Models\Concerns\LogsActivity;
+use App\Services\Billing\BillingService;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use App\Support\TaxId;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 
@@ -265,6 +267,23 @@ class Account extends Model
             'status' => 'suspended',
             'suspended_at' => $at,
             'settings' => array_merge($this->settings ?? [], [self::AWAITING_PLAN => ['reason' => $reason, 'plan' => $this->plan?->name, 'at' => $at->toIso8601String()]]),
+        ]);
+    }
+
+    /**
+     * Suspensa ou reativada pela equipe (Superadmin): as marcas das suspensões automáticas, por falta de plano e por atraso,
+     * saem junto. Sem isso, um pagamento reativaria a conta que a equipe suspendeu. A que já está assim não muda, nem no lote: a
+     * suspensa por atraso ainda volta quando pagar.
+     */
+    public function setStatusByTeam(bool $active): void
+    {
+        if ($this->status === ($active ? 'active' : 'suspended')) {
+            return;
+        }
+        $this->update([
+            'status' => $active ? 'active' : 'suspended',
+            'suspended_at' => $active ? null : now(),
+            'settings' => Arr::except($this->settings ?? [], [self::AWAITING_PLAN, BillingService::SUSPENSION_MARK]),
         ]);
     }
 

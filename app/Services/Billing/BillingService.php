@@ -16,6 +16,7 @@ use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -1328,19 +1329,30 @@ class BillingService
         Account::whereIn('id', $ids)->where('status', 'active')
             ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))
             ->get()
-            ->each(function (Account $a) use (&$count) {
-                $at = now()->startOfSecond();
-                $a->update([
-                    'status' => 'suspended',
-                    'suspended_at' => $at,
-                    'settings' => array_merge($a->settings ?? [], [self::SUSPENSION_MARK => $at->toIso8601String()]),
-                ]);
-                ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
-                app(PlatformAlerts::class)->accountSuspended($a);
-                $count++;
+            ->each(function (Account $a) use ($limit, &$count) {
+                $count += DB::transaction(fn () => $this->suspendForDebt($a, $limit)) ? 1 : 0;
             });
 
         return $count;
+    }
+
+    protected function suspendForDebt(Account $a, string $limit): bool
+    {
+        $this->lockAccount($a->id);
+        // De novo, com a conta travada: a cobrança pode ter sido paga enquanto a rotina rodava.
+        if (! $a->payments()->where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->exists()) {
+            return false;
+        }
+        $at = now()->startOfSecond();
+        $a->update([
+            'status' => 'suspended',
+            'suspended_at' => $at,
+            'settings' => [self::SUSPENSION_MARK => $at->toIso8601String()] + Arr::except($a->settings ?? [], Account::AWAITING_PLAN),
+        ]);
+        ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
+        $this->aside(fn () => app(PlatformAlerts::class)->accountSuspended($a));
+
+        return true;
     }
 
     /** Depois de uma cobrança vencida deixar de estar em aberto: assinatura volta a ativa e a conta é reativada se quitou tudo. */
