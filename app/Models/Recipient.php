@@ -358,6 +358,12 @@ class Recipient extends Model
         return $this->signs() && ($this->require_tax_id === true || $this->isWitness() || $this->hasAuth('whatsapp_sign'));
     }
 
+    /** O número serve para assinar: dígitos certos e, para a testemunha, um CPF (quem testemunha é a pessoa). */
+    public function acceptsTaxId(?string $value): bool
+    {
+        return TaxId::valid($value) && (! $this->isWitness() || TaxId::kind($value) === 'cpf');
+    }
+
     /**
      * Papéis escolhidos (códigos de SIGN_AS) de quem assina; vazio = "Assinar", sem papel.
      *

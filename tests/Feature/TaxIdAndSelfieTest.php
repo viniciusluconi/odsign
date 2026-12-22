@@ -217,12 +217,13 @@ class TaxIdAndSelfieTest extends TestCase
         $this->post(route('signing.finish', $t))->assertSessionHasErrors(['tax_id' => 'Informe seu CPF ou CNPJ para assinar.']);
         $this->postJson(route('signing.tax-id', $t), ['tax_id' => '123.456.789-00'])->assertStatus(422)->assertJsonPath('errors.tax_id.0', 'CPF inválido. Confira os números e digite de novo.');
         $this->postJson(route('signing.tax-id', $t), ['tax_id' => '1234567'])->assertStatus(422)->assertJsonPath('errors.tax_id.0', 'O CPF tem 11 números. Confira e digite de novo.');
-        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '123.456.789-09'])->assertOk()->assertJson(['value' => '123.456.789-09', 'kind' => 'cpf']);
+        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '123.456.789-09'])->assertOk()->assertExactJson(['value' => '•••.456.789-••', 'kind' => 'cpf']);
         $this->assertSame('12345678909', $r->fresh()->tax_id, 'guardado sem pontuação');
         $this->postJson(route('signing.tax-id', $t), ['tax_id' => '12345678909'])->assertOk();
         $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'tax_id_informed')->count(), 'o mesmo número não é registrado de novo');
         $this->assertSame('Maria Teste informou o CPF •••.456.789-•• para assinar', AuditEvent::where('envelope_id', $env->id)->where('action', 'tax_id_informed')->value('description'));
-        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('taxId.value', '123.456.789-09'));
+        // O link pode ser aberto por mais de uma pessoa: a página mostra o número como o histórico da trilha.
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('taxId.value', '•••.456.789-••')->where('taxId.kind', 'cpf'));
 
         $this->post(route('signing.finish', $t))->assertSessionHasNoErrors()->assertRedirect(route('signing.show', $t));
         $env->refresh();
@@ -236,6 +237,29 @@ class TaxIdAndSelfieTest extends TestCase
         $this->get(route('verify.show', $env->final_sha256))->assertOk()->assertSee('CPF informado antes de assinar')->assertDontSee('123.456.789-09')->assertDontSee('12345678909');
     }
 
+    public function test_a_witness_informs_the_cpf_and_never_a_cnpj(): void
+    {
+        $env = $this->draft(User::factory()->create());
+        $this->sendFromPrepare($env, [$this->signer(['sign_as' => ['witness']])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '11.222.333/0001-81'])->assertStatus(422)->assertJsonPath('errors.tax_id.0', 'Testemunha assina com o CPF. Digite o seu CPF.');
+        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '112223330001'])->assertStatus(422)->assertJsonPath('errors.tax_id.0', 'O CPF tem 11 números. Confira e digite de novo.');
+        $this->assertNull($r->fresh()->tax_id);
+
+        // O CNPJ guardado antes desta regra não serve para concluir: a página pede o CPF.
+        $r->update(['tax_id' => '11222333000181']);
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('taxId.value', null)->where('taxId.kind', null)->where('signAs.witness', true));
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors(['tax_id' => 'Informe seu CPF para assinar.']);
+
+        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '123.456.789-09'])->assertOk();
+        $this->post(route('signing.finish', $t))->assertSessionHasNoErrors();
+        $this->assertSame('completed', $env->fresh()->status);
+    }
+
     public function test_cnpj_with_letters_is_accepted_and_the_option_off_or_legacy_recipients_are_not_asked(): void
     {
         $sender = User::factory()->create();
@@ -247,7 +271,7 @@ class TaxIdAndSelfieTest extends TestCase
         auth()->logout();
 
         $this->post(route('signing.consent', $ta));
-        $this->postJson(route('signing.tax-id', $ta), ['tax_id' => '12.abc.345/01de-35'])->assertOk()->assertJson(['value' => '12.ABC.345/01DE-35', 'kind' => 'cnpj']);
+        $this->postJson(route('signing.tax-id', $ta), ['tax_id' => '12.abc.345/01de-35'])->assertOk()->assertExactJson(['value' => '12.ABC.•••/••••-35', 'kind' => 'cnpj']);
         $this->assertSame('12ABC34501DE35', $a->fresh()->tax_id);
 
         // Sem a opção: nada perguntado e a rota não existe para ela.

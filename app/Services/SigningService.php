@@ -232,11 +232,14 @@ class SigningService
             throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de informar o CPF ou CNPJ.']);
         }
         $digits = TaxId::normalize($value);
-        if (! TaxId::valid($digits)) {
-            throw ValidationException::withMessages(['tax_id' => match (TaxId::kind($digits)) {
-                'cpf' => 'CPF inválido. Confira os números e digite de novo.',
-                'cnpj' => 'CNPJ inválido. Confira os números e digite de novo.',
-                default => strlen($digits) > 11 ? 'O CNPJ tem 14 caracteres. Confira e digite de novo.' : 'O CPF tem 11 números. Confira e digite de novo.',
+        if (! $r->acceptsTaxId($digits)) {
+            $kind = TaxId::kind($digits);
+            throw ValidationException::withMessages(['tax_id' => match (true) {
+                $kind === 'cpf' => 'CPF inválido. Confira os números e digite de novo.',
+                $kind === 'cnpj' && $r->isWitness() => 'Testemunha assina com o CPF. Digite o seu CPF.',
+                $kind === 'cnpj' => 'CNPJ inválido. Confira os números e digite de novo.',
+                strlen($digits) > 11 && ! $r->isWitness() => 'O CNPJ tem 14 caracteres. Confira e digite de novo.',
+                default => 'O CPF tem 11 números. Confira e digite de novo.',
             }]);
         }
         if ($r->tax_id === $digits) {
@@ -357,8 +360,8 @@ class SigningService
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
         // CPF ou CNPJ antes de assinar (opção do remetente, marcada por padrão): conferido antes da forma de autenticação.
-        if ($r->requiresTaxId() && ! TaxId::valid($r->tax_id)) {
-            throw ValidationException::withMessages(['tax_id' => 'Informe seu CPF ou CNPJ para assinar.']);
+        if ($r->requiresTaxId() && ! $r->acceptsTaxId($r->tax_id)) {
+            throw ValidationException::withMessages(['tax_id' => $r->isWitness() ? 'Informe seu CPF para assinar.' : 'Informe seu CPF ou CNPJ para assinar.']);
         }
         // Documentos pedidos pelo remetente e a rubrica das páginas, antes da forma de autenticação.
         if ($missing = app(SignerAttachments::class)->missing($r)) {
@@ -622,7 +625,8 @@ class SigningService
     }
 
     /**
-     * CPF ou CNPJ pedido antes de assinar, para a tela (null quando o remetente não pediu).
+     * CPF ou CNPJ pedido antes de assinar, para a tela (null quando o remetente não pediu). O número já informado sai
+     * parcialmente oculto, como no histórico da trilha: o link pode ser aberto por mais de uma pessoa.
      *
      * @return array{value: string|null, kind: string|null}|null
      */
@@ -631,9 +635,9 @@ class SigningService
         if (! $r->requiresTaxId()) {
             return null;
         }
-        $valid = TaxId::valid($r->tax_id);
+        $informed = $r->acceptsTaxId($r->tax_id) ? $r->tax_id : null;
 
-        return ['value' => $valid ? TaxId::format($r->tax_id) : null, 'kind' => $valid ? TaxId::kind($r->tax_id) : null];
+        return ['value' => $informed ? TaxId::mask($informed) : null, 'kind' => TaxId::kind($informed)];
     }
 
     /** @return array{type: string, recognized: string, captured_at: string|null}|null */

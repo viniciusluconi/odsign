@@ -265,7 +265,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     </p>
                                     <p v-if="r.sign_as_text" class="flex items-start gap-1.5"><Users :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.sign_as?.length && ['approve', 'ratify', 'receipt'].includes(r.sign_as[0]) ? r.sign_as_text : `Assina como ${r.sign_as_text.toLowerCase()}` }}</span></p>
                                     <p v-if="r.tax_id" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} {{ r.tax_id }}</span></p>
-                                    <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">Informa o CPF ou CNPJ antes de assinar</span></p>
+                                    <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">Informa o {{ r.sign_as?.includes('witness') ? 'CPF' : 'CPF ou CNPJ' }} antes de assinar</span></p>
                                     <p v-if="r.initials" class="flex items-start gap-1.5">
                                         <FileSignature :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.initialed_at ? `Rubricou as páginas em ${formatDateTime(r.initialed_at)}` : 'Rubrica todas as páginas' }}</span>
                                     </p>

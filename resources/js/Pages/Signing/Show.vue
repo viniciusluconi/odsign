@@ -76,7 +76,7 @@ const props = defineProps<{
             handoff_url: string;
         };
     } | null;
-    /** CPF ou CNPJ pedido antes de assinar (null: o remetente não pediu). */
+    /** CPF ou CNPJ pedido antes de assinar (null: o remetente não pediu); o já informado vem parcialmente oculto. */
     taxId?: { value: string | null; kind: 'cpf' | 'cnpj' | null } | null;
     /** Papel na assinatura ("assinar como") e o verbo do botão (null: quem não assina). */
     signAs?: { label: string | null; kind: 'sign' | 'approve' | 'ratify' | 'receipt'; action: string; witness: boolean } | null;
@@ -275,16 +275,17 @@ const finishAfterAdopt = ref(false);
 const captureOpen = ref(false);
 const selfieOpen = ref(false);
 // ---------------------------------------------------------------- CPF ou CNPJ antes de assinar
-const taxIdValue = ref<string | null>(props.taxId?.value ?? null);
+const taxIdNow = ref(props.taxId);
+const taxIdLabel = computed(() => (taxIdNow.value?.kind === 'cnpj' ? 'CNPJ' : 'CPF'));
 const taxIdOpen = ref(false);
 /** O passo do CPF foi aberto pelo botão Assinar: ao confirmar, a assinatura segue para a forma de autenticação. */
 const continueAfterTaxId = ref(false);
 watch(
     () => props.taxId?.value,
-    (v) => (taxIdValue.value = v ?? null),
+    () => (taxIdNow.value = props.taxId),
 );
-function onTaxIdSaved(v: string) {
-    taxIdValue.value = v;
+function onTaxIdSaved(v: NonNullable<typeof props.taxId>) {
+    taxIdNow.value = v;
     if (continueAfterTaxId.value) {
         continueAfterTaxId.value = false;
         finish();
@@ -484,7 +485,7 @@ const stepsText = computed(() => {
     if (!method.value) return howText.value;
     const steps: string[] = [];
     if (missingRequests.value.length) steps.push(missingRequests.value.length === 1 ? 'envia o documento pedido' : `envia os ${missingRequests.value.length} documentos pedidos`);
-    if (props.taxId && !taxIdValue.value) steps.push('digita seu CPF');
+    if (props.taxId && !taxIdNow.value?.value) steps.push('digita seu CPF');
     if (initialsPending.value) steps.push(props.initials!.pages === 1 ? 'rubrica a página' : `rubrica as ${props.initials!.pages} páginas`);
     if (!steps.length) return howText.value;
     if (multi.value) {
@@ -620,7 +621,7 @@ function finish() {
     // Documentos pedidos pelo remetente: os obrigatórios antes de tudo, numa janela que segue para a assinatura.
     if (missingRequests.value.length) return openRequests(true);
     // CPF ou CNPJ antes de tudo, quando o remetente pediu (marcado por padrão em Preparar).
-    if (props.taxId && !taxIdValue.value) {
+    if (props.taxId && !taxIdNow.value?.value) {
         continueAfterTaxId.value = true;
         taxIdOpen.value = true;
         return;
@@ -681,7 +682,7 @@ async function submitFinish(code?: string) {
                 linkConfirmOpen.value = false;
                 router.reload({ only: ['attachments'], onSuccess: () => openRequests(true) });
             } else if (e.tax_id) {
-                taxIdValue.value = null;
+                taxIdNow.value = { value: null, kind: null };
                 tokenOpen.value = false;
                 linkConfirmOpen.value = false;
                 continueAfterTaxId.value = true;
@@ -993,9 +994,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             <p v-if="!consented" class="mt-1 text-xs text-on-surface-variant">
                                 Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
                             </p>
-                            <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-on-surface-variant">
-                                {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-on-surface tabular-nums">{{ taxIdValue }}</b> ·
-                                <UiButton variant="link" :aria-label="`Alterar o ${taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF'}`" @click="changeTaxId">Alterar</UiButton>
+                            <p v-if="taxIdNow?.value" class="mt-1 text-sm text-on-surface-variant">
+                                {{ taxIdLabel }} <b class="font-medium text-on-surface tabular-nums">{{ taxIdNow.value }}</b> ·
+                                <UiButton variant="link" :aria-label="`Alterar o ${taxIdLabel}`" @click="changeTaxId">Alterar</UiButton>
                             </p>
                         </div>
                     </div>
@@ -1021,7 +1022,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p v-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
                 <p v-if="has('document')" class="mt-2">Para confirmar a assinatura, você vai fotografar a frente e o verso de um documento pessoal com foto pela câmera deste aparelho. As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 <p v-if="has('selfie')" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
-                <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF (ou o CNPJ, se assinar por uma empresa), que constará na trilha de assinaturas.</p>
+                <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF{{ signAs?.witness ? '' : ' (ou o CNPJ, se assinar por uma empresa)' }}, que constará na trilha de assinaturas.</p>
                 <p v-if="consentExtras" class="mt-2">{{ consentExtras }}</p>
                 <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
@@ -1120,7 +1121,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </UiModal>
 
         <!-- CPF ou CNPJ antes de assinar (quando o remetente pediu) -->
-        <TaxIdDialog v-if="taxId" v-model:open="taxIdOpen" :token="token" :sender="envelope.sender.name" :value="taxIdValue" @saved="onTaxIdSaved" @update:open="(v) => !v && (continueAfterTaxId = false)" />
+        <TaxIdDialog v-if="taxId" v-model:open="taxIdOpen" :token="token" :sender="envelope.sender.name" :witness="signAs?.witness" @saved="onTaxIdSaved" @update:open="(v) => !v && (continueAfterTaxId = false)" />
 
         <!-- Recusar -->
         <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">
