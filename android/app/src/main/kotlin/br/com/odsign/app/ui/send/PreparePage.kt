@@ -64,6 +64,8 @@ import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.envelopes.findActivity
 import br.com.odsign.app.ui.shell.FocusBar
 import br.com.odsign.app.ui.theme.Ods
+import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.Formatting
@@ -90,6 +92,10 @@ class PrepareModel {
     var error by mutableStateOf<String?>(null)
     var created by mutableStateOf<EnvelopeDetail?>(null)
     var subjectEdited = false
+
+    /** A última tentativa ficou sem resposta: o envelope pode ter saído. */
+    var unanswered by mutableStateOf(false)
+    private val sendKey = SendKey<EnvelopeDraft>()
 
     val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
 
@@ -124,11 +130,12 @@ class PrepareModel {
         if (draft.problems(app.me?.capabilities).isNotEmpty()) return
         sending = true
         try {
-            created = app.api.createEnvelope(draft)
+            created = app.api.createEnvelope(draft, sendKey.of(draft))
             app.incrementSent()
             app.refreshSummary()
         } catch (failure: Exception) {
-            error = app.message(failure)
+            unanswered = failure == ApiError.NoAnswer
+            error = app.sendingMessage(failure)
         } finally {
             sending = false
         }
@@ -375,7 +382,11 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     if (confirmDiscard) {
         ConfirmDialog(
             title = "Descartar este envelope?",
-            message = "Os documentos e destinatários escolhidos não serão enviados.",
+            message = if (model.unanswered) {
+                "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
+            } else {
+                "Os documentos e destinatários escolhidos não serão enviados."
+            },
             confirm = "Descartar",
             destructive = true,
             onConfirm = onClose,

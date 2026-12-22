@@ -97,6 +97,11 @@ As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os me
 - **Celular:** o número guardado (dígitos com o código do país) entra no campo por `PhoneNumber.editable`: o brasileiro com a
   máscara e o de outro país com o "+", como o `phoneFieldValue` do site. Vale nos recentes, nos contatos, nos papéis do modelo
   e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
+- **Envio sem resposta:** o pedido que não saiu (`offline`) e a resposta que não chegou (`noAnswer`: tempo esgotado ou conexão
+  que caiu depois do envio) são erros diferentes. No envio de um envelope, o segundo diz que ele pode ter saído e manda
+  conferir em Envelopes (`sendingMessage`). Os envios esperam 180 s em qualquer tamanho, porque o servidor converte o Word
+  antes de responder; o resto, 30 s. Cada envio leva o cabeçalho `Idempotency-Key` (`SendKey`): a mesma chave nas novas
+  tentativas do mesmo envelope, outra quando algo muda nele. O servidor que ainda não usa o cabeçalho só o ignora.
 
 ## 3. Push (APNs)
 

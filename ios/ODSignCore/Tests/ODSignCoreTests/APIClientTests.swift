@@ -95,6 +95,63 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    /// O pedido que não saiu é falta de rede; a resposta que não chegou é outra coisa: o envelope pode ter saído.
+    func testNoAnswerIsNotLackOfConnection() async {
+        func failure(_ code: URLError.Code) async -> APIError? {
+            let client = APIClient(baseURL: base, transport: FailingTransport(error: URLError(code)), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft(subject: "Contrato"))
+                return nil
+            } catch {
+                return error as? APIError
+            }
+        }
+        for code in [URLError.Code.timedOut, .networkConnectionLost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .noAnswer)
+            XCTAssertEqual(error?.sendingMessage.contains("o envelope pode ter saído. Confira em Envelopes"), true)
+            XCTAssertEqual(error?.message.contains("Sem conexão"), false)
+        }
+        for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .offline)
+            XCTAssertEqual(error?.sendingMessage, APIError.offline.message, "nada saiu do aparelho: o texto do envio é o de sempre")
+        }
+    }
+
+    /// O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos.
+    func testSendsWaitLongerThanTheOtherRequests() async {
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(EnvelopeDraft(files: [UploadFile(filename: "a.docx", mimeType: "", data: Data(count: 10))]))
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []))
+        _ = try? await client.sendDraft(id: "e1")
+        _ = try? await client.resend(id: "e1")
+        XCTAssertEqual(transport.requests.map(\.timeoutInterval), [180, 180, 180, 30])
+    }
+
+    /// A nova tentativa do mesmo envelope leva a mesma chave; mudou alguma coisa, é outro envio.
+    func testSendKeyIsTheSameWhileTheEnvelopeDoesNotChange() async {
+        var sendKey = SendKey<EnvelopeDraft>()
+        let draft = EnvelopeDraft(subject: "Contrato", files: [UploadFile(filename: "a.pdf", mimeType: "application/pdf", data: Data(count: 10))])
+        let first = sendKey.key(for: draft)
+        XCTAssertEqual(sendKey.key(for: draft), first)
+        var other = draft
+        other.recipients = [DraftRecipient(name: "Ana")]
+        let changed = sendKey.key(for: other)
+        XCTAssertNotEqual(changed, first)
+        XCTAssertNotEqual(sendKey.key(for: draft), first, "voltou ao que era, mas é outro envio")
+        var another = SendKey<EnvelopeDraft>()
+        XCTAssertNotEqual(another.key(for: draft), first, "outro envelope igual, outra chave")
+
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(draft, key: first)
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []), key: changed)
+        _ = try? await client.createEnvelope(draft)
+        XCTAssertEqual(transport.requests.map { $0.value(forHTTPHeaderField: "Idempotency-Key") }, [first, changed, nil])
+    }
+
     func testMultipartFormOfANewEnvelope() {
         var draft = EnvelopeDraft(subject: " Contrato ", message: "Olá", signingOrder: true)
         draft.files = [UploadFile(filename: "Contrato \"final\".pdf", mimeType: "application/pdf", data: Data("PDF".utf8))]

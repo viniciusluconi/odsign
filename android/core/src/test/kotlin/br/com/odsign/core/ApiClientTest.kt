@@ -6,6 +6,7 @@ import br.com.odsign.core.api.HttpRequest
 import br.com.odsign.core.api.HttpResponse
 import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.api.NetworkException
+import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EnvelopeFile
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -268,6 +270,38 @@ class ApiClientTest {
         } catch (error: ApiError) {
             assertEquals(ApiError.Offline, error)
         }
+    }
+
+    /** O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos. */
+    @Test
+    fun sendsWaitLongerThanTheOtherRequests() = runTest {
+        val transport = RecordingTransport(status = 422)
+        val client = ApiClient(base, transport) { "t" }
+        runCatching { client.createEnvelope(EnvelopeDraft(files = listOf(UploadFile(filename = "a.docx", mimeType = "", data = ByteArray(10))))) }
+        runCatching { client.useTemplate("m1", emptyList()) }
+        runCatching { client.sendDraft("e1") }
+        runCatching { client.resend("e1") }
+        assertEquals(listOf(180_000, 180_000, 180_000, 30_000), transport.requests.map { it.timeoutMillis })
+    }
+
+    /** A nova tentativa do mesmo envelope leva a mesma chave; mudou alguma coisa, é outro envio. */
+    @Test
+    fun sendKeyIsTheSameWhileTheEnvelopeDoesNotChange() = runTest {
+        val key = SendKey<EnvelopeDraft>()
+        val draft = EnvelopeDraft(subject = "Contrato", files = listOf(UploadFile(filename = "a.pdf", mimeType = "application/pdf", data = ByteArray(10))))
+        val first = key.of(draft)
+        assertEquals(first, key.of(draft.copy()))
+        val changed = key.of(draft.copy(recipients = listOf(DraftRecipient(name = "Ana"))))
+        assertNotEquals(first, changed)
+        assertNotEquals("voltou ao que era, mas é outro envio", first, key.of(draft))
+        assertNotEquals("outro envelope igual, outra chave", first, SendKey<EnvelopeDraft>().of(draft))
+
+        val transport = RecordingTransport(status = 422)
+        val client = ApiClient(base, transport) { "t" }
+        runCatching { client.createEnvelope(draft, first) }
+        runCatching { client.useTemplate("m1", emptyList(), key = changed) }
+        runCatching { client.createEnvelope(draft) }
+        assertEquals(listOf(first, changed, null), transport.requests.map { it.header("Idempotency-Key") })
     }
 
     @Test

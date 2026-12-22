@@ -291,6 +291,7 @@ struct UseTemplateView: View {
     @State private var sending = false
     @State private var error: String?
     @State private var sent: EnvelopeDetail?
+    @State private var sendKey = SendKey<TemplateUse>()
 
     init(id: String) {
         self.id = id
@@ -410,12 +411,13 @@ struct UseTemplateView: View {
         defer { sending = false }
         do {
             let text = subject.trimmingCharacters(in: .whitespacesAndNewlines)
-            sent = try await app.api.useTemplate(id: template.id, TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text))
+            let use = TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text)
+            sent = try await app.api.useTemplate(id: template.id, use, key: sendKey.key(for: use))
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            self.error = app.message(for: error)
+            self.error = app.sendingMessage(for: error)
         }
     }
 }

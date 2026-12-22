@@ -53,6 +53,7 @@ import br.com.odsign.app.ui.components.contentWidth
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.Tone
@@ -145,6 +146,7 @@ fun TemplatePage(app: AppModel, id: String) {
     var errors by remember(id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var sending by remember(id) { mutableStateOf(false) }
     val roles = remember(id) { mutableStateListOf<RoleInput>() }
+    val sendKey = remember(id) { SendKey<List<TemplateRecipient>>() }
     val scope = rememberCoroutineScope()
     val c = Ods.colors
     val channels = Channel.entries.filter { app.me?.capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
@@ -165,11 +167,12 @@ fun TemplatePage(app: AppModel, id: String) {
         errors = emptyMap()
         error = null
         try {
-            val sent = app.api.useTemplate(id, roles.map { r ->
+            val people = roles.map { r ->
                 TemplateRecipient(
                     r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.normalize(r.phone)?.let { "+$it" }, r.channel.raw,
                 )
-            })
+            }
+            val sent = app.api.useTemplate(id, people, key = sendKey.of(people))
             app.show("Envelope enviado.")
             app.back()
             app.push(Route.Envelope(sent.id))
@@ -177,7 +180,7 @@ fun TemplatePage(app: AppModel, id: String) {
             errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
             error = failure.message
         } catch (failure: Exception) {
-            error = app.message(failure)
+            error = app.sendingMessage(failure)
         } finally {
             sending = false
         }

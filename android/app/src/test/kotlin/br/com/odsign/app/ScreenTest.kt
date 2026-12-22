@@ -5,6 +5,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import br.com.odsign.app.ui.root.RootScreen
 import br.com.odsign.app.ui.theme.OdsTheme
 import br.com.odsign.core.api.HttpRequest
@@ -130,4 +135,25 @@ abstract class ScreenTest {
     }
 
     protected fun pdf(name: String) = UploadFile(filename = name, mimeType = "application/pdf", data = SampleData.pdf, pages = 1)
+
+    protected fun tap(tag: String) {
+        waitForTag(tag)
+        compose.onNodeWithTag(tag).performClick()
+    }
+
+    /** Adicionar destinatário em Preparar: o nome e, conforme a forma de envio, o e-mail ou o celular. */
+    protected fun addRecipient(name: String, email: String? = null, phone: String? = null, choose: () -> Unit = {}) {
+        waitForTag("add-recipient")
+        compose.onNodeWithTag("add-recipient").performScrollTo().performClick()
+        waitForTag("recipient-name")
+        compose.onNodeWithTag("recipient-name").performTextInput(name)
+        if (email != null) {
+            compose.onNodeWithText("E-mail").performClick()
+            compose.onNodeWithTag("recipient-email").performTextInput(email)
+        }
+        if (phone != null) compose.onNodeWithTag("recipient-phone").performTextInput(phone)
+        choose()
+        compose.onNodeWithTag("save-recipient").performClick()
+        waitUntil { !hasTag("recipient-name") }
+    }
 }

@@ -45,7 +45,10 @@ public enum APIError: Error, Equatable, Sendable {
     case validation(String, [String: [String]])
     case rateLimited(String)
     case server(Int, String)
+    /// O pedido não saiu do aparelho.
     case offline
+    /// O pedido saiu (ou pode ter saído) e a resposta não chegou: o servidor pode ter feito o que foi pedido.
+    case noAnswer
     case decoding(String)
 
     public var message: String {
@@ -56,8 +59,14 @@ public enum APIError: Error, Equatable, Sendable {
         case .server(_, let text): return text
         case .twoFactor(let challenge): return challenge.message.isEmpty ? "Digite o código da verificação em duas etapas." : challenge.message
         case .offline: return "Sem conexão com a internet. Confira a rede e tente de novo."
+        case .noAnswer: return "Não recebemos a resposta do servidor. Confira a rede e tente de novo."
         case .decoding: return "Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde."
         }
+    }
+
+    /// O texto do erro ao enviar um envelope: sem a resposta, ele pode ter saído, e enviar de novo mandaria outro igual.
+    public var sendingMessage: String {
+        self == .noAnswer ? "Não recebemos a resposta do servidor, e o envelope pode ter saído. Confira em Envelopes antes de enviar de novo." : message
     }
 
     /// Chave em que o `code` de um 422 (ex.: "exists", "expired") viaja junto dos erros de campo.

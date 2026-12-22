@@ -260,6 +260,12 @@ class AppModel(
         return "Algo deu errado. Tente de novo."
     }
 
+    /** O texto do erro ao enviar um envelope: sem a resposta do servidor, ele pode ter saído. */
+    fun sendingMessage(error: Throwable): String {
+        val text = message(error)
+        return (error as? ApiError)?.sendingMessage ?: text
+    }
+
     fun show(error: Throwable) {
         toast = Toast(message(error), isError = true)
     }

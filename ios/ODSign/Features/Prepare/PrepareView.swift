@@ -14,6 +14,9 @@ final class NewEnvelopeModel {
     var error: String?
     var created: EnvelopeDetail?
     var subjectEdited = false
+    /// A última tentativa ficou sem resposta: o envelope pode ter saído.
+    var unanswered = false
+    @ObservationIgnored private var sendKey = SendKey<EnvelopeDraft>()
 
     var isDirty: Bool { !draft.files.isEmpty || !draft.recipients.isEmpty || !draft.subject.isEmpty }
 
@@ -55,12 +58,13 @@ final class NewEnvelopeModel {
         sending = true
         defer { sending = false }
         do {
-            created = try await app.api.createEnvelope(draft)
+            created = try await app.api.createEnvelope(draft, key: sendKey.key(for: draft))
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            self.error = app.message(for: error)
+            unanswered = (error as? APIError) == APIError.noAnswer
+            self.error = app.sendingMessage(for: error)
         }
     }
 }
@@ -125,7 +129,9 @@ struct PrepareView: View {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Continuar editando", role: .cancel) {}
         } message: {
-            Text("Os documentos e destinatários escolhidos não serão enviados.")
+            Text(model.unanswered
+                ? "O envelope pode ter saído na última tentativa: confira em Envelopes. O que está nesta tela será descartado."
+                : "Os documentos e destinatários escolhidos não serão enviados.")
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: UploadTypes.allowed(app.me?.capabilities), allowsMultipleSelection: !isWhatsApp) { result in
             if case .success(let urls) = result {

@@ -288,6 +288,12 @@ final class AppModel {
         return "Algo deu errado. Tente de novo."
     }
 
+    /// O texto do erro ao enviar um envelope: sem a resposta do servidor, ele pode ter saído.
+    func sendingMessage(for error: Error) -> String {
+        let text = message(for: error)
+        return (error as? APIError)?.sendingMessage ?? text
+    }
+
     func show(_ error: Error) {
         toast = Toast(message: message(for: error), isError: true)
     }
