@@ -29,7 +29,7 @@ class NotificationCatalog
      * @var array<string, array{label: string, short: string, description: string}>
      */
     public const CATEGORIES = [
-        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda.'],
+        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização.'],
         'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
         'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
         'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos e saúde das integrações.'],
@@ -262,16 +262,17 @@ class NotificationCatalog
         $many = count($actors) > 1;
         $who = self::people(array_reverse($actors));
         $pending = self::people((array) ($v['pending'] ?? []), 2);
+        $asked = $v['asked'] ?? (! empty($v['viewer']) ? 'visualizar' : 'assinar');
 
         return match ($type) {
             'envelope.action_required' => ! empty($v['self']) ? [
                 // O remetente que também assina: a vez dele chegou depois de outra pessoa.
-                'title' => 'Chegou a sua vez de '.(! empty($v['viewer']) ? 'visualizar' : 'assinar')." {$doc}",
+                'title' => "Chegou a sua vez de {$asked} {$doc}",
                 'body' => ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
                 'url' => $envelopeUrl,
             ] : [
                 'actor' => $v['actor'] ?? null,
-                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.(! empty($v['viewer']) ? 'visualizar' : 'assinar'),
+                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.$asked,
                 'body' => self::join([
                     ! empty($v['message']) ? 'Mensagem: '.self::sentence(self::clip((string) $v['message'], 140)) : null,
                     ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
@@ -485,7 +486,7 @@ class NotificationCatalog
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
-                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Dashboard.',
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca em Painel › Versões.',
                 'url' => self::path('superadmin.system.dashboard'),
                 'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
             ],
@@ -493,7 +494,7 @@ class NotificationCatalog
                 'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
                 'body' => self::join([
                     ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
-                    'Reemita no Dashboard.',
+                    'Reemita no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#provas' : null,
             ],
@@ -509,7 +510,7 @@ class NotificationCatalog
                 'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',
                 'body' => self::join([
                     ! empty($v['job']) ? 'Último: '.$v['job'].(! empty($v['queue']) ? ' (fila '.$v['queue'].')' : '').'.' : null,
-                    'Reprocesse ou descarte no Dashboard.',
+                    'Reprocesse ou descarte no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#jobs' : null,
             ],

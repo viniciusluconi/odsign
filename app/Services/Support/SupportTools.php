@@ -52,7 +52,7 @@ class SupportTools
     /** Ferramentas com dados de envelopes (Dados do Cliente no Acordo): só a partir da data do fim do aviso aos clientes. */
     public const ENVELOPE_TOOLS = ['odsign_buscar_envelopes', 'odsign_ver_envelope', 'odsign_reenviar_convite', 'odsign_reprocessar_prova'];
 
-    /** Intervalo mínimo entre dois reenvios do mesmo envelope, em segundos: cada um troca o link e pode gastar cota. */
+    /** Intervalo mínimo entre dois reenvios do mesmo envelope, em segundos: cada um pode gastar cota. */
     public const RESEND_COOLDOWN = 600;
 
     /** Validade da prévia de uma ação em duas etapas. */
@@ -487,7 +487,7 @@ class SupportTools
         RateLimiter::hit($key, self::RESEND_COOLDOWN);
         Log::info('Convite reenviado pelo atendimento.', ['envelope' => $e->id, 'user' => $user->id]);
 
-        return ['feito' => true, 'orientacao' => 'Convite reenviado a quem falta assinar na vez atual. Os links anteriores deixaram de valer.'];
+        return ['feito' => true, 'orientacao' => 'Convite reenviado a quem falta assinar na vez atual. O link do convite anterior continua valendo.'];
     }
 
     /** @return array<string, mixed> */

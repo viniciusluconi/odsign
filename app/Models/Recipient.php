@@ -411,6 +411,12 @@ class Recipient extends Model
         return $first ? self::SIGN_AS[$first]['kind'] : 'sign';
     }
 
+    /** O que se pede à pessoa ("para você ..."): assinar, visualizar, aprovar, homologar ou confirmar o recebimento. */
+    public function askedTo(): string
+    {
+        return $this->type === 'viewer' ? 'visualizar' : (['approve' => 'aprovar', 'ratify' => 'homologar', 'receipt' => 'confirmar o recebimento'][$this->signKind()] ?? 'assinar');
+    }
+
     public function isWitness(): bool
     {
         return in_array('witness', $this->signAs(), true);

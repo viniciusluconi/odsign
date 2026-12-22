@@ -12,6 +12,7 @@ use App\Models\SmsMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
 use App\Services\Verification\VerificationCodes;
+use App\Services\WhatsApp\PlainTexts;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\ShortLink;
@@ -220,8 +221,12 @@ class SmsService
 
     // ---------------------------------------------------------------- texto
 
+    /** Do que o texto abre mão para caber num SMS, nesta ordem, e o mínimo que fica de cada um. Nunca do link nem do código. */
+    protected const SHRINKS = ['documento' => 12, 'empresa' => 12, 'remetente' => 18, 'nome' => 10];
+
     /**
-     * Texto enviado e o texto guardado no histórico (código e token do link mascarados).
+     * Texto enviado e o texto guardado no histórico (código e token do link mascarados). Sempre num SMS só: o assunto e, se
+     * preciso, os nomes são encurtados com "...".
      *
      * @param  array<string, string|null>  $values
      * @return array{0: string, 1: string}
@@ -229,7 +234,12 @@ class SmsService
     public function compose(string $action, array $values, ?string $template = null): array
     {
         $template ??= $this->template($action);
+        $def = SmsActions::get($action);
+        if ($def && PlainTexts::asksToSign($template, $def['variables'], $values)) {
+            $template = $def['default'];
+        }
         $values += ['app' => (string) config('app.name'), 'minutos' => (string) VerificationCodes::TTL_MINUTES];
+        $values = $this->shrink($template, $values);
         $masked = $values;
         if (isset($masked['codigo']) && $masked['codigo'] !== '') {
             $masked['codigo'] = str_repeat('•', 6);
@@ -246,12 +256,41 @@ class SmsService
         return [$text, $stored];
     }
 
-    /** Primeiro nome (SMS é curto: "Olá, Maria" em vez do nome completo). */
+    /**
+     * Encurta os valores longos até o texto caber em 160 caracteres (o limite de um SMS e da SMS Mais).
+     *
+     * @param  array<string, string|null>  $values
+     * @return array<string, string|null>
+     */
+    protected function shrink(string $template, array $values): array
+    {
+        $plain = fn (string $text) => $this->stripAccents() ? SmsText::ascii($text) : $text;
+        $excess = function () use ($template, $plain, &$values): int {
+            $text = $plain(SmsText::render($template, $values));
+            $size = SmsText::measure($text);
+
+            // Com acentos, a SMS Mais conta caracteres (e cobra mais partes); sem eles, as posições do alfabeto do SMS.
+            return ($size['unicode'] ? mb_strlen($text) : $size['chars']) - SmsMaisClient::MAX_CHARS;
+        };
+        foreach (array_intersect_key(self::SHRINKS, array_flip(SmsText::variables($template))) as $key => $least) {
+            while (($over = $excess()) > 0 && ($length = mb_strlen($value = $plain(trim((string) ($values[$key] ?? ''))))) > $least) {
+                $values[$key] = rtrim(mb_substr($value, 0, max($least, $length - $over) - 3), ' .').'...';
+            }
+        }
+
+        return $values;
+    }
+
+    /** Primeiro nome, com o tratamento quando há ("Olá, Dr. João"): as mensagens do celular são curtas. */
     public static function firstName(?string $name): string
     {
-        $first = (string) (preg_split('/\s+/', trim((string) $name))[0] ?? '');
+        $words = preg_split('/\s+/', trim((string) $name)) ?: [''];
+        $first = (string) array_shift($words);
+        while ($words && str_ends_with($first, '.')) {
+            $first .= ' '.array_shift($words);
+        }
 
-        return Str::limit($first, 30, '');
+        return rtrim(Str::limit($first, 30, ''), '. ');
     }
 
     // ---------------------------------------------------------------- envio
@@ -337,6 +376,7 @@ class SmsService
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
             'documento' => $e->subject ?: 'Documento',
+            'acao' => $r->askedTo(),
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
             'link' => $token ? ShortLink::signing($token) : null,
         ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice);

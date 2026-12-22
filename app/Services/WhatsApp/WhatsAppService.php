@@ -447,6 +447,7 @@ class WhatsAppService
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
             'documento' => $e->subject ?: 'Documento',
+            'acao' => $r->askedTo(),
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
             'link' => $token,
         ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id], $notice);

@@ -94,12 +94,15 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   (chave `active` de cada ação); no QR Code a ação liga sem modelo.
 - **Textos editáveis (15/12/2026):** em Mensagens, a janela de cada ação mostra o texto comum com as variáveis do
   SMS (`{{app}}`, `{{codigo}}`, `{{minutos}}`, `{{nome}}` = primeiro nome, `{{remetente}}`, `{{empresa}}` só quando
-  diferente de quem enviou, `{{documento}}`, `{{prazo}}`, `{{link}}` por extenso), em chips para inserir, a prévia ao vivo
+  diferente de quem enviou, `{{documento}}`, `{{acao}}` = o que a pessoa faz: assinar, visualizar, aprovar, homologar ou confirmar o
+  recebimento (22/12/2026, no convite e no lembrete), `{{prazo}}`, `{{link}}` por extenso), em chips para inserir, a prévia ao vivo
   e o Restaurar do texto padrão; até 1.024 caracteres, com `{{codigo}}` obrigatório nos códigos e `{{link}}` nos
   avisos. Guardado em `whatsapp_actions.options.text` (era `qr_text` até a migração `whatsapp_conversation_windows`);
   igual ao padrão, guarda vazio (acompanha as melhorias do padrão). A linha em que todas as variáveis ficam vazias sai
   inteira (o prazo de um envelope sem prazo), `()` vazio some e "Olá, ." vira "Olá." (`PlainTexts::fill`, e
-  `plainText.ts` na prévia). O teste usa o texto salvo. O mesmo texto vale na Cloud API com a conversa aberta (abaixo):
+  `plainText.ts` na prévia). Texto editado sem `{{acao}}` vale só para quem assina; os outros recebem o padrão, com o
+  verbo deles. O primeiro nome leva o tratamento ("Dr. João", `SmsService::firstName`). Os modelos da Meta seguem com
+  "assinar" até a próxima revisão deles. O teste usa o texto salvo. O mesmo texto vale na Cloud API com a conversa aberta (abaixo):
   um editor só (`WaTextEditor.vue`), nos dois métodos.
 - **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
   pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**

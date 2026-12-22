@@ -140,6 +140,23 @@ class Notifier
         return $shared ? [['label' => 'Para', 'value' => $r->name]] : [];
     }
 
+    /** Botão do convite, do lembrete ou do prazo acabando, com o verbo da pessoa. */
+    protected static function button(string $verb, bool $now): string
+    {
+        return match ($verb) {
+            'assinar' => $now ? 'Assinar agora' : 'Revisar e assinar',
+            'visualizar' => 'Revisar documento',
+            'confirmar o recebimento' => 'Revisar e confirmar',
+            default => 'Revisar e '.$verb,
+        };
+    }
+
+    /** O que falta da pessoa: "aguarda sua assinatura", "Aguardando você aprovar". */
+    protected static function awaits(string $verb, string $start = 'aguarda'): string
+    {
+        return $start.' '.(['assinar' => 'sua assinatura', 'visualizar' => 'sua visualização'][$verb] ?? 'você '.$verb);
+    }
+
     /** @return array<int,array{label:string,text:string}> */
     protected static function message(string $label, ?string $text): array
     {
@@ -161,14 +178,8 @@ class Notifier
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
         $sender = $e->sender;
-        $viewer = $r->type === 'viewer';
         // Papel na assinatura: as ações trocam o verbo ("para você aprovar"); as qualificações vão nos detalhes.
-        $verb = $viewer ? 'visualizar' : match ($r->signKind()) {
-            'approve' => 'aprovar',
-            'ratify' => 'homologar',
-            'receipt' => 'confirmar o recebimento',
-            default => 'assinar',
-        };
+        $verb = $r->askedTo();
         $extra = [...self::recipientName($e, $r), ...array_values(array_filter([
             $r->signAsLabel() && $r->signKind() === 'sign' ? ['label' => 'Você assina como', 'value' => $r->signAsLabel()] : null,
             $r->initialsAllPages() ? ['label' => 'Rubrica', 'value' => 'Todas as páginas, junto com a assinatura'] : null,
@@ -178,12 +189,12 @@ class Notifier
         $this->send($r->email, (new EnvelopeNotification(
             $prefix.$e->subject,
             match (true) {
-                $reminder => $viewer ? 'Um documento aguarda sua visualização' : 'Um documento aguarda sua assinatura',
+                $reminder => 'Um documento '.self::awaits($verb),
                 $corrected => "{$sender->name} corrigiu um documento para você {$verb}",
                 default => "{$sender->name} enviou um documento para você {$verb}",
             },
             [($corrected ? "{$sender->name} corrigiu “{$e->subject}”" : "{$sender->name} enviou “{$e->subject}”")." para você {$verb}."],
-            $viewer ? 'Revisar documento' : ($verb !== 'assinar' ? 'Revisar e '.($verb === 'confirmar o recebimento' ? 'confirmar' : $verb) : ($reminder ? 'Assinar agora' : 'Revisar e assinar')),
+            self::button($verb, now: $reminder),
             $r->signingUrl($token),
             self::DO_NOT_FORWARD,
             $sender->email,
@@ -191,12 +202,12 @@ class Notifier
             lead: match (true) {
                 $reminder => "{$sender->name} ainda aguarda você {$verb} “{$e->subject}”.",
                 $corrected => 'O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo.',
-                default => $viewer ? 'Abra o documento pelo botão abaixo, sem precisar criar uma conta.' : 'Revise o documento e assine em poucos minutos, sem precisar criar uma conta.',
+                default => $verb === 'assinar' ? 'Revise o documento e assine em poucos minutos, sem precisar criar uma conta.' : 'Abra o documento pelo botão abaixo, sem precisar criar uma conta.',
             },
             fromName: $sender->name,
             fromEmail: $sender->email,
             messages: self::message('Mensagem do remetente', $e->message),
-            details: self::details($e, $viewer ? 'Aguardando sua visualização' : ($verb === 'assinar' ? 'Aguardando sua assinatura' : 'Aguardando você '.$verb), null,
+            details: self::details($e, self::awaits($verb, 'Aguardando'), null,
                 [...$extra, ...($e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : [])]),
         ))->about($notice, $action = $reminder ? 'signing_reminder' : 'signing_invite', $e, $r));
         $this->mobile($action, $e, $r, $token, $notice);
@@ -376,19 +387,19 @@ class Notifier
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
         }
-        $viewer = $r->type === 'viewer';
+        $verb = $r->askedTo();
         $this->send($r->email, (new EnvelopeNotification(
             'Expira em breve: '.$e->subject,
             'O documento expira em breve',
-            ["{$e->sender->name} aguarda você ".($viewer ? 'visualizar' : 'assinar')." “{$e->subject}”."],
-            $viewer ? 'Revisar documento' : 'Assinar agora',
+            ["{$e->sender->name} aguarda você {$verb} “{$e->subject}”."],
+            self::button($verb, now: true),
             $r->signingUrl($token),
             self::DO_NOT_FORWARD,
             icon: 'lembrete',
             lead: 'O prazo termina em '.Dates::date($e->expires_at).'. Depois disso, o link deixa de funcionar.',
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
-            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [...self::recipientName($e, $r), ['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
+            details: self::details($e, self::awaits($verb, 'Aguardando'), null, [...self::recipientName($e, $r), ['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
         ))->about(QueuedNotices::EXPIRING, 'signing_reminder', $e, $r));
         // Pelo celular vai como lembrete, que também diz o prazo.
         $this->mobile('signing_reminder', $e, $r, $token, QueuedNotices::EXPIRING);
