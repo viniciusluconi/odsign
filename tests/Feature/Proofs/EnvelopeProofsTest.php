@@ -520,6 +520,29 @@ class EnvelopeProofsTest extends TestCase
         $this->assertTrue(app(PadesVerifier::class)->verify($issuedBytes)['valid']);
     }
 
+    public function test_proofs_wait_while_the_integration_is_off_for_a_moment(): void
+    {
+        $this->enableProofIntegrations();
+        config(['queue.default' => 'database']);
+        $env = $this->completedEnvelope();
+        Integration::whereIn('type', ['freetsa', 'icp_seal'])->update(['active' => false]);
+        $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => 'slow']);
+        foreach (['timestamp', 'seal'] as $kind) {
+            $this->assertSame('pending', $env->fresh()->proof($kind)->status, $kind);
+        }
+
+        // Religadas: saem nas tentativas seguintes (mais de uma rodada só para uma máquina lenta não derrubar o teste).
+        Integration::whereIn('type', ['freetsa', 'icp_seal'])->update(['active' => true]);
+        for ($round = 0; $round < 3 && $env->proofs()->where('status', 'pending')->exists(); $round++) {
+            $this->travel(3)->hours();
+            $this->artisan('proofs:sweep');
+            $this->artisan('queue:work', ['--stop-when-empty' => true, '--queue' => 'slow']);
+        }
+        foreach (['timestamp', 'seal'] as $kind) {
+            $this->assertSame('issued', $env->fresh()->proof($kind)->status, $kind);
+        }
+    }
+
     protected function opensslCms(string $pdf, string $dir): array
     {
         preg_match_all('/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/', $pdf, $m, PREG_SET_ORDER);
