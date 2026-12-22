@@ -68,7 +68,7 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 | Resultado | `envelopes.ai_extraction` (situação, sugestões e citados), apagado ao aplicar na tela, em Preencher manualmente, no envio e com o envelope |
 | Uso e custo | `ai_readings` (modelo, páginas, tokens, custo estimado, tempo, quantos sugeridos, erro), sem nada do documento; resumo do mês em Superadmin › Integrações › Anthropic |
 | Rotas | `envelopes.store` com `ai=1`; `POST/GET/DELETE /envelopes/{envelope}/ia` (`envelopes.ai.start`, `.status`, `.discard`) |
-| Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem; a trilha do PDF não muda |
+| Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem (`Envelope::activityChanges` tira `ai_extraction` do que o log guarda de cada mudança); a trilha do PDF não muda |
 | Configuração | `config/ai.php`: modelo padrão, esforço, tempo máximo, páginas (acima de 20, as 5 primeiras e as 5 últimas), tamanho máximo, proporção do limite e preços para a estimativa |
 
 ## Modelo e custo

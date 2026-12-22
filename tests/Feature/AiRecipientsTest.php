@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Anthropic\Client;
 use App\Jobs\ExtractRecipients;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\AiReading;
 use App\Models\Contact;
 use App\Models\Envelope;
@@ -289,6 +290,36 @@ class AiRecipientsTest extends TestCase
         $this->assertSame('failed', $env->fresh()->ai_extraction['status']);
         // O limite (2 leituras) segue inteiro: a próxima leitura sai.
         $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+    }
+
+    /** docs/integracoes/anthropic.md › Privacidade: só as sugestões, até aplicar ou enviar; no registro de atividades, a contagem. */
+    public function test_nothing_read_from_the_document_goes_to_the_activity_log(): void
+    {
+        $this->enableAi();
+        $env = $this->draftWithDocument(User::factory()->create());
+        $this->postJson(route('envelopes.ai.start', $env))->assertOk()->assertJsonPath('ai.status', 'done');
+        $this->deleteJson(route('envelopes.ai.discard', $env))->assertOk();
+
+        $log = ActivityLog::query()->get()->toJson(JSON_UNESCAPED_UNICODE);
+        foreach (['ai_extraction', 'Maria da Silva', '52998224725', 'brasileira', 'Carlos Lima'] as $read) {
+            $this->assertStringNotContainsString($read, $log);
+        }
+        $this->assertSame(['suggested' => 3], ActivityLog::where('action', 'ai_suggested')->sole()->changes);
+    }
+
+    public function test_readings_already_in_the_activity_log_are_removed(): void
+    {
+        $env = $this->draftWithDocument(User::factory()->create());
+        $log = fn (array $changes) => ActivityLog::create(['action' => 'updated', 'account_id' => $env->account_id, 'target_type' => 'Envelope', 'target_id' => $env->id, 'changes' => $changes]);
+        $only = $log(['ai_extraction' => ['status' => 'done', 'recipients' => [['name' => 'Maria da Silva']]]]);
+        $both = $log(['subject' => 'Locação “São João”', 'ai_extraction' => ['status' => 'done']]);
+        $other = $log(['subject' => 'Fala de ai_extraction no assunto']);
+
+        (require database_path('migrations/2026_12_23_100001_remove_ai_readings_from_activity_log.php'))->up();
+
+        $this->assertNull($only->fresh()->changes);
+        $this->assertSame(['subject' => 'Locação “São João”'], $both->fresh()->changes);
+        $this->assertSame(['subject' => 'Fala de ai_extraction no assunto'], $other->fresh()->changes);
     }
 
     /** Os convites de todos esperam na mesma fila: a leitura desiste no tempo dela, sempre antes do limite que encerra a fila. */

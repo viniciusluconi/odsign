@@ -185,6 +185,14 @@ class Envelope extends Model
         return self::STATUS_LABELS[$this->status] ?? $this->status;
     }
 
+    /** O que a IA leu do documento não vai para o registro de atividades: lá fica só a contagem (App\Jobs\ExtractRecipients). */
+    public function activityChanges(array $changes): array
+    {
+        unset($changes['ai_extraction']);
+
+        return $changes;
+    }
+
     public function activityLabel(): string
     {
         return $this->is_template ? (string) $this->template_name : (string) $this->subject;
