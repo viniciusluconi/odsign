@@ -85,6 +85,9 @@ class FirebaseDeviceSessions
         }
         try {
             $claims = $this->tokens->firebase($idToken, $project);
+        } catch (FirebaseUnavailable) {
+            // Sem as chaves do Google para conferir: vale o token do aparelho, que é do ODSign.
+            return true;
         } catch (RuntimeException) {
             return false;
         }

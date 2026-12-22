@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Services\Firebase\FirebaseUnavailable;
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -173,26 +174,42 @@ class IdTokens
         return $set;
     }
 
-    /** @return array<string, mixed> JWKS do provedor */
+    /**
+     * Chaves públicas do provedor, por 1 hora. A última resposta boa fica guardada por 7 dias e vale enquanto o provedor não
+     * responde (as chaves mudam de semanas em semanas): uma queda dele não encerra a sessão de ninguém. Com ela guardada,
+     * uma nova busca só a cada minuto, para os pedidos não esperarem um a um.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws FirebaseUnavailable o provedor não respondeu e não há nenhuma guardada: não dá para conferir o token
+     */
     protected function keys(string $url, string $provider, bool $refresh): array
     {
         $key = 'id-tokens:jwks:'.md5($url);
-        if ($refresh) {
-            Cache::forget($key);
+        $fresh = $refresh ? null : Cache::get($key);
+        if (is_array($fresh)) {
+            return $fresh;
         }
-
-        return Cache::remember($key, 3600, function () use ($url, $provider) {
-            try {
-                $response = Http::acceptJson()->timeout(10)->get($url);
-            } catch (ConnectionException) {
-                throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
-            }
+        $kept = Cache::get("{$key}:kept");
+        if (is_array($kept) && ! Cache::add("{$key}:asked", true, 60)) {
+            return $kept;
+        }
+        try {
+            $response = Http::acceptJson()->connectTimeout(5)->timeout(10)->get($url);
             $keys = $response->successful() ? $response->json() : null;
-            if (! is_array($keys) || $keys === [] || (isset($keys['keys']) && empty($keys['keys']))) {
-                throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
-            }
+        } catch (ConnectionException) {
+            $keys = null;
+        }
+        if (is_array($keys) && $keys !== [] && ! (isset($keys['keys']) && empty($keys['keys']))) {
+            Cache::put($key, $keys, 3600);
+            Cache::put("{$key}:kept", $keys, now()->addDays(7));
 
             return $keys;
-        });
+        }
+        if (is_array($kept)) {
+            return $kept;
+        }
+
+        throw new FirebaseUnavailable($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
     }
 }
