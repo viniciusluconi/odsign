@@ -46,6 +46,19 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(totalProblems([10, 10, 9], older).count, 1)
     }
 
+    /// A página digitalizada cabe numa A4 a 200 dpi, de pé ou deitada, na mesma proporção.
+    func testScannedPageIsReducedToA4At200Dpi() {
+        func pixels(_ width: Double, _ height: Double) -> [Double] {
+            let size = ScanPage.pixels(width: width, height: height)
+            return [size.width, size.height]
+        }
+        XCTAssertEqual(pixels(2448, 3264), [1654, 2205])
+        XCTAssertEqual(pixels(3264, 2448), [2205, 1654], "deitada")
+        XCTAssertEqual(pixels(3000, 9000), [780, 2339], "um recibo comprido")
+        XCTAssertEqual(pixels(800, 600), [800, 600], "nunca aumenta")
+        XCTAssertEqual(pixels(0, 0), [1, 1])
+    }
+
     /// O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo.
     func testStoredPhoneComesBackTheSameInAnyCountry() {
         let stored = [

@@ -1,3 +1,4 @@
+import ODSignCore
 import PDFKit
 import SafariServices
 import SwiftUI
@@ -94,20 +95,36 @@ struct DocumentScannerView: UIViewControllerRepresentable {
             onFinish(nil)
         }
 
-        /// Cada página digitalizada vira uma página A4 do PDF, com a imagem inteira centralizada.
+        /// Cada página digitalizada vira uma página A4 do PDF, com a imagem inteira centralizada, a 200 dpi e em JPEG: a da
+        /// câmera entraria sem perda, com mais de 10 MB por página.
         static func pdf(from scan: VNDocumentCameraScan) -> Data? {
             guard scan.pageCount > 0 else { return nil }
             let page = CGRect(x: 0, y: 0, width: 595, height: 842)
             let renderer = UIGraphicsPDFRenderer(bounds: page)
             return renderer.pdfData { context in
                 for index in 0..<scan.pageCount {
-                    let image = scan.imageOfPage(at: index)
-                    context.beginPage()
-                    let scale = min(page.width / image.size.width, page.height / image.size.height)
-                    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                    image.draw(in: CGRect(x: (page.width - size.width) / 2, y: (page.height - size.height) / 2, width: size.width, height: size.height))
+                    autoreleasepool {
+                        let image = compact(scan.imageOfPage(at: index))
+                        context.beginPage()
+                        let scale = min(page.width / image.size.width, page.height / image.size.height)
+                        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                        image.draw(in: CGRect(x: (page.width - size.width) / 2, y: (page.height - size.height) / 2, width: size.width, height: size.height))
+                    }
                 }
             }
+        }
+
+        private static func compact(_ image: UIImage) -> UIImage {
+            let pixels = ScanPage.pixels(width: image.size.width * image.scale, height: image.size.height * image.scale)
+            let size = CGSize(width: pixels.width, height: pixels.height)
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            format.opaque = true
+            let reduced = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            // Só a imagem lida de um JPEG entra no PDF como JPEG.
+            return reduced.jpegData(compressionQuality: 0.7).flatMap { UIImage(data: $0) } ?? reduced
         }
     }
 }
