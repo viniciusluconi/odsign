@@ -123,7 +123,7 @@ const payment = computed(() => props.payments.data.find((p) => p.id === detailId
 const paymentOpen = computed({ get: () => !!payment.value, set: (value: boolean) => { if (!value) detailId.value = null; } });
 const detailMenu = computed(() => payment.value ? payMenu(payment.value).filter((i) => !i.hidden) : []);
 const editingSub = ref<Sub | null>(null);
-const subDraft = computed<SubscriptionDraft | null>(() => (editingSub.value ? { plan_id: editingSub.value.plan_id, discount: editingSub.value.discount, courtesy: editingSub.value.courtesy, billing_type: editingSub.value.billing_type, next_due_date: editingSub.value.next_due_date } : null));
+const subDraft = computed<SubscriptionDraft | null>(() => (editingSub.value ? { plan_id: editingSub.value.plan_id, discount: editingSub.value.courtesy || editingSub.value.status === 'trial' ? null : editingSub.value.discount, courtesy: editingSub.value.courtesy, billing_type: editingSub.value.billing_type, next_due_date: editingSub.value.next_due_date } : null));
 const editSub = (s?: Sub) => {
     editingSub.value = s ?? null;
     subDrawer.value = true;

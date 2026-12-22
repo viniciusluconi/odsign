@@ -13,8 +13,8 @@ import { searchAccounts } from './lookups';
 import { BILLING_TYPES } from './paymentActions';
 
 export interface PlanOption { id: number; name: string; price: string | number; discount_pct: number; cycle: string }
-/** Valores de partida (a assinatura em vigor, ao trocar). */
-export interface SubscriptionDraft { plan_id: number | null; discount: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null }
+/** Valores de partida (a assinatura em vigor, ao trocar). `discount` null: nenhum combinado ainda, vale o do plano. */
+export interface SubscriptionDraft { plan_id: number | null; discount: number | null; courtesy: boolean; billing_type: string | null; next_due_date: string | null }
 
 /**
  * Assinatura da conta (BillingService::subscribe: troca a em vigor, aqui e no Asaas; recusa do Asaas desfaz). Em Cobranças
@@ -27,15 +27,19 @@ const TYPES = BILLING_TYPES;
 const form = useForm({ account_id: null as number | null, plan_id: null as number | null, discount: 0, courtesy: false, billing_type: 'UNDEFINED', next_due_date: todayISO() });
 const chosen = ref<PickItem | null>(null);
 watch(chosen, (a) => (form.account_id = a?.id ?? null));
+const planOf = (id: unknown) => props.plans.find((p) => p.id === id);
+/** Desconto do plano em reais, como no servidor (Plan::discountAmount). */
+const planDiscount = (id: unknown) => Math.round(Number(planOf(id)?.price ?? 0) * (planOf(id)?.discount_pct ?? 0)) / 100;
 watch(open, (v) => {
     if (!v) return;
     const d = props.draft;
     chosen.value = props.account ?? null;
+    // Plano pelo id (nomes de plano podem se repetir); fora de venda, fica para escolher.
+    const plan_id = planOf(d?.plan_id)?.id ?? null;
     form.defaults({
         account_id: props.account?.id ?? null,
-        // Plano pelo id (nomes de plano podem se repetir); fora de venda, fica para escolher.
-        plan_id: props.plans.find((p) => p.id === d?.plan_id)?.id ?? null,
-        discount: d?.discount ?? 0,
+        plan_id,
+        discount: d?.discount ?? planDiscount(plan_id),
         courtesy: props.courtesy || (d?.courtesy ?? false),
         billing_type: TYPES.find((t) => t.value === d?.billing_type)?.value ?? 'UNDEFINED',
         next_due_date: d?.next_due_date && d.next_due_date >= todayISO() ? d.next_due_date : todayISO(),
@@ -43,12 +47,17 @@ watch(open, (v) => {
     form.reset();
     form.clearErrors();
 });
-/** Escolher o plano já traz o desconto dele (em reais, como no servidor); dá para mudar. */
+/** Escolher o plano já traz o desconto dele; dá para mudar. */
 function planChosen(id: unknown) {
-    const p = props.plans.find((x) => x.id === id);
-    if (p) form.discount = Math.round(Number(p.price) * (p.discount_pct ?? 0)) / 100;
+    if (planOf(id)) form.discount = planDiscount(id);
 }
-const chosenPct = computed(() => props.plans.find((x) => x.id === form.plan_id)?.discount_pct ?? 0);
+/** Diz que o valor veio do plano só quando é mesmo o dele. */
+const discountHelp = computed(() => {
+    const pct = planOf(form.plan_id)?.discount_pct;
+    if (!pct) return 'Por ciclo, sobre o preço do plano.';
+    const own = planDiscount(form.plan_id);
+    return Number(form.discount) === own ? `Preenchido com o desconto do plano (${pct}%).` : `Por ciclo, sobre o preço do plano. O desconto do plano é de ${money(own)} (${pct}%).`;
+});
 const submit = () => form.post(route('superadmin.billing.subscribe'), { preserveScroll: true, onSuccess: () => (open.value = false) });
 </script>
 
@@ -67,7 +76,7 @@ const submit = () => form.post(route('superadmin.billing.subscribe'), { preserve
             />
             <UiSwitch v-model="form.courtesy" label="Cortesia" description="A conta usa o plano sem pagar: nenhuma cobrança é gerada." />
             <div class="sm:w-1/2 sm:pr-1.5">
-                <UiInput id="sub-discount" v-model.number="form.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="chosenPct ? `Preenchido com o desconto do plano (${chosenPct}%).` : 'Por ciclo, sobre o preço do plano.'" :error="form.errors.discount" />
+                <UiInput id="sub-discount" v-model.number="form.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="discountHelp" :error="form.errors.discount" />
             </div>
             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                 <UiSelect id="sub-type" v-model="form.billing_type" label="Forma de pagamento" :options="TYPES" :error="form.errors.billing_type" />

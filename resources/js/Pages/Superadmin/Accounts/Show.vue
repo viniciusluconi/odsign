@@ -82,7 +82,8 @@ function openUser(u?: UserRow) {
 /** Gaveta de assinatura com o que está em vigor (Trocar plano) ou já como cortesia (Dar cortesia). */
 const draft = computed<SubscriptionDraft | null>(() => {
     const s = props.account.subscription;
-    return s ? { plan_id: s.plan_id, discount: s.discount, courtesy: s.courtesy, billing_type: s.billing_type, next_due_date: s.next_due_date } : { plan_id: props.account.plan_id, discount: 0, courtesy: false, billing_type: null, next_due_date: null };
+    // Em teste e na cortesia não há desconto combinado: vale o do plano, como em quem ainda não tem assinatura.
+    return s ? { plan_id: s.plan_id, discount: s.courtesy || s.status === 'trial' ? null : s.discount, courtesy: s.courtesy, billing_type: s.billing_type, next_due_date: s.next_due_date } : { plan_id: props.account.plan_id, discount: null, courtesy: false, billing_type: null, next_due_date: null };
 });
 function openSubscription(asCourtesy: boolean) {
     courtesy.value = asCourtesy;
