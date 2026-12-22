@@ -28,6 +28,35 @@ não guarda cópia. A confirmação avisa isso e sugere baixar o documento assin
 exclusão, a verificação pública (`VerifyController`, pelo código, pelo SHA-256 ou pelo arquivo) não encontra mais o
 envelope; o PDF já baixado continua verificável fora do ODSign pelo carimbo do tempo e pelo selo que leva dentro.
 
+## O que a pessoa vê é o que fica no documento assinado (22/12/2026)
+
+O documento final é montado importando o conteúdo de cada página (FPDI), e o que o leitor desenha por cima da página fica
+de fora dele. Um valor de R$ 250.000,00 preenchido num campo de formulário aparecia na tela de assinatura e sumia do
+documento assinado. Desde 22/12/2026, `PdfService::prepare` deixa cada PDF pronto já no envio, e a tela de assinatura mostra
+o mesmo arquivo que vai para o documento final:
+
+- **Campos preenchidos, textos, marcações, carimbos e desenhos** (anotações) entram na página pelo qpdf
+  (`--flatten-annotations=screen`: só o que aparece na tela; as ocultas e as só de impressão ficam de fora).
+- **Campo ou marcação sem desenho** (programa que preenche o formulário e deixa o desenho para o leitor):
+  `App\Services\Pdf\PageAnnotations` escreve a aparência antes, com a Arial do ODSign, numa atualização incremental do
+  arquivo. A que o próprio qpdf gera corta o texto de várias linhas e perde o alinhamento.
+- **Camada desligada** no arquivo (rascunho, versão anterior) fica de fora, como na tela: o arquivo é regravado sem ela pelo
+  Ghostscript.
+- **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas). Links internos (sumário),
+  marcadores e anexos do PDF não vão para o documento final.
+- **Conteúdo em trechos**: o qpdf junta o conteúdo de cada página num trecho só. O FPDI ignora em silêncio o trecho que não
+  consegue abrir ou que passa de 32 MB, e a página sairia incompleta.
+- O que não pode ser levado inteiro (formulário dinâmico do Adobe, valor com ideograma ou emoji sem desenho, servidor sem o
+  qpdf) é recusado no envio, com o que fazer: imprimir em PDF e enviar o arquivo novo.
+
+Envelopes enviados antes disso e ainda abertos guardam o arquivo como veio: `renderFinal` o prepara na conclusão, só com o que a
+tela mostrou (`asShown`). **Documento já concluído não muda.**
+
+`tests/Feature/DocumentInvariantTest.php` é a invariante do documento: desenha cada página do arquivo enviado, da tela e do
+documento final com o Ghostscript e compara ponto a ponto. Tudo o que aparecia continua aparecendo, e tudo o que o ODSign
+acrescenta cai em espaço em branco. `INVARIANT_OUT=<pasta>` grava os PDFs para conferir com os olhos. Um tipo novo de página
+ou de anotação entra em `difficultPages()`.
+
 ## Trilha de assinaturas e downloads da conclusão
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

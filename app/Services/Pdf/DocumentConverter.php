@@ -13,7 +13,7 @@ use RuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Converte uploads para PDF: PDF (normalizado), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
+ * Converte uploads para PDF: PDF (normalizado e com os campos e anotações na página, PdfService::prepare), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
  * LibreOffice instalado no servidor). Os formatos de texto só entram com a funcionalidade docx_conversion, conferida
  * por quem chama (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então
  * não citam nomes internos: o detalhe fica no log.
@@ -41,19 +41,23 @@ class DocumentConverter
         $src = $file->getRealPath();
 
         if ($ext === 'pdf') {
-            return $this->pdf->normalize($src);
+            return $this->pdf->prepare($src);
         }
         if (in_array($ext, self::IMAGES, true)) {
             return $this->pdf->imageToPdf($src);
         }
         if (in_array($ext, self::OFFICE, true)) {
             $converted = $this->office($src, $ext);
-            $normalized = $this->pdf->normalize($converted);
-            if ($normalized !== $converted) {
-                @unlink($converted); // intermediário temporário
+            try {
+                // O Word com campos de formulário vira PDF com campos: eles também entram na página.
+                $ready = $this->pdf->prepare($converted);
+            } finally {
+                if (($ready ?? null) !== $converted) {
+                    @unlink($converted); // intermediário temporário
+                }
             }
 
-            return $normalized;
+            return $ready;
         }
 
         throw new RuntimeException('Formato não suportado. Envie PDF, DOCX ou imagem.');

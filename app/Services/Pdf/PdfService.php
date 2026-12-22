@@ -17,6 +17,9 @@ use Dompdf\FontMetrics;
 use Dompdf\Frame;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use setasign\Fpdi\FpdiException;
 use setasign\Fpdi\PdfReader\PageBoundaries;
 use Symfony\Component\Process\Process;
 
@@ -36,29 +39,120 @@ class PdfService
 
     public function __construct(protected DocumentStorage $storage) {}
 
-    /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
+    /**
+     * Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo, com o conteúdo de cada página num
+     * trecho só: o FPDI ignora em silêncio o trecho de uma lista que não consegue abrir ou que passa de 32 MB, e a página
+     * sairia incompleta no documento final.
+     */
     public function normalize(string $path): string
+    {
+        $options = ['--decrypt', '--object-streams=disable', '--compress-streams=y'];
+
+        return $this->rewrite([...$options, '--coalesce-contents'], $path) ?? $this->rewrite($options, $path) ?? $path;
+    }
+
+    /**
+     * PDF pronto para a tela de assinatura e para o documento final: normalizado, com tudo o que os leitores desenham por
+     * cima da página (campos preenchidos, textos, marcações e carimbos) já dentro dela e sem o que está em camada desligada.
+     * Assim, o que a pessoa vê antes de assinar é o que fica no documento assinado. No envio ($strict), o arquivo que não
+     * pode ser levado assim é recusado com o que fazer; sem $strict (envelope enviado antes de 22/12/2026, guardado como veio),
+     * entra na página só o que a tela mostrou, e o que não der fica no log.
+     *
+     * @return string caminho novo (temporário, de quem chama) ou o mesmo
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
+    public function prepare(string $path, bool $strict = true): string
+    {
+        $ready = $this->normalize($path);
+        $temps = [$ready];
+        $kept = null;
+        try {
+            $page = new PageAnnotations($ready, asShown: ! $strict);
+            $complete = ! $page->incomplete;
+            if ($page->pending()) {
+                $temps[] = $changed = $this->tempFile('oda');
+                file_put_contents($changed, $page->contents());
+                if ($page->visible || $page->recompress) {
+                    $temps[] = $changed = $this->rewrite(['--object-streams=disable', '--compress-streams=y', '--flatten-annotations=screen', '--coalesce-contents', ...($page->recompress ? ['--recompress-flate'] : [])], $changed);
+                }
+                if ($changed && $page->hiddenLayers) {
+                    $temps[] = $changed = $this->withoutHiddenLayers($changed);
+                }
+                // Um qpdf antigo aceita a opção e deixa anotações para trás: confere o que sobrou.
+                $complete = $complete && $changed && ! (new PageAnnotations($changed, asShown: ! $strict))->pending();
+                $ready = $changed ?? $ready;
+            }
+            if (! $complete && $strict) {
+                throw new RuntimeException('Este PDF tem campos, anotações ou camadas que não podem ser levados para o documento assinado. Abra o arquivo no computador, use Imprimir e Salvar como PDF, e envie o arquivo novo.');
+            }
+            if (! $complete) {
+                Log::error('Documento final: campos, anotações ou camadas do arquivo enviado não puderam ser levados para a página. Confira o documento assinado com o original.');
+            }
+            $kept = $ready;
+        } catch (FpdiException) {
+            // Arquivo que o FPDI não lê: quem chama confere (inspect) e diz à pessoa.
+            $kept = $ready;
+        } finally {
+            foreach (array_diff(array_filter($temps), [$kept, $path]) as $t) {
+                @unlink($t);
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Regrava o PDF sem o conteúdo das camadas desligadas, que nenhum leitor mostra. Só o Ghostscript sabe tirar; as imagens e
+     * os links ficam como estavam.
+     */
+    protected function withoutHiddenLayers(string $path): ?string
+    {
+        $gs = PageInk::ghostscript();
+        if (! $gs) {
+            return null;
+        }
+        $out = $this->tempFile('odg');
+        $images = ['-dAutoFilterColorImages=false', '-dAutoFilterGrayImages=false', '-dColorImageFilter=/FlateEncode', '-dGrayImageFilter=/FlateEncode', '-dDownsampleColorImages=false', '-dDownsampleGrayImages=false', '-dDownsampleMonoImages=false'];
+        $ok = $this->run([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.7', '-dAutoRotatePages=/None', '-sColorConversionStrategy=LeaveColorUnchanged', ...$images, "-sOutputFile={$out}", $path], [0]);
+        $ready = $ok && filesize($out) > 0 ? $this->normalize($out) : null;
+        if ($ready !== $out) {
+            @unlink($out);
+        }
+
+        return $ready;
+    }
+
+    /** qpdf com as opções dadas; null quando ele falta ou recusa o arquivo. */
+    protected function rewrite(array $options, string $path): ?string
     {
         $qpdf = self::qpdf();
         if (! $qpdf) {
-            return $path;
+            return null;
         }
         $out = $this->tempFile('odn');
-        // Argumentos em lista (sem shell) pelo Symfony Process, fora do Process do Laravel (como o OpenSsl das provas).
-        $process = new Process([$qpdf, '--decrypt', '--object-streams=disable', '--compress-streams=y', $path, $out], null, null, null, 120);
-        try {
-            $code = $process->run();
-        } catch (\Throwable) {
-            $code = -1;
-        }
-
         // qpdf: 0 = ok, 3 = ok com avisos
-        if (in_array($code, [0, 3], true) && is_file($out) && filesize($out) > 0) {
+        if ($this->run([$qpdf, ...$options, $path, $out], [0, 3]) && is_file($out) && filesize($out) > 0) {
             return $out;
         }
         @unlink($out);
 
-        return $path;
+        return null;
+    }
+
+    /**
+     * Argumentos em lista (sem shell) pelo Symfony Process, fora do Process do Laravel (como o OpenSsl das provas).
+     *
+     * @param  list<string>  $command
+     * @param  list<int>  $success
+     */
+    protected function run(array $command, array $success): bool
+    {
+        try {
+            return in_array((new Process($command, null, null, null, 120))->run(), $success, true);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -128,17 +222,16 @@ class PdfService
 
         try {
             foreach ($envelope->documents as $doc) {
-                $local = $temps[] = $this->storage->toTemp($doc->pdf_path);
+                $stored = $temps[] = $this->storage->toTemp($doc->pdf_path);
+                // Os documentos enviados desde 22/12/2026 já estão prontos; nos anteriores, os campos e as anotações entram aqui.
+                $local = $temps[] = $this->prepare($stored, strict: false);
                 $count = $pdf->setSourceFile($local);
                 $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
                 $ink?->close();
                 $ink = $initialers->isNotEmpty() ? PageInk::open($local) : null;
 
                 for ($i = 1; $i <= $count; $i++) {
-                    $tpl = $pdf->importPage($i);
-                    $size = $pdf->getTemplateSize($tpl);
-                    $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-                    $pdf->useTemplate($tpl);
+                    $size = $this->importPage($pdf, $i);
 
                     $stampRight = $envelope->envelope_id_stamping ? $this->stamp($pdf, $envelope, (float) $size['height']) : 0.0;
                     if ($initialers->isNotEmpty()) {
@@ -167,11 +260,7 @@ class PdfService
             }
             $count = $pdf->setSourceFile($source);
             for ($i = 1; $i <= $count; $i++) {
-                // Com os links da trilha (verificação, termos, leis): o FPDI copia as anotações de URI da página.
-                $tpl = $pdf->importPage($i, PageBoundaries::CROP_BOX, true, true);
-                $size = $pdf->getTemplateSize($tpl);
-                $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-                $pdf->useTemplate($tpl);
+                $this->importPage($pdf, $i);
             }
 
             return $pdf->Output('', 'S');
@@ -182,6 +271,22 @@ class PdfService
                 @unlink($t);
             }
         }
+    }
+
+    /**
+     * Página $number do arquivo aberto, numa página nova do mesmo tamanho, com os links para fora (o FPDI só os copia quando
+     * se pede: verificação, termos e leis na trilha e os que o documento enviado já tinha).
+     *
+     * @return array{width: float, height: float, orientation: string}
+     */
+    protected function importPage(OdsFpdi $pdf, int $number): array
+    {
+        $tpl = $pdf->importPage($number, PageBoundaries::CROP_BOX, true, true);
+        $size = $pdf->getTemplateSize($tpl);
+        $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+        $pdf->useTemplate($tpl);
+
+        return $size;
     }
 
     /**
@@ -445,16 +550,10 @@ class PdfService
             foreach ($contents as $c) {
                 $t = $temps[] = $this->tempFile('odm');
                 file_put_contents($t, $c);
-                $normalized = $this->normalize($t);
-                if ($normalized !== $t) {
-                    $temps[] = $normalized;
-                }
-                $count = $pdf->setSourceFile($normalized);
+                $ready = $temps[] = $this->prepare($t, strict: false);
+                $count = $pdf->setSourceFile($ready);
                 for ($i = 1; $i <= $count; $i++) {
-                    $tpl = $pdf->importPage($i);
-                    $s = $pdf->getTemplateSize($tpl);
-                    $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
-                    $pdf->useTemplate($tpl);
+                    $this->importPage($pdf, $i);
                 }
             }
 
@@ -484,10 +583,7 @@ class PdfService
                 if ($i < 1 || $i > $total) {
                     continue;
                 }
-                $tpl = $pdf->importPage($i);
-                $s = $pdf->getTemplateSize($tpl);
-                $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
-                $pdf->useTemplate($tpl);
+                $this->importPage($pdf, $i);
             }
 
             return ['pdf' => $pdf->Output('', 'S'), 'total' => $total];

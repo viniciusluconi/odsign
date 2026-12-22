@@ -1,0 +1,329 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Envelope;
+use App\Models\Recipient;
+use App\Models\User;
+use App\Services\Pdf\PdfService;
+use App\Services\Storage\DocumentStorage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ComparesPdfPages;
+use Tests\Support\SamplePdf;
+use Tests\TestCase;
+
+/**
+ * A invariante do documento (22/12/2026): o que a pessoa vê antes de assinar é o que fica no documento assinado. Cada página
+ * do arquivo enviado, do que a tela mostra e do documento final é desenhada e comparada. INVARIANT_OUT=<pasta> grava os PDFs.
+ */
+class DocumentInvariantTest extends TestCase
+{
+    use ComparesPdfPages;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->requireGhostscript();
+    }
+
+    public function test_every_page_of_the_uploaded_file_stays_as_it_was(): void
+    {
+        $original = $this->difficultPages();
+        [$screen, $final] = $this->finish(['difíceis' => $original]);
+        $before = $this->draw($original);
+        $this->assertCount(17, $before);
+        $this->assertPagesKept($before, $this->draw($screen[0]), 'tela de assinatura');
+        $this->assertPagesKept($before, $this->draw($final), 'documento final');
+        $words = $this->words($final);
+        foreach (['R$ 250.000,00', 'Multa de 10%', 'APROVADO', 'Compressão com previsor'] as $text) {
+            $this->assertStringContainsString($text, $words);
+        }
+        $this->assertStringNotContainsString('TEXTO OCULTO', $words);
+    }
+
+    /** Os documentos de envelopes enviados antes da correção estão guardados com os campos por cima da página. */
+    public function test_documents_stored_before_the_fix_also_keep_everything(): void
+    {
+        $original = $this->difficultPages();
+        [, $final] = $this->finish(['antigo' => $original], stored: $original);
+        $this->assertPagesKept($this->draw($original), $this->draw($final), 'envelope antigo');
+    }
+
+    /**
+     * Nesses envelopes, o que a tela não desenhava (valor sem aparência, num arquivo que não avisa que falta) não surge depois
+     * no documento assinado; o que ela desenhava (NeedAppearances) fica.
+     */
+    public function test_old_envelopes_do_not_gain_what_the_screen_never_showed(): void
+    {
+        $filled = function (string $flag): string {
+            $pdf = new SamplePdf;
+            $n = $pdf->add('<< /Type /Annot /Subtype /Widget /FT /Tx /T (valor) /V (R$ 99.000,00) /DA (/Helv 11 Tf 0 g) /Rect [60 30 260 50] /F 4 >>');
+            $pdf->catalog['AcroForm'] = "<< /Fields [{$n} 0 R] {$flag} >>";
+
+            return $pdf->page(SamplePdf::contract(), annots: [$n, '<< /Type /Annot /Subtype /FreeText /Rect [300 30 500 50] /Contents (Texto sem desenho) /DA (/Helv 11 Tf 0 g) /F 4 >>'])->bytes();
+        };
+        $unseen = $this->words($this->finish(['a' => $filled('')], stored: $filled(''))[1]);
+        $this->assertStringNotContainsString('99.000,00', $unseen);
+        $this->assertStringNotContainsString('Texto sem desenho', $unseen);
+        $seen = $this->words($this->finish(['b' => $filled('/NeedAppearances true')], stored: $filled('/NeedAppearances true'))[1]);
+        $this->assertStringContainsString('R$ 99.000,00', $seen);
+        $this->assertStringNotContainsString('Texto sem desenho', $seen);
+        // Num envio novo, os dois aparecem na tela e no documento final.
+        [$screen, $final] = $this->finish(['c' => $filled('')]);
+        foreach ([$screen[0], $final] as $bytes) {
+            $this->assertStringContainsString('R$ 99.000,00', $this->words($bytes));
+            $this->assertStringContainsString('Texto sem desenho', $this->words($bytes));
+        }
+    }
+
+    /** Campos preenchidos por programa que deixa o desenho para o leitor: a tela e o documento final mostram o valor inteiro. */
+    #[DataProvider('withOrWithoutTheFlag')]
+    public function test_filled_fields_without_a_drawing_are_drawn(bool $flag): void
+    {
+        $pdf = new SamplePdf;
+        $field = fn (string $name, string $value, string $rect, string $more = '') => $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Tx /T ({$name}) /V {$value} /DA (/Helv 11 Tf 0 g) /Rect [{$rect}] /F 4 {$more} >>");
+        $fields = [
+            $field('valor', '(R$ 250.000,00)', '60 700 260 720', '/Q 2'),
+            $field('nome', SamplePdf::string('José d’Ávila – Łódź'), '60 660 260 680'),
+            $field('endereco', SamplePdf::string("Rua das Acácias, 120\nBairro São José, Curitiba/PR, CEP 80000-000, com um complemento comprido que precisa quebrar de linha"), '60 540 260 640', '/Ff 4096'),
+            $field('automatico', '(Tamanho que encolhe ate caber na largura toda do campo)', '60 500 260 520', '/DA (/Helv 0 Tf 0 g)'),
+            $field('casas', '(12345678)', '60 460 260 480', '/Ff 16777216 /MaxLen 8'),
+            $field('vazio', '()', '60 420 260 440'),
+        ];
+        $pdf->page(SamplePdf::text(60, 760, 'Dados do contrato'), annots: $fields);
+        $pdf->catalog['AcroForm'] = '<< /Fields ['.implode(' ', array_map(fn ($n) => "{$n} 0 R", $fields)).'] /DA (/Helv 0 Tf 0 g) '.($flag ? '/NeedAppearances true ' : '').'>>';
+
+        [$screen, $final] = $this->finish(['campos' => $pdf->bytes()]);
+        foreach (['tela' => $screen[0], 'final' => $final] as $where => $bytes) {
+            $words = $this->words($bytes);
+            foreach (['R$ 250.000,00', 'José d’Ávila – Łódź', 'Rua das Acácias, 120', 'Bairro São José, Curitiba/PR', 'quebrar de linha', 'Tamanho que encolhe ate caber na largura toda do campo'] as $text) {
+                $this->assertStringContainsString($text, $words, $where);
+            }
+            $page = $this->draw($bytes)[0];
+            // Alinhado à direita: o valor encosta na borda direita do campo, e a metade esquerda fica livre.
+            $this->assertSame(0, $this->inked($page, 62, 842 - 719, 90, 17), "{$where}: metade esquerda do valor");
+            $this->assertGreaterThan(20, $this->inked($page, 190, 842 - 719, 70, 17), "{$where}: valor à direita");
+            $this->assertSame(0, $this->inked($page, 62, 842 - 439, 196, 17), "{$where}: campo vazio");
+            foreach ([540, 460, 500] as $bottom) {
+                $this->assertSame(0, $this->inked($page, 261, 842 - $bottom - 100, 200, 100), "{$where}: nada passa da borda do campo");
+            }
+        }
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function withOrWithoutTheFlag(): array
+    {
+        return ['com NeedAppearances' => [true], 'sem aparência nem aviso' => [false]];
+    }
+
+    public function test_markup_without_a_drawing_stays_over_the_text(): void
+    {
+        $pdf = new SamplePdf;
+        $pdf->page(SamplePdf::contract(), annots: [
+            '<< /Type /Annot /Subtype /Highlight /Rect [71 700 400 714] /QuadPoints [71 714 400 714 71 700 400 700] /C [1 1 0] /F 4 >>',
+            $pdf->add('<< /Type /Annot /Subtype /StrikeOut /Rect [71 640 400 654] /QuadPoints [71 654 400 654 71 640 400 640] /C [1 0 0] /F 4 >>'),
+            $pdf->add('<< /Type /Annot /Subtype /Square /Rect [440 400 500 460] /C [0 0 1] /IC [0 1 0] /BS << /W 4 >> /F 4 >>'),
+            $pdf->add('<< /Type /Annot /Subtype /Ink /Rect [520 400 580 460] /InkList [[525 405 575 455]] /C [1 0 0] /BS << /W 4 >> /F 4 >>'),
+            $pdf->add('<< /Type /Annot /Subtype /FreeText /Rect [71 30 371 50] /Contents (Multa de 10% acrescentada) /DA (/Helv 12 Tf 1 0 0 rg) /F 4 >>'),
+        ]);
+        [$screen, $final] = $this->finish(['marcas' => $pdf->bytes()]);
+        foreach ([$screen[0], $final] as $bytes) {
+            $page = $this->draw($bytes)[0];
+            $this->assertSame([255, 255, 0], $this->pixel($page, 390, 842 - 712), 'destaque amarelo');
+            $this->assertSame([0, 255, 0], $this->pixel($page, 470, 842 - 430), 'miolo do quadrado');
+            $this->assertSame([0, 0, 255], $this->pixel($page, 441, 842 - 430), 'contorno do quadrado');
+            $this->assertSame([255, 0, 0], $this->pixel($page, 550, 842 - 430), 'traço à mão');
+            $this->assertStringContainsString('Multa de 10% acrescentada', $this->words($bytes));
+        }
+        // O destaque não cobre o texto que está embaixo dele.
+        $plain = $this->draw((new SamplePdf)->page(SamplePdf::contract())->bytes())[0];
+        $this->assertGreaterThanOrEqual($this->inked($plain, 71, 842 - 714, 329, 14), $this->inked($this->draw($final)[0], 71, 842 - 714, 329, 14));
+    }
+
+    public function test_content_of_a_hidden_layer_never_appears_in_the_signed_document(): void
+    {
+        $pdf = new SamplePdf;
+        $on = $pdf->add('<< /Type /OCG /Name (Visivel) >>');
+        $off = $pdf->add('<< /Type /OCG /Name (Rascunho) >>');
+        $screenOff = $pdf->add('<< /Type /OCG /Name (SoImpressao) /Usage << /View << /ViewState /OFF >> >> >>');
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R {$off} 0 R {$screenOff} 0 R] /D << /ON [{$on} 0 R {$screenOff} 0 R] /OFF [{$off} 0 R] >> >>";
+        $link = '<< /Type /Annot /Subtype /Link /Rect [71 40 300 56] /Border [0 0 0] /A << /S /URI /URI (https://example.com/com-camadas) >> >>';
+        $pdf->page(SamplePdf::contract(more: "/OC /L1 BDC\n".SamplePdf::text(71, 60, 'Camada ligada')."EMC\n/OC /L2 BDC\n".SamplePdf::text(71, 40, 'Clausula escondida de R$ 1.000.000,00')."EMC\n/OC /L3 BDC\n".SamplePdf::text(71, 20, 'Outra escondida')."EMC\n"),
+            annots: [$link], resources: "/Properties << /L1 {$on} 0 R /L2 {$off} 0 R /L3 {$screenOff} 0 R >>");
+        [$screen, $final] = $this->finish(['camadas' => $pdf->bytes()]);
+        foreach ([$screen[0], $final] as $bytes) {
+            $this->assertStringContainsString('Camada ligada', $this->words($bytes));
+            $this->assertStringNotContainsString('scondida', $this->words($bytes));
+            $this->assertStringContainsString('https://example.com/com-camadas', $bytes);
+        }
+        $this->assertPagesKept([$this->draw($screen[0])[0]], $this->draw($final), 'camadas');
+    }
+
+    public function test_external_links_keep_working_in_the_signed_document(): void
+    {
+        $pdf = new SamplePdf;
+        $link = fn (string $to) => "<< /Type /Annot /Subtype /Link /Rect [71 700 271 714] /Border [0 0 0] /A << /S /URI /URI (https://example.com/{$to}) >> >>";
+        $pdf->page(SamplePdf::contract(), annots: [$link('politica?a=1&b=2')])->page(SamplePdf::contract(), annots: [$link('girada')], extra: '/Rotate 90');
+        [, $final] = $this->finish(['links' => $pdf->bytes(), 'segundo' => (new SamplePdf)->page(SamplePdf::contract(), annots: [$link('outro-documento')])->bytes()]);
+        foreach (['politica?a=1&b=2' => '71.000000 700.000000 271.000000 714.000000', 'girada' => '700.000000 324.280000 714.000000 524.280000', 'outro-documento' => '71.000000 700.000000 271.000000 714.000000'] as $to => $rect) {
+            $this->assertMatchesRegularExpression('#/Rect \['.str_replace(['.', ' '], ['\.', '\s'], $rect).'\](?:(?!endobj).)*example\.com/'.preg_quote($to, '#').'#s', $final);
+        }
+    }
+
+    public function test_file_that_cannot_be_kept_whole_is_refused_with_what_to_do(): void
+    {
+        $filled = function (string $value): string {
+            $pdf = new SamplePdf;
+            $n = $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (nome) /V {$value} /DA (/Helv 11 Tf 0 g) /Rect [60 700 260 720] /F 4 >>");
+            $pdf->catalog['AcroForm'] = "<< /Fields [{$n} 0 R] >>";
+
+            return $pdf->page(SamplePdf::contract(), annots: [$n])->bytes();
+        };
+        $env = $this->draft();
+        $message = 'use Imprimir e Salvar como PDF';
+        $this->assertStringContainsString($message, (string) $this->upload($env, 'ideograma', $filled(SamplePdf::string('東京')))->assertStatus(422)->json('errors.files.0'));
+        $dynamic = (new SamplePdf)->page(SamplePdf::text(60, 700, 'Please wait...'));
+        $dynamic->catalog['NeedsRendering'] = 'true';
+        $this->assertStringContainsString($message, (string) $this->upload($env, 'formulario-dinamico', $dynamic->bytes())->assertStatus(422)->json('errors.files.0'));
+        config(['services.qpdf.binary' => '/nao/existe/qpdf']);
+        $this->assertStringContainsString($message, (string) $this->upload($env, 'sem-qpdf', $filled('(Ana)'))->assertStatus(422)->json('errors.files.0'));
+        $this->upload($env, 'simples', (new SamplePdf)->page(SamplePdf::contract())->bytes())->assertOk();
+        $this->assertSame(1, $env->documents()->count());
+        $this->assertSame([], glob(sys_get_temp_dir().'/od[nag]*') ?: [], 'sem arquivos temporários para trás');
+    }
+
+    /** Rubricas de todas as pessoas e o carimbo do envelope, em folhas com espaço livre: nada encosta no conteúdo. */
+    #[DataProvider('sheets')]
+    public function test_what_odsign_adds_falls_on_blank_space(float $w, float $h, float $margin, int $people): void
+    {
+        $original = (new SamplePdf)->page(SamplePdf::contract($w, $h, $margin))->page(SamplePdf::contract($w, $h, $margin))->bytes();
+        [, $final] = $this->finish(['rubricas' => $original], people: $people, stamp: true);
+        $this->assertPagesKept($this->draw($original), $this->draw($final), "{$w}×{$h}, margem {$margin}, {$people} pessoas");
+        $this->assertSame(2 * $people, substr_count($this->words($final, last: 2), 'Rubrica'), 'a rubrica de cada pessoa em cada página');
+    }
+
+    /** @return array<string, array{0: float, 1: float, 2: float, 3: int}> */
+    public static function sheets(): array
+    {
+        return [
+            'A4 e 1 pessoa' => [595.28, 841.89, 71, 1],
+            'A4 e 10 pessoas' => [595.28, 841.89, 71, 10],
+            'A4 com margem estreita e 10 pessoas' => [595.28, 841.89, 40, 10],
+            'A4 e 32 pessoas' => [595.28, 841.89, 71, 32],
+            'A4 e 50 pessoas' => [595.28, 841.89, 71, 50],
+            'A3 e 50 pessoas' => [841.89, 1190.55, 71, 50],
+            'paisagem e 32 pessoas' => [841.89, 595.28, 71, 32],
+        ];
+    }
+
+    // ---------------------------------------------------------------- apoio
+
+    /** Uma página de cada tipo que já perdeu conteúdo ou pode perder. */
+    protected function difficultPages(): string
+    {
+        $pdf = new SamplePdf;
+        $widget = fn (string $name, string $more, string $rect) => $pdf->add("<< /Type /Annot /Subtype /Widget /T ({$name}) /Rect [{$rect}] /F 4 {$more} >>");
+        $value = $widget('valor', '/FT /Tx /V (R$ 250.000,00) /DA (/Helv 11 Tf 0 g) /AP << /N '.$pdf->drawing('.9 .93 1 rg 0 0 200 20 re f 0 g BT /F1 12 Tf 4 6 Td (R$ 250.000,00) Tj ET', 200, 20).' 0 R >>', '320 30 520 50');
+        $tick = $widget('aceite', '/FT /Btn /V /Sim /AS /Sim /AP << /N << /Sim '.$pdf->drawing('0 G 2 w 1 1 16 16 re S 3 3 m 15 15 l S', 18, 18).' 0 R /Off '.$pdf->drawing('0 G 2 w 1 1 16 16 re S', 18, 18).' 0 R >> >>', '280 30 298 48');
+        $pdf->catalog['AcroForm'] = "<< /Fields [{$value} 0 R {$tick} 0 R] >>";
+        $stamp = $pdf->add('<< /Type /Annot /Subtype /Stamp /Rect [330 20 530 60] /F 4 /AP << /N '.$pdf->drawing('1 0 0 RG 3 w 2 2 196 36 re S BT /F1 20 Tf 1 0 0 rg 30 13 Td (APROVADO) Tj ET', 200, 40).' 0 R >> >>');
+        $note = $pdf->drawing('BT /F1 14 Tf 1 0 0 rg 4 8 Td (Multa de 10% acrescentada) Tj ET', 230, 26);
+        $free = fn (float $x, float $y) => "<< /Type /Annot /Subtype /FreeText /Rect [{$x} {$y} ".($x + 230).' '.($y + 26)."] /F 4 /Contents (Multa) /DA (/Helv 12 Tf 0 g) /AP << /N {$note} 0 R >> >>";
+        $hidden = $pdf->add('<< /Type /Annot /Subtype /FreeText /Rect [71 40 301 66] /F 2 /Contents (oculto) /DA (/Helv 12 Tf 0 g) /AP << /N '.$pdf->drawing('BT /F1 14 Tf 4 8 Td (TEXTO OCULTO) Tj ET', 230, 26).' 0 R >> >>');
+        $plain = SamplePdf::contract();
+        $half = "q 0 0 1 RG 3 w 60 60 480 720 re S\n";
+        // Compressão com previsor (o FPDI copia o fluxo sem os parâmetros dela).
+        $rows = str_split(str_pad($data = SamplePdf::contract(more: SamplePdf::text(71, 40, 'Compressão com previsor')), (int) (ceil(strlen($data) / 16) * 16)), 16);
+        $packed = '';
+        foreach ($rows as $i => $row) {
+            $packed .= "\x02";
+            for ($k = 0; $k < 16; $k++) {
+                $packed .= chr((ord($row[$k]) - ($i ? ord($rows[$i - 1][$k]) : 0)) & 255);
+            }
+        }
+        $predicted = $pdf->stream((string) gzcompress($packed), '/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 16 >>');
+
+        return $pdf->page($plain)
+            ->page($plain, annots: [$value, $tick])
+            ->page($plain, annots: [$stamp, $hidden, $free(71, 20)])
+            ->page($plain, annots: [$free(71, 30)], extra: '/Rotate 90')
+            ->page($plain, annots: [$free(71, 30)], extra: '/Rotate 180')
+            ->page($plain, annots: [$free(71, 30)], extra: '/Rotate 270')
+            ->page($plain, annots: [$free(71, 40)], extra: '/CropBox [40 30 500 800]')
+            ->page($plain, annots: [$free(71, 30)], extra: '/MediaBox [-100 -50 495.28 791.89]')
+            ->page(SamplePdf::contract(841.89, 1190.55), 841.89, 1190.55, [$free(300, 30)])
+            ->page(SamplePdf::contract(297.64, 419.53, 20), 297.64, 419.53)
+            ->page(SamplePdf::contract(841.89, 595.28, 28), 841.89, 595.28)
+            ->page(SamplePdf::contract(226.77, 600, 8), 226.77, 600)
+            ->page('.86 .9 .97 rg 0 0 595.28 841.89 re f 0 g '.$plain)
+            ->page($plain.'q /T gs 1 0 0 rg 150 300 250 200 re f 0 0 1 rg 250 350 250 200 re f Q', resources: '/ExtGState << /T << /ca .35 >> >>')
+            ->page([$pdf->stream($half), $pdf->stream('Q '.$plain), $pdf->stream((string) gzcompress(str_repeat(' ', 33 * 1024 * 1024).SamplePdf::text(71, 40, 'Fim de um trecho enorme')), '/Filter /FlateDecode')])
+            ->page([$predicted])
+            ->page('')
+            ->bytes();
+    }
+
+    protected function draft(): Envelope
+    {
+        $this->actingAs(User::factory()->create())->post(route('envelopes.store'))->assertRedirect();
+
+        return Envelope::query()->latest('created_at')->firstOrFail();
+    }
+
+    protected function upload(Envelope $env, string $name, string $bytes): TestResponse
+    {
+        return $this->postJson(route('documents.store', $env), ['files' => [UploadedFile::fake()->createWithContent("{$name}.pdf", $bytes)]]);
+    }
+
+    /**
+     * Envia os arquivos pela tela, com a assinatura das pessoas, e monta o documento final.
+     *
+     * @param  array<string, string>  $files
+     * @param  string|null  $stored  bytes no lugar do documento guardado (envelope anterior à correção)
+     * @return array{0: list<string>, 1: string} o que a tela de assinatura mostra de cada documento e o documento final
+     */
+    protected function finish(array $files, int $people = 1, bool $stamp = false, ?string $stored = null): array
+    {
+        $env = $this->draft();
+        $storage = app(DocumentStorage::class);
+        foreach ($files as $name => $bytes) {
+            $this->upload($env, $name, $bytes)->assertOk();
+        }
+        $documents = $env->documents()->orderBy('order')->get();
+        if ($stored !== null) {
+            $storage->put($documents[0]->pdf_path, $stored);
+        }
+        $env->forceFill(['envelope_id_stamping' => $stamp, 'status' => 'sent'])->save();
+        $names = ['Ana', 'João Freitas Zanetti', 'Ângela Gomes', 'Álvaro Assis', 'Olga Barros'];
+        for ($i = 0; $i < $people; $i++) {
+            Recipient::create(['envelope_id' => $env->id, 'type' => 'signer', 'name' => $names[$i % 5], 'email' => "p{$i}@example.com", 'channel' => 'email', 'auth_method' => 'link',
+                'routing_order' => $i + 1, 'status' => 'signed', 'signed_at' => now(), 'initials' => $stamp])->forceFill(['initialed_at' => $stamp ? now() : null])->save();
+        }
+        $screen = $documents->map(fn ($d) => $storage->get($d->pdf_path))->all();
+        $final = app(PdfService::class)->renderFinal($env->fresh());
+        if ($out = getenv('INVARIANT_OUT')) {
+            foreach (array_values($files) as $i => $bytes) {
+                file_put_contents("{$out}/{$this->name()}-{$i}-enviado.pdf", $bytes);
+                file_put_contents("{$out}/{$this->name()}-{$i}-tela.pdf", $screen[$i]);
+            }
+            file_put_contents("{$out}/{$this->name()}-{$people}-final.pdf", $final);
+        }
+
+        return [$screen, $final];
+    }
+
+    /** Pontos escuros num retângulo da página (a partir do alto). */
+    protected function inked(array $page, float $x, float $y, float $w, float $h): int
+    {
+        $count = 0;
+        for ($row = (int) $y; $row < $y + $h; $row++) {
+            for ($col = (int) $x; $col < $x + $w; $col++) {
+                $count += array_sum($this->pixel($page, $col, $row)) < 300 ? 1 : 0;
+            }
+        }
+
+        return $count;
+    }
+}

@@ -26,9 +26,15 @@ class PageInk
 
     protected function __construct(protected string $dir) {}
 
+    /** Caminho do Ghostscript, ou null quando o servidor não tem. */
+    public static function ghostscript(): ?string
+    {
+        return Hosting::canSpawn() ? Hosting::binary(config('services.ghostscript.binary'), 'gs') : null;
+    }
+
     public static function open(string $pdf): ?self
     {
-        $gs = Hosting::canSpawn() ? Hosting::binary(config('services.ghostscript.binary'), 'gs') : null;
+        $gs = self::ghostscript();
         if (! $gs) {
             return null;
         }
