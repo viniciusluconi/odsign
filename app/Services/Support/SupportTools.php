@@ -328,7 +328,7 @@ class SupportTools
         if (! preg_replace('/\D/', '', (string) $account->document)) {
             throw new SupportToolDenied('A conta ainda não tem CPF ou CNPJ, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
         }
-        $data = ['plano' => $plan->id, 'forma' => $method];
+        $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $plan->effectivePrice()];
         if ($preview === '') {
             return $this->preview($conversation, 'odsign_alterar_plano', $user, $data, [
                 'plano_atual' => $account->plan?->name,

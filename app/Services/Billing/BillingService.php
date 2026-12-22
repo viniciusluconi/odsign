@@ -302,17 +302,19 @@ class BillingService
      * Pix/boleto dele (ou o substitui), ou recebe "aguarde" se o primeiro ainda não terminou.
      *
      * @param  array{creditCard: array<string, string>, creditCardHolderInfo: array<string, string>}|null  $card
+     * @param  float|null  $shown  o valor que a pessoa viu e confirmou: se não for mais o do plano, nada é feito
      * @return array{0: Subscription, 1: Payment|null} o pedido e a 1ª cobrança (null se o Asaas ainda não a gerou:
      *                                                 chega pelo webhook)
      *
      * @throws AsaasUncertainException sem resposta do Asaas: o pedido fica aguardando conferência (reconcile)
      * @throws OrderPaidException o pedido anterior já tinha sido pago: o plano dele está ativo e nada mais foi cobrado
+     * @throws PriceChangedException o preço mudou com a página de pagamento aberta
      * @throws CouponException cupom que não pode ser usado (mensagem para a pessoa)
      */
-    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null, ?array $origin = null): array
+    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null, ?array $origin = null, ?float $shown = null): array
     {
         // Relida dentro da trava: o cliente do Asaas (e o documento) pode ter sido gravado pelo envio anterior.
-        return $this->locked($account, fn () => $this->createOrder($account->refresh(), $plan, $billingType, $card, $remoteIp, $couponCode, $origin),
+        return $this->locked($account, fn () => $this->createOrder($account->refresh(), $plan, $billingType, $card, $remoteIp, $couponCode, $origin, $shown),
             'Estamos gerando a cobrança do pedido anterior. Aguarde um instante e confira em Plano e cobrança antes de tentar de novo.');
     }
 
@@ -320,7 +322,7 @@ class BillingService
     public const CHECKOUT_LOCK = 'checkout:';
 
     /** @return array{0: Subscription, 1: Payment|null} */
-    protected function createOrder(Account $account, Plan $plan, string $billingType, ?array $card, ?string $remoteIp, ?string $couponCode, ?array $origin): array
+    protected function createOrder(Account $account, Plan $plan, string $billingType, ?array $card, ?string $remoteIp, ?string $couponCode, ?array $origin, ?float $shown): array
     {
         if (! $this->asaas->configured()) {
             throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
@@ -346,6 +348,9 @@ class BillingService
         // Cupom: conferido antes de substituir um pedido em aberto (recusado, nada muda). A conferência final é na trava.
         $coupon = trim((string) $couponCode) !== '' ? app(Coupons::class)->check((string) $couponCode, $account, $plan) : null;
         $quote = Coupons::quote($plan, $coupon);
+        if ($shown !== null && abs($shown - $quote['value']) >= 0.005) {
+            throw new PriceChangedException($quote['value'], $coupon !== null);
+        }
         if ($pending = $account->pendingSubscription()->first()) {
             // O que ficou sem resposta do Asaas é conferido antes de tudo.
             $checked = ! $pending->asaas_subscription_id;
@@ -376,8 +381,7 @@ class BillingService
         $list = $quote['list'];
         $discount = $quote['discount'];
         $value = $quote['value'];
-        // Boleto vence em 3 dias (dá tempo de pagar e compensar); cartão e Pix vencem hoje (cobrança na hora).
-        $due = $billingType === 'BOLETO' ? Carbon::parse(Dates::today())->addDays(3)->toDateString() : Dates::today();
+        $due = self::firstDue($billingType);
         $order = [
             'account_id' => $account->id,
             'plan_id' => $plan->id,
@@ -800,7 +804,7 @@ class BillingService
             $old->update(['status' => 'canceled']);
             $this->removeLater($old);
         });
-        $until = $late ? self::nextDue(max(Dates::today(), $payment->due_date->toDateString()), $sub->plan) : null;
+        $until = $late ? self::nextDue(max(Dates::today(), $payment->due_date->toDateString()), $sub->plan?->cycle) : null;
         $sub->update(['status' => 'active', 'next_due_date' => $until ?? $open->first()?->due_date ?? $sub->next_due_date]
             + ($late ? ['canceled_at' => now(), 'ends_at' => $until] : []));
         $account->update(['plan_id' => $sub->plan_id]);
@@ -1117,7 +1121,7 @@ class BillingService
         }
         $due = $payment->due_date->copy();
         $next = match ($payment->status) {
-            'received' => Carbon::parse(self::nextDue($due->toDateString(), $sub->plan)),
+            'received' => Carbon::parse(self::nextDue($due->toDateString(), $sub->plan?->cycle)),
             'pending', 'overdue' => $due,
             default => null,
         };
@@ -1131,12 +1135,18 @@ class BillingService
         }
     }
 
+    /** Vencimento da 1ª cobrança de um pedido: o boleto, em 3 dias (dá tempo de pagar e compensar); cartão e Pix, hoje. */
+    public static function firstDue(string $billingType): string
+    {
+        return Carbon::parse(Dates::today())->addDays($billingType === 'BOLETO' ? 3 : 0)->toDateString();
+    }
+
     /** Vencimento seguinte ao do dia informado, no ciclo do plano (o fim do mês não passa para o outro). */
-    public static function nextDue(string $due, ?Plan $plan): string
+    public static function nextDue(string $due, ?string $cycle): string
     {
         $date = Carbon::parse($due);
 
-        return ($plan?->cycle === 'yearly' ? $date->addYearNoOverflow() : $date->addMonthNoOverflow())->toDateString();
+        return ($cycle === 'yearly' ? $date->addYearNoOverflow() : $date->addMonthNoOverflow())->toDateString();
     }
 
     /**

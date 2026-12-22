@@ -19,6 +19,7 @@ use App\Services\Billing\Coupons;
 use App\Services\Billing\OrderPaidException;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
+use App\Services\Billing\PriceChangedException;
 use App\Services\Billing\Referrals;
 use App\Services\Billing\TrialService;
 use App\Support\Dates;
@@ -224,7 +225,8 @@ class CheckoutController extends Controller
 
     /**
      * GET /configuracoes/plano/pagamento?plano=ID: página de pagamento do app (checkout próprio). Resumo do pedido ao
-     * lado e, à esquerda, a forma de pagamento (cartão, Pix ou boleto). Sem plano na URL, retoma o pedido pendente.
+     * lado e, à esquerda, a forma de pagamento (cartão, Pix ou boleto). Sem plano na URL, retoma o pedido pendente, também o
+     * de um plano que saiu de venda depois: ele vale como foi feito.
      */
     public function payment(Request $request): Response|RedirectResponse
     {
@@ -233,7 +235,8 @@ class CheckoutController extends Controller
         $account->loadMissing('plan');
         $pending = $account->pendingSubscription?->load('plan');
         $plan = $request->query('plano') ? Plan::find((int) $request->query('plano')) : $pending?->plan;
-        if (! $plan || ! $plan->selfServiceAvailable()) {
+        $resuming = $pending && $plan && (int) $pending->plan_id === (int) $plan->id;
+        if (! $plan || (! $plan->selfServiceAvailable() && ! $resuming)) {
             return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos para contratar.');
         }
         if (! AsaasClient::fromConfig()->configured()) {
@@ -245,28 +248,33 @@ class CheckoutController extends Controller
                 ? 'O plano '.$plan->name.' continua com você até '.Dates::date($current->ends_at?->toDateString()).', sem renovação. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.'
                 : 'Sua conta já está neste plano.');
         }
-        $offer = collect($this->catalog->toArray()['offers'])
-            ->first(fn ($o) => in_array($plan->id, [$o['monthly']['plan_id'] ?? null, $o['yearly']['plan_id'] ?? null], true));
-        if (! $offer) {
+        // Pedido pendente do mesmo plano: a página abre direto no Pix/boleto/confirmação dele.
+        $order = $resuming ? $this->orderState($pending) : null;
+        $order = in_array($order['state'] ?? null, ['awaiting', 'processing', 'paid'], true) ? $order : null;
+        $offer = collect($this->catalog->offers())
+            ->first(fn ($o) => in_array($plan->id, [$o['monthly']['plan_id'] ?? null, $o['yearly']['plan_id'] ?? null], true)) ?? ($order ? $this->catalog->single($plan) : null);
+        if (! $offer || (! $order && ! $plan->selfServiceAvailable())) {
             return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos para contratar.');
         }
-        // Pedido pendente do mesmo plano: a página abre direto no Pix/boleto/confirmação dele.
-        $resume = $pending && (int) $pending->plan_id === (int) $plan->id ? $this->orderState($pending) : null;
 
         return Inertia::render('Settings/Checkout', [
             'account' => ['name' => $account->name, 'document' => $account->document, 'has_document' => (bool) preg_replace('/\D/', '', (string) $account->document)],
             'payer' => ['phone' => $user->phone],
             'offer' => collect($offer)->only(['key', 'name', 'description', 'badge', 'monthly', 'yearly', 'highlights'])->all(),
             'planId' => $plan->id,
+            // Fora de venda, só dá para pagar ou cancelar o pedido já feito.
+            'onSale' => $plan->selfServiceAvailable(),
+            // Quando a renovação começa, por plano e forma de pagamento: a data que vai na cobrança.
+            'renewals' => collect(['monthly', 'yearly'])->filter(fn ($cycle) => $offer[$cycle] ?? null)
+                ->mapWithKeys(fn ($cycle) => [$offer[$cycle]['plan_id'] => array_map(fn ($type) => BillingService::nextDue(BillingService::firstDue($type), $cycle), self::METHODS)]),
             'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => (float) $account->plan->price <= 0] : null,
-            'order' => $resume && in_array($resume['state'], ['awaiting', 'processing', 'paid'], true) ? $resume : null,
-            'otherPending' => $pending && ! $resume ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
+            'order' => $order,
+            'otherPending' => $pending && ! $resuming ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
             // No teste grátis: pagar encerra o teste e a assinatura começa no dia.
             'trial' => $current?->status === 'trial' ? ['plan_id' => $current->plan_id, 'plan' => $current->plan?->name, 'until' => $current->trial_ends_at?->toDateString()] : null,
             // Cupom vindo de um link (?cupom=): a página confere e aplica ao abrir (mesma conferência do campo).
             'couponCode' => self::couponParam($request),
             'supportUrl' => self::supportUrl(),
-            'today' => Dates::today(),
         ]);
     }
 
@@ -343,6 +351,7 @@ class CheckoutController extends Controller
             'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
             'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],
             'coupon' => ['nullable', 'string', 'max:40'],
+            'total' => ['nullable', 'numeric'],
         ], [
             'card_cvv.regex' => 'O código de segurança tem 3 ou 4 dígitos.',
             'holder_postal_code.regex' => 'Informe um CEP válido (8 dígitos).',
@@ -397,7 +406,10 @@ class CheckoutController extends Controller
 
         try {
             [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip(), $data['coupon'] ?? null,
-                SignupOrigin::normalize($request->session()->get(self::ORIGIN)));
+                SignupOrigin::normalize($request->session()->get(self::ORIGIN)), isset($data['total']) ? (float) $data['total'] : null);
+        } catch (PriceChangedException $e) {
+            // O preço mudou com a página aberta: nada foi cobrado, e a página recarrega os valores.
+            return response()->json(['message' => $e->getMessage(), 'errors' => ['total' => [$e->getMessage()]]], 422);
         } catch (CouponException $e) {
             // Cupom que deixou de valer (ou digitado sem conferir): nada foi cobrado; o erro volta no campo do cupom.
             return response()->json(['message' => $e->getMessage(), 'errors' => ['coupon' => [$e->getMessage()]]], 422);

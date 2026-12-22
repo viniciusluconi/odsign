@@ -59,6 +59,10 @@ const props = defineProps<{
     payer: { phone: string | null };
     offer: Offer;
     planId: number;
+    // Fora de venda, só dá para pagar ou cancelar o pedido já feito.
+    onSale: boolean;
+    // Quando a renovação começa, por plano e forma de pagamento.
+    renewals: Record<number, Record<Method, string>>;
     currentPlan: { name: string; free: boolean } | null;
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
@@ -66,7 +70,6 @@ const props = defineProps<{
     // Cupom vindo de um link (?cupom=): conferido e aplicado ao abrir.
     couponCode: string | null;
     supportUrl: string | null;
-    today: string;
 }>();
 /** Cupom conferido pelo servidor para um plano: valores por ciclo (desconto do cupom sobre o preço já com o do plano). */
 interface CouponQuote {
@@ -93,14 +96,10 @@ const cycleOptions = computed(() => [
     { value: 'yearly', label: 'Anual', hint: props.offer.yearly?.savings_pct ? `−${props.offer.yearly.savings_pct}%` : null },
     { value: 'monthly', label: 'Mensal' },
 ]);
-const renewal = computed(() => {
-    const [y, m, d] = props.today.split('-').map(Number);
-    const date = cycle.value === 'yearly' ? new Date(Date.UTC(y + 1, m - 1, d)) : new Date(Date.UTC(y, m, d));
-    return date.toISOString().slice(0, 10);
-});
 
 // ---- Formulário ----
 const method = ref<Method>('credit_card');
+const renewal = computed(() => props.renewals[planId.value]?.[method.value] ?? null);
 const METHODS: { value: Method; label: string; hint: string; icon: typeof CreditCard }[] = [
     { value: 'credit_card', label: 'Cartão de crédito', hint: 'Ativação imediata', icon: CreditCard },
     { value: 'pix', label: 'Pix', hint: 'Confirmação em segundos', icon: QrCode },
@@ -230,6 +229,7 @@ async function submit() {
             plan_id: planId.value,
             method: method.value,
             coupon: applied.value?.code ?? null,
+            total: total.value,
             document: props.account.has_document ? null : form.document,
             ...(card
                 ? {
@@ -249,7 +249,13 @@ async function submit() {
         if (!res.order) failure.value = 'Não foi possível acompanhar o pedido. Atualize a página.';
     } catch (e) {
         if (card) form.card_cvv = '';
-        if (e instanceof HttpError && e.errors.coupon?.length) {
+        if (e instanceof HttpError && e.errors.total?.length) {
+            // O preço mudou com a página aberta: nada foi cobrado, e os valores são recarregados (o cupom, conferido de novo).
+            failure.value = e.errors.total[0];
+            const code = coupon.value?.code;
+            coupon.value = null;
+            router.reload({ only: ['offer', 'renewals'], onSuccess: () => code && void applyCoupon(code) });
+        } else if (e instanceof HttpError && e.errors.coupon?.length) {
             // O cupom deixou de valer entre a conferência e o pagamento (limite, validade): nada foi cobrado.
             coupon.value = null;
             couponOpen.value = true;
@@ -276,6 +282,7 @@ async function poll() {
     try {
         const res = await http<{ order: Order | null }>(route('settings.plan.payment.status', { pedido: order.value.id }));
         if (!res.order || res.order.state === 'canceled') {
+            if (!props.onSale) return router.visit(route('settings.plan'));
             order.value = null;
             failure.value = 'O pagamento não foi concluído e nada foi cobrado. Tente de novo ou escolha outra forma de pagamento.';
             return;
@@ -402,7 +409,7 @@ const appName = computed(() => usePage().props.app.name);
                         </dl>
                         <p class="text-xs text-on-surface-variant">
                             Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownCoupon"> (com {{ shownPlanDiscount ? 'os descontos' : 'o cupom' }}, enquanto você mantiver o plano e o ciclo)</template
-                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
+                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order && renewal"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
                         </p>
                         <p v-if="trial && !order" class="text-xs text-on-surface-variant">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
@@ -439,7 +446,7 @@ const appName = computed(() => usePage().props.app.name);
                     <p class="mt-2 text-sm text-on-surface-variant">Isso costuma levar poucos segundos. Não feche nem atualize esta página.</p>
                     <p v-if="slow && order.confirming" class="mt-4 text-sm text-on-surface-variant">Está demorando mais que o normal. Assim que a operadora responder, esta página atualiza sozinha; nenhum valor é cobrado duas vezes.</p>
                     <div v-else-if="slow" class="mt-6 flex flex-wrap justify-center gap-2">
-                        <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
+                        <UiButton v-if="onSale" variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </div>
                 </section>
 
@@ -478,7 +485,7 @@ const appName = computed(() => usePage().props.app.name);
                     <p class="mt-5 border-t border-outline-variant pt-4 text-sm text-on-surface-variant">Assim que o Pix for pago, esta página atualiza sozinha e o plano é ativado na hora.</p>
                     <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
-                        <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
+                        <UiButton v-if="onSale" variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
                 </UiCard>
 
@@ -510,7 +517,7 @@ const appName = computed(() => usePage().props.app.name);
                     </p>
                     <template v-if="!order.confirming" #footer>
                         <UiButton variant="ghost" @click="cancelOrder">Cancelar pedido</UiButton>
-                        <UiButton variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
+                        <UiButton v-if="onSale" variant="ghost" @click="otherMethod">Pagar de outra forma</UiButton>
                     </template>
                 </UiCard>
 
@@ -518,7 +525,7 @@ const appName = computed(() => usePage().props.app.name);
                 <UiCard v-else-if="order?.state === 'awaiting'" title="Pedido aguardando pagamento">
                     <p class="text-sm text-on-surface-variant">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
                     <template #footer>
-                        <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
+                        <UiButton v-if="onSale" @click="otherMethod">Escolher forma de pagamento</UiButton>
                         <UiButton v-if="order.invoice_url" variant="primary" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="18" />Abrir a cobrança<span class="sr-only"> (abre em outra aba)</span></UiButton>
                     </template>
                 </UiCard>
