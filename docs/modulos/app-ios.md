@@ -90,6 +90,14 @@ por e-mail só com o envio por e-mail. Destinatário novo começa no WhatsApp, q
 no Link pessoal, e as formas de autenticação indisponíveis não aparecem (08/12/2026, `Capabilities.defaultChannel` e
 `visibleMethods`; o mesmo no Android). O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
 
+### Regras comuns aos dois apps (22/12/2026)
+
+As regras ficam nos dois núcleos (`ios/ODSignCore` e `android/core`), com os mesmos testes; as telas só ligam.
+
+- **Celular:** o número guardado (dígitos com o código do país) entra no campo por `PhoneNumber.editable`: o brasileiro com a
+  máscara e o de outro país com o "+", como o `phoneFieldValue` do site. Vale nos recentes, nos contatos, nos papéis do modelo
+  e na agenda do aparelho; sem o "+", o servidor leria o número como brasileiro.
+
 ## 3. Push (APNs)
 
 No app do Android o mesmo aviso sai pelo Firebase Cloud Messaging, sempre só com o tipo do aviso

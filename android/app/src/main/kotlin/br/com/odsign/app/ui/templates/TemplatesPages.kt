@@ -154,7 +154,7 @@ fun TemplatePage(app: AppModel, id: String) {
             template = detail
             roles.clear()
             roles += detail.recipients.map { r ->
-                RoleInput(r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.typing(r.phone.orEmpty().removePrefix("55")), Channel.from(r.channel) ?: Channel.EMAIL)
+                RoleInput(r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.editable(r.phone), Channel.from(r.channel) ?: Channel.EMAIL)
             }
         } catch (failure: Exception) {
             error = app.message(failure)

@@ -25,6 +25,29 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("1198765"), "(11) 9876-5")
         XCTAssertEqual(PhoneNumber.typing("11987654321"), "(11) 98765-4321")
         XCTAssertEqual(PhoneNumber.typing("+351 91"), "+35191")
+        XCTAssertEqual(PhoneNumber.typing("5511987654321"), "(11) 98765-4321", "colou com o 55 na frente")
+        XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
+    }
+
+    /// O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo.
+    func testStoredPhoneComesBackTheSameInAnyCountry() {
+        let stored = [
+            "Argentina": "5491112345678", "Portugal": "351912345678", "Estados Unidos": "14155552671", "Noruega": "4791234567",
+            "França": "33912345678", "Dinamarca": "4532123456", "Brasil": "5511987654321", "Brasil, fixo": "556133334444",
+        ]
+        for (country, digits) in stored {
+            XCTAssertEqual(PhoneNumber.normalize(PhoneNumber.editable(digits)), digits, country)
+            let recent = DraftRecipient(recent: RecentRecipient(name: "Ana", email: nil, phone: digits, channel: "whatsapp", authMethod: "link"))
+            XCTAssertEqual(recent.normalizedPhone, digits, "recente, \(country)")
+            let contact = ContactInput(contact: Contact(id: 1, name: "Ana", email: nil, phone: digits, taxId: nil, company: nil))
+            XCTAssertEqual(contact.body.phone, "+" + digits, "contato, \(country)")
+            XCTAssertEqual(contact.problems, [], "contato, \(country)")
+            let role = TemplateRole(id: 1, role: "Cliente", type: "signer", name: "Ana", email: nil, phone: digits, channel: "whatsapp", authMethod: "link", routingOrder: 1)
+            XCTAssertEqual(TemplateFill(role: role, capabilities: SampleData.me.capabilities).body.phone, "+" + digits, "papel, \(country)")
+        }
+        XCTAssertEqual(PhoneNumber.editable("351912345678"), "+351912345678")
+        XCTAssertEqual(PhoneNumber.editable("5511987654321"), "(11) 98765-4321")
+        XCTAssertEqual(PhoneNumber.editable(nil), "")
     }
 
     func testEmail() {

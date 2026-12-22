@@ -102,11 +102,7 @@ fun RecipientEditor(
             readContact(context, uri)?.let { picked ->
                 var next = value.copy(name = picked.name.ifBlank { value.name })
                 picked.email?.let { next = next.copy(email = it) }
-                picked.phone?.let { phone ->
-                    PhoneNumber.normalize(phone)?.let { normalized ->
-                        next = next.copy(phone = if (normalized.startsWith("55")) PhoneNumber.typing(normalized.drop(2)) else "+$normalized")
-                    }
-                }
+                picked.phone?.let { PhoneNumber.normalize(it) }?.let { next = next.copy(phone = PhoneNumber.editable(it)) }
                 value = next
             }
         }

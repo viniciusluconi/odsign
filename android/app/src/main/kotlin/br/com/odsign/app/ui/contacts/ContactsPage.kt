@@ -137,7 +137,7 @@ fun ContactsPage(app: AppModel) {
 private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit, onSaved: () -> Unit) {
     var name by remember { mutableStateOf(contact?.name.orEmpty()) }
     var email by remember { mutableStateOf(contact?.email.orEmpty()) }
-    var phone by remember { mutableStateOf(PhoneNumber.typing(contact?.phone.orEmpty().removePrefix("55"))) }
+    var phone by remember { mutableStateOf(PhoneNumber.editable(contact?.phone)) }
     var taxId by remember { mutableStateOf(contact?.taxId.orEmpty()) }
     var company by remember { mutableStateOf(contact?.company.orEmpty()) }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }

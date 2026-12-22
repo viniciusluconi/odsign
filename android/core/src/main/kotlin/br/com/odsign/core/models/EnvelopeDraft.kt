@@ -100,16 +100,13 @@ data class DraftRecipient(
     }
 
     companion object {
-        fun fromRecent(recent: RecentRecipient): DraftRecipient {
-            val phone = recent.phone.orEmpty()
-            return DraftRecipient(
-                name = recent.name,
-                email = recent.email.orEmpty(),
-                phone = PhoneNumber.typing(if (phone.startsWith("55")) phone.drop(2) else phone),
-                channel = Channel.from(recent.channel ?: "email") ?: Channel.EMAIL,
-                authMethod = AuthMethod.from(recent.authMethod ?: "link") ?: AuthMethod.LINK,
-            )
-        }
+        fun fromRecent(recent: RecentRecipient): DraftRecipient = DraftRecipient(
+            name = recent.name,
+            email = recent.email.orEmpty(),
+            phone = PhoneNumber.editable(recent.phone),
+            channel = Channel.from(recent.channel ?: "email") ?: Channel.EMAIL,
+            authMethod = AuthMethod.from(recent.authMethod ?: "link") ?: AuthMethod.LINK,
+        )
     }
 }
 

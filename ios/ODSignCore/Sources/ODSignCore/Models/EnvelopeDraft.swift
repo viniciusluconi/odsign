@@ -57,7 +57,7 @@ public struct DraftRecipient: Hashable, Identifiable, Sendable {
 
     public init(recent: RecentRecipient) {
         let channel = Channel(rawValue: recent.channel ?? "email") ?? .email
-        self.init(name: recent.name, email: recent.email ?? "", phone: PhoneNumber.typing(String((recent.phone ?? "").dropFirst((recent.phone ?? "").hasPrefix("55") ? 2 : 0))), channel: channel, authMethod: AuthMethod(rawValue: recent.authMethod ?? "link") ?? .link)
+        self.init(name: recent.name, email: recent.email ?? "", phone: PhoneNumber.editable(recent.phone), channel: channel, authMethod: AuthMethod(rawValue: recent.authMethod ?? "link") ?? .link)
     }
 
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }

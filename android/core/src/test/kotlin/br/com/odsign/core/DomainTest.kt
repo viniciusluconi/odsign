@@ -50,6 +50,26 @@ class DomainTest {
         assertEquals("(11) 9876-5", PhoneNumber.typing("1198765"))
         assertEquals("(11) 98765-4321", PhoneNumber.typing("11987654321"))
         assertEquals("+35191", PhoneNumber.typing("+351 91"))
+        assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
+        assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
+    }
+
+    /** O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo. */
+    @Test
+    fun storedPhoneComesBackTheSameInAnyCountry() {
+        val stored = mapOf(
+            "Argentina" to "5491112345678", "Portugal" to "351912345678", "Estados Unidos" to "14155552671", "Noruega" to "4791234567",
+            "França" to "33912345678", "Dinamarca" to "4532123456", "Brasil" to "5511987654321", "Brasil, fixo" to "556133334444",
+        )
+        for ((country, digits) in stored) {
+            assertEquals(country, digits, PhoneNumber.normalize(PhoneNumber.editable(digits)))
+            val recent = DraftRecipient.fromRecent(RecentRecipient("Ana", null, digits, "whatsapp", "link"))
+            assertEquals("recente, $country", digits, recent.normalizedPhone)
+            assertEquals("recente, $country", emptyList<String>(), recent.problems(null).filter { it.contains("celular") })
+        }
+        assertEquals("+351912345678", PhoneNumber.editable("351912345678"))
+        assertEquals("(11) 98765-4321", PhoneNumber.editable("5511987654321"))
+        assertEquals("", PhoneNumber.editable(null))
     }
 
     @Test
