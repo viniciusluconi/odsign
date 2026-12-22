@@ -46,7 +46,8 @@ class ApiReferenceTest extends TestCase
         $this->assertSame(Webhook::EVENTS, array_keys($spec['webhooks']));
         $this->assertSame(Webhook::EVENTS, array_keys(OpenApiSpec::EVENT_DESCRIPTIONS));
         $this->assertSame(EnvelopeApiController::DOCUMENT_KINDS, $spec['paths']['/envelopes/{id}/documents/{kind}']['get']['parameters'][1]['schema']['enum']);
-        $this->assertEmpty(array_diff(OpenApiSpec::API_FIELD_TYPES, array_keys(Field::TYPES)));
+        $this->assertSame(EnvelopeApiController::FIELD_TYPES, $schemas['FieldInput']['properties']['type']['enum']);
+        $this->assertEmpty(array_diff(EnvelopeApiController::FIELD_TYPES, array_keys(Field::TYPES)));
 
         // Toda referência interna aponta para um componente que existe.
         $json = OpenApiSpec::json();

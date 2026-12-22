@@ -146,6 +146,11 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
 
 Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esquerda (mesma convenção do pdf.js escala 1).
 
+Campos pela API (`fields` em `POST /api/v1/envelopes`, 22/12/2026): `recipient_index` e `document_index` são posições nas
+listas do pedido, com ou sem ordem de assinatura. O que ninguém conseguiria preencher é recusado com 422 antes de qualquer
+convite: posição que não existe, página que o documento não tem, canto do campo fora da folha e tipo fora de
+`EnvelopeApiController::FIELD_TYPES`. São até 500 campos por pedido.
+
 ## Links curtos da assinatura
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

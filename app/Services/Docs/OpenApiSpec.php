@@ -33,9 +33,6 @@ class OpenApiSpec
     /** Exemplo usado em todos os textos (UUID v7, como os do app). */
     public const SAMPLE_ID = '01a1cc92-f28f-73b8-8dcc-f15232d31a3f';
 
-    /** Campos que fazem sentido criar pela API (os demais tipos precisam de opções que a API não recebe). */
-    public const API_FIELD_TYPES = ['signature', 'initials', 'date_signed', 'name', 'email', 'company', 'title', 'text', 'number', 'checkbox', 'note'];
-
     public static function appUrl(): string
     {
         return rtrim((string) config('app.url'), '/');
@@ -820,7 +817,7 @@ class OpenApiSpec
                     'signing_order' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` segue a ordem de `routing_order` (um de cada vez); `0` envia a todos ao mesmo tempo.'],
                     'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
                     'recipients' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => ['$ref' => '#/components/schemas/RecipientInput'], 'description' => 'De 1 a 50 destinatários, como `recipients[0][name]`, `recipients[0][email]`...'],
-                    'fields' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/FieldInput'], 'description' => 'Campos posicionados (opcional com `auth_method`), como `fields[0][type]`...'],
+                    'fields' => ['type' => 'array', 'maxItems' => EnvelopeApiController::MAX_FIELDS, 'items' => ['$ref' => '#/components/schemas/FieldInput'], 'description' => 'Campos posicionados (opcional com `auth_method`), como `fields[0][type]`... Campo que ninguém conseguiria preencher (página que o documento não tem, fora da folha) é recusado com `422`.'],
                     'send' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` envia logo depois de criar; `0` deixa como rascunho.'],
                 ],
             ],
@@ -849,14 +846,14 @@ class OpenApiSpec
                 'type' => 'object',
                 'required' => ['recipient_index', 'type', 'page', 'x', 'y'],
                 'properties' => [
-                    'recipient_index' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Posição do destinatário em `recipients`, a partir de 0.'],
+                    'recipient_index' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Posição do destinatário na lista `recipients` do pedido, a partir de 0 (a posição na lista, e não o `routing_order`).'],
                     'document_index' => ['type' => 'integer', 'minimum' => 0, 'default' => 0, 'description' => 'Posição do arquivo em `files[]`, a partir de 0.'],
-                    'type' => ['type' => 'string', 'enum' => self::API_FIELD_TYPES, 'description' => 'Tipo do campo. Tamanhos padrão (pontos): '.implode(', ', array_map(fn ($t) => "`{$t}` ".Field::TYPES[$t]['w'].'×'.Field::TYPES[$t]['h'], self::API_FIELD_TYPES)).'.'],
-                    'page' => ['type' => 'integer', 'minimum' => 1],
-                    'x' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda esquerda da página, em pontos.'],
-                    'y' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda **superior** da página, em pontos.'],
-                    'width' => ['type' => 'number', 'minimum' => 8],
-                    'height' => ['type' => 'number', 'minimum' => 8],
+                    'type' => ['type' => 'string', 'enum' => EnvelopeApiController::FIELD_TYPES, 'description' => 'Tipo do campo. Tamanhos padrão (pontos): '.implode(', ', array_map(fn ($t) => "`{$t}` ".Field::TYPES[$t]['w'].'×'.Field::TYPES[$t]['h'], EnvelopeApiController::FIELD_TYPES)).'.'],
+                    'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Página do documento, a partir de 1. Precisa existir nele.'],
+                    'x' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda esquerda da página, em pontos. Menor que a largura da página.'],
+                    'y' => ['type' => 'number', 'minimum' => 0, 'description' => 'Distância da borda **superior** da página, em pontos. Menor que a altura da página.'],
+                    'width' => ['type' => 'number', 'minimum' => 8, 'maximum' => 14400],
+                    'height' => ['type' => 'number', 'minimum' => 8, 'maximum' => 14400],
                     'required' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 1],
                 ],
             ],

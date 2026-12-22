@@ -3182,9 +3182,10 @@ components:
           description: "De 1 a 50 destinatários, como `recipients[0][name]`, `recipients[0][email]`..."
         fields:
           type: "array"
+          maxItems: 500
           items:
             "$ref": "#/components/schemas/FieldInput"
-          description: "Campos posicionados (opcional com `auth_method`), como `fields[0][type]`..."
+          description: "Campos posicionados (opcional com `auth_method`), como `fields[0][type]`... Campo que ninguém conseguiria preencher (página que o documento não tem, fora da folha) é recusado com `422`."
         send:
           type: "integer"
           enum:
@@ -3280,7 +3281,7 @@ components:
         recipient_index:
           type: "integer"
           minimum: 0
-          description: "Posição do destinatário em `recipients`, a partir de 0."
+          description: "Posição do destinatário na lista `recipients` do pedido, a partir de 0 (a posição na lista, e não o `routing_order`)."
         document_index:
           type: "integer"
           minimum: 0
@@ -3304,20 +3305,23 @@ components:
         page:
           type: "integer"
           minimum: 1
+          description: "Página do documento, a partir de 1. Precisa existir nele."
         x:
           type: "number"
           minimum: 0
-          description: "Distância da borda esquerda da página, em pontos."
+          description: "Distância da borda esquerda da página, em pontos. Menor que a largura da página."
         "y":
           type: "number"
           minimum: 0
-          description: "Distância da borda **superior** da página, em pontos."
+          description: "Distância da borda **superior** da página, em pontos. Menor que a altura da página."
         width:
           type: "number"
           minimum: 8
+          maximum: 14400
         height:
           type: "number"
           minimum: 8
+          maximum: 14400
         required:
           type: "integer"
           enum:
