@@ -8,10 +8,13 @@ use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\Seal\PadesVerifier;
 use App\Services\Proofs\Timestamp\TimestampAuthority;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Dates;
 use App\Support\Presenter;
 use App\Support\ShortLink;
 use App\Support\Tenant;
+use App\Support\Trail;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,6 +25,12 @@ use Inertia\Response;
  */
 class VerifyController extends Controller
 {
+    /** Maior PDF que o envio aceita, em bytes: 25 MB ou o limite do PHP, se for menor. Acima dele, a página confere pelo SHA-256. */
+    public static function uploadLimit(): int
+    {
+        return (int) min(25 * 1024 * 1024, UploadedFile::getMaxFilesize());
+    }
+
     public function show(?string $hash = null): Response
     {
         // Código curto de verificação (comprovantes antigos): início do SHA-256 do contrato final em base62.
@@ -30,16 +39,22 @@ class VerifyController extends Controller
             $hash = Envelope::query()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
         }
 
-        return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash, 'siteUrl' => self::siteUrl()]);
+        return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash, 'siteUrl' => self::siteUrl(), 'uploadLimit' => self::uploadLimit()]);
     }
 
     public function check(Request $request): Response
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:pdf', 'max:30720']], [], ['file' => 'arquivo']);
+        $size = 'Envie um PDF de até '.intdiv(self::uploadLimit(), 1024 * 1024).' MB. Para conferir um maior, cole o hash SHA-256 dele no campo abaixo.';
+        $request->validate(['file' => ['required', 'file', 'mimes:pdf', 'max:'.intdiv(self::uploadLimit(), 1024)]], [
+            'file.required' => 'Escolha o PDF do documento assinado ou do comprovante.',
+            'file.uploaded' => $size,
+            'file.max' => $size,
+            'file.mimes' => 'Envie o PDF do documento assinado ou do comprovante. No pacote (.zip), eles estão dentro: abra o arquivo antes.',
+        ]);
         $path = $request->file('file')->getRealPath();
         $hash = hash_file('sha256', $path);
 
-        return Inertia::render('Verify', ['result' => $this->lookup($hash, $path), 'hash' => $hash, 'siteUrl' => self::siteUrl()]);
+        return Inertia::render('Verify', ['result' => $this->lookup($hash, $path), 'hash' => $hash, 'siteUrl' => self::siteUrl(), 'uploadLimit' => self::uploadLimit()]);
     }
 
     /** "Verificado pelo ODSign — conheça": o site, com a campanha da verificação pública. */
@@ -55,14 +70,14 @@ class VerifyController extends Controller
         $valid = preg_match('/^[a-f0-9]{64}$/', $hash) === 1;
         $match = null;
         $sealed = false;
-        $e = $valid ? Envelope::query()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs'])->first() : null;
+        $e = $valid ? Envelope::query()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs', 'sender'])->first() : null;
         if ($e) {
             $match = 'contract';
         } elseif ($valid && ($p = EnvelopeProof::where('kind', 'seal')->where('status', 'issued')->where('sha256', $hash)->first())) {
-            $e = Envelope::query()->with(['recipients', 'proofs'])->find($p->envelope_id);
+            $e = Envelope::query()->with(['recipients', 'proofs', 'sender'])->find($p->envelope_id);
             $match = $e ? 'certificate' : null;
             $sealed = true;
-        } elseif ($valid && ($e = CompletionCertificate::find($hash)?->load(['recipients', 'proofs']))) {
+        } elseif ($valid && ($e = CompletionCertificate::find($hash)?->load(['recipients', 'proofs', 'sender']))) {
             $match = 'certificate';
         }
 
@@ -91,6 +106,8 @@ class VerifyController extends Controller
         if (! $e) {
             return ['valid' => false, 'match' => null, 'live' => $live];
         }
+        // As mesmas horas da trilha, no fuso de quem enviou, com ele escrito ao lado.
+        $tz = $e->sender?->timezone ?: Dates::tz();
         $proofs = Presenter::proofs($e);
         // Página pública: sem motivos técnicos de falha (ficam na página do envelope, para quem tem acesso).
         foreach (['timestamp', 'seal'] as $k) {
@@ -107,6 +124,7 @@ class VerifyController extends Controller
             'envelope_id' => strtoupper($e->id),
             'subject' => $e->subject,
             'completed_at' => $e->completed_at?->toIso8601String(),
+            'timezone' => ['name' => $tz, 'label' => Trail::zoneLabel($tz, $e->completed_at)],
             'final_sha256' => $e->final_sha256,
             'signers' => $e->recipients->whereIn('status', ['completed', 'signed'])->filter(fn ($r) => $r->signs())
                 ->map(fn ($r) => ['name' => $r->name, 'signed_at' => $r->signed_at?->toIso8601String(), 'method' => $r->methodLabel()])->values(),

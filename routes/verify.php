@@ -18,7 +18,7 @@ $ownDomain = filled(config('site.verify_domain'));
 if ($ownDomain) {
     Route::get('/robots.txt', [RobotsController::class, 'verify'])->name('verify.robots');
 }
-// Verificação de arquivo enviado (público): confere carimbo e selo com o OpenSSL sobre até 30 MB; limitado por IP.
+// Verificação de arquivo enviado (público): confere carimbo e selo com o OpenSSL sobre até 25 MB; limitado por IP.
 Route::post('/', [VerifyController::class, 'check'])->middleware('throttle:20,1')->name('verify.check');
 // Hash SHA-256 (64 dígitos) ou o código curto de comprovantes antigos (11 caracteres).
 Route::get('/{hash?}', [VerifyController::class, 'show'])->where('hash', '[0-9A-Za-z]{11}|[0-9A-Fa-f]{64}')->name('verify.show');

@@ -95,7 +95,7 @@ As ACs intermediárias conferidas na instalação ficam em `seal_certificates.ch
    atraso; `ProofManager::retry`, revisão da FreeTSA de 11/11/2026).
 
 ## Verificação pública (`verificar.odsign.com.br`)
-Com o arquivo enviado (`POST /` no subdomínio da verificação, até 30 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
+Com o arquivo enviado (`POST /` no subdomínio da verificação, até 25 MB, **20 por minuto por IP**), o documento assinado é reconhecido pelo
 SHA-256 (e o carimbo FreeTSA conferido de novo sobre ele); a assinatura ICP-Brasil dele não é refeita na página (confira
 no leitor de PDF ou no VALIDAR do ITI). Um PDF com `/ByteRange` que não seja o contrato final (o comprovante selado)
 passa pelo `PadesVerifier` sobre os bytes recebidos: integridade, cobertura do arquivo inteiro, perfil

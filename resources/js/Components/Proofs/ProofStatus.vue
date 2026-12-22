@@ -12,7 +12,7 @@ import type { EnvelopeProofInfo } from '@/types';
  * de lista (`<li>`, dentro de uma `<ul>`), com o ícone da situação na frente, o selo da situação ao lado do título e os
  * detalhes e o slot embaixo dele.
  */
-const props = defineProps<{ kind: 'timestamp' | 'seal'; proof: EnvelopeProofInfo | null; showReason?: boolean; compact?: boolean }>();
+const props = defineProps<{ kind: 'timestamp' | 'seal'; proof: EnvelopeProofInfo | null; showReason?: boolean; compact?: boolean; /** Fuso das horas, quando não é o de Brasília. */ tz?: string }>();
 
 // O nome da autoridade (FreeTSA ou DigiCert) só aparece no carimbo já emitido.
 const titles = computed(() => ({ timestamp: `Carimbo do tempo independente${props.proof?.provider ? ` — ${props.proof.provider}` : ''} (RFC 3161)`, seal: 'Selo eletrônico ICP-Brasil do ODSign' }));
@@ -46,14 +46,14 @@ const attemptsText = computed(() => {
                 <p class="mt-1 text-on-surface-variant">{{ TEXTS[kind] }}</p>
                 <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm" :class="{ 'sm:grid-cols-2': !compact }">
                     <template v-if="kind === 'timestamp'">
-                        <div><dt class="inline text-on-surface-variant">Emitido pela {{ proof.provider }} em </dt><dd class="inline font-medium">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Emitido pela {{ proof.provider }} em </dt><dd class="inline font-medium">{{ formatDateTime(proof.issued_at, tz) }}</dd></div>
                         <div><dt class="inline text-on-surface-variant">Série: </dt><dd class="inline font-medium break-all">{{ proof.serial?.toUpperCase() }}</dd></div>
                         <div class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Autoridade independente da ICP-Brasil. Data e hora (genTime) informadas por ela na emissão.</div>
                     </template>
                     <template v-else>
                         <div><dt class="inline text-on-surface-variant">Emitente: </dt><dd class="inline font-medium">{{ proof.authority }}</dd></div>
                         <div><dt class="inline text-on-surface-variant">CNPJ: </dt><dd class="inline">{{ formatCnpj(proof.cnpj) }}</dd></div>
-                        <div><dt class="inline text-on-surface-variant">Selado em </dt><dd class="inline">{{ formatDateTime(proof.issued_at) }}</dd></div>
+                        <div><dt class="inline text-on-surface-variant">Selado em </dt><dd class="inline">{{ formatDateTime(proof.issued_at, tz) }}</dd></div>
                         <div><dt class="inline text-on-surface-variant">AC emissora: </dt><dd class="inline">{{ proof.issuer_name }}</dd></div>
                         <div v-if="proof.policy" class="text-xs text-on-surface-variant" :class="{ 'sm:col-span-2': !compact }">Assinatura PAdES · {{ proof.policy }}</div>
                     </template>
@@ -63,7 +63,7 @@ const attemptsText = computed(() => {
             <p v-else-if="!proof" class="mt-1 text-sm text-on-surface-variant">A integração não estava ativa quando o envelope foi concluído.</p>
             <div v-else class="mt-1 space-y-1 text-sm text-on-surface-variant">
                 <p v-if="proof.status === 'pending'">
-                    Aguardando emissão{{ proof.next_attempt_at ? ` · nova tentativa em ${formatDateTime(proof.next_attempt_at)}` : '' }}.
+                    Aguardando emissão{{ proof.next_attempt_at ? ` · nova tentativa em ${formatDateTime(proof.next_attempt_at, tz)}` : '' }}.
                     <template v-if="kind === 'timestamp'"> O envelope já está concluído; a hora do carimbo será a da emissão.</template>
                 </p>
                 <p v-if="showReason && proof.last_error" class="text-danger-600">Motivo: {{ proof.last_error }}</p>

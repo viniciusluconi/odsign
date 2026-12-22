@@ -107,8 +107,12 @@ Vale para a trilha em PDF, a tela, a API e os apps. Quem grava é o `AuditLogger
 - **Documento assinado** é sempre o contrato final como foi gravado, que é o que se verifica. Nos envelopes concluídos até
   12/11/2026, a trilha não está dentro dele: vem no comprovante, na Trilha completa.
 - **Nome do arquivo:** `<envelope>-comprovante.pdf` ou `<envelope>-comprovante-selado.pdf`, igual no download e no pacote.
+- **PDF acima de 25 MB** (`VerifyController::uploadLimit`, o limite de verdade do servidor): a página calcula o SHA-256 no navegador e
+  confere só por ele, sem enviar o arquivo; o carimbo e o selo aparecem como foram registrados. O pacote em `.zip` volta com a
+  explicação de que os PDFs estão dentro dele.
+- **Horas** no fuso da trilha (o de quem enviou), com ele escrito ao lado da data de conclusão.
 
-Testes: `Proofs/CompletionCertificateTest`.
+Testes: `Proofs/CompletionCertificateTest` e `VerifyPageTest`.
 
 ## Trilha com muita gente e textos compridos (22/12/2026)
 
