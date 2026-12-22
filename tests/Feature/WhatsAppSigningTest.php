@@ -697,6 +697,75 @@ class WhatsAppSigningTest extends TestCase
         $this->assertSame('completed', $env->recipients[0]->fresh()->status);
     }
 
+    /** O contato guardou o CPF de uma assinatura anterior, digitado errado: não é o que o remetente informou. */
+    public function test_cpf_saved_from_a_previous_signature_is_not_used_to_refuse(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $sender = $this->sender();
+        $contact = Contact::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Maria Teste', 'phone' => '5511987654321']);
+        foreach (['111.444.777-35', '529.982.247-25'] as $i => $cpf) {
+            $env = $this->draft($sender, ['contact_id' => $contact->id]);
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.C{$i}");
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token'], $cpf, true, "wamid.F{$i}");
+            $this->assertSame('completed', $env->fresh()->status, $cpf);
+            $this->assertSame('11144477735', $contact->fresh()->tax_id);
+        }
+    }
+
+    /** Dois toques em Assinar deixam duas confirmações iguais na conversa: a pessoa responde qualquer uma. */
+    public function test_any_of_the_confirmations_in_the_chat_is_valid(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $confirmations = [];
+        foreach (['wamid.A1', 'wamid.A2'] as $tap) {
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', $tap);
+            $confirmations[] = [$this->wamid('signing_whatsapp_flow'), $this->lastSent()['interactive']['action']['parameters']['flow_token']];
+        }
+        // Confirmação que não é deste pedido: a pessoa é avisada, em vez de achar que assinou.
+        $this->flowAnswer($confirmations[1][0], 'outro-token', '52998224725', true, 'wamid.R0');
+        $this->assertStringContainsString('não vale mais', $this->lastSent()['text']['body']);
+        $this->assertSame('sent', $env->fresh()->status);
+
+        $this->flowAnswer($confirmations[0][0], $confirmations[0][1], '52998224725', true, 'wamid.R1');
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->flowAnswer($confirmations[1][0], $confirmations[1][1], '52998224725', true, 'wamid.R2');
+        $this->assertSame('Você já assinou este documento.', $this->lastSent()['text']['body']);
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->count());
+    }
+
+    /** O banco cai no meio da confirmação: a nova tentativa da fila conclui a assinatura; se nenhuma conseguir, a pessoa é avisada. */
+    public function test_confirmation_interrupted_by_a_failure_is_finished_by_the_next_try(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        foreach ([1 => 'completed', 99 => 'sent'] as $failures => $status) {
+            config(['queue.default' => 'sync']);
+            $env = $this->draft($this->sender());
+            $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+            $this->click($this->wamid('signing_whatsapp'), 'odsign_assinar', "wamid.A{$failures}");
+            $token = $this->lastSent()['interactive']['action']['parameters']['flow_token'];
+            Recipient::updating(function (Recipient $r) use (&$failures) {
+                if ($r->isDirty('consent_at') && $failures-- > 0) {
+                    throw new \RuntimeException('conexão encerrada');
+                }
+            });
+            $this->useQueue();
+            $this->flowAnswer($this->wamid('signing_whatsapp_flow'), $token, '52998224725', true, 'wamid.R'.$status);
+            for ($i = 0; $i < 6; $i++) {
+                $this->work();
+                $this->travel(6)->minutes();
+            }
+            $this->assertSame($status, $env->fresh()->status);
+            $failures = 0;
+        }
+        $this->assertStringContainsString('Não conseguimos registrar a sua resposta agora', $this->lastSent()['text']['body']);
+    }
+
     public function test_meta_failure_falls_back_to_the_invite_with_the_link(): void
     {
         $this->ready();

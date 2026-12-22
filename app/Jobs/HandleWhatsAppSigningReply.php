@@ -15,11 +15,20 @@ class HandleWhatsAppSigningReply implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 4;
+
+    public array $backoff = [10, 60, 300];
+
     /** @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply */
     public function __construct(public array $reply) {}
 
     public function handle(WhatsAppSigning $signing): void
     {
         $signing->handle($this->reply);
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        app(WhatsAppSigning::class)->replyFailed($this->reply);
     }
 }

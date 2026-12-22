@@ -346,23 +346,53 @@ class WhatsAppSigning
     }
 
     /**
-     * Trata um clique ou uma resposta do Flow (job), uma vez por mensagem da Meta (a Meta reenvia o webhook).
+     * Trata um clique ou uma resposta do Flow (job), uma vez por mensagem da Meta (a Meta reenvia o webhook). A mensagem só fica
+     * como tratada no fim: se algo falhar no meio, a nova tentativa da fila conclui o que a pessoa confirmou.
      *
      * @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply
      */
     public function handle(array $reply): void
     {
-        if (! Cache::add('whatsapp-signing-reply:'.$reply['wamid'], 1, now()->addDays(3))) {
+        $handled = 'whatsapp-signing-reply:'.$reply['wamid'];
+        $lock = Cache::lock($handled.':lock', 120);
+        if (Cache::has($handled) || ! $lock->get()) {
             return;
         }
-        $message = WhatsappMessage::with('signing')->where('wamid', $reply['context'])->first();
+        try {
+            $this->process($reply);
+            Cache::put($handled, 1, now()->addDays(3));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Fim das tentativas de tratar um clique ou uma resposta: a pessoa sabe que precisa tentar de novo. */
+    public function replyFailed(array $reply): void
+    {
+        [$e, $r, $signing] = $this->subject(WhatsappMessage::where('wamid', $reply['context'])->first());
+        if ($e && $r && app(SigningService::class)->state($r) === 'sign') {
+            $this->say($e, $r, 'Não conseguimos registrar a sua resposta agora. Espere alguns minutos e toque de novo no botão da mensagem com o documento.', $reply['wamid'], $signing);
+        }
+    }
+
+    /** @return array{0: Envelope|null, 1: Recipient|null, 2: SigningRecord|null} de quem é a mensagem de assinatura */
+    protected function subject(?WhatsappMessage $message): array
+    {
         $signing = $message?->signing;
         $r = $signing ? Recipient::find($signing->recipient_id) : null;
         $e = $r ? Envelope::withoutGlobalScopes()->with(['documents', 'sender', 'account'])->find($r->envelope_id) : null;
-        if (! $message || ! $signing || ! $r || ! $e) {
+
+        return $e ? [$e, $r->setRelation('envelope', $e), $signing] : [null, null, null];
+    }
+
+    /** @param  array{kind: string, wamid: string, context: string, from: string|null, profile: string|null, at: int, value: mixed}  $reply */
+    protected function process(array $reply): void
+    {
+        $message = WhatsappMessage::where('wamid', $reply['context'])->first();
+        [$e, $r, $signing] = $this->subject($message);
+        if (! $e || ! $r || ! $signing) {
             return;
         }
-        $r->setRelation('envelope', $e);
         if ($problem = $this->closed($e, $r, $signing)) {
             $this->say($e, $r, $problem, $reply['wamid'], $signing);
 
@@ -372,7 +402,8 @@ class WhatsAppSigning
             $reply['kind'] === 'button' && $message->action === 'signing_whatsapp' && $reply['value'] === WhatsAppActions::SIGNING_REPLIES['sign'] => $this->clickedSign($e, $r, $signing, $reply),
             $reply['kind'] === 'button' && $message->action === 'signing_whatsapp' && $reply['value'] === WhatsAppActions::SIGNING_REPLIES['decline'] => $this->clickedDecline($e, $r, $signing, $reply),
             $reply['kind'] === 'reason' && $message->action === 'signing_whatsapp_reply' && isset(self::DECLINE_REASONS[$reply['value']]) => $this->declined($e, $r, $signing, $reply),
-            $reply['kind'] === 'flow' && $signing->flow_message_id === $message->id => $this->confirmed($e, $r, $signing, $reply),
+            // Tocou em Assinar mais de uma vez: qualquer uma das confirmações iguais na conversa vale.
+            $reply['kind'] === 'flow' && $message->action === 'signing_whatsapp_flow' => $this->confirmed($e, $r, $signing, $reply),
             default => null,
         };
     }
@@ -401,10 +432,16 @@ class WhatsAppSigning
         return null;
     }
 
-    /** Assinar: grava o toque e abre o Flow de confirmação (CPF e aceite), com um token novo da sessão. */
+    /** Token do Flow de confirmação: o mesmo em todas as confirmações deste pedido (pessoa e PDF), sem guardar o valor. */
+    protected static function flowToken(SigningRecord $signing): string
+    {
+        return substr(hash_hmac('sha256', "whatsapp-signing|{$signing->id}|{$signing->recipient_id}|{$signing->pdf_sha256}", (string) config('app.key')), 0, 40);
+    }
+
+    /** Assinar: grava o toque e abre o Flow de confirmação (CPF e aceite). */
     protected function clickedSign(Envelope $e, Recipient $r, SigningRecord $signing, array $reply): void
     {
-        $flowToken = Str::random(40);
+        $flowToken = self::flowToken($signing);
         $signing->update(['status' => 'confirming', 'clicked_at' => Carbon::createFromTimestamp($reply['at']), 'click_wamid' => $reply['wamid'], 'click_from' => $reply['from'], 'click_profile' => $reply['profile'],
             'flow_token_hash' => hash('sha256', $flowToken), 'confirmed_at' => null]);
         $this->audit->log($e, 'whatsapp_signing_clicked', "{$r->name} tocou em Assinar no WhatsApp".($reply['profile'] ? " (perfil {$reply['profile']})" : ''), $r, ['wamid' => $reply['wamid']]);
@@ -468,10 +505,14 @@ class WhatsAppSigning
     {
         $v = (array) $reply['value'];
         if (! $signing->flow_token_hash || ! hash_equals($signing->flow_token_hash, hash('sha256', (string) ($v['flow_token'] ?? '')))) {
-            return; // resposta de uma confirmação antiga (a pessoa tocou em Assinar de novo)
+            $this->say($e, $r, 'Esta confirmação não vale mais. Toque em Assinar de novo na mensagem com o documento.', $reply['wamid'], $signing);
+
+            return;
         }
         $cpf = TaxId::normalize((string) ($v['cpf'] ?? ''));
-        $expected = $r->contact_id ? TaxId::normalize((string) $r->contact()->withoutGlobalScopes()->value('tax_id')) : '';
+        // Só o CPF que o remetente informou: o que o contato guardou de uma assinatura anterior veio da própria pessoa.
+        $contact = $r->contact_id ? $r->contact()->withoutGlobalScopes()->first() : null;
+        $expected = $contact && ! $contact->tax_id_from_signature ? TaxId::normalize((string) $contact->tax_id) : '';
         $problem = match (true) {
             empty($v['aceite']) => 'Para assinar, marque "Li o documento e concordo em assiná-lo". Toque em Assinar de novo.',
             TaxId::kind($cpf) !== 'cpf' || ! TaxId::valid($cpf) => 'CPF inválido. Toque em Assinar de novo e confira os números.',
