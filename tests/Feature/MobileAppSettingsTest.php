@@ -74,7 +74,7 @@ class MobileAppSettingsTest extends TestCase
         $this->as($token)->putJson('/api/app/profile/password', ['current_password' => 'segredo1', 'password' => 'nova-senha', 'password_confirmation' => 'outra'])
             ->assertStatus(422)->assertJsonValidationErrors(['password']);
         $this->as($token)->putJson('/api/app/profile/password', ['current_password' => 'segredo1', 'password' => 'nova-senha', 'password_confirmation' => 'nova-senha'])
-            ->assertOk()->assertJsonPath('message', 'Senha alterada.');
+            ->assertOk()->assertJsonPath('message', 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.');
         $this->assertTrue(Hash::check('nova-senha', $user->fresh()->password));
         $this->as($token)->postJson('/api/app/profile/password/link')->assertOk();
     }

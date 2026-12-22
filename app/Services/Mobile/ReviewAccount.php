@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Auth\UserSessions;
 use App\Services\Billing\BillingService;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfFont;
@@ -117,6 +118,9 @@ class ReviewAccount
             'phone_verified_at' => $user->phone_verified_at ?? now(),
             'password' => $created ? null : $password,
         ]))->save();
+        if (! $created && $password !== null) {
+            app(UserSessions::class)->end($user);
+        }
 
         $examples = 0;
         $task = false;

@@ -2,9 +2,13 @@
 
 namespace Tests\Concerns;
 
+use App\Models\FeatureOverride;
 use App\Models\Integration;
+use App\Models\User;
 use App\Services\Auth\IdTokens;
 use App\Services\Auth\Totp;
+use App\Services\FeatureManager;
+use App\Services\Firebase\FirebaseMirror;
 use App\Services\Push\FcmClient;
 use App\Services\Sms\FirebasePhoneAuth;
 use Firebase\JWT\JWT;
@@ -15,7 +19,8 @@ use Illuminate\Support\Facades\Http;
 /**
  * Firebase Authentication falso para os testes (docs/integracoes/firebase-auth.md): chave RSA de teste no lugar das
  * chaves do Google, as cópias importadas guardadas em $remote, a conferência da senha pelo bcrypt importado, a troca do
- * custom token e o cookie de sessão assinados com a mesma chave. Nenhuma chamada sai do teste.
+ * custom token e o cookie de sessão assinados com a mesma chave. A hora em que cada sessão nasce (auth_time) acompanha o
+ * relógio do teste (travel). Nenhuma chamada sai do teste.
  */
 trait FakesFirebase
 {
@@ -30,6 +35,9 @@ trait FakesFirebase
 
     /** O Firebase não responde (503). */
     protected bool $firebaseDown = false;
+
+    /** Relógio do Firebase em relação ao nosso, em segundos. */
+    protected int $firebaseClock = 0;
 
     /** O Firebase barra a conferência da senha por excesso de tentativas. */
     protected bool $firebaseThrottled = false;
@@ -70,6 +78,21 @@ trait FakesFirebase
         ])]);
     }
 
+    /**
+     * A pessoa passa a entrar pelo Firebase falso, no site e nos apps: a cópia dela e as funcionalidades, ligadas só para ela.
+     */
+    protected function onFirebase(User $user): User
+    {
+        $this->artisan('firebase:import-users', ['--user' => $user->id])->assertSuccessful();
+        app(FirebaseMirror::class)->turn(true);
+        foreach (['auth.firebase.web', 'auth.firebase.apps'] as $key) {
+            FeatureOverride::create(['feature_key' => $key, 'scope' => 'user', 'scope_id' => $user->id, 'enabled' => true]);
+        }
+        app(FeatureManager::class)->flush();
+
+        return $user->fresh();
+    }
+
     protected function firebaseResponse(Request $r): mixed
     {
         if ($this->firebaseDown) {
@@ -99,7 +122,7 @@ trait FakesFirebase
         if (str_ends_with($url, ':createSessionCookie')) {
             $claims = json_decode(base64_decode(strtr(explode('.', $r['idToken'])[1], '-_', '+/')), true);
 
-            return Http::response(['sessionCookie' => $this->sessionCookie($claims['sub'], (int) $r['validDuration'], extra: array_intersect_key($claims, ['firebase' => 1, 'ods_2fa' => 1]))]);
+            return Http::response(['sessionCookie' => $this->sessionCookie($claims['sub'], (int) $r['validDuration'], (int) $claims['auth_time'], array_intersect_key($claims, ['firebase' => 1, 'ods_2fa' => 1]))]);
         }
         if (str_contains($url, 'mfaEnrollment:start')) {
             $uid = $this->claimsOf($r['idToken'])['sub'];
@@ -175,7 +198,7 @@ trait FakesFirebase
     {
         return JWT::encode($claims + [
             'iss' => 'https://securetoken.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => 'ods-1',
-            'auth_time' => time(), 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'password'],
+            'auth_time' => now()->getTimestamp() + $this->firebaseClock, 'iat' => time(), 'exp' => time() + 3600, 'firebase' => ['sign_in_provider' => 'password'],
         ], $this->rsa, 'RS256', $kid);
     }
 
@@ -184,7 +207,7 @@ trait FakesFirebase
     {
         return JWT::encode([
             'iss' => 'https://session.firebase.google.com/'.self::PROJECT, 'aud' => self::PROJECT, 'sub' => $uid,
-            'auth_time' => $authTime ?? time(), 'iat' => time(), 'exp' => time() + $seconds,
+            'auth_time' => $authTime ?? now()->getTimestamp(), 'iat' => time(), 'exp' => time() + $seconds,
         ] + $extra, $this->rsa, 'RS256', 'sess');
     }
 

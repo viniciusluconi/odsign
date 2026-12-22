@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Auth\EmailChanges;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\TwoFactor;
+use App\Services\Auth\UserSessions;
 use App\Services\Notifier;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
@@ -103,8 +104,11 @@ class ProfileController extends Controller
         return response()->json(['message' => 'Troca de e-mail cancelada.', 'data' => self::payload($request->user()->fresh())]);
     }
 
-    /** Troca da senha com a atual (mínimo de 6, Password::defaults). */
-    public function password(Request $request): JsonResponse
+    /**
+     * Troca da senha com a atual (mínimo de 6, Password::defaults): este aparelho continua, e os navegadores e os outros
+     * aparelhos entram de novo (UserSessions). Com a sessão do Firebase, a nova vai em `firebase`, que o app guarda.
+     */
+    public function password(Request $request, UserSessions $sessions): JsonResponse
     {
         $data = $request->validate([
             'current_password' => ['required', 'string'],
@@ -115,8 +119,9 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['current_password' => 'Senha atual incorreta.']);
         }
         $user->update(['password' => $data['password']]);
+        $session = $sessions->endOthers($request, $user);
 
-        return response()->json(['message' => 'Senha alterada.']);
+        return response()->json(['message' => 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.'] + ($session ? ['firebase' => $session] : []));
     }
 
     /** "Não sabe a senha atual?": o link para criar uma senha nova vai ao e-mail da pessoa (como no site). */

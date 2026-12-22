@@ -14,6 +14,7 @@ use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\IdTokens;
 use App\Services\Auth\PasswordCheck;
 use App\Services\Auth\TwoFactor;
+use App\Services\Auth\UserSessions;
 use App\Services\Mobile\DeviceSessions;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -163,8 +164,8 @@ class AuthController extends Controller
         ]);
     }
 
-    /** POST /api/app/auth/password/reset: confere o código, grava a nova senha e entra. */
-    public function passwordReset(Request $request, EmailCodes $codes): JsonResponse
+    /** POST /api/app/auth/password/reset: confere o código, grava a nova senha, encerra as outras sessões e entra. */
+    public function passwordReset(Request $request, EmailCodes $codes, UserSessions $userSessions): JsonResponse
     {
         $data = $request->validate([
             'email' => ['required', 'email', 'max:190'],
@@ -180,7 +181,8 @@ class AuthController extends Controller
         } catch (RuntimeException) {
             throw ValidationException::withMessages(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
         }
-        $user->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60), 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+        $user->forceFill(['password' => $data['password'], 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+        $userSessions->end($user);
         event(new PasswordReset($user));
 
         return $this->enter($user, 'password', $data['device'] ?? []);

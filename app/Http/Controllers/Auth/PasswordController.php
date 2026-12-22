@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\PasswordLinks;
+use App\Services\Auth\UserSessions;
 use App\Services\PhoneVerification;
 use App\Services\Verification\VerificationCodes;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -102,7 +102,8 @@ class PasswordController extends Controller
         return Inertia::render('Auth/ResetPassword', ['token' => $token, 'email' => $request->query('email', '')]);
     }
 
-    public function reset(Request $request)
+    /** Nova senha pelo link: todos os navegadores e aparelhos da pessoa entram de novo com ela (UserSessions). */
+    public function reset(Request $request, UserSessions $sessions)
     {
         $request->validate([
             'token' => ['required'],
@@ -110,8 +111,9 @@ class PasswordController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) {
-            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+        $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) use ($sessions) {
+            $user->forceFill(['password' => $password])->save();
+            $sessions->end($user);
             event(new PasswordReset($user));
         });
 
@@ -137,7 +139,7 @@ class PasswordController extends Controller
         ]);
     }
 
-    public function create(Request $request, int $user, string $stamp): RedirectResponse
+    public function create(Request $request, int $user, string $stamp, UserSessions $sessions): RedirectResponse
     {
         $target = $this->linkUser($request, $user, $stamp);
         if (! $target) {
@@ -145,8 +147,13 @@ class PasswordController extends Controller
         }
         $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::defaults()]]);
         // A senha nova muda a marca do link: este e os demais links enviados deixam de valer. Abrir o link confirma o e-mail.
-        $target->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60), 'email_verified_at' => $target->email_verified_at ?? now()])->save();
+        $target->forceFill(['password' => $data['password'], 'email_verified_at' => $target->email_verified_at ?? now()])->save();
+        // O link de Meu perfil abre com a pessoa conectada: o navegador dela continua, e os outros entram de novo.
+        $sessions->endOthers($request, $target);
         event(new PasswordReset($target));
+        if ($request->user()?->is($target)) {
+            return redirect()->route('settings.security')->with('success', 'Senha criada. Os outros navegadores e aparelhos precisam entrar de novo.');
+        }
 
         return redirect()->route('login', ['email' => $target->email])->with('status', 'Senha criada. Entre com o seu e-mail e a nova senha.');
     }

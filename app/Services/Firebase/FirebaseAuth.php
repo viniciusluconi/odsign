@@ -425,12 +425,12 @@ class FirebaseAuth
     }
 
     /**
-     * Declarações de um token recebido agora do próprio Firebase (sem conferir a assinatura: nunca para token vindo de
-     * fora).
+     * Declarações de um token recebido agora do próprio Firebase ou já conferido neste pedido (aqui a assinatura não é
+     * conferida: nunca para token vindo de fora).
      *
      * @return array<string, mixed>
      */
-    protected static function claimsOf(string $jwt): array
+    public static function claimsOf(string $jwt): array
     {
         $part = explode('.', $jwt)[1] ?? '';
         $claims = json_decode((string) base64_decode(strtr($part, '-_', '+/')), true);

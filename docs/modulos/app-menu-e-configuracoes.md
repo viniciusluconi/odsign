@@ -28,7 +28,7 @@ Todas com o token do aparelho (`auth.token:device`); erros em português no `mes
 | `GET /profile` · `PUT /profile` | `{name}` | perfil: `name`, `email`, `phone`, `phone_verified`, `email_change` (o e-mail pendente ou null), `two_factor {enabled, method, phone, whatsapp_available, required, codes_left}` |
 | `POST /profile/email` | `{email, current_password}` | perfil (o código vai ao e-mail novo) |
 | `POST /profile/email/confirm` · `DELETE /profile/email` | `{code}` | perfil |
-| `PUT /profile/password` | `{current_password, password, password_confirmation}` | `message` |
+| `PUT /profile/password` | `{current_password, password, password_confirmation}` | `message` e, com a sessão do Firebase, `firebase` (a nova, deste aparelho; os outros aparelhos e navegadores saem, `docs/modulos/app-login.md`) |
 | `POST /profile/password/link` | | `message` (o link para criar uma senha sem a atual) |
 | `POST /two-factor/totp` · `POST /two-factor/whatsapp` | `{code}` só para quem já usa | perfil + `setup` (`{method: totp, secret, uri}` ou `{method: whatsapp, phone, resend_in}`) |
 | `POST /two-factor/code` | | `message` (código pelo WhatsApp de quem usa o WhatsApp) |

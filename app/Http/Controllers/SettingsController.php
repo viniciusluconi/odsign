@@ -16,6 +16,7 @@ use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Auth\TwoFactor;
+use App\Services\Auth\UserSessions;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Erasure;
 use App\Services\Help\HelpCenter;
@@ -223,16 +224,18 @@ class SettingsController extends Controller
         return back()->with('success', 'Celular atualizado.');
     }
 
-    public function updatePassword(Request $request)
+    /** Troca da senha com a atual: este navegador continua, e os outros e os aparelhos entram de novo (UserSessions). */
+    public function updatePassword(Request $request, UserSessions $sessions)
     {
+        abort_if($request->session()->has('impersonator_id'), 403, 'A senha é da própria pessoa: não pode ser alterada no "acessar como".');
         $data = $request->validate([
             'current_password' => ['required', 'current_password'],
             'password' => ['required', 'confirmed', Password::defaults()],
         ], ['current_password.current_password' => 'Senha atual incorreta.']);
         $request->user()->update(['password' => $data['password']]);
-        $request->session()->regenerate();
+        $sessions->endOthers($request, $request->user());
 
-        return back()->with('success', 'Senha alterada.');
+        return back()->with('success', 'Senha alterada. Os outros navegadores e aparelhos precisam entrar de novo.');
     }
 
     /**
