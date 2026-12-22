@@ -272,7 +272,7 @@ class EnvelopeAlerts
             $problem = MailFailure::kind($ex);
             $what = ['signing_invite' => 'Convite', 'signing_reminder' => 'Lembrete'][$about['action']] ?? 'Aviso de documento concluído';
             $why = [MailFailure::ADDRESS => 'o endereço foi recusado', MailFailure::UNCONFIRMED => 'sem confirmação do envio'][$problem] ?? 'o envio falhou';
-            app(AuditLogger::class)->log($e, 'delivery_failed', "{$what} por e-mail não entregue a {$r->name} [{$to}]: {$why}", $r, system: true);
+            app(AuditLogger::class)->system($e, 'delivery_failed', "{$what} por e-mail não entregue a {$r->name} [{$to}]: {$why}", $r);
             if ($this->missed($about['action'], $e->id, $r->id)[0]) {
                 $this->undelivered($e, $r, 'email', $about['action'], $problem, "delivery:email:{$about['id']}");
             }

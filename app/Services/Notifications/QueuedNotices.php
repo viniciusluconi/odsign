@@ -230,7 +230,8 @@ class QueuedNotices
     {
         [$action, $what] = self::TRAIL[$notice];
         if ($action) {
-            $this->audit->log($e, $action, $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel()), $r, system: $system);
+            $text = $what ? "{$what} a {$r->name} [{$r->contactLabel()}]" : "{$r->name} recebeu o documento concluído por ".($r->email ? 'e-mail' : $r->channelLabel());
+            $system ? $this->audit->system($e, $action, $text, $r) : $this->audit->log($e, $action, $text, $r);
         }
     }
 
@@ -240,12 +241,12 @@ class QueuedNotices
         $to = "{$r->name} [".Phone::mask($r->phone).']';
         if ($m->action === 'signing_whatsapp') {
             $sha = $m->signing?->pdf_sha256;
-            $this->audit->log($e, 'whatsapp_signing_sent', "{$label} enviado pelo WhatsApp a {$to}, com o documento em PDF (SHA-256 {$sha})", $r, ['pdf_sha256' => $sha], $sha, system: true);
+            $this->audit->system($e, 'whatsapp_signing_sent', "{$label} enviado pelo WhatsApp a {$to}, com o documento em PDF (SHA-256 {$sha})", $r, ['pdf_sha256' => $sha], $sha);
         } elseif ($m->action === 'signing_whatsapp_signed' || $m->action === 'signing_whatsapp_document') {
-            $this->audit->log($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$to}".($m->action === 'signing_whatsapp_document' ? ', na conversa aberta pela assinatura' : ''), $r, system: true);
+            $this->audit->system($e, 'whatsapp_sent', "Documento assinado enviado por WhatsApp a {$to}".($m->action === 'signing_whatsapp_document' ? ', na conversa aberta pela assinatura' : ''), $r);
         } elseif ($label) {
             [$action, $channel] = $m instanceof SmsMessage ? ['sms_sent', 'SMS'] : ['whatsapp_sent', 'WhatsApp'];
-            $this->audit->log($e, $action, "{$label} enviado por {$channel} a {$to}", $r, system: true);
+            $this->audit->system($e, $action, "{$label} enviado por {$channel} a {$to}", $r);
         }
     }
 

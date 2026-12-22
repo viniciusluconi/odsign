@@ -171,11 +171,10 @@ class Notifier
             $resent => QueuedNotices::RESENT,
             default => QueuedNotices::INVITE,
         };
-        if ($r->email) {
-            app(QueuedNotices::class)->log($e, $r, $notice);
-        }
         if ($e->test_link) {
-            return; // link de teste (SigningTestLinks): nenhum aviso
+            $this->trail($e, $r, $notice); // link de teste (SigningTestLinks): nenhum aviso, só a trilha
+
+            return;
         }
         $sender = $e->sender;
         // Papel na assinatura: as ações trocam o verbo ("para você aprovar"); as qualificações vão nos detalhes.
@@ -211,6 +210,15 @@ class Notifier
                 [...$extra, ...($e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : [])]),
         ))->about($notice, $action = $reminder ? 'signing_reminder' : 'signing_invite', $e, $r));
         $this->mobile($action, $e, $r, $token, $notice);
+        $this->trail($e, $r, $notice);
+    }
+
+    /** O aviso na trilha: aqui, o de quem tem e-mail; o do celular entra quando o canal o aceita (QueuedNotices::left). */
+    protected function trail(Envelope $e, Recipient $r, string $notice): void
+    {
+        if ($r->email) {
+            app(QueuedNotices::class)->log($e, $r, $notice);
+        }
     }
 
     /**
@@ -261,9 +269,6 @@ class Notifier
         if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
             return;
         }
-        if ($r?->email) {
-            app(QueuedNotices::class)->log($e, $r, QueuedNotices::COMPLETED);
-        }
         $mail = new EnvelopeNotification(
             'Concluído: '.$e->subject,
             $r ? 'O documento foi concluído' : 'Seu documento foi concluído',
@@ -283,6 +288,7 @@ class Notifier
         $this->send($r ? $r->email : $e->sender->email, $r ? $mail->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r) : $mail);
         if ($r) {
             $this->mobileCompleted($e, $r, $token);
+            $this->trail($e, $r, QueuedNotices::COMPLETED);
         }
     }
 
@@ -290,9 +296,6 @@ class Notifier
     {
         if ($e->test_link) {
             return; // link de teste (SigningTestLinks): nenhum aviso
-        }
-        if ($r->email) {
-            app(QueuedNotices::class)->log($e, $r, QueuedNotices::COMPLETED);
         }
         $this->send($r->email, (new EnvelopeNotification(
             'Cópia: '.$e->subject,
@@ -310,6 +313,7 @@ class Notifier
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)], ...self::linkUntil($r)]),
         ))->about(QueuedNotices::COMPLETED, 'envelope_completed', $e, $r));
         $this->mobileCompleted($e, $r, $token);
+        $this->trail($e, $r, QueuedNotices::COMPLETED);
     }
 
     /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
