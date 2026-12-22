@@ -43,3 +43,7 @@ Thumbs.db
 
 # Worktrees locais do Claude Code (o painel do Superadmin contaria os arquivos delas como alterações)
 /.claude/worktrees/
+
+# Testes de navegador (npm run e2e): banco, arquivos e saída de cada execução
+/tests/Browser/.app/
+/tests/Browser/.saida/

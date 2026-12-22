@@ -1,0 +1,102 @@
+<?php
+
+/**
+ * O app dos testes de navegador, pela linha de comando (só com o banco de tests/Browser/.app, env.mjs):
+ *
+ *   php tests/Browser/app.php install             banco novo, com a conta de teste
+ *   php tests/Browser/app.php envelope '<json>'   envelope enviado pelos serviços de verdade; devolve os links em JSON
+ *
+ * O JSON do envelope: {"documents": [...], "people": [...], "fields": [...], "subject": "...", "attrs": {...}}. Cada
+ * documento é o nome de um arquivo de tests/Fixtures ou a lista das folhas em pontos ([[595, 842], [842, 595]]).
+ */
+
+use App\Models\Account;
+use App\Models\Plan;
+use App\Models\Recipient;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\EnvelopeService;
+use App\Services\Pdf\PdfFont;
+use App\Support\Tenant;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+
+require __DIR__.'/../../vendor/autoload.php';
+$app = require __DIR__.'/../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+// Nunca o banco de verdade: com o cache de configuração, as variáveis de env.mjs seriam ignoradas.
+if ($app->configurationIsCached() || config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== __DIR__.'/.app/banco.sqlite') {
+    fwrite(STDERR, "Recusado: este comando só usa o banco de tests/Browser/.app (npm run e2e).\n");
+    exit(1);
+}
+
+/** PDF fictício com uma folha de cada tamanho; as pontas do texto mostram se a folha aparece inteira na tela. */
+$sheets = function (array $sizes): UploadedFile {
+    $pdf = new TCPDF('P', 'pt', 'A4');
+    $pdf->setPrintHeader(false);
+    $pdf->setPrintFooter(false);
+    $pdf->SetAutoPageBreak(false);
+    $font = PdfFont::register($pdf);
+    foreach ($sizes as $i => [$w, $h]) {
+        $pdf->AddPage($w > $h ? 'L' : 'P', [$w, $h]);
+        $pdf->SetFont($font, 'B', max(6, min(14, $w / 30)));
+        $pdf->SetXY(20, 24);
+        $pdf->Cell($w - 40, 16, 'Folha '.($i + 1));
+        $pdf->SetFont($font, '', max(5, min(10, $w / 45)));
+        for ($y = 60; $y < $h - 40; $y += 26) {
+            $pdf->SetXY(20, $y);
+            $pdf->Cell(($w - 40) / 2, 12, 'Texto fictício da folha '.($i + 1));
+            $pdf->Cell(($w - 40) / 2, 12, 'fim da linha', 0, 0, 'R');
+        }
+        $pdf->Rect(10, 10, $w - 20, $h - 20);
+    }
+    $path = tempnam(sys_get_temp_dir(), 'e2e').'.pdf';
+    $pdf->Output($path, 'F');
+
+    return new UploadedFile($path, 'folhas.pdf', 'application/pdf', null, true);
+};
+
+switch ($argv[1] ?? '') {
+    case 'install':
+        Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
+        DB::statement('PRAGMA journal_mode = WAL');
+        $account = Account::create(['name' => 'Empresa de Teste', 'plan_id' => Plan::where('name', 'Business')->value('id'), 'status' => 'active']);
+        (new User)->forceFill([
+            'account_id' => $account->id, 'name' => 'Rita Remetente', 'email' => 'rita@example.com', 'password' => 'senha-de-teste',
+            'role' => 'admin', 'status' => 'active', 'timezone' => 'America/Sao_Paulo', 'email_verified_at' => now(),
+        ])->save();
+        Setting::put('installed_at', now()->toIso8601String());
+        break;
+
+    case 'envelope':
+        $o = json_decode($argv[2] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+        $sender = User::where('email', 'rita@example.com')->firstOrFail();
+        auth()->setUser($sender);
+        Tenant::set($sender->account_id);
+        $service = app(EnvelopeService::class);
+        $envelope = $service->createDraft($sender);
+        foreach ($o['documents'] ?? ['contrato-teste.pdf'] as $doc) {
+            $service->addDocument($envelope, is_array($doc) ? $sheets($doc) : new UploadedFile(base_path("tests/Fixtures/{$doc}"), $doc, 'application/pdf', null, true));
+        }
+        $envelope->update(['subject' => $o['subject'] ?? 'Contrato de teste'] + ($o['attrs'] ?? []));
+        $people = $o['people'] ?? [[]];
+        $service->syncRecipients($envelope, array_map(fn (array $p, int $i) => $p + [
+            'type' => 'signer', 'name' => ['Ana Souza', 'Beto Lima', 'Caio Reis'][$i] ?? 'Pessoa '.($i + 1), 'email' => 'pessoa'.($i + 1).'@example.com', 'routing_order' => 1,
+            'channel' => 'email', 'auth_method' => 'link', 'require_tax_id' => false, 'save_contact' => false,
+        ], $people, array_keys($people)), false);
+        $recipients = Recipient::where('envelope_id', $envelope->id)->orderBy('id')->get();
+        if (! empty($o['fields'])) {
+            $first = $envelope->documents()->orderBy('order')->value('id');
+            $service->syncFields($envelope, array_map(fn (array $f) => $f + ['document_id' => $first, 'recipient_id' => $recipients[0]->id, 'page' => 1], $o['fields']));
+        }
+        $service->send($envelope->fresh());
+        echo json_encode(['id' => $envelope->id, 'tokens' => Recipient::where('envelope_id', $envelope->id)->orderBy('id')->get()->map(fn (Recipient $r) => $r->shareToken())->all()]);
+        break;
+
+    default:
+        fwrite(STDERR, "Uso: php tests/Browser/app.php install | envelope '<json>'\n");
+        exit(1);
+}

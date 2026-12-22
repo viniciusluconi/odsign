@@ -287,7 +287,17 @@ php artisan test        # testes de feature, sempre no SQLite em memória (o php
 npx vue-tsc --noEmit    # typecheck
 npx eslint resources/js # lint frontend
 vendor/bin/pint --test  # lint PHP
+npm run e2e             # testes de navegador (tests/Browser), num Chrome de verdade
 ```
+
+Os testes de navegador sobem o app sozinhos: compilam o front, criam um SQLite e uma pasta de arquivos em
+`tests/Browser/.app` (`app.php`, com uma conta e pessoas fictícias) e ligam o servidor do PHP como o da produção, em
+`127.0.0.1:8190`. O banco, os arquivos, o e-mail e as filas são próprios (`env.mjs`, acima do `.env`), e o navegador não faz
+nenhum pedido para fora (`support.ts` recusa e acusa); o teste também falha se a página deixar erro no console. No CI, rodam no
+pull request e na `main` (`web.yml`). O navegador é o do Playwright (`npx playwright install chromium`), o da nuvem ou o de
+`E2E_CHROME`; o PHP, o de `E2E_PHP` ou o 8.5 instalado (o SQLite com vários processos precisa do PHP 8.4 em diante). Sem
+recompilar o front: `E2E_BUILD=0`, com o `public/build` já feito.
+Um teste só: `npm run e2e -- leitor.spec.ts -g "fax"`.
 
 ## Política de senha
 Mínimo de 6 caracteres, sem outras regras — decisão de produto (backend `Password::defaults()` + `resources/js/lib/validation.ts`).
