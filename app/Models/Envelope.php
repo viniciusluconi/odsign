@@ -151,11 +151,13 @@ class Envelope extends Model
     /**
      * Trava a linha do envelope até o fim da transação e lê a situação gravada agora. Assinar, recusar, anular, corrigir,
      * expirar e concluir passam por aqui antes de gravar: vale quem chegou primeiro, e o outro vê a situação nova em vez de
-     * escrever por cima dela com a que leu no começo da requisição.
+     * escrever por cima dela com a que leu no começo da requisição. No PostgreSQL, a trava é a que não segura os registros na
+     * trilha (a chave estrangeira deles lê esta linha): quem abre o documento não espera outra pessoa assinar ou concluir.
      */
     public function lockStatus(): string
     {
-        $status = (string) static::withoutGlobalScopes()->whereKey($this->getKey())->lockForUpdate()->value('status');
+        $query = static::withoutGlobalScopes()->whereKey($this->getKey());
+        $status = (string) $query->lock($query->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->value('status');
         $this->setAttribute('status', $status)->syncOriginalAttribute('status');
 
         return $status;

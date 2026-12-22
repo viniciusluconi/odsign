@@ -18,7 +18,7 @@ class Setting extends Model
     public static function get(string $key, mixed $default = null): mixed
     {
         try {
-            $all = Cache::rememberForever('settings.all', fn () => static::pluck('value', 'key')->all());
+            $all = Cache::memo()->rememberForever('settings.all', fn () => static::pluck('value', 'key')->all());
         } catch (\Throwable) {
             return $default;
         }
@@ -29,6 +29,6 @@ class Setting extends Model
     public static function put(string $key, mixed $value): void
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);
-        Cache::forget('settings.all');
+        Cache::memo()->forget('settings.all');
     }
 }

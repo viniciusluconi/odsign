@@ -39,7 +39,7 @@ class CompletionCertificate
         }
         $path = $this->write($envelope);
         DB::transaction(function () use ($envelope, $path) {
-            Envelope::withoutGlobalScopes()->whereKey($envelope->id)->lockForUpdate()->first();
+            $envelope->lockStatus();
             // Selo emitido enquanto o comprovante era gerado: o publicado é o selado.
             if (! EnvelopeProof::withoutGlobalScopes()->where('envelope_id', $envelope->id)->where('kind', 'seal')->where('status', 'issued')->exists()) {
                 $envelope->forceFill(['certificate_path' => $path])->saveQuietly();
