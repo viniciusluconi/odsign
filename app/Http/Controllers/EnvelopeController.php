@@ -26,6 +26,7 @@ use App\Support\Dates;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use App\Support\ShortLink;
@@ -90,9 +91,8 @@ class EnvelopeController extends Controller
         if ($batch = (int) $request->input('lote')) {
             $q->where('batch_id', $batch);
         }
-        if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->whereLike('subject', "%{$s}%")->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
-                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%")));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->matching($s);
         }
         // Categoria escolhida em Preparar (filtro da lista e coluna do CSV).
         if ($category = trim((string) $request->input('category'))) {
@@ -122,7 +122,8 @@ class EnvelopeController extends Controller
         $sort = in_array($request->input('sort'), ['subject', 'status', 'updated_at', 'created_at'], true) ? $request->input('sort') : 'updated_at';
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
 
-        return $q->orderBy($sort, $dir);
+        // O id desempata: sem ele, o PostgreSQL repete e pula envelopes entre as páginas quando vários têm a mesma alteração.
+        return $q->orderBy($sort, $dir)->orderBy('id', $dir);
     }
 
     /**
@@ -131,7 +132,7 @@ class EnvelopeController extends Controller
      */
     protected static function defaultDate(Request $request): string
     {
-        return trim((string) $request->input('q')) !== '' ? 'all' : '6m';
+        return NameSearch::typed($request) !== '' ? 'all' : '6m';
     }
 
     /** Remetente padrão: quem só envia vê o que é seu; os rascunhos, de cada um (o contador do menu conta os seus). */
@@ -158,7 +159,7 @@ class EnvelopeController extends Controller
             ],
             'filters' => [
                 'folder' => $request->input('folder', 'all'),
-                'q' => $request->input('q', ''),
+                'q' => NameSearch::typed($request),
                 'status' => array_values((array) $request->input('status', [])),
                 'date' => $request->input('date', self::defaultDate($request)),
                 'from' => $request->input('date') === 'custom' ? $request->input('from') : null,
@@ -170,10 +171,10 @@ class EnvelopeController extends Controller
                 'lote' => ($batch = (int) $request->input('lote')) ? $batch : null,
                 'category' => $request->input('category') ?: null,
             ],
-            // Categorias já usadas na conta (o filtro só aparece com alguma).
-            'categories' => Envelope::envelopes()->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
-            // Nome do envio em massa filtrado (chip "Envio em massa" na lista).
-            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->whereKey($batch)->value('name') : null,
+            // Categorias já usadas nos envelopes que a pessoa vê (o filtro só aparece com alguma).
+            'categories' => Envelope::envelopes()->visibleFor($u)->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
+            // Nome do envio em massa filtrado (chip "Envio em massa" na lista), para quem pode abri-lo.
+            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->visibleFor($u)->whereKey($batch)->value('name') : null,
             'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
         ]);
     }

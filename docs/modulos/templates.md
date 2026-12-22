@@ -65,7 +65,8 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
   CPF/CNPJ da variável só vai para o campo: o `tax_id` digitado por quem assina nunca é preenchido por variável.
 - **Excluir** é definitivo (02/12/2026): o modelo deixa de existir (404 em usar, duplicar ou abrir) e só volta pelo
   backup (`docs/backup.md`). Os envelopes já criados a partir dele não mudam.
-- **Pesquisa** em nome e descrição, com `%` e `_` tratados como texto (como na busca do cabeçalho).
+- **Pesquisa** em nome e descrição (`Envelope::templatesMatching`, a mesma na lista, no cabeçalho, na API v1 e nos apps):
+  todas as palavras, em qualquer ordem, sem diferença de acentos, com `%` e `_` tratados como texto (22/12/2026).
 - **Busca do cabeçalho**: quem pode editar o modelo abre Preparar; os demais vão para a lista já filtrada pelo nome
   (Preparar daria 403).
 

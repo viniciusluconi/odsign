@@ -58,11 +58,7 @@ class BatchController extends Controller implements HasMiddleware
     public function index(Request $request): Response
     {
         $u = $request->user();
-        $q = EnvelopeBatch::query()->with('user')->latest();
-        if (! $u->isAdmin()) {
-            $q->where('user_id', $u->id);
-        }
-        $page = $q->paginate(25)->withQueryString();
+        $page = EnvelopeBatch::query()->visibleFor($u)->with('user')->latest()->latest('id')->paginate(25)->withQueryString();
         $canCreate = $u->can('send') && feature('templates') && feature('bulk_send');
 
         return Inertia::render('Batches/Index', [

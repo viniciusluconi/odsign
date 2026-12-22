@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use App\Models\Envelope;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /** Busca global do cabeçalho: envelopes (todos os estados), modelos e contatos. */
 class SearchController extends Controller
@@ -16,16 +16,13 @@ class SearchController extends Controller
 
     public function __invoke(Request $request): JsonResponse
     {
-        $s = trim((string) $request->input('q'));
+        $s = NameSearch::typed($request);
         if (mb_strlen($s) < 2) {
             return response()->json(['envelopes' => [], 'templates' => [], 'contacts' => []]);
         }
         $u = $request->user();
-        $like = '%'.addcslashes($s, '%_\\').'%';
 
-        $envelopes = Envelope::envelopes()->visibleFor($u)->with('recipients')
-            ->where(fn ($w) => $w->whereLike('subject', $like)->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
-                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', $like)->orWhereLike('email', $like)))
+        $envelopes = Envelope::envelopes()->visibleFor($u)->with('recipients')->matching($s)
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Envelope $e) => [
                 'id' => $e->id,
@@ -38,8 +35,7 @@ class SearchController extends Controller
 
         // Modelos: os da conta (compartilhados nela). Sem conta, nenhum: sem o tenant, viriam os de todas as contas. Quem
         // pode editar abre a edição; os demais, a lista de modelos já filtrada (Preparar daria 403).
-        $templates = ! feature('templates') || ! $u->account_id ? collect() : Envelope::templates()
-            ->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like))
+        $templates = ! feature('templates') || ! $u->account_id ? collect() : Envelope::templates()->templatesMatching($s)
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Envelope $t) => [
                 'id' => $t->id,

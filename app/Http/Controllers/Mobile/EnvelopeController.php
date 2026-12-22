@@ -16,6 +16,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\MobileApp;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
@@ -50,7 +51,7 @@ class EnvelopeController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
-        $page = MobileEnvelopes::filtered($request->user(), $data['filter'] ?? 'all', $data['q'] ?? null)->paginate((int) ($data['per_page'] ?? self::PER_PAGE));
+        $page = MobileEnvelopes::filtered($request->user(), $data['filter'] ?? 'all', NameSearch::typed($request))->paginate((int) ($data['per_page'] ?? self::PER_PAGE));
 
         return response()->json([
             'data' => collect($page->items())->map(fn ($e) => Presenter::envelopeRow($e))->values(),

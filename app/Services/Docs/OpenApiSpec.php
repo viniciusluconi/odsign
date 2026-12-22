@@ -381,7 +381,7 @@ class OpenApiSpec
                     'summary' => 'Listar modelos',
                     'description' => 'Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` do plano (desde o Team).',
                     'parameters' => [
-                        ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
+                        ['name' => 'q', 'in' => 'query', 'description' => 'Busca no nome e na descrição do modelo: todas as palavras, em qualquer ordem, sem diferença de acentos nem de maiúsculas.', 'schema' => ['type' => 'string'], 'example' => 'procuração'],
                         ['name' => 'per_page', 'in' => 'query', 'description' => 'Itens por página, de 1 a 100 (valores fora da faixa são ajustados).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25], 'example' => 25],
                         ['name' => 'page', 'in' => 'query', 'description' => 'Número da página, a partir de 1.', 'schema' => ['type' => 'integer', 'minimum' => 1, 'default' => 1], 'example' => 1],
                     ],

@@ -102,7 +102,7 @@ class DashboardController extends Controller
             return $q;
         };
         $type = $request->input('type', 'all');
-        $q = $base()->with('user:id,name,email,avatar_path')->latest('created_at');
+        $q = $base()->with('user:id,name,email,avatar_path')->latest('created_at')->latest('id');
         if (isset(self::ACTIVITY_TYPES[$type])) {
             self::whereType($q, $type);
         } elseif ($type === 'impersonated') {

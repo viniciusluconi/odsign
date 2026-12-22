@@ -9,6 +9,7 @@ use App\Services\EnvelopeService;
 use App\Services\Notifier;
 use App\Services\SignerAttachments;
 use App\Services\TemplateVariables;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -50,10 +51,9 @@ class TemplateApiController extends Controller
         $this->requireTemplates();
         $request->validate(['q' => ['nullable', 'string']]);
 
-        $q = Envelope::templates()->with(['sender', 'recipients', 'documents'])->orderByDesc('updated_at');
-        if ($s = trim((string) $request->input('q'))) {
-            $like = '%'.addcslashes($s, '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        $q = Envelope::templates()->with(['sender', 'recipients', 'documents'])->orderByDesc('updated_at')->orderByDesc('id');
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
         }
         $page = $q->paginate(min(100, max(1, (int) $request->input('per_page', 25))));
 

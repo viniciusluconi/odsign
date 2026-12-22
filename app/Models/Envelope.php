@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
 use App\Support\Dates;
+use App\Support\NameSearch;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Envelope extends Model
 {
@@ -122,6 +124,26 @@ class Envelope extends Model
     {
         return $q->where(fn ($w) => $w->where('sender_id', $user->id)
             ->orWhereHas('recipients', fn ($r) => $r->where('email', $user->email)->where('status', '!=', 'created')));
+    }
+
+    /**
+     * Pesquisa de envelopes, a mesma na lista, no cabeçalho, nos apps e no atendimento: o assunto, o nome ou o e-mail de quem
+     * está nele e o ID do envelope.
+     */
+    public function scopeMatching(Builder $q, string $text): Builder
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+
+        return $q->where(fn ($w) => $w->where(fn ($s) => NameSearch::apply($s, $text, 'subject'))
+            ->when(Str::isUuid($text), fn ($i) => $i->orWhere('id', $text))
+            ->orWhereHas('recipients', fn ($r) => $r->where(fn ($p) => $p->where(fn ($n) => NameSearch::apply($n, $text))->orWhereLike('email', $like))));
+    }
+
+    /** Pesquisa de modelos: o nome ou a descrição. */
+    public function scopeTemplatesMatching(Builder $q, string $text): Builder
+    {
+        return $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $text, 'template_name'))
+            ->orWhere(fn ($d) => NameSearch::apply($d, $text, 'template_description')));
     }
 
     /** Mesma regra de `visibleTo()`, como filtro de consulta. */

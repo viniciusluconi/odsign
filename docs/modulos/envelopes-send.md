@@ -62,6 +62,11 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   413 com o motivo (`docs/instalacao.md` › Limites do envio).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
+- **Pesquisa e listas** (22/12/2026): `Envelope::matching` é a pesquisa da lista, do cabeçalho, dos apps e do atendimento: o
+  assunto e o nome de quem está no envelope como em Contatos (`NameSearch`: todas as palavras, em qualquer ordem, sem
+  diferença de acentos), o e-mail e o ID. Toda lista paginada termina a ordem pelo `id`: sem o desempate, o PostgreSQL
+  repete e pula registros entre as páginas quando vários têm a mesma data. O filtro de categorias e o nome do envio em massa
+  mostram só o que a pessoa pode abrir. Testes em `tests/Feature/ListsAndSearchTest.php`.
 - **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
   O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
 

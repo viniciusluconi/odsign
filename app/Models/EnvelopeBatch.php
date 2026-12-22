@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -44,6 +45,12 @@ class EnvelopeBatch extends Model
     public function template(): BelongsTo
     {
         return $this->belongsTo(Envelope::class, 'template_id');
+    }
+
+    /** O envio em massa é de quem o iniciou; os administradores da conta veem todos. */
+    public function scopeVisibleFor(Builder $q, User $user): Builder
+    {
+        return $user->isAdmin() ? $q : $q->where('user_id', $user->id);
     }
 
     public function rows(): HasMany

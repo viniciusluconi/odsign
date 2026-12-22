@@ -48,7 +48,7 @@ class EnvelopeApiController extends Controller
     public function index(Request $request)
     {
         $request->validate(['status' => ['nullable', 'string'], 'from_date' => ['nullable', 'date']]);
-        $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at');
+        $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at')->orderByDesc('id');
         if (! $request->user()->isAdmin()) {
             $q->where('sender_id', $request->user()->id);
         }

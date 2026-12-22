@@ -1121,7 +1121,7 @@ paths:
       parameters:
         - name: "q"
           in: "query"
-          description: "Busca no nome e na descrição do modelo."
+          description: "Busca no nome e na descrição do modelo: todas as palavras, em qualquer ordem, sem diferença de acentos nem de maiúsculas."
           schema:
             type: "string"
           example: "procuração"

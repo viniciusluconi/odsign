@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Mobile;
 
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
@@ -23,11 +24,10 @@ class TemplateController extends EnvelopeController
         $this->allowed($request);
         $request->validate(['q' => ['nullable', 'string']]);
         $q = Envelope::templates()->with(['sender', 'recipients', 'documents']);
-        if (($s = trim((string) $request->input('q'))) !== '') {
-            $like = '%'.addcslashes(mb_substr($s, 0, 100), '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
         }
-        $page = $q->orderByDesc('updated_at')->paginate(self::PER_PAGE);
+        $page = $q->orderByDesc('updated_at')->orderByDesc('id')->paginate(self::PER_PAGE);
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Envelope $t) => self::row($t))->values(),
