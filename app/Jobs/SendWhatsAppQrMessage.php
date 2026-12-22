@@ -7,6 +7,7 @@ use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\Qr\QrSender;
 use App\Services\WhatsApp\Qr\WahaException;
 use DateTimeInterface;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Jobs\SyncJob;
@@ -16,9 +17,10 @@ use Illuminate\Queue\MaxAttemptsExceededException;
  * Aviso de envelope (convite, lembrete, documento concluído) pelo WhatsApp por QR Code, no horário reservado pelo
  * QrSender::nextSlot e na vez dele (claimTurn). Com o freio (sessão fora, 463, 475) ou os limites por hora e por dia, volta
  * para a fila e espera, por até 24 h; o que perdeu o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas
- * de novo (3 vezes), o envio sem resposta não, e o resto fica como "Falhou" em Envios com falha.
+ * de novo (3 vezes), o envio sem resposta não, e o resto fica como "Falhou" em Envios com falha. O payload vai cifrado: leva
+ * o texto completo, com o link pessoal.
  */
-class SendWhatsAppQrMessage implements ShouldQueue
+class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

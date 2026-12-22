@@ -127,7 +127,8 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   só assina `session.status` e `message.ack` (entregue e lida); o evento `message` (o que chega ao número) nem é
   pedido e, se viesse, seria ignorado. `whatsapp:qr-check` (a cada 5 min) relê a sessão, o bloqueio e a cota, só
   leitura.
-- **Registro:** `whatsapp_messages.provider` (`cloud` ou `qr`), sem o texto, como antes; a cota do plano conta igual.
+- **Registro:** `whatsapp_messages.provider` (`cloud` ou `qr`), sem o texto, como antes; a cota do plano conta igual. Na
+  fila, os jobs do WhatsApp vão cifrados, como os de SMS e os e-mails (`ShouldBeEncrypted`, 22/12/2026).
 - **Instalar:** no `.env` do host, `WAHA_API_KEY=sha512:<hash da chave>`; `docker compose --profile waha up -d waha`; em
   Conexão › QR Code, o endereço `http://waha:3000`, a chave em claro e Salvar; Conectar pelo QR Code com o celular do
   número; Usar o QR Code. Na hospedagem compartilhada não há contêiner: só com um WAHA externo (endereço na integração).

@@ -4,15 +4,16 @@ namespace App\Jobs;
 
 use App\Models\Recipient;
 use App\Services\WhatsApp\WhatsAppSigning;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Assinatura pelo WhatsApp: sobe o PDF à Meta e envia o modelo, o pedido de assinatura ("request", com o link pessoal só
  * para o convite de reserva) ou o documento assinado ("signed"). Limites e falhas de rede são tentados de novo (3 vezes);
- * os demais erros, e o fim das tentativas, caem para o aviso com o link.
+ * os demais erros, e o fim das tentativas, caem para o aviso com o link. O payload vai cifrado, pelo link pessoal.
  */
-class SendWhatsAppSigningDocument implements ShouldQueue
+class SendWhatsAppSigningDocument implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

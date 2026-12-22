@@ -126,7 +126,7 @@ Cada envio (`SmsService::deliver`) anota cada tentativa em `sms_messages.attempt
 - Chave da API Web restrita em 04/12/2026 (Google Cloud › Credenciais › Browser key): referenciadores `https://app.odsign.com.br/*` e `https://odsign-76992.firebaseapp.com/*`, com as 25 APIs do Firebase (o Android usa a chave própria). Conferido: 200 vindo do app e 403 sem referenciador ou de outro site. Outra instância (outro domínio) precisa entrar na lista e nos domínios autorizados do Firebase.
 - SMS Mais em produção (04/12/2026): ativa, entregando, **sem SMS longo** (até 160 caracteres). O convite padrão com o link curto (`APP_URL/s/{token}`, token de 11 caracteres) fica em torno de 126 caracteres; assunto e nomes longos são encurtados (22/12/2026), e só um texto editado longo pode passar de 160 e falhar com a explicação (a tela Mensagens avisa). O último aviso do webhook de entrega chegou em 12/11/2026: confira a URL no painel da SMS Mais (a situação segue pelo `sms:sync` de hora em hora).
 - Decisão de produto: signatário com "Token por SMS" (ou, em envelopes antigos, "Exigir código por SMS") fica sem assinar se o SMS deixar de estar pronto depois do envio. É a mesma regra do WhatsApp. O remetente pode corrigir o envelope (enquanto ninguém assinou) e escolher outra forma de autenticação.
-- O job `SendSmsMessage` leva o texto completo (link pessoal, código) no payload da fila e o cifra (`ShouldBeEncrypted`); o job do WhatsApp ainda não.
+- O job `SendSmsMessage` leva o texto completo (link pessoal, código) no payload da fila e o cifra (`ShouldBeEncrypted`), como os do WhatsApp (22/12/2026) e os e-mails.
 
 ## Integridade
 

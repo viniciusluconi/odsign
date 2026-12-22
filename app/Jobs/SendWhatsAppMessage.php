@@ -6,15 +6,16 @@ use App\Models\WhatsappMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\WhatsAppService;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Envia uma mensagem do WhatsApp registrada como "Na fila" (avisos de envelope), se ela ainda faz sentido (QueuedNotices).
  * Limites de envio e falhas de rede são tentados de novo (3 vezes, com espera), o envio sem resposta não; os demais erros
- * ficam como "Falhou" no histórico do Superadmin.
+ * ficam como "Falhou" no histórico do Superadmin. O payload vai cifrado: leva o link pessoal.
  */
-class SendWhatsAppMessage implements ShouldQueue
+class SendWhatsAppMessage implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

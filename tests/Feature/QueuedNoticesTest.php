@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\HandleWhatsAppSigningReply;
+use App\Jobs\SendWhatsAppMessage;
+use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\AuditEvent;
 use App\Models\Payment;
 use App\Models\Recipient;
@@ -327,6 +330,28 @@ class QueuedNoticesTest extends TestCase
         }
     }
 
+    // ---------------------------------------------------------------- na fila, cifrado
+
+    /** O link pessoal e o CPF só passam pela tabela da fila cifrados, em qualquer canal. */
+    public function test_personal_data_in_the_queue_is_encrypted(): void
+    {
+        $this->hostingerMail();
+        $this->whatsappReady();
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent($this->sender, [$this->person('Ana', 'ana@teste.test'), $this->person('Bia', null, '(11) 91234-5678', ['channel' => 'sms']), $this->person('Caio', null, '(11) 98765-4321')]);
+        SendWhatsAppMessage::dispatch(1, [['type' => 'button', 'parameters' => [['type' => 'text', 'text' => 'TokenPessoal']]]], 'acesse /s/TokenPessoal');
+        SendWhatsAppSigningDocument::dispatch('request', $env->recipients[0]->id, 'TokenPessoal', 'invite');
+        HandleWhatsAppSigningReply::dispatch(['kind' => 'flow', 'wamid' => 'x', 'context' => 'y', 'from' => '5511987654321', 'profile' => 'Caio', 'at' => 1, 'value' => ['cpf' => '52998224725']]);
+        $payloads = DB::table('jobs')->pluck('payload');
+        $this->assertCount(6, $payloads);
+        foreach ($payloads as $payload) {
+            $job = json_decode($payload, true);
+            $this->assertDoesNotMatchRegularExpression('#/s/|/assinar/|TokenPessoal|52998224725|98765#', stripslashes($job['data']['command']), $job['displayName']);
+        }
+        $this->work();
+        $this->assertCount(1, $this->whatsappTexts(), 'e o processo da fila lê normalmente');
+    }
+
     // ---------------------------------------------------------------- nunca duas vezes
 
     /** O WhatsApp recebeu o pedido e não respondeu a tempo: a mensagem pode ter saído. */
@@ -355,7 +380,7 @@ class QueuedNoticesTest extends TestCase
         $row = DB::table('jobs')->first();
         $payload = json_decode($row->payload, true);
         $command = $payload['data']['command'];
-        $job = unserialize(str_starts_with($command, 'O:') ? $command : decrypt($command, false));
+        $job = unserialize(str_starts_with($command, 'O:') ? $command : decrypt($command));
         unset($job->notice);
         $payload['data']['command'] = serialize($job);
         DB::table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);

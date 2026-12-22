@@ -3,14 +3,15 @@
 namespace App\Jobs;
 
 use App\Services\WhatsApp\WhatsAppSigning;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Clique em Assinar ou Recusar, motivo da recusa ou resposta do Flow de confirmação, na fila para o webhook responder à
- * Meta na hora. Leva só o mínimo (IDs, hora, número, perfil, botão, CPF e aceite), nunca texto livre.
+ * Meta na hora. Leva só o mínimo (IDs, hora, número, perfil, botão, CPF e aceite), nunca texto livre, e vai cifrado.
  */
-class HandleWhatsAppSigningReply implements ShouldQueue
+class HandleWhatsAppSigningReply implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
