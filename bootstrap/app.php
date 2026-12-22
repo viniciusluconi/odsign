@@ -4,6 +4,7 @@ use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\CompleteForm;
 use App\Http\Middleware\EnsureAppVersion;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
@@ -71,8 +72,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         PreventRequestsDuringMaintenance::except('/up');
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
-        $middleware->appendToGroup('web', ScanUploads::class);
-        $middleware->appendToGroup('api', ScanUploads::class);
+        // Um formulário maior que o PHP lê volta com o motivo, em vez de seguir com o que coube.
+        $middleware->appendToGroup('web', [CompleteForm::class, ScanUploads::class]);
+        $middleware->appendToGroup('api', [CompleteForm::class, ScanUploads::class]);
         $middleware->trustProxies(at: '*');
         // Registros de acesso do Marco Civil (IP, porta, rota e usuário), em todas as rotas, depois da resposta.
         $middleware->append(RecordAccess::class);

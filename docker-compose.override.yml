@@ -50,6 +50,8 @@ services:
       MODSEC_RULE_ENGINE: "On"
       MODSEC_REQ_BODY_LIMIT: "30000000"
       MODSEC_REQ_BODY_NOFILES_LIMIT: "30000000"
+      # Um envelope com 50 pessoas passa de mil valores (o padrão da imagem recusava com 400); igual ao max_input_vars do PHP.
+      MODSEC_ARGUMENTS_LIMIT: "10000"
       MODSEC_RESP_BODY_ACCESS: "Off"
       MODSEC_AUDIT_ENGINE: "Off"
       ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
