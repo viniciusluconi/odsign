@@ -341,18 +341,26 @@ class TemplateApiTest extends TestCase
     public function test_completing_the_person_in_the_app_keeps_the_variables_of_the_request(): void
     {
         $admin = User::factory()->create();
-        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente']], [['type' => 'text', 'label' => 'Cidade']]);
-        $id = $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['variables' => ['cidade' => 'Sorocaba']])->assertCreated()->json('data.id');
+        $tpl = $this->templateWith($admin, [['role_name' => 'Cliente']], [['type' => 'text', 'label' => 'Cidade'], ['type' => 'number', 'label' => 'Total'], ['type' => 'text', 'label' => 'Nome'], ['type' => 'text', 'label' => 'Profissão']]);
+        $id = $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['variables' => ['cidade' => 'Sorocaba', 'valor' => '1500', 'nome' => 'Ana Suoza']])->assertCreated()->json('data.id');
         $this->flushHeaders();
         $this->actingAs($admin);
         $envelope = Envelope::findOrFail($id);
         $recipient = $envelope->recipients()->first();
 
-        $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => 'Ana', 'email' => 'ana@teste.test']])])->assertSessionHasNoErrors();
-        $this->assertSame('Sorocaba', $envelope->fields()->first()->value);
-        // Trocar a pessoa por outra limpa o que estava preenchido.
-        $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => 'Bruno', 'email' => 'bruno@teste.test']])])->assertSessionHasNoErrors();
-        $this->assertNull($envelope->fields()->first()->value);
+        $values = fn () => $envelope->fields()->orderBy('id')->pluck('value', 'label')->all();
+
+        $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => 'Ana Suoza', 'email' => 'ana@teste.test']])])->assertSessionHasNoErrors();
+        $this->assertSame(['Cidade' => 'Sorocaba', 'Total' => '1500', 'Nome' => 'Ana Suoza', 'Profissão' => null], $values());
+
+        // A correção do nome, ou outra pessoa no lugar: o que é do contrato fica; o que é da pessoa, ou que ela digitou, sai.
+        foreach (['Ana Souza' => 'ana@teste.test', 'Bruno Lima' => 'bruno@teste.test'] as $name => $email) {
+            $envelope->fields()->where('label', 'Cidade')->update(['value' => 'Itu', 'filled_at' => now()]);
+            $envelope->fields()->where('label', 'Profissão')->update(['value' => 'Dentista', 'filled_at' => now()]);
+            $envelope->fields()->where('label', 'Nome')->update(['value' => 'Outro nome', 'filled_at' => now()]);
+            $this->put(route('envelopes.update', $envelope), ['recipients' => $this->screenPayload($envelope, [$recipient->id => ['name' => $name, 'email' => $email]])])->assertSessionHasNoErrors();
+            $this->assertSame(['Cidade' => 'Sorocaba', 'Total' => '1500', 'Nome' => null, 'Profissão' => null], $values(), $name);
+        }
     }
 
     public function test_the_copy_of_a_dropdown_keeps_its_options(): void

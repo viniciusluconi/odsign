@@ -339,12 +339,14 @@ class EnvelopeService
                     }
                     $reset = (($data['status'] ?? null) === 'created' && $recipient->status !== 'created') || ! self::samePerson($recipient->name, $data['name']);
                     if ($reset) {
-                        // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e os campos preenchidos são
-                        // de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
+                        // Outra pessoa (ou outro contato): o aceite do termo, o desenho, a rubrica e o que ela digitou nos campos
+                        // são de quem estava antes. Com só o nome trocado, o link do convite continua valendo.
                         $data += ['consent_at' => null, 'signature_type' => null, 'signature_path' => null, 'signature_hash' => null, 'initials_path' => null, 'initialed_at' => null];
-                        // Papel que ainda não tinha ninguém (rascunho da API feito de um modelo): os valores que vieram no
-                        // pedido continuam nos campos.
-                        $recipient->fields()->where('read_only', false)->update(['value' => filled($recipient->name) ? null : DB::raw('default_value'), 'filled_at' => null]);
+                        // O valor, a data e a cidade que vieram no pedido da API são do contrato e continuam; o nome e o CPF ou CNPJ,
+                        // só no papel que ainda não tinha ninguém.
+                        foreach ($recipient->fields()->where('read_only', false)->get() as $field) {
+                            $field->update(['value' => filled($recipient->name) && TemplateVariables::ofPerson($field) ? null : $field->default_value, 'filled_at' => null]);
+                        }
                     }
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).
