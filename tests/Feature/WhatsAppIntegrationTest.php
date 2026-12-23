@@ -200,6 +200,25 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertSame([], TemplateBuilder::problems(['category' => 'UTILITY', 'body' => WhatsAppActions::recommended()['odsign_lembrete']['body']]));
     }
 
+    /** "Código" num aviso é lido pela Meta como código de acesso, da categoria Autenticação: o editor avisa antes do envio. */
+    public function test_utility_template_that_speaks_of_a_code_is_pointed_out(): void
+    {
+        $body = 'Olá, {{nome}}. O documento {{documento}} está pronto para assinar.';
+        $problems = fn (array $data) => array_keys(TemplateBuilder::problems($data + ['category' => 'UTILITY', 'body' => $body]));
+        $this->assertSame([], $problems([]));
+        $this->assertSame(['body'], $problems(['body' => 'Olá, {{nome}}. Código de verificação: {{verificacao}}. Toque para assinar o documento.']));
+        $this->assertSame(['header', 'footer', 'button_text'], $problems(['header' => 'CÓDIGO do documento', 'footer' => 'Não passe os seus códigos adiante.', 'button_text' => 'Ver codigo']));
+        // O código de verdade em Utilidade segue aceito, com o aviso do editor, e a palavra não é procurada em Autenticação.
+        $this->assertSame([], $problems(['body' => 'Olá, {{nome}}. O seu código é {{codigo}} e vale por 10 minutos.']));
+        $this->assertSame([], $problems(['category' => 'AUTHENTICATION', 'body' => 'Seu código']));
+
+        $this->whatsappReady();
+        $this->actingAs(User::factory()->superadmin()->create())
+            ->post(route('superadmin.whatsapp.templates.store'), ['name' => 'aviso', 'language' => 'pt_BR', 'category' => 'UTILITY', 'body' => 'Olá, {{nome}}. Código do documento: {{verificacao}}, para conferir no site.'])
+            ->assertSessionHasErrors(['body' => 'A Meta lê "código" como código de acesso, da categoria Autenticação, e pode recusar ou reclassificar o modelo. Use outra palavra, como "identificação".']);
+        Http::assertNothingSent();
+    }
+
     public function test_superadmin_creates_recommended_templates_and_actions_are_linked(): void
     {
         $sa = User::factory()->superadmin()->create();

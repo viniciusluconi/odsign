@@ -25,6 +25,9 @@ final class TemplateBuilder
 
     public const CATEGORIES = ['UTILITY', 'AUTHENTICATION'];
 
+    /** A palavra que fez a Meta recusar um modelo de Utilidade em 11/12/2026 (INCORRECT_CATEGORY); o editor mostra o mesmo texto. */
+    public const CODE_WORD = 'A Meta lê "código" como código de acesso, da categoria Autenticação, e pode recusar ou reclassificar o modelo. Use outra palavra, como "identificação".';
+
     /** @return array<string, mixed> */
     public static function rules(bool $editing = false): array
     {
@@ -96,6 +99,14 @@ final class TemplateBuilder
         if (str_contains((string) ($data['footer'] ?? ''), '{{')) {
             $errors['footer'] = 'O rodapé não aceita variáveis.';
         }
+        // O código de acesso de verdade ({{codigo}}) em Utilidade é uma escolha, com o aviso próprio do editor.
+        if (! preg_match('/\{\{\s*codigo\s*\}\}/i', ($data['header'] ?? '').($data['body'] ?? ''))) {
+            foreach (['header', 'body', 'footer', 'button_text'] as $field) {
+                if (! isset($errors[$field]) && self::speaksOfCode((string) ($data[$field] ?? ''))) {
+                    $errors[$field] = self::CODE_WORD;
+                }
+            }
+        }
         if (self::quickReplies($data) && trim((string) ($data['button_text'] ?? '')) !== '') {
             $errors['button_text'] = 'Use botões de resposta ou o botão de link, não os dois: misturados, o modelo não abre no WhatsApp Desktop.';
         }
@@ -104,6 +115,12 @@ final class TemplateBuilder
         }
 
         return $errors;
+    }
+
+    /** O texto diz "código" (fora das variáveis)? */
+    protected static function speaksOfCode(string $text): bool
+    {
+        return preg_match('/\bc[oó]digos?\b/iu', (string) preg_replace('/\{\{[^}]*\}\}/', '', $text)) === 1;
     }
 
     /**
