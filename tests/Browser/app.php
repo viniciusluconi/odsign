@@ -8,7 +8,7 @@
  *
  * O JSON do envelope: {"documents": [...], "people": [...], "fields": [...], "subject": "...", "attrs": {...}}. Cada
  * documento é o nome de um arquivo de tests/Fixtures ou a lista das folhas em pontos ([[595, 842], [842, 595]]). Com
- * "photos": ["front", "back"], a primeira pessoa já tem essas fotos aceitas.
+ * "photos": ["front", "back"], a primeira pessoa já tem essas fotos aceitas; com "signed": 48, as 48 primeiras já assinaram.
  */
 
 use App\Models\Account;
@@ -18,6 +18,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfFont;
+use App\Services\SigningService;
 use App\Support\Tenant;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\UploadedFile;
@@ -60,6 +61,19 @@ $sheets = function (array $sizes): UploadedFile {
     return new UploadedFile($path, 'folhas.pdf', 'application/pdf', null, true);
 };
 
+/** Assinatura fictícia, como a página a manda: um traço sobre fundo transparente. */
+$drawing = imagecreatetruecolor(500, 160);
+imagealphablending($drawing, false);
+imagesavealpha($drawing, true);
+imagefill($drawing, 0, 0, imagecolorallocatealpha($drawing, 0, 0, 0, 127));
+imagesetthickness($drawing, 5);
+for ($x = 20; $x < 470; $x += 10) {
+    imageline($drawing, $x, (int) (80 + 45 * sin($x / 25)), $x + 10, (int) (80 + 45 * sin(($x + 10) / 25)), imagecolorallocatealpha($drawing, 14, 19, 47, 0));
+}
+ob_start();
+imagepng($drawing);
+$scribble = 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+
 switch ($argv[1] ?? '') {
     case 'install':
         Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
@@ -97,6 +111,19 @@ switch ($argv[1] ?? '') {
         foreach ($o['photos'] ?? [] as $side) {
             $recipients[0]->identityDocuments()->create(['envelope_id' => $envelope->id, 'side' => $side, 'document_type' => 'rg', 'path' => "teste/{$side}.enc", 'sha256' => str_repeat('0', 64), 'width' => 1600, 'height' => 1009, 'bytes' => 1]);
         }
+        $signing = app(SigningService::class);
+        foreach ($recipients->take($o['signed'] ?? 0) as $r) {
+            $r = $signing->resolve($r->fresh()->shareToken());
+            $signing->consent($r);
+            if ($r->requiresTaxId()) {
+                $signing->saveTaxId($r, '529.982.247-25');
+            }
+            if ($r->hasAuth('signature') || $r->initialsAllPages()) {
+                $signing->adopt($r, 'draw', $scribble, $scribble, $r->name, 'AB');
+            }
+            $signing->finish($r->fresh()->setRelation('envelope', $envelope->fresh()), null, $r->initialsAllPages());
+        }
+        Tenant::set($sender->account_id);
         echo json_encode(['id' => $envelope->id, 'tokens' => Recipient::where('envelope_id', $envelope->id)->orderBy('id')->get()->map(fn (Recipient $r) => $r->shareToken())->all()]);
         break;
 

@@ -31,6 +31,8 @@ interface Scenario {
     attrs?: Record<string, unknown>;
     /** Fotos que a primeira pessoa já tem aceitas. */
     photos?: ('front' | 'back' | 'selfie')[];
+    /** Quantas pessoas, da primeira em diante, já assinaram. */
+    signed?: number;
 }
 const run = promisify(execFile);
 
