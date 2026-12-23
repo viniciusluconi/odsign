@@ -76,7 +76,7 @@ o mesmo arquivo que vai para o documento final:
   no próprio PDF, mesmo os citados só numa página, num campo ou na estrutura. Não é uma limpeza completa: propriedades do arquivo e
   dados de formulário que não têm lugar na página podem continuar nele.
 - **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas): os de site, e-mail e telefone
-  (`OdsFpdi::links`). O que não é endereço (uma variável do modelo que ficou sem trocar) fica só com o texto. Links internos
+  (`OdsFpdi::links`), com o contorno que tinham; o escrito sem o http (`www.`) ganha o `http://`. O que não é endereço (uma variável do modelo que ficou sem trocar) fica só com o texto. Links internos
   (sumário), marcadores e anexos do PDF não vão para o documento final.
 - **Conteúdo em trechos**: o qpdf junta o conteúdo de cada página num trecho só. O FPDI ignora em silêncio o trecho que não
   consegue abrir ou que passa de 32 MB, e a página sairia incompleta.

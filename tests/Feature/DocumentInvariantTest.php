@@ -385,6 +385,24 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /** O contorno de um link (sublinhado, tracejado) fica como era, o endereço sem http continua abrindo e o link oculto não aparece. */
+    public function test_a_link_keeps_its_line_and_opens_without_http(): void
+    {
+        $kinds = ['www.example.com/a' => '/Border [0 0 0]', 'https://example.com/b' => '/BS << /W 1 /S /U >>', 'https://example.com/c' => '/BS << /W 2 /S /D /D [3 2] >>', 'https://example.com/d' => '/Border [0 0 1 [4 2]]', 'https://example.com/oculto' => '/Border [0 0 1] /F 2', 'www.exemplo' => '/Border [0 0 0]'];
+        $links = array_map(fn (string $uri, string $look, int $i) => "<< /Type /Annot /Subtype /Link {$look} /C [1 0 0] /Rect [71 ".(700 - 20 * $i).' 271 '.(712 - 20 * $i)."] /A << /S /URI /URI ({$uri}) >> >>", array_keys($kinds), $kinds, range(0, 5));
+        [$screen, $final] = $this->finish(['links' => (new SamplePdf)->page(SamplePdf::contract(), annots: $links)->bytes()]);
+        preg_match_all('#/Subtype /Link(?:(?!endobj).)*?(/BS <<(?:(?!>>).)*>>|/Border \[[^\]]*\]?\s?\])(?:(?!endobj).)*?/URI \(([^)]*)\)#s', $final, $found, PREG_SET_ORDER);
+        $lines = array_column(array_map(fn (array $m) => [$m[2], (string) preg_replace('/\s+/', ' ', $m[1])], $found), 1, 0);
+        $this->assertArrayHasKey('http://www.example.com/a', $lines);
+        $this->assertStringContainsString('/S /U', $lines['https://example.com/b']);
+        $this->assertMatchesRegularExpression('#/W 2 .*/S /D .*/D \[ 3 2\]#', $lines['https://example.com/c']);
+        $this->assertStringContainsString('1 [4 2 ]', $lines['https://example.com/d']);
+        foreach ([$screen[0], $final] as $bytes) {
+            $this->assertStringNotContainsString('example.com/oculto', $bytes);
+        }
+        $this->assertArrayNotHasKey('http://www.exemplo', $lines);
+    }
+
     /** Um grupo pode esconder o conteúdo quando as camadas estão ligadas: escondido na tela, fica fora do documento. */
     public function test_content_hidden_by_the_rule_of_a_group_stays_out_of_the_document(): void
     {
