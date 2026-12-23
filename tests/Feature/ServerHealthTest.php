@@ -106,6 +106,27 @@ class ServerHealthTest extends TestCase
         $this->assertStringContainsString('system:check', File::get(base_path('scripts/security-monitor.sh')));
     }
 
+    /** Um aviso que o app não aceita (fora do ar, ou da versão anterior, que não o conhece) não cala os seguintes. */
+    public function test_a_refused_alert_does_not_hide_the_failed_backup(): void
+    {
+        $dir = sys_get_temp_dir().'/monitor-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists("{$dir}/bin");
+        $docker = 'case "$*" in *"security-alert queue"*) exit 2 ;; *system:check*) exit 1 ;; *security-alert*) echo "aviso: ${*: -1}" ;; *"ps -q"*) echo abc ;; *inspect*) echo 127.0.0.1 ;; esac';
+        foreach (['docker' => $docker, 'curl' => 'case "$*" in *http_code*) printf 403 ;; esac', 'systemctl' => '[[ $* != *is-failed* ]]', 'journalctl' => '', 'logger' => ''] as $name => $body) {
+            File::put("{$dir}/bin/{$name}", "#!/bin/bash\n{$body}\n");
+            chmod("{$dir}/bin/{$name}", 0700);
+        }
+        try {
+            $run = Process::env(['PATH' => "{$dir}/bin:".getenv('PATH'), 'ODSIGN_SECURITY_STATE' => $dir, 'ODSIGN_HOST_FIREWALL' => 'none'])->run(['bash', base_path('scripts/security-monitor.sh')]);
+
+            $this->assertSame([0, "aviso: backup\n"], [$run->exitCode(), $run->output()], $run->errorOutput());
+            // Só o que chegou espera um dia para ser repetido.
+            $this->assertSame(["{$dir}/alert-backup"], glob("{$dir}/alert-*"));
+        } finally {
+            File::deleteDirectory($dir);
+        }
+    }
+
     public function test_every_foreign_key_has_an_index(): void
     {
         $missing = [];
