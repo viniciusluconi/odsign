@@ -138,10 +138,16 @@ class QrConnection
         return array_merge(['status' => 'MISSING', 'number' => null, 'name' => null, 'checked_at' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'stores' => null, 'error' => null], $s);
     }
 
-    /** @param  array<string, mixed>  $changes */
+    /**
+     * Junta a mudança ao que está gravado agora, e não ao que este processo leu antes: enquanto a conferência esperava o WAHA, um
+     * envio pode ter pausado o número, ou a equipe, retomado.
+     *
+     * @param  array<string, mixed>  $changes
+     */
     public function remember(array $changes): array
     {
-        $state = array_merge($this->state(), $changes);
+        $now = json_decode((string) Setting::query()->whereKey(self::STATE_KEY)->value('value'), true) ?: [];
+        $state = array_merge($this->state(), $now, $changes);
         Setting::put(self::STATE_KEY, json_encode($state, JSON_UNESCAPED_UNICODE));
 
         return $state;
