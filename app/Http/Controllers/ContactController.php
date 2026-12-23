@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\TaxId;
@@ -64,10 +65,10 @@ class ContactController extends Controller implements HasMiddleware
         $sort = in_array($request->input('sort'), self::SORTS, true) ? $request->input('sort') : 'name';
         $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
         // Sem o dado da coluna (empresa, por exemplo), o contato vai para o fim nas duas ordens.
-        $page = $q->orderByRaw("{$sort} is null")->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
+        $page = ListPage::of($q->orderByRaw("{$sort} is null")->orderBy($sort, $dir)->orderBy('id'));
 
         return Inertia::render('Contacts/Index', [
-            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
+            'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ListPage::meta($page)],
             'filters' => ['q' => $s, 'sort' => $sort, 'dir' => $dir],
         ]);
     }

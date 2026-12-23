@@ -27,6 +27,7 @@ use App\Support\Dates;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
+use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\PlanLocks;
@@ -162,7 +163,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             return redirect()->route('envelopes.index');
         }
         $perPage = in_array((int) $request->input('per_page'), [5, 10, 25, 50], true) ? (int) $request->input('per_page') : 25;
-        $page = $this->query($request)->paginate($perPage)->withQueryString();
+        $page = ListPage::of($this->query($request), $perPage);
         $u = $request->user();
 
         return Inertia::render('Envelopes/Index', [

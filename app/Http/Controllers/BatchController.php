@@ -10,6 +10,7 @@ use App\Services\BulkSend;
 use App\Services\EnvelopeService;
 use App\Support\Csv;
 use App\Support\Dates;
+use App\Support\ListPage;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Closure;
@@ -59,14 +60,14 @@ class BatchController extends Controller implements HasMiddleware
     public function index(Request $request): Response
     {
         $u = $request->user();
-        $page = EnvelopeBatch::query()->visibleFor($u)->with('user')->latest()->latest('id')->paginate(25)->withQueryString();
+        $page = ListPage::of(EnvelopeBatch::query()->visibleFor($u)->with('user')->latest()->latest('id'));
         $canCreate = $u->can('send') && feature('templates') && feature('bulk_send');
 
         return Inertia::render('Batches/Index', [
             'canCreate' => $canCreate,
             'batches' => [
                 'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
             // Novo envio em massa: os modelos da conta que podem ser enviados (com documento), para escolher na janela.
             'templates' => $canCreate ? Envelope::templates()->whereHas('documents')->orderBy('template_name')->get(['id', 'template_name'])

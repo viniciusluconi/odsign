@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
+use App\Support\ListPage;
 use App\Support\NameSearch;
 use App\Support\Presenter;
 use Closure;
@@ -41,7 +42,7 @@ class TemplateController extends Controller implements HasMiddleware
         }
         $sort = in_array($request->input('sort'), ['template_name', 'created_at', 'updated_at', 'template_use_count'], true) ? $request->input('sort') : 'updated_at';
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
-        $page = $q->orderBy($sort, $dir)->orderBy('id', $dir)->paginate(25)->withQueryString();
+        $page = ListPage::of($q->orderBy($sort, $dir)->orderBy('id', $dir));
 
         return Inertia::render('Templates/Index', [
             'templates' => [
@@ -58,7 +59,7 @@ class TemplateController extends Controller implements HasMiddleware
                     'created_at' => Presenter::date($t->created_at),
                     'updated_at' => Presenter::date($t->updated_at),
                 ])->values(),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
             'filters' => ['view' => $view, 'q' => $s, 'sort' => $sort, 'dir' => $dir],
         ]);

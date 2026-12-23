@@ -19,6 +19,7 @@ use App\Services\Erasure;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
 use App\Support\Dates;
+use App\Support\ListPage;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,13 +66,13 @@ class UserController extends Controller
             'login' => $q->orderByRaw('last_login_at is null')->orderByDesc('last_login_at'),
             default => $q->latest(),
         };
-        $page = $q->latest('id')->paginate(25)->withQueryString();
+        $page = ListPage::of($q->latest('id'));
 
         return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
             'tab' => 'users',
             'users' => [
                 'data' => collect($page->items())->map(fn (User $u) => $this->row($u)),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
             'roles' => User::ROLES,
             // A conta do filtro (o nome para o chip); o seletor busca as contas no servidor.

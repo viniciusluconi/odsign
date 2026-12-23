@@ -17,6 +17,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
 use App\Services\Sms\SmsService;
 use App\Support\Dates;
+use App\Support\ListPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -46,7 +47,7 @@ class BillingController extends Controller
         if ($st = $request->input('status')) {
             $pq->where('status', $st);
         }
-        $payments = $pq->paginate(25, ['*'], 'page')->withQueryString();
+        $payments = ListPage::of($pq);
         $subscriptions = $this->subscriptions($request);
         // Mês corrente no fuso de exibição (paid_at fica em UTC): o pagamento das 22h do dia 31 não entra no mês seguinte.
         $monthStart = now(Dates::tz())->startOfMonth()->utc();
@@ -57,7 +58,7 @@ class BillingController extends Controller
             'tab' => $tab,
             'payments' => [
                 'data' => collect($payments->items())->map(fn (Payment $p) => self::paymentRow($p)),
-                'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total(), 'per_page' => $payments->perPage()],
+                'meta' => ListPage::meta($payments),
             ],
             // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at), com busca e página.
             'subscriptions' => $subscriptions,
@@ -141,7 +142,7 @@ class BillingController extends Controller
             default => $q,
         };
         $view = self::subView($request);
-        $page = $base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->latest('id')->paginate(25, ['*'], 'sub_page')->withQueryString();
+        $page = ListPage::of($base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->latest('id'), name: 'sub_page');
 
         return [
             'data' => collect($page->items())->map(fn (Subscription $s) => [
@@ -153,7 +154,7 @@ class BillingController extends Controller
                 // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
                 'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
             ]),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+            'meta' => ListPage::meta($page),
             'counts' => ['all' => $base()->count()] + collect(self::SUB_VIEWS)->mapWithKeys(fn ($v) => [$v => $base()->where($scope($v))->count()])->all(),
         ];
     }

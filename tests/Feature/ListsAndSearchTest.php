@@ -87,7 +87,8 @@ class ListsAndSearchTest extends TestCase
         }
 
         $seen = collect();
-        for ($page = 1; $page <= 5; $page++) {
+        // No site são 4 páginas: a seguinte abre a última de novo (ListPage), e não uma lista vazia, como na API.
+        for ($page = 1; $page <= ($headers ? 5 : 4); $page++) {
             $res = $this->get("{$url}&page={$page}", $headers)->assertOk();
             $rows = data_get($headers ? $res->json() : $res->viewData('page')['props'], $data);
             $seen = $seen->concat(array_column($rows, 'id'));

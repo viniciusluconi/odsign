@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\Superadmin\TodayBoard;
 use App\Services\SystemInfo;
+use App\Support\ListPage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -110,13 +111,13 @@ class DashboardController extends Controller
         } elseif ($type === 'team') {
             self::whereTeam($q);
         }
-        $page = $q->paginate(50)->withQueryString();
+        $page = ListPage::of($q, 50);
         // Alvos que são da equipe: a página deles é a Equipe, e não a de Usuários.
         $team = User::query()->where('is_superadmin', true)->whereIn('id', collect($page->items())->where('target_type', 'User')->pluck('target_id')->filter(fn ($id) => ctype_digit((string) $id)))->pluck('id')->all();
         $actors = ActivityLog::whereNotNull('user_id')->where('created_at', '>=', now()->subDays(30))->distinct()->count('user_id');
 
         return Inertia::render('Superadmin/Activity', [
-            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l) + ['target_team' => $l->target_type === 'User' && in_array((int) $l->target_id, $team, true)]), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
+            'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l) + ['target_team' => $l->target_type === 'User' && in_array((int) $l->target_id, $team, true)]), 'meta' => ListPage::meta($page)],
             'filters' => ['q' => $request->input('q', ''), 'type' => $type, 'period' => $period, 'actor' => $actor?->id, 'actor_name' => $actor?->name, 'account' => $account?->id, 'account_name' => $account?->name],
             'counts' => [
                 'all' => $base()->count(),

@@ -15,6 +15,7 @@ use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsText;
 use App\Support\Dates;
+use App\Support\ListPage;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -186,10 +187,10 @@ class SmsController extends Controller
                 ->orWhereHas('account', fn ($a) => $a->whereLike('name', "%{$search}%"))
                 ->orWhereLike('body', "%{$search}%"));
         }
-        $page = $q->paginate(25)->withQueryString();
+        $page = ListPage::of($q);
         $lookup = collect(SmsProviders::PROVIDERS)->map(fn ($d, $key) => $this->sms->providers()->client($key)->supportsLookup())->all();
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ListPage::meta($page), 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'created_at' => $m->created_at?->toIso8601String(),
             'action' => $m->action,
@@ -227,11 +228,11 @@ class SmsController extends Controller
     {
         $filters = $this->failureFilters($request);
         $since = $this->failureSince($filters['period']);
-        $page = SmsMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed'])
+        $page = ListPage::of(SmsMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed'])
             ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
-            ->latest('id')->paginate(25)->withQueryString();
+            ->latest('id'));
 
-        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+        return ['meta' => ListPage::meta($page), 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
             'id' => $m->id,
             'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
             'action_label' => SmsActions::label($m->action),

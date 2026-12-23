@@ -23,6 +23,7 @@ use App\Services\PhoneVerification;
 use App\Services\Superadmin\AccountSignals;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
+use App\Support\ListPage;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
 use Illuminate\Http\Request;
@@ -69,7 +70,7 @@ class AccountController extends Controller
             'activity' => $q->orderByRaw('last_activity_at desc'.(DB::connection()->getDriverName() === 'pgsql' ? ' nulls last' : '')),
             default => $q->latest(),
         };
-        $page = $q->latest('id')->paginate(25)->withQueryString();
+        $page = ListPage::of($q->latest('id'));
 
         return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
             'tab' => 'accounts',
@@ -81,7 +82,7 @@ class AccountController extends Controller
                     'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(),
                     'situation' => AccountSignals::situation($a),
                 ]),
-                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()],
+                'meta' => ListPage::meta($page),
             ],
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
             'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan'), 'sort' => $sort],
