@@ -209,7 +209,9 @@ class ServerHealthTest extends TestCase
         chmod($tool, 0700);
         config(['services.ghostscript.binary' => $tool, 'services.libreoffice.binary' => $tool, 'services.gotenberg.url' => null]);
         try {
-            $this->assertNull(PageInk::open($pdf));
+            $ink = PageInk::open($pdf);
+            $this->assertFalse($ink->knows(1), 'a página que não pôde ser lida não conta como em branco');
+            $ink->close();
             try {
                 app(DocumentConverter::class)->toPdf(new UploadedFile($pdf, 'contrato.txt', null, null, true));
                 $this->fail('A conversão deveria falhar.');

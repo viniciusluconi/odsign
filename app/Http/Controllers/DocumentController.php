@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Services\AuditLogger;
+use App\Services\DraftVersion;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
@@ -24,10 +25,11 @@ class DocumentController extends Controller implements HasMiddleware
 
     public function __construct(protected EnvelopeService $service) {}
 
-    public function store(Request $request, Envelope $envelope)
+    public function store(Request $request, Envelope $envelope, DraftVersion $versions)
     {
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
         DocumentUploads::validate($request);
+        $before = $versions->of($envelope);
 
         $docs = [];
         foreach ($request->file('files') as $file) {
@@ -38,7 +40,11 @@ class DocumentController extends Controller implements HasMiddleware
             }
         }
 
-        return $request->wantsJson() ? response()->json(['documents' => $docs, 'subject' => $envelope->fresh()->subject]) : back();
+        return $request->wantsJson() ? response()->json([
+            'documents' => $docs, 'subject' => $envelope->refresh()->subject,
+            // O primeiro documento dá o assunto: a aba que tinha a versão de antes passa para a de agora.
+            'versions' => [$before, $versions->of($envelope)],
+        ]) : back();
     }
 
     public function show(Request $request, Envelope $envelope, Document $document, DocumentStorage $storage)

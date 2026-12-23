@@ -12,6 +12,7 @@ import TaxIdDialog from '@/Components/Signing/TaxIdDialog.vue';
 import SignerRequests from '@/Components/Signing/SignerRequests.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton, { RESTART } from '@/Components/Signing/RestartButton.vue';
+import SenderMessage from '@/Components/Signing/SenderMessage.vue';
 import SigningGate from '@/Components/Signing/SigningGate.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -263,6 +264,12 @@ const phoneGate = computed(() => {
 const sendPhoneCode = () => phoneGate.value?.send();
 const verifyPhoneCode = () => phoneGate.value?.verify();
 const declineForm = useForm({ reason: '' });
+/** Quem só visualiza não recusa: a recusa encerra o envelope de todos. */
+const menu = computed(() => [
+    { label: 'Baixar o documento', href: route('signing.download', [props.token, 'original']) },
+    { label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') },
+    ...(props.signAs ? [{ label: 'Recusar assinatura', action: () => (declineOpen.value = true), danger: true }] : []),
+]);
 const hasSignature = ref(props.recipient.has_signature);
 // ---------------------------------------------------------------- forma de autenticação
 const method = computed<AuthMethod | null>(() => props.auth?.method ?? null);
@@ -844,10 +851,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     @click="sign"
                     >{{ actionLabel }}</UiButton
                 >
-                <UiRowMenu
-                    label="Outras ações"
-                    :items="[{ label: 'Baixar o documento', href: route('signing.download', [token, 'original']) }, { label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
-                />
+                <UiRowMenu label="Outras ações" :items="menu" />
             </div>
         </header>
 
@@ -926,7 +930,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
-                    <p v-if="envelope.message" class="mt-3 border-l-2 border-outline-control pl-3 text-sm whitespace-pre-line text-on-surface-variant">{{ envelope.message }}</p>
+                    <SenderMessage v-if="envelope.message" :text="envelope.message" />
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
                     <p v-if="!consented && !barVisible" class="mt-3 text-xs text-on-surface-variant">
                         Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
@@ -1080,7 +1084,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p v-if="has('selfie')" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF{{ signAs?.witness ? '' : ' (ou o CNPJ, se assinar por uma empresa)' }}, que constará na trilha de assinaturas.</p>
                 <p v-if="consentExtras" class="mt-2">{{ consentExtras }}</p>
-                <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
+                <p class="mt-2">Você pode {{ signAs ? 'recusar a assinatura a qualquer momento pelo menu "Outras ações" e ' : '' }}solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
                     {{ envelope.sender.name }} é responsável pelo documento e pelos dados pedidos nele; o {{ appName }} trata esses dados em nome do remetente, só para viabilizar a assinatura. Saiba mais
                     <template v-if="legal.terms_url">nos <a :href="legal.terms_url" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de uso<span class="sr-only"> (abre em outra aba)</span></a></template><template v-if="legal.terms_url && legal.privacy_url"> e </template><template v-if="legal.privacy_url">na <a :href="legal.privacy_url" target="_blank" rel="noopener" class="text-accent-600 underline">Política de privacidade<span class="sr-only"> (abre em outra aba)</span></a></template>.
@@ -1093,7 +1097,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
-            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
+            <SignatureAdopt ref="adopter" :name="(method !== 'signature' && savedSignature?.full_name) || recipient.name" :initials="(method !== 'signature' && savedSignature?.initials) || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>
@@ -1139,7 +1143,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <IdDocumentCapture
             v-if="captureOpen && auth?.document"
             :token="token"
-            :sender="envelope.sender.name"
+            :sender="envelope.sender"
             :types="auth.document.types"
             :front="auth.document.front"
             :back="auth.document.back"
@@ -1154,7 +1158,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <SelfieCapture
             v-if="selfieOpen && auth?.selfie"
             :token="token"
-            :sender="envelope.sender.name"
+            :sender="envelope.sender"
             :types="auth.selfie.types"
             :photo="auth.selfie.photo"
             :handoff-url="auth.selfie.handoff_url"

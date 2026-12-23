@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { DESKTOP, PHONE, expect, login, newAccount, test } from './support';
+import { sideways } from './telas';
 
 /** Configurações, Plano e cobrança, Contatos, Notificações, Usuários e envio em massa, com os dados de conta.php. */
 
@@ -128,6 +129,44 @@ test('Desfazer de Marcar todas como lidas devolve uma caixa com mais de 500 avis
     await page.getByRole('button', { name: 'Desfazer' }).click();
     await expect.poll(() => page.evaluate(async () => (await (await fetch('/notificacoes/resumo', { headers: { Accept: 'application/json' } })).json()).unread)).toBe(1100);
 });
+
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: excluir uma notificação, e as lidas, pede confirmação`, async ({ visit }) => {
+        const page = await visit(screen);
+        await enter(page, { notifications: 3 }, '/notificacoes');
+        const items = page.locator('main .ods-notice');
+        const dialog = page.getByRole('dialog', { name: /^Excluir/ });
+        const answer = async (button: 'Cancelar' | 'Excluir') => {
+            await dialog.getByRole('button', { name: button, exact: true }).click();
+            await expect(dialog).toHaveCount(0);
+        };
+        await items.first().getByRole('button', { name: 'Excluir' }).click();
+        await expect(dialog.getByText('“Contrato 1” foi concluído')).toBeVisible();
+        expect(await sideways(page)).toBe(0);
+        await answer('Cancelar');
+        await expect(items).toHaveCount(3);
+        await items.first().getByRole('button', { name: 'Excluir' }).click();
+        await answer('Excluir');
+        await expect(items).toHaveCount(2);
+
+        await items.first().getByRole('button', { name: 'Marcar como lida' }).click();
+        await page.getByRole('button', { name: 'Excluir lidas' }).click();
+        await answer('Cancelar');
+        await expect(items).toHaveCount(2);
+        await page.getByRole('button', { name: 'Excluir lidas' }).click();
+        await answer('Excluir');
+        await expect(items).toHaveCount(1);
+
+        // No sino, a confirmação não fecha a folha.
+        await page.goto('/envelopes');
+        await page.getByRole('button', { name: /^Notificações/ }).first().click();
+        const sheet = page.getByRole('dialog', { name: 'Notificações' });
+        await sheet.getByRole('button', { name: 'Excluir' }).click();
+        await answer('Cancelar');
+        await sheet.getByRole('button', { name: 'Excluir' }).click();
+        await answer('Excluir');
+        await expect(sheet.getByText('Nenhuma notificação por aqui')).toBeVisible();
+    });
 
 test('nome com emoji: as iniciais ficam inteiras e a assinatura é salva, e a janela diz o que foi recusado', async ({ visit }) => {
     const page = await visit(DESKTOP);

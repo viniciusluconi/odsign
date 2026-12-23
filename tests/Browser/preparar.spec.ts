@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { DESKTOP, expect, test } from './support';
+import { DESKTOP, PHONE, expect, test } from './support';
 import { card, enter, newEnvelope, newOwner, sideways } from './telas';
 
 /** Preparar: o que a pessoa digita não se perde, e o erro fica com quem errou. */
@@ -68,6 +68,27 @@ test('o erro continua com a pessoa ao remover, e o rascunho guarda o e-mail pela
     await page.goto(`${url}/preparar`);
     await expect(card(page, 'Caio Três').getByRole('textbox', { name: 'E-mail' })).toHaveValue('caio@');
 });
+
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: excluir um documento do rascunho pede confirmação`, async ({ visit }) => {
+        const owner = await newOwner();
+        const page = await visit(screen);
+        await enter(page, owner, `${await newEnvelope(owner)}/preparar`);
+        const remove = page.getByRole('button', { name: 'Excluir contrato.pdf' });
+        const dialog = page.getByRole('dialog', { name: 'Excluir o documento?' });
+        await remove.click();
+        await expect(dialog.getByText('contrato.pdf')).toBeVisible();
+        expect(await sideways(page)).toBe(0);
+        await dialog.getByRole('button', { name: 'Cancelar' }).click();
+        await expect(dialog).toHaveCount(0);
+        await page.reload();
+        await remove.click();
+        await dialog.getByRole('button', { name: 'Excluir', exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(remove).toHaveCount(0);
+        await page.reload();
+        await expect(page.getByText('Enviar documentos')).toBeVisible();
+    });
 
 test('cinquenta pessoas: a lista está cheia, e o botão diz por quê', async ({ visit }) => {
     const owner = await newOwner();

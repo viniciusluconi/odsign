@@ -15,6 +15,27 @@ test('mensagem com um link comprido: a página fica na largura do celular, com o
     await expect(signButton(page)).toBeInViewport({ ratio: 1 });
 });
 
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: a mensagem longa vem recolhida, e a curta não`, async ({ visit }) => {
+        const message = `Olá, tudo bem?\n${'Leia com calma cada cláusula do contrato antes de assinar.\n'.repeat(40)}Um abraço, Rita.`;
+        const page = await visit(screen);
+        await page.goto((await sendEnvelope({ attrs: { message } }))[0]);
+        const sheet = page.locator('[data-page="1"]');
+        const more = page.getByRole('button', { name: 'Ver mensagem inteira' });
+        await expect(more).toBeVisible();
+        await expect(sheet).toBeInViewport();
+        expect(await sideways(page)).toBe(0);
+        await more.click();
+        await expect(more).toHaveCount(0);
+        await expect(sheet).not.toBeInViewport();
+        await page.getByText('Um abraço, Rita.').scrollIntoViewIfNeeded();
+
+        await page.goto((await sendEnvelope({ attrs: { message: 'Olá! Segue o contrato.\nQualquer dúvida, é só responder.' } }))[0]);
+        await expect(page.getByText('Segue o contrato.')).toBeVisible();
+        await expect(sheet).toBeVisible();
+        await expect(more).toHaveCount(0);
+    });
+
 test('leitor de tela: o texto de cada página vem antes do botão Assinar', async ({ visit }) => {
     const [link] = await sendEnvelope({ documents: ['contrato-teste.pdf', 'digitalizado-fax-g4.pdf'] });
     const page = await visit(DESKTOP);
@@ -37,6 +58,22 @@ test('quem só visualiza: a barra diz para ler e concluir, sem falar em campos',
     await expect(page.getByText(/Você preencheu/)).toHaveCount(0);
     await expect(signButton(page)).toHaveText('Concluir');
 });
+
+for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${name}: quem só visualiza não tem Recusar; quem aprova tem`, async ({ visit }) => {
+        const [viewer, approver] = await sendEnvelope({ people: [{ type: 'viewer' }, { sign_as: ['approve'] }] });
+        const page = await visit(screen);
+        const items = page.getByRole('menuitem');
+        for (const [link, texts] of [[viewer, ['Terminar mais tarde']], [approver, ['Terminar mais tarde', 'Recusar assinatura']]] as const) {
+            await page.goto(link);
+            await page.getByRole('button', { name: 'Outras ações' }).click();
+            await expect(items).toHaveText([...texts]);
+        }
+        await page.goto(viewer);
+        await page.getByRole('button', { name: 'termo de uso' }).first().click();
+        await expect(page.getByRole('dialog')).toContainText('Você pode solicitar uma cópia em papel ao remetente.');
+        expect(await sideways(page)).toBe(0);
+    });
 
 test('campos no celular: a folga em volta vale como toque, e a rubrica pequena fica só com o ícone', async ({ visit }) => {
     const field = { page: 1, x: 60, width: 140, height: 18, required: false };

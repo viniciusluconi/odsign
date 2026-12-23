@@ -30,12 +30,11 @@ const props = defineProps<{
     withInitials?: boolean;
 }>();
 const allowed = computed<Mode[]>(() => (props.modes?.length ? props.modes : ['style', 'draw', 'upload']));
+/** Assinatura na tela: o nome é o que o remetente informou, e o documento sai com ele; aqui, só para conferir. */
 const drawOnly = computed(() => allowed.value.length === 1 && allowed.value[0] === 'draw');
 const fullName = ref(props.name);
 const ini = ref(props.initials || makeInitials(props.name));
 const tab = ref<Mode>(allowed.value.includes(props.preferred?.type as Mode) ? (props.preferred!.type as Mode) : allowed.value[0]);
-// Assinatura na tela: as iniciais (usadas só em campos de envelopes antigos) acompanham o nome.
-watch(fullName, (n) => drawOnly.value && (ini.value = makeInitials(n) || ini.value));
 const font = ref(props.preferred?.font ?? SIGNATURE_FONTS[0].key);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const drawn = ref(false);
@@ -146,10 +145,11 @@ defineExpose({ produce, kept });
 
 <template>
     <div>
-        <p class="mb-4 text-sm">{{ kept ? 'Esta é a assinatura que você já desenhou. Use-a ou desenhe de novo.' : drawOnly ? 'Confirme seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
-        <div v-if="!kept" class="grid gap-x-4 gap-y-6" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
+        <p class="mb-4 text-sm">{{ kept ? 'Esta é a assinatura que você já desenhou. Use-a ou desenhe de novo.' : drawOnly ? 'Confira seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
+        <p v-if="drawOnly" class="text-sm text-on-surface-variant">No documento, seu nome sai como <b class="font-medium break-words text-on-surface">{{ name }}</b>. Se estiver errado, peça a quem enviou para corrigir.</p>
+        <div v-else-if="!kept" class="grid gap-x-4 gap-y-6 sm:grid-cols-[1fr_140px]">
             <UiInput id="sig-name" v-model="fullName" label="Nome completo" required maxlength="150" />
-            <UiInput v-if="!drawOnly" id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
+            <UiInput id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
         </div>
         <UiTabs
             v-if="allowed.length > 1"

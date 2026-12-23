@@ -75,8 +75,8 @@ function toggle(event: MouseEvent) {
 function onDoc(e: MouseEvent) {
     const t = e.target as Node;
     if (!open.value || docked() || trigger.value?.contains(t) || panel.value?.contains(t)) return;
-    // Menus e dicas abertos a partir do painel ficam no <body>.
-    if ((t as HTMLElement).closest?.('[role="menu"], [role="tooltip"]')) return;
+    // Menus, dicas e a confirmação do Excluir abertos a partir do painel ficam no <body>.
+    if ((t as HTMLElement).closest?.('[role="menu"], [role="tooltip"], .ods-modal-backdrop')) return;
     hide();
 }
 function onKey(e: KeyboardEvent) {

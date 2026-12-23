@@ -105,6 +105,12 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Quem enviou perdeu o acesso (excluído, bloqueado ou em outra conta): os avisos do envelope no sino vão ao administrador ativo mais antigo da conta | `docs/modulos/central-de-notificacoes.md` |
 | 23/12/2026 | A DigiCert emite o carimbo do tempo também quando a FreeTSA está desligada (antes, só quando ela falhava, e os envelopes saíam sem carimbo) | `docs/integracoes/freetsa.md` |
 | 23/12/2026 | Textos do WhatsApp: o modelo de documento concluído diz comprovante, no lugar de certificado, e o pedido de assinatura perde o código de 12 letras, que a Meta lia como código de acesso. Vão à Meta com nome novo, e os aprovados seguem valendo até a troca em Superadmin › WhatsApp › Mensagens | `docs/integracoes/whatsapp.md` |
+| 23/12/2026 | Quem só visualiza ou recebe uma cópia não pode mais recusar: a recusa encerra o envelope de todos e fica só com quem assina, aprova ou testemunha | `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | Preparar guarda o rascunho sozinho (destinatários, assunto, mensagem e opções, também pela metade): voltar, recarregar ou fechar a aba não perde o que foi digitado; só o texto Salvo no cabeçalho, sem botão novo nem registro na trilha, e nunca na correção de um envelope enviado nem no modelo | `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | Foto do documento pessoal ou selfie recusada 3 vezes seguidas: junto do Tentar de novo, a sugestão de fundo escuro e o nome e o e-mail de quem enviou; captura, molduras e passos sem mudança | `docs/modulos/auth-selfie.md`, `docs/modulos/auth-document.md` |
+| 23/12/2026 | Dicas da câmera: limpar a lente, documento sobre uma superfície escura e o que fotografar na frente e no verso de um passaporte | `docs/modulos/auth-document.md` |
+| 23/12/2026 | Assinatura na tela: o nome aparece só como texto, igual ao que sai no documento, com a orientação de pedir a correção a quem enviou; excluir um documento do rascunho pede confirmação | `docs/modulos/auth-document.md`, `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | Excluir uma notificação e Excluir lidas pedem confirmação; na página de assinatura, a mensagem longa de quem enviou aparece recolhida, com Ver mensagem inteira | `docs/modulos/central-de-notificacoes.md`, `docs/modulos/envelopes-send.md` |
 
 ## Decisões substituídas
 

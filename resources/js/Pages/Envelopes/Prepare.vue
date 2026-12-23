@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, UploadFilled, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, X, Mail, MessageSquareText, SendFilled, Contact, FilePlus2, Plus, Lock, Clock, Sparkles, ChevronDown } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
@@ -31,6 +31,7 @@ import { scrollToElement } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
 import { bytes, pageList } from '@/lib/format';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
+import { sessionExpired, useDraftSave } from '@/composables/useDraftSave';
 import { useFeature } from '@/composables/useFeature';
 import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
@@ -67,6 +68,8 @@ const props = defineProps<{
      * que restam no mês e a leitura em curso ou a última.
      */
     ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null; extraction: AiExtraction | null } | null;
+    /** Rascunho guardado sozinho (null no modelo e na correção de um envelope enviado). */
+    draft?: { version: string; opened: string } | null;
 }>();
 
 /** Pessoa sugerida pela IA (RecipientExtractor::normalize): os dados lidos e conferidos, o motivo e o trecho. */
@@ -174,7 +177,7 @@ const defaultChannel: 'email' | 'whatsapp' = !isTemplate && props.whatsapp?.avai
 /** Forma de envio de um destinatário salvo: sem e-mail nem celular ainda (função de um modelo, rascunho), a padrão. */
 function savedChannel(r: EnvelopeInfo['recipients'][number]) {
     const emailToken = r.auth_method === 'email' || !!r.auth_methods?.includes('email');
-    if (!r.email && !r.phone) return emailToken ? ('email' as const) : defaultChannel;
+    if (!r.email && !r.phone && !r.phone_draft) return emailToken ? ('email' as const) : defaultChannel;
     return r.channel ?? (r.email ? ('email' as const) : ('whatsapp' as const));
 }
 /**
@@ -204,7 +207,7 @@ const form = reactive({
         ? props.envelope.recipients.map((r): RecipientForm => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code,
-              channel: savedChannel(r), phone: phoneFieldValue(r.phone),
+              channel: savedChannel(r), phone: phoneFieldValue(r.phone) || (r.phone_draft ?? ''),
               // Sem forma gravada (rascunho ou modelo anterior à opção): o código pelo celular para abrir vira o token na assinatura.
               auth_methods: r.auth_methods?.length ? [...r.auth_methods] : [r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature')],
               // Sem a opção gravada (rascunho ou modelo anterior a ela): marcada, como para quem entra agora.
@@ -220,20 +223,20 @@ const form = reactive({
 });
 
 /** A lista antes de "Sou o único signatário": desmarcar a devolve como estava. */
-let listBefore: { recipients: RecipientForm[]; order: boolean } | null = null;
+const listBefore = shallowRef<{ recipients: RecipientForm[]; order: boolean } | null>(null);
 const onlySigner = computed({
     get: () => form.recipients.length === 1 && form.recipients[0].email === page.props.auth.user?.email,
     set: (v: boolean) => {
         if (v) {
             const u = page.props.auth.user!;
-            listBefore = { recipients: form.recipients, order: form.signing_order_enabled };
+            listBefore.value = { recipients: form.recipients, order: form.signing_order_enabled };
             // A própria pessoa que envia não entra nos contatos.
             form.recipients = [{ ...blank(1), name: u.name, email: u.email, channel: 'email', save_contact: false }];
             form.signing_order_enabled = false;
-        } else if (listBefore) {
-            form.recipients = listBefore.recipients;
-            form.signing_order_enabled = listBefore.order;
-            listBefore = null;
+        } else if (listBefore.value) {
+            form.recipients = listBefore.value.recipients;
+            form.signing_order_enabled = listBefore.value.order;
+            listBefore.value = null;
         } else addRecipient();
     },
 });
@@ -541,13 +544,15 @@ async function upload(files: FileList | File[] | null) {
     const tooBig = list.filter((f) => f.size > MAX_UPLOAD_BYTES);
     tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
     uploading.value = true;
+    await autosave.hold();
     let added = 0;
     try {
         for (const f of list.filter((x) => x.size <= MAX_UPLOAD_BYTES)) {
             const fd = new FormData();
             fd.append('files[]', f);
             try {
-                const res = await http<{ documents: DocumentInfo[]; subject: string | null }>(route('documents.store', props.envelope.id), 'POST', fd);
+                const res = await http<{ documents: DocumentInfo[]; subject: string | null; versions: [string, string] }>(route('documents.store', props.envelope.id), 'POST', fd);
+                autosave.moved(res.versions);
                 documents.value.push(...res.documents);
                 added += res.documents.length;
                 if (!form.subject && res.subject) form.subject = res.subject;
@@ -559,6 +564,7 @@ async function upload(files: FileList | File[] | null) {
     } finally {
         uploading.value = false;
         dragOver.value = false;
+        autosave.release();
     }
     void measureRooms();
 }
@@ -589,13 +595,23 @@ function roomNotice(d: DocumentInfo): string | null {
     const what = !initials.length ? 'o carimbo do ODSign fica' : stamp.length ? `o carimbo do ODSign e ${initialsLabel} ficam` : `${initialsLabel} ficam`;
     return `Sem espaço em branco ${d.pages === 1 ? 'na página' : pages.length === 1 ? `na página ${pages[0]}` : `nas páginas ${pageList(pages)}`}: ${what} só na trilha de assinaturas.`;
 }
-async function removeDoc(d: DocumentInfo) {
-    try {
-        await http(route('documents.destroy', [props.envelope.id, d.id]), 'DELETE');
-        documents.value = documents.value.filter((x) => x.id !== d.id);
-    } catch (e) {
-        toast((e as Error).message, 'error');
-    }
+function removeDoc(d: DocumentInfo) {
+    ask({
+        title: 'Excluir o documento?',
+        details: [{ label: 'Documento', value: d.name }],
+        body: `O documento sai do ${isTemplate ? 'modelo' : 'envelope'} de vez. Não dá para desfazer.`,
+        confirm: 'Excluir',
+        danger: true,
+        run: async (done) => {
+            try {
+                await http(route('documents.destroy', [props.envelope.id, d.id]), 'DELETE');
+                documents.value = documents.value.filter((x) => x.id !== d.id);
+            } catch (e) {
+                toast((e as Error).message, 'error');
+            }
+            done();
+        },
+    });
 }
 async function moveDoc(i: number, dir: -1 | 1) {
     const j = i + dir;
@@ -680,7 +696,7 @@ function payload(extra: Record<string, boolean>) {
                 whatsapp_auth: false,
                 sms_auth: false,
                 // Código de acesso: só espaços conta como "não digitado" (mantém o atual); "Remover código" envia nulo.
-                ...(r.access_code?.trim() ? { access_code: r.access_code.trim() } : r.clearCode ? { access_code: null } : {}),
+                ...(r.access_code?.trim() ? { access_code: r.access_code.trim() } : r.clearCode || !r.has_access_code ? { access_code: null } : {}),
             };
         }),
         ...extra,
@@ -706,7 +722,8 @@ async function focusFirstError() {
         if (el && el.matches('input, textarea, select, button')) el.focus({ preventScroll: true });
     }, 250);
 }
-function save(send: boolean, confirmed = false) {
+async function save(send: boolean, confirmed = false) {
+    if (saving.value) return;
     if (send && !validate()) {
         toast('Revise os campos destacados.', 'error');
         void focusFirstError();
@@ -718,7 +735,8 @@ function save(send: boolean, confirmed = false) {
     }
     confirmOpen.value = false;
     saving.value = true;
-    router.put(route('envelopes.update', props.envelope.id), payload(send ? { send: true } : { close: true }) as any, {
+    const from = await autosave.hold();
+    router.put(route('envelopes.update', props.envelope.id), { ...payload(send ? { send: true } : { close: true }), ...from } as any, {
         onError: (errs) => {
             errors.value = Object.fromEntries(Object.entries(errs as Record<string, string>).map(([key, message]) => {
                 const [, index, field] = key.match(/^recipients\.(\d+)\.(.+)$/) ?? [];
@@ -729,17 +747,30 @@ function save(send: boolean, confirmed = false) {
         },
         // Nenhuma falha troca Preparar por outra tela: o que a pessoa digitou continua aqui.
         onHttpException: ({ status, data }) => {
-            if (status === 401) toast('Sua sessão expirou. Entre de novo e tente outra vez: o que você digitou continua aqui.', 'error', { label: 'Entrar', run: () => window.open(route('login'), '_blank', 'noopener') }, 30_000);
+            if (status === 401) sessionExpired();
             else toast((data as { props?: { message?: string } } | undefined)?.props?.message || httpProblem(status), 'error');
             return false;
         },
-        onFinish: () => (saving.value = false),
+        onFinish: () => {
+            saving.value = false;
+            autosave.release();
+        },
     });
 }
 /** Descartar exclui de vez (sem Desfazer): confirma antes; o servidor redireciona para a lista (de envelopes ou de modelos). */
 const { request: confirmRequest, ask } = useConfirm();
 function discard() {
-    ask(confirmDeleteEnvelope(props.envelope, { template: isTemplate }));
+    const request = confirmDeleteEnvelope(props.envelope, { template: isTemplate });
+    ask({
+        ...request,
+        run: async (done) => {
+            await autosave.hold();
+            request.run(() => {
+                done();
+                autosave.release();
+            });
+        },
+    });
 }
 // ---------------------------------------------------------------- WhatsApp e SMS da plataforma
 const whatsappOn = computed(() => !isTemplate && !!props.whatsapp?.available);
@@ -971,11 +1002,33 @@ const keptSignatures = computed(() => form.recipients.filter((r) => r.locked));
 const sendLabel = computed(() => (isTemplate ? 'Salvar modelo' : props.envelope.status === 'correct' ? 'Enviar correções' : 'Enviar para assinatura'));
 const discardLabel = isTemplate ? 'Descartar modelo' : 'Descartar rascunho';
 const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.status === 'correct' ? 'Correção do envelope' : 'Preparar envelope' }]);
+// ---------------------------------------------------------------- rascunho guardado sozinho
+const autosave = useDraftSave<typeof form>({
+    draft: () => props.draft ?? null,
+    envelope: props.envelope.id,
+    user: page.props.auth.user!.id,
+    // "Sou o único signatário" marcado agora: a lista de antes ainda pode voltar, e guardar a apagaria do servidor.
+    body: (leaving) => {
+        const { recipients, ...rest } = payload({});
+        return listBefore.value && !leaving ? rest : { ...rest, recipients };
+    },
+    // Um nome pela metade viraria outra pessoa a cada pausa, e os campos dela (modelo) perderiam o que já tinham.
+    busy: () => uploading.value || !!document.activeElement?.id.startsWith('rname-'),
+    adopt: () => {
+        const sent = [...form.recipients];
+        return (ids) => ids.forEach((id, i) => sent[i] && (sent[i].id = id));
+    },
+    form: () => form,
+    restore: (left) => Object.assign(form, left, { recipients: left.recipients.map((r) => ({ ...r, key: `n${++seq}` })) }),
+});
 </script>
 
 <template>
     <Head :title="isTemplate ? 'Modelo' : 'Preparar envelope'" />
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
+        <template #status>
+            <p v-if="autosave.label.value" class="text-sm text-on-surface-variant">{{ autosave.label.value }}</p>
+        </template>
         <template #actions>
             <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o exclui depois de anulado. -->
             <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="18" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
@@ -986,6 +1039,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
             <div class="ods-frame ods-frame--focus py-6 lg:py-8">
                 <UiAlert v-if="envelope.status === 'correct'" tone="accent" class="mb-6" title="Corrigindo um envelope enviado">
                     Ninguém consegue assinar enquanto a correção está aberta.<template v-if="documentsLocked"> Quem já assinou e os documentos ficam como estão.</template><template v-else-if="keptSignatures.length"> Quem já assinou fica como está.</template> Ao enviar as correções, quem ainda não assinou recebe um novo convite.
+                </UiAlert>
+                <UiAlert v-if="autosave.conflict.value" tone="warning" class="mb-6" :title="autosave.conflict.value">
+                    O que você mudar aqui não é mais guardado sozinho. Recarregue para ver como ele está.
+                    <template #action><UiButton variant="link" class="shrink-0" @click="autosave.fresh">Recarregar</UiButton></template>
                 </UiAlert>
                 <UiAlert v-if="errors.envelope" tone="danger" class="mb-6" title="Não foi possível enviar">{{ errors.envelope }}</UiAlert>
                 <!-- Limite do mês: só quando faltam poucos (o administrador vê o caminho para resolver). -->

@@ -489,6 +489,10 @@ class SigningService
     public function decline(Recipient $r, string $reason): void
     {
         $this->assertCanAct($r);
+        // Só quem assina, aprova ou testemunha recusa: a recusa encerra o envelope de todos.
+        if (! $r->signs()) {
+            throw ValidationException::withMessages(['reason' => 'Só quem assina pode recusar o documento. Em caso de dúvida, fale com quem enviou.']);
+        }
         $e = $r->envelope;
         DB::transaction(function () use ($r, $e, $reason) {
             $e->lockStatus();
