@@ -87,6 +87,11 @@ class SigningService
         if (in_array($r->status, ['sent', 'created'], true) && $this->state($r) === 'sign') {
             $e = $r->envelope;
             $envelopeDelivered = DB::transaction(function () use ($r, $e) {
+                // O envelope é travado antes da pessoa, como em finish() e ao anular: ao contrário, um esperaria pelo outro.
+                // Anulado ou em correção nesse meio-tempo, a abertura não muda nada.
+                if (! in_array($e->lockStatus(), ['sent', 'delivered'], true)) {
+                    return null;
+                }
                 // Primeira abertura uma vez só: duas aberturas simultâneas (duas abas, ou o antivírus do e-mail
                 // conferindo o link) não repetem o aviso "visualizou" ao remetente nem o registro na trilha.
                 $now = now();
@@ -246,8 +251,10 @@ class SigningService
         if ($r->tax_id === $digits) {
             return;
         }
-        $r->update(['tax_id' => $digits]);
-        $this->audit->log($r->envelope, 'tax_id_informed', "{$r->name} informou o ".TaxId::label($digits).' '.TaxId::mask($digits).' para assinar', $r, ['kind' => TaxId::kind($digits)]);
+        $this->whileSigning($r, function () use ($r, $digits) {
+            $r->update(['tax_id' => $digits]);
+            $this->audit->log($r->envelope, 'tax_id_informed', "{$r->name} informou o ".TaxId::label($digits).' '.TaxId::mask($digits).' para assinar', $r, ['kind' => TaxId::kind($digits)]);
+        });
     }
 
     public function saveField(Recipient $r, Field $field, ?string $value): Field
@@ -261,7 +268,7 @@ class SigningService
         if ($value !== null && $value !== '' && $msg = $this->validationError($field, $value)) {
             throw ValidationException::withMessages(['value' => $msg]);
         }
-        $field->update(['value' => $value, 'filled_at' => $value ? now() : null]);
+        $this->whileSigning($r, fn () => $field->update(['value' => $value, 'filled_at' => $value ? now() : null]));
 
         return $field;
     }
@@ -675,9 +682,9 @@ class SigningService
     }
 
     /**
-     * Grava uma prova de quem está assinando (foto, arquivo, desenho) só se ainda for a vez dela. Conferir uma foto ou
-     * receber um arquivo leva alguns segundos, e nesse meio-tempo a pessoa pode ter assinado em outro aparelho, ou o
-     * remetente anulado ou corrigido: depois disso, nenhuma prova muda. O envelope fica travado enquanto grava, como em
+     * Grava o que é de quem está assinando (foto, arquivo, desenho, CPF, campo) só se ainda for a vez dela. Conferir uma
+     * foto ou receber um arquivo leva alguns segundos, e nesse meio-tempo a pessoa pode ter assinado em outro aparelho, ou
+     * o remetente anulado ou corrigido: depois disso, nenhuma prova muda. O envelope fica travado enquanto grava, como em
      * finish(), e duas gravações ao mesmo tempo entram uma depois da outra.
      *
      * @template T

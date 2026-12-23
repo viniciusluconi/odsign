@@ -7,6 +7,9 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\SigningService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\Concerns\TestPlans;
@@ -93,5 +96,48 @@ class SigningPageTest extends TestCase
         $this->from(route('signing.show', $ana))->post(route('signing.consent', $ana))->assertRedirect(route('signing.show', $ana))->assertSessionHasErrors('envelope');
         $this->assertNotContains('consented', $this->trail($env));
         $this->assertNull($env->recipients()->orderBy('id')->first()->consent_at);
+    }
+
+    /** Outro aparelho, com a página aberta antes: o que ele tinha a caminho não entra depois que a pessoa assinou. */
+    public function test_nothing_typed_elsewhere_changes_after_the_signature(): void
+    {
+        [$env, [$ana]] = $this->envelope($this->person('Ana', 'ana@example.com', null, ['require_tax_id' => true]), $this->person('Beto', 'beto@example.com'));
+        $r = $env->recipients()->orderBy('id')->first();
+        $field = $env->fields()->create(['document_id' => $env->documents()->value('id'), 'recipient_id' => $r->id, 'type' => 'text', 'page' => 1, 'x' => 60, 'y' => 300, 'width' => 90, 'height' => 20, 'required' => false, 'validation' => 'none', 'value' => 'antes']);
+        $this->post(route('signing.consent', $ana));
+        $this->postJson(route('signing.tax-id', $ana), ['tax_id' => '529.982.247-25'])->assertOk();
+        $other = Recipient::with('envelope')->find($r->id);
+        $this->post(route('signing.finish', $ana))->assertSessionHasNoErrors();
+
+        $signing = app(SigningService::class);
+        foreach ([fn () => $signing->saveTaxId($other, '111.444.777-35'), fn () => $signing->saveField($other, $field, 'depois')] as $late) {
+            $this->assertThrows($late, ValidationException::class, 'Este documento não está disponível para assinatura.');
+            $other->forceFill(['status' => 'delivered', 'tax_id' => null])->syncOriginal();
+        }
+        $this->assertSame(['52998224725', 'antes'], [$r->fresh()->tax_id, $field->fresh()->value]);
+    }
+
+    /** O envelope é travado antes da pessoa em toda parte: abrir o link enquanto ele é anulado não trava nem muda nada. */
+    public function test_opening_locks_the_envelope_first_and_changes_nothing_in_one_voided_meanwhile(): void
+    {
+        [$env] = $this->envelope($this->person('Ana', 'ana@example.com'));
+        $open = function () use ($env): array {
+            $r = Recipient::with('envelope')->where('envelope_id', $env->id)->sole();
+            $tables = [];
+            DB::listen(function ($q) use (&$tables) {
+                preg_match('/^(?:select "status"|update).*?"(envelopes|recipients)"/', $q->sql, $m) && $tables[] = $m[1];
+            });
+            app(SigningService::class)->open($r);
+
+            return [$tables, $r->fresh()->status];
+        };
+        $stale = Recipient::with('envelope')->where('envelope_id', $env->id)->sole();
+        $env->update(['status' => 'voided']);
+        app(SigningService::class)->open($stale);
+        $this->assertSame(['sent', 'voided'], [$stale->fresh()->status, $env->fresh()->status]);
+        $this->assertNotContains('opened', $this->trail($env));
+
+        $env->update(['status' => 'sent']);
+        $this->assertSame([['envelopes', 'recipients', 'envelopes'], 'delivered'], $open());
     }
 }
