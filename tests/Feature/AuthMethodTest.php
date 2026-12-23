@@ -663,7 +663,7 @@ class AuthMethodTest extends TestCase
         Process::assertNothingRan();
         $this->assertSame([null, 'cnh'], [$docs[0]->recognized_type, $docs[0]->document_type]);
         $this->assertSame([], $docs[0]->analysis['recognition']['markers']);
-        $this->assertStringContainsString('Frente do documento pessoal de Maria Teste fotografada pela câmera do navegador (CNH)', AuditEvent::where('action', 'identity_document_captured')->orderBy('id')->value('description'));
+        $this->assertStringContainsString('Frente do documento pessoal de Maria Teste fotografada pela câmera do navegador (tipo informado: CNH)', AuditEvent::where('action', 'identity_document_captured')->orderBy('id')->value('description'));
 
         $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
         $env->refresh();
@@ -673,7 +673,7 @@ class AuthMethodTest extends TestCase
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
         $this->assertStringContainsString('Anexos', $html);
         $this->assertStringContainsString('CNH · frente', $html);
-        $this->assertStringContainsString('Documento pessoal (CNH): frente e verso fotografados pela câmera do navegador', $html);
+        $this->assertStringContainsString('Documento pessoal (tipo informado: CNH): frente e verso fotografados pela câmera do navegador', $html);
         // Pela página, a foto no tamanho de sempre (a maior é só a do WhatsApp).
         $this->assertStringNotContainsString('class="img wa"', $html);
         $this->assertStringContainsString('fotografado pela câmera do navegador em', $html);

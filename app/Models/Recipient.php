@@ -244,7 +244,7 @@ class Recipient extends Model
             'sms' => 'assinatura confirmada por token enviado por SMS',
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
             'document' => $this->documentSides(),
-            'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
+            'selfie' => 'selfie com o documento pessoal fotografada pela '.str_replace(' do navegador', '', $this->selfie()?->cameraLabel() ?? 'câmera'),
             'whatsapp_sign' => $byWhatsApp ? 'assinatura pelo botão Assinar no WhatsApp, confirmada com o CPF e o aceite no próprio WhatsApp' : 'assinatura confirmada pelo link pessoal',
         }, $this->authMethods())) ?: null;
         if ($this->requiresTaxId() && $this->tax_id) {
@@ -553,9 +553,8 @@ class Recipient extends Model
     {
         $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
         $front = $docs->firstWhere('side', 'front');
-        $type = $front?->typeLabel();
+        $type = $front?->declaredLabel();
 
-        // O texto não é lido desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
         $camera = ($front?->analysis['capture']['source'] ?? null) === 'whatsapp' ? 'pela câmera do celular, no WhatsApp' : 'pela câmera do navegador';
 
         $what = $docs->firstWhere('side', 'back') || ! $front ? 'frente e verso fotografados' : 'lado com a foto fotografado';
@@ -572,14 +571,16 @@ class Recipient extends Model
         return $single ? 'documento pessoal (o lado com a foto) fotografado pela câmera' : 'documento pessoal (frente e verso) fotografado pela câmera';
     }
 
-    /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */
     protected function selfieEvidence(): string
     {
-        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
-        $selfie = $docs->firstWhere('side', 'selfie');
-        $type = $selfie ? ($selfie->recognized_type ? $selfie->typeLabel().' reconhecido pelo texto impresso' : $selfie->typeLabel()) : null;
+        $selfie = $this->selfie();
 
-        return 'Selfie com o documento pessoal'.($type ? " ({$type})" : '').': rosto e documento fotografados juntos pela câmera frontal do navegador, com o rosto detectado na moldura e o documento ao lado';
+        return 'Selfie com o documento pessoal'.($selfie ? " ({$selfie->declaredLabel()})" : '').': rosto e documento fotografados juntos pela '.($selfie?->cameraLabel() ?? 'câmera do navegador').', com o rosto detectado na moldura e o documento ao lado';
+    }
+
+    protected function selfie(): ?IdentityDocument
+    {
+        return ($this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get())->firstWhere('side', 'selfie');
     }
 
     public function identityDocuments(): HasMany

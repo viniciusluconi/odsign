@@ -191,6 +191,28 @@ class CameraCaptureTest extends TestCase
         $this->assertSame(1, RecipientAttachment::count());
     }
 
+    // ---------------------------------------------------------------- limites e trilha
+
+    public function test_trail_says_front_camera_only_when_it_was_and_the_type_as_informed(): void
+    {
+        foreach (['user' => 'câmera frontal do navegador', 'environment' => 'câmera do navegador'] as $facing => $camera) {
+            [$e, $r, $token] = $this->link('selfie');
+            $this->send($token, 'selfie', $this->image('selfie_pele_clara'), ['facing' => $facing], 'cnh')->assertJson(['accepted' => true, 'recognized' => 'CNH']);
+            $this->post(route('signing.finish', $token))->assertSessionHasNoErrors();
+            $texts = [
+                AuditEvent::where('envelope_id', $e->id)->where('action', 'identity_document_captured')->value('description'),
+                $r->fresh()->authEvidence(),
+                view('pdf.certificate', ['envelope' => $e->fresh(), 'mode' => 'trail', 'completedAt' => now()])->render(),
+            ];
+            foreach ($texts as $text) {
+                $this->assertStringContainsString("pela {$camera}", $text);
+                $this->assertStringContainsString('tipo informado: CNH', $text);
+                $this->assertSame($facing === 'user', str_contains($text, 'frontal'));
+            }
+            $this->assertSame($facing === 'user', str_contains($r->fresh()->methodLabel(), 'frontal'));
+        }
+    }
+
     // ---------------------------------------------------------------- a página (tests/Browser/camera.spec.ts confere na tela)
 
     public function test_every_capture_screen_keeps_a_way_out(): void

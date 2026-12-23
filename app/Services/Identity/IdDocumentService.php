@@ -497,7 +497,7 @@ class IdDocumentService
             // Com o envelope travado e a pessoa ainda na vez dela: a foto que estava em conferência quando ela assinou em outro
             // aparelho não troca a da assinatura. Duas fotos do mesmo lado ao mesmo tempo (computador e celular, ou dois
             // toques) entram uma depois da outra, e a segunda substitui a primeira.
-            [$doc, $old] = app(SigningService::class)->whileSigning($r, function () use ($r, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request, $origin, $client) {
+            [$doc, $old] = app(SigningService::class)->whileSigning($r, function () use ($r, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request, $origin) {
                 $old = $r->identityDocuments()->where('side', $side)->first();
                 $old?->delete();
                 $doc = $r->identityDocuments()->create([
@@ -514,13 +514,12 @@ class IdDocumentService
                     'ip' => $origin ? ($origin['ip'] ?? null) : $request?->ip(),
                     'user_agent' => substr((string) ($origin ? ($origin['user_agent'] ?? '') : $request?->userAgent()), 0, 1000),
                 ]);
-                $camera = ($client['source'] ?? null) === 'whatsapp' ? 'pela câmera do WhatsApp' : 'pela câmera do navegador';
                 $what = match ($side) {
-                    'back' => "Verso do documento pessoal de {$r->name} fotografado {$camera}",
-                    'selfie' => "Selfie de {$r->name} com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado",
-                    default => "Frente do documento pessoal de {$r->name} fotografada {$camera}",
+                    'back' => "Verso do documento pessoal de {$r->name} fotografado",
+                    'selfie' => "Selfie de {$r->name} com o documento pessoal tirada",
+                    default => "Frente do documento pessoal de {$r->name} fotografada",
                 };
-                $this->audit->log($r->envelope, 'identity_document_captured', "{$what} ({$doc->typeLabel()})", $r, [
+                $this->audit->log($r->envelope, 'identity_document_captured', "{$what} pela {$doc->cameraLabel()}".($side === 'selfie' ? ', com o rosto detectado e o documento ao lado' : '')." ({$doc->declaredLabel()})", $r, [
                     'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],
                 ], $sha);
 

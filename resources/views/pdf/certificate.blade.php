@@ -343,7 +343,7 @@
                                 @if ($i > 0)<td class="gap"></td>@endif
                                 <td class="c{{ $wa ? ' wa' : '' }}">
                                     <table><tr><td class="img{{ $wa ? ' wa' : '' }}">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
-                                    <div class="cap">{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
+                                    <div class="cap">{{ $doc->declaredLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
                                 </td>
                             @endforeach
                             @if ($sides->count() === 1)<td class="gap"></td>@if ($wa)<td></td>@else<td class="c"></td>@endif @endif
@@ -353,12 +353,12 @@
             @endif
             @foreach ($selfies as $doc)
                 <div class="anx">
-                    <div class="w">Selfie com documento · {{ $r->name }} <span>· tirada pela câmera frontal do navegador em {{ $at($doc->created_at) }}</span></div>
+                    <div class="w">Selfie com documento · {{ $r->name }} <span>· tirada pela {{ $doc->cameraLabel() }} em {{ $at($doc->created_at) }}</span></div>
                     <table class="fotos">
                         <tr>
                             <td class="c">
                                 <table><tr><td class="img alta">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif</td></tr></table>
-                                <div class="cap">Selfie · {{ $doc->typeLabel() }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
+                                <div class="cap">Selfie · {{ $doc->declaredLabel() }} · SHA-256 {{ Trail::shortHash($doc->sha256) }}</div>
                             </td>
                             <td class="gap"></td><td class="c"></td>
                         </tr>

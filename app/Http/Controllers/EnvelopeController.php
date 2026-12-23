@@ -288,7 +288,7 @@ class EnvelopeController extends Controller
                 'id' => $d->id,
                 'side' => $d->side,
                 'side_label' => $d->sideLabel(),
-                'type_label' => $d->typeLabel(),
+                'type_label' => $d->declaredLabel(),
                 'sha256' => $d->sha256,
                 'captured_at' => Presenter::date($d->created_at),
                 'url' => route('envelopes.identity', [$envelope->id, $d->id]),
