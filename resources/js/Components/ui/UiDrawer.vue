@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { X } from '@/icons';
-import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useDialogFocus, useDialogFoot } from '@/composables/useDialogFocus';
 
 /**
  * Painel lateral modal do Material 3 à direita (`--drawer-w`, 480 px; `wide`, 640 px; no celular, a tela toda), com os
@@ -13,6 +13,8 @@ defineProps<{ title?: string; wide?: boolean }>();
 const open = defineModel<boolean>('open', { default: false });
 const panel = ref<HTMLElement | null>(null);
 const { trapTab } = useDialogFocus(panel, open);
+const foot = ref<HTMLElement | null>(null);
+useDialogFoot(foot);
 
 function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -33,7 +35,7 @@ function onKey(e: KeyboardEvent) {
                     </header>
                     <div class="ods-drawer-body"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
-                    <footer v-if="$slots.footer"><slot name="footer" /></footer>
+                    <footer v-if="$slots.footer" ref="foot"><slot name="footer" /></footer>
                 </aside>
             </div>
         </Transition>

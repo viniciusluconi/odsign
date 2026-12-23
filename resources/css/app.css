@@ -196,9 +196,15 @@
         transform: none;
     }
 
-    /* Avisos rápidos (UiToaster): acima de qualquer barra fixa de baixo (seleção em lote, Assinar, Preparar no celular). */
+    /* Avisos rápidos (UiToaster): acima de qualquer barra fixa de baixo (seleção em lote, Assinar, Preparar no celular) e, no
+       celular, dos botões da janela aberta. */
     .ods-toaster {
         bottom: calc(max(var(--ods-selection-height, 0px), var(--ods-bottom-bar, 0px)) + 1rem);
+    }
+    @media (max-width: 639px) {
+        .ods-toaster {
+            bottom: calc(max(var(--ods-selection-height, 0px), var(--ods-bottom-bar, 0px), var(--ods-dialog-foot, 0px)) + 1rem);
+        }
     }
 
     /* Área de toque de 40 px sem mudar o desenho (controles de 32 px). */

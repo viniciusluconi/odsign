@@ -103,6 +103,27 @@ test('janela aberta: a página de trás não rola, no toque nem com o mouse', as
     expect(await width()).toBe(before);
 });
 
+test('no celular, o aviso fica acima dos botões da janela, e o texto comprido dentro dele', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(SMALL_PHONE);
+    const url = await newEnvelope(owner, { people: [{ name: 'sindico.administrativo@residencialjardimdasacacias.com.br' }], send: true });
+    await enter(page, owner, url);
+    await page.getByRole('button', { name: 'Reenviar' }).tap();
+    const toast = page.locator('.ods-snackbar');
+    await expect(toast).toBeVisible();
+    await page.getByRole('button', { name: /^Mais ações para/ }).tap();
+    await page.getByRole('menuitem', { name: 'Anular' }).tap();
+    const action = page.getByRole('dialog').getByRole('button', { name: 'Anular' });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(async () => {
+        const [box, button] = [(await toast.boundingBox())!, (await action.boundingBox())!];
+        expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+    }).toPass({ timeout: 3_000 });
+    const [text, close] = [toast.locator('.ods-snackbar-text'), toast.getByRole('button', { name: 'Fechar o aviso' })];
+    expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await text.boundingBox())!.x + (await text.boundingBox())!.width).toBeLessThanOrEqual((await close.boundingBox())!.x);
+});
+
 test('o link copiado: fechar a janela devolve o foco ao botão que a abriu', async ({ visit }) => {
     const owner = await newOwner();
     const page = await visit({ ...DESKTOP, permissions: ['clipboard-write'] });

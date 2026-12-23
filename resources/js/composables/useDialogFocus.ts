@@ -107,3 +107,20 @@ export function useDialogFocus(panel: Ref<HTMLElement | null>, open: Ref<boolean
 
     return { trapTab };
 }
+
+const feet = new Set<HTMLElement>();
+/** No celular, os avisos rápidos ficam acima dos botões da janela aberta: a altura do rodapé dela vai em --ods-dialog-foot. */
+export function useDialogFoot(foot: Ref<HTMLElement | null>) {
+    const measure = () => document.documentElement.style.setProperty('--ods-dialog-foot', `${Math.max(0, ...[...feet].map((el) => el.offsetHeight))}px`);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    const change = (el: HTMLElement | null, before?: HTMLElement | null) => {
+        observer?.disconnect();
+        if (before) feet.delete(before);
+        if (el) {
+            feet.add(el);
+            observer?.observe(el);
+        } else measure();
+    };
+    watch(foot, change, { flush: 'post' });
+    onBeforeUnmount(() => foot.value && change(null, foot.value));
+}

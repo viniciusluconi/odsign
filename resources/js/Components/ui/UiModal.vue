@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { X } from '@/icons';
-import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useDialogFocus, useDialogFoot } from '@/composables/useDialogFocus';
 
 /**
  * Janela do Firebase (raio 16, surface, elevação 4, 24 px de respiro, título 20/28 500 e o X de 40 no canto, sobre o véu de
@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'l
 const open = defineModel<boolean>('open', { default: false });
 const panel = ref<HTMLElement | null>(null);
 const { trapTab } = useDialogFocus(panel, open);
+const foot = ref<HTMLElement | null>(null);
+useDialogFoot(foot);
 const body = ref<HTMLElement | null>(null);
 
 /** Folga em volta do campo focado ao rolar o corpo: a borda e o halo do foco (4 px) aparecem inteiros. */
@@ -94,7 +96,7 @@ function onKey(e: KeyboardEvent) {
                     </header>
                     <div ref="body" class="ods-modal-body" @focusin="scheduleReveal"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
-                    <footer v-if="$slots.footer"><slot name="footer" /></footer>
+                    <footer v-if="$slots.footer" ref="foot"><slot name="footer" /></footer>
                 </div>
             </div>
         </Transition>
