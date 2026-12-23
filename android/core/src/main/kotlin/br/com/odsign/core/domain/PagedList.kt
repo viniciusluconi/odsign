@@ -26,6 +26,9 @@ data class PagedList<T, K : Any>(
     fun first(key: K, slice: Slice<T>): PagedList<T, K> =
         if (key == wanted) PagedList(slice.items, wanted, key, slice.next) else this
 
+    /** A mesma lista pedida de novo, com as páginas que já tinha; se a tela já quer outra, não vale mais. */
+    fun replacedBy(fresh: PagedList<T, K>): PagedList<T, K> = if (fresh.wanted == wanted) fresh else this
+
     fun asking(cursor: String): PagedList<T, K> = copy(asked = cursor)
 
     fun more(key: K, cursor: String, slice: Slice<T>, id: (T) -> Any): PagedList<T, K> {

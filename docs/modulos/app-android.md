@@ -68,7 +68,7 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 
 | iPhone | Android | Por quê |
 |---|---|---|
-| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a `ModalNavigationDrawer` do M3 por cima da página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
+| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a mesma gaveta, que também empurra a página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
 | SF Pro com o Dynamic Type | Google Sans Flex (a mesma fonte variável do web), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
 | Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |

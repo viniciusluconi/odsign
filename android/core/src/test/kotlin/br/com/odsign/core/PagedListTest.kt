@@ -54,6 +54,17 @@ class PagedListTest {
         assertEquals(all, all.failed("rascunhos"))
     }
 
+    /** Voltar à lista: as páginas que já estavam nela vêm de novo, se a tela ainda quer a mesma. */
+    @Test
+    fun theSameListAskedAgainReplacesTheWholeOne() {
+        val old = PagedList<Int, String>().wanting("todos").first("todos", slice(1..20, "2")).asking("2").more("todos", "2", slice(21..40, "3"))
+        val fresh = PagedList<Int, String>().wanting("todos").first("todos", slice(0..19, "2")).asking("2").more("todos", "2", slice(19..39, "3"))
+        assertEquals((0..39).toList(), old.replacedBy(fresh).items)
+        assertEquals("e continua de onde parou", "3", old.replacedBy(fresh).nextToAsk)
+        val completed = old.wanting("concluídos")
+        assertEquals("a tela já quer outra", completed, completed.replacedBy(fresh))
+    }
+
     /** Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista. */
     @Test
     fun refreshWhileTheNextPageLoads() {

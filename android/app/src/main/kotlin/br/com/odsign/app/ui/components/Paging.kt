@@ -45,12 +45,19 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
     /** Só depois de uma resposta boa: com erro ou carregando, a lista vazia não quer dizer nada. */
     val isEmpty: Boolean get() = list.answered && items.isEmpty()
 
-    suspend fun reload(app: AppModel, key: K) {
+    /** Ao voltar para a mesma lista, as páginas que já estavam nela vêm de novo, e a pessoa continua onde estava. */
+    suspend fun reload(app: AppModel, key: K, fromTheTop: Boolean = false) {
         val another = list.loaded != key
+        val shown = if (another || fromTheTop) 0 else items.size
         list = list.wanting(key)
         loading = another
         try {
-            list = list.first(key, fetch(app, key, null))
+            var fresh = PagedList<T, K>().wanting(key).first(key, fetch(app, key, null))
+            while (fresh.items.size < shown) {
+                val cursor = fresh.nextToAsk ?: break
+                fresh = fresh.asking(cursor).more(key, cursor, fetch(app, key, cursor), id)
+            }
+            list = list.replacedBy(fresh)
             error = null
             moreError = null
             // Vale no próximo desenho: a carga não espera a lista aparecer nem o dedo que a arrasta.
@@ -70,7 +77,7 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
         val key = list.wanted ?: return
         refreshing = true
         try {
-            reload(app, key)
+            reload(app, key, fromTheTop = true)
         } finally {
             refreshing = false
         }

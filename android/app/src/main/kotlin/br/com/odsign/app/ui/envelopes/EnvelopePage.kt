@@ -207,6 +207,8 @@ fun EnvelopePage(app: AppModel, id: String) {
                         .padding(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    // A atualização falhou: o que está embaixo é de antes.
+                    model.error?.let { error -> Callout(error, actionTitle = "Tentar de novo", action = { scope.launch { model.load(app) } }) }
                     Header(
                         detail, model.busy,
                         onSign = ::sign, onResend = { confirmResend = true }, onDownload = { share(EnvelopeFile.SIGNED) },
