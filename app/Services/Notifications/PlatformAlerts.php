@@ -17,6 +17,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\Sms\SmsProviders;
 use App\Support\Dates;
 use App\Support\SignupOrigin;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -187,6 +188,28 @@ class PlatformAlerts
                 'name' => $template->name, 'status' => $template->status, 'status_label' => WhatsappTemplate::STATUS_LABELS[$template->status] ?? $template->status, 'reason' => $reason,
             ], 'whatsapp_template', $template->id, "template:{$template->id}:{$template->status}:".now()->toDateString(), once: true);
         });
+    }
+
+    /**
+     * A Meta avisou que vai recusar ou mudar a categoria de um modelo (WhatsAppService::categoryChange), em geral 24 h antes: um
+     * aviso por modelo, categoria e data.
+     */
+    public function whatsappTemplateWarned(WhatsappTemplate $template, string $category, ?CarbonInterface $at): void
+    {
+        $this->templateCategory($template, $category, 'warned:'.($at ?? now())->toDateString(), ['before' => true, 'at' => $at?->toIso8601String()]);
+    }
+
+    /** A Meta mudou a categoria de um modelo (pelo webhook ou na sincronização): um aviso por modelo, categoria e dia. */
+    public function whatsappTemplateReclassified(WhatsappTemplate $template): void
+    {
+        $this->templateCategory($template, (string) $template->category, 'done:'.now()->toDateString());
+    }
+
+    /** @param  array<string, mixed>  $data */
+    protected function templateCategory(WhatsappTemplate $template, string $category, string $key, array $data = []): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_template', $data + ['name' => $template->name, 'category' => $category],
+            'whatsapp_template', $template->id, "template:{$template->id}:{$category}:{$key}", once: true));
     }
 
     /**

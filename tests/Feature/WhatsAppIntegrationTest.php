@@ -10,11 +10,13 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappCode;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifier;
 use App\Services\SendingCapabilities;
 use App\Services\WhatsApp\MetaApiException;
@@ -26,6 +28,7 @@ use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -316,6 +319,43 @@ class WhatsAppIntegrationTest extends TestCase
         $this->signedPost($tpl(['message_template_id' => 9002, 'message_template_name' => 'odsign_convite', 'message_template_language' => 'pt-BR', 'previous_category' => 'UTILITY', 'new_category' => 'MARKETING'], 'template_category_update'))->assertOk();
         $this->assertSame('MARKETING', $t->fresh()->category);
         $this->assertNotNull(Setting::get('whatsapp.webhook_last_at'));
+    }
+
+    /** O aviso prévio da Meta chega à equipe enquanto dá para mudar o modelo: uma vez por modelo e situação. */
+    public function test_template_that_meta_will_refuse_or_reclassify_reaches_the_team_once(): void
+    {
+        $this->whatsappReady();
+        $team = User::factory()->superadmin()->create();
+        $other = User::factory()->create();
+        $t = WhatsappTemplate::where('name', 'odsign_convite')->first();
+        $post = fn (array $value, string $field = 'template_category_update') => $this->signedPost(json_encode(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => $field,
+            'value' => $value + ['message_template_id' => 9002, 'message_template_name' => 'odsign_convite', 'message_template_language' => 'pt-BR']]]]]]))->assertOk();
+        $bell = fn () => UserNotification::where('user_id', $team->id)->where('type', 'platform.whatsapp_template')->orderBy('id')->get()
+            ->map(fn (UserNotification $n) => NotificationCatalog::present($n))->map(fn (array $n) => $n['title'].' | '.$n['body'])->all();
+
+        $at = Carbon::parse('2026-12-24 13:00:00', 'UTC')->timestamp;
+        for ($i = 0; $i < 3; $i++) {
+            $post(['new_category' => 'UTILITY', 'correct_category' => 'AUTHENTICATION', 'category_update_timestamp' => $at]);
+        }
+        $this->assertSame(['A Meta vai recusar ou reclassificar o modelo de WhatsApp “odsign_convite” | Para ela, o texto é da categoria Autenticação. Mude o texto antes de 24/12/2026 10:00, para as ações que usam o modelo não pararem.'], $bell());
+        $this->assertSame('A Meta vai recusar este modelo ou reclassificá-lo para Autenticação em 24/12/2026 10:00.', $t->fresh()->status_detail);
+
+        // Outra categoria, a mudança feita (pelo webhook ou na leitura de hora em hora) e a recusa: cada situação, um aviso.
+        $post(['new_category' => 'UTILITY', 'correct_category' => 'MARKETING']);
+        $post(['previous_category' => 'UTILITY', 'new_category' => 'MARKETING']);
+        app(WhatsAppService::class)->upsertTemplate(['id' => '9002', 'name' => 'odsign_convite', 'language' => 'pt_BR', 'category' => 'MARKETING', 'status' => 'APPROVED']);
+        $post(['event' => 'REJECTED', 'reason' => 'INCORRECT_CATEGORY'], 'message_template_status_update');
+        $post(['event' => 'REJECTED', 'reason' => 'INCORRECT_CATEGORY'], 'message_template_status_update');
+        $this->assertSame([
+            'A Meta vai reclassificar o modelo de WhatsApp “odsign_convite” | Para ela, o texto é da categoria Marketing. Mude o texto antes, para as ações que usam o modelo não pararem.',
+            'A Meta reclassificou o modelo de WhatsApp “odsign_convite” | Agora ele é da categoria Marketing. Confira as ações que usam o modelo.',
+            'Modelo de WhatsApp “odsign_convite” rejeitado | Motivo: Categoria incorreta. As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.',
+        ], array_slice($bell(), 1));
+        $this->assertSame(0, UserNotification::where('user_id', $other->id)->count());
+
+        // Meses depois, com outra data, é outro aviso.
+        $post(['new_category' => 'MARKETING', 'correct_category' => 'AUTHENTICATION', 'category_update_timestamp' => $at + 90 * 86400]);
+        $this->assertCount(5, $bell());
     }
 
     // ---------------------------------------------------------------- confirmação do celular

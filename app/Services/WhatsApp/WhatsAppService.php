@@ -1149,7 +1149,9 @@ class WhatsAppService
 
     /**
      * Reclassificação de categoria: o aviso prévio (24 h) traz correct_category e new_category = categoria atual;
-     * a mudança feita traz previous_category e new_category.
+     * a mudança feita traz previous_category e new_category. O modelo com texto de Autenticação pode ser recusado, em vez de
+     * só trocar de categoria. A equipe é avisada no sino enquanto dá para mudar o texto; a mudança feita, pelo próprio modelo
+     * (WhatsappTemplate).
      */
     protected function categoryChange(array $value): void
     {
@@ -1158,8 +1160,11 @@ class WhatsAppService
             return;
         }
         if (! empty($value['correct_category'])) {
-            $when = isset($value['category_update_timestamp']) ? ' em '.Dates::dateTime(Carbon::createFromTimestamp((int) $value['category_update_timestamp'])) : '';
-            $t->update(['status_detail' => 'A Meta vai reclassificar este modelo para '.(WhatsappTemplate::CATEGORY_LABELS[strtoupper((string) $value['correct_category'])] ?? $value['correct_category']).$when.'.']);
+            $category = strtoupper((string) $value['correct_category']);
+            $at = isset($value['category_update_timestamp']) ? Carbon::createFromTimestamp((int) $value['category_update_timestamp']) : null;
+            $t->update(['status_detail' => 'A Meta vai '.($category === 'AUTHENTICATION' ? 'recusar este modelo ou reclassificá-lo' : 'reclassificar este modelo')
+                .' para '.(WhatsappTemplate::CATEGORY_LABELS[$category] ?? $category).($at ? ' em '.Dates::dateTime($at) : '').'.']);
+            app(PlatformAlerts::class)->whatsappTemplateWarned($t, $category, $at);
 
             return;
         }

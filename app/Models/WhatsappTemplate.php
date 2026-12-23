@@ -47,10 +47,13 @@ class WhatsappTemplate extends Model
 
     protected static function booted(): void
     {
-        // Rejeitado, pausado ou desativado pela Meta (webhook ou sincronização): aviso no sino da equipe.
+        // Rejeitado, pausado, desativado ou reclassificado pela Meta (webhook ou sincronização): aviso no sino da equipe.
         static::updated(function (WhatsappTemplate $t) {
             if ($t->wasChanged('status')) {
                 app(PlatformAlerts::class)->whatsappTemplate($t);
+            }
+            if ($t->wasChanged('category')) {
+                app(PlatformAlerts::class)->whatsappTemplateReclassified($t);
             }
         });
     }

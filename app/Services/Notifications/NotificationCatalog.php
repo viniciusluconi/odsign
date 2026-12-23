@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\WhatsappTemplate;
 use App\Services\SignupService;
 use App\Support\Dates;
 use Carbon\Carbon;
@@ -120,7 +121,7 @@ class NotificationCatalog
         'platform.sms_paused' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageSquareText', 'tone' => 'warning',
             'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
         'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
-            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
+            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem, mudou a categoria dele ou avisou que vai mudar.'],
         'platform.whatsapp_quality' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
             'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
         'platform.whatsapp_qr' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
@@ -474,7 +475,7 @@ class NotificationCatalog
                 'body' => self::clip((string) ($v['reason'] ?? ''), 160) ?: 'Os envios seguem pelo próximo provedor da ordem.',
                 'url' => self::path('superadmin.sms.index'),
             ],
-            'platform.whatsapp_template' => [
+            'platform.whatsapp_template' => ! empty($v['category']) ? self::templateCategory($v) : [
                 'title' => 'Modelo de WhatsApp “'.($v['name'] ?? '').'” '.mb_strtolower((string) ($v['status_label'] ?? 'alterado')),
                 'body' => self::join([! empty($v['reason']) ? 'Motivo: '.self::sentence(self::clip((string) $v['reason'], 140)) : null, 'As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.']),
                 'url' => self::path('superadmin.whatsapp.index', ['tab' => 'templates']),
@@ -534,6 +535,31 @@ class NotificationCatalog
             ],
             default => ['title' => 'Notificação'],
         };
+    }
+
+    /**
+     * Modelo do WhatsApp que a Meta mudou de categoria ou, com "before", avisou que vai mudar ou recusar.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, body: string, url: string|null, tone: string}
+     */
+    protected static function templateCategory(array $v): array
+    {
+        $category = WhatsappTemplate::CATEGORY_LABELS[$v['category']] ?? $v['category'];
+        $model = 'o modelo de WhatsApp “'.($v['name'] ?? '').'”';
+        $url = self::path('superadmin.whatsapp.index', ['tab' => 'templates']);
+
+        return ! empty($v['before']) ? [
+            'title' => 'A Meta vai '.($v['category'] === 'AUTHENTICATION' ? 'recusar ou ' : '')."reclassificar {$model}",
+            'body' => "Para ela, o texto é da categoria {$category}. Mude o texto antes".(! empty($v['at']) ? ' de '.Dates::dateTime((string) $v['at']) : '').', para as ações que usam o modelo não pararem.',
+            'url' => $url,
+            'tone' => 'warning',
+        ] : [
+            'title' => "A Meta reclassificou {$model}",
+            'body' => "Agora ele é da categoria {$category}. Confira as ações que usam o modelo.",
+            'url' => $url,
+            'tone' => 'warning',
+        ];
     }
 
     /** Caminho relativo da rota (o front navega pelo Inertia); rota que não existe mais vira aviso sem link. */
