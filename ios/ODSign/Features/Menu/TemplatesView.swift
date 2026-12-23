@@ -451,7 +451,7 @@ struct UseTemplateView: View {
                                 if fill.channel == .email {
                                     OutlinedField("E-mail", text: $fill.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "use-email-\(fill.id)")
                                 } else {
-                                    OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
+                                    OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0, previous: fill.phone) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
                                 }
                             }
                         })

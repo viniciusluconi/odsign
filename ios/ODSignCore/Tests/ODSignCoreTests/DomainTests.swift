@@ -242,4 +242,33 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(recipient.channel, .whatsapp)
         XCTAssertEqual(recipient.authMethod, .selfie)
     }
+
+    /// Corrigir no meio do número: o texto que a pessoa digitou não é trocado, e o cursor do iPhone fica no lugar.
+    func testFixingTheMiddleOfThePhone() {
+        XCTAssertEqual("11987654321".reduce("") { PhoneNumber.typing($0 + String($1), previous: $0) }, "(11) 98765-4321")
+        XCTAssertEqual(PhoneNumber.typing("(11) 9865-4321", previous: "(11) 98765-4321"), "(11) 9865-4321", "apagou o 7")
+        XCTAssertEqual(PhoneNumber.typing("(11) 98065-4321", previous: "(11) 9865-4321"), "(11) 98065-4321", "digitou o 0 no lugar")
+        XCTAssertEqual(PhoneNumber.typing("(11) 987654321", previous: "(11) 98765-4321"), "(11) 987654321", "apagou o traço")
+        XCTAssertEqual(PhoneNumber.typing("(11) 987065-4321", previous: "(11) 98765-4321"), "(11) 98765-4321", "a mais no meio não empurra o último")
+        XCTAssertEqual(PhoneNumber.typing("(11) 98765-432", previous: "(11) 98765-4321"), "(11) 9876-5432", "no fim, a máscara de sempre")
+        XCTAssertEqual(PhoneNumber.typing("5531998765431", previous: "(11) 98765-4321"), "(31) 99876-5431", "colou por cima")
+        XCTAssertEqual(PhoneNumber.typing("+351912345671", previous: "(11) 98765-4321"), "+351912345671")
+        for ddd in 11...99 where !"\(ddd)".contains("0") {
+            XCTAssertEqual("55\(ddd)987654321".reduce("") { PhoneNumber.typing($0 + String($1), previous: $0) }, "(\(ddd)) 98765-4321", "com o 55 do país")
+        }
+    }
+
+    /// As caixas do código: sem cursor à vista, cada algarismo entra no fim, e colar um código inteiro troca o que havia.
+    func testOneTimeCode() {
+        func typed(_ input: String, _ previous: String) -> String { OneTimeCode.typed(input, previous: previous, length: 6) }
+        XCTAssertEqual(typed("1", ""), "1")
+        XCTAssertEqual(typed("1a", "1"), "1")
+        XCTAssertEqual(typed("12534", "1234"), "12345", "a tecla caiu no meio")
+        XCTAssertEqual(typed("134", "1234"), "123", "apagou no meio")
+        XCTAssertEqual(typed("1234567", "123456"), "123456", "a mais, com o código completo")
+        XCTAssertEqual(typed("987 654", ""), "987654")
+        XCTAssertEqual(typed("123987654", "123"), "987654")
+        XCTAssertEqual(typed("654321", "123456"), "654321", "trocou o que estava selecionado")
+        XCTAssertEqual(typed("", "123456"), "")
+    }
 }

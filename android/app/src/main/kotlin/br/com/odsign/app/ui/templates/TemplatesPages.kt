@@ -51,6 +51,7 @@ import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
 import br.com.odsign.app.ui.components.PagedModel
+import br.com.odsign.app.ui.components.PhoneField
 import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.SegmentedControl
@@ -254,10 +255,7 @@ fun TemplatePage(app: AppModel, id: String) {
                                 capitalization = KeyboardCapitalization.None, autoCorrect = false, error = errors["recipients.$index.email"], testTag = "role-$index-email",
                             )
                         } else {
-                            OdsTextField(
-                                input.phone, { input.phone = PhoneNumber.typing(it) }, "Celular com DDD", keyboardType = KeyboardType.Phone,
-                                error = errors["recipients.$index.phone"], testTag = "role-$index-phone",
-                            )
+                            PhoneField(input.phone, { input.phone = it }, "Celular com DDD", error = errors["recipients.$index.phone"], testTag = "role-$index-phone")
                         }
                     }
                 }

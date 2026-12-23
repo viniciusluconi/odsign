@@ -248,7 +248,7 @@ struct ContactEditorView: View {
                     }
                     OutlinedField("Nome", text: $input.name, error: errors["name"], content: .name, capitalization: .words, identifier: "contact-name")
                     OutlinedField("E-mail (opcional)", text: $input.email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "contact-email")
-                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
+                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0, previous: input.phone) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
                     OutlinedField("CPF ou CNPJ (opcional)", text: $input.taxId, error: errors["tax_id"], keyboard: .numbersAndPunctuation, capitalization: .characters, identifier: "contact-tax-id")
                     OutlinedField("Empresa (opcional)", text: $input.company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "contact-company")
                     if contact != nil {
