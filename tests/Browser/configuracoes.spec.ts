@@ -120,6 +120,15 @@ test('Voltar do navegador abre o filtro das Notificações e a aba da API que es
     await expect(current('Aplicativos conectados')).toBeVisible();
 });
 
+test('Desfazer de Marcar todas como lidas devolve uma caixa com mais de 500 avisos', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, { notifications: 1100 }, '/notificacoes');
+    await page.getByRole('button', { name: 'Marcar todas como lidas' }).click();
+    await expect(page.getByText('1.100 notificações marcadas como lidas.')).toBeVisible();
+    await page.getByRole('button', { name: 'Desfazer' }).click();
+    await expect.poll(() => page.evaluate(async () => (await (await fetch('/notificacoes/resumo', { headers: { Accept: 'application/json' } })).json()).unread)).toBe(1100);
+});
+
 test('equipe grande: uma página por vez, com a pesquisa', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await enter(page, { users: 30 }, '/configuracoes/usuarios');
