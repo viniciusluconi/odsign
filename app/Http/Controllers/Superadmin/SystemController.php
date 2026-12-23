@@ -101,7 +101,7 @@ class SystemController extends Controller
                 // Do cache do aplicativo, só o que se refaz sozinho: ele também guarda códigos de entrada, prévias de envio em
                 // massa e pausas de provedores, que se perderiam no meio.
                 Artisan::call('optimize:clear', ['--except' => 'cache']);
-                Cache::forget('settings.all');
+                Cache::memo()->forget('settings.all');
                 $features->flush();
                 break;
             case 'restart-workers':
