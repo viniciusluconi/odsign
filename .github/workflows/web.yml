@@ -145,11 +145,13 @@ jobs:
       - name: Testes
         run: npm run e2e
 
-      - name: Telas das falhas
+      - name: Telas e registro das falhas
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: navegador
-          path: tests/Browser/.saida
+          path: |
+            tests/Browser/.saida
+            tests/Browser/.app/storage/logs
           include-hidden-files: true
           retention-days: 7

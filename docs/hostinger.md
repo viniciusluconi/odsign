@@ -44,6 +44,7 @@ do painel; o `install.sh` avisa se faltar alguma.
 2. **PHP**: hPanel › Avançado › Configuração do PHP › versão 8.3. As extensões que o `install.sh` confere (pdo_mysql,
    gd, intl, zip, bcmath, mbstring, fileinfo, dom, xml, curl, openssl) vêm ligadas por padrão. Em Opções do PHP, ponha
    `max_input_vars` em 10000: no padrão (1.000), um envio de 50 pessoas com campos pela API volta com 422 (`CompleteForm`).
+   Deixe o JIT do OPcache desligado (o padrão): com ele, o QR Code do comprovante falha e nenhum envelope conclui.
 3. **Pacote**: `bash scripts/hostinger/build-release.sh` (aqui ou no GitHub Actions) gera
    `dist/odsign-hostinger.tar.gz` com o código, o `.git`, o `vendor` e o `public/build`.
 4. **`.env` inicial**: copie `scripts/hostinger/env.example`, preencha `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`

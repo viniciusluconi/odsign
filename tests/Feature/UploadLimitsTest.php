@@ -40,6 +40,7 @@ class UploadLimitsTest extends TestCase
         $full = 50 * $perPerson + 9 * EnvelopeApiController::MAX_FIELDS + 10;
         $this->assertGreaterThan($full, (int) $php['max_input_vars']);
         $this->assertSame((int) $php['max_input_vars'], $waf('MODSEC_ARGUMENTS_LIMIT'));
+        $this->assertSame('disable', $php['opcache.jit'], 'com o JIT, o QR Code do comprovante falha e nenhum envelope conclui (npm run e2e usa este arquivo)');
     }
 
     public function test_the_api_and_the_apps_tell_the_limit_of_the_whole_request(): void
