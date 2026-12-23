@@ -1010,6 +1010,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                         <p v-if="d.restricted" class="ods-list-detail">A restrição de edição deste PDF não vai para o documento assinado.</p>
+                                        <p v-if="d.digitally_signed" class="ods-list-detail">Este PDF já tem assinatura digital, e ela não vale no documento assinado. O arquivo original fica guardado na página do envelope.</p>
                                         <p v-if="roomNotice(d)" class="ods-list-detail">{{ roomNotice(d) }}</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->

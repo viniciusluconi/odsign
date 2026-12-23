@@ -91,6 +91,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 22/12/2026 | Nome do destinatário em Preparar: as sugestões acham o contato sem diferença de acentos e com as palavras em qualquer ordem (`NameSearch`, também na lista de Contatos, na busca global e nos apps), só pelo nome quando o texto tem só letras, com o e-mail e o celular embaixo do nome; depois dos contatos, quem já recebeu envelopes, também só com celular e pela API (o administrador, de toda a conta; os demais, dos próprios envios); sem ninguém com o nome, nada abre | `docs/modulos/contacts.md` |
 | 22/12/2026 | Chat, assistente e central de ajuda do Libredesk desligados por enquanto, por configuração e com o código mantido para religar; a ajuda passa a ser o Fale conosco do site | `docs/integracoes/atendimento.md`, `docs/site-e-ajuda.md` |
 | 23/12/2026 | Carimbo e rubricas nunca por cima do conteúdo: sem espaço em branco na página, ficam só na trilha, com o número das páginas, e Preparar avisa antes do envio | `docs/modulos/provas-do-envelope.md` |
+| 23/12/2026 | PDF que já tem assinatura digital: aviso em Preparar de que ela não vale no documento assinado, e o arquivo enviado, intacto, para quem enviou baixar na página do envelope | `docs/modulos/provas-do-envelope.md` |
 
 ## Decisões substituídas
 

@@ -376,7 +376,7 @@ final class Trail
     protected const DOWNLOADS = [
         'final' => 'documento assinado', 'signed' => 'documento assinado', 'combined' => 'documento assinado',
         'original' => 'documento original', 'package' => 'trilha completa em ZIP', 'certificate' => 'comprovante de conclusão',
-        'timestamp' => 'carimbo do tempo',
+        'timestamp' => 'carimbo do tempo', 'uploaded' => 'arquivo enviado, com a assinatura digital',
     ];
 
     /**

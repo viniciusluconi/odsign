@@ -196,6 +196,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::put('/envelopes/{envelope}/documentos/ordem', [DocumentController::class, 'reorder'])->name('documents.reorder');
     Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('/envelopes/{envelope}/documentos/{document}/enviado', [DocumentController::class, 'uploaded'])->name('documents.uploaded');
     Route::get('/envelopes/{envelope}/documentos/{document}/espaco', [DocumentController::class, 'room'])->middleware('throttle:60,1')->name('documents.room');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 

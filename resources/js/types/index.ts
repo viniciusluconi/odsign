@@ -56,6 +56,8 @@ export interface DocumentInfo {
     size: number;
     /** O PDF enviado não deixava editar, copiar ou imprimir: a restrição não passa para o documento assinado. */
     restricted: boolean;
+    /** O PDF enviado já tinha assinatura digital, que não vale no documento assinado: quem enviou baixa o arquivo como veio. */
+    digitally_signed: boolean;
     url: string;
 }
 

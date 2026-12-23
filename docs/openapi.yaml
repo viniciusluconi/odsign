@@ -371,6 +371,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -534,6 +535,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -675,6 +677,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -886,6 +889,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1285,6 +1289,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1490,6 +1495,7 @@ paths:
                           h: 841.89
                       size: 184233
                       restricted: false
+                      digitally_signed: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -2872,6 +2878,9 @@ components:
         restricted:
           type: "boolean"
           description: "O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`)."
+        digitally_signed:
+          type: "boolean"
+          description: "O PDF enviado já tinha assinatura digital. Ela deixa de valer no documento assinado; o arquivo enviado fica guardado como veio, para quem enviou baixar na página do envelope."
         url:
           type: "string"
           description: "Endereço no app (exige login). Para baixar pela API, use os downloads."

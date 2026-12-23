@@ -120,6 +120,12 @@ número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
 Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
 propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica
 guardado (`documents.original_path`), sem download, e o `LEIA-ME.txt` do pacote diz que ele tem outro SHA-256.
+
+**PDF que já tem assinatura digital (23/12/2026).** Montar o documento assinado muda o arquivo, e a assinatura digital que veio nele deixa
+de valer. O envio reconhece esses PDFs (`PdfService::isDigitallySigned`, `documents.digitally_signed`), Preparar avisa na linha do
+documento, e a página do envelope oferece **Arquivo com a assinatura digital**: os bytes enviados, só para quem gerencia o envelope
+(`documents.uploaded`), com o download no histórico. O Documento original continua sendo o PDF que quem assina viu. Os documentos
+enviados antes disso não têm a marca.
 Os documentos guardados antes de 22/12/2026 ainda têm essas partes no arquivo: elas saem na hora de entregar, na página de quem
 assina e no envelope novo feito de um modelo assim (`PdfService::delivered`, 23/12/2026).
 

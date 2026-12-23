@@ -150,9 +150,10 @@ class EnvelopeService
             throw $e;
         }
 
-        if ($protection === 'restricted') {
-            // Só um aviso para quem envia, em Preparar: nunca impede o envio.
-            rescue(fn () => $doc->forceFill(['restricted' => true])->save());
+        $notices = array_filter(['restricted' => $protection === 'restricted', 'digitally_signed' => PdfService::isDigitallySigned($file->getRealPath())]);
+        if ($notices) {
+            // Só avisos para quem envia, em Preparar: nunca impedem o envio.
+            rescue(fn () => $doc->forceFill($notices)->save());
         }
 
         // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
@@ -1208,6 +1209,7 @@ class EnvelopeService
                     'mime' => $d->mime, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes,
                     ...($bytes === $stored ? ['size' => $d->size, 'sha256' => $d->sha256] : ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)]),
                     ...($d->restricted ? ['restricted' => true] : []),
+                    ...($d->digitally_signed ? ['digitally_signed' => true] : []),
                 ])->id;
             }
 

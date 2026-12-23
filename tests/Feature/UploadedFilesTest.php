@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Trail;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -316,6 +317,39 @@ class UploadedFilesTest extends TestCase
         } finally {
             @unlink($strict);
         }
+    }
+
+    /** A assinatura digital do arquivo não vale no documento assinado: quem envia é avisado e baixa o arquivo como mandou (23/12/2026). */
+    public function test_a_digitally_signed_pdf_warns_and_keeps_the_file_as_it_came(): void
+    {
+        $signed = function (string $value): string {
+            $pdf = new SamplePdf;
+            $sig = $pdf->add("<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached {$value} /Contents <3000> >>");
+            $field = $pdf->add("<< /Type /Annot /Subtype /Widget /FT /Sig /T (Assinatura) /V {$sig} 0 R /Rect [0 0 0 0] /F 132 >>");
+            $pdf->catalog['AcroForm'] = "<< /Fields [{$field} 0 R] /SigFlags 3 >>";
+
+            return $pdf->page(SamplePdf::contract(), annots: [$field])->bytes();
+        };
+        $original = $signed('/ByteRange [0 840 960 240]');
+        $this->upload($original, 'Contrato já assinado.pdf')->assertOk()->assertJsonPath('documents.0.digitally_signed', true);
+        $this->upload($signed(''), 'campo por assinar.pdf')->assertOk()->assertJsonPath('documents.0.digitally_signed', false);
+        $this->get(route('envelopes.prepare', $this->envelope))->assertInertia(fn ($p) => $p->where('envelope.documents.0.digitally_signed', true)->where('envelope.documents.1.digitally_signed', false));
+        [$doc, $blank] = $this->envelope->documents()->get()->all();
+
+        $download = $this->get(route('documents.uploaded', [$this->envelope, $doc]))->assertOk();
+        $this->assertSame($original, $download->getContent());
+        $this->assertStringContainsString('ja assinado-enviado.pdf', (string) $download->headers->get('Content-Disposition'));
+        $event = $this->envelope->auditEvents()->where('action', 'downloaded')->sole();
+        $this->assertStringContainsString('transferiu o documento (arquivo enviado, com a assinatura digital)', Trail::describe($event, $this->envelope));
+        // Os outros arquivos enviados podem trazer o que quem assina não viu: seguem sem download.
+        $this->get(route('documents.uploaded', [$this->envelope, $blank]))->assertNotFound();
+
+        // A cópia do envelope leva o aviso e o arquivo; quem não gerencia o envelope não baixa.
+        $this->post(route('envelopes.duplicate', $this->envelope))->assertRedirect();
+        $copy = Envelope::where('id', '!=', $this->envelope->id)->firstOrFail();
+        $this->assertSame($original, $this->get(route('documents.uploaded', [$copy, $copy->documents()->first()]))->assertOk()->getContent());
+        $colleague = User::factory()->create(['account_id' => $this->envelope->account_id, 'role' => 'member']);
+        $this->actingAs($colleague)->get(route('documents.uploaded', [$this->envelope, $doc]))->assertForbidden();
     }
 
     public function test_a_pdf_with_only_restrictions_goes_in_and_the_sender_is_told(): void

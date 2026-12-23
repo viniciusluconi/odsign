@@ -727,6 +727,7 @@ class OpenApiSpec
                     'page_sizes' => ['type' => 'array', 'description' => 'Tamanho de cada página em pontos PDF (A4 = 595 × 842).', 'items' => ['type' => 'object', 'properties' => ['w' => ['type' => 'number'], 'h' => ['type' => 'number']]]],
                     'size' => ['type' => 'integer', 'description' => 'Tamanho do PDF em bytes.'],
                     'restricted' => ['type' => 'boolean', 'description' => 'O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`).'],
+                    'digitally_signed' => ['type' => 'boolean', 'description' => 'O PDF enviado já tinha assinatura digital. Ela deixa de valer no documento assinado; o arquivo enviado fica guardado como veio, para quem enviou baixar na página do envelope.'],
                     'url' => ['type' => 'string', 'description' => 'Endereço no app (exige login). Para baixar pela API, use os downloads.'],
                 ],
             ],
@@ -1080,6 +1081,7 @@ class OpenApiSpec
                 'page_sizes' => [['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89], ['w' => 595.28, 'h' => 841.89]],
                 'size' => 184233,
                 'restricted' => false,
+                'digitally_signed' => false,
                 'url' => self::appUrl().'/envelopes/'.self::SAMPLE_ID.'/documentos/812',
             ]],
             'recipients' => [[

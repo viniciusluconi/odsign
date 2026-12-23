@@ -282,6 +282,15 @@ class PdfService
     }
 
     /**
+     * O PDF tem assinatura digital? Só a feita conta (com os trechos assinados do arquivo), e não o campo ainda por assinar. Montar o
+     * documento assinado muda o arquivo, e ela deixa de valer nele.
+     */
+    public static function isDigitallySigned(string $path): bool
+    {
+        return self::isPdf($path) && preg_match('~/ByteRange\s*\[\s*\d+\s+\d+\s+\d+\s+\d+~', (string) file_get_contents($path)) === 1;
+    }
+
+    /**
      * O arquivo vai até o fim? O PDF ou a foto que ficou pela metade no caminho (um download interrompido) ainda abre: o
      * qpdf 12 remonta o PDF só com as páginas que chegaram, e a foto aparece cortada. O PDF termina com o endereço do índice,
      * e nenhum objeto vem depois; o JPEG e o PNG terminam com a marca de fim.
