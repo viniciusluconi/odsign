@@ -74,7 +74,7 @@ class NotificationCatalog
         'billing.payment_confirmed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Receipt', 'tone' => 'success', 'silent' => true,
             'label' => 'Pagamento confirmado', 'description' => 'Cada cobrança paga. Informativo: entra na lista já lido, sem acender o sino.'],
         'account.app_connected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'accent',
-            'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API › Aplicativos conectados.'],
+            'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API e automações › Aplicativos conectados.'],
         'account.app_disconnected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'warning',
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,

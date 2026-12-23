@@ -111,7 +111,7 @@ final class WhatsAppActions
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
-            'description' => 'Token de assinatura (forma de autenticação "Código pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
+            'description' => 'Código de assinatura (forma de autenticação "Código pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'category' => 'AUTHENTICATION',
             'variables' => ['codigo', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,

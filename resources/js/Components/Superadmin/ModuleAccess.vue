@@ -51,7 +51,7 @@ const set = (key: string, on: boolean) => (model.value = { ...model.value, [key]
                     <UiSwitch :model-value="!!model[mod.key]" :disabled="mod.key === locked" :aria-label="mod.name" @update:model-value="(v) => set(mod.key, !!v)" />
                 </li>
             </ul>
-            <p class="ods-help mt-2">Painel, Funcionalidades e Log de atividades ficam sempre disponíveis para a equipe.</p>
+            <p class="ods-help mt-2">Hoje, Funcionalidades e Atividades ficam sempre disponíveis para a equipe.</p>
         </section>
     </div>
 </template>

@@ -49,7 +49,7 @@ class TrailSampleTest extends TestCase
 
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp])->render();
         foreach (['Concluído</b> em 10/11/2026 11:03:02 · 3 de 3 assinaturas', 'Histórico', 'Validade jurídica', 'Anexos de autenticação',
-            'Token de 6 dígitos enviado por SMS', 'Documento pessoal (tipo informado: CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
+            'Código de 6 dígitos enviado por SMS', 'Documento pessoal (tipo informado: CNH)', 'Assinatura desenhada na tela', 'Chrome 130 · Windows', 'Safari 18 · iOS 18', 'alt="ICP-Brasil"'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 
@@ -133,8 +133,8 @@ class TrailSampleTest extends TestCase
         }
         $event('09:31:15', 'opened', "{$thiago->name} abriu o envelope [documentos: {$docs}]", $thiago);
         $event('09:31:40', 'consented', "{$thiago->name} aceitou o termo de uso de assinatura eletrônica", $thiago);
-        $event('09:40:12', 'sms_code_sent', 'Token de assinatura enviado '.SigningService::tokenVia('sms')." a {$thiago->name} [".$thiago->tokenDestinationMasked().']', $thiago);
-        $event('09:40:33', 'signature_token_verified', "Assinatura de {$thiago->name} confirmada com o token enviado ".SigningService::tokenVia('sms').' ['.$thiago->tokenDestinationMasked().']', $thiago);
+        $event('09:40:12', 'sms_code_sent', 'Código de assinatura enviado '.SigningService::tokenVia('sms')." a {$thiago->name} [".$thiago->tokenDestinationMasked().']', $thiago);
+        $event('09:40:33', 'signature_token_verified', "Assinatura de {$thiago->name} confirmada com o código enviado ".SigningService::tokenVia('sms').' ['.$thiago->tokenDestinationMasked().']', $thiago);
         $event('09:40:41', 'signed', "{$thiago->name} assinou o envelope", $thiago);
         $event('10:21:50', 'opened', "{$renata->name} abriu o envelope [documentos: {$docs}]", $renata);
         $event('10:22:05', 'consented', "{$renata->name} aceitou o termo de uso de assinatura eletrônica", $renata);

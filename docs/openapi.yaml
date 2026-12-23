@@ -10,9 +10,9 @@ info:
     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
     - **Autenticação:** token pessoal no cabeçalho `Authorization: Bearer ods_...`, criado por um
-      administrador em Configurações › API, aba Tokens, ou o access token de um aplicativo conectado
-      pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de aplicativos
-      conectados).
+      administrador em Configurações › API e automações, aba Tokens, ou o access token de um aplicativo
+      conectado pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de
+      aplicativos conectados).
     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
     - **Limite de uso:** 120 requisições por minuto para cada usuário, somados os tokens dele (cabeçalhos
@@ -185,7 +185,7 @@ paths:
       parameters:
         - name: "status"
           in: "query"
-          description: "Um ou mais estados separados por vírgula (`created`, `sent`, `delivered`, `correct`, `completed`, `declined`, `voided`, `expired`). Estado desconhecido não dá erro: só não traz nada."
+          description: "Uma ou mais situações separadas por vírgula (`created`, `sent`, `delivered`, `correct`, `completed`, `declined`, `voided`, `expired`). Situação desconhecida não dá erro: só não traz nada."
           schema:
             type: "string"
           example: "sent,delivered"
@@ -281,7 +281,7 @@ paths:
         `tax_id` e na trilha de assinaturas.
 
         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
-        autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
+        autenticação nem campo, código pelo celular sem `phone`, forma indisponível no plano, limite
         mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
         salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
         `send` e envie depois.
@@ -1123,7 +1123,7 @@ paths:
       tags:
         - "Modelos"
       summary: "Listar modelos"
-      description: "Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` do plano (desde o Team)."
+      description: "Lista os modelos da conta, do mais recentemente alterado para o mais antigo. Modelos são envelopes com `is_template` e papéis (`role_name`) em vez de destinatários preenchidos; envelopes comuns não aparecem aqui. Exige a funcionalidade `templates` na conta (sem ela, `403`)."
       parameters:
         - name: "q"
           in: "query"
@@ -1909,7 +1909,7 @@ components:
       scheme: "bearer"
       bearerFormat: "ods_ + 48 caracteres"
       description: |-
-        Token pessoal criado por um administrador em **Configurações › API**, aba **Tokens**
+        Token pessoal criado por um administrador em **Configurações › API e automações**, aba **Tokens**
         (exibido uma única vez). Age em nome do usuário que o criou e com o perfil dele: administrador
         alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
         bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
@@ -2242,7 +2242,7 @@ components:
             connected_apps:
               type: "string"
               format: "uri"
-              description: "Aplicativos conectados, em Configurações › API."
+              description: "Aplicativos conectados, em Configurações › API e automações."
     EnvelopeStatus:
       type: "string"
       enum:
@@ -2254,7 +2254,7 @@ components:
         - "declined"
         - "voided"
         - "expired"
-      description: "Estado do envelope: `created` = rascunho; `sent` = em curso, ninguém abriu ainda; `delivered` = em curso, alguém já abriu; `correct` = em correção pelo remetente; `completed` = concluído; `declined` = recusado; `voided` = anulado; `expired` = expirado."
+      description: "Situação do envelope: `created` = rascunho; `sent` = em curso, ninguém abriu ainda; `delivered` = em curso, alguém já abriu; `correct` = em correção pelo remetente; `completed` = concluído; `declined` = recusado; `voided` = anulado; `expired` = expirado."
     RecipientStatus:
       type: "string"
       enum:
@@ -2264,7 +2264,7 @@ components:
         - "signed"
         - "completed"
         - "declined"
-      description: "Estado do destinatário: `created` = aguardando a vez; `sent` = convite enviado; `delivered` = abriu o documento; `signed` = assinou (ou visualizou, se viewer); `completed` = cópia entregue na conclusão (cc); `declined` = recusou."
+      description: "Situação do destinatário: `created` = aguardando a vez; `sent` = convite enviado; `delivered` = abriu o documento; `signed` = assinou (ou visualizou, se viewer); `completed` = cópia entregue na conclusão (cc); `declined` = recusou."
     RecipientType:
       type: "string"
       enum:
@@ -2351,7 +2351,7 @@ components:
         - "document"
         - "selfie"
         - "whatsapp_sign"
-      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano); `whatsapp_sign` = o PDF vai na conversa do WhatsApp com os botões Assinar e Recusar, e a pessoa confirma com o CPF no próprio WhatsApp (exige `channel=whatsapp`, um documento só e nada a preencher; vale sozinha e quando liberada para a conta)."
+      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura desenhada na tela; `email` = código de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = código de 6 dígitos por SMS (exige `phone`); `whatsapp` = código de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (se a conta tiver o recurso); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (se a conta tiver o recurso); `whatsapp_sign` = o PDF vai na conversa do WhatsApp com os botões Assinar e Recusar, e a pessoa confirma com o CPF no próprio WhatsApp (exige `channel=whatsapp`, um documento só e nada a preencher; vale sozinha ou com `document`, quando liberada para a conta)."
     Channel:
       type: "string"
       enum:
@@ -2372,7 +2372,7 @@ components:
           "$ref": "#/components/schemas/EnvelopeStatus"
         status_label:
           type: "string"
-          description: "Nome do estado no app (Rascunho, Em curso, Concluído...)."
+          description: "Nome da situação no app (Rascunho, Em curso, Concluído...)."
         recipients:
           type: "string"
           description: "Nomes dos destinatários, separados por vírgula."
@@ -2736,7 +2736,7 @@ components:
           maxItems: 10
           items:
             "$ref": "#/components/schemas/AttachmentRequestInput"
-          description: "Documentos pedidos a quem assina (conforme o plano)."
+          description: "Documentos pedidos a quem assina (se a conta tiver o recurso)."
         whatsapp_auth:
           type: "boolean"
           description: "Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`)."
@@ -3331,7 +3331,7 @@ components:
           maxItems: 10
           items:
             "$ref": "#/components/schemas/AttachmentRequestInput"
-          description: "Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (conforme o plano)."
+          description: "Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (se a conta tiver o recurso)."
         whatsapp_auth:
           type: "integer"
           enum:
@@ -3472,7 +3472,7 @@ components:
               type: "integer"
     WebhookPing:
       type: "object"
-      description: "Corpo do botão Testar (Configurações › API, aba Webhooks), assinado da mesma forma."
+      description: "Corpo do botão Testar (Configurações › API e automações, aba Webhooks), assinado da mesma forma."
       properties:
         event:
           type: "string"

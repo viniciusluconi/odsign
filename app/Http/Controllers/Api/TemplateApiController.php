@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  *
  * Escopos: leitura com `envelopes:read`, criação com `envelopes:write` (os
  * mesmos dos envelopes; não há escopo próprio de modelos).
- * Funcionalidade do plano: `templates` (desde o Team).
+ * Funcionalidade: `templates` (plano, conta ou usuário).
  */
 class TemplateApiController extends Controller
 {

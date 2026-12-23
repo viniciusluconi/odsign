@@ -223,10 +223,10 @@ class BulkSendIntegrityTest extends TestCase
         $sender = User::factory()->create();
         $long = str_repeat('a', 151);
         $errors = $this->check($this->template($sender, [['role_name' => 'Cliente', 'auth_methods' => ['signature', 'whatsapp']]]), "Nome;E-mail;Celular\nAna;ana@teste.test;\n{$long};bia@teste.test;11987654321\n")->assertOk()->json('rows.*.errors');
-        $this->assertSame([['Cliente: informe o celular, que recebe o token pelo WhatsApp.'], ['Cliente: o nome pode ter no máximo 150 caracteres.']], $errors);
+        $this->assertSame([['Cliente: informe o celular, que recebe o código pelo WhatsApp.'], ['Cliente: o nome pode ter no máximo 150 caracteres.']], $errors);
 
         // O SMS e a assinatura pelo WhatsApp não estão ligados: nenhuma linha sairia, e o motivo vem uma vez só.
-        foreach (['sms' => 'O token por SMS está indisponível:', 'whatsapp_sign' => 'A assinatura pelo WhatsApp está indisponível:'] as $method => $reason) {
+        foreach (['sms' => 'O código por SMS está indisponível:', 'whatsapp_sign' => 'A assinatura pelo WhatsApp está indisponível:'] as $method => $reason) {
             $template = $this->template($sender, [['role_name' => 'Cliente', 'auth_method' => $method, 'channel' => $method === 'sms' ? 'email' : 'whatsapp']]);
             $message = $this->check($template, "Nome;E-mail;Celular\nAna;ana@teste.test;11987654321\n")->assertStatus(422)->json('errors.file.0');
             $this->assertStringContainsString($reason, $message);

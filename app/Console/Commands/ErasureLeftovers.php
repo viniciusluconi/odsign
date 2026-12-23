@@ -122,11 +122,11 @@ class ErasureLeftovers extends Command
             $rows = fn () => ActivityLog::where('target_type', $type)->whereNotNull('target_id');
             $said = $this->gone($model, $rows()->distinct()->pluck('target_id'))->chunk(500)->flatMap(fn (Collection $c) => $rows()->whereIn('target_id', $c)->get())
                 ->filter(fn (ActivityLog $l) => $l->changes || $l->description !== ActivityLog::numberOf($l->target_id) || (! $l->user_id && $l->ip));
-            $found[] = ["Log de atividades ({$type})", 'activity_log', $said->count(), fn () => $said->unique('target_id')
+            $found[] = ["Atividades ({$type})", 'activity_log', $said->count(), fn () => $said->unique('target_id')
                 ->each(fn (ActivityLog $l) => ActivityLog::forget((new $model)->forceFill(['id' => $l->target_id])))];
         }
         $devices = fn () => ActivityLog::where('target_type', class_basename(ApiToken::class))->whereNull('user_id')->whereNotNull('description');
-        $found[] = ['Log de atividades (aparelho de quem saiu)', 'activity_log', $devices()->count(), fn () => $devices()->update(['description' => null])];
+        $found[] = ['Atividades (aparelho de quem saiu)', 'activity_log', $devices()->count(), fn () => $devices()->update(['description' => null])];
 
         return $found;
     }

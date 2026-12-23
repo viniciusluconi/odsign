@@ -544,11 +544,11 @@ class EnvelopeService
         }
         $pending = $envelope->recipients->reject(fn (Recipient $r) => $r->isDone());
         foreach ($pending->filter(fn (Recipient $r) => $r->usesMobileToken() && ! $r->phone) as $r) {
-            $errors[] = "Informe o celular de {$r->name} para o token de assinatura.";
+            $errors[] = "Informe o celular de {$r->name} para o código de assinatura.";
         }
         // Token por e-mail: vai para o e-mail da forma de envio (quem recebe pelo celular não tem e-mail no envelope).
         foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('email') && ($r->channel() !== 'email' || ! $r->email)) as $r) {
-            $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
+            $errors[] = "O código por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
         // Envelope do Aceite via WhatsApp (item do menu lateral, 12/12/2026): quem assina, assina pelo WhatsApp (com o documento pessoal,
         // se marcado), nunca por outra forma.
@@ -563,7 +563,7 @@ class EnvelopeService
         }
         $methods = $pending->toBase()->flatMap(fn (Recipient $r) => $r->authMethods())->intersect(['sms', 'whatsapp', 'document', 'selfie', 'whatsapp_sign'])->unique();
         $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
-        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento', 'whatsapp_sign' => 'A assinatura pelo WhatsApp'] as $method => $name) {
+        foreach (['sms' => 'O código por SMS', 'whatsapp' => 'O código pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento', 'whatsapp_sign' => 'A assinatura pelo WhatsApp'] as $method => $name) {
             if ($methods->contains($method) && ! $auth[$method]['available']) {
                 $errors[] = "{$name} está indisponível: {$auth[$method]['reason']} Escolha outra forma de autenticação.";
             }

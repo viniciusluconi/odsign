@@ -272,7 +272,7 @@ class TemplateApiTest extends TestCase
         $tpl = $this->templateWith($admin, [['role_name' => 'Cliente', 'name' => 'Pessoa Antiga', 'email' => 'antiga@teste.test', 'phone' => '11987654321', 'channel' => 'email', 'auth_method' => 'whatsapp']]);
 
         $this->api($admin)->postJson("/api/v1/templates/{$tpl->id}/envelopes", ['send' => true, 'recipients' => [['role_name' => 'Cliente', 'name' => 'Maria Nova', 'email' => 'maria@teste.test']]])
-            ->assertStatus(422)->assertJsonPath('errors.envelope.0', 'Informe o celular de Maria Nova para o token de assinatura.');
+            ->assertStatus(422)->assertJsonPath('errors.envelope.0', 'Informe o celular de Maria Nova para o código de assinatura.');
     }
 
     public function test_roles_with_the_same_name_are_filled_in_the_order_of_the_template(): void
