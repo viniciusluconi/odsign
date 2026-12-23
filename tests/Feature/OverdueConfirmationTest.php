@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Notifications\NotificationCatalog;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\BillsWithAsaas;
@@ -37,7 +38,10 @@ class OverdueConfirmationTest extends TestCase
         foreach ($admins as $admin) {
             $this->contract($admin, 'Team', 'credit_card');
         }
-        $this->nextDay(38);
+        Carbon::setTestNow('2027-01-23 12:00:00');
+        $this->asaas->day();
+        $this->deliver();
+        Carbon::setTestNow('2027-01-29 12:00:00');
         foreach ($admins as $admin) {
             $this->assertSame(['active', 'overdue'], [$admin->account->fresh()->status, $this->fee($admin)->status]);
         }
@@ -81,12 +85,13 @@ class OverdueConfirmationTest extends TestCase
 
     public function test_the_account_follows_what_the_asaas_says_about_the_charge(): void
     {
-        [$deleted, $postponed, $disputed, $sent] = $this->late('Excluída lá', 'Vencimento novo', 'Contestada', 'Protestada');
+        [$deleted, $postponed, $disputed, $sent, $other] = $this->late('Excluída lá', 'Vencimento novo', 'Contestada', 'Em cobrança', 'Resposta trocada');
         $change = fn (User $admin, array $data) => $this->asaas->payments[$this->fee($admin)->asaas_payment_id] = $data + $this->asaas->payments[$this->fee($admin)->asaas_payment_id];
         $change($deleted, ['deleted' => true]);
         $change($postponed, ['status' => 'PENDING', 'dueDate' => '2027-02-05']);
         $change($disputed, ['status' => 'CHARGEBACK_REQUESTED']);
         $change($sent, ['status' => 'DUNNING_REQUESTED']);
+        $change($other, ['id' => 'pay_outra']);
         $postponedId = $this->fee($postponed)->id;
         $this->asaas->events = [];
         $this->schedule(['billing:suspend-overdue']);
@@ -97,6 +102,7 @@ class OverdueConfirmationTest extends TestCase
         $this->assertSame(['active', 'pending', '2027-02-05'], [$postponed->account->fresh()->status, Payment::find($postponedId)->status, Payment::find($postponedId)->due_date->toDateString()]);
         $this->assertSame('active', $disputed->account->fresh()->status, 'foi paga: a contestação não é atraso');
         $this->assertSame('suspended', $sent->account->fresh()->status);
+        $this->assertSame(['active', 'overdue'], [$other->account->fresh()->status, $this->fee($other)->status], 'a resposta não diz nada desta cobrança');
     }
 
     public function test_every_late_charge_of_the_account_is_checked(): void

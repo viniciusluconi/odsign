@@ -78,6 +78,17 @@ class UnpaidOrdersTest extends TestCase
         $this->assertCount(1, $this->asaas->charging());
     }
 
+    /** Pago no boleto, e o aviso do Asaas nunca chegou: o plano entra em vigor no dia seguinte ao vencimento, sem a pessoa abrir a página. */
+    public function test_a_paid_order_without_the_notice_is_found_when_it_is_due(): void
+    {
+        $order = $this->ordered('boleto');
+        $this->nextDay(2);
+        $this->asaas->pay($this->firstCharge($order->id));
+        $this->asaas->events = [];
+        $this->nextDay(2);
+        $this->assertSame(['active', 'Team'], [$order->fresh()->status, $this->admin->account->fresh()->plan->name]);
+    }
+
     public function test_coming_back_later_starts_a_new_order_and_paying_it_keeps_the_account_active(): void
     {
         $old = $this->ordered();

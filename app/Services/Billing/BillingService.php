@@ -620,9 +620,9 @@ class BillingService
 
     /**
      * Rotina de hora em hora (billing:pending-orders). O que ficou sem resposta do Asaas é conferido de novo, e também o pedido
-     * da conta suspensa, que volta se ele já foi pago. O pedido que venceu há mais de ORDER_DAYS sai, aqui e lá: a assinatura
-     * dele geraria uma cobrança por mês de um plano que a pessoa nunca teve. Antes, ele é conferido: o que já foi pago ativa o
-     * plano, e sem resposta do Asaas fica para a próxima vez.
+     * vencido e o da conta suspensa: se já foi pago, com o aviso perdido, o plano entra em vigor. O que venceu há mais de
+     * ORDER_DAYS sai, aqui e lá: a assinatura dele geraria uma cobrança por mês de um plano que a pessoa nunca teve. Sem resposta
+     * do Asaas, fica para a próxima vez.
      *
      * @return array{found: int, expired: int}
      */
@@ -632,7 +632,7 @@ class BillingService
         if (! $this->asaas->configured()) {
             return $done;
         }
-        Subscription::where('status', 'pending')->where(fn ($q) => $q->whereNull('asaas_subscription_id')->orWhereNull('next_due_date')->orWhereDate('next_due_date', '<', self::expiryLimit())
+        Subscription::where('status', 'pending')->where(fn ($q) => $q->whereNull('asaas_subscription_id')->orWhereNull('next_due_date')->orWhereDate('next_due_date', '<', Dates::today())
             ->orWhereHas('account', fn ($a) => $a->where('status', 'suspended')))
             ->orderBy('id')->get()->each(function (Subscription $order) use (&$done) {
                 rescue(function () use ($order, &$done) {
