@@ -122,6 +122,19 @@ final class PagedListTests: XCTestCase {
         }
     }
 
+    /// O que a pessoa mudou e já não é desta lista sai do resto, em vez de ficar com a situação antiga.
+    func testWhatNoLongerBelongsLeavesTheRest() {
+        var list = PagedList<Row, String>()
+        list.want("em curso")
+        list.first("em curso", slice(1...160, "9"))
+        var fresh = PagedList<Row, String>()
+        fresh.want("em curso")
+        fresh.first("em curso", slice(1...100, "6"))
+        list.replace(with: fresh) { $0.id == 150 }
+        XCTAssertEqual(list.items.map(\.id), Array(1...149) + Array(151...160))
+        XCTAssertEqual(list.nextToAsk, "8", "a página anterior vem de novo")
+    }
+
     /// Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista.
     func testRefreshWhileTheNextPageLoads() {
         var list = all()

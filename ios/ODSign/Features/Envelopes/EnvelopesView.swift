@@ -37,7 +37,7 @@ final class EnvelopeListModel {
                 return
             }
             if let fresh {
-                list.replace(with: fresh)
+                list.replace(with: fresh, stale: app.isStale)
             } else if let first {
                 list.first(query, first)
             }

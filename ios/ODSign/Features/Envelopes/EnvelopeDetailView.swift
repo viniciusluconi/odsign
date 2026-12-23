@@ -17,7 +17,9 @@ final class EnvelopeDetailModel {
 
     func load(_ app: AppModel) async {
         do {
-            detail = try await app.api.envelope(id: id)
+            let fresh = try await app.api.envelope(id: id)
+            detail = fresh
+            app.saw(fresh)
             error = nil
         } catch {
             self.error = app.message(for: error)
@@ -28,7 +30,9 @@ final class EnvelopeDetailModel {
         busy = label
         defer { busy = nil }
         do {
-            detail = try await action()
+            let fresh = try await action()
+            detail = fresh
+            app.saw(fresh)
             app.show(message: success)
         } catch {
             app.show(error)

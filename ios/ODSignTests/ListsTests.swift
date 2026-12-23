@@ -205,4 +205,35 @@ final class ListsTests: XCTestCase {
             XCTAssertFalse(model.items.isEmpty)
         }
     }
+
+    /// Uma lista de uma página de 20 por vez, com o envelope anulado muito abaixo: a linha dele sai de Em curso ao voltar.
+    func testAnEnvelopeVoidedFarDownLeavesTheList() async throws {
+        let server = TestServer(total: 400)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        await model.reload(app, scope: .situation(.waiting))
+        for _ in 0..<7 {
+            await model.loadMore(app)
+        }
+        XCTAssertEqual(model.items.count, 160)
+        let row = model.items[149]
+        XCTAssertFalse(app.isStale(row))
+        let sample = try XCTUnwrap(SampleData.detail(id: SampleData.rows()[0].id))
+        app.saw(EnvelopeDetail(id: row.id, subject: nil, message: nil, status: "voided", statusLabel: "Anulado", signingOrderEnabled: false, currentRoutingOrder: nil, expireEnabled: nil, category: nil, sender: nil, voidReason: nil, finalSha256: nil, originalSha256: nil, hasFinal: false, proofs: nil, createdAt: nil, sentAt: nil, completedAt: nil, voidedAt: nil, declinedAt: nil, expiresAt: nil, updatedAt: Date().addingTimeInterval(60), documents: [], recipients: [], permissions: sample.permissions, files: []))
+        await model.reload(app, scope: .situation(.waiting))
+        XCTAssertFalse(model.items.contains { $0.id == row.id })
+        XCTAssertEqual(model.items.count, 159)
+    }
+
+    /// A exclusão de um aviso falhou: ele volta ao lugar, porque ainda existe.
+    func testANotificationThatWasNotDeletedComesBack() async {
+        let server = TestServer()
+        let app = await signedIn(server)
+        let model = NotificationsModel()
+        await model.load(app)
+        let before = model.items
+        server.offline = true
+        await model.apply(.delete, ids: [before[1].id], app)
+        XCTAssertEqual(model.items.map(\.id), before.map(\.id))
+    }
 }

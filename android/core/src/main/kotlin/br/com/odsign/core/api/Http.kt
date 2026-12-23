@@ -52,7 +52,11 @@ fun interface HttpTransport {
  */
 class NetworkException(message: String, val offline: Boolean, cause: Throwable? = null, val sent: Boolean = false) : IOException(message, cause)
 
-class UrlConnectionTransport(private val stallMillis: Long = 60_000) : HttpTransport {
+/**
+ * [stallMillis]: na rede móvel, o Android guarda até 2 MB antes de aceitar mais, e na rede muito lenta isso demora minutos com o
+ * envio andando. Por isso, o mesmo tempo da espera pela resposta de um envio.
+ */
+class UrlConnectionTransport(internal val stallMillis: Long = ApiClient.SENDING_TIMEOUT.toLong()) : HttpTransport {
     override suspend fun send(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
         val connection = try {
             URI(request.url).toURL().openConnection() as HttpURLConnection

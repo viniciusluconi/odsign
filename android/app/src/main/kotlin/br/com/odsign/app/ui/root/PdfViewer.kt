@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import br.com.odsign.app.PreviewDocument
 import br.com.odsign.app.design.TemporaryFiles
 import br.com.odsign.app.ui.components.Chip
+import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsIconButton
@@ -177,7 +178,8 @@ private fun DocumentPage(pages: DocumentPages, index: Int, width: Int, ratios: M
             drawn != null -> Image(drawn.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             // Uma folha em branco pareceria uma página vazia do contrato.
             failed -> Box(Modifier.fillMaxSize().background(Ods.colors.card), contentAlignment = Alignment.Center) {
-                EmptyState("CircleAlert", "Esta página não abriu", "Compartilhe o arquivo para abrir em outro app.")
+                // Sem o ícone grande: com a letra no máximo, a frase cabe também na página deitada.
+                Callout("Compartilhe o arquivo para abrir em outro app.", Modifier.padding(8.dp), tone = Tone.WARNING, title = "Esta página não abriu")
             }
             else -> LoadingView()
         }

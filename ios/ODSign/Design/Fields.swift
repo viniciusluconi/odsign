@@ -162,7 +162,7 @@ struct VerificationCodeField: View {
     }
 
     private var digits: Binding<String> {
-        Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(length)) })
+        Binding(get: { code }, set: { code = OneTimeCode.typed($0, previous: code, length: length) })
     }
 
     var body: some View {

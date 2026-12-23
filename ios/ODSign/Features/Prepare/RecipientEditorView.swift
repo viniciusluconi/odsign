@@ -94,7 +94,7 @@ struct RecipientEditorView: View {
                         }
                     }
                     if whatsappOnly {
-                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+                        OutlinedField("Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), supporting: "O documento chega no WhatsApp deste número.", keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
                     } else {
                         standardFields
                     }
@@ -215,7 +215,7 @@ struct RecipientEditorView: View {
         channelSection
         VStack(spacing: 16) {
             OutlinedField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "recipient-email")
-            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
+            OutlinedField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0, previous: recipient.phone) }), keyboard: .phonePad, content: .telephoneNumber, identifier: "recipient-phone")
         }
         section("Papel") {
             VStack(spacing: 0) {

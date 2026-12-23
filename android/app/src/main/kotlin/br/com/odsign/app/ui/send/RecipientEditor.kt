@@ -43,6 +43,7 @@ import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.OdsButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
+import br.com.odsign.app.ui.components.PhoneField
 import br.com.odsign.app.ui.components.ProblemList
 import br.com.odsign.app.ui.components.RadioRow
 import br.com.odsign.app.ui.components.SegmentedControl
@@ -167,10 +168,7 @@ fun RecipientEditor(
                             imeAction = ImeAction.Next, testTag = "recipient-name",
                         )
                         Suggestions(if (whatsapp) suggestions.filter { it.phone != null } else suggestions) { settle(value.filledWith(it, capabilities)) }
-                        OdsTextField(
-                            value.phone, { settle(value.copy(phone = PhoneNumber.typing(it), channel = Channel.WHATSAPP)) }, "Celular com DDD (WhatsApp)",
-                            keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
-                        )
+                        PhoneField(value.phone, { settle(value.copy(phone = it, channel = Channel.WHATSAPP)) }, "Celular com DDD (WhatsApp)", testTag = "recipient-phone")
                     }
                 }
                 if (whatsapp) ContentCard(title = "O que a pessoa confirma") {
@@ -209,10 +207,9 @@ fun RecipientEditor(
                             keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrect = false,
                             imeAction = ImeAction.Next, testTag = "recipient-email", modifier = Modifier.padding(top = 8.dp),
                         )
-                        OdsTextField(
-                            value.phone, { settle(value.copy(phone = PhoneNumber.typing(it))) },
-                            if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
-                            keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
+                        PhoneField(
+                            value.phone, { settle(value.copy(phone = it)) }, if (value.channel == Channel.EMAIL) "Celular com DDD (opcional)" else "Celular com DDD",
+                            testTag = "recipient-phone",
                         )
                         SelectField("Papel", value.kind, RecipientKind.entries, { it.roleLabel() }, { value = value.copy(kind = it) }, testTag = "recipient-kind")
                     }

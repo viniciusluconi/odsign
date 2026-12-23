@@ -306,6 +306,9 @@ struct PrepareView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let notice = app.waitingNotice {
+                    Callout(notice, tone: .accent)
+                }
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("prepare-problems")

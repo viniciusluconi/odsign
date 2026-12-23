@@ -45,6 +45,7 @@ import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
 import br.com.odsign.app.ui.components.PagedModel
+import br.com.odsign.app.ui.components.PhoneField
 import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.cardSegment
@@ -180,10 +181,7 @@ private fun ContactEditor(app: AppModel, contact: Contact?, onClose: () -> Unit,
                     input.email, { input = input.copy(email = it.trim()) }, "E-mail (opcional)", error = errors["email"], keyboardType = KeyboardType.Email,
                     capitalization = KeyboardCapitalization.None, autoCorrect = false, imeAction = ImeAction.Next, testTag = "contact-email",
                 )
-                OdsTextField(
-                    input.phone, { input = input.copy(phone = PhoneNumber.typing(it)) }, "Celular com DDD (opcional)", error = errors["phone"],
-                    keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next, testTag = "contact-phone",
-                )
+                PhoneField(input.phone, { input = input.copy(phone = it) }, "Celular com DDD (opcional)", error = errors["phone"], imeAction = ImeAction.Next, testTag = "contact-phone")
                 // O CNPJ também tem letras.
                 OdsTextField(
                     input.taxId, { input = input.copy(taxId = it) }, "CPF ou CNPJ (opcional)", error = errors["tax_id"], keyboardType = KeyboardType.Ascii,

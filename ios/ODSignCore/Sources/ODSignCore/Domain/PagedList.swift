@@ -47,7 +47,8 @@ public struct PagedList<Item: Identifiable & Sendable, Key: Equatable & Sendable
 
     /// A mesma lista pedida de novo (`reloaded`). Se só o começo dela veio, o resto continua como estava, e ela segue de onde
     /// tinha parado; se a tela já quer outra, não vale mais.
-    public mutating func replace(with fresh: PagedList) {
+    /// No resto, `stale` diz o que já mudou: se ainda fosse desta lista, teria vindo no começo.
+    public mutating func replace(with fresh: PagedList, stale: (Item) -> Bool = { _ in false }) {
         guard fresh.wanted == wanted else { return }
         // O resto começa depois do último do começo novo que já estava aqui, sem os que subiram de lá para o começo.
         let place = Dictionary(items.enumerated().map { ($1.id, $0) }) { first, _ in first }
@@ -57,7 +58,7 @@ public struct PagedList<Item: Identifiable & Sendable, Key: Equatable & Sendable
         }
         let known = Set(fresh.items.map(\.id))
         let before = items.count
-        items = fresh.items + items.dropFirst(last + 1).filter { !known.contains($0.id) }
+        items = fresh.items + items.dropFirst(last + 1).filter { !known.contains($0.id) && !stale($0) }
         asked = nil
         // Saiu gente do começo: o que vem depois subiu para a página anterior, e ela é pedida de novo.
         if items.count < before, let page = next.flatMap(Int.init), page > 1 {

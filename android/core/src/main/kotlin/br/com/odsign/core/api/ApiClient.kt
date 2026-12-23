@@ -609,7 +609,7 @@ class ApiClient(
         private const val TIMEOUT = 30_000
 
         /** Quanto esperar o envio de um envelope: os arquivos sobem e o servidor converte o Word antes de responder. */
-        private const val SENDING_TIMEOUT = 180_000
+        internal const val SENDING_TIMEOUT = 180_000
 
         private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 

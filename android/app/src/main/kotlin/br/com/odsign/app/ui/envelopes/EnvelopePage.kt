@@ -99,7 +99,7 @@ class EnvelopeDetailModel(val id: String) {
 
     suspend fun load(app: AppModel) {
         try {
-            detail = app.api.envelope(id)
+            detail = app.api.envelope(id).also(app::saw)
             error = null
         } catch (error: Exception) {
             this.error = app.message(error)
@@ -109,7 +109,7 @@ class EnvelopeDetailModel(val id: String) {
     suspend fun perform(label: String, app: AppModel, success: String, action: suspend () -> EnvelopeDetail) {
         busy = label
         try {
-            detail = action()
+            detail = action().also(app::saw)
             app.show(success)
         } catch (error: Exception) {
             app.show(error)
