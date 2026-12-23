@@ -63,7 +63,8 @@ o mesmo arquivo que vai para o documento final:
   `App\Services\Pdf\PageAnnotations` escreve a aparência antes, com a Arial do ODSign, numa atualização incremental do
   arquivo. A que o próprio qpdf gera corta o texto de várias linhas e perde o alinhamento.
 - **Camada desligada** no arquivo (rascunho, versão anterior) fica de fora, como na tela: o arquivo é regravado sem ela pelo
-  Ghostscript. O carimbo ou o campo ligado a uma camada desligada também.
+  Ghostscript. O carimbo ou o campo ligado a uma camada desligada também, e o que a regra de um grupo de camadas esconde mesmo com
+  elas ligadas.
 - **Caixa de seleção e botão de opção:** vale o desenho que o arquivo escolhe (`/AS`), como em todos os leitores, mesmo que o valor
   do campo diga outra coisa; sem a escolha, ou quando ela não é o nome de nenhum desenho (o LibreOffice grava assim a opção com
   acento), o do valor. A caixa que vem sem desenho fica com o contorno dela, também vazia; o botão de opção, quando o arquivo diz

@@ -385,6 +385,31 @@ class DocumentInvariantTest extends TestCase
         }
     }
 
+    /** Um grupo pode esconder o conteúdo quando as camadas estão ligadas: escondido na tela, fica fora do documento. */
+    public function test_content_hidden_by_the_rule_of_a_group_stays_out_of_the_document(): void
+    {
+        $pdf = new SamplePdf;
+        $on = $pdf->add('<< /Type /OCG /Name (Ligada) >>');
+        $pdf->catalog['OCProperties'] = "<< /OCGs [{$on} 0 R] /D << /ON [{$on} 0 R] >> >>";
+        $drawing = $pdf->drawing('0 0 20 20 re f', 20, 20);
+        $rules = ['/P /AllOff' => false, '/P /AnyOff' => false, "/VE [/Not {$on} 0 R]" => false, "/VE [/Or [/Not {$on} 0 R] {$on} 0 R]" => true, '/P /AllOn' => true];
+        [$content, $names, $annots] = ['', '', []];
+        foreach (array_keys($rules) as $i => $rule) {
+            $group = $pdf->add("<< /Type /OCMD /OCGs [{$on} 0 R] {$rule} >>");
+            $names .= "/M{$i} {$group} 0 R ";
+            $x = 40 + 50 * $i;
+            $content .= "/OC /M{$i} BDC {$x} 300 20 20 re f EMC\n";
+            $annots[] = $pdf->add("<< /Type /Annot /Subtype /Stamp /F 4 /OC {$group} 0 R /AP << /N {$drawing} 0 R >> /Rect [{$x} 400 ".($x + 20).' 420] >>');
+        }
+        $original = $pdf->page($content, annots: $annots, resources: "/Properties << {$names} >>")->bytes();
+        foreach ($this->everywhere($original) as $where => $bytes) {
+            // Sem ler a regra do grupo, como faz o leitor que não acha a lista de camadas no documento final.
+            $bytes = $where === 'tela' ? $bytes : str_replace('/OCMD', '/XXXX', $bytes);
+            $this->assertSame(array_values($rules), $this->marked($bytes, 5), "{$where}: a página");
+            $this->assertSame(array_values($rules), $this->marked($bytes, 5, 400), "{$where}: o carimbo");
+        }
+    }
+
     /** Um código comprido, sem nenhum espaço, dentro de um campo de várias linhas: quebrado em instantes e sem perder nenhuma letra. */
     public function test_a_long_text_without_spaces_is_broken_quickly(): void
     {

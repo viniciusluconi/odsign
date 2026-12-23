@@ -94,6 +94,9 @@ class PageAnnotations
     /** O formulário manda o leitor desenhar os campos (as aparências guardadas podem estar velhas). */
     protected bool $regenerate = false;
 
+    /** O arquivo tem camadas. */
+    protected bool $layers = false;
+
     /** @var list<int> objetos das camadas desligadas */
     protected array $off = [];
 
@@ -593,9 +596,22 @@ class PageAnnotations
 
             return in_array($id, $off, true) || ($base && ! in_array($id, $on, true)) || $view === 'OFF';
         }));
-        $this->hiddenLayers = $hidden !== [];
+        $this->layers = $groups->value !== [];
         $this->off = $ids(PdfArray::create($hidden));
-        if ($this->hiddenLayers && count($hidden) !== count($off)) {
+        // Um grupo pode esconder o conteúdo quando as camadas estão ligadas: nenhuma precisa estar desligada.
+        $pdf = (string) file_get_contents($this->path);
+        $this->hiddenLayers = $hidden || preg_match('~/P /(?:AllOff|AnyOff)\b~', $pdf);
+        // O Ghostscript não lê a regra escrita em /VE: o grupo passa a dizer o resultado dela, pela primeira camada do arquivo.
+        preg_match_all('~\n(\d+) 0 obj\n<<[^\n]*/VE [\[\d]~', $pdf, $found);
+        foreach ($groups->value ? $found[1] ?? [] : [] as $number) {
+            $rule = $this->get($this->resolve(PdfIndirectObjectReference::create((int) $number, 0)), 'VE');
+            if ($rule instanceof PdfArray) {
+                $shows = $this->ruleShows($rule);
+                $this->hiddenLayers = $this->hiddenLayers || ! $shows;
+                $this->objects[(int) $number] = '<< /Type /OCMD /OCGs '.$this->write($groups->value[0]).' /P /'.($shows === in_array($ids($groups)[0], $this->off, true) ? 'AllOff' : 'AnyOn').' >>';
+            }
+        }
+        if ($hidden && count($hidden) !== count($off)) {
             $layers = clone $layers;
             $layers->value['D'] = PdfDictionary::create(['OFF' => PdfArray::create($hidden)]);
             $this->replace($this->catalog, 'OCProperties', $layers, $trailer->value['Root']);
@@ -606,7 +622,7 @@ class PageAnnotations
     protected function inHiddenLayer(PdfDictionary $annot): bool
     {
         $ref = $annot->value['OC'] ?? null;
-        if (! $this->off || ! $ref instanceof PdfType) {
+        if (! $this->layers || ! $ref instanceof PdfType) {
             return false;
         }
         $id = fn (mixed $x) => $x instanceof PdfIndirectObjectReference ? (int) $x->value : 0;
@@ -614,9 +630,12 @@ class PageAnnotations
         if ($this->name($this->get($group, 'Type')) !== 'OCMD') {
             return in_array($id($ref), $this->off, true);
         }
+        if (($rule = $this->get($group, 'VE')) instanceof PdfArray) {
+            return ! $this->ruleShows($rule);
+        }
         $member = $group->value['OCGs'] ?? null;
         $list = $this->resolve($member);
-        $layers = array_map($id, $list instanceof PdfArray ? $list->value : [$member]);
+        $layers = array_filter(array_map($id, $list instanceof PdfArray ? $list->value : [$member]));
         $off = array_intersect($layers, $this->off);
 
         return $layers && match ($this->name($this->get($group, 'P'))) {
@@ -625,6 +644,24 @@ class PageAnnotations
             'AllOff' => count($off) < count($layers),
             default => count($off) === count($layers),
         };
+    }
+
+    /** O resultado da regra de um grupo (/VE): And, Or ou Not de camadas e de outras regras. */
+    protected function ruleShows(PdfArray $rule, int $depth = 0): bool
+    {
+        $operator = $this->name($this->resolve($rule->value[0] ?? null));
+        foreach (array_slice($rule->value, 1) as $item) {
+            $inner = $this->resolve($item);
+            $shown = $inner instanceof PdfArray ? $depth > 9 || $this->ruleShows($inner, $depth + 1) : ! ($item instanceof PdfIndirectObjectReference && in_array((int) $item->value, $this->off, true));
+            if ($operator === 'Not') {
+                return ! $shown;
+            }
+            if ($shown === ($operator === 'Or')) {
+                return $shown;
+            }
+        }
+
+        return $operator !== 'Or';
     }
 
     // ---------------------------------------------------------------- valores do PDF
