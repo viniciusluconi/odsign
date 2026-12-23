@@ -127,6 +127,35 @@ final class FirebaseSessionTests: XCTestCase {
         XCTAssertNil(transport.to("notifications/summary").last?.value(forHTTPHeaderField: APIClient.firebaseTokenHeader))
     }
 
+    /// Muitos pedidos, o servidor fora ou uma resposta estranha na renovação passam: a sessão continua guardada, e a renovação
+    /// vale na tentativa seguinte.
+    func testRefreshThatFailsForAWhileKeepsTheSession() async throws {
+        let session = FirebaseSession(idToken: "id-velho", refreshToken: "rt-velho", expiresAt: now.addingTimeInterval(600))
+        let expiring = FirebaseSession(idToken: "id-velho", refreshToken: "rt-velho", expiresAt: now.addingTimeInterval(30))
+        let failures: [((Int, String), APIError)] = [
+            ((429, #"{"message":"Muitas tentativas. Aguarde um minuto."}"#), .rateLimited("Muitas tentativas. Aguarde um minuto.")),
+            ((503, #"{"message":"Em manutenção."}"#), .server(503, "O servidor não respondeu como esperado. Tente de novo em instantes.")),
+            ((403, #"{"message":"Acesso suspenso.","code":"inactive"}"#), .inactive("Acesso suspenso.")),
+            ((200, "<html></html>"), .decoding("auth/firebase/refresh")),
+        ]
+        for (answer, expected) in failures {
+            for stored in [session, expiring] {
+                let store = MemoryFirebaseSessionStore(stored)
+                let transport = ScriptedTransport(["notifications/summary": [stored == session ? required : summary, summary], "auth/firebase/refresh": [answer, (200, try fixture("firebase-refreshed"))]])
+                let api = client(transport, store)
+                do {
+                    _ = try await api.notificationSummary()
+                    XCTFail("\(answer.0): devia mostrar o erro")
+                } catch let error as APIError {
+                    XCTAssertEqual(error, expected)
+                }
+                XCTAssertEqual(store.loadFirebase(), stored, "\(answer.0)")
+                let later = try await api.notificationSummary()
+                XCTAssertEqual(later.unread, 2)
+            }
+        }
+    }
+
     func testRefusedRefreshEndsTheSession() async throws {
         let store = MemoryFirebaseSessionStore(FirebaseSession(idToken: "id-velho", refreshToken: "rt-velho", expiresAt: now.addingTimeInterval(600)))
         let transport = ScriptedTransport(["notifications/summary": [required], "auth/firebase/refresh": [(401, #"{"message":"Sua sessão terminou. Entre de novo.","code":"firebase_session"}"#)]])

@@ -148,6 +148,40 @@ class FirebaseSessionTest {
         assertNull(transport.to("notifications/summary").last().header(ApiClient.FIREBASE_TOKEN))
     }
 
+    /**
+     * Muitos pedidos, o servidor fora ou uma resposta estranha na renovação passam: a sessão continua guardada, e a renovação
+     * vale na tentativa seguinte.
+     */
+    @Test
+    fun refreshThatFailsForAWhileKeepsTheSession() = runTest {
+        val session = FirebaseSession("id-velho", "rt-velho", now + 600_000)
+        val summary = 200 to """{"data":{"unseen":0,"unread":3}}"""
+        val failures = listOf(
+            (429 to """{"message":"Muitas tentativas. Aguarde um minuto."}""") to ApiError.RateLimited("Muitas tentativas. Aguarde um minuto."),
+            (503 to """{"message":"Em manutenção."}""") to ApiError.Server(503, "O servidor não respondeu como esperado. Tente de novo em instantes."),
+            (403 to """{"message":"Acesso suspenso.","code":"inactive"}""") to ApiError.Inactive("Acesso suspenso."),
+            (200 to "<html></html>") to ApiError.Decoding("auth/firebase/refresh"),
+        )
+        for ((answer, expected) in failures) for (stored in listOf(session, session.copy(expiresAtMillis = now + 30_000))) {
+            val store = MemoryFirebaseSessionStore(stored)
+            val transport = ScriptedTransport(
+                mapOf(
+                    "notifications/summary" to listOf(if (stored == session) required else summary, summary),
+                    "auth/firebase/refresh" to listOf(answer, 200 to fixture("firebase-refreshed")),
+                ),
+            )
+            val api = client(transport, store)
+            try {
+                api.notificationSummary()
+                fail("${answer.first}: devia mostrar o erro")
+            } catch (error: ApiError) {
+                assertEquals(expected, error)
+            }
+            assertEquals("${answer.first}", stored, store.session)
+            assertEquals(3, api.notificationSummary().unread)
+        }
+    }
+
     @Test
     fun refusedRefreshEndsTheSession() = runTest {
         val store = MemoryFirebaseSessionStore(FirebaseSession("id-velho", "rt-velho", now + 600_000))

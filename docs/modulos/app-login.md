@@ -178,7 +178,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 - **Renovação:** `POST /api/app/auth/firebase/refresh {refresh_token}`, com o token do aparelho no Bearer.
   - `{status: "refreshed", firebase}`: o app guarda a sessão nova.
   - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
-  - `401`: a sessão acabou, e o app volta ao login.
+  - `401`: a sessão acabou, e o app volta ao login. Só ele a termina: com o limite de pedidos (429), o servidor fora ou uma
+    resposta que não se entende, o app mostra o erro, guarda a sessão e tenta de novo no pedido seguinte.
   - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
 - **Aparelho já conectado:** o `GET /me` traz `firebase_session`, que pode ser:
   - `active`;

@@ -432,16 +432,19 @@ class ApiClient(
         val body = json.encodeToString(RefreshBody.serializer(), RefreshBody(current.refreshToken)).toByteArray(Charsets.UTF_8)
         val headers = request("POST", "auth/firebase/refresh", body = body, contentType = "application/json")
         val response = transmit(headers.copy(headers = headers.headers - FIREBASE_TOKEN))
-        if (response.status !in 200..299) {
-            if (response.status == 401) store.saveFirebase(null)
-            if (response.status >= 500) throw error(response.status, response.body)
+        // Só a recusa (401) termina a sessão. O limite de pedidos, o servidor fora ou uma resposta que não se entende passam, e a
+        // sessão continua guardada para a próxima tentativa.
+        if (response.status == 401) {
+            store.saveFirebase(null)
             return@withLock false
         }
+        if (response.status !in 200..299) throw error(response.status, response.body)
         val status = runCatching { (json.parseToJsonElement(response.body.toString(Charsets.UTF_8)) as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull }.getOrNull()
         val tokens = firebaseTokens(response.body)
         when {
             status == "refreshed" && tokens != null -> store.saveFirebase(tokens.session(clock()))
-            else -> store.saveFirebase(null)
+            status == "legacy" -> store.saveFirebase(null)
+            else -> throw ApiError.Decoding("auth/firebase/refresh")
         }
         true
     }

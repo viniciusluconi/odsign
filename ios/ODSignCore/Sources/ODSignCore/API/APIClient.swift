@@ -516,7 +516,7 @@ public final class APIClient: Sendable {
 
     /// Renova o ID token pelo servidor. `refreshed`: guarda a sessão nova; `legacy` (a sessão do Firebase foi desligada
     /// para a pessoa): esquece a sessão e segue com o token do aparelho. Recusada: esquece e devolve false (o próximo 401
-    /// leva ao login). Sem rede, o erro sobe e a sessão fica guardada.
+    /// leva ao login). Qualquer outra falha sobe, e a sessão fica guardada.
     func refreshFirebase(seen: FirebaseSession) async throws -> Bool {
         try await refreshGate.run { [self] in
             guard let firebase, let current = firebase.loadFirebase() else { return false }
@@ -526,17 +526,23 @@ public final class APIClient: Sendable {
             var refresh = self.request("POST", "auth/firebase/refresh", body: try JSONCoding.encoder().encode(Body(refreshToken: current.refreshToken)), contentType: "application/json")
             refresh.setValue(nil, forHTTPHeaderField: Self.firebaseTokenHeader)
             let (data, response) = try await transmit(refresh)
-            guard (200..<300).contains(response.statusCode) else {
-                if response.statusCode == 401 { firebase.saveFirebase(nil) }
-                if response.statusCode >= 500 { throw Self.error(status: response.statusCode, data: data) }
+            // Só a recusa (401) termina a sessão. O limite de pedidos, o servidor fora ou uma resposta que não se entende
+            // passam, e a sessão continua guardada para a próxima tentativa.
+            if response.statusCode == 401 {
+                firebase.saveFirebase(nil)
                 return false
+            }
+            guard (200..<300).contains(response.statusCode) else {
+                throw Self.error(status: response.statusCode, data: data)
             }
             struct Status: Decodable { let status: String? }
             let status = (try? JSONDecoder().decode(Status.self, from: data))?.status
             if status == "refreshed", let tokens = Self.firebaseTokens(in: data) {
                 firebase.saveFirebase(tokens.session(at: clock()))
-            } else {
+            } else if status == "legacy" {
                 firebase.saveFirebase(nil)
+            } else {
+                throw APIError.decoding("auth/firebase/refresh")
             }
             return true
         }
