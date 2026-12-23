@@ -460,11 +460,13 @@ class SettingsController extends Controller
     {
         $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
-        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
+        // Só os desta conta passam para quem exclui: os que a pessoa deixou em outra ficam com o administrador de lá.
+        $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('account_id', $user->account_id)->exists();
         try {
             $erasure->user($user, $request->user());
-        } catch (ValidationException $e) {
-            return back()->with('error', $e->validator->errors()->first());
+        } catch (ValidationException) {
+            // O motivo traz o nome da outra conta, que é da equipe do ODSign, e não deste administrador.
+            return back()->with('error', "{$user->name} tem envelopes em outra conta. Bloqueie o acesso e fale com o atendimento para excluir.");
         }
 
         return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');

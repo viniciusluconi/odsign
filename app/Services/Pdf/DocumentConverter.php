@@ -117,7 +117,7 @@ class DocumentConverter
     }
 
     /**
-     * LibreOffice local, numa pasta temporária própria (com o perfil dentro: duas conversões ao mesmo tempo com o
+     * LibreOffice local, numa pasta temporária própria (com o perfil e os temporários dele dentro: duas conversões ao mesmo tempo com o
      * perfil padrão falham), apagada no fim, com a cópia do documento.
      */
     protected function libreOffice(string $soffice, string $path, string $name): string
@@ -125,7 +125,7 @@ class DocumentConverter
         $dir = sys_get_temp_dir().'/odc'.Str::random(16);
         File::ensureDirectoryExists($dir);
         // O arquivo pode citar imagens e estilos de outros endereços: o conversor não busca nenhum (proxy numa porta fechada).
-        $env = ['HOME' => $dir, 'http_proxy' => 'http://127.0.0.1:9', 'https_proxy' => 'http://127.0.0.1:9', 'no_proxy' => ''];
+        $env = ['HOME' => $dir, 'TMPDIR' => $dir, 'http_proxy' => 'http://127.0.0.1:9', 'https_proxy' => 'http://127.0.0.1:9', 'no_proxy' => ''];
         try {
             copy($path, $dir.'/'.$name);
             // Perfil já criado numa conversão anterior (storage/app/libreoffice): copiado para a pasta desta conversão,

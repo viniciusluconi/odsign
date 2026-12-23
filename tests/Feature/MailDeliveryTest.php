@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\EnvelopeNotification;
+use App\Models\Integration;
 use App\Models\User;
 use App\Services\IntegrationConfigurator;
 use App\Services\Mail\MailApiNotSentException;
@@ -167,11 +168,26 @@ class MailDeliveryTest extends TestCase
         $this->assertSame([1, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()], 'espera e tenta de novo');
         $down = false;
         $this->travel(5)->minutes();
-        Mail::purge('failover'); // depois de uma falha, ele descansa 60 s no relógio de verdade
         $this->work();
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
         $this->assertSame('Convite', array_column($this->viaApi(), 'subject')[1] ?? null);
-        $this->assertSame(['smtp'], IntegrationConfigurator::mailConfig(['host' => 'smtp.exemplo.test'])['mail.mailers.failover.mailers']);
+
+        Integration::where('type', 'mail')->first()->update(['credentials' => ['driver' => 'smtp', 'host' => 'smtp.exemplo.test']]);
+        app(IntegrationConfigurator::class)->apply();
+        $this->assertSame(['smtp', 'smtp.exemplo.test'], [config('mail.mailers.failover.transport'), config('mail.mailers.failover.host')]);
+    }
+
+    /** Um endereço recusado entre os e-mails da versão anterior (a fila dela, ou Reprocessar todos) não leva os outros junto. */
+    public function test_a_refused_address_queued_by_the_previous_version_does_not_hold_the_others(): void
+    {
+        $this->hostingerMail(self::SMTP_DOWN);
+        Http::fake(['api.mail.hostinger.com/*' => fn (HttpRequest $r) => $r['to'][0] === 'recusado@teste.test'
+            ? Http::response(['error' => 'The to.0 field must be a valid email address.', 'code' => 'validation_failed'], 422) : Http::response(null, 204)]);
+        foreach (['recusado', 'bia', 'caio'] as $name) {
+            Mail::mailer('failover')->to("{$name}@teste.test")->queue(new EnvelopeNotification("Convite {$name}", 'Título', ['x']));
+        }
+        $this->work();
+        $this->assertSame(['Convite recusado', 'Convite bia', 'Convite caio'], array_column($this->viaApi(), 'subject'));
     }
 
     /** Token vencido, limite ou mensagem que só a API recusa: o SMTP de reserva entrega. */

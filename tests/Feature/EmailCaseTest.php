@@ -42,7 +42,8 @@ class EmailCaseTest extends TestCase
         $this->postJson(route('superadmin.users.store'), $person + ['password' => 'segredo1'])->assertStatus(422)->assertJsonValidationErrors('email');
         $this->putJson(route('superadmin.users.update', $bia), $person + ['status' => 'active'])->assertStatus(422)->assertJsonValidationErrors('email');
         $this->postJson(route('superadmin.team.store'), ['name' => 'Outra Pessoa', 'email' => 'ANA@EMPRESA.TEST', 'password' => 'segredo1', 'modules' => []])->assertStatus(422)->assertJsonValidationErrors('email');
-        $this->postJson(route('superadmin.accounts.store'), ['name' => 'Conta', 'admin_name' => 'Outra Pessoa', 'admin_email' => 'ANA@EMPRESA.TEST', 'admin_password' => 'segredo1'])->assertStatus(422)->assertJsonValidationErrors('admin_email');
+        $this->postJson(route('superadmin.accounts.store'), ['name' => 'Conta', 'admin_name' => 'Outra Pessoa', 'admin_email' => 'ANA@EMPRESA.TEST', 'admin_password' => 'segredo1'])->assertStatus(422)
+            ->assertJsonValidationErrors(['admin_email' => 'Este e-mail do administrador já está em uso.']);
         $this->assertSame(3, User::count());
     }
 }

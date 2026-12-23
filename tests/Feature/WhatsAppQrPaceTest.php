@@ -91,6 +91,21 @@ class WhatsAppQrPaceTest extends TestCase
         $this->assertPace(40);
     }
 
+    /** O bloqueio acabou antes do previsto e a equipe clica em Retomar agora: o que dormia até o fim da pausa sai já, no mesmo ritmo. */
+    public function test_resuming_wakes_the_waiting_invites(): void
+    {
+        app(QrConnection::class)->remember(['paused_until' => now()->addHours(20)->toIso8601String(), 'pause_reason' => 'bloqueio']);
+        $this->invites(10);
+        $this->travel(1)->hours();
+        $this->work();
+        $this->assertSame(0, WhatsappMessage::where('status', 'accepted')->count());
+        $start = now()->copy();
+        app(QrConnection::class)->resume();
+
+        $this->assertPace(10);
+        $this->assertLessThan(10, $start->diffInMinutes(WhatsappMessage::max('sent_at')));
+    }
+
     public function test_after_the_session_came_back(): void
     {
         app(QrConnection::class)->remember(['status' => 'FAILED']);
