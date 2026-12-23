@@ -56,7 +56,8 @@ class PersonalTraces
     {
         $this->codes('recipient', $e->recipients()->select('id')->reorder());
         $this->messages(fn (Builder $q) => $q->where('envelope_id', $e->id));
-        EnvelopeBatchRow::where('envelope_id', $e->id)->update(['data' => '[]']);
+        // Só a linha que saiu: o rascunho apagado de uma linha que ainda vai sair, ou que falhou, não leva os dados dela.
+        EnvelopeBatchRow::where('envelope_id', $e->id)->where('status', 'sent')->update(['data' => '[]']);
         UserNotification::where('subject_type', 'envelope')->where('subject_id', $e->id)->delete();
         $this->deliveries($e);
     }

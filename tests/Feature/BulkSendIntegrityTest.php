@@ -176,6 +176,7 @@ class BulkSendIntegrityTest extends TestCase
         $this->assertNull($sent(3));
         $this->assertSame(BulkSend::TEMPLATE_CHANGED, $batch->rows()->where('line', 3)->first()->error);
         $this->assertSame(1, Envelope::withoutGlobalScopes()->where('batch_id', $batch->id)->count(), 'sem rascunho pela metade');
+        $this->assertSame(['Carla', 'Davi'], array_column($batch->rows()->where('line', 3)->first()->data['people'], 'name'), 'a linha que falhou ainda diz de quem é');
 
         // Mudou antes da confirmação: nada entra na fila.
         $token = $this->check($template, "Contratada - Nome;Contratada - E-mail;Fiador - Nome;Fiador - E-mail\nAna;ana@teste.test;Bruno;bruno@teste.test\n")->assertOk()->json('token');
