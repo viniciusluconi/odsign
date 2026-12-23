@@ -186,6 +186,10 @@ Testes: `Proofs/CompletionCertificateTest` e `VerifyPageTest`.
 - **Acento separado da letra** (nome de arquivo do Mac, texto colado dele) vira uma letra só em todo texto que chega
   (`ComposeAccents`, `Text::nfc`) e de novo ao montar a trilha, para o que já estava gravado: a Arial não desenha o acento sozinho.
 
+- **Emoji e letra que a Arial não tem** (23/12/2026, `PdfFont::drawable`): ficam de fora em toda a trilha, no comprovante, nas iniciais da
+  rubrica e no campo de nome, em vez de um quadradinho. O nome guardado e o das telas não mudam. Quando nada do nome sobra, a pessoa
+  aparece pelo e-mail ou pelo celular. Preparar avisa embaixo do nome, pelo mesmo conjunto de letras (`PdfFont::pattern`).
+
 `TrailLayoutTest` confere tudo isso letra a letra, pela posição no PDF, com 1, 10, 32 e 50 pessoas, 1.000 eventos com IPv6, dez
 documentos e nomes de 1 a 200 letras; `TRAIL_LAYOUT_OUT=<pasta>` grava os PDFs para olhar.
 

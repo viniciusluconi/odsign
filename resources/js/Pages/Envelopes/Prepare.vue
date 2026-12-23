@@ -50,6 +50,8 @@ const props = defineProps<{
     /** Teto de lembretes automáticos de cada vez na ordem. */
     reminderMax: number;
     docxEnabled: boolean;
+    /** Letras que a fonte do documento assinado desenha (interior de uma classe de expressão regular). */
+    pdfLetters: string;
     categories: string[];
     /** Papéis de quem assina ("assinar como"): qualificações (kind sign) e ações (aprovar, homologar, acusar recebimento). */
     signAsOptions: { value: string; label: string; kind: 'sign' | 'approve' | 'ratify' | 'receipt' }[];
@@ -777,6 +779,14 @@ function fitWaMode(r: RecipientForm) {
     r.auth_methods = AUTH_ORDER.filter((m) => m === 'whatsapp_sign' || (m === 'document' && hasAuth(r, 'document')));
 }
 // ---------------------------------------------------------------- forma de autenticação
+/** O que o documento assinado não mostra do nome: emoji e letras que a Arial não tem saem só no PDF (23/12/2026). */
+const unprintable = new RegExp(`[^${props.pdfLetters}\\p{Z}\\p{C}\\p{M}]`, 'gu');
+function nameNotice(name: string): string | null {
+    const text = name.normalize('NFC');
+    const lost = [...new Set(text.match(unprintable) ?? [])];
+    if (!lost.length) return null;
+    return text.replace(unprintable, '').replace(/[\p{Z}\p{C}\p{M}]/gu, '') ? `No documento assinado, o nome sai sem ${lost.join(' ')}` : 'No documento assinado, este nome não aparece: escreva com letras como as do português.';
+}
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
 /** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
 const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
@@ -1010,7 +1020,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                         <p v-if="d.restricted" class="ods-list-detail">A restrição de edição deste PDF não vai para o documento assinado.</p>
-                                        <p v-if="d.digitally_signed" class="ods-list-detail">Este PDF já tem assinatura digital, e ela não vale no documento assinado. O arquivo original fica guardado na página do envelope.</p>
+                                        <p v-if="d.digitally_signed" class="ods-list-detail">A assinatura digital deste PDF não vale no documento assinado. O arquivo enviado fica guardado na página do envelope.</p>
                                         <p v-if="roomNotice(d)" class="ods-list-detail">{{ roomNotice(d) }}</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
@@ -1154,6 +1164,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         @select="(s) => pickContact(r, s)"
                                                     />
                                                     <p v-if="aiCheck(r, 'name')" class="mt-1 text-xs text-warning-600">Confira este campo</p>
+                                                    <p v-if="nameNotice(r.name)" class="mt-1 text-xs text-on-surface-variant">{{ nameNotice(r.name) }}</p>
                                                 </div>
                                                 <div class="ods-field-group min-w-0" role="group" :aria-labelledby="`rsend-${r.key}`">
                                                     <label :id="`rsend-${r.key}`" :for="`rsend-${r.key}-control`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></label>

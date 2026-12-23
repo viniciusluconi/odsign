@@ -122,6 +122,18 @@ test.describe('Enviar que não deu certo: o que foi digitado continua na tela', 
     });
 });
 
+test('nome com emoji ou de outro alfabeto: Preparar diz o que não sai no documento assinado', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit();
+    await enter(page, owner, `${await newEnvelope(owner, { people: PEOPLE })}/preparar`);
+    await names(page).first().fill('João 🚀 Łukasz 👩‍💻 D’Ávila');
+    await expect(page.getByText('No documento assinado, o nome sai sem 🚀 👩 💻')).toBeVisible();
+    await names(page).first().fill('山田');
+    await expect(page.getByText('este nome não aparece: escreva com letras como as do português')).toBeVisible();
+    await names(page).first().fill('João Łukasz D’Ávila');
+    await expect(page.getByText('No documento assinado,')).toHaveCount(0);
+});
+
 /** PDF fictício de uma página, menor que o carimbo do ODSign e com uma assinatura digital. */
 function signedLabel(): Buffer {
     const drawing = '0 0 0 rg 0 20 100 2 re 0 40 100 2 re 0 60 100 2 re 0 80 100 2 re f';
@@ -148,7 +160,7 @@ test('antes do envio, a linha do documento diz o que não vai para o documento a
     await enter(page, owner, `${url}/preparar`);
     await page.locator('input[type=file]').setInputFiles({ name: 'etiqueta.pdf', mimeType: 'application/pdf', buffer: signedLabel() });
     const line = page.getByRole('listitem').filter({ hasText: 'etiqueta.pdf' });
-    await expect(line.getByText('Este PDF já tem assinatura digital')).toBeVisible();
+    await expect(line.getByText('A assinatura digital deste PDF não vale no documento assinado.')).toBeVisible();
     await expect(line.getByText('Sem espaço em branco na página: o carimbo do ODSign fica só na trilha de assinaturas.')).toBeVisible();
     await card(page, 'Ana Um').getByRole('checkbox', { name: 'Rubricar todas as páginas' }).check();
     await expect(line.getByText(/o carimbo do ODSign e as rubricas ficam só na trilha/)).toBeVisible();
