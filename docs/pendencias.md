@@ -139,9 +139,9 @@ no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro
 
 21. **API v1:** chave de idempotência, ambiente de testes, escopos de contatos e webhooks, assinatura incorporada e tela de
     cadastro de aplicativos no Superadmin (`integracoes/oauth.md`, `estrategia-concorrencia.md`).
-22. **Planos na produção**, em Superadmin › Planos (decisões de 23/12/2026; a instalação nova já nasce assim): no Starter, 30 WhatsApp
-    e 30 SMS por mês; no Team, ligar as **Ações em lote**; tirar dos destaques "Suporte com Agente IA" (Team) e "Volume sob medida
-    acima de 1.000 envelopes" (Enterprise), se ainda estiverem lá.
+22. **Planos na produção**, em Superadmin › Planos (decisão de 23/12/2026; a instalação nova já nasce assim): no Team, ligar as
+    **Ações em lote**. O Starter fica como está, sem limite de WhatsApp e SMS, e os destaques "Suporte com Agente IA" e "Volume sob
+    medida" já saíram.
 23. **Conta e segurança:** a conta criada pelo Orvya ainda não traz a versão dos Termos (o Orvya mostrar os Termos e mandar
     `terms_version`, `integracoes/oauth.md`); aviso de novo acesso e lista de
     sessões; CSP nas telas do app; rotação do segredo dos webhooks.

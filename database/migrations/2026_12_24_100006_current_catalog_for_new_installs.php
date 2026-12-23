@@ -13,7 +13,7 @@ return new class extends Migration
 {
     protected const PLANS = [
         // preço de tabela, envelopes/mês, WhatsApp/mês e SMS/mês (null = ilimitado)
-        'Starter' => [0.00, 5, 30, 30],
+        'Starter' => [0.00, 5, null, null],
         'Team' => [23.80, 20, null, null],
         'Business' => [59.51, 60, null, null],
         'Corporate' => [141.67, 120, null, null],

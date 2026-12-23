@@ -28,10 +28,10 @@ pública (`/api/public/plans`) e conferidos em 22/12/2026:
   planos, o site e Plano e cobrança param sozinhos de mostrar o destaque "Usuários e WhatsApp ilimitados em todos os
   planos" (item 5 das táticas) e passam a mostrar só "Usuários ilimitados" nesse lugar; os pagos seguem com
   "WhatsApp ilimitado" nos cartões. Em 22/12/2026, o Superadmin › Planos estava com WhatsApp e SMS sem limite em todos os
-  planos, o Starter inclusive. **Decisão de 23/12/2026: o gratuito volta a ter teto, de 30 WhatsApp e 30 SMS por mês**; falta mudar
-  na produção, em Superadmin › Planos (`docs/pendencias.md`, item 22). O teto vale também nos códigos (`docs/integracoes/sms.md`).
-- O `PlanCatalogSeeder` e a migração `2026_12_24_100006` (só em instalação ainda sem contas) trazem estes preços e limites, com o teto
-  do gratuito, as **ações em lote em todos os planos** e sem os destaques "Suporte com Agente IA" e "Volume sob medida" (23/12/2026).
+  planos, o Starter inclusive. Em 23/12/2026, o dono chegou a decidir por um teto de 30 WhatsApp e 30 SMS por mês no gratuito, que
+  não foi posto na produção. **O que vale, na última decisão do dia: o Starter segue sem limite de WhatsApp e SMS**, como os pagos. O
+  limite posto num plano ou numa conta continua valendo em todo envio e nos códigos (`docs/integracoes/sms.md`).
+- O `PlanCatalogSeeder` e a migração `2026_12_24_100006` (só em instalação ainda sem contas) trazem estes preços e limites, com as **ações em lote em todos os planos** e sem os destaques "Suporte com Agente IA" e "Volume sob medida" (23/12/2026).
 
 ## Catálogo de 23/11/2026 (histórico)
 

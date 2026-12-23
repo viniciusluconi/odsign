@@ -137,6 +137,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Pedido de assinatura pelo WhatsApp com texto novo (`odsign_assinar_v3`), nas palavras do convite, depois de a Meta recusar o `_v2` pela categoria; CPF, aceite e MP só na janela de confirmação | `docs/integracoes/whatsapp.md` |
 | 23/12/2026 | CLI no Superadmin, acima de Configurações: terminal do servidor como root, na pasta `/`, em tela cheia, só com a senha do root. Módulo próprio, desligado para todos; senha e digitação fora do app e dos registros; o WebSocket dela é a única conexão fora do WAF. Risco aceito: quem dominar o app pode capturar a senha do root digitada | `docs/modulos/cli.md` |
 | 23/12/2026 | Verificação pública reconhece também o "SHA-256 original" impresso na trilha: diz que é o documento de antes das assinaturas, sem mostrar nada do envelope, e a trilha passa a dizer de que arquivo é o número | `docs/modulos/provas-do-envelope.md` |
+| 23/12/2026 | Starter segue sem limite de WhatsApp e SMS, como os pagos: o teto de 30 de cada, decidido mais cedo no mesmo dia, não vale, também na instalação nova. "Volume sob medida" fora dos destaques do Enterprise na produção | `docs/estrategia-comercial.md` |
 
 ## Decisões substituídas
 
@@ -152,7 +153,7 @@ Para não seguir uma linha antiga por engano. Na dúvida, vale a decisão mais n
 | Verificação em duas etapas | 04/12 (por SMS) e 07/12 (só o app autenticador) | 11/12: app autenticador (03/12 e 07/12) ou código pelo WhatsApp, uma forma por vez |
 | Códigos por SMS | 04/12 (Firebase em todos; Comtele), 04/12 (senha e entrada só pela SMS Mais) | 04/12, 07/12 e 23/12: Firebase na confirmação do celular, na recuperação de senha, no código para entrar e, a partir de 07/01/2027, no código do signatário; SMS Mais no resto e de reserva |
 | Cadastro | Celular e confirmação pelo WhatsApp ou por SMS (antes de 07/12) | 07/12: só o e-mail e o código enviado a ele |
-| Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp) | 11/12: 5 envelopes por mês; 23/12: teto de 30 WhatsApp e 30 SMS por mês (na produção, a mudar em Superadmin › Planos) |
+| Plano gratuito | 30/11 (10 envelopes; WhatsApp 0), 02/12 (30 mensagens de WhatsApp), 23/12 (teto de 30 WhatsApp e 30 SMS por mês) | 11/12: 5 envelopes por mês; 23/12 (última do dia): WhatsApp e SMS sem limite |
 | Volume do Enterprise | 23/11 (1.000 envelopes) | O cadastrado em Superadmin › Planos |
 | Lixeira, Desfazer e Arquivar | Tudo antes de 02/12 | 02/12: exclusão definitiva; **Desfazer** só no cancelamento do plano (13/11) e em Marcar todas como lidas, nas notificações |
 | Envio com IA | 07/12 ("Sem IA no produto"); 11/12 e 12/12 (botão e cartão Enviar com IA) | 12/12 (última do dia): só o **Preencher com IA**, em Preparar |

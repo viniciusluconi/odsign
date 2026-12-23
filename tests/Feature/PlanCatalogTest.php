@@ -34,9 +34,9 @@ class PlanCatalogTest extends TestCase
         $this->assertSame([5, 20, 60, 120, 300], $plans->pluck('max_envelopes_month')->values()->all());
         $this->assertSame([0.0, 19.99, 49.99, 119.0, 190.0], $plans->map(fn (Plan $p) => $p->effectivePrice())->values()->all());
         $this->assertSame([null], $plans->pluck('max_users')->unique()->values()->all());
-        // Teto no gratuito, para o custo de quem não paga: 30 WhatsApp e 30 SMS por mês; ilimitados nos pagos.
+        // WhatsApp e SMS ilimitados em todos, o gratuito inclusive (última decisão de 23/12/2026).
         foreach (['max_whatsapp_month', 'max_sms_month'] as $limit) {
-            $this->assertSame([30, null, null, null, null], $plans->pluck($limit)->values()->all(), $limit);
+            $this->assertSame([null], $plans->pluck($limit)->unique()->values()->all(), $limit);
         }
 
         $team = $plans['Team'];
@@ -79,10 +79,14 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(365, $offers['Starter']['free_days']);
 
         $this->assertSame(['5', '20', '60', '120', '300'], $catalog['comparison']['Uso'][0]['values']);
-        // O gratuito com teto no WhatsApp: sai o destaque "WhatsApp ilimitado" e entra a linha do comparativo.
-        $this->assertSame(['users' => true, 'whatsapp' => false], array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]));
-        $whatsapp = collect($catalog['comparison']['Uso'])->firstWhere('limit', 'whatsapp');
-        $this->assertSame(['30', 'Ilimitado', 'Ilimitado', 'Ilimitado', 'Ilimitado'], $whatsapp['values']);
+        // WhatsApp sem limite em todos: vale o destaque "WhatsApp ilimitado", e o comparativo não repete a linha. Com teto num plano, a
+        // linha volta e o destaque sai.
+        $highlight = fn (array $catalog) => array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]);
+        $row = fn (array $catalog) => collect($catalog['comparison']['Uso'])->firstWhere('limit', 'whatsapp')['values'] ?? null;
+        $this->assertSame([['users' => true, 'whatsapp' => true], null], [$highlight($catalog), $row($catalog)]);
+        Plan::where('name', 'Starter')->update(['max_whatsapp_month' => 30]);
+        $limited = app(PlanCatalog::class)->toArray();
+        $this->assertSame([['users' => true, 'whatsapp' => false], ['30', 'Ilimitado', 'Ilimitado', 'Ilimitado', 'Ilimitado']], [$highlight($limited), $row($limited)]);
         $included = collect($catalog['included']['groups'])->flatten(1)->pluck('label')->all();
         foreach (['Lembretes automáticos e validade', 'Conversão de Word (DOCX) em PDF', 'Pastas', 'Documentos pedidos a quem assina', 'Ações em lote'] as $label) {
             $this->assertContains($label, $included);

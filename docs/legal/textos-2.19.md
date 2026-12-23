@@ -28,7 +28,7 @@ Onde o item traz mais de um texto, entra o desta tabela.
 | Item | O que vale |
 |---|---|
 | A1, A13, B2 | O texto novo. A ajuda passa a ser páginas do site |
-| A4 | A redação com o "uso justo". O Plano gratuito tem 30 mensagens de WhatsApp e 30 SMS por mês, na página de planos |
+| A4 | A redação com o "uso justo". O Plano gratuito segue sem limite mensal de WhatsApp e SMS (última decisão de 23/12/2026) |
 | A7, A9 | O texto novo |
 | A8 | O texto atual não muda. O aplicativo passa a seguir a mesma regra: 15 dias, aviso por e-mail antes, só o envio para |
 | A15, A18, C8 | A redação "se o hash ficar guardado": do documento excluído ficam o SHA-256 e a data da conclusão, por 10 anos |

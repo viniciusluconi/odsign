@@ -14,7 +14,7 @@ use Tests\Concerns\RunsTheQueue;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\TestCase;
 
-/** Teto mensal de WhatsApp e SMS do plano (o do gratuito, 30 de cada): vale no envio, no reenvio, no lembrete, na API e no código. */
+/** Teto mensal de WhatsApp e SMS posto num plano: vale no envio, no reenvio, no lembrete, na API e no código. */
 class ChannelCeilingTest extends TestCase
 {
     use FakesSms, RunsTheQueue, SendsEnvelopes;

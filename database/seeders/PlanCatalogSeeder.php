@@ -10,9 +10,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Catálogo de uma instalação nova, com os preços e os limites que estavam à venda em 23/12/2026 (docs/estrategia-comercial.md).
  *
- * Starter grátis por um ano (Plan::freeDays), com 5 envelopes, 30 WhatsApp e 30 SMS por mês, para o custo de quem não paga ter
- * teto; e Team, Business, Corporate e Enterprise, só mensais, com 16% de desconto sobre o preço de tabela. Nos pagos, usuários,
- * WhatsApp e SMS ilimitados; armazenamento ilimitado em todos; o que muda é o volume de envelopes e os recursos. A migration
+ * Starter grátis por um ano (Plan::freeDays), com 5 envelopes por mês; e Team, Business, Corporate e Enterprise, só mensais, com
+ * 16% de desconto sobre o preço de tabela. Usuários, WhatsApp, SMS e armazenamento ilimitados em todos; o que muda é o volume de envelopes e os recursos. A migration
  * 2026_12_24_100006_current_catalog_for_new_installs leva a instalação nova a este. O plano "Interno" nunca é tocado.
  *
  * Preços, limites e recursos valem a partir do Superadmin › Planos: este seeder só cria o que falta numa instalação
@@ -56,7 +55,7 @@ class PlanCatalogSeeder extends Seeder
         $tiers = [
             // nome, preço de tabela, desconto %, dias grátis, envelopes/mês, WhatsApp/mês e SMS/mês (null = ilimitado;
             // usuários: ilimitados)
-            ['Starter', 0.00, 0, 365, 5, 30, 30],
+            ['Starter', 0.00, 0, 365, 5, null, null],
             ['Team', 23.80, 16, 0, 20, null, null],
             ['Business', 59.51, 16, 0, 60, null, null],
             ['Corporate', 141.67, 16, 0, 120, null, null],
