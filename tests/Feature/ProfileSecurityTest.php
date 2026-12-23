@@ -314,6 +314,14 @@ class ProfileSecurityTest extends TestCase
         $this->assertNotNull($u->fresh()->phone_verified_at, 'o celular não mudou');
     }
 
+    /** A janela da assinatura mostra o que foi recusado e continua aberta. */
+    public function test_a_refused_signature_says_why(): void
+    {
+        $data = ['type' => 'draw', 'full_name' => 'Ana Souza', 'initials' => 'AS'];
+        $this->actingAs(User::factory()->create())->post(route('settings.signature.save'), $data + ['signature' => 'data:image/png;base64,'.base64_encode('texto')])
+            ->assertSessionHasErrors(['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.']);
+    }
+
     public function test_changing_a_confirmed_phone_asks_the_password(): void
     {
         $this->whatsappReady();

@@ -129,6 +129,22 @@ test('Desfazer de Marcar todas como lidas devolve uma caixa com mais de 500 avis
     await expect.poll(() => page.evaluate(async () => (await (await fetch('/notificacoes/resumo', { headers: { Accept: 'application/json' } })).json()).unread)).toBe(1100);
 });
 
+test('nome com emoji: as iniciais ficam inteiras e a assinatura é salva, e a janela diz o que foi recusado', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, { user: { name: 'Ana 🌸' } }, '/configuracoes/assinatura');
+    await page.getByRole('button', { name: 'Criar assinatura' }).click();
+    await expect(page.getByLabel('Iniciais')).toHaveValue('A🌸');
+
+    // A imagem que chega estragada ao servidor.
+    await page.route('**/*', (route, request) => (request.method() === 'POST' ? route.continue({ postData: JSON.stringify({ ...request.postDataJSON(), signature: 'data:image/png;base64,eA==' }) }) : route.fallback()));
+    await page.getByRole('button', { name: 'Salvar assinatura' }).click();
+    await expect(page.getByRole('dialog').getByText('Não conseguimos ler a imagem da assinatura')).toBeVisible();
+
+    await page.unrouteAll();
+    await page.getByRole('button', { name: 'Salvar assinatura' }).click();
+    await expect(page.getByText('Assinatura salva.')).toBeVisible();
+});
+
 test('equipe grande: uma página por vez, com a pesquisa', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await enter(page, { users: 30 }, '/configuracoes/usuarios');

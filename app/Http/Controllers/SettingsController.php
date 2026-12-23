@@ -266,13 +266,18 @@ class SettingsController extends Controller
             'signature' => ['required', 'string'],
             'initials_image' => ['nullable', 'string'],
             'font' => ['nullable', 'string', 'max:50'],
-        ]);
+        ], [], ['full_name' => 'nome completo', 'initials' => 'iniciais']);
+        $invalid = ['signature' => 'Não conseguimos ler a imagem da assinatura (até 3 MB). Tente de novo ou use outra.'];
         $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
         $sig = $decode($data['signature']);
-        abort_if(! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig), 422, 'Imagem inválida.');
+        if (! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig)) {
+            throw ValidationException::withMessages($invalid);
+        }
         $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
         // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
-        abort_if($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw)), 422, 'Imagem inválida.');
+        if ($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw))) {
+            throw ValidationException::withMessages($invalid);
+        }
         UserSignature::replace($request->user(), $data, $sig, $raw);
 
         return back()->with('success', 'Assinatura salva.');
