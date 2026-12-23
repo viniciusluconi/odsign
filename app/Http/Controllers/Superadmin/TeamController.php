@@ -95,7 +95,7 @@ class TeamController extends Controller
             $user->update(['is_superadmin' => true]);
             $msg = "{$user->name} agora faz parte da equipe.";
         } else {
-            $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+            $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
             $data = $request->validate([
                 'name' => ['required', 'string', 'max:150'],
                 'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],

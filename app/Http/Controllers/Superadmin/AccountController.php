@@ -258,7 +258,7 @@ class AccountController extends Controller
 
     public function store(Request $request)
     {
-        $request->filled('admin_email') && $request->merge(['admin_email' => mb_strtolower(trim((string) $request->input('admin_email')))]);
+        $request->filled('admin_email') && $request->merge(['admin_email' => $request->string('admin_email', '', true)->trim()->lower()->value()]);
         $data = $request->validate($this->rules() + [
             'admin_name' => ['nullable', 'string', 'max:150'],
             'admin_email' => ['nullable', 'required_with:admin_name', 'email:filter', 'max:190', 'unique:users,email'],

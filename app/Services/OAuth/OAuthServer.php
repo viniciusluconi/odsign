@@ -298,11 +298,13 @@ class OAuthServer
     {
         $basicId = $request->getUser();
         $basic = is_string($basicId) && $basicId !== '';
+        // Lido inteiro: get() falha quando vem uma lista no lugar do texto, e a resposta é a de sempre, a de aplicativo não autenticado.
+        $body = $request->request->all();
         if ($basic && ($request->request->has('client_secret') || $request->request->has('client_id'))) {
             throw OAuthError::token('invalid_request', 'Autentique o aplicativo de um jeito só: pelo cabeçalho Authorization ou pelo corpo.');
         }
-        $id = $basic ? urldecode($basicId) : $request->request->get('client_id');
-        $secret = $basic ? urldecode((string) $request->getPassword()) : $request->request->get('client_secret');
+        $id = $basic ? urldecode($basicId) : $body['client_id'] ?? null;
+        $secret = $basic ? urldecode((string) $request->getPassword()) : $body['client_secret'] ?? null;
         $client = is_string($id) && $id !== '' ? OauthClient::where('client_id', $id)->first() : null;
         if (! $client || ! $client->active || ! is_string($secret) || $secret === '' || ! $client->verifySecret($secret)) {
             throw OAuthError::client($basic);

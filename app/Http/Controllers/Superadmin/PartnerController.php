@@ -83,10 +83,10 @@ class PartnerController extends Controller
     /** @return array<string, mixed> */
     protected function validated(Request $request, ?Partner $partner = null): array
     {
-        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        $request->merge(['code' => $request->string('code', '', true)->trim()->upper()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20', function ($a, $v, $fail) {
+            'document' => ['bail', 'nullable', 'string', 'max:20', function ($a, $v, $fail) {
                 if ($v !== null && $v !== '' && ! TaxId::valid((string) $v)) {
                     $fail('Informe um CPF ou CNPJ válido.');
                 }

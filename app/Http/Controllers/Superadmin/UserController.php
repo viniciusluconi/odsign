@@ -160,7 +160,7 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email:filter', 'max:190', 'unique:users,email'],
@@ -176,10 +176,10 @@ class UserController extends Controller
 
     public function update(Request $request, User $user, UserSessions $sessions, Erasure $erasure, PasswordLinks $links)
     {
-        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $request->merge(['email' => $request->string('email', '', true)->trim()->lower()->value()]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', mb_strtolower(trim((string) $request->input('email'))) === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', $request->string('email', '', true)->trim()->lower()->value() === $user->email ? 'string' : 'email:filter', 'max:190', Rule::unique('users')->ignore($user->id)],
             'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
