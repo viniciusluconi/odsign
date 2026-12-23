@@ -241,6 +241,29 @@ class WhatsAppService
         return $q['remaining'] === null || $q['remaining'] >= $needed;
     }
 
+    /** Códigos por mês que uma pessoa ainda recebe com a cota da conta esgotada: a assinatura não trava, e o custo tem teto. */
+    public const CODES_OVER_QUOTA = 3;
+
+    /**
+     * A mensagem sai agora? Com a cota do plano esgotada, só o código de quem assina um envelope já enviado (`force`), até
+     * CODES_OVER_QUOTA por pessoa no mês.
+     *
+     * @throws RuntimeException com a mensagem para a pessoa
+     */
+    public function assertQuota(string $action, array $def, ?Account $account, array $context): void
+    {
+        if (empty($def['quota']) || $this->hasQuota($account)) {
+            return;
+        }
+        if (empty($def['force'])) {
+            throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
+        }
+        $recipient = $context['recipient_id'] ?? null;
+        if ($recipient && WhatsappMessage::countingQuota($account->id)->where('recipient_id', $recipient)->where('action', $action)->count() >= self::CODES_OVER_QUOTA) {
+            throw new RuntimeException('Você já pediu muitos códigos para este documento. Fale com quem o enviou.');
+        }
+    }
+
     /**
      * O que o remetente pode usar ao preparar um envelope (tela Preparar).
      *
@@ -285,9 +308,7 @@ class WhatsAppService
             throw new RuntimeException($test ? $blocking[0] : 'O envio pelo WhatsApp não está disponível no momento. Tente mais tarde ou fale com o suporte.');
         }
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
-        if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
-            throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
-        }
+        $this->assertQuota($action, $def, $account, $context);
         [$message, $components] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'], $extras);
         $error = $this->deliver($message, $components, text: $this->sessionText($action, $to, $values, $extras));
         // Sem confirmação, o código pode já ter chegado: vale como enviado, e a pessoa pede outro se precisar.
@@ -336,9 +357,7 @@ class WhatsAppService
             return $test ? throw new RuntimeException($blocking[0]) : $this->qrFallback($action, $def, $to, $values, $context, $unavailable);
         }
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
-        if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
-            throw new RuntimeException('O limite mensal de mensagens por WhatsApp do plano foi atingido.');
-        }
+        $this->assertQuota($action, $def, $account, $context);
         $sender = app(QrSender::class);
         if ($reason = $sender->blocked()) {
             WhatsappMessage::create($this->base($action, $to, $context) + ['provider' => 'qr', 'status' => 'skipped', 'counts_quota' => false, 'error' => $reason]);

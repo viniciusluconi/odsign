@@ -203,6 +203,29 @@ class SmsService
         return $q['remaining'] === null || $q['remaining'] >= $needed;
     }
 
+    /** Códigos por mês que uma pessoa ainda recebe com a cota da conta esgotada: a assinatura não trava, e o custo tem teto. */
+    public const CODES_OVER_QUOTA = 3;
+
+    /**
+     * A mensagem sai agora? Com a cota do plano esgotada, só o código de quem assina um envelope já enviado (`force`), até
+     * CODES_OVER_QUOTA por pessoa no mês.
+     *
+     * @throws RuntimeException com a mensagem para a pessoa
+     */
+    public function assertQuota(string $action, array $def, ?Account $account, array $context): void
+    {
+        if (empty($def['quota']) || $this->hasQuota($account)) {
+            return;
+        }
+        if (empty($def['force'])) {
+            throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
+        }
+        $recipient = $context['recipient_id'] ?? null;
+        if ($recipient && SmsMessage::countingQuota($account->id)->where('recipient_id', $recipient)->where('action', $action)->count() >= self::CODES_OVER_QUOTA) {
+            throw new RuntimeException('Você já pediu muitos códigos para este documento. Fale com quem o enviou.');
+        }
+    }
+
     /**
      * O que o remetente pode usar ao preparar um envelope (tela Preparar).
      *
@@ -313,9 +336,7 @@ class SmsService
             throw new RuntimeException($test ? $blocking[0] : 'O envio por SMS não está disponível no momento. Tente mais tarde ou fale com o suporte.');
         }
         $account = isset($context['account_id']) ? Account::query()->find($context['account_id']) : null;
-        if ($def['quota'] && empty($def['force']) && ! $this->hasQuota($account)) {
-            throw new RuntimeException('O limite mensal de SMS do plano foi atingido.');
-        }
+        $this->assertQuota($action, $def, $account, $context);
         [$message, $text] = $this->prepare($action, $to, $values, $context, (bool) $def['quota'] && ! $test);
         $error = $this->deliver($message, $text);
         if ($error && ! $error->uncertain()) {

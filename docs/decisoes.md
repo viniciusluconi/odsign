@@ -99,6 +99,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Excluir conta com envelope em curso: ele é anulado antes, com o aviso de sempre a quem ia assinar | `docs/superadmin.md` |
 | 23/12/2026 | Cobranças de conta excluída: ficam só o valor, a data e o CPF ou CNPJ do pagador, por 5 anos | `docs/superadmin.md` |
 | 23/12/2026 | Arrependimento de 7 dias: a janela Cancelar plano diz que dá para receber o valor de volta, até quando e onde pedir (Fale conosco) | `docs/modulos/contratacao-online.md` |
+| 23/12/2026 | Teto mensal de WhatsApp e SMS no gratuito (30 de cada): o limite do plano vale em toda forma de envio, reenvio e código; o envelope só sai se couberem os convites e os códigos, e, com a cota esgotada, cada pessoa recebe até 3 códigos para não travar a assinatura | `docs/integracoes/sms.md`, `docs/estrategia-comercial.md` |
 
 ## Decisões substituídas
 

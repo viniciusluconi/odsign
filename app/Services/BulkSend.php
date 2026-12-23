@@ -172,7 +172,7 @@ class BulkSend
             $seen[$key] ??= $item['line'];
             $rows[] = $row;
         }
-        $rows = $this->withinQuota($rows, $channels);
+        $rows = $this->withinQuota($template, $rows, $channels);
         $valid = count(array_filter($rows, fn ($r) => ! $r['errors']));
 
         return ['rows' => $rows, 'valid' => $valid, 'invalid' => count($rows) - $valid, 'flagged' => count(array_filter($rows, fn ($r) => $r['warnings'])), 'warnings' => $warnings, 'remaining' => $this->envelopes->remainingThisMonth($account)];
@@ -202,18 +202,22 @@ class BulkSend
     }
 
     /**
-     * Cotas de WhatsApp e de SMS do mês: cada linha leva os convites dela, na ordem da planilha, e a que não cabe já fica com o
-     * erro na conferência, sem gastar o saldo das seguintes.
+     * Cotas de WhatsApp e de SMS do mês: cada linha leva os convites e os códigos dela, na ordem da planilha, e a que não cabe já
+     * fica com o erro na conferência, sem gastar o saldo das seguintes.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  array{remaining: array{whatsapp: int|null, sms: int|null}}  $channels
      * @return list<array<string, mixed>>
      */
-    protected function withinQuota(array $rows, array $channels): array
+    protected function withinQuota(Envelope $template, array $rows, array $channels): array
     {
+        $codes = collect(['whatsapp', 'sms'])->mapWithKeys(fn ($channel) => [$channel => $template->recipients->sum(fn (Recipient $r) => $r->codesBy($channel))])->all();
         $left = array_filter($channels['remaining'], fn ($n) => $n !== null);
         foreach ($rows as $i => $row) {
             $needed = $row['errors'] ? [] : array_count_values(array_column($row['people'], 'channel'));
+            foreach ($row['errors'] ? [] : $codes as $channel => $n) {
+                $needed[$channel] = ($needed[$channel] ?? 0) + $n;
+            }
             foreach ($left as $channel => $n) {
                 if (($needed[$channel] ?? 0) > $n) {
                     $what = $channel === 'sms' ? 'SMS' : 'mensagens por WhatsApp';

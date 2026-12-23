@@ -495,6 +495,12 @@ class Recipient extends Model
     }
 
     /** Token pelo celular (SMS ou WhatsApp): exige o celular do destinatário. */
+    /** Códigos que esta pessoa vai receber pelo canal: o de assinar e o de abrir o documento. */
+    public function codesBy(string $channel): int
+    {
+        return (int) $this->hasAuth($channel) + (int) (bool) ($channel === 'sms' ? $this->sms_auth : $this->whatsapp_auth);
+    }
+
     public function usesMobileToken(): bool
     {
         return in_array($this->tokenMethod(), ['sms', 'whatsapp'], true);

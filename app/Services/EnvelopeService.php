@@ -542,6 +542,14 @@ class EnvelopeService
                 $errors[] = 'O limite mensal de SMS do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.';
             }
         }
+        // Os códigos de quem assina também saem da cota: cabem os convites e um código para cada um, ou o envelope não sai.
+        foreach (['whatsapp' => [$byWhatsApp, WhatsAppService::class, 'mensagens por WhatsApp'], 'sms' => [$bySms, SmsService::class, 'SMS']] as $channel => [$invited, $service, $what]) {
+            $codes = $envelope->recipients->reject(fn (Recipient $r) => $r->isDone())->sum(fn (Recipient $r) => $r->codesBy($channel));
+            $left = $codes ? app($service)->quota($envelope->account)['remaining'] : null;
+            if ($left !== null && $left > 0 && $left >= $invited->count() && $left < $invited->count() + $codes) {
+                $errors[] = "O limite mensal de {$what} do seu plano não comporta os convites e os códigos deste envelope. Escolha outra forma de autenticação ou fale com o administrador da conta.";
+            }
+        }
         // Sem forma de autenticação (destinatário criado pela API sem auth_method ou anterior a ela): assina pelo campo
         // posicionado no documento, como antes. Com ela, a assinatura vai para a trilha de assinaturas (sem campos).
         foreach ($envelope->recipients->whereIn('type', Recipient::SIGNER_TYPES) as $r) {
