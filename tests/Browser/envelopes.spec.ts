@@ -59,3 +59,23 @@ test('digitar na pesquisa e abrir outra página: a lista não puxa a pessoa de v
     await page.getByRole('searchbox', { name: 'Pesquisar modelos' }).pressSequentially('ana');
     await expect(page).toHaveURL(/\/modelos\?.*q=ana/);
 });
+
+test('anular um envelope que já não está em curso: a janela fecha e o aviso diz o motivo', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    await enter(page, owner, await newEnvelope(owner, { send: true }));
+    const openVoid = async (p: Page) => {
+        await p.getByRole('button', { name: /^Mais ações para/ }).click();
+        await p.getByRole('menuitem', { name: 'Anular' }).click();
+        return p.getByRole('dialog').getByRole('button', { name: 'Anular' });
+    };
+    // Duas abas: a segunda ainda mostra o envelope em curso.
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    const late = await openVoid(other);
+    await (await openVoid(page)).click();
+    await expect(page.getByText('foi anulado.')).toBeVisible();
+    await late.click();
+    await expect(other.getByText('Só é possível anular envelopes em curso.')).toBeVisible();
+    await expect(other.getByRole('dialog')).toHaveCount(0);
+});

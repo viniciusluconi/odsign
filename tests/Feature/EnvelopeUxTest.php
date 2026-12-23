@@ -198,6 +198,25 @@ class EnvelopeUxTest extends TestCase
         $this->assertSame('correct', $env->fresh()->status);
     }
 
+    /** Ação sem campo na tela que o servidor recusa (outra aba, clique atrasado): o motivo sai no aviso do canto. */
+    public function test_a_refused_action_says_why(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $page = route('envelopes.show', $env);
+        $refused = fn (string $method, string $route, string $why, array $data = []) => $this->from($page)->{$method}(route($route, $env), $data)
+            ->assertRedirect($page)->assertSessionHas('error', $why)->assertSessionMissing('success');
+
+        $refused('post', 'envelopes.send', 'Este envelope já foi enviado.');
+        $refused('post', 'envelopes.correct.cancel', 'Este envelope não está em correção.');
+        $refused('delete', 'envelopes.destroy', 'Anule o envelope antes de excluí-lo.');
+        $this->post(route('envelopes.void', $env), ['reason' => 'Engano'])->assertSessionHas('success');
+        $refused('post', 'envelopes.void', 'Só é possível anular envelopes em curso.', ['reason' => 'Engano']);
+        $refused('post', 'envelopes.correct', 'Só é possível corrigir envelopes em curso.');
+        // O motivo que falta continua no campo da janela.
+        $this->from($page)->post(route('envelopes.void', $env), ['reason' => ''])->assertSessionHasErrors('reason')->assertSessionMissing('error');
+    }
+
     public function test_move_one_envelope_to_a_folder_without_bulk_actions(): void
     {
         $sender = User::factory()->create();

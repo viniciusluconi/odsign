@@ -601,36 +601,45 @@ class EnvelopeController extends Controller implements HasMiddleware
     {
         $this->authorizeManage($envelope);
         abort_if($envelope->is_template, 422);
-        $this->service->send($envelope);
 
-        return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', 'Envelope enviado.');
+        return $this->act(function () use ($envelope) {
+            $this->service->send($envelope);
+
+            return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', 'Envelope enviado.');
+        });
     }
 
     public function resend(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        try {
-            $this->service->resend($envelope);
-        } catch (ValidationException $e) {
-            return $this->refused($e);
-        }
 
-        return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+        return $this->act(function () use ($envelope) {
+            $this->service->resend($envelope);
+
+            return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+        });
     }
 
-    /** Recusa de uma ação sem campo na tela: o motivo sai no aviso do canto. */
-    protected function refused(ValidationException $e)
+    /** Ação do envelope sem campo na tela: o motivo da recusa sai no aviso do canto. */
+    protected function act(callable $action): RedirectResponse
     {
-        return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
+        try {
+            return $action();
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
+        }
     }
 
     public function void(Request $request, Envelope $envelope)
     {
         $this->authorizeManage($envelope);
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Informe o motivo da anulação.']);
-        $this->service->void($envelope, $data['reason']);
 
-        return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
+        return $this->act(function () use ($envelope, $data) {
+            $this->service->void($envelope, $data['reason']);
+
+            return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
+        });
     }
 
     /** Rascunho que ninguém mexeu: sem documento, sem destinatário preenchido e sem assunto ou nome de modelo. */
@@ -647,13 +656,12 @@ class EnvelopeController extends Controller implements HasMiddleware
         $this->authorizeManage($envelope);
         abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
         abort_unless($recipient->envelope_id === $envelope->id, 404);
-        try {
-            $this->service->remind($envelope, $recipient);
-        } catch (ValidationException $e) {
-            return $this->refused($e);
-        }
 
-        return back()->with('success', "Lembrete enviado a {$recipient->name}.");
+        return $this->act(function () use ($envelope, $recipient) {
+            $this->service->remind($envelope, $recipient);
+
+            return back()->with('success', "Lembrete enviado a {$recipient->name}.");
+        });
     }
 
     /**
@@ -678,9 +686,12 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function cancelCorrection(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->cancelCorrection($envelope);
 
-        return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção cancelada. Os destinatários podem assinar de novo.');
+        return $this->act(function () use ($envelope) {
+            $this->service->cancelCorrection($envelope);
+
+            return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção cancelada. Os destinatários podem assinar de novo.');
+        });
     }
 
     /** Mover um envelope para uma pasta (ou tirar dela), pelo menu da linha, sem depender das ações em lote. */
@@ -704,9 +715,12 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function correct(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->correct($envelope);
 
-        return redirect()->route('envelopes.prepare', $envelope)->with('success', 'Faça as correções e envie novamente.');
+        return $this->act(function () use ($envelope) {
+            $this->service->correct($envelope);
+
+            return redirect()->route('envelopes.prepare', $envelope)->with('success', 'Faça as correções e envie novamente.');
+        });
     }
 
     public function duplicate(Envelope $envelope)
@@ -730,14 +744,16 @@ class EnvelopeController extends Controller implements HasMiddleware
     public function destroy(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        $this->service->destroy($envelope);
 
-        // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
-        $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
-        $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
-        $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
+        return $this->act(function () use ($envelope) {
+            $this->service->destroy($envelope);
+            // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
+            $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
+            $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
+            $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
 
-        return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.');
+            return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.');
+        });
     }
 
     /**

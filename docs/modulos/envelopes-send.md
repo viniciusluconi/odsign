@@ -210,6 +210,8 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
   anulado, a chamada da assinatura (`signingHttp`) ou o PDF recusado (`refused` do leitor) atualiza a página, que fecha as
   janelas e pede o código de novo ou mostra a situação; baixar o documento assinado também volta para a página, que pede o
   código. O termo só é aceito, e só entra na trilha, enquanto o documento espera pela pessoa.
+- **Ação do envelope recusada** (23/12/2026): enviar, reenviar, lembrar, anular, corrigir, desistir da correção e excluir não têm
+  campo na tela. O motivo sai no aviso do canto (`EnvelopeController::act`), e a janela sem o que corrigir fecha.
 - **Página que não abre** (23/12/2026): se o JavaScript não chega, o texto do próprio HTML (`app.blade.php`) aparece depois de 8 s
   de tela vazia, com **Recarregar**; sem JavaScript, na hora. Se falta só o arquivo da tela seguinte (a conexão caiu ou saiu
   versão nova), o `app.ts` pede a página inteira de novo.
