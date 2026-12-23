@@ -157,7 +157,7 @@ function save() {
                         <UiInput v-model="form.mail_from_name" label="Nome remetente" :error="form.errors.mail_from_name" />
                     </div>
                     <div class="border-t border-outline-variant pt-6">
-                        <h4 class="ods-section-title">Links do rodapé</h4>
+                        <h3 class="ods-section-title">Links do rodapé</h3>
                         <p class="mb-4 text-sm text-on-surface-variant">Endereço completo de uma página ou um e-mail; os vazios não aparecem. Termos de Uso e Privacidade vêm do Cadastro público.</p>
                         <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
                             <UiInput v-model="form.mail_contact_url" label="Fale conosco" placeholder="Endereço da página ou e-mail" :error="form.errors.mail_contact_url" />

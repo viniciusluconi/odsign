@@ -13,7 +13,7 @@ defineProps<{ title: string; description?: string; compact?: boolean }>();
 <template>
     <div class="ods-empty" :class="{ 'ods-empty--compact': compact }">
         <div class="ods-empty-icon" aria-hidden="true"><slot name="icon"><Inbox :size="48" /></slot></div>
-        <h3 class="ods-empty-title">{{ title }}</h3>
+        <h2 class="ods-empty-title">{{ title }}</h2>
         <p v-if="description" class="ods-empty-text">{{ description }}</p>
         <div v-if="$slots.default" class="ods-empty-action"><slot /></div>
     </div>

@@ -193,6 +193,35 @@ test('Relatórios com o ponto do milhar, e o exemplo do webhook é aceito pelo c
     expect(await url.evaluate((e) => (e as HTMLInputElement).validity.valid)).toBe(true);
 });
 
+test('Dados da empresa: o erro do outro cartão vem para a tela', async ({ visit }) => {
+    const page = await visit(SHORT);
+    await enter(page, { account: { document: '123' } }, '/configuracoes/conta');
+    await page.getByRole('button', { name: 'Salvar' }).last().click();
+    await expect(page.getByLabel('CPF ou CNPJ')).toBeFocused();
+    await expect(page.getByLabel('CPF ou CNPJ')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Informe o CPF com 11 números ou o CNPJ com 14 caracteres.')).toBeVisible();
+});
+
+test('os títulos descem um nível por vez, e a tabela que rola se alcança pelo teclado', async ({ visit }) => {
+    const page = await visit();
+    await enter(page, { notifications: 3, contacts: ['Ana'], rewards: 1, batch: { name: 'Contratos' }, payments: [{ days: -3 }] }, '/configuracoes/plano');
+    for (const url of ['plano', 'plano/pagamento', 'perfil', 'assinatura', 'seguranca', 'conta', 'notificacoes', 'usuarios', 'api', 'indique-e-ganhe'].map((s) => `/configuracoes/${s}`).concat('/contatos', '/notificacoes', '/envios-em-massa', '/relatorios')) {
+        await open(page, url);
+        if (url === '/notificacoes') await expect(page.getByText('Contrato 1').first()).toBeVisible();
+        const levels = await page.locator('main :is(h1, h2, h3, h4, h5)').evaluateAll((all) => all.map((h) => Number(h.tagName[1])));
+        expect(levels.filter((level, i) => level > (levels[i - 1] ?? 0) + 1), `${url}: ${levels}`).toEqual([]);
+    }
+
+    await open(page, '/configuracoes/plano');
+    await page.getByRole('button', { name: /^Compare os planos/ }).click();
+    const table = page.getByRole('region', { name: 'Comparativo dos planos' });
+    await table.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => table.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+    // A que cabe inteira não vira mais uma parada do Tab.
+    await expect(page.getByRole('region', { name: 'Cobranças' })).toHaveCount(0);
+});
+
 test.describe('recurso fora do plano', () => {
     test.use({ expectedErrors: /status of 403/ });
 

@@ -1940,6 +1940,10 @@
     .ods-table-scroll {
         min-width: 0;
     }
+    /* O foco por dentro: o cartão em volta corta o que passa dele. */
+    .ods-table-scroll:focus-visible {
+        outline-offset: -2px;
+    }
     /* O ⋮ da linha: botão de ícone de 40 em on-surface-variant. */
     .ods-row-action {
         display: grid;

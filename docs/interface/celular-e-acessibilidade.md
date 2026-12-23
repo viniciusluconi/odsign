@@ -49,6 +49,8 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Busca do celular | `AppLayout`/`SuperadminLayout` | o botão com `aria-controls="busca-celular"` e o nome "Fechar a pesquisa" quando aberta |
 | Painel do sino | `Components/Notifications/NotificationBell.vue` | Shift+Tab no primeiro item volta ao sino; Tab no último fecha e devolve o foco ao sino (o painel fica no fim do `<body>`) |
 | Movimento reduzido | `app.css` | com `prefers-reduced-motion`, transições e animações instantâneas no app todo; o spinner segue girando, mais devagar |
+| Tabela que rola para os lados | `Components/ui/UiTableScroll.vue` (novo, 23/12/2026; no `UiDataTable` e nas tabelas dentro de um cartão) | só enquanto há o que rolar, recebe o foco, para as setas rolarem, e tem nome para o leitor de tela; a que cabe inteira não vira parada do Tab |
+| Nível dos títulos | `UiCard`, `UiEmptyState` (h2, 23/12/2026) | o `h1` é o da página; cartão, estado vazio e seção, `h2`; o que fica dentro deles, `h3`. Nenhum nível pulado |
 | Janelas e gavetas | `UiModal`, `UiDrawer`, `useDialogFocus` (revisão "Componentes e design system") | Esc, foco preso e devolvido, folha no celular, rodapé [Cancelar] [Principal] (conferido); o foco volta também ao botão que carregava antes de a janela abrir (Copiar link, Assinar), e a página de trás não rola (23/12/2026) |
 | Celular | `CLAUDE.md` › Celular | grades com `grid-cols-1` na base, tabelas no `UiDataTable` (`relative overflow-x-auto`), rolagem lateral só em container `relative` (agora também no `UiPills`) |
 

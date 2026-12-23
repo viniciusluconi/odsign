@@ -14,6 +14,7 @@ import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 
 /**
@@ -193,7 +194,7 @@ function saveSpend() {
             </UiCard>
 
             <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados)." :padded="!unfinished.length">
-                <div v-if="unfinished.length" class="relative overflow-x-auto">
+                <UiTableScroll v-if="unfinished.length" label="Cadastros não concluídos">
                     <table class="ods-table">
                         <thead><tr><th class="w-full max-w-0">Quem</th><th class="hidden sm:table-cell">Parou em</th><th class="hidden md:table-cell">Quando</th></tr></thead>
                         <tbody>
@@ -209,7 +210,7 @@ function saveSpend() {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <p v-else class="text-sm text-on-surface-variant">Nenhum cadastro parado nos últimos 7 dias.</p>
             </UiCard>
         </div>

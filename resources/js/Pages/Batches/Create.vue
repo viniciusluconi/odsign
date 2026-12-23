@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -126,7 +127,7 @@ function send() {
                 <!-- 1. Planilha do modelo -->
                 <UiCard title="1. Baixe a planilha do modelo" class="min-w-0">
                     <p class="text-sm text-on-surface-variant">A planilha já vem com as colunas deste modelo. Preencha uma linha por envelope, com até {{ maxRows }} linhas, e salve em CSV (no Excel: Salvar como › CSV UTF-8).</p>
-                    <div class="ods-list--bleed relative mt-4 overflow-x-auto">
+                    <UiTableScroll class="ods-list--bleed mt-4">
                         <table class="ods-table">
                             <thead><tr><th>Função</th><th class="hidden md:table-cell">Participação</th><th>O que preencher</th></tr></thead>
                             <tbody>
@@ -142,7 +143,7 @@ function send() {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </UiTableScroll>
                     <p class="mt-3 text-xs text-on-surface-variant">Colunas opcionais: <b>Assunto</b> e <b>Mensagem</b>, para trocar o assunto e a mensagem do modelo em cada linha. Célula vazia mantém o que o modelo já tem.</p>
                     <template #footer>
                         <UiButton variant="secondary" external :href="route('batches.sample', template.id)"><Download :size="18" />Baixar planilha de exemplo (.csv)</UiButton>
@@ -175,7 +176,7 @@ function send() {
                 <UiAlert v-if="overLimit" tone="danger" class="mt-4">
                     Seu plano permite mais {{ remainingNow }} {{ remainingNow === 1 ? 'envelope' : 'envelopes' }} neste mês, e há {{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}. Envie menos linhas<template v-if="admin"> ou mude de plano em <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Plano e cobrança</Link></template><template v-else> ou fale com o administrador da conta</template>.
                 </UiAlert>
-                <div class="ods-list--bleed relative mt-4 overflow-x-auto">
+                <UiTableScroll class="ods-list--bleed mt-4">
                     <table class="ods-table">
                         <thead><tr><th class="w-16">Linha</th><th class="max-md:pr-6 max-sm:pr-4">Pessoas</th><th class="hidden md:table-cell">Situação</th></tr></thead>
                         <tbody>
@@ -196,7 +197,7 @@ function send() {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <p v-if="hiddenRows" class="mt-2 text-xs text-on-surface-variant">E mais {{ hiddenRows }} {{ hiddenRows === 1 ? 'linha' : 'linhas' }}, conferidas da mesma forma.</p>
                 <div class="mt-5"><UiCheckbox v-model="saveContacts" label="Adicionar as pessoas aos contatos" description="Quem ainda não está na agenda da conta entra nela no envio." /></div>
                 <template #footer>

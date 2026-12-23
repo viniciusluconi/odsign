@@ -17,6 +17,7 @@ import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, money } from '@/lib/format';
 import { scrollToElement } from '@/lib/scroll';
@@ -345,7 +346,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
             <!-- Cobranças logo abaixo do plano atual: as recentes e as que esperam pagamento à vista, o resto em "Ver todas". -->
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">
-                <div class="relative overflow-x-auto">
+                <UiTableScroll label="Cobranças">
                     <table class="ods-table">
                         <thead>
                             <tr>
@@ -378,7 +379,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </UiTableScroll>
                 <template v-if="morePayments" #footer>
                     <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length.toLocaleString('pt-BR')} cobranças` }}</UiButton>
                 </template>

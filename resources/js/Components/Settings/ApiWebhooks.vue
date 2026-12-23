@@ -14,6 +14,7 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import HelpLinks from './HelpLinks.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
@@ -120,7 +121,7 @@ const links = computed(() =>
                 </div>
                 <div class="border-t border-outline-variant">
                     <p class="px-4 pt-3 text-sm font-semibold text-on-surface-variant sm:px-6">Últimas entregas</p>
-                    <div v-if="w.deliveries.length" class="relative mt-1 overflow-x-auto">
+                    <UiTableScroll v-if="w.deliveries.length" class="mt-1" label="Últimas entregas">
                         <table class="ods-table">
                             <thead>
                                 <tr>
@@ -152,7 +153,7 @@ const links = computed(() =>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </UiTableScroll>
                     <p v-else class="px-4 pt-1 pb-4 text-sm text-on-surface-variant sm:px-6">Nenhuma entrega ainda. Use <b class="font-medium">Testar</b> para enviar um evento <code>test.ping</code> agora.</p>
                 </div>
             </UiCard>

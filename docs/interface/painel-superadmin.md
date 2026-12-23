@@ -134,7 +134,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 
 **Para decidir**
 
-- **Tabelas dentro de cartões**: os números conectados do WhatsApp e os cadastros não concluídos da Origem usam `<div class="relative overflow-x-auto">` com a `ods-table` dentro de um `UiCard`, e o vazio é um `<p>`. O `UiDataTable` traz a moldura `ods-panel`, que dentro do cartão faria uma borda dupla. Unir pede uma variante sem moldura no kit (área "Componentes e design system").
+- **Tabelas dentro de cartões**: os números conectados do WhatsApp e os cadastros não concluídos da Origem usam o `UiTableScroll` (23/12/2026) com a `ods-table` dentro de um `UiCard`, e o vazio é um `<p>`. O `UiDataTable` traz a moldura `ods-panel`, que dentro do cartão faria uma borda dupla. Unir pede uma variante sem moldura no kit (área "Componentes e design system").
 - **Ação na barra de filtros**: "Criar recomendados" (Modelos do WhatsApp) e "Comissão em CSV" (Parceiros) ficam dentro do `UiFilterBar`. Levá-los ao cabeçalho da página põe três botões no WhatsApp; a CSV depende do mês filtrado ao lado.
 - **Excluir modelo desativado**: no WhatsApp, Excluir fica desabilitado sem dica quando a Meta desativou o modelo (`DISABLED`). A dica certa depende de confirmar a regra da Meta.
 - Continuam valendo os itens das revisões anteriores (abaixo): voltar de WhatsApp e SMS, ⋮ da Equipe, confirmação ao encerrar sessões, faixa de introdução com ação, nota cinza das gavetas, senha definida pelo Superadmin, ações em destaque na conta e rótulo de grupo em caixa-alta.

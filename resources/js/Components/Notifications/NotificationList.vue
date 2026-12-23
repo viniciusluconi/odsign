@@ -52,7 +52,7 @@ const empty = computed(
         </UiEmptyState>
         <template v-else>
             <template v-for="g in groups" :key="g.label">
-                <h3 class="ods-notice-day" :class="{ 'sr-only': compact }">{{ g.label }}</h3>
+                <component :is="compact ? 'h3' : 'h2'" class="ods-notice-day" :class="{ 'sr-only': compact }">{{ g.label }}</component>
                 <ul class="ods-notice-list" :class="{ 'ods-notice-list--cards': compact }">
                     <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" @navigate="emit('navigate')" />
                 </ul>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Minus } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiTableScroll from '@/Components/ui/UiTableScroll.vue';
 import type { PlanComparison } from './plans';
 
 /**
@@ -11,7 +12,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
 </script>
 
 <template>
-    <div class="relative overflow-x-auto">
+    <UiTableScroll label="Comparativo dos planos">
         <table class="ods-table min-w-[640px]">
             <caption class="sr-only">Comparativo do que muda entre os planos</caption>
             <thead>
@@ -43,5 +44,5 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
                 </tr>
             </tbody>
         </table>
-    </div>
+    </UiTableScroll>
 </template>

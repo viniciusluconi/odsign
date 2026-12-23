@@ -90,7 +90,7 @@ const docs = 'https://www.smsmais.com/api-sms';
 
             <section class="space-y-4 border-t border-outline-variant pt-6">
                 <div>
-                    <h4 class="ods-section-title">Webhook de entrega</h4>
+                    <h3 class="ods-section-title">Webhook de entrega</h3>
                     <p class="text-sm text-on-surface-variant">
                         No painel da SMS Mais, em <b>API &amp; Integrações</b>, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo token do fim da URL). As respostas dos destinatários são lidas de hora em hora.
                     </p>
