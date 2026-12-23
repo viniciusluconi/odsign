@@ -57,6 +57,21 @@ final class ListsTests: XCTestCase {
         XCTAssertEqual(model.items.map(\.subject), (1...40).map { "completed \($0)" }, "continua da página certa")
     }
 
+    /// Voltar de um envelope mantém o lugar na lista; puxar para atualizar recomeça do topo.
+    func testComingBackFromAnEnvelopeKeepsThePlace() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        await model.reload(app, scope: .situation(.all))
+        await model.loadMore(app)
+        await model.loadMore(app)
+        await model.reload(app, scope: .situation(.all))
+        XCTAssertEqual(model.items.count, 45)
+        XCTAssertEqual(server.pages, ["all 1", "all 2", "all 3", "all 1", "all 2", "all 3"])
+        await model.reload(app, scope: .situation(.all), fromTheTop: true)
+        XCTAssertEqual(model.items.count, 20)
+    }
+
     func testAnotherListThatFailsDoesNotShowTheOldRows() async {
         let server = TestServer(total: 45)
         let app = await signedIn(server)
@@ -72,5 +87,26 @@ final class ListsTests: XCTestCase {
         await model.reload(app, scope: .situation(.completed))
         XCTAssertEqual(model.items.first?.subject, "completed 1")
         XCTAssertNil(model.error)
+    }
+
+    /// Digitou "con" e completou "contrato": a primeira busca termina, e a tela segue carregando em vez de dizer que não há nada.
+    func testTheListKeepsLoadingWhenTheOldSearchEnds() async {
+        let server = TestServer(total: 45)
+        let app = await signedIn(server)
+        let model = EnvelopeListModel()
+        server.close("GET envelopes")
+        model.search = "con"
+        let old = Task { await model.reload(app, scope: .situation(.all)) }
+        await wait("a primeira busca foi pedida") { server.calls.filter { $0 == "GET envelopes" }.count == 1 }
+        old.cancel()
+        model.search = "contrato"
+        let new = Task { await model.reload(app, scope: .situation(.all)) }
+        await wait("a segunda busca foi pedida") { server.calls.filter { $0 == "GET envelopes" }.count == 2 }
+        await old.value
+        XCTAssertTrue(model.loading)
+        server.open("GET envelopes")
+        await new.value
+        XCTAssertFalse(model.loading)
+        XCTAssertEqual(model.items.count, 20)
     }
 }

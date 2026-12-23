@@ -4,7 +4,7 @@ import ODSignCore
 /// Servidor de exemplo com a rede ligada ou não, um portão por caminho e respostas trocadas na mão.
 final class TestServer: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
-    private var _offline = false
+    private var _failure: URLError.Code?
     private var _calls: [String] = []
     private var _answers: [String: (Int, String)] = [:]
     private var _closed: Set<String> = []
@@ -16,9 +16,15 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
         self.total = total
     }
 
+    /// A falha da rede em todos os pedidos (`timedOut`: o pedido pode ter chegado).
+    var failure: URLError.Code? {
+        get { lock.withLock { _failure } }
+        set { lock.withLock { _failure = newValue } }
+    }
+
     var offline: Bool {
-        get { lock.withLock { _offline } }
-        set { lock.withLock { _offline = newValue } }
+        get { failure == .notConnectedToInternet }
+        set { failure = newValue ? .notConnectedToInternet : nil }
     }
 
     var calls: [String] { lock.withLock { _calls } }
@@ -47,7 +53,7 @@ final class TestServer: HTTPTransport, @unchecked Sendable {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         let answer = lock.withLock { _answers[call] }
-        if offline { throw URLError(.notConnectedToInternet) }
+        if let failure { throw URLError(failure) }
         if let answer {
             return json(answer.1, answer.0, request)
         }

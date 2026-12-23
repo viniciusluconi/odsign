@@ -80,11 +80,14 @@ class PrepareModel(whatsapp: Boolean = false) {
         sending = true
         try {
             created = app.api.createEnvelope(draft, sendKey.of(draft))
+            // Saiu: o que vem agora é só atualizar os contadores, e a tela já é a da confirmação.
+            sending = false
             if (app.newEnvelope?.model !== this) app.show("Envelope enviado.")
             app.incrementSent()
             app.refreshSummary()
         } catch (failure: Exception) {
-            unanswered = failure == ApiError.NoAnswer
+            // Uma tentativa sem resposta pode ter saído, seja qual for o erro das seguintes.
+            unanswered = unanswered || failure == ApiError.NoAnswer
             val text = app.sendingMessage(failure)
             error = text
             if (app.state == SessionState.SignedIn && app.newEnvelope?.model !== this) app.show(text, isError = true)

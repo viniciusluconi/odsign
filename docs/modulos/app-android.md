@@ -231,6 +231,8 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
   do `android.yml` (`interno`) e, no mesmo dia, levada à Produção pelo `promover`: lançamento completo enviado à
   análise do Google, sem publicação gerenciada (sai sozinha quando aprovada). A versão 6 (1.4.0, layout do app web,
   menu do site e Configurações editáveis) seguiu o mesmo caminho em 17/12/2026: `interno` e, depois, `promover`.
+  A versão 7 (1.4.1, correções da revisão de 23/12/2026) **ainda não foi enviada**: rode `interno` antes de `promover`, que leva a
+  mais nova dos testes internos, hoje a 6.
 
 ## Resumo das regras
 

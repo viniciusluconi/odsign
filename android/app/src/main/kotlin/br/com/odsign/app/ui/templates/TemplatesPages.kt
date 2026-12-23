@@ -62,6 +62,7 @@ import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.api.ApiError
 import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.TemplateDetail
@@ -174,16 +175,21 @@ fun TemplatePage(app: AppModel, id: String) {
             error = app.message(failure)
         }
     }
+    fun tellIfGone(text: String) {
+        if (app.stack.lastOrNull() != Route.Template(id)) app.show(text, isError = true)
+    }
     // Pelo processo do app: sair da página no meio do envio não esconde como ele terminou.
     fun send() = app.launch {
         sending = true
         errors = emptyMap()
         error = null
         try {
+            // Só o campo da forma de envio aparece na tela. O do outro vai se estiver certo: pela metade, a pessoa não teria como corrigir.
             val people = roles.map { r ->
-                TemplateRecipient(
-                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.sendable(r.phone), r.channel.raw, r.role?.id,
-                )
+                val byEmail = r.channel == Channel.EMAIL
+                val email = r.email.trim().takeIf { it.isNotEmpty() && (byEmail || EmailAddress.isValid(it)) }
+                val phone = if (byEmail) PhoneNumber.normalize(r.phone)?.let { "+$it" } else PhoneNumber.sendable(r.phone)
+                TemplateRecipient(r.name.trim(), email, phone, r.channel.raw, r.role?.id)
             }
             val sent = app.api.useTemplate(id, people, key = sendKey.of(people))
             app.show("Envelope enviado.")
@@ -194,10 +200,11 @@ fun TemplatePage(app: AppModel, id: String) {
         } catch (failure: ApiError.Validation) {
             errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
             error = failure.message
+            tellIfGone(failure.message)
         } catch (failure: Exception) {
             val text = app.sendingMessage(failure)
             error = text
-            if (app.stack.lastOrNull() != Route.Template(id)) app.show(text, isError = true)
+            tellIfGone(text)
         } finally {
             sending = false
         }

@@ -62,6 +62,36 @@ final class PagedListTests: XCTestCase {
         XCTAssertFalse(list.answered, "nem parece que Concluídos está vazia")
     }
 
+    /// Voltar à lista: as páginas que já estavam nela vêm de novo e, muito abaixo, só o começo; o resto continua.
+    func testComingBackKeepsThePlace() async throws {
+        var list = all()
+        for page in 2...8 {
+            list.ask("\(page)")
+            list.more("todos", "\(page)", slice((page * 20 - 19)...(page * 20), "\(page + 1)"))
+        }
+        XCTAssertEqual(list.items.count, 160)
+        var asked: [String] = []
+        // Um envelope novo no topo e o 3 excluído: tudo anda uma casa, e nada se repete nem some.
+        let there = [0, 1, 2] + Array(4...400)
+        let fresh = try await list.reloaded("todos") { cursor in
+            let page = cursor.flatMap(Int.init) ?? 1
+            asked.append("\(page)")
+            return Slice(items: there[(page * 20 - 20)..<(page * 20)].map(Row.init(id:)), next: "\(page + 1)")
+        }
+        XCTAssertEqual(asked, ["1", "2", "3", "4", "5"])
+        list.replace(with: fresh)
+        XCTAssertEqual(list.items.map(\.id), [0, 1, 2] + Array(4...160))
+        XCTAssertEqual(list.nextToAsk, "9", "e segue de onde tinha parado")
+
+        var short = all()
+        let ended = try await short.reloaded("todos") { _ in self.slice(1...15, nil) }
+        short.replace(with: ended)
+        XCTAssertEqual(short.items.count, 15, "a lista encolheu: só o que existe")
+        short.want("concluídos")
+        short.replace(with: fresh)
+        XCTAssertEqual(short.items.count, 15, "a tela já quer outra")
+    }
+
     /// Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista.
     func testRefreshWhileTheNextPageLoads() {
         var list = all()
