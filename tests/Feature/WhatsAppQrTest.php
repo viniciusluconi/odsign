@@ -384,6 +384,7 @@ class WhatsAppQrTest extends TestCase
     {
         $this->qrReady();
         app(QrConnection::class)->remember(['paused_until' => $before]);
+        Setting::get('app.name'); // o cache dos ajustes já está cheio
         $this->app->forgetScopedInstances(); // a conferência é outro processo
         $asked = false;
         Http::fake(function (HttpRequest $r) use (&$asked, $after) {
