@@ -570,7 +570,7 @@ class NotificationCatalog
         // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
         $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
         if ($problem === 'waiting') {
-            $stopped = 'O envio por '.self::channel($v['channel'] ?? '').' está parado. A mensagem sai sozinha quando ele voltar.';
+            $stopped = self::stopped($v['channel'] ?? '');
 
             return ! empty($v['batch'])
                 ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
@@ -617,6 +617,33 @@ class NotificationCatalog
         };
 
         return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
+    }
+
+    /** O canal parado, com o aviso esperando na fila. */
+    protected static function stopped(string $channel): string
+    {
+        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha quando ele voltar.';
+    }
+
+    /**
+     * Resposta de Lembrar e de Reenviar quando o canal não envia agora: a quem o aviso não chegou, por quê e o que fazer, como no
+     * sino.
+     *
+     * @param  array<string, array<string, list<string>>>  $held  canal => motivo (QueuedNotices::obstacle) => nomes
+     * @param  string|null  $resent  o assunto, quando o convite saiu para mais alguém
+     */
+    public static function held(array $held, bool $reminder = false, ?string $resent = null): string
+    {
+        $out = [];
+        foreach ($held as $channel => $problems) {
+            foreach ($problems as $problem => $names) {
+                $start = $resent !== null && ! $out ? "\"{$resent}\" foi reenviado, mas" : ($reminder ? 'O lembrete' : 'O convite');
+                $out[] = $start.($problem === 'waiting' ? ' ainda' : '').' não saiu para '.self::people($names, 2).'. '
+                    .($problem === 'waiting' ? self::stopped($channel) : 'Por '.self::channel($channel).': '.implode(' ', self::PROBLEMS[$problem]));
+            }
+        }
+
+        return implode(' ', $out);
     }
 
     /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */

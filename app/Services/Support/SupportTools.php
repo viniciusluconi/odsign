@@ -486,11 +486,11 @@ class SupportTools
         if (RateLimiter::tooManyAttempts($key, 1)) {
             throw new SupportToolDenied('O convite deste envelope acabou de ser reenviado. Espere '.(int) ceil(RateLimiter::availableIn($key) / 60).' min para reenviar de novo.');
         }
-        app(EnvelopeService::class)->resend($e);
+        $held = app(EnvelopeService::class)->resend($e)['held'];
         RateLimiter::hit($key, self::RESEND_COOLDOWN);
         Log::info('Convite reenviado pelo atendimento.', ['envelope' => $e->id, 'user' => $user->id]);
 
-        return ['feito' => true, 'orientacao' => 'Convite reenviado a quem falta assinar na vez atual. O link do convite anterior continua valendo.'];
+        return ['feito' => true, 'orientacao' => ($held ?? 'Convite reenviado a quem falta assinar na vez atual.').' O link do convite anterior continua valendo.'];
     }
 
     /** @return array<string, mixed> */

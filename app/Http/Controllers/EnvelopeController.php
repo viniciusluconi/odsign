@@ -615,9 +615,9 @@ class EnvelopeController extends Controller implements HasMiddleware
         $this->authorizeManage($envelope);
 
         return $this->act(function () use ($envelope) {
-            $this->service->resend($envelope);
+            $held = $this->service->resend($envelope)['held'];
 
-            return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+            return back()->with('success', $held ?? "\"{$envelope->subject}\" foi reenviado aos destinatários.");
         });
     }
 
@@ -659,9 +659,9 @@ class EnvelopeController extends Controller implements HasMiddleware
         abort_unless($recipient->envelope_id === $envelope->id, 404);
 
         return $this->act(function () use ($envelope, $recipient) {
-            $this->service->remind($envelope, $recipient);
+            $held = $this->service->remind($envelope, $recipient);
 
-            return back()->with('success', "Lembrete enviado a {$recipient->name}.");
+            return back()->with('success', $held ?? "Lembrete enviado a {$recipient->name}.");
         });
     }
 

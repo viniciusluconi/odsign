@@ -327,7 +327,7 @@ class QueuedNoticesTest extends TestCase
         app(WhatsAppService::class)->forget();
         app(SmsService::class)->forget();
         $this->travel(10)->minutes();
-        $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('error'); // UndeliveredNoticesTest: a tela diz por quê
         $this->work();
 
         foreach ([WhatsappMessage::class => 'Bruno', SmsMessage::class => 'Bia'] as $model => $name) {

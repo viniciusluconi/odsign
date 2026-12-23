@@ -171,9 +171,13 @@ class EnvelopeController extends Controller
     public function resend(Request $request, Envelope $envelope): JsonResponse
     {
         $this->manage($request->user(), $envelope);
-        $this->guard(fn () => $this->service->resend($envelope));
+        ['sent' => $sent, 'held' => $held] = $this->guard(fn () => $this->service->resend($envelope));
+        // Ninguém recebeu ainda (o canal está parado): os apps só mostram a frase do servidor quando a resposta não é um sucesso.
+        if ($held && ! $sent) {
+            throw ValidationException::withMessages(['envelope' => $held]);
+        }
 
-        return response()->json(['message' => 'Reenviado para quem ainda não assinou.', 'data' => $this->present($request->user(), $envelope->fresh())]);
+        return response()->json(['message' => $held ?? 'Reenviado para quem ainda não assinou.', 'data' => $this->present($request->user(), $envelope->fresh())]);
     }
 
     public function void(Request $request, Envelope $envelope): JsonResponse
@@ -285,10 +289,10 @@ class EnvelopeController extends Controller
     }
 
     /** Erros do serviço sem a chamada para contratar (MobileApp::neutral). */
-    protected function guard(callable $fn): void
+    protected function guard(callable $fn): mixed
     {
         try {
-            $fn();
+            return $fn();
         } catch (ValidationException $e) {
             throw self::neutral($e);
         }

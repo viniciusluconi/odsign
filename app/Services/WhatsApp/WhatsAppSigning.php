@@ -133,6 +133,12 @@ class WhatsAppSigning
         SendWhatsAppSigningDocument::dispatch('request', $r->id, $token, $notice);
     }
 
+    /** O pedido com o PDF pode sair desta conta? Senão, vai o convite com o link pessoal. */
+    public function usable(?Account $account): bool
+    {
+        return $this->whatsapp->ready('signing_whatsapp') && app(FeatureManager::class)->enabledForAccount('whatsapp_signing', $account);
+    }
+
     /** Envia o pedido com o PDF (job). Sem o modo pronto ou com erro da Meta, cai para o convite com o link pessoal. */
     public function deliverRequest(Recipient $r, string $token, ?string $notice, bool $retry = false): void
     {
@@ -144,7 +150,7 @@ class WhatsAppSigning
         }
         // Outra tentativa deste mesmo pedido: a anterior não saiu e não conta na cota.
         WhatsappMessage::where('envelope_id', $e->id)->where('recipient_id', $r->id)->where('action', 'signing_whatsapp')->where('status', 'queued')->update(['status' => 'canceled']);
-        if (! $this->whatsapp->ready('signing_whatsapp') || ! app(FeatureManager::class)->enabledForAccount('whatsapp_signing', $e->account)) {
+        if (! $this->usable($e->account)) {
             $this->fallback($e, $r, $token, $notice);
 
             return;
