@@ -170,7 +170,16 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
         $this->assertDatabaseHas('activity_log', ['action' => 'system_clear-errors']);
 
-        @unlink($dir.'/logs/laravel.log');
+        // Com um arquivo por dia (LOG_STACK=daily), os mais novos primeiro, e limpar esvazia todos.
+        foreach (['2026-01-02' => 'Ontem', '2026-01-03' => 'Hoje'] as $day => $message) {
+            file_put_contents($files[] = "{$dir}/logs/laravel-{$day}.log", "[{$day} 10:00:00] testing.ERROR: {$message}\n");
+            touch(end($files), strtotime($day));
+        }
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->where('system.errors.0.message', 'Hoje')->where('system.errors.1.message', 'Ontem'));
+        $this->delete(route('superadmin.system.errors.clear'));
+        $this->assertSame('', implode('', array_map('file_get_contents', $files)));
+
+        array_map('unlink', [...$files, $dir.'/logs/laravel.log']);
         @rmdir($dir.'/logs');
         @rmdir($dir);
     }

@@ -153,19 +153,20 @@ class ServerHealthTest extends TestCase
         foreach (['velha' => 31, 'nova' => 2] as $uuid => $days) {
             DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()->subDays($days)]);
         }
-        $old = tempnam(sys_get_temp_dir(), 'odt');
+        $old = array_map(fn (string $prefix) => tempnam(sys_get_temp_dir(), $prefix), ['odt', 'odp', 'odj']);
         $new = tempnam(sys_get_temp_dir(), 'odt');
-        touch($old, now()->subDays(2)->getTimestamp());
+        foreach ($old as $file) {
+            touch($file, now()->subDays(2)->getTimestamp());
+        }
         try {
             $this->artisan('system:prune')->assertSuccessful();
 
             $this->assertSame(['vale'], DB::table('cache')->whereIn('key', ['vencida', 'vale'])->pluck('key')->all());
             $this->assertSame(['nova'], DB::table('failed_jobs')->pluck('uuid')->all());
-            $this->assertFileDoesNotExist($old);
+            $this->assertSame([], array_values(array_filter($old, 'file_exists')));
             $this->assertFileExists($new);
         } finally {
-            @unlink($old);
-            @unlink($new);
+            array_map(fn (string $file) => @unlink($file), [...$old, $new]);
         }
     }
 }

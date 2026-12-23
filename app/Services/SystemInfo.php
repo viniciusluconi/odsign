@@ -388,26 +388,32 @@ class SystemInfo
      */
     public function recentErrors(int $limit = 15): array
     {
-        $file = storage_path('logs/laravel.log');
-        if (! is_file($file)) {
-            return [];
-        }
-        $size = filesize($file);
-        $fh = fopen($file, 'r');
-        fseek($fh, max(0, $size - 200_000));
-        $chunk = stream_get_contents($fh);
-        fclose($fh);
         $env = preg_quote(app()->environment(), '/');
-        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+'.$env.'\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', $chunk, $m, PREG_SET_ORDER);
+        $errors = collect();
+        foreach (self::logFiles() as $file) {
+            $fh = fopen($file, 'r');
+            fseek($fh, max(0, filesize($file) - 200_000));
+            preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+'.$env.'\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', (string) stream_get_contents($fh), $m, PREG_SET_ORDER);
+            fclose($fh);
+            $errors = $errors->concat(array_reverse($m));
+            if ($errors->count() >= $limit) {
+                break;
+            }
+        }
 
-        return collect($m)->reverse()->take($limit)->map(fn ($x) => ['at' => $this->logTime($x[1]), 'level' => $x[2], 'message' => $x[3]])->values()->all();
+        return $errors->take($limit)->map(fn ($x) => ['at' => $this->logTime($x[1]), 'level' => $x[2], 'message' => $x[3]])->values()->all();
+    }
+
+    /** @return list<string> o log da aplicação, um arquivo só (single) ou um por dia (daily), do mais novo para o mais antigo */
+    protected static function logFiles(): array
+    {
+        return collect(glob(storage_path('logs/laravel*.log')) ?: [])->sortByDesc(fn (string $f) => [filemtime($f), $f])->values()->all();
     }
 
     /** Esvazia o log da aplicação (fonte de "Últimos erros"). */
     public function clearErrors(): void
     {
-        $file = storage_path('logs/laravel.log');
-        if (is_file($file)) {
+        foreach (self::logFiles() as $file) {
             file_put_contents($file, '');
         }
     }

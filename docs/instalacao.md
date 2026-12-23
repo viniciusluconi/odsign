@@ -120,6 +120,10 @@ O que muda em relação ao resto deste documento:
   telas (`@odsign_413`, também no WAF). Um pedido leva até 10.000 valores (`max_input_vars` e `MODSEC_ARGUMENTS_LIMIT`).
   O `UploadLimitsTest` confere que todos concordam. O nginx do host não muda sozinho no deploy: copie para o arquivo dele os
   dois `map $uri $odsign_413_*` e o bloco `error_page 413` do modelo, rode `nginx -t` e `systemctl reload nginx`.
+- **Download lento** (23/12/2026): o WAF guarda a resposta (`proxy_buffering on`) e entrega no ritmo de quem baixa. O processo do
+  PHP fica livre: sem isso, cinco pessoas baixando um documento grande numa internet lenta paravam o site.
+- **Log da aplicação:** um arquivo por dia em `storage/logs`, apagado depois de 14 (`LOG_STACK=daily` e `LOG_DAILY_DAYS` no
+  `.env`, 23/12/2026); as falhas podem trazer dados de pessoas. O Painel do Superadmin lê os mais novos.
 - **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
   `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
   renovado pelo `certbot.timer` do host, com o gancho que recarrega o nginx.

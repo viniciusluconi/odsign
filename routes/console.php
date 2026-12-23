@@ -136,7 +136,7 @@ Artisan::command('system:prune', function () {
     $this->callSilently('auth:clear-resets');
     // Cópias de documentos que um processo interrompido deixou para trás (PdfService e DocumentStorage apagam as suas).
     $files = 0;
-    foreach (glob(sys_get_temp_dir().'/od[acgimnrstz]*') ?: [] as $path) {
+    foreach (glob(sys_get_temp_dir().'/od[a-z]??????*') ?: [] as $path) {
         if (@filemtime($path) < now()->subDay()->getTimestamp()) {
             $files += (int) (is_dir($path) ? File::deleteDirectory($path) : @unlink($path));
         }
