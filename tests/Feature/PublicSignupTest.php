@@ -9,8 +9,14 @@ use App\Models\EmailCode;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Signup;
+use App\Models\SmsCode;
 use App\Models\User;
+use App\Models\WhatsappCode;
 use App\Services\SignupService;
+use App\Support\LegalInfo;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -62,6 +68,11 @@ class PublicSignupTest extends TestCase
         $this->assertSame(['Empresa Nova', $plan->id], [$user->account->name, $user->account->plan_id]);
         $this->assertNotNull(Signup::sole()->completed_at);
         $this->assertNull(Signup::sole()->phone);
+        // O aceite: a versão dos Termos, a hora e o IP. O cadastro concluído não guarda outra cópia da senha nem do IP.
+        $accepted = $user->account->setting('signup');
+        $this->assertSame([LegalInfo::VERSION, '127.0.0.1'], [$accepted['terms'], $accepted['ip']]);
+        $this->assertTrue(Carbon::parse($accepted['at'])->isToday());
+        $this->assertSame(['password' => null, 'ip' => null, 'user_agent' => null], Signup::sole()->makeVisible('password')->only(['password', 'ip', 'user_agent']));
         $this->get(route('home'))->assertOk();
     }
 
@@ -122,6 +133,37 @@ class PublicSignupTest extends TestCase
         $this->post(route('signup.start'), ['email' => 'mais-um@teste.test']);
         $this->post(route('signup.details'), self::DETAILS)->assertSessionHasErrors(['signup' => 'Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.']);
         $this->assertSame(SignupService::MAX_CODES_PER_IP_HOUR, EmailCode::where('purpose', 'signup')->count());
+    }
+
+    /** Os códigos vencidos saem todo dia, com mais de 30 dias, sem devolver nada ao limite de pedidos do dia. */
+    public function test_the_daily_cleanup_takes_old_codes_and_keeps_the_limit_of_the_day(): void
+    {
+        $this->signupReady();
+        foreach ([EmailCode::class => 'email', SmsCode::class => 'phone', WhatsappCode::class => 'phone'] as $model => $column) {
+            foreach (['antigo' => 31, 'recente' => 29] as $code => $days) {
+                $model::create(['purpose' => 'signing', 'subject_type' => 'recipient', 'subject_id' => 1, $column => '5511987654321', 'code_hash' => $code, 'expires_at' => now()])
+                    ->forceFill(['created_at' => now()->subDays($days)])->save();
+            }
+        }
+        $ask = function () {
+            $this->post(route('signup.restart'));
+            $this->post(route('signup.start'), ['email' => 'alvo@teste.test']);
+
+            return $this->post(route('signup.details'), self::DETAILS);
+        };
+        foreach (range(1, SignupService::MAX_CODES_PER_EMAIL_DAY) as $i) {
+            $ask()->assertSessionHasNoErrors();
+            $this->travel(61)->seconds();
+        }
+
+        $this->artisan('signup:prune')->assertSuccessful();
+        $cleanup = collect(app(Schedule::class)->events())->sole(fn (Event $e) => str_contains((string) $e->command, 'model:prune') && $e->expression === '10 4 * * *');
+        preg_match_all("/--model='([^']+)'/", (string) $cleanup->command, $models);
+        $this->artisan('model:prune', ['--model' => $models[1]])->assertSuccessful();
+
+        $this->assertSame([SignupService::MAX_CODES_PER_EMAIL_DAY + 1, 1, 1], [EmailCode::count(), SmsCode::count(), WhatsappCode::count()]);
+        $this->assertFalse(EmailCode::where('code_hash', 'antigo')->exists());
+        $ask()->assertSessionHasErrors(['signup' => 'Muitos códigos pedidos para este e-mail. Tente de novo amanhã.']);
     }
 
     public function test_completion_rechecks_the_email_and_the_signup_switch(): void

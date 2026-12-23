@@ -43,7 +43,7 @@ class OriginController extends Controller
         ]);
     }
 
-    /** Liga ou desliga a gravação dos identificadores de clique (gclid, fbclid, msclkid...). */
+    /** Liga ou desliga a gravação do clique de anúncio na origem dos cadastros (SignupOrigin::click). */
     public function clickIds(Request $request): RedirectResponse
     {
         $on = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];

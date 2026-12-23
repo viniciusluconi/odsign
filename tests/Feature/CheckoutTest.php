@@ -408,7 +408,6 @@ class CheckoutTest extends TestCase
             if ($r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')) {
                 return match ($mode) {
                     'unauthorized' => Http::response([], 401),
-                    'offline' => throw new ConnectionException('timeout'),
                     default => Http::response(['errors' => [['description' => 'o valor mínimo de uma cobrança é R$ 5,00.']]], 400),
                 };
             }
@@ -424,11 +423,6 @@ class CheckoutTest extends TestCase
         }
         $this->assertSame(0, RateLimiter::attempts('checkout-card-refused:'.$admin->account_id));
         $this->assertSame(0, Subscription::count());
-
-        // Pix sem resposta do Asaas: texto genérico, nunca "sem resposta do servidor".
-        $mode = 'offline';
-        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])
-            ->assertStatus(422)->assertJsonPath('message', 'Não foi possível processar o pagamento agora. Tente de novo em alguns minutos.');
 
         // Regra do Asaas (400) fora do cartão: a descrição dele, com inicial maiúscula.
         $mode = 'rule';

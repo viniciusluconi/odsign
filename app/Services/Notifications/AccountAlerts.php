@@ -54,10 +54,11 @@ class AccountAlerts
         });
     }
 
-    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId): void
+    /** $until: o pagamento de um pedido já cancelado vale só até esse dia, sem renovação. */
+    public function planActivated(Account $account, ?Plan $plan, int|string $subscriptionId, ?string $until = null): void
     {
-        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId) {
-            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name], 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
+        NotificationCenter::safely(function () use ($account, $plan, $subscriptionId, $until) {
+            $this->center->send($this->admins($account), 'billing.plan_activated', ['plan' => $plan?->name] + ($until ? ['until' => $until] : []), 'subscription', $subscriptionId, "plan:{$subscriptionId}", once: true);
         });
     }
 
@@ -70,12 +71,11 @@ class AccountAlerts
         });
     }
 
-    /** Cobrança vencida que conta como inadimplência (a de um pedido não pago não suspende a conta: fica de fora). */
+    /** Cobrança vencida que a conta deve (Payment::owed): a mesma que pode suspendê-la. */
     public function paymentOverdue(Payment $payment): void
     {
         NotificationCenter::safely(function () use ($payment) {
-            $sub = $payment->subscription_id ? $payment->subscription()->first() : null;
-            if (! ($account = $payment->account) || in_array($sub?->status, ['pending', 'canceled'], true)) {
+            if (! ($account = $payment->account) || ! $payment->isOwed()) {
                 return;
             }
             $this->center->send($this->admins($account), 'billing.payment_overdue', ['value' => (float) $payment->value, 'due_date' => $payment->due_date?->toDateString()], 'payment', $payment->id, "overdue:{$payment->id}", once: true);

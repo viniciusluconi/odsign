@@ -10,6 +10,7 @@ use App\Models\Envelope;
 use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Models\UserSignature;
 use App\Models\Webhook;
 use App\Services\Ai\AiReadings;
 use App\Services\Auth\EmailChanges;
@@ -250,7 +251,7 @@ class SettingsController extends Controller
         return back()->with('success', "Enviamos para {$u->email} um link para criar uma nova senha. Ele vale por ".PasswordLinks::DAYS.' dias.');
     }
 
-    public function saveSignature(Request $request, DocumentStorage $storage)
+    public function saveSignature(Request $request)
     {
         $data = $request->validate([
             'type' => ['required', 'in:style,draw,upload'],
@@ -260,23 +261,13 @@ class SettingsController extends Controller
             'initials_image' => ['nullable', 'string'],
             'font' => ['nullable', 'string', 'max:50'],
         ]);
-        $u = $request->user();
-        $base = "users/{$u->id}/signature-".Str::random(8);
         $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
         $sig = $decode($data['signature']);
         abort_if(! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig), 422, 'Imagem inválida.');
         $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
         // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
         abort_if($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw)), 422, 'Imagem inválida.');
-        $storage->put("{$base}.png", $sig);
-        $ini = null;
-        if ($raw) {
-            $storage->put("{$base}-initials.png", $raw);
-            $ini = "{$base}-initials.png";
-        }
-        $u->signatures()->update(['is_default' => false]);
-        $u->signatures()->create(['full_name' => $data['full_name'], 'initials' => $data['initials'], 'type' => $data['type'], 'font' => $data['font'] ?? null,
-            'signature_path' => "{$base}.png", 'initials_path' => $ini, 'is_default' => true]);
+        UserSignature::replace($request->user(), $data, $sig, $raw);
 
         return back()->with('success', 'Assinatura salva.');
     }

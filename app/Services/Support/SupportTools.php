@@ -15,6 +15,7 @@ use App\Models\WhatsappMessage;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\AsaasClient;
+use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
 use App\Services\Billing\PlanCancellation;
@@ -327,7 +328,7 @@ class SupportTools
         if (! preg_replace('/\D/', '', (string) $account->document)) {
             throw new SupportToolDenied('A conta ainda não tem CPF ou CNPJ, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
         }
-        $data = ['plano' => $plan->id, 'forma' => $method];
+        $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $plan->effectivePrice()];
         if ($preview === '') {
             return $this->preview($conversation, 'odsign_alterar_plano', $user, $data, [
                 'plano_atual' => $account->plan?->name,
@@ -341,6 +342,9 @@ class SupportTools
         $this->consume($conversation, 'odsign_alterar_plano', $user, $data, $preview);
         try {
             [$sub] = app(BillingService::class)->checkout($account, $plan, self::METHODS[$method]);
+        } catch (AsaasUncertainException) {
+            // Sem resposta do Asaas: o pedido fica, e a cobrança aparece em Plano e cobrança assim que ele responder.
+            $sub = Subscription::where('account_id', $account->id)->latest('id')->firstOrFail();
         } catch (CouponException|RuntimeException $e) {
             throw new SupportToolDenied($e->getMessage());
         }
@@ -356,7 +360,7 @@ class SupportTools
             'pix_copia_e_cola' => $payment && $method === 'pix' ? rescue(fn () => $billing->pixFor($payment)['payload'] ?? null, null, false) : null,
             'linha_digitavel_do_boleto' => $payment && $method === 'boleto' ? rescue(fn () => $billing->boletoFor($payment)['line'] ?? null, null, false) : null,
             'acompanhar_no_app' => route('settings.plan'),
-            'orientacao' => $payment ? 'Passe o link, o Pix ou a linha digitável exatamente como estão aqui. O plano muda sozinho quando o pagamento for confirmado.' : 'O pedido foi criado e a cobrança chega em instantes em '.route('settings.plan').'.',
+            'orientacao' => $payment ? 'Passe o link, o Pix ou a linha digitável exatamente como estão aqui. O plano muda sozinho quando o pagamento for confirmado.' : 'O pedido foi criado e a cobrança aparece em instantes em '.route('settings.plan').'. Não faça outro pedido.',
         ];
     }
 

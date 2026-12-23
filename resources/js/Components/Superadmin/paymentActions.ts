@@ -18,6 +18,8 @@ export interface PaymentRow {
     invoice_url: string | null;
     /** Espelhada no Asaas (a baixa e o cancelamento também acontecem lá). */
     asaas: boolean;
+    /** Mandada ao Asaas e ainda sem resposta: não se sabe se ela existe lá. */
+    unconfirmed?: boolean;
     /** 1ª cobrança de um pedido da contratação online (aguardando pagamento): o plano do pedido. */
     order_plan?: string | null;
     /** A conta está suspensa pela suspensão automática por inadimplência. */

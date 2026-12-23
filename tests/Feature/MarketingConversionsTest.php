@@ -12,6 +12,7 @@ use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Services\Erasure;
 use App\Services\Marketing\ConversionTracker;
 use App\Support\SignupOrigin;
 use Illuminate\Support\Carbon;
@@ -121,6 +122,54 @@ class MarketingConversionsTest extends TestCase
         $this->assertSame('skipped', MarketingConversion::whereHas('event', fn ($q) => $q->where('account_id', $opposed->id))->sole()->status);
         $csv = $this->call('GET', '/conversoes/google.csv', [], [], [], ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'senha'])->assertOk()->getContent();
         $this->assertStringNotContainsString('G3', $csv);
+    }
+
+    /** A oposição vale a partir do pedido também para o que já estava registrado: o que esperava e o que já tinha saído. */
+    public function test_opposition_also_stops_what_was_waiting_or_had_already_been_sent(): void
+    {
+        $this->integration(['feed_password' => 'senha', 'name_cadastro' => 'ODSign - Cadastro', 'name_pagamento_1' => 'ODSign - Pagamento']);
+        $feed = fn () => $this->call('GET', '/conversoes/google.csv', [], [], [], ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'senha'])->assertOk()->getContent();
+        $rows = fn (Account $a) => MarketingConversion::whereHas('event', fn ($q) => $q->where('account_id', $a->id))->orderBy('id')->get()->map(fn (MarketingConversion $c) => [$c->status, $c->last_response])->all();
+        [$opposed, $other] = [$this->account(['gclid' => 'CLIQUE-A']), $this->account(['gclid' => 'CLIQUE-B'])];
+        $person = User::where('account_id', $opposed->id)->sole();
+        app(ConversionTracker::class)->record($opposed, 'cadastro');
+        app(ConversionTracker::class)->record($other, 'cadastro');
+        $this->assertStringContainsString('CLIQUE-A', $feed());
+        app(ConversionTracker::class)->record($opposed, 'pagamento_1', 'primeiro', 1999);
+
+        $this->actingAs($person)->put(route('settings.ad-tracking.update'), ['enabled' => false])->assertSessionHas('success');
+
+        // A prévia do Superadmin já não traz, e não muda nada.
+        $preview = $this->actingAs(User::factory()->superadmin()->create())->get(route('superadmin.origin.feed', 'google'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('CLIQUE-A', $preview);
+        $this->assertSame(['exported', 'pending'], array_column($rows($opposed), 0));
+
+        $csv = $feed();
+        $this->assertStringNotContainsString('CLIQUE-A', $csv);
+        $this->assertStringContainsString('CLIQUE-B', $csv);
+        $this->assertSame(array_fill(0, 2, ['skipped', 'Oposição ao envio registrada na conta.']), $rows($opposed));
+
+        // Quem se opôs e depois mudou de ideia não reenvia o que ficou para trás.
+        $this->actingAs($person)->put(route('settings.ad-tracking.update'), ['enabled' => true]);
+        $this->travel(1)->days();
+        $this->assertStringNotContainsString('CLIQUE-A', $feed());
+    }
+
+    /** A oposição é de uma pessoa e vale para a conta: excluir a pessoa não a desfaz. */
+    public function test_opposition_outlives_the_person_who_made_it(): void
+    {
+        $this->integration(['feed_password' => 'senha', 'name_cadastro' => 'ODSign - Cadastro', 'name_pagamento_1' => 'ODSign - Pagamento']);
+        $account = $this->account(['gclid' => 'CLIQUE-A']);
+        $person = User::factory()->role('sender')->create(['account_id' => $account->id]);
+        app(ConversionTracker::class)->record($account, 'cadastro');
+        $this->actingAs($person)->put(route('settings.ad-tracking.update'), ['enabled' => false])->assertSessionHas('success');
+
+        app(Erasure::class)->user($person->fresh(), User::where('account_id', $account->id)->where('role', 'admin')->sole());
+        app(ConversionTracker::class)->record($account->fresh(), 'pagamento_1', 'primeiro', 1999);
+
+        $csv = $this->call('GET', '/conversoes/google.csv', [], [], [], ['PHP_AUTH_USER' => 'odsign', 'PHP_AUTH_PW' => 'senha'])->assertOk()->getContent();
+        $this->assertStringNotContainsString('CLIQUE-A', $csv);
+        $this->assertSame(['utm' => ['source' => 'google'], 'lp' => 'odsign.com.br/', 'ts' => '2026-12-05T14:00:00Z'], $account->fresh()->setting('signup.origin'), 'o resto da origem fica');
     }
 
     public function test_profile_shows_the_ad_measurement_switch_only_when_google_ads_is_on(): void

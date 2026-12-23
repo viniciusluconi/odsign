@@ -33,7 +33,7 @@ class SetTenant
             }
             Tenant::set($user->account_id);
             if ($user->account?->awaitingPlan() && self::needsLogin($request) && ! $request->routeIs(self::AWAITING_PLAN_ROUTES)) {
-                $message = 'A conta está suspensa porque o período grátis terminou. Contrate um plano para reativá-la.';
+                $message = 'A conta está suspensa porque '.$user->account->planEndReason().'. Contrate um plano para reativá-la.';
                 if ($request->expectsJson() && ! $request->header('X-Inertia')) {
                     return response()->json(['message' => $message], 403);
                 }

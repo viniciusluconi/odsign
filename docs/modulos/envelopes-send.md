@@ -71,8 +71,13 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 - Limite do mês: excluir um envelope enviado **não** devolve o envio ao saldo. Fica só a conta e a data do envio em
   `deleted_envelope_sends` (`App\Models\DeletedEnvelopeSend`), somada por `App\Support\EnvelopeQuota` (Preparar, envio,
   uso do plano e avisos de 80% e 100%) e limpa pelo `model:prune` quando o mês já não conta.
+- Saem junto (22/12/2026, `App\Services\PersonalTraces`): o celular e os textos das mensagens de WhatsApp e SMS, os códigos
+  pedidos pelos destinatários, os avisos do sino, as entregas de webhook e as pessoas da linha do envio em massa, que passa a
+  dizer **Envelope excluído**. No log de atividades ficam só quem excluiu, o começo do código do envelope e quando. O convite
+  que ainda esperava na fila do WhatsApp ou do SMS não sai mais.
 - API v1: o envelope excluído deixa de existir (404); `deleted` (sempre `false`) e `deleted_at` (sempre `null`) seguem
-  só pela compatibilidade. Webhooks já entregues não mudam.
+  só pela compatibilidade. O que o sistema do cliente já recebeu pelo webhook não muda; aqui, a entrega que ainda estava
+  saindo (a da anulação, por exemplo) espera uma hora antes de ser apagada.
 - Usuário excluído: os envelopes, modelos e pastas dele passam para quem excluiu ou, no Superadmin, para o
   administrador ativo da conta (`Erasure::user`).
 - O que é excluído só volta pelo backup do banco e do armazenamento (`docs/backup.md`).

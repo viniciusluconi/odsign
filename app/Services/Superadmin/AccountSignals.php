@@ -61,7 +61,7 @@ class AccountSignals
             // A suspensão automática só acontece (e só continua) com cobrança vencida: ela já entra aqui.
             'overdue' => $q->where(fn ($w) => $w
                 ->whereIn('id', Subscription::where('status', 'overdue')->select('account_id'))
-                ->orWhereIn('id', self::countingOverdue()->select('account_id'))),
+                ->orWhereIn('id', Payment::where('status', 'overdue')->owed()->select('account_id'))),
             'courtesy' => $q->whereIn('id', Subscription::where(fn ($c) => $c->where('status', 'courtesy')->orWhere(fn ($x) => $x->where('courtesy', true)->whereNotIn('status', ['pending', 'canceled'])))->select('account_id')),
             'canceled' => $q->whereIn('id', Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->select('account_id')),
             'near_limit' => $q->whereIn('id', $this->nearLimitIds() ?: [0]),
@@ -79,12 +79,6 @@ class AccountSignals
     public static function freePlanIds(): array
     {
         return Plan::query()->where('price', '<=', 0)->where('name', '<>', PlanCatalogSeeder::PROTECTED)->pluck('id')->all();
-    }
-
-    /** Cobranças vencidas que contam como inadimplência (a de pedido não pago fica fora, como na suspensão automática). */
-    protected static function countingOverdue(): Builder
-    {
-        return Payment::where('status', 'overdue')->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')));
     }
 
     /**

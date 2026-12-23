@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
 use App\Models\EnvelopeProof;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\SealCertificate;
 use App\Models\Setting;
@@ -65,6 +66,17 @@ class PlatformAlerts
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.checkout_paid', array_filter([
             'account' => $account->name, 'plan' => $plan?->name, 'value' => $value, 'coupon' => $coupon,
         ], fn ($v) => $v !== null), 'account', $account->id, "checkout:{$subscriptionId}", once: true));
+    }
+
+    /**
+     * Pagamento que não liberou nada na conta ($of: "do plano Team, já cancelado"): a equipe devolve ou acerta com o
+     * cliente. Um aviso por cobrança.
+     */
+    public function paymentToReview(Payment $payment, string $of): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.payment_review', [
+            'account' => $payment->account?->name, 'value' => (float) $payment->value, 'of' => $of, 'plan' => $payment->account?->plan()->value('name'),
+        ], 'account', $payment->account_id, "payment-review:{$payment->id}", once: true));
     }
 
     /** O pagamento confirmado que fechou o limite de usos de um cupom (Coupons::redeem): um aviso por limite. */

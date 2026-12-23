@@ -95,6 +95,7 @@ class PlanDiscountTrialTest extends TestCase
                 'id' => 'pay_1', 'status' => 'PENDING', 'value' => 239.2, 'dueDate' => Dates::today(), 'invoiceUrl' => 'https://www.asaas.com/i/pay_1',
                 'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => 'PIX', 'description' => 'Plano Team Anual (20% de desconto)',
             ]]]),
+            '*/subscriptions/sub_1' => Http::response(['deleted' => true]),
             '*/subscriptions' => Http::response(['id' => 'sub_1']),
             '*/payments/pay_1/pixQrCode' => Http::response(['encodedImage' => 'iVBORw0KGgo=', 'payload' => '00020126PIXCOPIAECOLA', 'expirationDate' => '2026-11-11 23:59:59']),
         ]);

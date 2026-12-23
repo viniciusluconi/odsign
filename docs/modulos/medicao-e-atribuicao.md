@@ -8,7 +8,7 @@ real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem
 | Dado | Onde nasce | Onde fica |
 |---|---|---|
 | UTM (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`) | na URL de chegada | origem do cadastro, da conta e do pedido |
-| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (ligado em 05/12/2026, com a Política de privacidade 2.12) |
+| Clique de anúncio (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (ligado em 05/12/2026, com a Política de privacidade 2.12): do Google Ads, o `gclid`; dos outros, só o nome da plataforma (`google`, `meta` ou `microsoft`), nunca o código (22/12/2026, `SignupOrigin::click`) |
 | `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
 | `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
 | `ts`: momento da chegada (UTC) | idem | idem |
@@ -107,7 +107,9 @@ Ligada desde 05/12/2026, com a Política de privacidade 2.12 no ar (`docs/legal/
   (uma linha com erro no histórico da conexão nos dias sem conversão; nada é contado). A origem HTTPS não tem filtro.
 - Oposição: Meu perfil › **Medição de anúncios** (só aparece com o Google Ads ligado ou para quem já se
   opôs; `users.ad_tracking_opt_out_at`, registro `ad_tracking_changed`). Com a oposição de qualquer pessoa da conta, a
-  linha nasce `skipped` e não entra no arquivo.
+  linha nasce `skipped`, e as que já existiam, esperando ou já lidas pelo Google, também deixam de entrar no arquivo
+  (22/12/2026). Quem volta atrás não reenvia o que ficou para trás. Se quem se opôs é excluído, a conta perde o clique
+  guardado, e a oposição continua valendo.
 - Passo a passo para ligar (publicar a 2.12, criar as ações no Google Ads, ligar os identificadores de clique e a
   integração, programar a importação e as metas da campanha): fim de `docs/legal/privacidade-2.12.md`.
 

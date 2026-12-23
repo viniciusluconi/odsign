@@ -24,7 +24,10 @@ trait LogsActivity
                 ActivityLog::record('updated', $m, $changes);
             }
         });
-        static::deleted(fn ($m) => ActivityLog::record('deleted', $m));
+        static::deleted(function ($m) {
+            ActivityLog::record('deleted', $m);
+            ActivityLog::forget($m);
+        });
     }
 
     public function activityLabel(): string

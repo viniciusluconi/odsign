@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Jobs\SyncAsaasCustomer;
 use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
+use App\Services\Billing\BillingService;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use App\Support\TaxId;
@@ -12,7 +14,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
 
 class Account extends Model
 {
@@ -65,6 +69,21 @@ class Account extends Model
                 app(WebhookDispatcher::class)->accountChanged($account);
             }
         });
+        // O cliente do Asaas acompanha os dados de cobrança da conta, de onde quer que eles mudem.
+        static::updated(function (Account $account) {
+            if ($account->asaas_customer_id && $account->wasChanged(['name', 'document', 'email'])) {
+                rescue(fn () => Bus::dispatch(new SyncAsaasCustomer($account->id)));
+            }
+        });
+    }
+
+    /**
+     * Trava a conta até o fim da transação: pagamento, pedido, plano e suspensão dela mudam um de cada vez. Vem antes de travar
+     * ou mudar a assinatura e a cobrança, para duas operações nunca esperarem uma pela outra.
+     */
+    public static function lockForBilling(int $id): void
+    {
+        static::query()->whereKey($id)->lockForUpdate()->value('id');
     }
 
     /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
@@ -230,6 +249,23 @@ class Account extends Model
         return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN));
     }
 
+    /** Por que a conta precisa contratar um plano, no meio da frase: "a conta está suspensa porque o teste grátis terminou". */
+    public function planEndReason(): string
+    {
+        $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
+        $reason = $awaiting['reason'] ?? match (true) {
+            $this->trialEnded() => 'trial',
+            $this->canceledPlanEnded() => 'canceled',
+            default => 'free',
+        };
+
+        return match ($reason) {
+            'trial' => 'o teste grátis terminou',
+            'canceled' => 'o plano '.($awaiting['plan'] ?? $this->plan?->name).' foi cancelado e o período pago terminou',
+            default => 'o período grátis terminou',
+        };
+    }
+
     /**
      * Suspende até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
      * plano cancelado pelo cliente (canceled).
@@ -241,6 +277,23 @@ class Account extends Model
             'status' => 'suspended',
             'suspended_at' => $at,
             'settings' => array_merge($this->settings ?? [], [self::AWAITING_PLAN => ['reason' => $reason, 'plan' => $this->plan?->name, 'at' => $at->toIso8601String()]]),
+        ]);
+    }
+
+    /**
+     * Suspensa ou reativada pela equipe (Superadmin): as marcas das suspensões automáticas, por falta de plano e por atraso,
+     * saem junto. Sem isso, um pagamento reativaria a conta que a equipe suspendeu. A que já está assim não muda, nem no lote: a
+     * suspensa por atraso ainda volta quando pagar.
+     */
+    public function setStatusByTeam(bool $active): void
+    {
+        if ($this->status === ($active ? 'active' : 'suspended')) {
+            return;
+        }
+        $this->update([
+            'status' => $active ? 'active' : 'suspended',
+            'suspended_at' => $active ? null : now(),
+            'settings' => Arr::except($this->settings ?? [], [self::AWAITING_PLAN, BillingService::SUSPENSION_MARK]),
         ]);
     }
 

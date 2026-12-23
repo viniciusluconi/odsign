@@ -116,6 +116,12 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   só assina `session.status` e `message.ack` (entregue e lida); o evento `message` (o que chega ao número) nem é
   pedido e, se viesse, seria ignorado. `whatsapp:qr-check` (a cada 5 min) relê a sessão, o bloqueio e a cota, só
   leitura.
+- **O que chega não fica no WAHA** (22/12/2026): a sessão é criada e atualizada com o armazenamento do motor GOWS desligado
+  (mensagens, conversas, contatos e o resto de `config.gows.storage`, `WahaClient::STORAGE_OFF`; no WAHA, desligar todas as
+  opções vale desde a versão 2026.8.1). Nem o envio nem a situação das mensagens dependem dele. A sessão que já existia antes
+  de uma mudança dessas é refeita em Conexão, uma vez e fora de um bloqueio (463): Desconectar, que apaga os dados dela no
+  WAHA, Conectar pelo QR Code e Usar o QR Code. Para conferir, `php artisan whatsapp:qr-check` avisa quando a sessão em uso
+  guarda mensagens; ou mande uma ao número e veja que `GET /api/{sessão}/chats` do WAHA não a traz.
 - **Registro:** `whatsapp_messages.provider` (`cloud` ou `qr`), sem o texto, como antes; a cota do plano conta igual.
 - **Instalar:** no `.env` do host, `WAHA_API_KEY=sha512:<hash da chave>`; `docker compose --profile waha up -d waha`; em
   Conexão › QR Code, o endereço `http://waha:3000`, a chave em claro e Salvar; Conectar pelo QR Code com o celular do
@@ -173,6 +179,7 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
 
 ## Regras importantes
 
+- **O que sai e quando** (22/12/2026): os códigos (`whatsapp_codes`) saem todo dia com mais de 30 dias (`PrunesCodes`, no `model:prune` das 04:10 UTC). Excluir o envelope, o usuário ou a conta tira do histórico o celular e o ID da mensagem (o `wamid` da Meta leva o celular dentro) e, do QR Code, a conversa guardada no cache; a linha fica, porque conta na cota do plano e nos limites do número (`PersonalTraces`).
 - **Códigos**: pedir um novo código só invalida o anterior quando a Meta aceita o envio; se o reenvio falhar, o código já recebido continua valendo até expirar. No máximo 5 conferências por código, também com pedidos em paralelo (a tentativa é reservada antes de conferir); depois disso nem o código certo vale. Um código certo só é aceito uma vez.
 - **Celular**: guardado só com dígitos e DDI (`App\Support\Phone`); sem "+" o número é brasileiro (DDD + 8 ou 9 dígitos). Trocar o número de um usuário (admin ou Superadmin) zera a confirmação. O que a Meta devolve no envio (`contacts[].wa_id`) fica em `whatsapp_messages.wa_id`; status são casados pelo `wamid`, nunca pelo telefone (a Meta pode tirar o 9º dígito de números brasileiros antigos). Na chamada à Cloud API (`MetaClient::sendTemplate`) o celular brasileiro vai **sem o 9 inicial** (`Phone::whatsapp`: 55 11 99234-5678 → +55 11 9234-5678); o número gravado, exibido e mascarado continua com o 9.
 - **Forma de envio do destinatário** (tela Preparar): E-mail ou WhatsApp, um por destinatário. O WhatsApp é o padrão de quem entra agora (08/12/2026, `defaultChannel` em `Prepare.vue`; nos apps, `Capabilities.defaultChannel`) quando o convite está pronto, incluído no plano e com cota no mês; senão, e-mail. Seguem no e-mail "Sou o único signatário", Incluir-me, o contato sem celular, quem usa o código por e-mail e os modelos (ao usar o modelo, quem ainda não tem contato começa no WhatsApp). WhatsApp grava só o celular (e-mail vazio) e só aparece quando o convite pelo WhatsApp está pronto e incluído no plano; `EnvelopeService::sendErrors` barra o envio se deixar de estar ou se a cota restante não comportar os convites (08/12/2026, como no SMS). Convite, lembretes e o documento concluído vão pelo WhatsApp (veja "Mensagens enviadas"); auditoria e certificado mostram o celular (`Recipient::contactLabel()`).

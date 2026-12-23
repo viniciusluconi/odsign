@@ -17,6 +17,13 @@ class WahaClient
     /** Eventos do webhook: só a situação da sessão e a das nossas mensagens (nunca "message", o que chega ao número). */
     public const EVENTS = ['session.status', 'message.ack'];
 
+    /**
+     * O que o motor GOWS não guarda no volume da sessão (WAHA › Sessions › GOWS): cada opção que falta vale como ligada, e
+     * desligar todas funciona desde a versão 2026.8.1. O envio, a situação das mensagens e a conferência do número não dependem
+     * disso.
+     */
+    public const STORAGE_OFF = ['messages' => false, 'groups' => false, 'chats' => false, 'labels' => false, 'contacts' => false, 'messageSecrets' => false];
+
     public function __construct(protected string $url, protected string $key, protected string $session) {}
 
     public function session(): string
@@ -76,26 +83,29 @@ class WahaClient
     }
 
     /**
-     * Cria a sessão (ou atualiza o webhook da que existe) e inicia. $webhook: o endereço que recebe a situação, assinado
+     * Cria a sessão (ou atualiza a configuração da que existe) e inicia. $webhook: o endereço que recebe a situação, assinado
      * com HMAC SHA-512 ($secret).
      *
      * @return array<string, mixed>
      */
     public function start(string $webhook, string $secret): array
     {
-        $config = ['webhooks' => [[
-            'url' => $webhook,
-            'events' => self::EVENTS,
-            'hmac' => ['key' => $secret],
-            'retries' => ['policy' => 'exponential', 'delaySeconds' => 5, 'attempts' => 5],
-        ]]];
+        $config = [
+            'webhooks' => [[
+                'url' => $webhook,
+                'events' => self::EVENTS,
+                'hmac' => ['key' => $secret],
+                'retries' => ['policy' => 'exponential', 'delaySeconds' => 5, 'attempts' => 5],
+            ]],
+            'gows' => ['storage' => self::STORAGE_OFF],
+        ];
         $info = $this->sessionInfo();
         if (! $info) {
             return $this->call('post', '/api/sessions', ['name' => $this->session, 'start' => true, 'config' => $config]);
         }
-        // Atualizar a configuração reinicia a sessão no WAHA: só quando o webhook mudou (reconectar à toa conta contra o número).
+        // Atualizar a configuração reinicia a sessão no WAHA: só quando ela mudou (reconectar à toa conta contra o número).
         $current = $info['config']['webhooks'][0] ?? [];
-        if (($current['url'] ?? null) !== $webhook || ($current['hmac']['key'] ?? null) !== $secret || array_values((array) ($current['events'] ?? [])) !== self::EVENTS) {
+        if (($current['url'] ?? null) !== $webhook || ($current['hmac']['key'] ?? null) !== $secret || array_values((array) ($current['events'] ?? [])) !== self::EVENTS || self::storesMessages($info)) {
             $info = $this->call('put', '/api/sessions/'.rawurlencode($this->session), ['config' => $config]);
         }
         if (in_array($info['status'] ?? null, ['STOPPED', 'FAILED'], true)) {
@@ -103,6 +113,23 @@ class WahaClient
         }
 
         return $this->sessionInfo() ?? $info;
+    }
+
+    /**
+     * A sessão ainda guarda no WAHA algo do que passa pelo número (STORAGE_OFF)? O que a configuração não diz está ligado.
+     *
+     * @param  array<string, mixed>  $info  sessionInfo()
+     */
+    public static function storesMessages(array $info): bool
+    {
+        $storage = (array) ($info['config']['gows']['storage'] ?? []);
+        foreach (array_keys(self::STORAGE_OFF) as $kind) {
+            if (($storage[$kind] ?? null) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Desconecta o número (sai do WhatsApp no celular também) e apaga a sessão. */

@@ -53,8 +53,9 @@ export const ACTION_LABELS: Record<string, string> = {
     // Cobrança, planos e período grátis (a descrição traz o plano e as datas).
     checkout_started: 'iniciou a contratação online na',
     checkout_uncertain: 'ficou aguardando a conferência do Asaas na contratação da',
+    checkout_expired: 'cancelou o pedido de plano não pago da',
     checkout_paid: 'ativou o plano pago na',
-    checkout_paid_after_cancel: 'recebeu o pagamento de um pedido já cancelado na',
+    checkout_paid_after_cancel: 'recebeu um pagamento para conferir na',
     plan_canceled: 'cancelou o plano da',
     // Indique e ganhe (a descrição traz quem indicou e a mensalidade grátis).
     referral_signup: 'registrou o cadastro pela indicação na',

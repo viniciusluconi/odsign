@@ -49,7 +49,7 @@ const props = defineProps<{
     plan: { id: number; name: string; cycle: string; price: number; free: boolean } | null;
     // coupon: cupom da contratação (vale em todas as renovações enquanto plano e ciclo forem mantidos).
     subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
-    pending: { id: number; plan: string | null; cycle: string | null; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
+    pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
     // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
@@ -209,7 +209,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
         <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
-                seu plano atual continua valendo.
+                seu plano atual continua valendo.<template v-if="pending.method === 'boleto'"> Se você já pagou o boleto, aguarde: o banco leva até 3 dias úteis para confirmar.</template>
                 <template #action>
                     <UiButton variant="ghost" :loading="cancelingPending" @click="cancelPending">Cancelar pedido</UiButton>
                     <UiButton variant="ghost" :href="route('settings.plan.payment')">Pagar agora</UiButton>

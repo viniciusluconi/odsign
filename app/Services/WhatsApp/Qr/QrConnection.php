@@ -128,14 +128,14 @@ class QrConnection
     // ---------------------------------------------------------------- situação conhecida
 
     /**
-     * @return array{status: string, number: string|null, name: string|null, checked_at: string|null, paused_until: string|null, pause_reason: string|null, capping: array<string, mixed>|null, error: string|null}
+     * @return array{status: string, number: string|null, name: string|null, checked_at: string|null, paused_until: string|null, pause_reason: string|null, capping: array<string, mixed>|null, stores: bool|null, error: string|null}
      */
     public function state(): array
     {
         $raw = Setting::get(self::STATE_KEY);
         $s = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
 
-        return array_merge(['status' => 'MISSING', 'number' => null, 'name' => null, 'checked_at' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'error' => null], $s);
+        return array_merge(['status' => 'MISSING', 'number' => null, 'name' => null, 'checked_at' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'stores' => null, 'error' => null], $s);
     }
 
     /** @param  array<string, mixed>  $changes */
@@ -218,7 +218,7 @@ class QrConnection
         }
         try {
             $info = $this->client()->sessionInfo();
-            $changes = ['status' => (string) ($info['status'] ?? 'MISSING'), 'error' => null, 'checked_at' => now()->toIso8601String()];
+            $changes = ['status' => (string) ($info['status'] ?? 'MISSING'), 'stores' => $info ? WahaClient::storesMessages($info) : null, 'error' => null, 'checked_at' => now()->toIso8601String()];
             if ($me = $info['me'] ?? null) {
                 $changes['number'] = preg_replace('/\D+/', '', explode('@', (string) ($me['id'] ?? ''))[0]) ?: null;
                 $changes['name'] = $me['pushName'] ?? null;

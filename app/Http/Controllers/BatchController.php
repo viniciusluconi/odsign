@@ -170,7 +170,8 @@ class BatchController extends Controller implements HasMiddleware
                 'id' => $r->id,
                 'line' => $r->line,
                 'status' => $r->status,
-                'status_label' => EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status,
+                // Envelope excluído: a linha fica na contagem do lote, sem as pessoas.
+                'status_label' => $r->envelope_id && ! $r->envelope ? 'Envelope excluído' : (EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status),
                 'error' => $r->error,
                 'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
                 'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,

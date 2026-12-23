@@ -21,8 +21,11 @@ use App\Http\Middleware\ValidText;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\DeletedEnvelopeSend;
+use App\Models\EmailCode;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
+use App\Models\SmsCode;
+use App\Models\WhatsappCode;
 use App\Models\WhatsappWindow;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\ErrorPage;
@@ -115,6 +118,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('envelopes:process-schedules')->hourly();
         $schedule->command('billing:suspend-overdue')->dailyAt('03:00');
+        // Pedidos de plano sem resposta do Asaas ou não pagos (7 dias depois do vencimento, saem aqui e lá).
+        $schedule->command('billing:pending-orders')->hourlyAt(25)->withoutOverlapping();
         // Situação dos modelos e números do WhatsApp também sem webhook (o webhook atualiza na hora).
         $schedule->command('whatsapp:sync')->hourly();
         // WhatsApp por QR Code: situação da sessão e limites do número também sem o webhook.
@@ -124,18 +129,22 @@ return Application::configure(basePath: dirname(__DIR__))
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
-        // Teste grátis dos planos às 09:00 de Brasília: aviso 3 dias antes do fim e encerramento dos que acabaram ontem.
-        $schedule->command('billing:trials')->dailyAt('12:00')->withoutOverlapping();
-        // Mês grátis (o plano gratuito vale 1 mês por conta, sem renovação): aviso 3 dias antes e no encerramento.
-        $schedule->command('billing:free-plans')->dailyAt('12:00')->withoutOverlapping();
-        // Planos cancelados pelo cliente às 09:00 de Brasília: aviso 3 dias antes do fim do período pago e encerramento.
-        $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
+        // Teste grátis, dias grátis do plano gratuito e planos cancelados pelo cliente: terminam à meia-noite de Brasília
+        // (03:00 UTC), no fim do último dia; às 9h saem os avisos, o de encerramento e o de 3 dias antes.
+        foreach (['billing:trials', 'billing:free-plans', 'billing:canceled-plans'] as $command) {
+            $schedule->command($command, ['--end-only'])->dailyAt('03:00')->withoutOverlapping();
+            $schedule->command($command)->dailyAt('12:00')->withoutOverlapping();
+        }
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
-        // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite.
-        $schedule->command('model:prune', ['--model' => [AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class]])->dailyAt('04:10');
+        // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite; códigos
+        // de verificação com mais de 30 dias.
+        $schedule->command('model:prune', ['--model' => [
+            AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class,
+            EmailCode::class, SmsCode::class, WhatsappCode::class,
+        ]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');

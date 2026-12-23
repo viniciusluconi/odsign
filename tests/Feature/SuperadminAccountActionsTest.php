@@ -209,28 +209,21 @@ class SuperadminAccountActionsTest extends TestCase
         $this->assertNull($acc->fresh()->suspended_at);
     }
 
-    public function test_an_overdue_account_returns_when_paid_unless_the_team_suspends_it_in_the_batch(): void
+    public function test_suspending_an_overdue_account_again_keeps_the_automatic_return(): void
     {
-        $overdue = function (): array {
+        // Suspensa pela rotina com a página ou a lista aberta: Suspender não muda nada, e ela volta sozinha quando paga.
+        foreach (['menu', 'lote'] as $how) {
             $acc = Account::factory()->create();
             $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
             app(BillingService::class)->suspendOverdue(7);
             $this->assertSame('suspended', $acc->fresh()->status);
             $this->travel(1)->hours();
 
-            return [$acc, $charge];
-        };
-
-        // Suspensa pela rotina com a página aberta: Suspender diz o motivo e não muda nada.
-        [$acc, $charge] = $overdue();
-        $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'A conta já estava suspensa · inadimplência (automática)');
-        app(BillingService::class)->markPaid($charge->fresh());
-        $this->assertSame('active', $acc->fresh()->status);
-
-        // Escolhida na lista já suspensa, a decisão passa a ser da equipe, e o pagamento não reativa.
-        [$acc, $charge] = $overdue();
-        $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
-        app(BillingService::class)->markPaid($charge->fresh());
-        $this->assertSame('suspended', $acc->fresh()->status);
+            $how === 'menu'
+                ? $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'A conta já estava suspensa · inadimplência (automática)')
+                : $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
+            app(BillingService::class)->markPaid($charge->fresh());
+            $this->assertSame('active', $acc->fresh()->status, $how);
+        }
     }
 }

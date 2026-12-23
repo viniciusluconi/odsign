@@ -44,6 +44,11 @@ Artisan::command('billing:suspend-overdue', function (BillingService $billing) {
     $this->info('Contas suspensas: '.$billing->suspendOverdue($days));
 })->purpose('Suspende contas com cobranças vencidas há mais de N dias (0 desliga)');
 
+Artisan::command('billing:pending-orders', function (BillingService $billing) {
+    $r = $billing->sweepOrders();
+    $this->info("Pedidos: {$r['found']} achado(s) no Asaas e {$r['expired']} não pago(s) cancelado(s).");
+})->purpose('Pedidos de plano: confere no Asaas os que ficaram sem resposta e cancela os não pagos há mais de 7 dias');
+
 Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     if (! $whatsapp->configured()) {
         $this->info('WhatsApp não configurado.');
@@ -54,18 +59,18 @@ Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     $this->info('Modelos: '.$whatsapp->syncTemplates().' · números: '.count($snapshot['numbers']).($snapshot['error'] ? ' · erro: '.$snapshot['error'] : ''));
 })->purpose('Atualiza modelos, números e situação da conta WhatsApp Business da plataforma');
 
-Artisan::command('billing:trials', function (TrialService $trials) {
-    $r = $trials->sweep();
+Artisan::command('billing:trials {--end-only : Só encerra, sem o aviso de que está acabando}', function (TrialService $trials) {
+    $r = $trials->sweep((bool) $this->option('end-only'));
     $this->info("Teste grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} teste(s) encerrado(s).");
 })->purpose('Teste grátis dos planos: avisa os administradores 3 dias antes do fim e encerra os testes que acabaram');
 
-Artisan::command('billing:canceled-plans', function (PlanCancellation $plans) {
-    $r = $plans->sweep();
+Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (PlanCancellation $plans) {
+    $r = $plans->sweep((bool) $this->option('end-only'));
     $this->info("Planos cancelados: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Planos cancelados pelo cliente: avisa os administradores 3 dias antes do fim do período pago e encerra os que acabaram');
 
-Artisan::command('billing:free-plans', function (FreePlanService $free) {
-    $r = $free->sweep();
+Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
+    $r = $free->sweep((bool) $this->option('end-only'));
     $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
 })->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
 
@@ -77,6 +82,9 @@ Artisan::command('whatsapp:qr-check', function (QrConnection $qr) {
     }
     $state = $qr->refresh();
     $this->info('Sessão: '.($state['status']).($state['error'] ? ' · erro: '.$state['error'] : ''));
+    if ($state['stores']) {
+        $this->warn('O WAHA guarda as mensagens que passam por este número. Desconecte e conecte de novo em Superadmin › WhatsApp › Conexão: o que ele guardou sai, e nada mais fica.');
+    }
 })->purpose('Confere o número do WhatsApp por QR Code');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {

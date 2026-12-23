@@ -17,9 +17,9 @@ export interface PlanOption { id: number; name: string; price: string | number; 
 export interface SubscriptionDraft { plan_id: number | null; discount: number | null; courtesy: boolean; billing_type: string | null; next_due_date: string | null }
 
 /**
- * Assinatura da conta (BillingService::subscribe: troca a em vigor, aqui e no Asaas; recusa do Asaas desfaz). Em Cobranças
- * a conta é escolhida com a busca no servidor; na página da conta ela vem fixa (`account`). `courtesy`: abre já como
- * cortesia (Dar cortesia).
+ * Assinatura da conta (BillingService::subscribe: troca a em vigor, aqui e no Asaas; recusada ou sem resposta, nada muda na
+ * conta). Em Cobranças a conta é escolhida com a busca no servidor; na página da conta ela vem fixa (`account`).
+ * `courtesy`: abre já como cortesia (Dar cortesia).
  */
 const props = defineProps<{ plans: PlanOption[]; account?: PickItem | null; draft?: SubscriptionDraft | null; courtesy?: boolean; title?: string }>();
 const open = defineModel<boolean>('open', { default: false });
@@ -82,7 +82,7 @@ const submit = () => form.post(route('superadmin.billing.subscribe'), { preserve
                 <UiSelect id="sub-type" v-model="form.billing_type" label="Forma de pagamento" :options="TYPES" :error="form.errors.billing_type" />
                 <UiDateInput id="sub-due" v-model="form.next_due_date" label="Primeiro vencimento" :error="form.errors.next_due_date" />
             </div>
-            <p class="ods-help">A assinatura em vigor da conta é trocada por esta, aqui e no Asaas. Se o Asaas recusar, nada muda.</p>
+            <p class="ods-help">A assinatura em vigor da conta é trocada por esta, aqui e no Asaas. Se o Asaas recusar ou não responder, nada muda na conta.</p>
         </form>
         <template #footer><UiButton variant="ghost" @click="open = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="sub-form" :loading="form.processing">Salvar assinatura</UiButton></template>
     </UiDrawer>

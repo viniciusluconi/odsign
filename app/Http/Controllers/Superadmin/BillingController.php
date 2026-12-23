@@ -148,6 +148,7 @@ class BillingController extends Controller
                 'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
                 'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
+                'unconfirmed' => $s->status === 'pending' && ! $s->asaas_subscription_id,
                 'trial_ends_at' => $s->trial_ends_at?->toDateString(),
                 // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
                 'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
@@ -172,6 +173,8 @@ class BillingController extends Controller
             'id' => $p->id, 'account' => $account?->name, 'account_id' => $p->account_id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(),
             'status' => $p->status, 'status_label' => Payment::STATUS_LABELS[$p->status] ?? $p->status, 'billing_type' => $p->billing_type,
             'description' => $p->description, 'invoice_url' => $p->invoice_url, 'asaas' => (bool) $p->asaas_payment_id,
+            // Avulsa mandada ao Asaas e ainda sem resposta: não se sabe se ela existe lá.
+            'unconfirmed' => $p->isUnconfirmed(),
             'order_plan' => $p->subscription?->status === 'pending' ? $p->subscription->plan?->name : null,
             'suspended_by_billing' => $account?->status === 'suspended' && $account->suspended_at
                 && $account->setting(BillingService::SUSPENSION_MARK) === $account->suspended_at->toIso8601String(),

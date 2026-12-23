@@ -151,6 +151,9 @@ class PlanCancellationTest extends TestCase
 
                 return Http::response(['id' => 'sub_2', 'status' => 'ACTIVE']);
             }
+            if ($method === 'GET' && str_ends_with($path, '/subscriptions')) {
+                return Http::response(['data' => []]);
+            }
 
             return Http::response(['errors' => [['description' => 'inesperado: '.$method.' '.$path]]], 500);
         });
@@ -375,6 +378,7 @@ class PlanCancellationTest extends TestCase
     public function test_subscription_without_asaas_is_canceled_and_resumed_locally(): void
     {
         [$admin, $sub] = $this->subscribed(['asaas_subscription_id' => null]);
+        $admin->account->update(['asaas_customer_id' => null]);
         Http::preventStrayRequests();
         Http::fake();
 

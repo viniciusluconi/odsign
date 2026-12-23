@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Jobs\SendPlanEndNotice;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
@@ -146,14 +147,26 @@ class TrialService
     }
 
     /**
-     * Agendador (billing:trials, uma vez por dia): o aviso de fim para os testes que acabam em até REMIND_DAYS dias (uma
-     * vez por teste, e nunca no dia em que ele começou) e o encerramento dos que acabaram ontem ou antes.
+     * Agendador (billing:trials): à meia-noite de Brasília, o encerramento dos testes que acabaram ontem ou antes; às 9h,
+     * também o aviso de fim para os que acabam em até REMIND_DAYS dias (uma vez por teste, e nunca no dia em que ele começou).
      *
      * @return array{reminded: int, ended: int}
      */
-    public function sweep(): array
+    public function sweep(bool $endOnly = false): array
     {
         $today = Dates::today();
+        $reminded = $endOnly ? 0 : $this->remind($today);
+        $ended = 0;
+        Subscription::where('status', 'trial')->whereDate('trial_ends_at', '<', $today)->pluck('id')
+            ->each(function (int $id) use (&$ended) {
+                $ended += $this->end($id) ? 1 : 0;
+            });
+
+        return ['reminded' => $reminded, 'ended' => $ended];
+    }
+
+    protected function remind(string $today): int
+    {
         $startOfToday = Carbon::createFromFormat('Y-m-d', $today, Dates::tz())->startOfDay()->utc();
         $reminded = 0;
         Subscription::where('status', 'trial')->whereNull('trial_reminded_at')
@@ -170,13 +183,7 @@ class TrialService
                 }
             });
 
-        $ended = 0;
-        Subscription::where('status', 'trial')->whereDate('trial_ends_at', '<', $today)->pluck('id')
-            ->each(function (int $id) use (&$ended) {
-                $ended += $this->end($id) ? 1 : 0;
-            });
-
-        return ['reminded' => $reminded, 'ended' => $ended];
+        return $reminded;
     }
 
     /**
@@ -187,7 +194,8 @@ class TrialService
     public function end(int $subscriptionId): bool
     {
         $result = DB::transaction(function () use ($subscriptionId) {
-            $sub = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+            Account::lockForBilling((int) Subscription::whereKey($subscriptionId)->value('account_id'));
+            $sub = Subscription::find($subscriptionId);
             if (! $sub || $sub->status !== 'trial') {
                 return null;
             }
@@ -216,7 +224,7 @@ class TrialService
         if ($account && $applied) {
             $plan = $sub->plan;
             ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'conta suspensa até contratar um plano pago'), true);
-            app(AccountAlerts::class)->trialEnded($account->fresh(), $sub, $fallback);
+            SendPlanEndNotice::morning('trialEnded', $account, $sub, $fallback);
             // Funil: o teste acabou sem assinatura.
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'teste:'.$sub->id));
         }

@@ -1,21 +1,21 @@
-# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 02/12/2026)
+# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026; conferido na produção em 22/12/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
 `App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
 instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
 
-## Catálogo na produção (conferido em 02/12/2026)
+## Catálogo na produção (conferido em 22/12/2026)
 
 O Superadmin › Planos mudou depois da revisão de 23/11/2026 (a tabela da seção seguinte fica como histórico). Valores
-lidos da API pública (`/api/public/plans`) em 02/12/2026:
+lidos da API pública (`/api/public/plans`) em 02/12/2026 e conferidos de novo em 22/12/2026:
 
 | | Starter | Team | Business | Corporate | Enterprise |
 |---|---|---|---|---|---|
 | Preço de tabela | grátis (365 dias, só no cadastro) | R$ 23,80/mês | R$ 59,51/mês | R$ 141,67/mês | R$ 226,19/mês |
 | Com o desconto do plano (16%) | — | **R$ 19,99/mês** | **R$ 49,99/mês** | **R$ 119,00/mês** | **R$ 190,00/mês** |
 | Envelopes/mês | 5 | 20 | 60 | 120 | 300 |
-| WhatsApp/mês | **30** (02/12/2026) | ilimitado | ilimitado | ilimitado | ilimitado |
-| SMS/mês | 0 | 0 | 0 | 0 | 0 |
+| WhatsApp/mês | ilimitado (a decisão de 02/12/2026 era 30) | ilimitado | ilimitado | ilimitado | ilimitado |
+| SMS/mês | ilimitado | ilimitado | ilimitado | ilimitado | ilimitado |
 
 - **WhatsApp no gratuito (decisão do dono, 02/12/2026):** o Starter estava com o WhatsApp ilimitado na produção (a
   migração de 30/11/2026 tinha posto 0; alguém o mudou no Superadmin). Passou a **30 mensagens por mês**, para quem
@@ -23,7 +23,8 @@ lidos da API pública (`/api/public/plans`) em 02/12/2026:
   limitado a cerca de R$ 1 por conta por mês. Consequência: como o WhatsApp deixou de ser ilimitado em **todos** os
   planos, o site e Plano e cobrança param sozinhos de mostrar o destaque "Usuários e WhatsApp ilimitados em todos os
   planos" (item 5 das táticas) e passam a mostrar só "Usuários ilimitados" nesse lugar; os pagos seguem com
-  "WhatsApp ilimitado" nos cartões.
+  "WhatsApp ilimitado" nos cartões. Em 22/12/2026, o Superadmin › Planos estava com WhatsApp e SMS sem limite em todos os
+  planos, o Starter inclusive: o dono confirma se ele volta às 30 mensagens (`docs/pendencias.md`).
 - Os preços e envelopes dos pagos acima são os da produção; o `PlanCatalogSeeder` (instalações novas) ainda repete o
   catálogo de 23/11/2026.
 
@@ -82,8 +83,9 @@ lembretes, modelos e webhooks; só o Corporate com tudo.
   Corporativo (a partir de R$ 2.000). O do ODSign é contratável online, com preço publicado e 1.000 envelopes; acima
   disso, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças).
 - **Starter grátis por 1 ano** (decisão de 30/11/2026; antes, porta de entrada de 30 dias, de 13/11/2026): 5 envelopes (10 até 11/12/2026)
-  por mês, só envio por e-mail (WhatsApp e SMS 0) e autenticação só por link pessoal, assinatura na tela e código
-  por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com cadeado). A migration
+  por mês, só envio por e-mail (WhatsApp e SMS 0 na decisão; os limites de hoje estão na tabela do início) e autenticação só
+  por link pessoal, assinatura na tela e código por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com
+  cadeado). A migration
   `2026_11_30_120000_free_plan_one_year` ajusta o Starter e estende as contas ainda nos dias grátis; no fim do ano, sem
   plano pago, a conta é suspensa até contratar, como antes. O texto abaixo é o de 13/11/2026: 10 envelopes,
   como os planos grátis da Autentique e da Assinafy, e os recursos básicos ligados para enviar documentos de verdade.

@@ -14,6 +14,7 @@ use App\Services\Billing\Referrals;
 use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Verification\EmailCodes;
+use App\Support\LegalInfo;
 use App\Support\SignupOrigin;
 use App\Support\SiteLinks;
 use Database\Seeders\PlanCatalogSeeder;
@@ -146,13 +147,15 @@ class SignupService
                 'plan_id' => $plan->id,
                 'partner_id' => $partner?->id,
                 'status' => 'active',
-                // origin: campanha (UTM) e endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
-                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'ip' => $signup->ip] + array_filter(['origin' => $origin])],
+                // terms: a versão dos Termos, da Política e do Acordo aceita agora, com a data e o IP. origin: campanha (UTM) e
+                // endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
+                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'ip' => $signup->ip, 'terms' => LegalInfo::VERSION] + array_filter(['origin' => $origin])],
             ]);
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).
             $user->forceFill(['password' => $signup->getAttributes()['password'], 'email_verified_at' => now()])->save();
-            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now()])->save();
+            // A senha está no usuário, e o IP, na conta: o cadastro concluído não guarda outra cópia.
+            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'password' => null, 'ip' => null, 'user_agent' => null])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
 
             return $user;
@@ -182,7 +185,9 @@ class SignupService
      * A senha nasce aleatória e não é informada a ninguém: a pessoa usa o ODSign pelo aplicativo e, se quiser entrar
      * direto aqui, pede uma senha pelo "Esqueci minha senha". Nenhum e-mail sai daqui (decisão de 09/12/2026).
      *
-     * @param  array{email: string, name: string, company?: ?string, origin?: array<string, mixed>}  $data
+     * `terms`: a versão dos Termos do ODSign que a pessoa aceitou no cadastro do aplicativo, quando ele a informa.
+     *
+     * @param  array{email: string, name: string, company?: ?string, terms?: ?string, origin?: array<string, mixed>}  $data
      */
     public function provision(array $data): User
     {
@@ -199,7 +204,7 @@ class SignupService
                 'email' => $email,
                 'plan_id' => $plan->id,
                 'status' => 'active',
-                'settings' => ['signup' => ['at' => now()->toIso8601String()] + array_filter(['origin' => $data['origin'] ?? null])],
+                'settings' => ['signup' => ['at' => now()->toIso8601String()] + array_filter(['terms' => $data['terms'] ?? null, 'origin' => $data['origin'] ?? null])],
             ]);
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $email, 'role' => 'admin', 'status' => 'active']);
             $user->forceFill(['password' => Hash::make(Str::random(64)), 'email_verified_at' => now()])->save();

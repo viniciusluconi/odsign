@@ -1,0 +1,155 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Coupon;
+use App\Models\Payment;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Support\SupportToolDenied;
+use App\Services\Support\SupportTools;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Tests\Concerns\BillsWithAsaas;
+use Tests\TestCase;
+
+/** A página de pagamento cobra o que mostra, diz a data certa da renovação e abre o pedido que já foi feito. */
+class PaymentPageTest extends TestCase
+{
+    use BillsWithAsaas;
+
+    protected User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->billing();
+        $this->admin = $this->customer();
+    }
+
+    /** O que a página de pagamento recebe. @return array<string, mixed> */
+    protected function page(array $query = []): array
+    {
+        return $this->actingAs($this->admin->fresh())->get(route('settings.plan.payment', $query))->assertOk()->viewData('page')['props'];
+    }
+
+    // ---------------------------------------------------------------- quem paga
+
+    /** O CNPJ emitido desde julho de 2026 pode ter letras. */
+    public function test_a_company_whose_number_has_letters_contracts_a_plan(): void
+    {
+        $this->admin->account->update(['document' => null]);
+        $this->assertFalse($this->page(['plano' => $this->plans['Team']->id])['account']['has_document']);
+        $this->order($this->admin, 'Team', 'pix', ['document' => '12.ABC.345/01DE-34'])->assertStatus(422)->assertJsonPath('errors.document.0', 'Informe um CPF ou CNPJ válido.');
+
+        $this->order($this->admin, 'Team', 'credit_card', ['document' => '12.abc.345/01de-35', 'holder_document' => '12.ABC.345/01DE-35'])->assertOk()->assertJsonPath('order.state', 'paid');
+        $this->assertSame('12.ABC.345/01DE-35', $this->admin->account->fresh()->document);
+        $this->assertSame('12ABC34501DE35', end($this->asaas->customers)['cpfCnpj']);
+        Http::assertSent(fn (Request $r) => ($r['creditCardHolderInfo']['cpfCnpj'] ?? null) === '12ABC34501DE35');
+        $this->assertTrue($this->page(['plano' => $this->plans['Business']->id])['account']['has_document']);
+    }
+
+    // ---------------------------------------------------------------- o valor
+
+    public function test_the_charge_is_never_different_from_the_value_on_the_page(): void
+    {
+        $team = $this->plans['Team'];
+        $shown = $this->page(['plano' => $team->id])['offer']['monthly']['price'];
+        $this->assertEquals(29.9, $shown);
+        $team->update(['price' => 39.9]);
+
+        foreach (['credit_card', 'pix'] as $method) {
+            $this->order($this->admin, 'Team', $method, ['total' => $shown])->assertStatus(422)
+                ->assertJsonPath('errors.total.0', 'O preço deste plano mudou para R$ 39,90. Confira e confirme de novo.');
+        }
+        $this->assertSame([[], 0], [$this->asaas->subscriptions, Subscription::count()], 'nada foi criado nem cobrado');
+
+        // Com os valores recarregados, a pessoa confirma o novo.
+        $this->order($this->admin, 'Team', 'credit_card', ['total' => $this->page(['plano' => $team->id])['offer']['monthly']['price']])->assertOk()->assertJsonPath('order.state', 'paid');
+        $this->assertSame(39.9, $this->asaas->received());
+    }
+
+    public function test_the_value_with_the_coupon_is_the_one_confirmed(): void
+    {
+        Coupon::create(['code' => 'VERAO10', 'discount_pct' => 10, 'active' => true]);
+        $team = $this->plans['Team'];
+        $quote = fn () => $this->actingAs($this->admin->fresh())->postJson(route('settings.plan.coupon'), ['code' => 'VERAO10', 'plan_id' => $team->id])->assertOk()->json('coupon.value');
+        $shown = $quote();
+        $team->update(['price' => 39.9]);
+
+        $this->order($this->admin, 'Team', 'pix', ['coupon' => 'VERAO10', 'total' => $shown])->assertStatus(422)
+            ->assertJsonPath('errors.total.0', 'O preço deste plano mudou para R$ 35,91 com o cupom. Confira e confirme de novo.');
+        $this->order($this->admin, 'Team', 'pix', ['coupon' => 'VERAO10', 'total' => $quote()])->assertOk()->assertJsonPath('order.value', 35.91);
+    }
+
+    public function test_the_assistant_shows_the_new_price_before_ordering(): void
+    {
+        $tools = app(SupportTools::class);
+        $call = fn (string $preview = '') => $tools->run('odsign_alterar_plano', $this->admin->fresh(), ['plano_id' => (string) $this->plans['Team']->id, 'forma_de_pagamento' => 'pix', 'codigo_da_previa' => $preview], 'conversa-1');
+        $first = $call();
+        $this->assertStringContainsString('29,90', $first['previa']['valor']);
+        $this->plans['Team']->update(['price' => 39.9]);
+
+        try {
+            $call($first['codigo_da_previa']);
+            $this->fail('o preço mudou depois da prévia');
+        } catch (SupportToolDenied $e) {
+            $this->assertStringContainsString('os dados mudaram', $e->getMessage());
+        }
+        $this->assertSame(0, Subscription::count());
+        $second = $call();
+        $this->assertStringContainsString('39,90', $second['previa']['valor']);
+        $this->assertSame('R$ 39,90', $call($second['codigo_da_previa'])['pedido']['valor']);
+    }
+
+    // ---------------------------------------------------------------- a renovação
+
+    public function test_the_renewal_date_on_the_page_is_the_one_charged(): void
+    {
+        $expected = [
+            'Team' => ['credit_card' => '2027-02-28', 'pix' => '2027-02-28', 'boleto' => '2027-03-03'],
+            'Team Anual' => ['credit_card' => '2028-01-31', 'pix' => '2028-01-31', 'boleto' => '2028-02-03'],
+        ];
+        Carbon::setTestNow('2027-01-31 15:00:00');
+        foreach ($expected as $plan => $dates) {
+            $renewals = $this->page(['plano' => $this->plans['Team']->id])['renewals'];
+            $this->assertEquals($dates, $renewals[$this->plans[$plan]->id], $plan);
+            foreach ($dates as $method => $date) {
+                $admin = $this->customer();
+                $sub = $this->contract($admin, $plan, $method);
+                $this->assertSame($date, $sub->fresh()->next_due_date->toDateString(), $plan.' '.$method);
+            }
+        }
+        // A cobrança seguinte do plano mensal sai mesmo nessa data.
+        $this->nextDay(20);
+        $next = Payment::where('status', 'pending')->orderBy('due_date')->get()->unique('subscription_id')->map(fn ($p) => $p->subscription->billing_type.' '.$p->due_date->toDateString())->values()->all();
+        $this->assertEqualsCanonicalizing(['CREDIT_CARD 2027-02-28', 'PIX 2027-02-28', 'BOLETO 2027-03-03'], $next);
+    }
+
+    // ---------------------------------------------------------------- plano que saiu de venda
+
+    public function test_an_order_already_made_is_paid_after_the_plan_leaves_the_catalog(): void
+    {
+        foreach (['purchasable', 'is_public', 'active'] as $switch) {
+            $this->admin = $this->customer();
+            $team = $this->plans['Team'];
+            $order = $this->order($this->admin, 'Team', 'pix')->assertOk()->json('order');
+            $this->deliver();
+            $team->update([$switch => false]);
+
+            $page = $this->page();
+            $this->assertSame([$order['id'], $order['pix']['payload'], false, 'Team', 29.9], [$page['order']['id'], $page['order']['pix']['payload'], $page['onSale'], $page['offer']['name'], $page['order']['value']], $switch);
+            // Para quem ainda não pediu, o plano não está mais à venda.
+            $this->actingAs($this->customer())->get(route('settings.plan.payment', ['plano' => $team->id]))->assertRedirect(route('settings.plan'));
+
+            $this->asaas->pay(substr($order['pix']['payload'], 4));
+            $this->orderStatus($this->admin, $order['id'])->assertJsonPath('order.state', 'paid');
+            $this->assertSame('Team', $this->admin->account->fresh()->plan->name);
+            $team->update([$switch => true]);
+            $this->deliver();
+        }
+        $this->admin = $this->customer();
+        $this->assertTrue($this->page(['plano' => $this->plans['Team']->id])['onSale']);
+    }
+}

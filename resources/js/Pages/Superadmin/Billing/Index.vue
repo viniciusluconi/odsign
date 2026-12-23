@@ -37,7 +37,7 @@ import { billingTone } from '@/lib/tones';
 import type { Paginated } from '@/types';
 
 type Pay = PaymentRow;
-interface Sub { id: number; account: string; account_id: number; plan: string; plan_id: number | null; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null }
+interface Sub { id: number; account: string; account_id: number; plan: string; plan_id: number | null; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean; unconfirmed: boolean; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null }
 interface Filters { status: string | null; account: number | null; account_name: string | null; q: string; period: string; sub_q: string; sub_view: string }
 const props = defineProps<{
     tab: string;
@@ -209,6 +209,7 @@ function clearFilters() {
                             <td class="hidden xl:table-cell">
                                 <span class="block max-w-xs min-w-52">{{ p.description ?? '—' }}</span>
                                 <UiBadge v-if="p.asaas" tone="info" class="mt-1">Asaas</UiBadge>
+                                <UiBadge v-else-if="p.unconfirmed" tone="warning" class="mt-1">Sem resposta do Asaas</UiBadge>
                             </td>
                             <td class="text-right font-medium whitespace-nowrap tabular-nums">
                                 <button type="button" class="ods-hit rounded-sm text-accent-600 hover:underline" :aria-label="`Ver detalhes da cobrança de ${money(p.value)}`" @click="detailId = p.id">{{ money(p.value) }}</button>
@@ -260,7 +261,7 @@ function clearFilters() {
                                 </div>
                             </div>
                         </td>
-                        <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge></td>
+                        <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge><UiBadge v-else-if="s.unconfirmed" tone="warning" class="ml-1">Sem resposta do Asaas</UiBadge></td>
                         <td class="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">
                             <span class="font-medium">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</span>
                             <span v-if="s.discount && !s.courtesy" class="block text-xs text-on-surface-variant"><s>{{ money(s.value) }}</s> · −{{ money(s.discount) }}</span>
