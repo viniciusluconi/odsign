@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CPF, DESKTOP, PHONE, draw, expect, sendEnvelope, signButton, test } from './support';
+import { post } from './telas';
 
 const CONTRACT = fileURLToPath(new URL('../Fixtures/contrato-teste.pdf', import.meta.url));
 
@@ -45,6 +46,14 @@ for (const [size, device] of [['390 px', PHONE], ['1280 px', DESKTOP]] as const)
         await verifier.locator('input[type=file]').setInputFiles(await download.path());
         await expect(verifier.getByText('Contrato final registrado e íntegro')).toBeVisible();
         await expect(verifier.getByText('Ana Souza')).toBeVisible();
+
+        // Quem enviou exclui o envelope: o PDF de quem assinou continua reconhecido, sem dizer de quem é.
+        await post(sender, new URL(sender.url()).pathname, { _method: 'DELETE' });
+        await verifier.goto('/verificar');
+        await verifier.locator('input[type=file]').setInputFiles(await download.path());
+        await expect(verifier.getByText('Documento concluído no ODSign')).toBeVisible();
+        await expect(verifier.getByText('Quem enviou excluiu o envelope')).toBeVisible();
+        await expect(verifier.getByText('Ana Souza')).toHaveCount(0);
     });
 }
 

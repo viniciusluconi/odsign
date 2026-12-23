@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Envelope;
 use App\Models\EnvelopeProof;
+use App\Models\ErasedDocument;
 use App\Services\Proofs\CompletionCertificate;
 use App\Services\Proofs\Seal\PadesVerifier;
 use App\Services\Proofs\Timestamp\TimestampAuthority;
@@ -36,7 +37,8 @@ class VerifyController extends Controller
         // Código curto de verificação (comprovantes antigos): início do SHA-256 do contrato final em base62.
         if ($hash && ($prefix = ShortLink::verifyPrefix($hash))) {
             Tenant::clear();
-            $hash = Envelope::query()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
+            $hash = Envelope::query()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256')
+                ?? ErasedDocument::where('sha256', 'like', $prefix.'%')->value('sha256') ?? $hash;
         }
 
         return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash, 'siteUrl' => self::siteUrl(), 'uploadLimit' => self::uploadLimit()]);
@@ -104,7 +106,10 @@ class VerifyController extends Controller
         }
 
         if (! $e) {
-            return ['valid' => false, 'match' => null, 'live' => $live];
+            // Envelope excluído por quem enviou: o documento é o verdadeiro, e só isto ficou guardado.
+            $erased = $valid ? ErasedDocument::find($hash) : null;
+
+            return ['valid' => false, 'match' => $erased ? 'erased' : null, 'completed_on' => $erased ? Dates::date($erased->completed_on) : null, 'live' => $live];
         }
         // As mesmas horas da trilha, no fuso de quem enviou, com ele escrito ao lado.
         $tz = $e->sender?->timezone ?: Dates::tz();

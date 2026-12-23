@@ -43,7 +43,7 @@ export function envelopeMenu(
 }
 
 /** O que some com o envelope concluído: dito por extenso, com o conselho de baixar antes. */
-const SIGNED_GONE = 'O documento assinado, a trilha e as provas (carimbo do tempo e selo) somem para sempre: o ODSign não guarda cópia. Baixe o que precisar antes de excluir.';
+const SIGNED_GONE = 'O documento assinado, a trilha e as provas (carimbo do tempo e selo) somem para sempre: o ODSign não guarda cópia, só o código do arquivo e a data, para a verificação pública. Baixe o que precisar antes de excluir.';
 
 /**
  * Excluir um envelope (ou um rascunho): sai de vez, sem Desfazer nem Lixeira. Concluído pede o aviso de que o documento

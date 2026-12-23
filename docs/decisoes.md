@@ -92,6 +92,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 22/12/2026 | Chat, assistente e central de ajuda do Libredesk desligados por enquanto, por configuração e com o código mantido para religar; a ajuda passa a ser o Fale conosco do site | `docs/integracoes/atendimento.md`, `docs/site-e-ajuda.md` |
 | 23/12/2026 | Carimbo e rubricas nunca por cima do conteúdo: sem espaço em branco na página, ficam só na trilha, com o número das páginas, e Preparar avisa antes do envio | `docs/modulos/provas-do-envelope.md` |
 | 23/12/2026 | PDF que já tem assinatura digital: aviso em Preparar de que ela não vale no documento assinado, e o arquivo enviado, intacto, para quem enviou baixar na página do envelope | `docs/modulos/provas-do-envelope.md` |
+| 23/12/2026 | Envelope concluído que foi excluído (também com a conta): ficam só o SHA-256 do documento assinado e a data da conclusão, sem nome de ninguém, para a verificação pública responder que ele foi concluído no ODSign e que quem enviou excluiu o envelope; vale para as exclusões desde então | `docs/modulos/provas-do-envelope.md` |
 
 ## Decisões substituídas
 
