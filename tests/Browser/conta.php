@@ -1,0 +1,95 @@
+<?php
+
+/**
+ * Conta nova para as telas de Configurações, Plano e cobrança, Contatos, Notificações e envio em massa (pagamento.spec.ts,
+ * configuracoes.spec.ts), no banco de tests/Browser/.app (env.mjs):
+ *
+ *   php tests/Browser/conta.php '<json>'   devolve em JSON o e-mail do administrador e os ids do envio em massa e dos planos
+ *
+ * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
+ * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "..."},
+ * "rewards": 1}.
+ */
+
+use App\Models\Account;
+use App\Models\Contact;
+use App\Models\Document;
+use App\Models\Envelope;
+use App\Models\EnvelopeBatch;
+use App\Models\Payment;
+use App\Models\Plan;
+use App\Models\Referral;
+use App\Models\ReferralReward;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Support\Dates;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+require __DIR__.'/../../vendor/autoload.php';
+$app = require __DIR__.'/../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+// Nunca o banco de verdade, como em app.php.
+if ($app->configurationIsCached() || config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== __DIR__.'/.app/banco.sqlite') {
+    fwrite(STDERR, "Recusado: este comando só usa o banco de tests/Browser/.app (npm run e2e).\n");
+    exit(1);
+}
+
+$o = json_decode($argv[1] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+$day = fn (int $days) => Carbon::parse(Dates::today())->addDays($days)->toDateString();
+$plan = Plan::where('name', $o['plan'] ?? 'Business')->firstOrFail();
+$account = Account::create(($o['account'] ?? []) + ['name' => 'Empresa de Teste', 'document' => '529.982.247-25', 'plan_id' => $plan->id, 'status' => 'active']);
+$person = fn (array $attributes) => tap((new User)->forceFill($attributes + [
+    'account_id' => $account->id, 'name' => 'Rita Remetente', 'email' => 'conta-'.Str::lower(Str::random(12)).'@example.com', 'password' => 'senha-de-teste',
+    'role' => 'admin', 'status' => 'active', 'timezone' => 'America/Sao_Paulo', 'email_verified_at' => now(), 'last_login_at' => now(),
+]))->save();
+$admin = $person($o['user'] ?? []);
+$out = ['email' => $admin->email];
+
+if (isset($o['subscription'])) {
+    $sub = Subscription::create($o['subscription'] + ['account_id' => $account->id, 'plan_id' => $plan->id, 'status' => 'active', 'value' => 119, 'discount' => 0, 'courtesy' => false, 'billing_type' => 'BOLETO', 'next_due_date' => $day(20)]);
+}
+foreach ($o['payments'] ?? [] as $i => $p) {
+    // "days": o vencimento, contado de hoje.
+    Payment::create(['due_date' => $day($p['days'])] + array_diff_key($p, ['days' => 1]) + ['account_id' => $account->id, 'subscription_id' => $sub->id ?? null, 'value' => 119, 'status' => 'received',
+        'asaas_payment_id' => 'pay_e2e_'.$account->id.'_'.$i, 'description' => "Mensalidade {$i}", 'invoice_url' => 'https://example.com/cobranca']);
+}
+foreach ($o['contacts'] ?? [] as $i => $name) {
+    Contact::withoutGlobalScopes()->create(['account_id' => $account->id, 'user_id' => $admin->id, 'name' => $name, 'email' => "contato{$i}@example.com", 'phone' => '5511987654321', 'company' => 'Empresa '.$i]);
+}
+for ($i = 1; $i <= ($o['users'] ?? 0); $i++) {
+    $person(['name' => sprintf('Pessoa %02d', $i), 'role' => 'sender']);
+}
+foreach (array_chunk(range(1, max(1, $o['notifications'] ?? 0)), 200) as $chunk) {
+    if ($o['notifications'] ?? 0) {
+        UserNotification::insert(array_map(fn ($i) => ['user_id' => $admin->id, 'type' => 'envelope.completed', 'category' => 'envelopes', 'data' => json_encode(['subject' => "Contrato {$i}"]), 'created_at' => now()->subMinutes($i), 'updated_at' => now()], $chunk));
+    }
+}
+$template = function (string $name) use ($account, $admin) {
+    $t = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $account->id, 'sender_id' => $admin->id, 'is_template' => true, 'template_name' => $name, 'subject' => $name, 'status' => 'created']);
+    Document::forceCreate(['envelope_id' => $t->id, 'name' => 'contrato.pdf', 'original_path' => 'teste/contrato.pdf', 'pdf_path' => 'teste/contrato.pdf']);
+
+    return $t;
+};
+for ($i = 1; $i <= ($o['templates'] ?? 0); $i++) {
+    $template(sprintf('Contrato de prestação %02d', $i));
+}
+if ($b = $o['batch'] ?? null) {
+    $batch = EnvelopeBatch::withoutGlobalScopes()->forceCreate(['account_id' => $account->id, 'user_id' => $admin->id, 'template_id' => $template($b['name'])->id, 'name' => $b['name'], 'status' => 'done',
+        'total' => $b['rows'] ?? 1, 'sent' => 0, 'failed' => $b['rows'] ?? 1]);
+    foreach (range(1, $b['rows'] ?? 1) as $line) {
+        $batch->rows()->forceCreate(['envelope_batch_id' => $batch->id, 'line' => $line + 1, 'status' => 'failed', 'error' => $b['error'] ?? 'O e-mail não é válido.',
+            'data' => ['people' => [['role' => 'Cliente', 'name' => "Pessoa {$line}", 'email' => "pessoa{$line}@example.com", 'channel' => 'email']]]]);
+    }
+    $out['lote'] = $batch->id;
+}
+for ($i = 1; $i <= ($o['rewards'] ?? 0); $i++) {
+    $referred = Account::create(['name' => "Indicada {$i}", 'status' => 'active']);
+    $referral = Referral::create(['referrer_account_id' => $account->id, 'referred_account_id' => $referred->id, 'code' => 'teste', 'status' => 'qualified', 'qualified_at' => now()]);
+    ReferralReward::create(['referral_id' => $referral->id, 'account_id' => $account->id, 'role' => 'referrer', 'status' => 'pending']);
+}
+$out['planos'] = Plan::where('active', true)->where('is_public', true)->pluck('id', 'name');
+echo json_encode($out);

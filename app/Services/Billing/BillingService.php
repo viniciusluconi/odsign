@@ -459,11 +459,18 @@ class BillingService
                 ? 'Não conseguimos conferir agora se o pedido anterior já foi pago. Tente de novo em alguns minutos: nada é cobrado duas vezes.'
                 : self::waiting($pending));
         }
-        // Cobrança no cartão ainda sendo processada pela operadora (minutos iniciais): espera, para não cancelar uma que vai
-        // ser aprovada.
-        if ($pending->status === 'pending' && $pending->billing_type === 'CREDIT_CARD' && $pending->created_at?->gt(now()->subMinutes(10)) && $this->firstPayment($pending)?->status === 'pending') {
+        if ($pending->billing_type === 'CREDIT_CARD' && self::cardInReview($pending, $this->firstPayment($pending))) {
             throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
         }
+    }
+
+    /** Minutos em que a operadora ainda pode aprovar a cobrança no cartão. */
+    public const CARD_MINUTES = 10;
+
+    /** O pedido no cartão, com a 1ª cobrança dele, ainda está com a operadora: trocar agora cancelaria uma que vai ser aprovada. */
+    public static function cardInReview(Subscription $order, ?Payment $first): bool
+    {
+        return $order->status === 'pending' && $order->billing_type === 'CREDIT_CARD' && $first?->status === 'pending' && $order->created_at?->gt(now()->subMinutes(self::CARD_MINUTES));
     }
 
     /**

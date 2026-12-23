@@ -42,6 +42,20 @@ export async function sendEnvelope(scenario: Scenario = {}): Promise<string[]> {
     return (JSON.parse(stdout) as { tokens: string[] }).tokens.map((token) => `/assinar/${token}`);
 }
 
+/** Conta nova com os dados pedidos (conta.php); devolve o e-mail do administrador e os ids do envio em massa e dos planos. */
+export async function newAccount(data: Record<string, unknown> = {}): Promise<{ email: string; lote: number; planos: Record<string, number> }> {
+    const { stdout } = await run(php, ['tests/Browser/conta.php', JSON.stringify(data)], { cwd: root, env });
+    return JSON.parse(stdout);
+}
+/** Entra pela tela de login e espera o Início. */
+export async function login(page: Page, email: string): Promise<void> {
+    await page.goto('/login');
+    await page.getByLabel(/^E-mail/).fill(email);
+    await page.getByLabel(/^Senha/).fill('senha-de-teste');
+    await page.keyboard.press('Enter');
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+}
+
 /** Erros do navegador que o teste provoca de propósito (rede cortada, por exemplo). */
 type Options = { expectedErrors: RegExp | null };
 type Fixtures = Options & { visit: (options?: BrowserContextOptions) => Promise<Page> };

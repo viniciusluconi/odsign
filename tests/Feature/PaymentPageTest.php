@@ -153,6 +153,22 @@ class PaymentPageTest extends TestCase
         $this->assertSame(['12ABC34501DE35'], array_column($this->asaas->customers, 'cpfCnpj'));
     }
 
+    // ---------------------------------------------------------------- pagar de outra forma
+
+    /** O botão só aparece quando o servidor aceita a troca: antes, a cobrança no cartão ainda pode ser aprovada. */
+    public function test_another_way_to_pay_is_offered_only_when_it_is_accepted(): void
+    {
+        $this->asaas->cardStatus = 'PENDING';
+        $order = $this->order($this->admin, 'Team', 'credit_card')->assertOk()->assertJsonPath('order.state', 'processing')->json('order');
+        foreach ([1 => false, 9 => false, 11 => true] as $minutes => $offered) {
+            Carbon::setTestNow(Carbon::parse('2026-12-22 15:00:00')->addMinutes($minutes));
+            $this->orderStatus($this->admin, $order['id'])->assertJsonPath('order.state', 'processing')->assertJsonPath('order.can_replace', $offered);
+            $this->assertSame($offered ? 200 : 422, $this->order($this->admin, 'Team', 'pix')->getStatusCode(), "{$minutes} min");
+        }
+        $this->assertSame('canceled', Subscription::find($order['id'])->status);
+        $this->assertTrue($this->page()['order']['can_replace'], 'o Pix em aberto dá lugar a outra forma na hora');
+    }
+
     // ---------------------------------------------------------------- plano que saiu de venda
 
     public function test_an_order_already_made_is_paid_after_the_plan_leaves_the_catalog(): void

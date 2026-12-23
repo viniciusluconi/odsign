@@ -486,6 +486,8 @@ class CheckoutController extends Controller
             'invoice_url' => $open ? $payment->invoice_url : null,
             // Pedido sem resposta do Asaas: ainda não dá para trocar de forma nem cancelar (evita cobrança dupla).
             'confirming' => $sub->status === 'pending' && ! $sub->asaas_subscription_id,
+            // Pagar de outra forma: a mesma regra que aceita a troca (BillingService::replaceable).
+            'can_replace' => $sub->status === 'pending' && $sub->asaas_subscription_id && ! BillingService::cardInReview($sub, $payment),
         ];
     }
 

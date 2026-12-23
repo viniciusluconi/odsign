@@ -37,6 +37,12 @@ export const env = {
     LOG_ACCESS_ENABLED: 'false',
     BCRYPT_ROUNDS: '4',
     CLAMAV_SOCKET: '',
+    // A página de pagamento abre, e nenhum pedido do servidor sai da máquina: o proxy não existe.
+    ASAAS_API_KEY: 'chave-de-teste',
+    ASAAS_ENVIRONMENT: 'sandbox',
+    ASAAS_SUSPEND_AFTER_DAYS: '7',
+    HTTPS_PROXY: 'http://127.0.0.1:9',
+    https_proxy: 'http://127.0.0.1:9',
     GOTENBERG_URL: '',
     AWS_ACCESS_KEY_ID: '',
     AWS_SECRET_ACCESS_KEY: '',
