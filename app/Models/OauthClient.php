@@ -87,12 +87,6 @@ class OauthClient extends Model
         return in_array($uri, $this->redirect_uris ?? [], true);
     }
 
-    /** O log de atividades nunca leva o hash do segredo nem o segredo dos eventos. */
-    public function activityChanges(array $changes): array
-    {
-        return collect($changes)->except(['secret_hash', 'events_secret'])->all();
-    }
-
     public function activityLabel(): string
     {
         return $this->name;

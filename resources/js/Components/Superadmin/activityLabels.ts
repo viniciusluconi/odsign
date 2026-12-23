@@ -1,7 +1,8 @@
 /**
  * Rótulos legíveis do activity_log, compartilhados entre a linha do tempo e o Log de atividades. A frase da tela é
  * "{quem} {rótulo} {alvo} {descrição}". Todo código novo de ActivityLog::record precisa de rótulo aqui (o
- * ActivityLabelsTest varre app/ e falha sem ele) e de um grupo das pílulas do Log (DashboardController::ACTIVITY_TYPES).
+ * ActivityLabelsTest varre app/ e falha sem ele) e de um grupo das pílulas do Log (DashboardController::ACTIVITY_TYPES), e
+ * todo modelo com LogsActivity, de um nome em TARGET_LABELS.
  */
 export const ACTION_LABELS: Record<string, string> = {
     created: 'criou',
@@ -23,6 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
     two_factor_codes: 'gerou novos códigos de recuperação de',
     two_factor_recovery_used: 'entrou com um código de recuperação:',
     user_moved: 'mudou de conta o',
+    sessions_ended: 'encerrou as sessões do',
     user_invited: 'enviou o convite para o',
     password_link_sent: 'enviou o link para criar nova senha ao',
     support_identity: 'confirmou a identidade no chat do atendimento:',
@@ -38,6 +40,9 @@ export const ACTION_LABELS: Record<string, string> = {
     ai_requested: 'pediu a leitura pela IA do',
     ai_suggested: 'recebeu da IA os destinatários sugeridos para o',
     feature_override: 'ajustou funcionalidades de',
+    setting_changed: 'alterou os ajustes:',
+    channel_resumed: 'retomou os envios de',
+    channel_disconnected: 'desconectou o número do',
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
     signup: 'criou a conta pelo cadastro público',
@@ -120,7 +125,17 @@ export const TARGET_LABELS: Record<string, string> = {
     AppRelease: 'versão',
     EnvelopeProof: 'prova do envelope',
     FeatureOverride: 'ajuste de funcionalidade',
+    Partner: 'parceiro',
+    WhatsappAction: 'mensagem do WhatsApp',
+    WhatsappTemplate: 'modelo do WhatsApp',
+    SmsAction: 'mensagem de SMS',
 };
+
+/** O alvo antes da descrição ("conta Empresa X"), menos quando ela já começa por ele ("Cobrança #12"). */
+export function targetWord(type?: string | null, description?: string | null): string {
+    const word = type ? (TARGET_LABELS[type] ?? type) : '';
+    return description?.toLowerCase().startsWith(word.toLowerCase()) ? '' : word;
+}
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 

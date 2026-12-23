@@ -190,29 +190,31 @@ class SystemController extends Controller
             }
         }
 
-        Setting::put('app.name', $data['app_name']);
-        Setting::put('mail.from_address', $data['mail_from_address'] ?? null);
-        Setting::put('mail.from_name', $data['mail_from_name'] ?? null);
-        foreach (['contact', 'support', 'report'] as $link) {
-            Setting::put("mail.{$link}_url", isset($data["mail_{$link}_url"]) ? trim($data["mail_{$link}_url"]) : null);
-        }
-        if ($request->has('signup_enabled')) {
-            Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
-            Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
-            Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
-        }
-        foreach ($fields as $field => [$slot, $remove]) {
-            if (isset($uploads[$slot])) {
-                try {
-                    Branding::storeLogo($uploads[$slot][0], $uploads[$slot][1], $slot);
-                } catch (DocumentStorageException $e) {
-                    // Falha no armazenamento (S3): o logotipo atual continua valendo.
-                    throw ValidationException::withMessages([$field => $e->getMessage()]);
-                }
-            } elseif ($request->boolean($remove)) {
-                Branding::removeLogo($slot);
+        Setting::logged('Configurações gerais', function () use ($request, $data, $fields, $uploads) {
+            Setting::put('app.name', $data['app_name']);
+            Setting::put('mail.from_address', $data['mail_from_address'] ?? null);
+            Setting::put('mail.from_name', $data['mail_from_name'] ?? null);
+            foreach (['contact', 'support', 'report'] as $link) {
+                Setting::put("mail.{$link}_url", isset($data["mail_{$link}_url"]) ? trim($data["mail_{$link}_url"]) : null);
             }
-        }
+            if ($request->has('signup_enabled')) {
+                Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
+                Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
+                Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
+            }
+            foreach ($fields as $field => [$slot, $remove]) {
+                if (isset($uploads[$slot])) {
+                    try {
+                        Branding::storeLogo($uploads[$slot][0], $uploads[$slot][1], $slot);
+                    } catch (DocumentStorageException $e) {
+                        // Falha no armazenamento (S3): o logotipo atual continua valendo.
+                        throw ValidationException::withMessages([$field => $e->getMessage()]);
+                    }
+                } elseif ($request->boolean($remove)) {
+                    Branding::removeLogo($slot);
+                }
+            }
+        });
 
         return back()->with('success', 'Configurações gerais salvas.');
     }

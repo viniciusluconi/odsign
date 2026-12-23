@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -36,6 +37,12 @@ class Partner extends Model
     public static function byCode(?string $code): ?self
     {
         return $code ? self::where('code', mb_strtoupper(trim($code)))->where('status', 'active')->first() : null;
+    }
+
+    /** No log de atividades, o documento vai com parte oculta. */
+    public function activityChanges(array $changes): array
+    {
+        return isset($changes['document']) ? array_replace($changes, ['document' => TaxId::mask($changes['document'])]) : $changes;
     }
 
     /** Endereço do link do parceiro no site. */

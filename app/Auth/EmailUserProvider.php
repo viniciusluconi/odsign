@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Models\ActivityLog;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 
@@ -18,5 +19,11 @@ class EmailUserProvider extends EloquentUserProvider
         }
 
         return parent::retrieveByCredentials($credentials);
+    }
+
+    /** Na entrada, o hash pode ser refeito com o custo novo: a senha é a mesma, e Atividades não diz que ela mudou. */
+    public function rehashPasswordIfRequired(Authenticatable $user, #[\SensitiveParameter] array $credentials, bool $force = false): void
+    {
+        ActivityLog::withoutRecording(fn () => parent::rehashPasswordIfRequired($user, $credentials, $force));
     }
 }

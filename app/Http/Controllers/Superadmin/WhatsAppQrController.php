@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Integration;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\Qr\QrSender;
@@ -152,6 +153,7 @@ class WhatsAppQrController extends Controller
     public function resume(): RedirectResponse
     {
         $this->qr->resume();
+        ActivityLog::record('channel_resumed', null, [], 'WhatsApp por QR Code');
 
         return back()->with('success', 'Envios pelo QR Code retomados.');
     }
@@ -171,6 +173,7 @@ class WhatsAppQrController extends Controller
             $i->update(['active' => false]);
         }
         $this->qr->forget();
+        ActivityLog::record('channel_disconnected', null, [], 'WhatsApp por QR Code');
         $this->qr->remember(['status' => 'MISSING', 'number' => null, 'name' => null, 'paused_until' => null, 'pause_reason' => null, 'capping' => null, 'error' => null]);
 
         return back()->with('success', 'Número desconectado. Os envios voltam para a Cloud API da Meta.');

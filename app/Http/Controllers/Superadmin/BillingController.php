@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Services\Billing\AsaasClient;
@@ -281,7 +282,7 @@ class BillingController extends Controller
         if ($data['overdue_enabled'] && empty($data['overdue_days'])) {
             return back()->withErrors(['overdue_days' => 'Escolha ao menos um dia de atraso.']);
         }
-        BillingReminders::save(['before_enabled' => $data['before_enabled'], 'before_days' => array_map('intval', $data['before_days'] ?? []), 'overdue_enabled' => $data['overdue_enabled'], 'overdue_days' => array_map('intval', $data['overdue_days'] ?? [])]);
+        Setting::logged('Cobranças › Lembretes por SMS', fn () => BillingReminders::save(['before_enabled' => $data['before_enabled'], 'before_days' => array_map('intval', $data['before_days'] ?? []), 'overdue_enabled' => $data['overdue_enabled'], 'overdue_days' => array_map('intval', $data['overdue_days'] ?? [])]));
 
         return back()->with('success', 'Lembretes por SMS salvos.');
     }

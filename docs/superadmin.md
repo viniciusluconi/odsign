@@ -76,7 +76,7 @@ As notas e as alterações são escritas à mão (os botões **Gerar Notas da re
 - Status e log vão para `storage/app/deploy/status/<id>.{status,log}`; o painel mostra ao vivo e guarda em `app_releases`. Em falha, volta para a versão anterior.
 - Instalação do agente (uma vez, root, e de novo a cada mudança em `scripts/deploy-agent.sh`: o systemd roda a cópia em `/usr/local/lib/odsign`): `scripts/install-deploy-agent.sh`. Logs: `journalctl -u odsign-deploy.service`. Teste sem docker: `DEPLOY_DRY_RUN=1 ODSIGN_ROOT=<cópia> ODSIGN_LOCK_DIR=<pasta> scripts/deploy-agent.sh`.
 
-Tabelas: `app_releases, accounts, users, plans, subscriptions, payments, features, feature_overrides, integrations, activity_log, settings`. Toda alteração em modelos principais é registrada automaticamente em `activity_log` (trait `LogsActivity`).
+Tabelas: `app_releases, accounts, users, plans, subscriptions, payments, features, feature_overrides, integrations, activity_log, settings`. Toda alteração em modelos principais é registrada automaticamente em `activity_log` (trait `LogsActivity`): de senha, credencial, segredo de webhook, token e hash fica só o nome do campo, nunca o valor (`ActivityLog::SECRET`; nas integrações, os nomes das credenciais trocadas), e o CPF ou CNPJ de conta, parceiro e contato vai com parte oculta. Ajustes gravados em `settings` por uma tela passam por `Setting::logged`, que registra numa linha só o que mudou (`setting_changed`).
 
 ## Nome do host e DNS da VPS
 

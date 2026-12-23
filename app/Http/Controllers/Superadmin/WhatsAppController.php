@@ -458,7 +458,7 @@ class WhatsAppController extends Controller
     public function sessionText(Request $request, ConversationWindows $windows)
     {
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
-        $windows->enable((bool) $data['enabled']);
+        Setting::logged('WhatsApp › Texto comum com a conversa aberta', fn () => $windows->enable((bool) $data['enabled']));
 
         return back()->with('success', $data['enabled']
             ? 'Texto comum com a conversa aberta ligado: vale para quem escrever ao número a partir de agora.'

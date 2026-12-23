@@ -61,7 +61,7 @@ class WhatsappTemplate extends Model
 
     public function activityLabel(): string
     {
-        return 'Modelo WhatsApp '.$this->name.' ('.$this->language.')';
+        return $this->name.' ('.$this->language.')';
     }
 
     public function isApproved(): bool

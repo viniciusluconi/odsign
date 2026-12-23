@@ -43,13 +43,13 @@ class DashboardController extends Controller
     public const ACTIVITY_TYPES = [
         'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated', 'user_moved', 'ai_requested', 'ai_suggested'],
         'deletes' => ['deleted', 'account_deletion_requested'],
-        'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled', 'support_identity', 'support_action'],
+        'access' => ['login', 'logout', 'sessions_ended', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'two_factor_enabled', 'two_factor_disabled', 'two_factor_codes', 'two_factor_recovery_used', 'apple_linked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled', 'support_identity', 'support_action'],
         'commercial' => [
             'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended',
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed', 'referral_*', 'marketing_spend_updated', 'marketing_click_ids', 'ad_tracking_changed', 'site_page_published',
         ],
         'system' => [
-            'system_*', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
+            'system_*', 'setting_changed', 'channel_resumed', 'channel_disconnected', 'git_commit', 'git_push', 'git_pull', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
             'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued', 'app_min_version',
         ],
     ];

@@ -35,7 +35,18 @@ class Integration extends Model
 
     public function activityLabel(): string
     {
-        return 'Integração '.$this->type;
+        return $this->type;
+    }
+
+    /** No log, os nomes das credenciais e dos ajustes que mudaram, nunca os valores. */
+    public function activityChanges(array $changes): array
+    {
+        if (isset($changes['credentials'])) {
+            [$old, $new] = [$this->getOriginal('credentials') ?? [], $this->credentials ?? []];
+            $changes['credentials'] = collect($old + $new)->keys()->filter(fn ($k) => ($old[$k] ?? null) !== ($new[$k] ?? null))->implode(', ');
+        }
+
+        return $changes;
     }
 
     /** Ajustes que o teste da conexão não usa: trocá-los não muda o resultado dele. */

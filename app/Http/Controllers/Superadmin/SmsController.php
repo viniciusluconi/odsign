@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
+use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\SmsAction;
 use App\Models\SmsMessage;
@@ -275,7 +276,7 @@ class SmsController extends Controller
             'disabled' => ['present', 'array'],
             'disabled.*' => ['distinct', Rule::in($keys)],
         ]);
-        $this->sms->providers()->save($data['order'], $data['disabled']);
+        Setting::logged('SMS › Provedores de envio', fn () => $this->sms->providers()->save($data['order'], $data['disabled']));
         $this->sms->forget();
         $ready = array_keys($this->sms->providers()->route());
 
@@ -287,6 +288,7 @@ class SmsController extends Controller
     public function resume(string $provider)
     {
         $this->sms->providers()->resume($provider);
+        ActivityLog::record('channel_resumed', null, [], SmsProviders::label($provider));
 
         return back()->with('success', SmsProviders::label($provider).' volta para a ordem normal de envio.');
     }
@@ -306,7 +308,7 @@ class SmsController extends Controller
     public function settings(Request $request)
     {
         $data = $request->validate(['strip_accents' => ['required', 'boolean']]);
-        Setting::put('sms.strip_accents', $data['strip_accents'] ? '1' : '0');
+        Setting::logged('SMS › Texto do SMS', fn () => Setting::put('sms.strip_accents', $data['strip_accents'] ? '1' : '0'));
 
         return back()->with('success', $data['strip_accents'] ? 'Os acentos serão removidos (até 160 caracteres por parte).' : 'Os acentos serão mantidos (até 70 caracteres por parte).');
     }

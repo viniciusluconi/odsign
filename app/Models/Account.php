@@ -256,12 +256,12 @@ class Account extends Model
         return true;
     }
 
-    /** No log de atividades, a coluna de busca do documento não aparece (é uma cópia do documento). */
+    /** No log de atividades, o documento vai com parte oculta, e a coluna de busca dele (uma cópia) não aparece. */
     public function activityChanges(array $changes): array
     {
         unset($changes['document_digits']);
 
-        return $changes;
+        return isset($changes['document']) ? array_replace($changes, ['document' => TaxId::mask($changes['document'])]) : $changes;
     }
 
     public function setting(string $key, mixed $default = null): mixed

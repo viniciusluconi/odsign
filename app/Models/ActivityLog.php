@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class ActivityLog extends Model
 {
@@ -16,9 +17,36 @@ class ActivityLog extends Model
 
     protected $casts = ['changes' => 'array', 'created_at' => 'datetime'];
 
+    /** Fora do registro automático (LogsActivity): o que tem registro próprio (duas etapas, troca de e-mail) e o que o app grava sozinho. */
+    public const SKIPPED = [
+        'updated_at', 'last_login_at', 'remember_token', 'tokens_valid_after', 'firebase_uid', 'firebase_synced_at', 'pending_email', 'pending_email_at',
+        'two_factor_method', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'two_factor_last_step', 'two_factor_firebase_id',
+    ];
+
+    /** Só o nome do campo no registro, nunca o valor. */
+    public const SECRET = ['password', 'credentials', 'secret', 'secret_hash', 'events_secret', 'token_hash'];
+
+    protected static bool $paused = false;
+
+    /** Roda $callback sem registrar nada: o que ele grava não é uma ação de ninguém. */
+    public static function withoutRecording(callable $callback): mixed
+    {
+        $before = self::$paused;
+        self::$paused = true;
+        try {
+            return $callback();
+        } finally {
+            self::$paused = $before;
+        }
+    }
+
     /** $system: ação automática do sistema, sem autor, mesmo dentro da sessão de alguém (ex.: a volta para a IA). */
     public static function record(string $action, ?Model $target = null, array $changes = [], ?string $description = null, bool $system = false): void
     {
+        if (self::$paused) {
+            return;
+        }
+
         try {
             $user = $system ? null : auth()->user();
             static::create([
@@ -30,7 +58,8 @@ class ActivityLog extends Model
                 'action' => $action,
                 'target_type' => $target ? class_basename($target) : null,
                 'target_id' => $target?->getKey(),
-                'description' => $description ?? ($target && method_exists($target, 'activityLabel') ? $target->activityLabel() : null),
+                // A coluna guarda 255: acima disso o PostgreSQL recusaria o registro inteiro.
+                'description' => Str::limit($description ?? ($target && method_exists($target, 'activityLabel') ? $target->activityLabel() : ''), 254, '…') ?: null,
                 'changes' => $changes ?: null,
                 'ip' => request()?->ip(),
                 'created_at' => now(),

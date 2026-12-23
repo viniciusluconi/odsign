@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Superadmin\DashboardController;
 use App\Models\ActivityLog;
+use App\Models\Concerns\LogsActivity;
 use App\Models\User;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -103,6 +104,14 @@ class ActivityLabelsTest extends TestCase
             }
         }
         $this->assertSame([], $missing, "Códigos do log sem rótulo ou sem grupo:\n".implode("\n", $missing));
+    }
+
+    public function test_every_model_that_records_itself_has_a_name_in_portuguese(): void
+    {
+        $models = collect(glob(app_path('Models/*.php')))->map(fn ($file) => basename($file, '.php'))
+            ->filter(fn ($model) => in_array(LogsActivity::class, class_uses_recursive('App\\Models\\'.$model), true));
+        $this->assertContains('SmsAction', $models);
+        $this->assertSame([], $models->diff($this->labelKeys('TARGET_LABELS'))->values()->all(), 'Sem nome em TARGET_LABELS (activityLabels.ts).');
     }
 
     public function test_groups_filter_the_log(): void

@@ -18,7 +18,7 @@ import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import { picked, searchAccounts, searchPeople } from '@/Components/Superadmin/lookups';
-import { TARGET_LABELS, actionLabel, actionTone, hidesTarget } from '@/Components/Superadmin/activityLabels';
+import { TARGET_LABELS, actionLabel, actionTone, hidesTarget, targetWord } from '@/Components/Superadmin/activityLabels';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
@@ -162,9 +162,9 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             <template v-if="!hidesTarget(l.action)">
                                 <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
                                 <p class="max-w-xs min-w-48 [overflow-wrap:anywhere] xl:min-w-64">
-                                    <span class="text-on-surface-variant">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
-                                    <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
-                                    <span v-else class="ml-1 font-medium">{{ l.description }}</span>
+                                    <span v-if="targetWord(l.target_type, l.description)" class="mr-1 text-on-surface-variant">{{ targetWord(l.target_type, l.description) }}</span>
+                                    <Link v-if="targetHref(l)" :href="targetHref(l)!" class="font-medium hover:underline" @click.stop>{{ l.description }}</Link>
+                                    <span v-else class="font-medium">{{ l.description }}</span>
                                 </p>
                                 <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-on-surface-variant">{{ Object.keys(l.changes).join(', ') }}</p>
                             </template>
@@ -185,7 +185,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <div class="ods-detail-summary mb-5 flex items-center gap-3">
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
-                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
+                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ targetWord(detail.target_type, detail.description) }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
                         <p class="text-xs text-on-surface-variant">{{ formatDateTime(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
                     </div>
                 </div>

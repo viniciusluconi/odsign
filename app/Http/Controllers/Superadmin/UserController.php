@@ -217,15 +217,22 @@ class UserController extends Controller
         if ($status !== PasswordBroker::RESET_LINK_SENT) {
             return back()->with('error', 'Não foi possível enviar o link de redefinição.');
         }
+        ActivityLog::record('password_link_sent', $user);
 
         return back()->with('success', "Link de redefinição enviado para {$user->email}.");
     }
 
     public function logoutSessions(User $user, UserSessions $sessions)
     {
-        $sessions->end($user);
+        $this->endSessions($user, $sessions);
 
         return back()->with('success', 'Sessões encerradas.');
+    }
+
+    protected function endSessions(User $user, UserSessions $sessions): void
+    {
+        $sessions->end($user);
+        ActivityLog::record('sessions_ended', $user);
     }
 
     protected function block(User $user, UserSessions $sessions): void
@@ -285,7 +292,7 @@ class UserController extends Controller
                     'unblock' => $u->update(['status' => 'active']),
                     'delete' => $this->erase($u, $erasure, $sessions),
                     'move' => $this->move($u, $to, $erasure, $sessions),
-                    'logout' => $sessions->end($u),
+                    'logout' => $this->endSessions($u, $sessions),
                 };
                 $n++;
             } catch (ValidationException) {
