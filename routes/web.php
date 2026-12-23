@@ -433,6 +433,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/sms/acoes/{action}', [Superadmin\SmsController::class, 'updateAction'])->name('sms.actions.update');
             Route::post('/sms/acoes/{action}/testar', [Superadmin\SmsController::class, 'testAction'])->middleware('throttle:10,1')->name('sms.actions.test');
         });
+        // CLI do servidor (docs/modulos/cli.md): a página e o ingresso. O WebSocket (/superadmin/cli/servidor) o nginx do host
+        // entrega ao serviço da CLI e não chega aqui.
+        Route::middleware('superadmin:cli')->group(function () {
+            Route::get('/cli', [Superadmin\CliController::class, 'index'])->name('cli');
+            Route::post('/cli/ingresso', [Superadmin\CliController::class, 'ticket'])->middleware('throttle:30,1')->name('cli.ticket');
+        });
         Route::middleware('superadmin:system')->group(function () {
             Route::get('/sistema', [Superadmin\SystemController::class, 'index'])->name('system.index');
             Route::post('/sistema/acao/{action}', [Superadmin\SystemController::class, 'action'])->name('system.action');

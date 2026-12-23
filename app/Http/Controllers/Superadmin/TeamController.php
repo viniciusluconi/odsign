@@ -31,6 +31,7 @@ class TeamController extends Controller
         'superadmin.billing' => ['Cobranças', 'Assinaturas, cobranças avulsas e Asaas.'],
         'superadmin.integrations' => ['Integrações', 'Credenciais de Asaas, S3, e-mail e webhooks; WhatsApp e SMS da plataforma.'],
         'superadmin.system' => ['Sistema', 'Saúde da VPS, ações de manutenção e versões.'],
+        'superadmin.cli' => ['CLI', 'Terminal do servidor como root, com a senha do root a cada entrada.'],
         'superadmin.team' => ['Equipe', 'Conceder e revogar acesso de Superadmin.'],
     ];
 

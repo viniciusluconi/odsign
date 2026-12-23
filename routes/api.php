@@ -52,6 +52,10 @@ Route::prefix('atende/ferramentas')->middleware('throttle:240,1')->name('support
     Route::post('/{name}', [AtendeToolsController::class, 'call'])->where('name', '[a-z_]{1,60}')->name('call');
 });
 
+// Serviço da CLI do Superadmin no host (docs/modulos/cli.md): confere se a pessoa ainda pode estar no terminal e avisa quem entrou
+// e saiu. Só com a assinatura da chave do instalador; sem a CLI instalada, tudo é recusado.
+Route::post('/cli', [Superadmin\CliController::class, 'event'])->middleware('throttle:240,1')->name('cli.event');
+
 // App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login, o
 // cadastro e a nova senha são nas telas do app (docs/modulos/app-login.md); o login pelo navegador com PKCE
 // (App\Services\Auth\AppLogins) segue para as versões já publicadas. Depois, o token do aparelho (auth.token:device).

@@ -61,6 +61,7 @@ Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e 
 - Aplicativos conectados (OAuth): só cria conta pelo `/oauth/provision` o que tem `can_provision`; o ODSign nunca cria conta em outro sistema (`docs/integracoes/oauth.md`).
 - API v1: contrato só em `App\Services\Docs\OpenApiSpec`; erros em português, sem nomes internos. Na API dos apps, o envio repetido com a mesma `Idempotency-Key` devolve o envelope que já saiu (`SendOnce`).
 - Superadmin: cada membro vê e faz só o que os módulos dele liberam, também no menu; quem é da equipe é gerenciado só em Equipe; toda ação da equipe fica em Atividades, sem o valor de senha, chave ou token (`docs/superadmin.md`).
+- **CLI** (`superadmin.cli`, terminal do servidor como root): módulo desligado para todos, também no Acesso total, e ligado por pessoa. A senha do root e o que se digita vão do navegador direto ao serviço do host, nunca pelo app nem por registro; só o `su` decide se ela vale (`docs/modulos/cli.md`).
 
 ### Visual (`docs/design-system.md`)
 - Material 3 com as medidas do console do Firebase (e as do M3 oficial onde ele não tem) no app, Superadmin, assinatura e páginas públicas. Só os componentes `Ui*` e as classes `ods-*`: nada de caixa, lista, rádio ou chip escrito à mão, nem biblioteca de componentes (shadcn-vue, Reka UI).
@@ -75,7 +76,7 @@ Aqui só as regras em vigor. O detalhe está no documento citado em cada uma, e 
 - Chat, assistente e central de ajuda (Libredesk) **desligados por decisão de 22/12/2026**, por configuração (`support:atende --off` e `DOCS_DOMAIN` vazio; o passo no servidor está em `docs/pendencias.md`), com o código mantido para religar: a ajuda é o Fale conosco do site, e link da central só por `HelpCenter`, que some sem ela. Se voltarem, o assistente lê só os artigos do ODSign e age na conta só por `App\Services\Support\SupportTools`, como a pessoa identificada, sem shell, comando livre nem acesso ao código (`docs/integracoes/atendimento.md`).
 
 ### Servidor
-- Produção dividida com o Orvya, da mesma empresa: são produtos independentes que podem dividir infraestrutura e contas, mas nada do ODSign mexe no nginx, no firewall ou nos contêineres dele. O nginx do host termina o TLS e encaminha ao WAF; o Caddy fica desligado (profile `caddy`). Uploads verificados pelo ClamAV do host, por socket local. Todo pedido passa pelo WAF: campo novo de texto livre, senha, imagem ou arquivo entra em `docker/waf/teste.py`, que o CI roda. O PHP fica sem o JIT (`docker/php/php.ini`): com ele, o QR Code do comprovante falha e nenhum envelope conclui. A troca de versão, com o commit e o push, é feita no servidor (`docs/instalacao.md`, `docs/superadmin.md`).
+- Produção dividida com o Orvya, da mesma empresa: são produtos independentes que podem dividir infraestrutura e contas, mas nada do ODSign mexe no nginx, no firewall ou nos contêineres dele. O nginx do host termina o TLS e encaminha ao WAF; o Caddy fica desligado (profile `caddy`). Uploads verificados pelo ClamAV do host, por socket local. Todo pedido passa pelo WAF: campo novo de texto livre, senha, imagem ou arquivo entra em `docker/waf/teste.py`, que o CI roda; a única exceção é o WebSocket da CLI (`/superadmin/cli/servidor`), que o nginx entrega ao serviço dela. Mudou `scripts/cli/`: `python3 -m unittest discover -s scripts/cli -t scripts/cli` e, na produção, o instalador de novo. O PHP fica sem o JIT (`docker/php/php.ini`): com ele, o QR Code do comprovante falha e nenhum envelope conclui. A troca de versão, com o commit e o push, é feita no servidor (`docs/instalacao.md`, `docs/superadmin.md`).
 - Hospedagem compartilhada (`HOSTING=shared`): nada que dependa de processo permanente, Docker ou root sem o par dela; binário externo por `Hosting::binary` e PHP por `Hosting::php()`, nunca `'php'` solto num `Process` (`docs/hostinger.md`).
 
 ## Antes de mexer em X, leia Y
@@ -95,6 +96,6 @@ Nomes sem pasta ficam em `docs/modulos/`.
 | API v1, webhooks e OAuth | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
 | Site, central de ajuda e medição | `docs/site-e-ajuda.md`, `medicao-e-atribuicao.md` |
 | Telas, marca, fontes e ícones | `docs/design-system.md`, `docs/identidade-visual/README.md` |
-| Superadmin | `docs/superadmin.md` |
+| Superadmin | `docs/superadmin.md`, `cli.md` |
 | Apps do celular | `app-ios.md`, `app-android.md`, `app-login.md`, `app-menu-e-configuracoes.md`, `ios/README.md`, `android/README.md` |
 | Servidor, backup, segurança e Hostinger | `docs/instalacao.md`, `docs/backup.md`, `docs/iso-27001.md`, `docs/hostinger.md` |

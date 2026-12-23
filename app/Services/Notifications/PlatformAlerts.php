@@ -39,11 +39,13 @@ class PlatformAlerts
         'boot_ok' => 'A VPS reiniciou. SSH, HTTP, HTTPS, WAF, banco de dados e antivírus passaram na verificação após a inicialização.',
         'queue' => 'A fila ou o agendador do aplicativo parou: convites, avisos, lembretes e conclusões esperam. Confira Filas e Agendador no Painel.',
         'dependencies' => 'A auditoria de dependências encontrou um aviso ou não conseguiu concluir.',
+        'cli' => 'Alguém da equipe entrou no servidor como root pela CLI do Superadmin.',
+        'cli_blocked' => 'A senha do root foi errada vezes demais na CLI do Superadmin, que ficou 15 minutos fechada.',
     ];
 
     public function security(string $event, ?int $userId = null): int
     {
-        $team = $this->team()->reject(fn (User $user) => $event === 'admin' && $user->id === $userId);
+        $team = $this->team()->reject(fn (User $user) => in_array($event, ['admin', 'cli'], true) && $user->id === $userId);
 
         return $this->center->send($team, 'platform.security', ['event' => $event, 'user_id' => $userId],
             $userId ? 'user' : null, $userId, 'security-'.$event.($userId ? '-'.$userId : ''));

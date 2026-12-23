@@ -140,7 +140,7 @@ class NotificationCatalog
         'platform.proof_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'FileKey', 'tone' => 'danger',
             'label' => 'Prova de envelope com falha', 'description' => 'O carimbo do tempo ou o selo de um envelope concluído falhou de vez (sem mais tentativas). Junta as falhas enquanto o aviso não é lido.'],
         'platform.security' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'TriangleAlert', 'tone' => 'danger', 'locked' => true,
-            'label' => 'Segurança e recuperação', 'description' => 'Falhas de acesso repetidas, novas permissões administrativas e falhas nas proteções da VPS.'],
+            'label' => 'Segurança e recuperação', 'description' => 'Falhas de acesso repetidas, novas permissões administrativas, entradas no servidor pela CLI e falhas nas proteções da VPS.'],
         'platform.jobs_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'TriangleAlert', 'tone' => 'danger',
             'label' => 'Jobs com falha na fila', 'description' => 'Tarefas da fila que falharam (e-mails, mensagens, webhooks...). Um aviso só, atualizado enquanto não é lido.'],
     ];
@@ -561,7 +561,8 @@ class NotificationCatalog
                     PlatformAlerts::SECURITY_EVENTS[$v['event'] ?? ''] ?? 'Confira a segurança do serviço.',
                     ! empty($v['user_id']) ? 'Usuário #'.(int) $v['user_id'].'.' : null,
                 ]),
-                'url' => self::path('superadmin.system.dashboard'),
+                // A CLI: quem e quando estão nas Atividades.
+                'url' => self::path(str_starts_with($v['event'] ?? '', 'cli') ? 'superadmin.activity' : 'superadmin.system.dashboard'),
             ],
             'platform.jobs_failed' => [
                 'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',

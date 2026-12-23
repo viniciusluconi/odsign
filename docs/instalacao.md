@@ -91,7 +91,8 @@ Nome do host e DNS pelo painel (Superadmin › Configurações › Detalhes da V
 
 ### Agentes do host e o que os containers podem alterar
 
-Os três agentes (redeploy, host e backup) rodam como root. O código do projeto é montado com escrita
+Os três agentes (redeploy, host e backup) rodam como root. A CLI do Superadmin é à parte: um serviço sem privilégio, com cópia e
+instalador próprios (`scripts/install-cli-agent.sh`, [`modulos/cli.md`](modulos/cli.md)). O código do projeto é montado com escrita
 nos containers do PHP, então:
 
 - os instaladores copiam o script para `/usr/local/lib/odsign/` (dono root, 0700) e a unidade do systemd roda essa
@@ -121,6 +122,8 @@ O que muda em relação ao resto deste documento:
   com o IP de quem acessa em `X-ODSign-Client` e a porta de origem em `X-ODSign-Client-Port` (desde 03/12/2026, para os
   registros de acesso; o WAF repassa as duas), como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
   pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
+- **CLI do Superadmin** (23/12/2026): o mesmo arquivo do nginx leva `/superadmin/cli/servidor`, e só esse endereço, ao serviço do
+  terminal, fora do WAF ([`modulos/cli.md`](modulos/cli.md)).
 - **Limites do envio** (22/12/2026): 25 MB por arquivo (o app confere e diz) e 30 MB no pedido inteiro, iguais no nginx do
   host, no WAF (`client_max_body_size`, `MODSEC_REQ_BODY_LIMIT`), no PHP (`docker/php/php.ini`) e no que a API informa
   (`SendingCapabilities`). Acima disso, o nginx responde 413 com o motivo: JSON em `/api/`, uma página em português nas

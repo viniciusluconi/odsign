@@ -20,7 +20,7 @@
         @keyframes sem-pagina { to { visibility: visible; } }
     </style>
     <noscript><style>#sem-pagina { visibility: visible; }</style></noscript>
-    @routes
+    @routes(nonce: Vite::cspNonce())
     @vite(['resources/css/app.css', 'resources/js/app.ts'])
     @inertiaHead
 </head>

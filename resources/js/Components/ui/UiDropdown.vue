@@ -14,6 +14,8 @@ export interface MenuItem {
     hidden?: boolean;
     /** Opção de filtro: true marcada, false desmarcada (o leitor de tela anuncia "marcada"); undefined, item comum. */
     checked?: boolean | 'mixed';
+    /** O atalho do teclado, à direita do texto. */
+    hint?: string;
 }
 
 /**
@@ -144,6 +146,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize);
 });
 const checkable = () => props.items.some((i) => i.checked !== undefined);
+/** Para o menu aberto sem o gatilho (botão direito do mouse). */
+defineExpose({ show: () => show(true) });
 </script>
 
 <template>
@@ -183,7 +187,7 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         </span>
                         <span v-else-if="kind === 'actions' && checkable()" class="ods-menu-check"><Check v-if="i.checked" :size="20" /></span>
                         <component :is="i.icon" v-if="i.icon" :size="20" aria-hidden="true" />
-                        {{ i.label }}
+                        {{ i.label }}<span v-if="i.hint" class="ods-menu-secondary">{{ i.hint }}</span>
                     </button>
                 </template>
             </div>

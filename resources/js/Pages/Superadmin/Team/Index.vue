@@ -23,7 +23,7 @@ import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
-import ModuleAccess, { type AccessPreset } from '@/Components/Superadmin/ModuleAccess.vue';
+import ModuleAccess, { APART, presetOf, type AccessPreset } from '@/Components/Superadmin/ModuleAccess.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { http } from '@/lib/http';
 import { formatDate, relativeTime } from '@/lib/format';
@@ -37,13 +37,13 @@ const props = defineProps<{ members: Member[]; modules: Module[]; stats: { membe
 
 /** Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". */
 const PRESETS: AccessPreset[] = [
-    { key: 'full', label: 'Acesso total', modules: props.modules.map((m) => m.key) },
+    { key: 'full', label: 'Acesso total', modules: props.modules.map((m) => m.key).filter((key) => key !== APART) },
     { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users'] },
     { key: 'finance', label: 'Financeiro', modules: ['superadmin.accounts', 'superadmin.plans', 'superadmin.billing'] },
     { key: 'ops', label: 'Operações', modules: ['superadmin.integrations', 'superadmin.system'] },
 ];
-const presetOf = (mods: string[]) => PRESETS.find((p) => p.modules.length === mods.length && p.modules.every((m) => mods.includes(m)))?.label ?? 'Personalizado';
 const enabledOf = (m: Member) => props.modules.filter((x) => m.modules[x.key]).map((x) => x.key);
+const accessOf = (m: Member) => `${presetOf(PRESETS, enabledOf(m))?.label ?? 'Personalizado'}${m.modules[APART] ? ' + CLI' : ''}`;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 
 // ---- Permissões de um membro
@@ -70,7 +70,7 @@ function revoke() {
         title: `Revogar o acesso de ${m.name}?`,
         details: [
             { label: 'E-mail', value: m.email },
-            { label: 'Perfil de acesso', value: presetOf(enabledOf(m)) },
+            { label: 'Perfil de acesso', value: accessOf(m) },
         ],
         body: [`${m.name} perde o acesso ao painel Superadmin na hora, volta a ser um usuário comum${m.account ? ` da conta ${m.account}` : ''} e todas as sessões são encerradas.`],
         confirm: 'Revogar acesso',
@@ -140,12 +140,12 @@ onMounted(() => {
                                     <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="truncate font-medium">{{ m.name }}</span><UiBadge v-if="m.me" tone="info">Você</UiBadge><UiBadge v-if="m.status !== 'active'" tone="danger">Bloqueado</UiBadge></p>
                                     <p class="truncate text-xs text-on-surface-variant">{{ m.email }}</p>
                                     <!-- Até o computador largo: o último acesso abaixo do nome (no celular, também o perfil de acesso). -->
-                                    <p class="mt-0.5 truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ presetOf(enabledOf(m)) }} · </span>último acesso {{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</p>
+                                    <p class="mt-0.5 truncate text-xs text-on-surface-variant xl:hidden"><span class="md:hidden">{{ accessOf(m) }} · </span>último acesso {{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</p>
                                 </div>
                             </div>
                         </td>
                         <td class="hidden md:table-cell">
-                            <p class="text-sm font-medium">{{ presetOf(enabledOf(m)) }}</p>
+                            <p class="text-sm font-medium">{{ accessOf(m) }}</p>
                             <div class="mt-1 flex flex-wrap gap-1">
                                 <!-- O riscado não chega ao leitor de tela: a situação de cada módulo vai em texto escondido. -->
                                 <UiBadge v-for="mod in modules" :key="mod.key" v-tooltip="mod.description" :tone="m.modules[mod.key] ? 'accent' : 'neutral'" :class="{ 'line-through': !m.modules[mod.key] }"

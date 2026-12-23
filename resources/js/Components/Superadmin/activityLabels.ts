@@ -46,6 +46,11 @@ export const ACTION_LABELS: Record<string, string> = {
     channel_disconnected: 'desconectou o número do',
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
+    cli_opened: 'entrou como root na',
+    cli_denied: 'errou a senha do root na',
+    cli_blocked: 'errou demais a senha do root e ficou 15 minutos sem poder entrar na',
+    cli_closed: 'encerrou os terminais da',
+    cli_expired: 'teve encerrados os terminais da',
     signup: 'criou a conta pelo cadastro público',
     signup_plan_changed: 'mudou o plano das novas contas do cadastro para',
     coupon_redeemed: 'registrou o uso de cupom na',
@@ -149,7 +154,8 @@ export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 
 export function actionTone(action: string): ActionTone {
     if (action === 'deleted' || action === 'suspended_overdue' || action === 'checkout_paid_after_cancel' || action === 'seal_certificate_removed') return 'danger';
-    if (action.startsWith('impersonate')) return 'warning';
+    if (action === 'cli_denied' || action === 'cli_blocked') return 'danger';
+    if (action.startsWith('impersonate') || action === 'cli_opened') return 'warning';
     if (['created', 'restored', 'signup', 'oauth_connected', 'checkout_paid', 'reactivated_paid', 'reactivated_plan', 'trial_started'].includes(action)) return 'success';
     if (['oauth_disconnected', 'plan_canceled', 'checkout_uncertain', 'free_ended', 'trial_ended', 'plan_ended', 'plan_refunded', 'account_deletion_requested'].includes(action)) return 'warning';
     if (action === 'login' || action === 'logout') return 'neutral';

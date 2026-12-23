@@ -81,7 +81,7 @@ export const test = base.extend<Fixtures>({
         await use(async (options = PHONE) => {
             const context = await browser.newContext({ ...contextOptions, baseURL: origin, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', extraHTTPHeaders: { 'X-Forwarded-For': network() }, ...options });
             contexts.push(context);
-            await context.route((url) => url.origin !== origin, (route) => (errors.push(`pedido para fora: ${route.request().url()}`), route.abort()));
+            await context.route((url) => url.origin !== (options.baseURL ?? origin), (route) => (errors.push(`pedido para fora: ${route.request().url()}`), route.abort()));
             const page = await context.newPage();
             page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
             page.on('pageerror', (e) => errors.push(String(e)));

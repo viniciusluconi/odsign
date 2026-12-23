@@ -1,9 +1,4 @@
-<script setup lang="ts">
-import { computed } from 'vue';
-import { Check } from '@/icons';
-import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
-
+<script lang="ts">
 export interface TeamModule {
     key: string;
     name: string;
@@ -15,6 +10,21 @@ export interface AccessPreset {
     modules: string[];
 }
 
+/** O terminal do root fica fora de todo perfil pronto, também do Acesso total: liga-se à parte, com o perfil continuando o mesmo. */
+export const APART = 'superadmin.cli';
+/** O perfil pronto dos módulos ligados; nenhum: a pessoa tem um acesso só dela. */
+export function presetOf(presets: AccessPreset[], enabled: string[]): AccessPreset | undefined {
+    const own = enabled.filter((key) => key !== APART);
+    return presets.find((p) => p.modules.length === own.length && p.modules.every((key) => own.includes(key)));
+}
+</script>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import { Check } from '@/icons';
+import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
+
 /**
  * Perfil de acesso de um membro da equipe Superadmin (Permissões e Adicionar à equipe): os perfis prontos em chips
  * (UiTogglePill; qualquer ajuste vira "Personalizado", o chip escolhido no lugar deles) e a chave de cada módulo. `modelValue` é o mapa
@@ -23,7 +33,7 @@ export interface AccessPreset {
 const props = defineProps<{ modules: TeamModule[]; presets: AccessPreset[]; locked?: string | null; idPrefix: string }>();
 const model = defineModel<Record<string, boolean>>({ required: true });
 const enabled = computed(() => props.modules.filter((m) => model.value[m.key]).map((m) => m.key));
-const current = computed(() => props.presets.find((p) => p.modules.length === enabled.value.length && p.modules.every((m) => enabled.value.includes(m)))?.label ?? 'Personalizado');
+const current = computed(() => presetOf(props.presets, enabled.value)?.label ?? 'Personalizado');
 function apply(p: AccessPreset) {
     model.value = Object.fromEntries(props.modules.map((m) => [m.key, p.modules.includes(m.key) || (m.key === props.locked && !!model.value[m.key])]));
 }

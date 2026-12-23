@@ -73,6 +73,8 @@ class FeatureManager
         ['key' => 'superadmin.billing', 'name' => 'Superadmin: Cobranças', 'area' => 'superadmin'],
         ['key' => 'superadmin.integrations', 'name' => 'Superadmin: Integrações', 'area' => 'superadmin'],
         ['key' => 'superadmin.system', 'name' => 'Superadmin: Sistema', 'area' => 'superadmin'],
+        // Terminal do root (docs/modulos/cli.md): desligada para todos e ligada por pessoa, em Equipe.
+        ['key' => 'superadmin.cli', 'name' => 'Superadmin: CLI', 'area' => 'superadmin', 'default_enabled' => false],
         ['key' => 'superadmin.team', 'name' => 'Superadmin: Equipe', 'area' => 'superadmin'],
     ];
 

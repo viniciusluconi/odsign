@@ -98,6 +98,20 @@ jobs:
       - name: Pedidos do dia a dia e ataques de exemplo
         run: python3 docker/waf/teste.py --todos
 
+  # O serviço e o agente do terminal do Superadmin (scripts/cli), só com o Python do sistema.
+  cli:
+    name: CLI do Superadmin (serviço e agente)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scripts do servidor
+        run: bash -n scripts/install-cli-agent.sh && bash -n scripts/cli/shell.bash && sh -n scripts/cli/login.sh
+
+      - name: Testes
+        run: python3 -m unittest discover -s scripts/cli -t scripts/cli
+
   word:
     name: Documento do Word pelo conversor
     runs-on: ubuntu-latest

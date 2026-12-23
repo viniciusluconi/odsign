@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Building2, LayoutDashboard, Megaphone, Package, Plug, Receipt, Settings } from '@/icons';
+import { ArrowLeft, Building2, LayoutDashboard, Megaphone, Package, Plug, Receipt, Settings, Terminal } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import { useFeature } from '@/composables/useFeature';
@@ -16,10 +16,11 @@ const page = usePage();
 const { has } = useFeature();
 // Início do Superadmin (logotipos): o Painel com o módulo Sistema; sem ele, a página Hoje (fora do menu).
 const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
-interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean }
+/** `whole`: a página abre numa carga completa, e não por uma visita do Inertia (a CLI tem uma política de conteúdo só dela). */
+interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean; whole?: boolean }
 // Lista única, sem divisórias nem títulos, na ordem e com os nomes do Superadmin do Orvya (03/12/2026): Painel, Contas e
 // usuários (abas Contas | Usuários), Aquisição (a antiga Origem dos clientes de Cobranças), Planos (com a aba
-// Funcionalidades), Cobranças, Integrações (WhatsApp e SMS abrem por ela) e Configurações. Atividades fica no botão do cabeçalho, fora do menu.
+// Funcionalidades), Cobranças, Integrações (WhatsApp e SMS abrem por ela), CLI (o terminal do servidor, 23/12/2026) e Configurações. Atividades fica no botão do cabeçalho, fora do menu.
 const items = computed(() => {
     const all: NavItem[] = [
         { label: 'Painel', route: 'superadmin.system.dashboard', prefix: '/superadmin/dashboard', icon: LayoutDashboard, show: has('superadmin.system') },
@@ -28,6 +29,7 @@ const items = computed(() => {
         { label: 'Planos', route: 'superadmin.plans.index', prefix: ['/superadmin/planos', '/superadmin/cupons', '/superadmin/parceiros', '/superadmin/funcionalidades'], icon: Package, show: has('superadmin.plans') },
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },
         { label: 'Integrações', route: 'superadmin.integrations.index', prefix: ['/superadmin/integracoes', '/superadmin/whatsapp', '/superadmin/sms'], icon: Plug, show: has('superadmin.integrations') },
+        { label: 'CLI', route: 'superadmin.cli', prefix: '/superadmin/cli', icon: Terminal, show: has('superadmin.cli'), whole: true },
         { label: 'Configurações', route: has('superadmin.system') ? 'superadmin.settings.general' : 'superadmin.team.index', prefix: ['/superadmin/configuracoes', '/superadmin/equipe'], icon: Settings, show: has('superadmin.system') || has('superadmin.team') },
     ];
     return all.filter((i) => i.show !== false);
@@ -41,10 +43,10 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Superadmin">
                 <template v-for="i in items" :key="i.route">
-                    <Link :href="route(i.route)" class="ods-nav-item"
+                    <component :is="i.whole ? 'a' : Link" :href="route(i.route)" class="ods-nav-item"
                         :aria-current="isActive(i) ? 'page' : undefined" v-tooltip.right="mini ? i.label : null">
                         <component :is="i.icon" :size="24" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span>
-                    </Link>
+                    </component>
                 </template>
             </nav>
         </template>

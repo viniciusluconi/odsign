@@ -365,6 +365,9 @@ nas cores do Google. A paleta padrão do Tailwind foi removida (`--color-*: init
 Links usam `primary`.
 
 
+Exceção (23/12/2026): os esquemas de cores do terminal da CLI do Superadmin ficam em `resources/js/lib/cli/themes.ts`, com hex, porque são
+as 16 cores que os programas pedem. A moldura dela (`ods-cli-*`, `resources/css/cli.css`) segue os papéis de sempre.
+
 ## E-mails
 
 E-mails: um único layout em `resources/views/mail/envelope.blade.php` + versão texto, montado por `App\Mail\EnvelopeNotification` (modelo = `icon`, só para a campanha do link do site, `heading`, `lead`, botão ou `code`, `fromName`, `messages`, `details`, `note`). Desde 11/12/2026 (template v2, no lugar do v1.1 de `docs/identidade-visual/08-email`), corporativo e minimalista: fundo cinza bem claro (`#F7F7F8`, `apoio.fundoEmail` de `tokens.json`, só no e-mail), logotipo de 120 px à esquerda, um cartão branco com borda de 1 px na linha (`#E4E3E4`, raio 8, respiro 40) com o título 22/30 em nanquim, a frase de apoio em grafite e o botão no ultramar com texto branco (raio 6), o único elemento em cor; abaixo de uma divisória, o remetente, o texto, as mensagens em caixa cinza (`#F7F7F8` com borda, raio 6) e os detalhes em linhas separadas pela linha de tabela; código numa caixa cinza com algarismos tabulares; segurança e rodapé só em texto (sem o símbolo), em grafite 12/18. Sem fundos escuros e sem ícones: a única imagem é o logotipo (ou o PNG enviado no Superadmin). Os PNG antigos de `public/email/icone-*.png` e `simbolo.png` ficam no servidor só para os e-mails já enviados. Inter com a Arial de reserva. Novos e-mails passam por `Notifier` (ou `Notifier::plain(..., options)`), nunca outro layout. Tabelas e estilos inline com hex da paleta (exceção à regra de tokens, e-mail não lê CSS do app). Palavra longa (assunto que é nome de arquivo, nome ou e-mail sem espaço) quebra dentro do cartão, que cabe em 390 px (22/12/2026).

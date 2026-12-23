@@ -294,6 +294,13 @@ def pedidos():
     yield 'WhatsApp: conferência do endereço', 'hub.challenge', get('/webhooks/whatsapp', **{'hub.mode': 'subscribe', 'hub.challenge': '1158201444', 'hub.verify_token': 'a1B2c3D4'})
     yield 'Asaas', 'pagamento confirmado', js('POST', '/webhooks/asaas', {'id': 'evt_1', 'event': 'PAYMENT_CONFIRMED', 'payment': {'id': 'pay_1', 'value': 23.8, 'description': "Plano Team (mensal) - D'Ávila & Filhos", 'externalReference': 'order:12', 'invoiceUrl': 'https://www.asaas.com/i/123', 'bankSlipUrl': 'https://www.asaas.com/b/pdf/123'}}, **{'User-Agent': 'Java/21', 'asaas-access-token': 'k' * 40})
     yield 'SMS Mais', 'situação da mensagem', js('POST', '/webhooks/smsmais/' + 'a1B2' * 8, {'id': '1', 'status': 'DELIVRD', 'mensagem': "ODSign: D'Ávila enviou um documento. https://app.exemplo.test/s/aB3dE5fG7hJ"}, **{'User-Agent': 'curl/8.5'})
+    # CLI do Superadmin: o ingresso e o serviço do servidor. O terminal em si não passa por aqui (docs/modulos/cli.md).
+    yield 'CLI', 'ingresso', js('POST', '/superadmin/cli/ingresso', {})
+    for i in range(20):
+        sorte = random.Random(i + 900)
+        assinado = {'User-Agent': 'ODSign-CLI', 'X-ODSign-Client': '203.0.113.9', 'X-ODSign-CLI': f"1797975755.{base64.urlsafe_b64encode(sorte.randbytes(18)).decode()}.{sorte.randbytes(32).hex()}"}
+        yield 'CLI', f'conferência do acesso, {i + 1}', js('POST', '/api/cli', {'event': 'check', 'user': 7, 'session': base64.b64encode(sorte.randbytes(30)).decode().replace('/', 'a').replace('+', 'b'), 'data': {}}, **assinado)
+        yield 'CLI', f'saída, {i + 1}', js('POST', '/api/cli', {'event': 'closed', 'user': 7, 'session': 'a1B2' * 10, 'data': {'reason': ('asked', 'restart', 'lost', 'expired')[i % 4], 'seconds': 61 * i}}, **assinado)
     # Entradas com o Google e a Apple, aplicativo conectado e links com origem.
     yield 'Google', 'volta da autorização', get('/login/google/retorno', state='a1' * 20, code='4/0AeanS0a-_' + 'b2' * 30, scope='email profile openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email', authuser='0', prompt='consent')
     yield 'Google', 'volta da autorização pelo app', get('/entrar/google/callback', state='a1' * 20, code='4/0AeanS0a-_' + 'b2' * 30, scope='email profile openid', hd='exemplo.com.br')
