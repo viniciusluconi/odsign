@@ -112,7 +112,7 @@ class NotificationCatalog
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
         'platform.asaas' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Avisos de pagamento do Asaas recusados ou contas em atraso que ele não confirma.'],
+            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Avisos de pagamento do Asaas recusados, contas em atraso que ele não confirma ou cancelamentos que esperam a integração ser ligada.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -612,6 +612,7 @@ class NotificationCatalog
                     default => 'Ele não está respondendo: use Testar conexão em Integrações › Asaas.',
                 },
             ],
+            'removals' => ['Cancelamentos esperando o Asaas', 'A integração está desligada, e o que foi cancelado aqui continua cobrando lá. Ligue em Integrações › Asaas: os cancelamentos saem sozinhos em até uma hora.'],
             default => ['Cobrança pelo Asaas com problema', 'Confira em Integrações › Asaas.'],
         };
 

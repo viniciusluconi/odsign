@@ -115,7 +115,8 @@ class PlatformAlerts
 
     /**
      * Cobrança pelo Asaas com problema (o texto de cada um fica no NotificationCatalog): `webhook`, os avisos de pagamento
-     * dele estão sendo recusados; `unconfirmed`, há contas em atraso que ele não confirma. Um aviso por problema e $period.
+     * dele estão sendo recusados; `unconfirmed`, há contas em atraso que ele não confirma; `removals`, o que foi cancelado aqui
+     * espera a integração ser ligada. Um aviso por problema e $period.
      *
      * @param  array<string, mixed>  $data
      */

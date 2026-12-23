@@ -194,7 +194,7 @@ class AsaasNoAnswerTest extends TestCase
 
         $this->order($admin, 'Team')->assertOk();
         $this->asaas->fail['DELETE /subscriptions/{id}'] = [FakeAsaas::DOWN];
-        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo. O sistema de pagamentos não respondeu agora, e a cobrança sai de lá em alguns minutos: se ela ainda chegar, não precisa pagar.');
+        $cancel()->assertSessionHas('success', 'Pedido cancelado. Seu plano atual continua o mesmo. O sistema de pagamentos não respondeu agora, e a cobrança sai de lá assim que ele voltar: se ela ainda chegar, não precisa pagar.');
         $this->deliver();
         $this->nextDay(41);
 

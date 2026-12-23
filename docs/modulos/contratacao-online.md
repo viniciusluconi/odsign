@@ -57,8 +57,9 @@ para o administrador da conta, no lugar do item do menu lateral.
   o Asaas diz serem da assinatura: a avulsa, que aqui também fica ligada a ela, nunca sai de graça. A mensalidade escolhida
   fica gravada na recompensa antes da chamada: sem resposta do Asaas, a nova tentativa termina a mesma. Para o indicado, o mês
   grátis é o seguinte ao primeiro pago (o primeiro já foi pago quando a recompensa nasce). Sem assinatura paga (quem
-  indicou está no Starter, em teste ou cortesia) ou sem mensalidade gerada, fica `pending` até a cobrança chegar pelo
-  webhook (`Referrals::retryPending`). O programa desligado na hora do pagamento não concede nada.
+  indicou está no Starter, em teste ou cortesia), sem mensalidade gerada ou com a integração do Asaas desligada, fica
+  `pending` até uma cobrança chegar pelo webhook (`Referrals::retryPending`). O programa desligado na hora do pagamento não
+  concede nada.
 - **Antifraude mínima** (`Referrals::sameOwner`, no cadastro e de novo no pagamento, quando o CPF ou CNPJ já foi
   informado): não vale a própria conta, o mesmo CPF ou CNPJ, um mesmo e-mail (sem o `+apelido` e, no Gmail, sem os
   pontos), um mesmo domínio próprio de e-mail (os de provedores pessoais, `PUBLIC_DOMAINS`, não contam) ou um mesmo
@@ -103,7 +104,7 @@ pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, bole
 | `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`route('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou excluído não segue (Plano e cobrança sem escolha, o site ou 404) |
 | Configurações › Plano e cobrança (`show`, `settings.plan`, `Pages/Settings/Plan.vue`) | com mensalidade vencida, o aviso no alto (23/12/2026: o valor, o vencimento, até quando pagar para a conta não ser suspensa e **Pagar agora**, pela cobrança mais antiga); no topo, o cartão **Seu plano** (12/12/2026: o plano em destaque num bloco no primary, `.ods-plan-tile`, com o ícone, o nome 26/32 e o preço ou os dias grátis; ao lado, a situação da assinatura, vencimento e cupom, com **Ver planos**/**Mudar de plano**, que desce até os planos, e **Cancelar plano**) com o uso nos cartões de destaque (`.ods-feature-card`: envelopes, usuários, WhatsApp e SMS, com a barra só quando há limite); plano atual (preço da assinatura em vigor ou do plano), uso do mês (`AccountUsage::usage`, os mesmos limites de `Account::limit` que barram os envios e os convites), as cobranças (as 3 mais recentes e as que esperam pagamento; o resto, por mais antigo que seja, em **Ver todas**), o pedido aguardando pagamento, teste grátis, cancelamento e o catálogo (`PlanCatalog::toArray`, ciclo anual/mensal) |
 | Página de pagamento (`payment`, `pay`, `status`, `coupon`; `Pages/Settings/Checkout.vue`) | cartão, Pix ou boleto pelo Asaas; `pay` com `throttle:10,1`, `coupon` com `throttle:20,1`, `status` com `throttle:60,1` |
-| `POST /configuracoes/plano/cancelar` (`cancel`) | desiste do pedido ainda não pago |
+| `POST /configuracoes/plano/cancelar` (`cancel`) | desiste do pedido ainda não pago; se o Asaas não responder ou a integração estiver desligada, ele sai de lá depois, pela fila, e a mensagem diz isso |
 | `BillingService::checkout` / `activatePending` / `cancelPending` / `reconcile` / `handleWebhook` | o pedido (`subscriptions.status = pending`), a ativação com o pagamento, a desistência, a conferência do pedido sem resposta do Asaas e o webhook idempotente |
 | Middleware | todas as rotas de Configurações › Plano e cobrança ficam em `can:account-admin`; `SetTenant::AWAITING_PLAN_ROUTES` deixa a conta suspensa aguardando um plano entrar só nelas |
 

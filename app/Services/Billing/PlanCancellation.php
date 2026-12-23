@@ -189,12 +189,14 @@ class PlanCancellation
     protected function pauseRemote(Subscription $sub): array
     {
         $offline = 'Não foi possível falar com o sistema de pagamentos agora. Nada foi alterado: tente de novo em alguns minutos.';
+        if (CancelAsaasSubscription::of($sub, $sub->account?->asaas_customer_id)) {
+            $this->ensureConfigured();
+        }
         try {
             // Sem o id, a resposta do Asaas pode ter se perdido na contratação: só não há o que parar se ele não a conhece.
             if (! app(BillingService::class)->linkRemote($sub)) {
                 return [[], []];
             }
-            $this->ensureConfigured();
             $id = $sub->asaas_subscription_id;
             $open = $this->openPayments($id);
         } catch (AsaasRequestException) {

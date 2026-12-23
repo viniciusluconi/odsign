@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\WaitsForAsaas;
 use App\Models\Subscription;
 use App\Services\Billing\AsaasClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -9,12 +10,12 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Assinatura que não vale mais aqui (trocada, cancelada ou de conta excluída) deixa de cobrar no Asaas. Já removida lá conta
- * como pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias. A que está valendo aqui, com
- * renovação, fica: um desfazer pode tê-la aproveitado nesse meio tempo. Sem a integração configurada, não há o que fazer.
+ * como pronta; sem resposta ou com recusa, a fila tenta de novo por cerca de dois dias; com a integração desligada, espera ela
+ * voltar (WaitsForAsaas). A que está valendo aqui, com renovação, fica: um desfazer pode tê-la aproveitado nesse meio tempo.
  */
 class CancelAsaasSubscription implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, WaitsForAsaas;
 
     public int $tries = 7;
 
@@ -40,7 +41,7 @@ class CancelAsaasSubscription implements ShouldQueue
 
     public function handle(AsaasClient $asaas): void
     {
-        if (! $asaas->configured()) {
+        if ($this->waitsForAsaas($asaas, new self($this->subscriptionId, $this->customer))) {
             return;
         }
         $ids = str_starts_with($this->subscriptionId, 'sub:')

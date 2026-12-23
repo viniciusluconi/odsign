@@ -192,13 +192,21 @@ class BillingController extends Controller
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
             'next_due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
         ], [], ['discount' => 'desconto', 'next_due_date' => 'próximo vencimento']);
+        $account = Account::findOrFail($data['account_id']);
+        $charging = Subscription::where('account_id', $account->id)->where('status', '<>', 'canceled')->whereNull('canceled_at')->whereNotNull('asaas_subscription_id')->exists();
         try {
-            $billing->subscribe(Account::findOrFail($data['account_id']), Plan::findOrFail($data['plan_id']), $data);
+            $billing->subscribe($account, Plan::findOrFail($data['plan_id']), $data);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Assinatura salva.');
+        return back()->with('success', 'Assinatura salva.'.self::offNote(! $charging || AsaasClient::fromConfig()->configured(), 'a assinatura anterior continua cobrando lá até você ligar.'));
+    }
+
+    /** Integração desligada e algo daqui no Asaas: a equipe lê que lá nada mudou ainda. */
+    protected static function offNote(bool $done, string $text): string
+    {
+        return $done ? '' : ' A integração Asaas está desligada: '.$text;
     }
 
     public function oneOff(Request $request, BillingService $billing)
@@ -222,23 +230,23 @@ class BillingController extends Controller
     public function cancel(Payment $payment, BillingService $billing)
     {
         try {
-            $billing->cancelPayment($payment);
+            $done = $billing->cancelPayment($payment);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Cobrança cancelada.');
+        return back()->with('success', 'Cobrança cancelada.'.self::offNote($done, 'o link de pagamento segue valendo lá até você ligar.'));
     }
 
     public function markPaid(Payment $payment, BillingService $billing)
     {
         try {
-            $billing->markPaid($payment);
+            $done = $billing->markPaid($payment);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Cobrança marcada como paga.');
+        return back()->with('success', 'Cobrança marcada como paga.'.self::offNote($done, 'lá ela segue em aberto. Dê baixa nela também no painel do Asaas.'));
     }
 
     public function resendLink(Payment $payment, Notifier $notifier)

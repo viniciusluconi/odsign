@@ -29,8 +29,8 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 - **Conta** (`Erasure::account`): sai com usuários, envelopes (e os arquivos), contatos, pastas, assinaturas e
   cobranças. Só depois que ela saiu mesmo do banco os arquivos são apagados e a assinatura e as cobranças em aberto
   saem do Asaas, pela fila (`App\Jobs\CancelAsaasSubscription` e `CancelAsaasPayment`; falha lá nunca impede a
-  exclusão). Se ela não sair, nada é apagado e a tela diz que a conta não foi excluída. Conta com superadmins não pode
-  ser excluída (mova-os antes).
+  exclusão, e com a integração desligada elas saem quando ela voltar). Se a conta não sair, nada é apagado e a tela diz
+  que ela não foi excluída. Conta com superadmins não pode ser excluída (mova-os antes).
 - **Os arquivos** saem na hora ou, com o armazenamento sem resposta, pela fila (`App\Jobs\DeleteStoredFiles`, por cerca de
   dois dias); se nem assim saírem, a equipe recebe o aviso de job com falha, que pode ser refeito no Painel (22/12/2026).
 - **O que sai junto** (22/12/2026, `App\Services\PersonalTraces`): o celular, o e-mail, o nome, o assunto e os textos do

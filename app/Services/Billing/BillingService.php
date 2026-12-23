@@ -252,8 +252,9 @@ class BillingService
     }
 
     /**
-     * Tira a assinatura ou a cobrança do Asaas pela fila, que tenta de novo até ele confirmar. Uma falha aqui nunca desfaz o
-     * pagamento ou a troca que chamou: a próxima cobrança da assinatura a tira (stopStray).
+     * Tira a assinatura ou a cobrança do Asaas pela fila, que tenta de novo até ele confirmar e, com a integração desligada,
+     * espera ela voltar. Uma falha aqui nunca desfaz o pagamento ou a troca que chamou: a próxima cobrança da assinatura a tira
+     * (stopStray).
      */
     public function removeLater(Subscription|Payment $gone): void
     {
@@ -265,8 +266,8 @@ class BillingService
     }
 
     /**
-     * Assinatura cancelada aqui sai do Asaas: na hora e, se ele não confirmar, pela fila, que continua tentando. Devolve se
-     * ela já saiu.
+     * Assinatura cancelada aqui sai do Asaas: na hora e, se ele não confirmar ou a integração estiver desligada, pela fila, que
+     * continua tentando. Devolve se ela já saiu.
      */
     public function cancelRemote(Subscription $sub): bool
     {
@@ -999,28 +1000,38 @@ class BillingService
         return $found;
     }
 
-    public function cancelPayment(Payment $payment): void
+    /** Devolve se o Asaas também ficou em dia: com a integração desligada, a cobrança só sai de lá quando ela voltar. */
+    public function cancelPayment(Payment $payment): bool
     {
         if (! in_array($payment->status, ['pending', 'overdue'], true)) {
             throw new RuntimeException('Só cobranças pendentes ou vencidas podem ser canceladas.');
         }
         $this->confirmPayment($payment);
-        if ($payment->asaas_payment_id && $this->asaas->configured()) {
+        $done = $this->asaas->configured() || ! $payment->inAsaas();
+        if ($done && $payment->asaas_payment_id) {
             $this->asaas->removePayment($payment->asaas_payment_id);
+        } elseif (! $done) {
+            $this->removeLater($payment);
         }
         $this->settleNow($payment, 'canceled');
+
+        return $done;
     }
 
-    public function markPaid(Payment $payment): void
+    /** Devolve se o Asaas também ficou em dia: com a integração desligada, a cobrança segue em aberto lá. */
+    public function markPaid(Payment $payment): bool
     {
         if (! in_array($payment->status, ['pending', 'overdue'], true)) {
             throw new RuntimeException('Só cobranças pendentes ou vencidas podem ser marcadas como pagas.');
         }
         $this->confirmPayment($payment);
-        if ($payment->asaas_payment_id && $this->asaas->configured()) {
+        $done = $this->asaas->configured() || ! $payment->inAsaas();
+        if ($done && $payment->asaas_payment_id) {
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
         $this->settleNow($payment, 'received', ['paid_at' => now()]);
+
+        return $done;
     }
 
     /** A equipe cancelou a cobrança ou deu baixa nela (o webhook do Asaas pode ter chegado antes, e aí já está feito). */

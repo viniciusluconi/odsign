@@ -212,10 +212,10 @@ class Referrals
     }
 
     /**
-     * Aplica a recompensa na próxima mensalidade em aberto da assinatura paga em vigor (pela fila). Sem assinatura paga ou
-     * sem mensalidade gerada, fica esperando (retryPending, quando a cobrança chegar). Devolve se aplicou. Falha do Asaas
-     * lança (a fila tenta de novo), e a mensalidade escolhida fica gravada na recompensa antes da chamada: se só a resposta
-     * se perdeu, a nova tentativa termina a mesma, em vez de dar outro mês.
+     * Aplica a recompensa na próxima mensalidade em aberto da assinatura paga em vigor (pela fila). Sem assinatura paga, sem
+     * mensalidade gerada ou com a integração desligada, fica esperando (retryPending, quando uma cobrança chegar). Devolve se
+     * aplicou. Falha do Asaas lança (a fila tenta de novo), e a mensalidade escolhida fica gravada na recompensa antes da
+     * chamada: se só a resposta se perdeu, a nova tentativa termina a mesma, em vez de dar outro mês.
      */
     public function apply(ReferralReward $reward): bool
     {
@@ -228,7 +228,8 @@ class Referrals
             }
             $started = in_array($reward->payment?->status, ['pending', 'canceled'], true) ? $reward->payment : null;
             $payment = $started ?? $this->nextPayment($sub);
-            if (! $payment) {
+            // Com a integração desligada, a mensalidade seguiria cobrando lá: a recompensa espera.
+            if (! $payment || ($payment->inAsaas() && ! $this->asaas->configured())) {
                 return false;
             }
             $yearly = $sub->plan?->cycle === 'yearly';
@@ -238,7 +239,7 @@ class Referrals
                 return false;
             }
             $reward->update(['payment_id' => $payment->id, 'amount' => $amount]);
-            $remote = $this->asaas->configured() ? $payment->asaas_payment_id : null;
+            $remote = $payment->asaas_payment_id;
             $changes = $yearly
                 ? $this->discountYearly($payment, $sub, $amount, $remote, $started !== null)
                 : ['status' => 'canceled', 'description' => trim(($payment->description ?: 'Mensalidade').' (grátis pela indicação)')];

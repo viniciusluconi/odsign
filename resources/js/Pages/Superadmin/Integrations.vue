@@ -147,7 +147,7 @@ const OFF_IMPACT: Record<string, string> = {
     whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
     smsmais: 'nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos da confirmação do celular e do signatário passam a sair pela SMS Mais.',
-    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
+    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência. O que já está no Asaas continua cobrando lá, e o que for cancelado aqui só sai de lá quando você ligar de novo.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
