@@ -13,6 +13,8 @@ interface Scene {
     at?: [number, number, number, number];
     mirrored?: boolean;
 }
+/** Documento na moldura de um celular de 390 × 700. */
+const documentScene = (photo: string): Scene => ({ video: [1170, 2100], photo, at: [6, 580, 1158, 730] });
 /** Troca a câmera do aparelho por um vídeo parado com a cena. */
 async function camera(page: Page, { video, photo, at, mirrored }: Scene): Promise<void> {
     const src = photo && `data:image/jpeg;base64,${readFileSync(new URL(`../Fixtures/camera/${photo}.jpg`, import.meta.url)).toString('base64')}`;
@@ -78,6 +80,14 @@ for (const [method, what, message] of [
         });
     }
 }
+
+test('documento: com o RG aberto sobre a mesa, a moldura fica verde e a mesma foto é aceita', async ({ visit }) => {
+    const page = await visit(PHONE);
+    await openCamera(page, 'document', documentScene('rg_aberto_madeira_clara'));
+    await expect(page.getByText('Documento detectado: toque em Tirar a foto')).toBeVisible();
+    await shutter(page).click();
+    await expect(page.getByText('Frente reconhecida')).toBeVisible();
+});
 
 test('celular com a câmera bloqueada: o link é copiado para abrir no Safari ou no Chrome, e recarregar pede a permissão de novo', async ({ visit }) => {
     const page = await visit(PHONE);

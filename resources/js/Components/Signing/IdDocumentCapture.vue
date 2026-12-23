@@ -136,8 +136,8 @@ function stop() {
 }
 
 /**
- * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido (o desfoque medido como no servidor)
- * a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
+ * Análise a cada ~120 ms só para orientar: com o documento bem enquadrado e nítido, também no recorte que iria ao
+ * servidor, a moldura fica verde, mas a foto sai apenas quando a pessoa toca em "Tirar a foto" (nunca automaticamente).
  */
 function loop() {
     clearTimeout(timer);
@@ -146,7 +146,7 @@ function loop() {
     if (step.value !== 'camera' || busy.value || rejection.value || !v || v.readyState < 2 || !v.videoWidth) return;
     const guide = toVideoRect(v, frame.value);
     const r = analyzer.analyze(v, guide);
-    r.blur = analyzer.blur(v, cropFor(v, guide));
+    r.shot = analyzer.shot(v, cropFor(v, guide));
     report.value = r;
 }
 

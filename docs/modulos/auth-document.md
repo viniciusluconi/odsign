@@ -16,12 +16,12 @@ a assinatura:
 > **Decisão de 02/12/2026 (conferência mínima da foto).** O servidor volta a recusar a foto que não serve, sem ler
 > nada do documento: **escura** (lente tapada, quarto apagado), **sem a forma de um documento** na moldura (parede,
 > teto, rosto, dedo na lente) e **borrada** (tremida ou fora de foco). Os limites são tolerantes de propósito: outro
-> objeto retangular com conteúdo também passa, e o limite de desfoque afrouxa depois de 2 recusas por desfoque do mesmo
-> lado, para a câmera que não foca de perto não travar a assinatura. Continua sem OCR, sem conferir o lado, o tipo ou a
-> foto repetida e sem ler nome ou foto. A tela segue a de 16/11/2026, com três mudanças: a moldura só fica verde com o
-> quadro nítido pela mesma medida do servidor, o toque em **Tirar a foto** envia o quadro mais nítido de uma rajada
-> curta e, no computador, a foto recusada oferece também **Continuar no celular**. Pesquisa e calibração em
-> "Conferência mínima da foto", abaixo.
+> objeto retangular com conteúdo também passa, e os da forma (desde 23/12/2026) e do desfoque afrouxam depois de 2 recusas
+> pelo mesmo motivo no mesmo lado, para o documento gasto na mesa clara e a câmera que não foca de perto não travarem a
+> assinatura. Continua sem OCR, sem conferir o lado, o tipo ou a foto repetida e sem ler nome ou foto. A tela segue a de
+> 16/11/2026, com três mudanças: a moldura só fica verde com o quadro nítido pela mesma medida do servidor, o toque em
+> **Tirar a foto** envia o quadro mais nítido de uma rajada curta e, no computador, a foto recusada oferece também
+> **Continuar no celular**. Pesquisa e calibração em "Conferência mínima da foto", abaixo.
 
 > **Decisão de 16/11/2026 (documento pessoal aceita qualquer foto; a conferência mínima voltou em 02/12/2026).** O reconhecimento pelo texto impresso (OCR)
 > recusava documentos reais, como o verso da CNH (no log de produção, o verso lido com pontuação 0 e 3). Desde então o
@@ -91,8 +91,8 @@ Preparar e opcional na API (padrão desligado, para não mudar integrações exi
 | `App\Http\Controllers\EnvelopeController` | `prepare` passa `authMethods` (rótulo + `authOptions`). `update` com `send=true` salva e envia na mesma ação ("Enviar para assinatura"/"Enviar correções"; `ValidationException` do envio volta em `errors.envelope`, exibido no alerta "Não foi possível enviar"); no modelo, `send=true` só salva ("Salvar modelo"). `editor` (`envelopes.editor`, links antigos da etapa de campos) redireciona para Preparar ou para os detalhes; Os campos de envelopes antigos e da API ficam no `EnvelopeService::syncFields` (a rota web `PUT /envelopes/{id}/campos`, `envelopes.fields`, saiu em 18/11/2026: só os testes a usavam). `show` acrescenta `identity_documents` (lado, tipo, SHA-256, data e URL) só para quem gerencia (remetente ou administrador) e fora do "acessar como" (`impersonating()`, sessão com `impersonator_id`: lista vazia). `identityDocument` (`GET /envelopes/{envelope}/documentos-pessoais/{identityDocument}`, `envelopes.identity`, `throttle:60,1`): `authorizeManage`, 403 no "acessar como" (a visualização entraria na trilha em nome da pessoa acessada), documento do mesmo envelope, `identity_document_viewed` na trilha a cada leitura (só depois de ler o arquivo), JPEG com `Cache-Control: private, no-store` e `nosniff`. |
 | `App\Services\SigningService` | `finish($r, $code)`: campos obrigatórios (envelopes antigos), `authenticate()` e gera `signature_hash` (ID da assinatura na trilha) para quem assina sem desenho. `authenticate()`: `signature` exige `signature_path` com `signature_type = draw`; `link` não pede nada além do acesso; `email`/`sms`/`whatsapp` conferem o código em `tokenCodes($r)->verify('signing', …)` (falha → `*_code_failed` + erro em `code`; acerto → `signature_token_verified`); `document` exige frente e verso aceitos. `adopt()` recusa estilo/imagem quando a forma é `signature`. `sendToken()` (`assertCanAct`, só com token e destino) usa `EmailCodes`/`SmsCodes`/`WhatsAppCodes` com a finalidade `signing` (a mesma do código antigo para abrir). `authState($r, $token)`: o que a tela recebe (método, rótulo; token: canal, celular mascarado, `sent`, `resend_in`, `ttl`; documento: `available` (sempre verdadeiro; a tela ainda confere o campo), `types`, lados já aceitos e `handoff_url` = `ShortLink::signing($token)`). |
 | `App\Http\Controllers\SigningController` | `show` manda `auth` só com `state = sign` e documento liberado (código de acesso/código antigo pelo celular). `finish` valida `code` (`nullable|string|max:12`). `tokenSend` (`POST /assinar/{token}/token/enviar`, `signing.token.send`): 404 sem token/celular, `RuntimeException` → 422 com a mensagem. `identityCapture` (`POST /assinar/{token}/documento-pessoal`, `signing.identity.store`, `throttle:signing-proof` além do `throttle:signing`): 404 se a forma não é `document`; valida `side`, `document_type`, `image` (`image/jpeg|png`, até 8 MB e até `IDENTITY_MAX_SIDE` = 4000 px por lado, medidas lidas do cabeçalho pela regra `dimensions` antes de o GD abrir a imagem) e `meta` (JSON até 6000); `assertCanAct`; sem o aceite do termo (`consent_at`), 422 em `consent` ("Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento."). `qrCode` (`GET /assinar/{token}/qrcode`, `signing.qrcode`): SVG do link curto pessoal (`TCPDF2DBarcode`, `QRCODE,M`), só com a forma `document`, `state = sign` e documento liberado. |
-| `App\Services\Identity\IdDocumentService` | `capture()` (abaixo), `looksLikeDocument()`, `read()` (decifra), `forget()` (apaga os registros na hora e os arquivos só depois do commit de quem chamou, por `DB::afterCommit`: numa correção desfeita, o registro volta com a foto). Constantes: `MAX_ATTEMPTS` = 30 tentativas por signatário e hora (`RateLimiter` `identity-capture:{id}`, aceitas ou recusadas), `MAX_WIDTH` = 1600, `OCR_WIDTH` = 1800 (este, só na selfie); da conferência mínima, `DARK_BELOW` = 40, `BLUR_MAX` = 0,48, `BLUR_MAX_RELAXED` = 0,56 depois de `BLUR_STRIKES` = 2 recusas por desfoque do lado (contagem `identity-blur:{id}:{lado}` no cache, 1 hora, zerada quando a foto do lado é aceita), `FILL_COVERAGE` = 8 e `FILL_DENSITY` = 0,04. |
-| `App\Services\Identity\ImageAnalyzer` | Na selfie e, desde 02/12/2026, na conferência mínima do documento. GD puro, sobre a imagem reduzida a 360 px: luminosidade, contraste, nitidez (variância do laplaciano), reflexo (fração ≥ 250), densidade de bordas, lados retos do cartão nas faixas das margens (`cardSides`; com `$tolerant`, o critério do navegador, usado no documento) e `coverage` (partes de 12, numa grade 4 × 3, com bordas fortes em ao menos 1% dos pixels). `blur()`: desfoque de 0 a 1 pela métrica de Crété-Roffet et al. (2007), a mesma do `skimage.measure.blur_effect`, na área interna do recorte reduzido a 480 px (`BLUR_WIDTH`, sem ampliar), com a média de 11 px (`BLUR_FILTER`). Mesmo critério do navegador (`edge`, `blurEffect`). |
+| `App\Services\Identity\IdDocumentService` | `capture()` (abaixo), `looksLikeDocument()`, `read()` (decifra), `forget()` (apaga os registros na hora e os arquivos só depois do commit de quem chamou, por `DB::afterCommit`: numa correção desfeita, o registro volta com a foto). Constantes: `MAX_ATTEMPTS` = 30 tentativas por signatário e hora (`RateLimiter` `identity-capture:{id}`, aceitas ou recusadas), `MAX_WIDTH` = 1600, `OCR_WIDTH` = 1800 (este, só na selfie); da conferência mínima, `LIGHT_MIN` = 48, `BLUR_MAX` = 0,48, `BLUR_MAX_RELAXED` = 0,56 e a forma tolerante (`hasDocument`) depois de `STRIKES` = 2 recusas pelo mesmo motivo do lado (contagens `identity-blur:{id}:{lado}` e `identity-shape:{id}:{lado}` no cache, 1 hora, zeradas quando a foto do lado é aceita), `FILL_COVERAGE` = 8 e `FILL_DENSITY` = 0,04. |
+| `App\Services\Identity\ImageAnalyzer` | Na selfie e, desde 02/12/2026, na conferência mínima do documento. GD puro, sobre a imagem reduzida a 360 px: luminosidade, `light` (o ponto claro da foto, percentil 97), contraste, nitidez (variância do laplaciano), reflexo (fração ≥ 250), densidade de bordas, lados retos do cartão junto às margens (`sides`; com `$tolerant`, o critério do navegador, usado no documento, em duas faixas: 24% da foto e, para o texto de dentro não esconder a borda, 15,5%), `faintSides()` (as bordas fracas do documento gasto ou da cor da mesa) e `coverage` (partes de 12, numa grade 4 × 3, com bordas fortes em ao menos 1% dos pixels). `blur()`: desfoque de 0 a 1 pela métrica de Crété-Roffet et al. (2007), a mesma do `skimage.measure.blur_effect`, na área interna do recorte reduzido a 480 px (`BLUR_WIDTH`, sem ampliar), com a média de 11 px (`BLUR_FILTER`). Mesmo critério do navegador (`edge`, `blurEffect`). |
 | `App\Services\Identity\TesseractOcr` | Só na selfie, como extra, desde 16/11/2026. `available()`: `tesseract --list-langs` com `por` (cache `identity.tesseract.available`, 10 min). `read()`: `-l por --oem 1 --psm 11` (texto esparso), `OMP_THREAD_LIMIT=1`, timeout 40 s; falha = texto vazio. Binário em `config('services.tesseract.binary')` (padrão `tesseract`; sem entrada em `config/services.php`). |
 | `App\Services\Identity\IdDocumentClassifier` | Só na selfie desde 16/11/2026 (o lado calculado não é mais usado). `classify($text)`: marcadores oficiais normalizados (`MARKERS`: texto, peso, lado, tipo; ex.: "REPUBLICA FEDERATIVA DO BRASIL", "CARTEIRA NACIONAL DE HABILITACAO", "REGISTRO GERAL", "CARTEIRA DE IDENTIDADE", "DETRAN", "ORDEM DOS ADVOGADOS DO BRASIL"), com tolerância a erro de leitura nos longos (Levenshtein ≤ 1/7), MRZ (`td1` "IBRA" = verso da CIN, `td3` passaporte, genérica), datas e CPF. Documento = MRZ ou marcadores fortes suficientes (`strong ≥ 3` e `score ≥ 5`, ou `strong ≥ 2` e `score ≥ 6`); lado quando um supera o outro por 2; tipo pela soma dos pesos. Não guarda nem devolve o texto, só os marcadores. |
 | `App\Services\Pdf\PdfService` | `renderFinal($envelope, $completedAt, $icp)`: os documentos (com o carimbo do envelope numa caixa no canto inferior esquerdo de cada página, `stamp()`, quando `envelope_id_stamping`, e os campos de envelopes antigos) e, no fim, as páginas da trilha (`trail()`, DomPDF importado página a página pelo FPDI). `certificate()`: o comprovante de conclusão (mesmo template, modo `certificate`). `layout()`: DomPDF A4 com a fonte da trilha em subconjunto (`resources/fonts`, cache em `storage/fonts`) e "Página X de Y da trilha" / "do comprovante" no rodapé. `CompletionService` usa o mesmo `$completedAt` no último item do log e em `envelopes.completed_at` e, com o selo ICP-Brasil ativo, assina o documento com o certificado da operadora antes do SHA-256 (`SealService::sealDocument`; ver `docs/integracoes/selo-icp-brasil.md`). |
@@ -107,7 +107,7 @@ Preparar e opcional na API (padrão desligado, para não mudar integrações exi
 | `resources/js/Pages/Envelopes/Prepare.vue` | Por destinatário que assina: **Forma de autenticação** em lista com ícones, à direita do cartão (`Components/AuthMethodList.vue`, 28/11/2026): **Autenticação padrão** (link, assinatura, códigos por e-mail, SMS e WhatsApp) e **Autenticação avançada** (documento pessoal e selfie), em caixas de seleção: várias formas por pessoa (28/11/2026), com o link pessoal só sozinho e um código por pessoa (`toggleAuth`, as mesmas regras de `Recipient::normalizeAuth`); quem entra agora começa com o **Link pessoal**; a forma indisponível não aparece (08/12/2026, `authVisible`: desligada na plataforma ou na conta, sem cota, ou o código por e-mail com o envio pelo celular), e ficam só a que falta no plano (desativada, "(no plano Team)") e a já escolhida ("(indisponível)", para dar para desmarcar), com o motivo na dica do ícone de informação (`authTooltip`), sem texto de resumo embaixo. Token com forma de envio e-mail mostra o celular ao lado ("Celular que recebe o token…"); com WhatsApp/SMS usa o mesmo número. Sem forma gravada (rascunho/modelo antigo) sugere o token equivalente a `whatsapp_auth`/`sms_auth`, senão `signature`; o salvamento sempre manda `whatsapp_auth`/`sms_auth` = `false`. Botão do topo: "Enviar para assinatura" / "Enviar correções" / "Salvar modelo" (abaixo de 640 px, "Enviar"/"Salvar"). |
 | `resources/js/Pages/Signing/Show.vue` | Termo com o parágrafo da forma; botão **Assinar** no topo e na barra "Pronto para assinar?" (dica por forma); `viewer` e envelopes antigos seguem com **Concluir** e, havendo campos, `Iniciar`/`Próximo`. Manuscrita: `SignatureAdopt` com `modes=['draw']` ("Assinatura manuscrita") e conclui em seguida. Token: janela "Assinar com token por SMS/pelo WhatsApp", envio automático ao abrir, "Reenviar código" após o `resend_in`, **Confirmar e assinar**. Documento: `IdDocumentCapture`; com a frente e o verso já aceitos (janela fechada antes de concluir ou fotos tiradas no celular), **Assinar** conclui direto, mas com a rubrica pendente abre a janela em "Documento reconhecido", com as iniciais junto do botão final. |
 | `resources/js/Components/Signing/IdDocumentCapture.vue` | Etapas `intro` (tipo do documento, dicas, **Abrir a câmera**, **Continuar no celular** fora do celular), `camera`, `checking`, `turn` ("Frente reconhecida"), `done` (miniaturas, **Fotografar de novo**, **Concluir assinatura**), `error` (textos de ajuda por erro da câmera), a foto recusada pelo servidor (mensagem em vermelho, **Tentar de novo** e, no computador, **Continuar no celular**, desde 02/12/2026) e `handoff` (QR Code + link; `router.reload({ only: ['auth', 'state', 'envelope'] })` a cada 4 s: com a assinatura concluída no celular, o computador já mostra os downloads e o documento; com só a frente tirada no celular, a câmera do computador continua pelo verso). Câmera parada ao esconder a aba e reaberta pelo **Tentar de novo** e pelo verso (`retry()`), inclusive quando a aba ficou escondida durante "Verificando o documento…"; uma abertura de câmera por vez (`start()`); Esc fecha. Ao fechar, `Signing/Show.vue` recarrega `auth`, `state` e `envelope`. |
-| `resources/js/lib/idCapture.ts` | Câmera, análise ao vivo (com `blurEffect`, a mesma medida de desfoque do servidor), rajada e recorte (abaixo). |
+| `resources/js/lib/idCapture.ts` | Câmera, análise ao vivo (do recorte que seria enviado, com as contas do servidor: `measureShot` e `blurEffect`), rajada e recorte (abaixo). |
 | `resources/js/Pages/Envelopes/Show.vue` | Forma de autenticação de cada destinatário e **Ver documento pessoal** (janela com frente e verso, tipo, data e SHA-256; imagens pela rota `envelopes.identity`). O botão só aparece quando o servidor manda `identity_documents`: remetente ou administrador, fora do "acessar como". |
 | `resources/js/Components/SignatureAdopt.vue` | Prop `modes` (só `draw` esconde iniciais e abas). |
 
@@ -126,12 +126,12 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 - **Análise ao vivo** a cada ~120 ms numa versão de 320 px da moldura com 15% de folga: densidade de bordas (há
   documento?), lados retos junto às linhas (≥ 2 de 4, ou o documento preenchendo a moldura com conteúdo: o verso claro
   da CNH/CIN sobre mesa clara quase não mostra borda), conteúdo espalhado (`coverage`, partes de 12), documento longe
-  (bordas bem para dentro), luz, reflexo e movimento (grade 32×20); e o desfoque do recorte que seria enviado, pela
-  mesma medida do servidor (`FrameAnalyzer.blur`, 480 px; ~4 ms por quadro num servidor, desde 02/12/2026, no lugar da
-  variância do laplaciano). Limites tolerantes de propósito (`LIVE`), para quem tem pouca prática com a câmera, e um
-  pouco mais exigentes que os do servidor (desfoque até 0,45 contra 0,48; luz a partir de 45 contra 40; conteúdo em 9
-  partes contra 8), para o quadro
-  verde não ser recusado depois. Mensagens na ordem do que mais atrapalha (`guidance`). A moldura fica verde com o
+  (bordas bem para dentro), reflexo e movimento (grade 32×20); e o próprio recorte que seria enviado, com as contas do
+  servidor (`FrameAnalyzer.shot`: luz, forma e desfoque; cerca de 5 ms a mais por quadro). **Verde na página é aceito no
+  servidor** (23/12/2026): o que se vê em volta da moldura não vai na foto, então a forma precisa aparecer também no
+  recorte. Limites tolerantes de propósito (`LIVE`), para quem tem pouca prática com a câmera, e um pouco mais exigentes
+  que os do servidor (desfoque até 0,45 contra 0,48; luz a partir de 52 contra 48; conteúdo em 9 partes contra 8; bordas
+  um pouco mais fortes, `SHOT_PEAK`). Mensagens na ordem do que mais atrapalha (`guidance`). A moldura fica verde com o
   quadro bom ("Documento detectado: toque em Tirar a foto"), mas **não há captura automática**: a foto só sai quando a
   pessoa toca em **Tirar a foto** (`meta.auto` sempre `false`). O botão fica liberado com o quadro bom ou depois de 3 s.
 - **Rajada** (02/12/2026, como a captura de vários quadros dos fornecedores de verificação de identidade): ao toque,
@@ -155,12 +155,15 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 2. Lê a imagem com GD (só o arquivo que não abre como imagem volta, com "Não conseguimos ler a foto. Tente de novo.")
    e reduz a 1600 px de largura.
 3. **Conferência mínima** (02/12/2026), nesta ordem, com a mensagem e o motivo (`reason`) da recusa:
-   - **escura**: luminosidade média da área interna abaixo de 40 (`dark`): "A foto ficou escura. Procure um lugar
-     mais iluminado e tente de novo.";
-   - **sem a forma de um documento** (`looksLikeDocument`): nem 2 bordas retas do cartão junto às margens do recorte
-     (critério tolerante do navegador), nem conteúdo forte em 8 das 12 partes da moldura com 4% de bordas fortes
-     (documento maior que a moldura) (`no_document`): "Não encontramos um documento na foto. Encaixe o documento
-     inteiro na moldura e tente de novo.";
+   - **escura**: o ponto claro da área interna (percentil 97 da luz) abaixo de 48 (`dark`): "A foto ficou escura. Procure
+     um lugar mais iluminado e tente de novo.". Não é a média da foto: a capa do passaporte e a carteira preta são escuras
+     com qualquer luz (23/12/2026);
+   - **sem a forma de um documento** (`hasDocument`): nem 2 bordas retas do cartão junto às margens do recorte (critério
+     tolerante do navegador), nem conteúdo forte em 8 das 12 partes da moldura com 4% de bordas fortes (documento maior
+     que a moldura) (`no_document`): "Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente
+     de novo.". Depois de 2 recusas por isso do mesmo lado na mesma hora, valem também o cartão no meio da moldura, com ao
+     menos 3 lados e algo escrito dentro (`hasCard`: o documento longe), e duas bordas fracas (`faintSides`: o gasto ou da
+     cor da mesa). Parede, mesa lisa, tecido liso, mancha de luz e foto preta continuam voltando;
    - **borrada**: desfoque acima de 0,48, ou de 0,56 depois de 2 recusas por desfoque do mesmo lado na mesma hora
      (`blur`): "A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.".
 
@@ -175,7 +178,7 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
    remetente anulado ou corrigido. Aí a foto nova não entra (422 em `envelope`), e a que foi assinada fica como estava.
 5. Foto recusada (que não abre ou que não passa na conferência): nada é guardado e a **trilha do envelope não muda**;
    o log do app registra (nível `warning`) "Documento pessoal recusado na assinatura." com `recipient`, `side`,
-   `reason` e as medidas (`brightness`, `sides`, `coverage`, `density`, `blur`, `blur_max` e as demais), sem imagem:
+   `reason` e as medidas (`light`, `sides`, `coverage`, `density`, `blur`, `blur_max` e as demais), sem imagem:
    é por essas linhas que os limites se ajustam com fotos reais.
 
 ## Conferência mínima da foto (02/12/2026)
@@ -210,6 +213,19 @@ sem gravar, exibir ou copiar nenhuma imagem (saíram só as medidas). As 34 de d
 com 0,10 a 0,39 de bordas fortes). Uma delas ficou exatamente no mínimo de então (10 partes), que por isso baixou para
 8 sem mudar nenhum veredito dos negativos sintéticos. As 4 que não eram documento voltam: 2 escuras (luminosidade 4 e
 31, lente tapada) e 2 sem a forma de um documento (imagens lisas, sem nenhuma borda).
+
+**Revisão dos limites** (23/12/2026), com 1.057 cenas desenhadas de documentos fictícios (RG, CNH e passaporte, fechados e
+abertos, sobre 11 fundos, com luz, giro, distância, dedos e desfoque) e 315 fotos do que não é documento (parede, mesa,
+tecido, granito, mão, rosto, foto preta):
+
+| | Antes | Depois |
+|---|---|---|
+| Documento aceito na 1ª foto | 860 de 1.057 | 876 de 1.057 |
+| Documento aceito até a 3ª foto | 881 de 1.057 | 962 de 1.057 |
+| Moldura verde e foto recusada | 26 de 758 | 0 de 737 |
+| Documento escuro com boa ou pouca luz (capa de passaporte, carteira preta) | 7 de 32 | 29 de 32 |
+| O que não é documento e passa pelo conteúdo espalhado (limitação conhecida), na 1ª foto | 23 de 315 | os mesmos 23 |
+| O mesmo, na 3ª foto | 28 de 315 | os mesmos 28 |
 
 ## Infraestrutura
 
@@ -256,9 +272,10 @@ com 0,10 a 0,39 de bordas fortes). Uma delas ficou exatamente no mínimo de ent�
 
 - Sem comparação facial nem validação dos dados do documento (decisão de produto).
 - Conferência mínima (decisão de 02/12/2026): outro objeto retangular com conteúdo (cartão, janela, teclado) passa, e
-  o mesmo lado duas vezes ou o verso no lugar da frente também. Um documento só com texto fino sobre fundo liso, muito
-  borrado, pode passar: quando o texto some, a medida de desfoque lê o ruído da foto como detalhe (erra para o lado
-  tolerante). A tela continua dizendo "Frente reconhecida" e "Documento reconhecido".
+  o mesmo lado duas vezes ou o verso no lugar da frente também. O documento claro na mesa clara às vezes só entra na
+  terceira tentativa. Um documento só com texto fino sobre fundo liso, muito borrado, pode passar: quando o texto some, a
+  medida de desfoque lê o ruído da foto como detalhe (erra para o lado tolerante). A tela continua dizendo "Frente reconhecida" e
+  "Documento reconhecido".
 - Fotos aceitas de quem recusou e de envelopes anulados ou expirados continuam guardadas (o remetente e os
   administradores as veem). Apagá-las quando o processo termina sem assinatura é decisão de produto e jurídica
   (`docs/pendencias.md`).

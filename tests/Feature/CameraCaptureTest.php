@@ -9,6 +9,8 @@ use App\Models\Recipient;
 use App\Models\RecipientAttachment;
 use App\Models\User;
 use App\Services\Identity\FaceDetector;
+use App\Services\Identity\IdDocumentService;
+use App\Services\Identity\ImageAnalyzer;
 use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
@@ -60,12 +62,47 @@ class CameraCaptureTest extends TestCase
         return imagecreatefromjpeg(base_path("tests/Fixtures/camera/{$name}.jpg"));
     }
 
+    /** A mesma cena com $part da luz. */
+    protected function dim(GdImage $img, float $part): GdImage
+    {
+        imagecopymerge($img, imagecreatetruecolor(imagesx($img), imagesy($img)), 0, 0, 0, 0, imagesx($img), imagesy($img), (int) round(100 * (1 - $part)));
+
+        return $img;
+    }
+
     protected function jpeg(GdImage $img): string
     {
         ob_start();
         imagejpeg($img, null, 90);
 
         return (string) ob_get_clean();
+    }
+
+    /** O que não é documento, no tamanho do recorte: a luz de cada ponto sai de $light(x, y). */
+    protected function scene(\Closure $light, int $w = 480, int $h = 302): GdImage
+    {
+        mt_srand(3);
+        $img = imagecreatetruecolor($w, $h);
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $v = (int) max(0, min(255, $light($x, $y) + mt_rand(-2, 2)));
+                imagesetpixel($img, $x, $y, ($v << 16) | ($v << 8) | $v);
+            }
+        }
+
+        return $img;
+    }
+
+    /** @return array<string, GdImage> */
+    protected function empties(): array
+    {
+        return [
+            'parede lisa' => $this->scene(fn ($x, $y) => 205 + $x / 40),
+            'mesa de madeira' => $this->scene(fn ($x, $y) => 170 + 9 * sin($y / 4 + 2 * sin($x / 90)) + 5 * sin($y / 11 + $x / 200)),
+            'toalha de tecido' => $this->scene(fn ($x, $y) => 95 + 6 * sin($x / 1.3) + 6 * sin($y / 1.3)),
+            'luz forte na mesa' => $this->scene(fn ($x, $y) => 70 + 170 * exp(-(($x - 200) ** 2 / 9000 + ($y - 130) ** 2 / 4000))),
+            'foto preta' => $this->scene(fn () => 5),
+        ];
     }
 
     /** Cartão claro, com linhas de texto, sobre a mesa escura. */
@@ -89,6 +126,57 @@ class CameraCaptureTest extends TestCase
             'side' => $side, 'document_type' => $type, 'image' => UploadedFile::fake()->createWithContent('foto.jpg', $this->jpeg($photo)),
             'meta' => json_encode($meta + ['source' => 'camera'] + ($side === 'selfie' ? ['guides' => self::GUIDES] : [])),
         ], ['Accept' => 'application/json']);
+    }
+
+    /** Envia a mesma foto até ser aceita, no máximo $times vezes. @return list<string> o motivo de cada recusa, ou "aceita" */
+    protected function insist(string $token, string $side, GdImage $photo, int $times): array
+    {
+        $answers = [];
+        while (count($answers) < $times && end($answers) !== 'aceita') {
+            $res = $this->send($token, $side, $photo)->assertOk();
+            $answers[] = $res->json('accepted') ? 'aceita' : $res->json('reason');
+        }
+
+        return $answers;
+    }
+
+    // ---------------------------------------------------------------- documento pessoal
+
+    public function test_document_with_text_close_to_its_border_is_found_as_in_the_green_frame(): void
+    {
+        [, , $token] = $this->link('document');
+        $this->assertSame(['aceita'], $this->insist($token, 'front', $this->image('rg_aberto_madeira_clara'), 1));
+    }
+
+    public function test_worn_document_passes_after_two_refusals_of_the_same_side(): void
+    {
+        [, $r, $token] = $this->link('document');
+        $worn = $this->image('rg_gasto_mesa_branca');
+        $this->assertSame('Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', $this->send($token, 'front', $worn)->json('message'));
+        $this->assertSame(['no_document', 'aceita'], $this->insist($token, 'front', $worn, 4));
+        $this->assertNull(Cache::get("identity-shape:{$r->id}:front"), 'a conta zera com a foto aceita');
+        $this->assertSame(['no_document', 'no_document', 'aceita'], $this->insist($token, 'back', $worn, 4), 'cada lado tem a própria conta');
+    }
+
+    public function test_what_is_not_a_document_is_refused_however_much_the_person_insists(): void
+    {
+        foreach ($this->empties() as $what => $photo) {
+            [, , $token] = $this->link('document');
+            $this->assertNotContains('aceita', $this->insist($token, 'front', $photo, 4), $what);
+        }
+        $this->assertSame(0, IdentityDocument::count());
+    }
+
+    public function test_dark_document_in_good_light_is_not_a_dark_photo(): void
+    {
+        [, , $token] = $this->link('document');
+        $this->assertSame(['aceita'], $this->insist($token, 'back', $this->image('capa_passaporte'), 1));
+        $this->assertSame(['aceita'], $this->insist($token, 'back', $this->dim($this->image('capa_passaporte'), 0.7), 1));
+
+        // Sem luz de verdade, volta sempre: o documento claro e o escuro.
+        foreach (['capa_passaporte' => 0.4, 'rg_aberto_madeira_clara' => 0.17] as $name => $light) {
+            $this->assertSame(['dark', 'dark', 'dark'], $this->insist($token, 'front', $this->dim($this->image($name), $light), 3), $name);
+        }
     }
 
     // ---------------------------------------------------------------- selfie com documento
@@ -226,6 +314,26 @@ class CameraCaptureTest extends TestCase
     }
 
     // ---------------------------------------------------------------- a página (tests/Browser/camera.spec.ts confere na tela)
+
+    /** Número de um limite escrito na página ("minLight: 52" ou "const MIN_SIDE = 380"). */
+    protected function onPage(string $file, string $name): float
+    {
+        $this->assertSame(1, preg_match('/\b'.$name.'(?::| =) ([\d.]+)/', (string) file_get_contents(resource_path("js/lib/{$file}.ts")), $m), "{$file}.ts: {$name}");
+
+        return (float) $m[1];
+    }
+
+    public function test_green_frame_asks_for_a_little_more_than_the_server(): void
+    {
+        $this->assertGreaterThan(IdDocumentService::LIGHT_MIN, $this->onPage('idCapture', 'minLight'));
+        $this->assertGreaterThan(IdDocumentService::FILL_COVERAGE, $this->onPage('idCapture', 'fillCoverage'));
+        $this->assertGreaterThanOrEqual(IdDocumentService::FILL_DENSITY, $this->onPage('idCapture', 'fillDensity'));
+        $this->assertLessThan(IdDocumentService::BLUR_MAX, $this->onPage('idCapture', 'maxBlur'));
+        $this->assertGreaterThan(ImageAnalyzer::TOLERANT[1], $this->onPage('idCapture', 'SHOT_PEAK'));
+        // O mesmo recorte, do mesmo jeito.
+        $this->assertSame((float) ImageAnalyzer::WIDTH, $this->onPage('idCapture', 'SHOT_WIDTH'));
+        $this->assertStringContainsString('const BANDS = ['.implode(', ', ImageAnalyzer::BANDS).'];', (string) file_get_contents(resource_path('js/lib/idCapture.ts')));
+    }
 
     public function test_every_capture_screen_keeps_a_way_out(): void
     {

@@ -20,9 +20,9 @@ use Illuminate\Support\Str;
  * Autenticação por documento pessoal: recebe a foto da frente ou do verso tirada pela câmera do navegador (sem
  * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura), confere o
  * mínimo e a guarda cifrada, sem os metadados do arquivo. O mínimo (decisão de 02/12/2026): luz, a forma de um
- * documento na moldura e a nitidez, com limites tolerantes. O texto não é lido (desde 16/11/2026: o reconhecimento pelo
- * texto impresso recusava documentos reais, como o verso da CNH), nem o lado, o tipo ou a foto repetida. Não verifica a
- * identidade da pessoa.
+ * documento na moldura e a nitidez, com limites tolerantes, que afrouxam depois de duas recusas pelo mesmo motivo. O
+ * texto não é lido (desde 16/11/2026: o reconhecimento pelo texto impresso recusava documentos reais, como o verso da
+ * CNH), nem o lado, o tipo ou a foto repetida. Não verifica a identidade da pessoa.
  *
  * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
  * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (CardFinder: o
@@ -41,8 +41,12 @@ class IdDocumentService
     /** Largura usada no OCR (texto pequeno dos documentos precisa de ~10 px por letra). */
     public const OCR_WIDTH = 1800;
 
-    /** Documento: luminosidade média da área interna abaixo disso é foto escura (lente tapada, quarto apagado). */
-    public const DARK_BELOW = 40;
+    /**
+     * Foto escura (lente tapada, quarto apagado): o ponto claro dela (ImageAnalyzer: `light`, percentil 97) abaixo disso.
+     * Documento claro num quarto escuro fica até 44; documento preto com pouca luz, a partir de 61. Não é a média: a capa
+     * do passaporte e a carteira preta são escuras com qualquer luz.
+     */
+    public const LIGHT_MIN = 48;
 
     /**
      * Documento: desfoque máximo (ImageAnalyzer::blur, 0 a 1). Calibrado com documentos fictícios do conjunto público
@@ -52,12 +56,13 @@ class IdDocumentService
     public const BLUR_MAX = 0.48;
 
     /**
-     * Documento: desfoque máximo depois de BLUR_STRIKES recusas por desfoque do mesmo lado na mesma hora (câmera que
-     * não foca de perto): passa a foto um pouco borrada, com o texto grande legível, e só recusa a que não mostra nada.
+     * Documento: desfoque máximo depois de STRIKES recusas por desfoque do mesmo lado (câmera que não foca de perto):
+     * passa a foto um pouco borrada, com o texto grande legível, e só recusa a que não mostra nada.
      */
     public const BLUR_MAX_RELAXED = 0.56;
 
-    public const BLUR_STRIKES = 2;
+    /** Recusas pelo mesmo motivo (e do mesmo lado) na mesma hora antes de o limite afrouxar: ninguém fica preso na câmera. */
+    public const STRIKES = 2;
 
     /**
      * Documento maior que a moldura (bordas do cartão por fora): partes da moldura com conteúdo (de 12) e bordas fortes.
@@ -67,6 +72,11 @@ class IdDocumentService
     public const FILL_COVERAGE = 8;
 
     public const FILL_DENSITY = 0.04;
+
+    /** Documento procurado no meio da foto (hasCard): proporção da moldura da página e os tamanhos dela, em partes da foto. */
+    public const FRAME_RATIO = 1.586;
+
+    public const FRAME_PARTS = [1.0, 0.7, 0.5];
 
     /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
     public const SELFIE_SHARPNESS_MIN = 12;
@@ -109,9 +119,10 @@ class IdDocumentService
 
     /**
      * Confere o mínimo e guarda a foto do lado informado (substitui a anterior do mesmo lado). Volta a foto escura, a
-     * que não tem a forma de um documento (looksLikeDocument) e a borrada; o texto, o lado e a foto repetida não são
-     * conferidos. O limite de desfoque afrouxa depois de BLUR_STRIKES recusas por desfoque do mesmo lado, para a câmera
-     * que não foca de perto não travar a assinatura. O limite de tentativas continua, contra abuso.
+     * que não tem a forma de um documento (hasDocument) e a borrada; o texto, o lado e a foto repetida não são
+     * conferidos. A forma e o desfoque afrouxam depois de STRIKES recusas pelo mesmo motivo no mesmo lado, para a câmera
+     * que não foca de perto e o documento gasto na mesa clara não travarem a assinatura. O limite de tentativas continua,
+     * contra abuso.
      *
      * @param  array<string, mixed>  $client  dados da captura informados pelo navegador (câmera, resolução, medidas)
      * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
@@ -146,40 +157,79 @@ class IdDocumentService
             $img = imagescale($img, self::MAX_WIDTH, -1, IMG_BICUBIC) ?: $img;
         }
 
-        $strikes = "identity-blur:{$r->id}:{$side}";
+        [$blurred, $shapeless] = ["identity-blur:{$r->id}:{$side}", "identity-shape:{$r->id}:{$side}"];
         $quality = $this->analyzer->analyze($img, tolerant: true) + [
             'blur' => $this->analyzer->blur($img),
-            'blur_max' => (int) Cache::get($strikes, 0) >= self::BLUR_STRIKES ? self::BLUR_MAX_RELAXED : self::BLUR_MAX,
+            'blur_max' => $this->insisted($blurred) ? self::BLUR_MAX_RELAXED : self::BLUR_MAX,
         ];
         $problem = match (true) {
-            $quality['brightness'] < self::DARK_BELOW => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
-            ! $this->looksLikeDocument($quality) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document'],
-            $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur'],
+            $quality['light'] < self::LIGHT_MIN => ['A foto ficou escura. Procure um lugar mais iluminado e tente de novo.', 'dark'],
+            ! $this->hasDocument($img, $quality, $this->insisted($shapeless)) => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura e tente de novo.', 'no_document', $shapeless],
+            $quality['blur'] > $quality['blur_max'] => ['A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.', 'blur', $blurred],
             default => null,
         };
         if ($problem) {
-            if ($problem[1] === 'blur') {
-                Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
-            }
-
-            return $this->reject($r, $side, $problem[0], $problem[1], $quality);
+            return $this->reject($r, $side, $problem[0], $problem[1], $quality, strikes: $problem[2] ?? null);
         }
-        Cache::forget($strikes);
 
-        return $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client, origin: $origin);
+        $result = $this->store($r, $side, $type, $img, $quality, $this->emptyVerdict(), $client, origin: $origin);
+        Cache::forget($blurred);
+        Cache::forget($shapeless);
+
+        return $result;
+    }
+
+    /**
+     * Já foram STRIKES recusas por este motivo na última hora? O limite dele afrouxa. A conta zera com a foto aceita.
+     */
+    protected function insisted(string $strikes): bool
+    {
+        return (int) Cache::get($strikes, 0) >= self::STRIKES;
+    }
+
+    /**
+     * Há um documento na foto? A forma dele na moldura (looksLikeDocument). $relaxed: depois de STRIKES recusas, vale também
+     * o documento no meio da moldura (longe) e o que mostra só duas bordas fracas (gasto ou da cor da mesa).
+     *
+     * @param  array{sides: int, coverage: int, density: float}  $quality
+     */
+    protected function hasDocument(GdImage $img, array $quality, bool $relaxed): bool
+    {
+        return $this->looksLikeDocument($quality)
+            || ($relaxed && ($this->hasCard($img) || $this->analyzer->faintSides($img) >= 2));
     }
 
     /**
      * A forma de um documento na moldura: ao menos 2 bordas retas do cartão junto às linhas dela (um canto ou dois
      * lados paralelos) ou, com o documento maior que a moldura (bordas por fora), conteúdo forte em quase toda ela. Não
      * lê o documento: outro objeto retangular também passa (decisão de 02/12/2026); tela preta, parede, teto, rosto, dedo
-     * na lente ou mesa vazia, não.
+     * na lente ou mesa vazia, não. A moldura da página só fica verde com esta mesma conta (documentShape em idCapture.ts).
      *
      * @param  array{sides: int, coverage: int, density: float}  $q
      */
     protected function looksLikeDocument(array $q): bool
     {
         return $q['sides'] >= 2 || ($q['coverage'] >= self::FILL_COVERAGE && $q['density'] >= self::FILL_DENSITY);
+    }
+
+    /**
+     * Um cartão no meio da foto: ao menos 3 lados dele e algo escrito dentro, num recorte com a proporção da moldura, em três
+     * tamanhos. Rosto, mão e canto de mesa mostram no máximo dois lados; mancha de luz e papel em branco não têm nada dentro.
+     */
+    protected function hasCard(GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        foreach (self::FRAME_PARTS as $part) {
+            $fw = (int) ($part * min($w, self::FRAME_RATIO * $h));
+            $fh = (int) ($fw / self::FRAME_RATIO);
+            $crop = imagecrop($img, ['x' => intdiv($w - $fw, 2), 'y' => intdiv($h - $fh, 2), 'width' => $fw, 'height' => $fh]);
+            $inside = $crop ? $this->analyzer->analyze($crop, tolerant: true) : null;
+            if ($inside && $inside['sides'] >= 3 && $inside['coverage'] > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -430,6 +480,7 @@ class IdDocumentService
         Cache::forget("identity-selfie-card:{$r->id}");
         foreach (array_keys(IdentityDocument::SIDES) as $side) {
             Cache::forget("identity-blur:{$r->id}:{$side}");
+            Cache::forget("identity-shape:{$r->id}:{$side}");
         }
     }
 
@@ -547,15 +598,19 @@ class IdDocumentService
 
     /**
      * Foto recusada: nada é guardado e a trilha do envelope não muda (as tentativas não são prova de nada). O log do
-     * app registra só as medidas, sem imagem nem texto lido, para ajustar os limites com fotos reais.
+     * app registra só as medidas, sem imagem nem texto lido, para ajustar os limites com fotos reais. $strikes: a conta de
+     * recusas deste motivo (insisted).
      *
      * @param  array<string, mixed>  $details
      */
-    protected function reject(Recipient $r, string $side, string $message, string $reason, array $details = [], bool $log = true): array
+    protected function reject(Recipient $r, string $side, string $message, string $reason, array $details = [], bool $log = true, ?string $strikes = null): array
     {
+        if ($strikes) {
+            Cache::put($strikes, (int) Cache::get($strikes, 0) + 1, now()->addHour());
+        }
         if ($log) {
             Log::warning('Documento pessoal recusado na assinatura.', ['recipient' => $r->id, 'side' => $side, 'reason' => $reason]
-                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'coverage', 'blur', 'blur_max', 'ocr', 'face', 'card'])->all());
+                + collect($details)->only(['light', 'brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'coverage', 'blur', 'blur_max', 'ocr', 'face', 'card'])->all());
         }
 
         return ['accepted' => false, 'side' => $side, 'message' => $message, 'reason' => $reason];
