@@ -158,6 +158,19 @@ class PaymentPageTest extends TestCase
         $this->assertTrue($this->page()['order']['can_replace'], 'o Pix em aberto dá lugar a outra forma na hora');
     }
 
+    /** A página consulta a situação a cada poucos segundos: isso não gasta as tentativas de quem vai pagar de outra forma. */
+    public function test_waiting_for_a_payment_does_not_use_up_the_attempts_to_pay(): void
+    {
+        $order = $this->order($this->admin, 'Team', 'pix')->assertOk()->json('order');
+        for ($i = 0; $i < 20; $i++) {
+            $this->orderStatus($this->admin, $order['id'])->assertOk();
+        }
+        $this->order($this->admin, 'Team', 'boleto')->assertOk()->assertJsonPath('order.method', 'boleto');
+        // Cada um com o próprio limite, que continua valendo.
+        $statuses = array_map(fn () => $this->order($this->admin, 'Team', 'x')->getStatusCode(), range(1, 10));
+        $this->assertSame([422, 429], array_values(array_unique($statuses)));
+    }
+
     // ---------------------------------------------------------------- Plano e cobrança
 
     /** O que Plano e cobrança recebe. @return array<string, mixed> */
