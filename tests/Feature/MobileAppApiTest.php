@@ -191,6 +191,9 @@ class MobileAppApiTest extends TestCase
         $fail = null;
         $send()->assertOk()->assertJsonPath('data.id', $envelope->id);
         $this->assertSame(1, Envelope::withoutGlobalScopes()->count());
+        // Quem ficou sem o convite é chamado pela rotina da hora cheia.
+        $this->artisan('envelopes:process-schedules');
+        Mail::assertQueuedCount(1);
     }
 
     public function test_using_a_template_twice_with_the_same_key_sends_one_envelope(): void
