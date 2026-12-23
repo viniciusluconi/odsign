@@ -24,7 +24,7 @@ use RuntimeException;
  * funcionalidades dele, numa assinatura "trial" até o último dia (trial_ends_at, contando o dia em que começou). Assinar
  * (contratação online paga) encerra o teste; sem assinatura, o agendador (billing:trials) avisa os administradores
  * REMIND_DAYS dias antes e, no dia seguinte ao último, devolve a conta ao plano gratuito de entrada (o Starter) se os dias
- * grátis dela ainda estiverem valendo (ele vale só no cadastro, sem renovação). Senão, a conta é suspensa até contratar um
+ * grátis dela ainda estiverem valendo (ele vale só no cadastro, sem renovação). Senão, só o envio para até contratar um
  * plano pago (Account::suspendAwaitingPlan; nada é enviado mesmo antes, Account::trialEnded). Com os dias grátis
  * encerrados não há teste: é contratar um plano pago.
  */
@@ -51,7 +51,7 @@ class TrialService
     public function accountBlocker(Account $account, bool $newAccount = false): ?string
     {
         if ($account->awaitingPlan()) {
-            return 'A conta está suspensa: contrate um plano pago para reativá-la.';
+            return 'Para voltar a enviar, contrate um dos planos pagos.';
         }
         if ($account->status !== 'active') {
             return 'A conta não está ativa.';
@@ -213,7 +213,7 @@ class TrialService
                 $account->update(['plan_id' => $fallback->id]);
             } else {
                 $account->update(['settings' => array_merge($account->settings ?? [], [Account::TRIAL_ENDED => ['plan_id' => $sub->plan_id, 'at' => now()->toIso8601String()]])]);
-                // Sem plano gratuito para voltar: suspensa até contratar (a conta da operação nunca é suspensa).
+                // Sem plano gratuito para voltar: envios parados até contratar (os da conta da operação nunca param).
                 if (! $account->operatorAccount()) {
                     $account->suspendAwaitingPlan('trial');
                 }
@@ -227,7 +227,7 @@ class TrialService
         [$sub, $account, $fallback, $applied] = $result;
         if ($account && $applied) {
             $plan = $sub->plan;
-            ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'conta suspensa até contratar um plano pago'), true);
+            ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'envios parados até contratar um plano pago'), true);
             SendPlanEndNotice::morning('trialEnded', $account, $sub, $fallback);
             // Funil: o teste acabou sem assinatura.
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'teste:'.$sub->id));

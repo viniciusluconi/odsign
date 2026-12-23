@@ -252,10 +252,12 @@ class SuperadminPermissionsTest extends TestCase
         }
         $this->assertSame(0, ActivityLog::where('action', 'impersonate_start')->count());
 
-        // Aguardando um plano pago, o administrador entra (só em Plano e cobrança), e a equipe também; os outros, não.
+        // Só com os envios parados (aqui, à espera de um plano), a conta entra, e a equipe também.
         $client->account->suspendAwaitingPlan('free');
         $sender = User::factory()->role('sender')->create(['account_id' => $client->account_id]);
-        $this->post(route('superadmin.impersonate', $sender))->assertSessionHas('error', 'A conta está suspensa até contratar um plano: só o administrador dela entra.');
+        $this->post(route('superadmin.impersonate', $sender))->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($sender);
+        $this->post(route('impersonate.stop'));
         $this->post(route('superadmin.impersonate', $client))->assertRedirect(route('home'));
         $this->get(route('settings.plan'))->assertOk();
         $this->assertAuthenticatedAs($client);

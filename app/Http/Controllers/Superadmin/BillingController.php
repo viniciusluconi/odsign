@@ -177,8 +177,7 @@ class BillingController extends Controller
             // Avulsa mandada ao Asaas e ainda sem resposta: não se sabe se ela existe lá.
             'unconfirmed' => $p->isUnconfirmed(),
             'order_plan' => $p->subscription?->status === 'pending' ? $p->subscription->plan?->name : null,
-            'suspended_by_billing' => $account?->status === 'suspended' && $account->suspended_at
-                && $account->setting(BillingService::SUSPENSION_MARK) === $account->suspended_at->toIso8601String(),
+            'suspended_by_billing' => (bool) $account?->pausedForDebt(),
         ];
     }
 
@@ -275,7 +274,7 @@ class BillingController extends Controller
         $i->save();
         app(IntegrationConfigurator::class)->apply();
 
-        return back()->with('success', $data['overdue_days'] ? "Suspensão automática após {$data['overdue_days']} dias de atraso." : 'Suspensão automática desligada.');
+        return back()->with('success', $data['overdue_days'] ? "Os envios param após {$data['overdue_days']} dias de atraso." : 'Os envios não param mais por atraso.');
     }
 
     public function reminders(Request $request)

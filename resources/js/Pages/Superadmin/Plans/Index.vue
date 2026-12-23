@@ -299,12 +299,12 @@ const FEATURE_OPTS = [
                             <UiInput id="plan-trial" v-model="form.trial_days" type="number" step="1" :min="paid ? 0 : 1" max="365" :label="paid ? 'Teste grátis (dias)' : 'Duração (dias)'" :error="form.errors.trial_days" />
                             <p v-if="!form.errors.trial_days" class="ods-help mt-1">
                                 <template v-if="!paid">Por quantos dias o plano gratuito vale para a conta, contando o dia do cadastro.</template>
-                                <template v-else>0 = sem teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou é suspensa até contratar.</template>
+                                <template v-else>0 = sem teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou para de enviar envelopes até contratar.</template>
                             </p>
                         </div>
                     </div>
                     <p v-if="!paid" class="ods-detail-summary text-xs text-on-surface-variant">
-                        Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é suspensa e só volta contratando outro plano. O
+                        Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta para de enviar envelopes até contratar outro plano. O
                         plano Interno, da operação, e as contas com cortesia ficam de fora.
                     </p>
                 </section>

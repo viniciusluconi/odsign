@@ -102,7 +102,7 @@ class UserController extends Controller
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                 'timezone' => $user->timezone,
                 'plan' => $user->account?->plan?->name,
-                'account_status' => $user->account?->status,
+                'account_status' => $user->account ? ($user->account->blocked() ? 'suspended' : 'active') : null,
             ],
             'stats' => [
                 'sessions' => DB::table('sessions')->where('user_id', $user->id)->count() + UserDevice::where('user_id', $user->id)->count(),
@@ -153,7 +153,7 @@ class UserController extends Controller
     {
         return [
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
-            'account_id' => $u->account_id, 'account' => $u->account?->name, 'account_suspended' => $u->account?->status === 'suspended',
+            'account_id' => $u->account_id, 'account' => $u->account?->name, 'account_suspended' => (bool) $u->account?->blocked(),
             'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(), 'impersonate_refusal' => ImpersonationController::refusal($u),
         ];
     }

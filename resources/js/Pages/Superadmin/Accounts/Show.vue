@@ -105,11 +105,11 @@ const actions = computed(() => [
     { label: 'Excluir conta', danger: true, action: () => ask(confirmDeleteAccount(props.account)) },
 ]);
 const customLimits = computed(() => Object.values(props.account.custom_limits ?? {}).some((v) => v !== null));
-/** Um aviso só, o mais importante, sobre o que acontece com a conta (suspensa aguardando plano, cancelamento, envios pausados). */
+/** Um aviso só, o mais importante, sobre o que acontece com a conta (envios parados, cancelamento). */
 const planNote = computed<{ tone: 'warning' | 'info'; text: string } | null>(() => {
     const a = props.account;
-    if (a.awaiting_plan) return { tone: 'warning', text: 'Suspensa até contratar um plano pago: o administrador só entra em Plano e cobrança e, ao pagar, a conta volta sozinha.' };
-    if (a.subscription?.canceled_at) return { tone: 'info', text: 'Sem renovação (assinatura inativa no Asaas): o cliente pode desfazer até o último dia. Depois, a conta vai para o plano gratuito, se os dias grátis ainda valerem, ou fica suspensa até contratar um plano.' };
+    if (a.awaiting_plan) return { tone: 'warning', text: 'Envios parados até contratar um plano pago: a conta entra, vê e baixa tudo e, ao pagar, volta a enviar sozinha.' };
+    if (a.subscription?.canceled_at) return { tone: 'info', text: 'Sem renovação (assinatura inativa no Asaas): o cliente pode desfazer até o último dia. Depois, a conta vai para o plano gratuito, se os dias grátis ainda valerem, ou para de enviar até contratar um plano.' };
     if (a.trial_ended && !a.subscription) return { tone: 'warning', text: 'Sem plano gratuito para voltar: envios pausados até a conta assinar.' };
     if (a.free_ended) return { tone: 'warning', text: 'O plano gratuito não renova: envios pausados até a conta contratar um plano pago.' };
     return null;
@@ -147,7 +147,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiBadge v-if="account.plan" tone="info">{{ account.plan }}</UiBadge>
             </template>
             <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-on-surface-variant'">
-                {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
+                {{ account.status === 'suspended' ? account.situation.label : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
             </p>
             <p class="mt-1 text-sm break-words text-on-surface-variant">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · <span class="whitespace-nowrap">{{ account.document }}</span></template></p>
             <p class="mt-0.5 text-xs text-on-surface-variant">Cliente desde {{ formatDate(account.created_at, false) }} · ID {{ account.id }}</p>

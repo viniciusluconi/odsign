@@ -29,8 +29,8 @@ App                          app.odsign.com.br                                  
   `login.app` na sessão do app), `complete` (código de 48
   caracteres, **120 s**, só o hash), `exchange` (confere `BASE64URL(SHA-256(verificador))`, consome uma vez; verificador
   errado não gasta o código), `refusal` (sem conta → `conta`; o Superadmin com conta entra como administrador dela, como no site, e o token fica
-  preso a essa conta; usuário bloqueado; conta aguardando plano ou
-  suspensa: o app segue a regra da API, `isActive`; com a confirmação do celular obrigatória e o celular não confirmado →
+  preso a essa conta; usuário bloqueado; conta
+  suspensa pela equipe: o app segue a regra da API, `isActive`; com a confirmação do celular obrigatória e o celular não confirmado →
   `celular`, como o `EnsurePhoneVerified` do site).
 - `LoginHandoffs::complete` passa a vez para o `AppLogins` quando há login do app pendente: continua valendo "toda
   entrada passa por `LoginHandoffs::complete`".
@@ -46,7 +46,7 @@ App                          app.odsign.com.br                                  
 
 - `api_tokens.kind`: `personal` (Configurações › API e automações, API REST v1) ou `device` (app). `auth.token` aceita só o pessoal
   e `auth.token:device`, só o do aparelho. Configurações › API e automações lista só os pessoais.
-- Conta ou usuário parado com token do aparelho: **403 `{code: inactive}`** (o app mostra "Acesso suspenso" e continua
+- Conta suspensa pela equipe ou usuário bloqueado, com token do aparelho: **403 `{code: inactive}`** (o app mostra "Acesso suspenso" e continua
   conectado); o pessoal segue com 401, como antes.
 - `user_devices`: um por token (nome, modelo, iOS, versão do app, token do APNs e ambiente sandbox/production). Sair
   (`DELETE /api/app/sessions/current`) apaga o token e o aparelho, como a troca da senha faz com os outros aparelhos

@@ -38,7 +38,7 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 | `GET /.well-known/oauth-authorization-server` (RFC 8414) | `issuer` (= `APP_URL`), endpoints, `code_challenge_methods_supported: [S256]`, `authorization_response_iss_parameter_supported: true` |
 | `App\Services\OAuth\OAuthServer` | regras do pedido, do código, da troca, da rotação, da revogação e os escopos (`SCOPES`) |
 | `App\Services\OAuth\OAuthConnections` | conectar e desconectar: log (`oauth_connected`, `oauth_disconnected`), sino dos administradores e `connection.revoked` |
-| `App\Http\Middleware\AuthenticateToken` (`auth.token:personal,oauth` na API v1) e `EnsureTokenScope` (`scope:<escopo>` por rota) | token OAuth vencido, revogado ou de aplicativo desativado: 401 com `WWW-Authenticate: Bearer error="invalid_token"`; conta ou usuário parados: 403 com `code` (`inactive`, `awaiting_plan`), sem desconectar; sem o escopo: 403 `insufficient_scope` |
+| `App\Http\Middleware\AuthenticateToken` (`auth.token:personal,oauth` na API v1) e `EnsureTokenScope` (`scope:<escopo>` por rota) | token OAuth vencido, revogado ou de aplicativo desativado: 401 com `WWW-Authenticate: Bearer error="invalid_token"`; conta suspensa pela equipe ou usuário bloqueado: 403 com `code: inactive`, sem desconectar (só com os envios parados, por falta de pagamento ou de plano, a leitura segue e o envio responde 422 com o motivo, 23/12/2026); sem o escopo: 403 `insufficient_scope` |
 | `GET /api/v1/account` (`Api\AccountApiController`, escopo `account:read`, também com o token pessoal) | conta, usuário, plano e situação, limites e uso do mês (`AccountUsage`), formas de envio e de autenticação com o motivo (`SendingCapabilities`, sem o texto neutro do app do iPhone), funcionalidades que mudam o envio e os links |
 | `php artisan oauth:client` (`routes/console.php`) | cadastra (nome, `--redirect` repetível, `--scopes`, `--events-url`, `--logo`, `--homepage`, `--privacy`, `--terms`), mostra o `client_secret` e o segredo dos eventos uma única vez; `--list`; `--rotate=<client_id>` troca o segredo |
 | Configurações › API e automações, aba Aplicativos conectados (`?tab=aplicativos`, `Components/Settings/ApiConnectedApps.vue`, `DELETE /configuracoes/api/aplicativos/{conexão}`) | só administradores, em qualquer plano: aplicativo, quem conectou, quando, permissões, último uso e Desconectar |
@@ -85,7 +85,7 @@ primeira conexão de um aplicativo em produção (16/11/2026).
 | Usuário sem conta (o Superadmin só da plataforma) | "Este usuário não pertence a uma conta" |
 | "Acessar como" | "Indisponível no acessar como" (Permitir vira `access_denied`; `prompt=login` não derruba a sessão) |
 | Remetente e Visualizador | "Só um administrador pode conectar", com o perfil e a orientação de pedir a um administrador |
-| Conta aguardando plano | a recusa com **Ir para Plano e cobrança** (`oauth.*` está em `SetTenant::AWAITING_PLAN_ROUTES`) |
+| Conta com os envios parados (falta de pagamento ou de plano) | conecta como sempre; só o envio é recusado (23/12/2026) |
 | Conta suspensa ou usuário bloqueado | saem antes, pelo `SetTenant`; na troca do código, a mesma regra recusa com `invalid_grant` |
 
 ## Provisão pelo aplicativo (`POST /oauth/provision`)
@@ -115,7 +115,7 @@ quem se cadastra direto no ODSign continua só no ODSign; o ODSign nunca cria co
     único por aplicativo, e sai um par de tokens novo — nunca uma segunda conta.
 - **Resposta 409 `account_exists`:** o e-mail já é de uma conta em uso, ou de alguém que não pode autorizar. Nada é
   criado nem vinculado, e o `reason` diz ao aplicativo o que mostrar: `consent` (conta em uso: a pessoa conecta pelo
-  consentimento, com um clique), `role`, `plano`, `suspensa`, `bloqueado`, `celular` ou `conta` — os mesmos motivos do
+  consentimento, com um clique), `role`, `suspensa`, `bloqueado`, `celular` ou `conta` — os mesmos motivos do
   `OAuthServer::refusal()`. Não existe segunda conta com o mesmo e-mail: `users.email` é único e cada usuário pertence a
   uma conta só.
 - **Concorrência:** trava por aplicativo e `external_id` (60 s) e a conferência do e-mail de novo dentro da transação,

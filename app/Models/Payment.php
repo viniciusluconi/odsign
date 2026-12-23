@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Cobrança da conta: mensalidade gerada pelo Asaas (espelhada pelo webhook) ou avulsa criada pela equipe. A avulsa leva em
  * `asaas_reference` a referência com que foi mandada ao Asaas ("pay:ID"); as que só existem aqui não têm referência nem id.
+ * `overdue_warned_at`: quando saiu o aviso de que os envios da conta vão parar por causa dela.
  */
 class Payment extends Model
 {
@@ -20,7 +21,17 @@ class Payment extends Model
 
     protected $fillable = ['account_id', 'subscription_id', 'value', 'due_date', 'status', 'billing_type', 'description', 'invoice_url', 'asaas_payment_id', 'asaas_reference', 'paid_at'];
 
-    protected $casts = ['value' => 'decimal:2', 'due_date' => 'date', 'paid_at' => 'datetime'];
+    protected $casts = ['value' => 'decimal:2', 'due_date' => 'date', 'paid_at' => 'datetime', 'overdue_warned_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        // Paga, reaberta ou com outro vencimento: se vencer de novo, o aviso também sai de novo.
+        static::updating(function (Payment $payment) {
+            if ($payment->isDirty(['status', 'due_date'])) {
+                $payment->overdue_warned_at = null;
+            }
+        });
+    }
 
     public function account(): BelongsTo
     {

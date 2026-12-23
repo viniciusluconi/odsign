@@ -43,12 +43,13 @@ class PlanEndTest extends TestCase
 
     protected const MIDNIGHT = ['billing:trials --end-only', 'billing:free-plans --end-only', 'billing:canceled-plans --end-only'];
 
-    /** O que a pessoa lê ao abrir o app com a conta suspensa. */
-    protected function suspended(User $admin): string
+    /** O que a pessoa lê ao tentar enviar com os envios parados. */
+    protected function paused(User $admin): string
     {
-        $this->actingAs($admin->fresh())->get(route('home'))->assertRedirect(route('settings.plan'));
+        $this->actingAs($admin->fresh())->get(route('home'))->assertOk();
+        $this->assertTrue($admin->account->fresh()->sendingPaused());
 
-        return (string) session('error');
+        return $admin->account->fresh()->pausedMessage();
     }
 
     public function test_a_canceled_plan_gives_way_to_the_free_one_at_midnight_and_the_notice_waits_for_the_morning(): void
@@ -75,9 +76,9 @@ class PlanEndTest extends TestCase
         $this->assertStringContainsString('Starter', NotificationCatalog::present($notices[0])['body'].NotificationCatalog::present($notices[0])['title']);
     }
 
-    public function test_the_suspension_says_why_and_the_notice_is_dropped_by_a_new_plan(): void
+    public function test_the_end_says_why_and_the_notice_is_dropped_by_a_new_plan(): void
     {
-        // Os dias grátis já acabaram: sem o plano pago, a conta fica suspensa até contratar.
+        // Os dias grátis já acabaram: sem o plano pago, o envio para até contratar.
         $this->plans['Team']->update(['max_envelopes_month' => 20]);
         $canceled = $this->customer();
         $canceled->account->forceFill(['free_until' => '2026-12-31'])->save();
@@ -91,12 +92,12 @@ class PlanEndTest extends TestCase
         $this->at('2027-01-23 00:00:00');
         $this->schedule(self::MIDNIGHT);
         $this->assertSame([
-            'A conta está suspensa porque o plano Team foi cancelado e o período pago terminou. Contrate um plano para reativá-la.',
-            'A conta está suspensa porque o período grátis terminou. Contrate um plano para reativá-la.',
-            'A conta está suspensa porque o teste grátis terminou. Contrate um plano para reativá-la.',
-        ], [$this->suspended($canceled), $this->suspended($free), $this->suspended($trial)]);
+            'O plano Team foi cancelado e o período pago terminou. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.',
+            'O período grátis terminou. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.',
+            'O teste grátis terminou. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.',
+        ], [$this->paused($canceled), $this->paused($free), $this->paused($trial)]);
 
-        // Quem contrata antes das 9h não recebe o aviso de que a conta foi suspensa; os outros recebem.
+        // Quem contrata antes das 9h não recebe o aviso de que os envios pararam; os outros recebem.
         $this->at('2027-01-23 07:00:00');
         $this->contract($canceled, 'Business');
         $this->at('2027-01-23 09:00:00');

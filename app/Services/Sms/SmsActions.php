@@ -140,7 +140,7 @@ final class SmsActions
             'description' => 'Nos dias de atraso escolhidos em Superadmin › Cobranças › Lembretes por SMS, enquanto a fatura não é paga.',
             'variables' => self::BILLING_VARS,
             'quota' => false,
-            'default' => '{{app}}: {{nome}}, a fatura de {{valor}} venceu em {{vencimento}} e segue em aberto. Regularize para evitar a suspensão: {{fatura}}',
+            'default' => '{{app}}: {{nome}}, a fatura de {{valor}} venceu em {{vencimento}} e segue em aberto. Regularize para continuar enviando: {{fatura}}',
         ],
     ];
 

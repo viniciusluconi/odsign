@@ -42,7 +42,7 @@ class AccountUsage
 
     /**
      * Situação do plano: ativo, em teste até, gratuito até, cancelado (com acesso até), em atraso, aguardando plano ou
-     * suspensa; `until` é a data pura ("aaaa-mm-dd") do fim do teste, dos dias grátis ou do acesso do plano cancelado.
+     * suspensa (com os envios parados por atraso, `suspended` com o rótulo próprio); `until` é a data pura ("aaaa-mm-dd") do fim do teste, dos dias grátis ou do acesso do plano cancelado.
      *
      * @return array{status: string, status_label: string, until: string|null}
      */
@@ -59,7 +59,7 @@ class AccountUsage
             default => ['active', null],
         };
 
-        return ['status' => $status, 'status_label' => self::STATUS_LABELS[$status], 'until' => $until];
+        return ['status' => $status, 'status_label' => $account->pausedForDebt() ? 'Envios parados: cobrança vencida' : self::STATUS_LABELS[$status], 'until' => $until];
     }
 
     /**

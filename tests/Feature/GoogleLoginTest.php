@@ -405,19 +405,19 @@ class GoogleLoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_on_an_account_awaiting_a_plan_only_the_administrator_enters_with_google(): void
+    public function test_on_an_account_awaiting_a_plan_everyone_still_enters_with_google(): void
     {
         $this->googleReady();
         $link = fn (User $u, string $sub) => UserIdentity::create(['user_id' => $u->id, 'provider' => 'google', 'subject' => $sub, 'email' => $u->email, 'linked_at' => now()]);
-        // Como no login com senha: o administrador entra só para contratar.
+        // Como no login com senha: só o envio para.
         $admin = User::factory()->create(['last_login_at' => now()->subDay()]);
         $admin->account->suspendAwaitingPlan('free');
         $member = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'last_login_at' => now()->subDay()]);
         $link($member, 'sub-m');
         $link($admin, 'sub-a');
-        $this->viaGoogle(['sub' => 'sub-m', 'email' => $member->email])->assertSessionHas('error', LoginController::NOTICES['plano']);
-        $this->assertGuest();
-        $this->assertGuest();
+        $this->entered($this->viaGoogle(['sub' => 'sub-m', 'email' => $member->email]));
+        $this->assertAuthenticatedAs($member);
+        $this->post(route('logout'));
         $this->entered($this->viaGoogle(['sub' => 'sub-a', 'email' => $admin->email]));
         $this->assertAuthenticatedAs($admin);
     }

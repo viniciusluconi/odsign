@@ -453,7 +453,7 @@ class NotificationCenterTest extends TestCase
             $sweep->sweep();
             $ending = $this->presented($admin, 'billing.free_ending');
             $this->assertSame('Seus dias grátis vão até 12/12/2026', $ending['title']);
-            $this->assertSame('O plano Gratuito não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.', $ending['body']);
+            $this->assertSame('O plano Gratuito não é renovado. Contrate um plano para continuar: sem ele, o envio de envelopes para no dia seguinte.', $ending['body']);
             $this->assertSame(route('settings.plan', [], false), $ending['url']);
             $this->assertSame(1, UserNotification::where('user_id', $muted->id)->where('type', 'billing.free_ending')->count());
             $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
@@ -463,10 +463,10 @@ class NotificationCenterTest extends TestCase
             Carbon::setTestNow('2026-12-13 12:00:00');
             $sweep->sweep();
             $ended = $this->presented($admin, 'billing.free_ended');
-            $this->assertSame(['Sua conta foi suspensa', 'Os dias grátis do plano Gratuito terminaram. Para reativar a conta, contrate um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertSame(['Seus dias grátis terminaram', 'O envio de envelopes está parado. Para voltar a enviar, contrate um plano em Plano e cobrança. Os documentos continuam disponíveis.'], [$ended['title'], $ended['body']]);
             $this->assertFalse($ended['seen'], 'acende o sino');
-            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Sua conta no '.config('app.name').' foi suspensa');
-            $this->assertTrue($admin->account->fresh()->awaitingPlan(), 'suspensa até contratar');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Os envios da sua conta no '.config('app.name').' estão parados');
+            $this->assertTrue($admin->account->fresh()->awaitingPlan(), 'envios parados até contratar');
             $this->assertTrue(NotificationCatalog::definition('billing.free_ending')['email'] && NotificationCatalog::definition('billing.free_ended')['email']);
         } finally {
             Carbon::setTestNow();
@@ -524,7 +524,7 @@ class NotificationCenterTest extends TestCase
             Carbon::setTestNow('2026-12-14 12:00:00');
             $cancellation->sweep();
             $ended = $this->presented($colleague, 'billing.plan_ended');
-            $this->assertSame(['O plano Firma Teste terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertSame(['O plano Firma Teste terminou', 'O período pago do plano cancelado acabou, e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
             $this->assertSame(
                 ['billing.plan_canceled' => true, 'billing.plan_ending' => true, 'billing.plan_ended' => true],
                 collect(['billing.plan_canceled', 'billing.plan_ending', 'billing.plan_ended'])->mapWithKeys(fn ($t) => [$t => NotificationCatalog::definition($t)['email']])->all(),

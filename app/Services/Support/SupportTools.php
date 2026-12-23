@@ -378,7 +378,7 @@ class SupportTools
                 'plano' => $sub->plan?->name,
                 'vale_ate' => Dates::date($ends),
                 'mensalidade_em_aberto' => PlanCancellation::unpaid($sub) ? 'Há mensalidade vencida: o plano vale só até hoje.' : null,
-                'depois' => 'A cobrança recorrente para agora e nada mais é cobrado. Depois do último dia, a conta vai para o plano gratuito, se ainda tiver direito, ou fica suspensa até contratar outro plano. Dá para desfazer até o último dia.',
+                'depois' => 'A cobrança recorrente para agora e nada mais é cobrado. Depois do último dia, a conta vai para o plano gratuito, se ainda tiver direito, ou para de enviar envelopes até contratar outro plano. Dá para desfazer até o último dia.',
             ]);
         }
         $this->consume($conversation, 'odsign_cancelar_plano', $user, ['sub' => $sub->id], $preview);
@@ -389,7 +389,7 @@ class SupportTools
         }
         Log::info('Plano cancelado pelo atendimento.', ['account' => $account->id, 'user' => $user->id]);
 
-        return ['feito' => true, 'plano' => $sub->plan?->name, 'vale_ate' => Dates::date($sub->ends_at?->toDateString()), 'depois' => $cancellation->fallbackPlan($sub)?->name ?? 'conta suspensa até contratar um plano'];
+        return ['feito' => true, 'plano' => $sub->plan?->name, 'vale_ate' => Dates::date($sub->ends_at?->toDateString()), 'depois' => $cancellation->fallbackPlan($sub)?->name ?? 'envios parados até contratar um plano'];
     }
 
     /** @return array<string, mixed> */

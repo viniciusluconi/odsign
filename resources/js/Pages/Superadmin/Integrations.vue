@@ -52,7 +52,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'whatsapp_qr', group: 'messages', name: 'WhatsApp por QR Code', title: 'WhatsApp por QR Code (WAHA)', description: 'Número comum conectado pelo QR Code, no lugar da Cloud API (um por vez): as mesmas mensagens, como mensagens comuns. Configuração em WhatsApp › Conexão.', icon: QrCode, page: 'superadmin.whatsapp.index' },
     { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor do SMS da plataforma: convites, avisos, lembretes de cobrança e a reserva dos códigos do Firebase. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
     { type: 'firebase_sms', group: 'messages', name: 'Firebase', title: 'Firebase (códigos por SMS)', description: 'Método principal dos códigos digitados no site (confirmação do celular e código do signatário), com a SMS Mais de reserva. Configuração em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
-    { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
+    { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e a parada dos envios por inadimplência.', icon: CreditCard },
     { type: 's3', group: 'platform', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
     { type: 'apple', group: 'platform', name: 'Apple', title: 'Apple (Iniciar sessão com a Apple)', description: 'Entrar e criar conta com a Apple ID no app do iPhone: só nome e e-mail; o acesso é revogado na Apple quando a conta é excluída.', icon: LogIn },
@@ -147,7 +147,7 @@ const OFF_IMPACT: Record<string, string> = {
     whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
     smsmais: 'nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos da confirmação do celular e do signatário passam a sair pela SMS Mais.',
-    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência. O que já está no Asaas continua cobrando lá, e o que for cancelado aqui só sai de lá quando você ligar de novo.',
+    asaas: 'param as cobranças, os links de pagamento, a contratação online e a parada dos envios por inadimplência. O que já está no Asaas continua cobrando lá, e o que for cancelado aqui só sai de lá quando você ligar de novo.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
@@ -274,7 +274,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" :error="credError('api_key')" />
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                                 <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" placeholder="Selecione" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
-                                <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
+                                <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Parar os envios após (dias vencidos)" help="0 desliga." :error="credError('overdue_days')" />
                             </div>
                             <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" :error="credError('webhook_token')" />
                         </template>

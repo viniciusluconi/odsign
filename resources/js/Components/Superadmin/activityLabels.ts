@@ -70,7 +70,7 @@ export const ACTION_LABELS: Record<string, string> = {
     trial_extended: 'estendeu o teste grátis da',
     free_ended: 'encerrou os dias grátis da',
     free_extended: 'estendeu os dias grátis da',
-    suspended_overdue: 'suspendeu por inadimplência a',
+    suspended_overdue: 'parou por inadimplência os envios da',
     reactivated_paid: 'reativou depois do pagamento a',
     reactivated_plan: 'reativou com um plano a',
     account_deletion_requested: 'pediu pelo app a exclusão da conta:',

@@ -404,7 +404,7 @@ class PlanCancellationTest extends TestCase
         $this->assertSame(['reminded' => 1, 'ended' => 0], $cancellation->sweep());
         $ending = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ending')->firstOrFail());
         $this->assertSame('Seu plano Team vai até 13/12/2026', $ending['title']);
-        $this->assertSame('O plano foi cancelado e não é renovado. Depois, a conta fica suspensa até contratar um plano. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.', $ending['body']);
+        $this->assertSame('O plano foi cancelado e não é renovado. Depois, o envio de envelopes para até contratar um plano. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.', $ending['body']);
         $this->assertSame(['reminded' => 0, 'ended' => 0], $cancellation->sweep(), 'o lembrete sai uma vez');
 
         // Último dia: ainda com o plano e enviando.
@@ -424,7 +424,7 @@ class PlanCancellationTest extends TestCase
         $this->assertTrue($account->awaitingPlan());
         $this->assertSame('canceled', $account->setting(Account::AWAITING_PLAN.'.reason'));
         $ended = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ended')->firstOrFail());
-        $this->assertSame(['O plano Team terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+        $this->assertSame(['O plano Team terminou', 'O período pago do plano cancelado acabou, e o envio de envelopes está parado até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu plano no '.config('app.name').' terminou');
 
         // O administrador ainda entra para contratar; a página explica o motivo.

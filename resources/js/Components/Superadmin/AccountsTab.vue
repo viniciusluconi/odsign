@@ -77,7 +77,7 @@ const menu = (a: AccountRow) => [
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
     { key: 'active', label: 'Ativas', count: props.counts.active },
-    { key: 'suspended', label: 'Suspensas', count: props.counts.suspended },
+    { key: 'suspended', label: 'Suspensas ou paradas', count: props.counts.suspended },
     ...Object.entries(props.signalViews).map(([key, label]) => ({ key, label: key === 'ending' ? `${label} (até 3 dias)` : key === 'near_limit' ? `${label} (80% ou mais)` : label, count: props.counts[key] ?? 0 })),
 ]);
 const sorts = [

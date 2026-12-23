@@ -17,7 +17,7 @@ const tabs = computed(() =>
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 /** Detalhes curtos (cabem no cartão de meia largura do celular); as suspensas só aparecem quando há. */
-const accountsDetail = computed(() => [props.kpis.accounts_suspended ? count(props.kpis.accounts_suspended, 'suspensa', 'suspensas') : null, `${count(props.kpis.accounts_new, 'nova', 'novas')} em 30 dias`].filter(Boolean).join(' · '));
+const accountsDetail = computed(() => [props.kpis.accounts_suspended ? count(props.kpis.accounts_suspended, 'suspensa ou parada', 'suspensas ou paradas') : null, `${count(props.kpis.accounts_new, 'nova', 'novas')} em 30 dias`].filter(Boolean).join(' · '));
 </script>
 
 <template>

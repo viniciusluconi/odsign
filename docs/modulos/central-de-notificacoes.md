@@ -51,12 +51,12 @@ veio antes diz "Agora é a sua vez.".
 | `plan.channel_quota` | Conta e plano / administradores | Mensagem pelo celular não saiu por falta de cota | Um por mês e canal |
 | `billing.plan_activated` | Conta e plano / administradores | Pagamento da contratação confirmado | No lugar do "pagamento confirmado" dessa cobrança; se o pedido já tinha sido cancelado, diz até quando o plano vale, sem renovação |
 | `billing.payment_confirmed` | Conta e plano / administradores | Cobrança paga (webhook ou marcada à mão) | Informativo |
-| `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
+| `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`), o envio que vai parar em 3 dias e o que parou (`overdueLimit`, estes dois também por e-mail) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
 | `account.legal_changed` | Conta e plano / administradores | Mudança relevante na Política de privacidade ou no Acordo, com o resumo | Obrigatório (`locked`); um por versão; disparo manual (`AccountAlerts::legalChanged`), junto do e-mail; abre a Política |
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.payment_review` | Plataforma / Superadmin com Cobranças | Pagamento que não liberou nada na conta (pedido ou plano já cancelado, cobrança cancelada, pedido que não existe mais) | Um por cobrança, com o valor; abre as cobranças da conta |
-| `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |
+| `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Envios parados automaticamente por inadimplência | — |
 | `platform.asaas` | Plataforma / Superadmin com Integrações | Cobrança pelo Asaas com problema (23/12/2026): avisos de pagamento dele recusados pelo token, contas em atraso que ele não confirma desde o dia anterior, cancelamentos que esperam a integração ser ligada ou o cancelamento de um plano que ficou sem resposta | Recusados: um por dia, só quando a cobrança é de uma conta daqui; o cancelamento sem resposta, um por conta e dia; os outros dois, um por semana enquanto durar. O texto diz o que fazer (`NotificationCatalog::asaas`); abre Integrações › Asaas |
 | `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |
 | `platform.sms_paused` | Plataforma / Superadmin com Integrações | `SmsProviders::pause` | No máximo um por hora e provedor |

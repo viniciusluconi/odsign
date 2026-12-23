@@ -60,7 +60,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         </div>
                     </section>
                     <section class="space-y-4 pt-5" aria-label="Em atraso">
-                        <UiSwitch v-model="form.overdue_enabled" label="Em atraso (inadimplência)" description="Qualquer forma de pagamento, inclusive cartão recusado. Combine com a suspensão automática da aba Inadimplência." />
+                        <UiSwitch v-model="form.overdue_enabled" label="Em atraso (inadimplência)" description="Qualquer forma de pagamento, inclusive cartão recusado. Combine com a parada dos envios da aba Inadimplência." />
                         <div v-if="form.overdue_enabled">
                             <p class="ods-label">Dias de atraso</p>
                             <div class="flex flex-wrap gap-2" role="group" aria-label="Dias de atraso">

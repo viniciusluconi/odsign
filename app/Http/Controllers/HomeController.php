@@ -89,7 +89,7 @@ class HomeController extends Controller
         }
         $env = $summary['usage']['envelopes'];
         $near = $env['limit'] !== null && $env['limit'] > 0 && $env['used'] >= 0.8 * $env['limit'];
-        if (! $near && ! in_array($summary['status'], ['trial', 'free', 'free_ended', 'canceled', 'overdue'], true)) {
+        if (! $near && ! in_array($summary['status'], ['trial', 'free', 'free_ended', 'canceled', 'overdue', 'awaiting_plan', 'suspended'], true)) {
             return null;
         }
 

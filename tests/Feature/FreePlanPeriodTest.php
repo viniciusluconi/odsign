@@ -90,25 +90,24 @@ class FreePlanPeriodTest extends TestCase
         $this->assertSame(['reminded' => 0, 'ended' => 0], $sweep->sweep(), 'suspende e avisa uma vez');
         $account = $account->fresh();
         $this->assertSame(['suspended', true], [$account->status, $account->awaitingPlan()]);
-        $this->assertSame('Sua conta foi suspensa', $this->presented($admin, 'billing.free_ended')['title']);
-        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Sua conta no '.config('app.name').' foi suspensa');
+        $this->assertSame('Seus dias grátis terminaram', $this->presented($admin, 'billing.free_ended')['title']);
+        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Os envios da sua conta no '.config('app.name').' estão parados');
 
-        // O administrador continua entrando, mas só para contratar: o resto leva a Plano e cobrança.
-        $this->actingAs($admin->fresh())->get(route('home'))->assertRedirect(route('settings.plan'))->assertSessionHas('error');
-        $this->get(route('envelopes.index'))->assertRedirect(route('settings.plan'));
+        // Só o envio para (AccountPausedTest): a conta continua entrando e vendo tudo.
+        $this->actingAs($admin->fresh())->get(route('home'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('plan.status', 'awaiting_plan'));
+        $this->get(route('envelopes.index'))->assertOk();
         $this->get(route('settings.plan'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'free')->where('awaitingPlan.plan', 'Starter')->where('trialAvailable', false));
         $this->getJson(route('notifications.summary'))->assertOk();
         // Teste grátis e o próprio gratuito não reativam.
         $this->firma->update(['trial_days' => 14]);
-        $this->post(route('settings.plan.trial'), ['plan_id' => $this->firma->id])->assertSessionHas('error', 'A conta está suspensa: contrate um plano pago para reativá-la.');
+        $this->post(route('settings.plan.trial'), ['plan_id' => $this->firma->id])->assertSessionHas('error', 'Para voltar a enviar, contrate um dos planos pagos.');
         app(BillingService::class)->subscribe($account, $this->free);
         $this->assertTrue($account->fresh()->awaitingPlan(), 'o gratuito não reativa a conta');
         $this->assertSame('2026-12-12', $account->fresh()->free_until->toDateString(), 'e não renova os dias grátis');
 
-        // A API não aceita o token da conta suspensa, e os outros usuários não entram.
-        $this->getJson('/api/v1/envelopes', ['Authorization' => 'Bearer '.$plain])->assertUnauthorized();
-        $this->actingAs($sender->fresh())->get(route('home'))->assertRedirect();
-        $this->assertGuest();
+        // A API segue lendo, e os outros usuários também entram.
+        $this->getJson('/api/v1/envelopes', ['Authorization' => 'Bearer '.$plain])->assertOk();
+        $this->actingAs($sender->fresh())->get(route('home'))->assertOk();
 
         // Contratar um plano pago reativa na hora.
         app(BillingService::class)->subscribe($account->fresh(), $this->firma);
@@ -189,7 +188,7 @@ class FreePlanPeriodTest extends TestCase
         $this->assertSame(1, $trials->sweep()['ended']);
         $lateAccount = $late->account->fresh();
         $this->assertSame([$this->firma->id, 'suspended', 'trial'], [$lateAccount->plan_id, $lateAccount->status, $lateAccount->setting('awaiting_plan.reason')]);
-        $this->assertSame('A conta foi suspensa até contratar um plano em Plano e cobrança.', $this->presented($late, 'billing.trial_ended')['body']);
+        $this->assertSame('O envio de envelopes está parado até contratar um plano em Plano e cobrança.', $this->presented($late, 'billing.trial_ended')['body']);
     }
 
     public function test_site_data_signup_and_superadmin_show_the_free_days(): void

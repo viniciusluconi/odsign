@@ -19,7 +19,7 @@ está na própria linha.
 | Versão | 1.5.0, de 12/12/2026, com o que veio depois. A 1.6.0 junta tudo isso e a revisão |
 | Documentos legais | Versão 2.18, de 16/12/2026, no site |
 | Cadastro público | Ligado, com o Starter |
-| Cobrança em atraso | Conta suspensa depois de 7 dias |
+| Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
 | Atendimento | Desligado por decisão do dono de 22/12/2026. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar (item 1) |
 
 ### Planos
@@ -60,8 +60,7 @@ volumes de 23/11/2026 (item 22).
    A Política e o Acordo 2.18 não citam: o WhatsApp por QR Code (número comum,
    sem os termos de tratamento de dados da plataforma comercial da Meta); o registro do número em hash e da hora da última
    mensagem recebida, por 24 h (conversa aberta, só quando a Cloud API está em uso); nem a foto do documento pessoal que passa
-   pela Meta na Assinatura pelo WhatsApp. Os Termos (9.2) citam só a FreeTSA no carimbo do tempo. E a suspensão por atraso é de 7 dias no aplicativo e de
-   15, só para novos envios, nos Termos.
+   pela Meta na Assinatura pelo WhatsApp. Os Termos (9.2) citam só a FreeTSA no carimbo do tempo.
 3. **LGPD:** nomear o encarregado por ato formal, com substituto; cláusulas-padrão da ANPD com os fornecedores de fora;
    relatório de impacto (RIPD) do documento pessoal e da selfie. O Indique e ganhe já está na proposta 2.19 (B27).
 4. **Fotos do documento pessoal** de quem recusou e de envelopes anulados ou expirados continuam guardadas: decidir por quanto
@@ -89,8 +88,7 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
-- **Planos e cobrança:** o acesso aos documentos com a conta em atraso (item 2), com o plano cancelado e no fim do período
-  grátis, troca de plano, estorno, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
+- **Planos e cobrança:** troca de plano, estorno, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
   limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).
 - **Conta e equipe:** o alcance do Acessar como, excluir a conta com envelopes em curso e o que guardar depois de excluir.
 

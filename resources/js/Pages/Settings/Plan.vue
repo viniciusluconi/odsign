@@ -52,8 +52,8 @@ const props = defineProps<{
     subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
     pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
-    /** A cobrança vencida mais antiga, com o último dia para pagar antes da suspensão (null com a suspensão desligada). */
-    overdue: { count: number; value: number; due_date: string | null; last_day: string | null; invoice_url: string | null } | null;
+    /** A cobrança vencida mais antiga, com o último dia para pagar antes de os envios pararem (null com a regra desligada) ou se eles já pararam. */
+    overdue: { count: number; value: number; due_date: string | null; last_day: string | null; paused: boolean; invoice_url: string | null } | null;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
     // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
     catalog: { offers: Offer[]; max_savings_pct: number | null; comparison?: PlanComparison; included?: Included; unlimited?: PlanUnlimited };
@@ -100,8 +100,9 @@ function planFor(o: Offer): { id: number; cycle: Cycle; price: number; trial_day
 const isCurrent = (o: Offer) => !!props.plan && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.plan.id);
 // No teste grátis (ou com ele encerrado sem assinatura) o plano atual também se contrata: é assim que o teste vira assinatura.
 const buysCurrent = computed(() => !!props.trial || !!props.trialEnded);
-// Envios pausados até assinar um plano pago (teste grátis ou dias grátis encerrados), quando a conta ainda não foi suspensa.
+// Envios pausados até assinar um plano pago (teste grátis ou dias grátis encerrados), antes de a rotina da noite rodar.
 const paused = computed(() => !props.awaitingPlan && (!!props.trialEnded || !!props.freePeriod?.ended));
+const sendingPaused = computed(() => paused.value || !!props.awaitingPlan || !!props.overdue?.paused);
 const isCurrentExact = (o: Offer) => !!props.plan && planFor(o)?.id === props.plan.id && !buysCurrent.value;
 const isSelected = (o: Offer) => !!props.selected && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.selected.plan_id);
 const paidNow = computed(() => !!props.plan && !props.plan.free && !buysCurrent.value);
@@ -192,13 +193,13 @@ const usageCards = computed(() =>
     ).map(([key, label, icon]) => {
         const { used, limit } = props.usage[key];
         const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? 'não incluído' : `${pct}% usado` };
+        return { key, label, icon, used, limit, pct, note: limit === null ? 'ilimitado' : limit === 0 ? (key === 'envelopes' && sendingPaused.value ? 'envios parados' : 'não incluído') : `${pct}% usado` };
     }),
 );
 /** "Mudar de plano" / "Ver planos": desce até os planos. */
 const showPlans = () => scrollToElement(document.getElementById('planos-titulo'), 'start');
 
-// Mensalidade vencida: até quando pagar (a data que já passou vira "agora"; a conta está para ser suspensa).
+// Mensalidade vencida: até quando pagar (a data que já passou vira "agora"; os envios estão para parar).
 const payBy = computed(() => {
     const day = props.overdue?.last_day;
     if (!day) return null;
@@ -222,7 +223,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
         <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="overdue" tone="danger" :title="overdue.count === 1 ? 'Cobrança vencida' : `${overdue.count.toLocaleString('pt-BR')} cobranças vencidas`">
                 {{ overdue.count === 1 ? 'A cobrança' : 'A mais antiga' }} de <b>{{ money(overdue.value) }}</b> venceu em {{ formatDate(overdue.due_date) }}.
-                <template v-if="payBy">Pague <b>{{ payBy }}</b> para a conta não ser suspensa.</template>
+                <template v-if="overdue.paused">O envio de envelopes está parado e volta assim que {{ overdue.count === 1 ? 'ela for paga' : 'todas forem pagas' }}. Os documentos continuam disponíveis.</template>
+                <template v-else-if="payBy">Pague <b>{{ payBy }}</b> para o envio de envelopes não parar.</template>
                 <template v-if="!overdue.invoice_url"> Para pagar, fale com o suporte.</template>
                 <template v-if="overdue.invoice_url || supportUrl" #action>
                     <UiButton v-if="overdue.invoice_url" variant="ghost" external :href="overdue.invoice_url" target="_blank" rel="noopener">Pagar agora<span class="sr-only"> (abre em outra aba)</span></UiButton>
@@ -243,7 +245,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <p>
                     Você continua com o plano <b>{{ canceled.plan }}</b>, com todos os recursos, até <b>{{ formatDate(canceled.until) }}</b>. A cobrança recorrente já foi cancelada:
                     nenhuma nova cobrança será feita.
-                    {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, a conta fica suspensa até contratar um plano; seus envelopes, documentos e modelos continuam guardados.' }}
+                    {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano; seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
                 <p v-if="canceled.resumable && !impersonating" class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
                 <template v-if="canceled.resumable && !impersonating" #action>
@@ -262,7 +264,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <UiButton variant="ghost" :href="route('settings.plan.payment', { plano: trial.plan_id })">Assinar agora</UiButton>
                 </template>
             </UiAlert>
-            <UiAlert v-else-if="awaitingPlan" tone="danger" title="Conta suspensa">
+            <UiAlert v-else-if="awaitingPlan" tone="danger" title="Envios parados">
                 <p>
                     {{
                         awaitingPlan.reason === 'trial'
@@ -271,8 +273,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                               ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
                               : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
                     }}
-                    Para reativar a conta, contrate um dos planos pagos abaixo: assim que o pagamento for confirmado, tudo volta a funcionar. Seus envelopes, documentos e
-                    modelos continuam guardados.
+                    Para voltar a enviar envelopes, contrate um dos planos pagos abaixo. Tudo o que você já enviou continua disponível, e quem recebeu um envelope ainda pode
+                    assinar.
                 </p>
             </UiAlert>
             <UiAlert v-else-if="paused" tone="warning" :title="trialEnded ? 'Seu teste grátis terminou' : 'Seus dias grátis terminaram'">
@@ -284,7 +286,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
             <UiAlert v-else-if="freePeriod && (freePeriod.days_left ?? 99) <= 7" tone="info" title="Seus dias grátis estão acabando">
                 <p>
                     O plano {{ plan?.name }} é grátis até <b>{{ formatDate(freePeriod.until) }}</b><template v-if="freePeriod.days_left === 1"> (hoje é o último dia)</template> e
-                    não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.
+                    não é renovado. Contrate um plano para continuar: sem ele, o envio de envelopes para no dia seguinte.
                 </p>
             </UiAlert>
 
@@ -307,7 +309,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             <p class="ods-plan-tile-label">Plano atual</p>
                             <p class="ods-plan-tile-name">{{ plan?.name ?? 'Sem plano' }}</p>
                             <p v-if="plan" class="ods-plan-tile-detail">
-                                <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
+                                <template v-if="awaitingPlan">Envios parados até contratar um plano pago</template>
                                 <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
                                 <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
                                 <template v-else-if="plan.free">Gratuito</template>
@@ -522,7 +524,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <b>{{ formatDate(cancellation.ends_at) }}</b>, o vencimento do período já pago.
                 </p>
                 <p class="text-on-surface-variant">
-                    {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, a conta fica suspensa até você contratar um plano. Seus envelopes, documentos e modelos continuam guardados.' }}
+                    {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, o envio de envelopes para até você contratar um plano. Seus envelopes, documentos e modelos continuam disponíveis.' }}
                 </p>
                 <p v-if="cancellation.pending" class="text-on-surface-variant">O pedido do plano {{ cancellation.pending }} que aguarda pagamento também é cancelado.</p>
             </div>
@@ -554,7 +556,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 </p>
                 <p class="text-on-surface-variant">
                     O teste grátis vale uma vez por conta. Sem assinatura, no fim do teste a conta volta ao plano gratuito, se os seus dias grátis ainda estiverem valendo; senão,
-                    é suspensa até contratar um plano.
+                    para de enviar envelopes até contratar um plano.
                 </p>
             </div>
             <template #footer>

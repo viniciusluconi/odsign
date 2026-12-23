@@ -119,7 +119,7 @@ class FirebaseSessions
             return null;
         }
         $user = FirebaseAuth::userFor((string) $claims['sub']);
-        if (! $user || ! $user->canSignIn()) {
+        if (! $user || ! $user->isActive()) {
             return null;
         }
         $after = $user->tokens_valid_after?->getTimestamp();

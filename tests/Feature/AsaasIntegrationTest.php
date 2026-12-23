@@ -322,6 +322,12 @@ class AsaasIntegrationTest extends TestCase
 
     // ---------------------------------------------------------------- suspensão por inadimplência
 
+    /** O aviso de que os envios vão parar já saiu há 3 dias (AccountPausedTest): sem ele, nada para. */
+    protected function warned(): void
+    {
+        Payment::query()->update(['overdue_warned_at' => now()->subDays(3)]);
+    }
+
     public function test_suspension_respects_days_paid_accounts_and_superadmin_account(): void
     {
         $late = Account::factory()->create();
@@ -339,6 +345,7 @@ class AsaasIntegrationTest extends TestCase
         $this->assertSame('active', $late->fresh()->status);
 
         config(['services.asaas.overdue_days' => 5]);
+        $this->warned();
         $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1')->assertSuccessful();
         $this->assertSame('suspended', $late->fresh()->status);
         $this->assertSame('active', $edge->fresh()->status); // vencida há exatamente 5 dias: ainda não é "mais de 5"
@@ -356,6 +363,7 @@ class AsaasIntegrationTest extends TestCase
         $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
         $p1 = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now()->subDays(10), 'status' => 'overdue', 'asaas_payment_id' => 'pay_1']);
         $p2 = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now()->subDays(9), 'status' => 'overdue']);
+        $this->warned();
         (new BillingService)->suspendOverdue(1);
         $this->assertSame('suspended', $acc->fresh()->status);
 
@@ -392,6 +400,7 @@ class AsaasIntegrationTest extends TestCase
         $this->assertSame('active', $acc->fresh()->status);
 
         config(['services.asaas.overdue_days' => 5]);
+        $this->warned();
         $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1');
         $this->assertSame('suspended', $acc->fresh()->status);
 
@@ -547,6 +556,7 @@ class AsaasIntegrationTest extends TestCase
         $this->asaasOn();
         Http::fake(['*/payments/pay_1' => Http::response(['id' => 'pay_1', 'status' => 'OVERDUE', 'customer' => 'cus_1', 'subscription' => 'sub_1'])]);
 
+        $this->warned();
         $this->assertSame(1, (new BillingService)->suspendOverdue(5));
         $this->assertSame('suspended', $acc->fresh()->status);
 
@@ -561,6 +571,7 @@ class AsaasIntegrationTest extends TestCase
         config(['services.asaas.overdue_days' => 1]);
         $acc = Account::factory()->create();
         $p = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->subDays(5)->toDateString(), 'status' => 'overdue']);
+        $this->warned();
         $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1');
         $this->post(route('superadmin.billing.paid', $p))->assertSessionHas('success');
 

@@ -46,7 +46,6 @@ class ImpersonationController extends Controller
         return match ($user->signInRefusal()) {
             null => null,
             'bloqueado' => 'Usuário bloqueado: desbloqueie para acessar como ele.',
-            'plano' => 'A conta está suspensa até contratar um plano: só o administrador dela entra.',
             default => 'Conta suspensa: reative a conta para acessar como quem usa.',
         };
     }

@@ -54,13 +54,13 @@ class AccountSuspensionTest extends TestCase
             // Depois, a equipe suspende: o administrador não entra, e o pagamento do pedido não reativa.
             $this->set($account->fresh(), 'suspended', $how);
             $account->refresh();
-            $this->assertSame([false, false, true], [$account->awaitingPlan(), $admin->fresh()->canSignIn(), $account->suspended_at !== null], $how);
+            $this->assertSame([false, false, true], [$account->awaitingPlan(), $admin->fresh()->isActive(), $account->suspended_at !== null], $how);
             $this->asaas->pay(substr($order['pix']['payload'], 4));
             $this->deliver();
             $this->assertSame(['suspended', 'Team'], [$account->fresh()->status, $account->fresh()->plan->name], $how);
 
             $this->set($account->fresh(), 'active', $how);
-            $this->assertTrue($admin->fresh()->canSignIn());
+            $this->assertTrue($admin->fresh()->isActive());
         }
     }
 

@@ -41,6 +41,9 @@ class OverdueConfirmationTest extends TestCase
         Carbon::setTestNow('2027-01-23 12:00:00');
         $this->asaas->day();
         $this->deliver();
+        // O aviso de que os envios vão parar sai 3 dias antes.
+        Carbon::setTestNow('2027-01-27 03:00:00');
+        $this->schedule(['billing:suspend-overdue']);
         Carbon::setTestNow('2027-01-29 12:00:00');
         foreach ($admins as $admin) {
             $this->assertSame(['active', 'overdue'], [$admin->account->fresh()->status, $this->fee($admin)->status]);
@@ -302,7 +305,7 @@ class OverdueConfirmationTest extends TestCase
         config(['services.asaas.key' => null]);
         $this->travel(1)->days();
         $this->schedule(['billing:suspend-overdue']);
-        $this->travel(1)->days();
+        $this->travel(3)->days(); // a que só existe aqui também é avisada antes
         $this->schedule(['billing:suspend-overdue']);
 
         $this->assertSame(['active', 'suspended'], [$there->account->fresh()->status, $here->account->fresh()->status]);

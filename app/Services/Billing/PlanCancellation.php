@@ -39,7 +39,7 @@ use RuntimeException;
  *
  * Agendador (billing:canceled-plans): às 9h de Brasília, exclui alguma cobrança em aberto que tenha sobrado na assinatura
  * inativa e avisa REMIND_DAYS antes do fim; à meia-noite do dia seguinte ao último, encerra: a assinatura sai do Asaas e a
- * conta vai para o plano gratuito se os dias grátis dela ainda valerem nesse dia; senão, fica suspensa até contratar um plano
+ * conta vai para o plano gratuito se os dias grátis dela ainda valerem nesse dia; senão, só o envio para até contratar um plano
  * (Account::suspendAwaitingPlan, motivo "canceled").
  *
  * Avisos: a confirmação do cancelamento e do desfazer (sino para os outros administradores, e-mail para todos, como
@@ -368,7 +368,7 @@ class PlanCancellation
         }
     }
 
-    /** Plano gratuito para onde a conta vai no fim (dias grátis ainda valendo no dia seguinte ao último); null = suspende. */
+    /** Plano gratuito para onde a conta vai no fim (dias grátis ainda valendo no dia seguinte ao último); null = os envios param. */
     public function fallbackPlan(Subscription $sub): ?Plan
     {
         $on = max(Dates::today(), $sub->ends_at ? $sub->ends_at->copy()->addDay()->toDateString() : Dates::today());
@@ -450,7 +450,7 @@ class PlanCancellation
 
     /**
      * Fim do plano cancelado: a assinatura passa a cancelada (e sai do Asaas, onde estava inativa) e a conta vai para o
-     * plano gratuito ou fica suspensa até contratar (a conta da operação nunca é suspensa). Conta que já mudou de plano
+     * plano gratuito ou para de enviar até contratar (a conta da operação nunca para). Conta que já mudou de plano
      * (o Superadmin, por exemplo) só tem a assinatura encerrada.
      */
     public function end(int $subscriptionId): bool
@@ -487,7 +487,7 @@ class PlanCancellation
         if ($account && $applied) {
             $plan = $sub->plan;
             ActivityLog::record('plan_ended', $account, ['plan' => $plan?->name, 'until' => $sub->ends_at?->toDateString(), 'fallback' => $fallback?->name],
-                'Plano cancelado '.$plan?->name.' encerrado no fim do período pago: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'conta suspensa até contratar um plano'), true);
+                'Plano cancelado '.$plan?->name.' encerrado no fim do período pago: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'envios parados até contratar um plano'), true);
             SendPlanEndNotice::morning('planEnded', $account, $sub, $fallback);
             ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'sub:'.$sub->id));
         }

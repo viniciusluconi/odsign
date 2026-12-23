@@ -145,7 +145,7 @@ class CheckoutController extends Controller
             ] : null,
             // Cancelar plano (administrador, plano pago com renovação): a cobrança recorrente para na hora e o plano segue
             // até o último dia do período pago (ends_at); com a mensalidade vencida (unpaid), até hoje. fallback = o plano
-            // gratuito para onde a conta iria (dias grátis ainda valendo); null = suspensa até contratar.
+            // gratuito para onde a conta iria (dias grátis ainda valendo); null = só o envio para até contratar.
             'cancellation' => $cancelable ? [
                 'ends_at' => PlanCancellation::endsAt($cancelable),
                 'unpaid' => PlanCancellation::unpaid($cancelable),
@@ -174,7 +174,7 @@ class CheckoutController extends Controller
                 'fallback' => $trials->fallbackPlan($trial)?->name,
             ] : null,
             'trialEnded' => $account->trialEnded() ? ['plan' => $account->plan?->name] : null,
-            // Suspensa aguardando um plano pago (fim do período grátis ou do teste): só reativa contratando.
+            // Envios parados até um plano pago (fim dos dias grátis, do teste ou do plano cancelado).
             'awaitingPlan' => $account->awaitingPlan() ? ['reason' => $account->setting(Account::AWAITING_PLAN.'.reason'), 'plan' => $account->setting(Account::AWAITING_PLAN.'.plan')] : null,
             // Período grátis do plano de entrada (só no cadastro, sem renovação): até quando vale ou se já terminou.
             'freePeriod' => $account->free_until && $account->onFreePlan() && ! $account->freeExempt() ? [
@@ -220,10 +220,10 @@ class CheckoutController extends Controller
     }
 
     /**
-     * A cobrança vencida que a conta deve há mais tempo, para o aviso no topo, com o último dia para pagar antes da suspensão
-     * automática (BillingService::suspendOverdue; null com ela desligada).
+     * A cobrança vencida que a conta deve há mais tempo, para o aviso no topo, com o último dia para pagar antes de os envios
+     * pararem (BillingService::lastDayToPay; null com a regra desligada) ou se eles já pararam.
      *
-     * @return array{count: int, value: float, due_date: ?string, last_day: ?string, invoice_url: ?string}|null
+     * @return array{count: int, value: float, due_date: ?string, last_day: ?string, paused: bool, invoice_url: ?string}|null
      */
     protected function overdue(Account $account): ?array
     {
@@ -231,13 +231,13 @@ class CheckoutController extends Controller
         if (! $oldest = $owed->first()) {
             return null;
         }
-        $days = (int) config('services.asaas.overdue_days', 0);
 
         return [
             'count' => $owed->count(),
             'value' => (float) $oldest->value,
             'due_date' => $oldest->due_date?->toDateString(),
-            'last_day' => $days > 0 ? $oldest->due_date?->copy()->addDays($days)->toDateString() : null,
+            'last_day' => BillingService::lastDayToPay($oldest),
+            'paused' => $account->pausedForDebt(),
             'invoice_url' => $oldest->invoice_url,
         ];
     }

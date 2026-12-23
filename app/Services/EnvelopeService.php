@@ -1306,14 +1306,13 @@ class EnvelopeService
 
     protected function assertMonthlyLimit(Envelope $envelope): void
     {
-        $limit = $envelope->account?->limit('max_envelopes_month');
+        $account = $envelope->account;
+        $limit = $account?->limit('max_envelopes_month');
         if ($limit === null) {
             return;
         }
-        $account = $envelope->account;
-        if ($limit === 0 && $account?->mustSubscribe()) {
-            throw ValidationException::withMessages(['envelope' => mb_ucfirst($account->planEndReason()).'.'
-                .' Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.']);
+        if ($account->sendingPaused() || ($limit === 0 && $account->mustSubscribe())) {
+            throw ValidationException::withMessages(['envelope' => $account->pausedMessage()]);
         }
         $sent = EnvelopeQuota::sentThisMonth($envelope->account_id);
         if ($sent >= $limit) {

@@ -68,7 +68,7 @@ class OAuthServer
     ];
 
     /** Por que a pessoa não pode autorizar (chaves de refusalInfo). */
-    public const REFUSALS = ['impersonating', 'conta', 'bloqueado', 'suspensa', 'plano', 'celular', 'role'];
+    public const REFUSALS = ['impersonating', 'conta', 'bloqueado', 'suspensa', 'celular', 'role'];
 
     public function __construct(protected OAuthConnections $connections) {}
 
@@ -225,7 +225,7 @@ class OAuthServer
         return match (true) {
             ! $user->account_id => 'conta',
             $user->status === 'blocked' => 'bloqueado',
-            ! $user->isActive() => $user->account?->awaitingPlan() ? 'plano' : 'suspensa',
+            ! $user->isActive() => 'suspensa',
             ! $user->phone_verified_at && app(PhoneVerification::class)->required() => 'celular',
             $user->role !== 'admin' => 'role',
             default => null,
@@ -246,7 +246,6 @@ class OAuthServer
             'conta' => ['Este usuário não pertence a uma conta', "Entre com o usuário de uma conta do {$app} para conectar o {$client->name}.", null],
             'bloqueado' => ['Seu usuário está bloqueado', 'Fale com um administrador da conta para voltar a usar o '.$app.'.', null],
             'suspensa' => ['A conta está suspensa', "Enquanto a conta estiver suspensa, nenhum aplicativo pode ser conectado. Fale com a equipe do {$app}.", null],
-            'plano' => ['A conta está aguardando um plano', 'Contrate um plano para voltar a enviar documentos e conectar aplicativos.', ['label' => 'Ir para Plano e cobrança', 'href' => route('settings.plan')]],
             'celular' => ['Confirme seu celular', "Antes de conectar o {$client->name}, confirme o seu celular.", ['label' => 'Confirmar celular', 'href' => route('phone.show')]],
             default => ['Só um administrador pode conectar', 'Seu perfil na conta '.($account?->name ?? '').' é '.(User::ROLES[$user->role] ?? $user->role).". Peça a um administrador da conta para conectar o {$client->name}.", null],
         };

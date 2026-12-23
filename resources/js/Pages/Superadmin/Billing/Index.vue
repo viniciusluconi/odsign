@@ -291,22 +291,22 @@ function clearFilters() {
         <!-- Inadimplência -->
         <div v-else class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
             <form class="xl:col-span-2" @submit.prevent="overdue.put(route('superadmin.billing.settings'), { preserveScroll: true })">
-                <UiCard title="Suspensão automática" description="Suspende a conta com cobrança vencida há mais dias do que o informado. Ela volta sozinha quando não restar cobrança vencida (paga ou cancelada).">
+                <UiCard title="Conta em atraso" description="Para o envio de envelopes da conta com cobrança vencida há mais dias do que o informado. As pessoas continuam entrando, vendo e baixando tudo, e o envio volta sozinho quando não restar cobrança vencida (paga ou cancelada).">
                     <div class="max-w-xs">
-                        <UiInput id="overdue-days" v-model.number="overdue.overdue_days" type="number" min="0" max="120" label="Dias de atraso para suspender" help="0 desliga a suspensão automática." :error="overdue.errors.overdue_days" />
+                        <UiInput id="overdue-days" v-model.number="overdue.overdue_days" type="number" min="0" max="120" label="Dias de atraso para parar os envios" help="0 desliga. O aviso por e-mail sai 3 dias antes." :error="overdue.errors.overdue_days" />
                     </div>
-                    <p class="ods-help mt-4">Contas suspensas à mão e a conta da equipe do Superadmin ficam de fora.</p>
+                    <p class="ods-help mt-4">Contas suspensas pela equipe e a conta da equipe do Superadmin ficam de fora.</p>
                     <template #footer><SaveActions :dirty="overdue.isDirty" :processing="overdue.processing" submit /></template>
                 </UiCard>
             </form>
             <UiCard title="Situação atual">
                 <dl class="space-y-2.5 text-sm">
-                    <UiDetail label="Suspensão automática"><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></UiDetail>
+                    <UiDetail label="Parar os envios"><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></UiDetail>
                     <UiDetail label="Cobranças vencidas">{{ stats.overdue_count }}</UiDetail>
                     <UiDetail label="Valor em atraso">{{ money(stats.overdue_value) }}</UiDetail>
                     <UiDetail label="Asaas" :value="asaasActive ? 'ativo' : 'desligado'" />
                 </dl>
-                <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>). Antes de suspender, cada cobrança é conferida no Asaas: sem resposta dele, a conta fica para o dia seguinte.</p>
+                <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>). Antes de parar os envios, cada cobrança é conferida no Asaas: sem resposta dele, a conta fica para o dia seguinte.</p>
             </UiCard>
         </div>
 

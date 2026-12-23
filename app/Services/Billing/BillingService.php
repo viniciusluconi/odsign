@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Jobs\CancelAsaasPayment;
 use App\Jobs\CancelAsaasSubscription;
+use App\Jobs\SendOverdueNotice;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Coupon;
@@ -16,6 +17,7 @@ use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -55,7 +57,7 @@ class BillingService
         'DELETED' => 'canceled',
     ];
 
-    /** Chave em accounts.settings que marca a suspensão automática (só ela é desfeita sozinha ao quitar). */
+    /** Chave em accounts.settings que marca os envios parados por atraso (só ela é desfeita sozinha ao quitar). */
     public const SUSPENSION_MARK = 'billing_suspended_at';
 
     public function __construct(protected ?AsaasClient $asaas = null)
@@ -1375,39 +1377,83 @@ class BillingService
         return $count;
     }
 
+    /** O aviso de que os envios vão parar sai estes dias antes, e nunca menos (decisão de 23/12/2026). */
+    public const WARN_DAYS = 3;
+
     /**
-     * Rotina diária (billing:suspend-overdue): suspende as contas com cobrança vencida há mais de N dias (0 = desligado), nunca
-     * a da equipe do Superadmin. Antes, marca como vencidas as cobranças só locais em atraso (markLocalOverdue), mesmo com 0.
+     * Último dia para pagar antes de os envios pararem, com N dias de tolerância (services.asaas.overdue_days); null com a regra
+     * desligada. A cobrança só para os envios WARN_DAYS dias depois do aviso: a que ainda não foi avisada é na próxima rotina.
+     */
+    public static function lastDayToPay(Payment $payment, ?int $days = null): ?string
+    {
+        $days ??= (int) config('services.asaas.overdue_days', 0);
+        if ($days <= 0 || ! $payment->due_date) {
+            return null;
+        }
+        $warned = $payment->overdue_warned_at ? Dates::local($payment->overdue_warned_at) : Carbon::parse(Dates::today())->addDay();
+
+        return max($payment->due_date->copy()->addDays($days)->toDateString(), $warned->copy()->addDays(self::WARN_DAYS - 1)->toDateString());
+    }
+
+    /**
+     * Rotina diária (billing:suspend-overdue): para os envios das contas com cobrança vencida há mais de N dias (0 = desligado),
+     * nunca os da conta da equipe do Superadmin, e só depois do aviso, que sai WARN_DAYS dias antes. Antes, marca como vencidas as
+     * cobranças só locais em atraso (markLocalOverdue), mesmo com 0.
      *
      * A cobrança que está no Asaas é conferida lá primeiro, porque o aviso do pagamento pode não ter chegado: quem pagou não é
-     * suspenso, e quem já estava suspenso por atraso volta. Sem resposta, nada muda hoje, e a equipe fica sabendo se durar.
+     * parado, e quem já estava parado por atraso volta. Sem resposta, nada muda hoje, e a equipe fica sabendo se durar.
      */
     public function suspendOverdue(int $days): int
     {
         $this->markLocalOverdue();
         [$this->unanswered, $this->failure] = [0, null];
+        // Vencidas antes deste dia: as que podem parar os envios, e as que faltam WARN_DAYS dias ou menos para isso.
         $limit = $days > 0 ? Carbon::parse(Dates::today())->subDays($days)->toDateString() : null;
-        $late = $limit ? Payment::where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id') : [];
+        $soon = $limit ? min(Dates::today(), Carbon::parse($limit)->addDays(self::WARN_DAYS)->toDateString()) : null;
+        $late = $soon ? Payment::where('status', 'overdue')->owed()->whereDate('due_date', '<', $soon)->distinct()->pluck('account_id') : [];
         $unconfirmed = [];
         $count = 0;
         Account::where(fn ($q) => $q->where('status', 'active')->whereIn('id', $late)->whereDoesntHave('users', fn ($u) => $u->where('is_superadmin', true)))
             ->orWhere(fn ($q) => $q->where('status', 'suspended')->whereNotNull('settings->'.self::SUSPENSION_MARK))
             ->orderBy('id')->get()
-            ->each(function (Account $a) use ($limit, &$unconfirmed, &$count) {
-                $before = $a->status === 'active' ? $limit : null;
-                $debt = $this->confirmDebt($a, $before);
-                if ($debt === null) {
+            ->each(function (Account $a) use ($days, $limit, $soon, &$unconfirmed, &$count) {
+                $active = $a->status === 'active';
+                $debts = $this->confirmDebts($a, $active ? $soon : null);
+                if ($debts === null) {
                     $unconfirmed[] = $a->name;
-                } elseif ($debt && $before) {
-                    $count += DB::transaction(fn () => $this->suspendForDebt($a, $debt, $before)) ? 1 : 0;
-                } elseif (! $debt && ! $before) {
-                    // Suspensa por atraso e sem dever mais nada: a cobrança era de um pedido cancelado, ou o plano mudou.
+                } elseif ($active && $debts->isNotEmpty()) {
+                    $due = $debts->first(fn (Payment $p) => $p->overdue_warned_at && self::lastDayToPay($p, $days) < Dates::today());
+                    $count += DB::transaction(fn () => $due ? $this->suspendForDebt($a, $due, $limit) : $this->warnDebt($a, $debts, $soon)) && $due ? 1 : 0;
+                } elseif (! $active && $debts->isEmpty()) {
+                    // Parada por atraso e sem dever mais nada: a cobrança era de um pedido cancelado, ou o plano mudou.
                     $this->reactivateIfClear($a->fresh());
                 }
             });
         app(PlatformAlerts::class)->overdueUnconfirmed($unconfirmed, $this->failure);
 
         return $count;
+    }
+
+    /**
+     * Avisa que os envios vão parar, uma vez por atraso: a data fica em cada cobrança que já conta para isso, e um e-mail e um
+     * sino só, da mais antiga, saem pela manhã, se ela ainda estiver em aberto.
+     *
+     * @param  Collection<int, Payment>  $debts
+     */
+    protected function warnDebt(Account $account, Collection $debts, string $before): bool
+    {
+        if ($debts->contains(fn (Payment $p) => $p->overdue_warned_at !== null)) {
+            return false;
+        }
+        Account::lockForBilling($account->id);
+        $owed = $this->debts($account, $before)->whereKey($debts->modelKeys())->whereNull('overdue_warned_at')->orderBy('due_date')->orderBy('id')->get();
+        if ($owed->isEmpty()) {
+            return false;
+        }
+        $owed->each(fn (Payment $p) => $p->forceFill(['overdue_warned_at' => now()])->saveQuietly());
+        SendOverdueNotice::morning($owed->first());
+
+        return true;
     }
 
     /** Cobranças vencidas que a conta deve; com $before, só as que venceram antes desse dia. */
@@ -1418,26 +1464,31 @@ class BillingService
 
     /**
      * A conta deve mesmo? Cada cobrança vencida que está no Asaas é conferida lá; depois delas, a que só existe aqui vale como
-     * está. Na conta já suspensa (sem $before), a primeira que segue em aberto basta.
+     * está. Na conta já parada (sem $before), a primeira que segue em aberto basta.
      *
-     * @return Payment|false|null a cobrança devida, vencida antes de $before; false se não há nenhuma; null se não deu para saber
+     * @return Collection<int, Payment>|null as devidas, vencidas antes de $before; null se não deu para saber de nenhuma
      */
-    protected function confirmDebt(Account $a, ?string $before): Payment|false|null
+    protected function confirmDebts(Account $a, ?string $before): ?Collection
     {
-        $debt = false;
+        [$debts, $unknown] = [new Collection, false];
         foreach ($this->debts($a)->orderByRaw('asaas_payment_id is null')->orderBy('due_date')->orderBy('id')->get() as $payment) {
             $open = $payment->asaas_payment_id ? $this->openThere($payment) : true;
             // Relida: a resposta pode ter mudado a situação ou o vencimento.
             if ($open === false || ! $this->debts($a, $before)->whereKey($payment->id)->exists()) {
                 continue;
             }
-            $debt = $debt ?: ($open ? $payment : null);
-            if ($debt && ! $before) {
+            if ($open === null) {
+                $unknown = true;
+
+                continue;
+            }
+            $debts->push($payment->refresh());
+            if (! $before) {
                 break;
             }
         }
 
-        return $debt;
+        return $debts->isEmpty() && $unknown ? null : $debts;
     }
 
     /** Faltas de resposta seguidas até a rotina parar de perguntar no dia: cada uma espera o tempo limite inteiro. */
@@ -1495,8 +1546,9 @@ class BillingService
             'suspended_at' => $at,
             'settings' => [self::SUSPENSION_MARK => $at->toIso8601String()] + Arr::except($a->settings ?? [], Account::AWAITING_PLAN),
         ]);
-        ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
+        ActivityLog::record('suspended_overdue', $a, [], 'Envios parados automaticamente por inadimplência');
         $this->aside(fn () => app(PlatformAlerts::class)->accountSuspended($a));
+        SendOverdueNotice::morning($debt);
 
         return true;
     }
@@ -1511,13 +1563,10 @@ class BillingService
         $this->reactivateIfClear($payment->account);
     }
 
-    /** Só desfaz a suspensão automática; conta suspensa manualmente pelo Superadmin continua suspensa. */
+    /** Só solta os envios parados por atraso; conta suspensa manualmente pelo Superadmin continua suspensa. */
     protected function reactivateIfClear(?Account $account): void
     {
-        if (! $account || $account->status !== 'suspended' || ! $account->suspended_at) {
-            return;
-        }
-        if ($account->setting(self::SUSPENSION_MARK) !== $account->suspended_at->toIso8601String()) {
+        if (! $account?->pausedForDebt()) {
             return;
         }
         if ($account->payments()->where('status', 'overdue')->owed()->exists()) {

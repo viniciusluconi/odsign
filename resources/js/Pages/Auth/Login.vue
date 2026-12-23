@@ -9,7 +9,7 @@ import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 
 /** Entrar com e-mail e senha e, quando disponíveis, Continuar com o Google e Receber código por SMS (no e-mail digitado). */
-/** `notice`: aviso fixo no cartão (tentativa expirada, conta suspensa, bloqueada ou aguardando plano, recusa do Google). */
+/** `notice`: aviso fixo no cartão (tentativa expirada, conta suspensa ou bloqueada, recusa do Google). */
 const props = defineProps<{ status?: string | null; notice?: { text: string; tone: 'info' | 'warning' } | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean }>();
 const form = useForm({ email: props.email ?? '', password: '', remember: true });
 const submit = () => form.post(route('login'), { onFinish: () => form.reset('password') });

@@ -12,7 +12,7 @@ export interface ExtendTarget {
     accountId: number;
     /** Último dia atual (aaaa-mm-dd). */
     until: string | null;
-    /** Suspensa no fim dos dias grátis: estender reativa. */
+    /** Envios parados no fim dos dias grátis: estender solta. */
     reactivates?: boolean;
 }
 const target = defineModel<ExtendTarget | null>('target', { default: null });
@@ -41,7 +41,7 @@ const submit = () => target.value && form.post(route('superadmin.accounts.extend
     <UiModal v-model:open="open" :title="target?.type === 'free' ? 'Estender os dias grátis' : 'Estender o teste grátis'" size="sm" :dismissible="!form.processing">
         <form v-if="target" id="extend-form" class="space-y-6" @submit.prevent="submit">
             <p class="text-sm">Hoje vale até <b class="font-medium">{{ formatDate(target.until, false) }}</b>. Os dias somam a partir dele (ou de hoje, se já passou), e o aviso de fim sai de novo antes do novo último dia.</p>
-            <p v-if="target.reactivates" class="text-sm">A conta está suspensa no fim dos dias grátis: estender a reativa na hora.</p>
+            <p v-if="target.reactivates" class="text-sm">Os envios da conta pararam no fim dos dias grátis: estender os solta na hora.</p>
             <div class="sm:w-1/2 sm:pr-1.5">
                 <UiInput id="extend-days" v-model="form.days" type="number" min="1" max="90" label="Dias a mais" required :error="form.errors.days" :help="preview ? `Novo último dia: ${formatDate(preview, false)}` : 'De 1 a 90 dias.'" />
             </div>

@@ -7,7 +7,6 @@ use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\TrialService;
 use App\Support\Dates;
@@ -121,6 +120,9 @@ class AccountSignals
      */
     public static function situation(Account $a): array
     {
+        if ($a->sendingPaused()) {
+            return ['label' => 'Envios parados', 'tone' => 'warning', 'reason' => self::suspensionReason($a)];
+        }
         if ($a->status === 'suspended') {
             return ['label' => 'Suspensa', 'tone' => 'danger', 'reason' => self::suspensionReason($a)];
         }
@@ -138,7 +140,7 @@ class AccountSignals
         return ['label' => 'Ativa', 'tone' => 'success', 'reason' => $reason];
     }
 
-    /** Por que a conta está suspensa: aguardando plano (e por quê), inadimplência ou à mão pela equipe. */
+    /** Por que os envios estão parados (aguardando plano, e por quê, ou inadimplência) ou que a equipe suspendeu a conta. */
     public static function suspensionReason(Account $a): string
     {
         $awaiting = $a->setting(Account::AWAITING_PLAN);
@@ -150,7 +152,7 @@ class AccountSignals
                 default => 'aguardando plano',
             };
         }
-        if ($a->suspended_at && $a->setting(BillingService::SUSPENSION_MARK) === $a->suspended_at->toIso8601String()) {
+        if ($a->pausedForDebt()) {
             return 'inadimplência (automática)';
         }
 

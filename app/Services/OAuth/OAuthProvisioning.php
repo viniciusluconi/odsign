@@ -34,7 +34,6 @@ class OAuthProvisioning
     public const REASONS = [
         'consent' => 'Este e-mail já tem uma conta no ODSign em uso. Conecte-a pelo "Conectar com ODSign".',
         'role' => 'Este e-mail pertence a uma conta do ODSign em que a pessoa não é administradora. Só um administrador conecta aplicativos.',
-        'plano' => 'A conta deste e-mail no ODSign está aguardando a contratação de um plano.',
         'suspensa' => 'A conta deste e-mail no ODSign está suspensa.',
         'bloqueado' => 'O usuário deste e-mail está bloqueado no ODSign.',
         'celular' => 'A conta deste e-mail no ODSign precisa confirmar o celular antes de conectar aplicativos.',

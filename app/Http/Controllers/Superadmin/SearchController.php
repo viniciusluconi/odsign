@@ -35,7 +35,7 @@ class SearchController extends Controller
         if (feature('superadmin.accounts', $me)) {
             $out['accounts'] = self::accountQuery($s)->with('plan:id,name')->orderBy('name')->limit(self::LIMIT)->get()->map(fn (Account $a) => [
                 'id' => $a->id, 'title' => $a->name,
-                'subtitle' => implode(' · ', array_filter([$a->email, $a->document ? TaxId::format($a->document) : null, $a->plan?->name, $a->status === 'suspended' ? 'suspensa' : null])),
+                'subtitle' => implode(' · ', array_filter([$a->email, $a->document ? TaxId::format($a->document) : null, $a->plan?->name, $a->sendingPaused() ? 'envios parados' : ($a->status === 'suspended' ? 'suspensa' : null)])),
                 'url' => route('superadmin.accounts.show', $a->id),
             ]);
             $out['envelopes'] = self::envelopes($s);

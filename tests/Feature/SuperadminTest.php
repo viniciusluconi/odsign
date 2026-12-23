@@ -124,6 +124,7 @@ class SuperadminTest extends TestCase
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('active', $acc->fresh()->status);
         config(['services.asaas.overdue_days' => 5]);
+        Payment::query()->update(['overdue_warned_at' => now()->subDays(3)]); // o aviso sai antes (AccountPausedTest)
         $this->artisan('billing:suspend-overdue');
         $this->assertSame('suspended', $acc->fresh()->status);
 

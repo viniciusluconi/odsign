@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Plano gratuito de entrada (o Starter, "Experimente grátis"; decisão de 13/11/2026): só no cadastro, uma vez por conta, por
  * Plan::freeDays() dias (accounts.free_until, gravado pelo modelo e nunca refeito). No fim, ou a conta já contratou um plano
- * pago ou é suspensa até contratar (Account::suspendAwaitingPlan): o administrador entra só para contratar e, ao pagar, a
- * conta reativa sozinha; com o Starter ela não volta. Aqui (billing:free-plans) saem a suspensão, à meia-noite de Brasília,
+ * pago ou para de enviar até contratar (Account::suspendAwaitingPlan; só o envio para, Account::sendingPaused); ao pagar,
+ * volta sozinha, e com o Starter ela não volta. Aqui (billing:free-plans) saem o fim, à meia-noite de Brasília,
  * e, às 9h, o aviso REMIND_DAYS antes do fim e o de encerramento, pelo sino e por e-mail, uma vez cada. Até o agendador
  * rodar, a conta vencida já não envia nada (Account::freeEnded em Account::limit). Conta da operação e com cortesia ou
  * assinatura paga em vigor ficam de fora.
@@ -31,7 +31,7 @@ class FreePlanService
         $today = Dates::today();
         $reminded = $endOnly ? 0 : $this->remind($today);
 
-        // Toda conta ativa no gratuito depois dos dias grátis é suspensa, também a que volta a ele depois (o Starter não
+        // Toda conta ativa no gratuito depois dos dias grátis para de enviar, também a que volta a ele depois (o Starter não
         // reativa); o aviso de encerramento sai uma vez.
         $ended = 0;
         Account::where('status', 'active')->whereDate('free_until', '<', $today)
@@ -66,7 +66,7 @@ class FreePlanService
         if (! $account) {
             return false;
         }
-        ActivityLog::record('free_ended', $account, ['plan' => $account->plan?->name, 'until' => $account->free_until?->toDateString()], 'Período grátis do plano '.$account->plan?->name.' terminou sem um plano pago: conta suspensa até contratar', true);
+        ActivityLog::record('free_ended', $account, ['plan' => $account->plan?->name, 'until' => $account->free_until?->toDateString()], 'Período grátis do plano '.$account->plan?->name.' terminou sem um plano pago: envios parados até contratar', true);
         if ($first) {
             SendPlanEndNotice::morning('freeEnded', $account);
             // Funil: o período grátis acabou sem plano pago.

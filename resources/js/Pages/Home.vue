@@ -154,23 +154,27 @@ const planBanner = computed(() => {
         trial: { lead: `Teste grátis do plano ${p.name}`, tail: until ? 'até' : undefined, icon: Rocket },
         canceled: { lead: `Plano ${p.name} cancelado`, tail: until ? 'acesso até' : undefined, icon: Clock },
         overdue: { lead: `Pagamento do plano ${p.name} em atraso`, icon: TriangleAlert },
+        suspended: { lead: 'Envios parados: há uma cobrança vencida', icon: TriangleAlert },
+        awaiting_plan: { lead: 'Envios parados até contratar um plano', icon: TriangleAlert },
     };
     const head = heads[p.status] ?? { lead: `Plano ${p.name}`, icon: Sparkles };
     const ratio = p.limit ? Math.min(1, p.used / p.limit) : null;
+    // Com os envios parados, o limite é 0: a barra não diz nada.
+    const paused = ['suspended', 'awaiting_plan'].includes(p.status);
     const full = p.limit !== null && p.used >= p.limit;
     const usageTone = full ? 'danger' : ratio !== null && ratio >= 0.8 ? 'warning' : 'primary';
-    const warn = ['free_ended', 'overdue'].includes(p.status) || full;
+    const warn = ['free_ended', 'overdue'].includes(p.status) || paused || full;
     return {
         ...head,
         until: head.tail && until ? until : null,
         daysLeft,
         used: p.used,
-        limit: p.limit,
+        limit: paused ? null : p.limit,
         percent: ratio !== null ? Math.round(ratio * 100) : null,
         usageTone,
         tone: warn ? 'warning' : 'primary',
         icon: warn ? TriangleAlert : head.icon,
-        action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos',
+        action: ['overdue', 'suspended'].includes(p.status) ? 'Ver cobrança' : 'Ver planos',
     };
 });
 </script>

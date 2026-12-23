@@ -183,12 +183,12 @@ class OAuthServerTest extends TestCase
             $this->assertSame('access_denied', $q['error']);
         }
 
-        // Conta suspensa aguardando plano: o administrador entra, vê a recusa com Plano e cobrança e volta ao aplicativo.
+        // Só com os envios parados (aqui, à espera de um plano), o administrador conecta como sempre.
         $waiting = $this->admin();
         $waiting->account->forceFill(['status' => 'suspended', 'settings' => [Account::AWAITING_PLAN => ['reason' => 'free']]])->save();
         $this->actingAs($waiting->fresh())->get($this->authorizeUrl($verifier))->assertOk()
-            ->assertInertia(fn ($p) => $p->where('refusal.code', 'plano')->where('refusal.link.href', route('settings.plan')));
-        // Conta suspensa (sem ser por plano): quem não pode entrar sai antes de chegar à tela.
+            ->assertInertia(fn ($p) => $p->where('refusal', null));
+        // Conta suspensa pela equipe: quem não pode entrar sai antes de chegar à tela.
         $suspended = $this->admin();
         $suspended->account->update(['status' => 'suspended']);
         $this->actingAs($suspended->fresh())->get($this->authorizeUrl($verifier))->assertRedirect();
@@ -458,9 +458,9 @@ class OAuthServerTest extends TestCase
         $this->postJson('/api/v1/envelopes', [], $h)->assertForbidden()->assertJsonPath('code', 'insufficient_scope');
         $this->assertNotNull(OauthConnection::sole()->last_used_at);
 
-        // Conta parada: 403 com o código, sem derrubar a conexão; volta sozinha ao reativar.
+        // Só com os envios parados, a leitura segue. Suspensa pela equipe: 403 com o código, sem derrubar a conexão.
         $user->account->forceFill(['status' => 'suspended', 'settings' => [Account::AWAITING_PLAN => ['reason' => 'free']]])->save();
-        $this->getJson('/api/v1/account', $h)->assertForbidden()->assertJsonPath('code', 'awaiting_plan');
+        $this->getJson('/api/v1/account', $h)->assertOk()->assertJsonPath('data.plan.status', 'awaiting_plan')->assertJsonPath('data.usage.envelopes.limit', 0);
         $user->account->forceFill(['settings' => []])->save();
         $this->getJson('/api/v1/account', $h)->assertForbidden()->assertJsonPath('code', 'inactive');
         $user->account->update(['status' => 'active']);

@@ -186,7 +186,7 @@ class PlanDiscountTrialTest extends TestCase
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trial', null)->where('trialEnded', null)->where('trialAvailable', false));
     }
 
-    public function test_trial_without_a_free_plan_suspends_the_account_until_it_subscribes(): void
+    public function test_trial_without_a_free_plan_stops_the_sending_until_it_subscribes(): void
     {
         Carbon::setTestNow('2026-11-13 15:00:00');
         $this->firma->update(['trial_days' => 7]);
@@ -202,12 +202,12 @@ class PlanDiscountTrialTest extends TestCase
         $account = $admin->account->fresh();
         $this->assertSame($this->firma->id, $account->plan_id, 'sem plano gratuito, continua no plano do teste');
         $this->assertTrue($account->trialEnded());
-        $this->assertSame([0, 0, 0, 3], [$account->limit('max_envelopes_month'), $account->limit('max_whatsapp_month'), $account->limit('max_sms_month'), $account->limit('max_users')]);
+        $this->assertSame([0, 20, 10, 3], [$account->limit('max_envelopes_month'), $account->limit('max_whatsapp_month'), $account->limit('max_sms_month'), $account->limit('max_users')]);
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trialEnded.plan', 'Team')->where('trial', null)->where('trialAvailable', false));
 
-        // Sem plano gratuito para voltar: suspensa até contratar (o administrador só chega a Plano e cobrança).
+        // Sem plano gratuito para voltar: só o envio para até contratar (o WhatsApp e o SMS valem para o que já saiu).
         $this->assertSame(['suspended', true, 'trial'], [$account->status, $account->awaitingPlan(), $account->setting('awaiting_plan.reason')]);
-        $this->get(route('envelopes.index'))->assertRedirect(route('settings.plan'));
+        $this->get(route('envelopes.index'))->assertOk();
 
         // Assinar (aqui pelo Superadmin) reativa a conta e libera os envios na hora.
         app(BillingService::class)->subscribe($account, $this->firma);

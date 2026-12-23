@@ -10,21 +10,16 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Define a conta corrente e bloqueia usuários bloqueados ou contas suspensas. Conta suspensa aguardando um plano pago (fim
- * do período grátis ou do teste sem assinatura): o administrador entra só para contratar, ou seja, Plano e cobrança com o
- * pagamento, sair e o sino; o resto leva a Plano e cobrança.
+ * Define a conta corrente e barra o usuário bloqueado e a conta suspensa pela equipe. A que está sem plano em dia entra: só o
+ * envio para (Account::sendingPaused).
  */
 class SetTenant
 {
-    /** Rotas abertas ao administrador de conta suspensa aguardando um plano pago. */
-    // oauth.*: a tela de consentimento mostra ao administrador por que o aplicativo não pode ser conectado (e volta a ele).
-    public const AWAITING_PLAN_ROUTES = ['settings.plan', 'settings.plan.*', 'logout', 'notifications.*', 'impersonate.stop', 'oauth.*'];
-
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
         if ($user) {
-            if (! $user->canSignIn()) {
+            if (! $user->isActive()) {
                 $refusal = $user->signInRefusal() ?? 'suspensa';
                 Auth::guard('web')->logout();
                 $request->session()->invalidate();
@@ -32,24 +27,8 @@ class SetTenant
                 return redirect()->route('login')->with('error', LoginController::NOTICES[$refusal] ?? LoginController::NOTICES['suspensa']);
             }
             Tenant::set($user->account_id);
-            if ($user->account?->awaitingPlan() && self::needsLogin($request) && ! $request->routeIs(self::AWAITING_PLAN_ROUTES)) {
-                $message = 'A conta está suspensa porque '.$user->account->planEndReason().'. Contrate um plano para reativá-la.';
-                if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-                    return response()->json(['message' => $message], 403);
-                }
-
-                return redirect()->route('settings.plan')->with('error', $message);
-            }
         }
 
         return $next($request);
-    }
-
-    /** Rota do app que exige login (as públicas, como o link de assinatura e os webhooks, seguem abertas). */
-    protected static function needsLogin(Request $request): bool
-    {
-        $middleware = $request->route()?->gatherMiddleware() ?? [];
-
-        return collect($middleware)->contains(fn ($m) => is_string($m) && ($m === 'auth' || str_starts_with($m, 'auth:')));
     }
 }

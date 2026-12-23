@@ -180,7 +180,7 @@ class GoogleLogin
     {
         return match (true) {
             $user->status === 'blocked' => 'Usuário bloqueado.',
-            ! $user->canSignIn() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
+            ! $user->isActive() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
             ! feature($this->feature(), $user) => $this->message('feature_off'),
             default => null,
         };

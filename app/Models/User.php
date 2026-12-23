@@ -169,27 +169,18 @@ class User extends Authenticatable
         return in_array($this->role, ['admin', 'sender'], true) || $this->is_superadmin;
     }
 
+    /** Entra no site e nos apps e usa a API. A conta só com os envios parados (falta de pagamento ou de plano) entra. */
     public function isActive(): bool
     {
-        return $this->status === 'active' && (! $this->account || $this->account->status === 'active' || $this->is_superadmin);
+        return $this->status === 'active' && (! $this->account?->blocked() || $this->is_superadmin);
     }
 
-    /**
-     * Pode entrar no app: ativo ou administrador de conta suspensa aguardando um plano pago (entra só para contratar, ver
-     * SetTenant). A API continua usando isActive: conta suspensa não usa token.
-     */
-    public function canSignIn(): bool
-    {
-        return $this->isActive() || ($this->status === 'active' && $this->role === 'admin' && (bool) $this->account?->awaitingPlan());
-    }
-
-    /** Por que não entra (chave de LoginController::NOTICES) ou null: bloqueado, plano (conta aguardando plano) ou suspensa. */
+    /** Por que não entra (chave de LoginController::NOTICES) ou null: bloqueado ou suspensa (pela equipe). */
     public function signInRefusal(): ?string
     {
         return match (true) {
-            $this->canSignIn() => null,
+            $this->isActive() => null,
             $this->status === 'blocked' => 'bloqueado',
-            (bool) $this->account?->awaitingPlan() => 'plano',
             default => 'suspensa',
         };
     }

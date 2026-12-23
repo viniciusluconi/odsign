@@ -47,7 +47,7 @@ class AppLogins
     public const PLATFORMS = ['ios', 'android'];
 
     /** Recusas que voltam ao app em ?erro= (o app mostra o texto dele, sem chamar para contratação). */
-    public const REFUSALS = ['conta', 'bloqueado', 'suspensa', 'plano', 'celular'];
+    public const REFUSALS = ['conta', 'bloqueado', 'suspensa', 'celular'];
 
     public static function validState(mixed $state): bool
     {
@@ -121,8 +121,8 @@ class AppLogins
     }
 
     /**
-     * Por que a pessoa não usa o app (chave de REFUSALS) ou null. O app segue a regra da API: conta ativa e usuário ativo
-     * (a conta suspensa aguardando plano não usa token). Sem conta não há tenant ('conta'); o Superadmin com conta entra
+     * Por que a pessoa não usa o app (chave de REFUSALS) ou null. O app segue a regra da API: usuário ativo e conta
+     * que não foi suspensa pela equipe (a que está só com os envios parados entra). Sem conta não há tenant ('conta'); o Superadmin com conta entra
      * como administrador dela, como no site, e o token fica preso a essa conta (AuthenticateToken). Com a confirmação do
      * celular obrigatória (EnsurePhoneVerified, que não vale para o Superadmin), quem ainda não confirmou faz isso antes
      * no navegador.
@@ -132,7 +132,7 @@ class AppLogins
         return match (true) {
             ! $user->account_id => 'conta',
             $user->status === 'blocked' => 'bloqueado',
-            ! $user->isActive() => $user->account?->awaitingPlan() ? 'plano' : 'suspensa',
+            ! $user->isActive() => 'suspensa',
             ! $user->phone_verified_at && ! $user->is_superadmin && app(PhoneVerification::class)->required() => 'celular',
             default => null,
         };

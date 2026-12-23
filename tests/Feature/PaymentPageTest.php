@@ -179,7 +179,7 @@ class PaymentPageTest extends TestCase
         return $this->actingAs($this->admin->fresh())->get(route('settings.plan'))->assertOk()->viewData('page')['props'];
     }
 
-    public function test_an_overdue_charge_shows_the_last_day_to_pay_before_the_suspension(): void
+    public function test_an_overdue_charge_shows_the_last_day_to_pay_before_the_sending_stops(): void
     {
         $this->contract($this->admin, 'Team', 'boleto');
         $this->assertNull($this->planPage()['overdue']);
@@ -187,9 +187,11 @@ class PaymentPageTest extends TestCase
             $this->nextDay();
         }
         $charge = Payment::where('status', 'overdue')->sole();
-        $this->assertEquals(['count' => 1, 'value' => 29.9, 'due_date' => '2027-01-25', 'last_day' => '2027-02-01', 'invoice_url' => $charge->invoice_url], $overdue);
+        $this->assertEquals(['count' => 1, 'value' => 29.9, 'due_date' => '2027-01-25', 'last_day' => '2027-02-01', 'paused' => false, 'invoice_url' => $charge->invoice_url], $overdue);
 
-        // Até o último dia a conta funciona; no seguinte, está suspensa.
+        // Até o último dia a conta envia; no seguinte, o envio para. O aviso sai 3 dias antes.
+        Carbon::setTestNow('2027-01-30 03:00:00');
+        $this->schedule(['billing:suspend-overdue']);
         Carbon::setTestNow('2027-02-01 12:00:00');
         $this->schedule(['billing:suspend-overdue']);
         $this->assertSame('active', $this->admin->account->fresh()->status);
@@ -197,6 +199,7 @@ class PaymentPageTest extends TestCase
         Carbon::setTestNow('2027-02-02 03:00:00');
         $this->schedule(['billing:suspend-overdue']);
         $this->assertSame('suspended', $this->admin->account->fresh()->status);
+        $this->assertTrue($this->planPage()['overdue']['paused']);
     }
 
     public function test_with_the_suspension_off_the_overdue_charge_has_no_last_day(): void

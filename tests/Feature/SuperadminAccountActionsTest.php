@@ -40,11 +40,11 @@ class SuperadminAccountActionsTest extends TestCase
         $acc = Account::factory()->create(['plan_id' => $plan->id]);
         $admin = User::factory()->create(['account_id' => $acc->id, 'role' => 'admin', 'last_login_at' => now()->subHour()]);
         Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'overdue', 'value' => 1200, 'discount' => 120, 'next_due_date' => $this->day(-20)]);
-        Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+        Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue'])->forceFill(['overdue_warned_at' => now()->subDays(3)])->save();
         app(BillingService::class)->suspendOverdue(10);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertInertia(fn ($p) => $p
-            ->where('account.situation.label', 'Suspensa')
+            ->where('account.situation.label', 'Envios parados')
             ->where('account.situation.reason', 'inadimplência (automática)')
             ->where('account.mrr', 90) // 1080 / 12
             ->where('account.admin.id', $admin->id)
@@ -215,12 +215,13 @@ class SuperadminAccountActionsTest extends TestCase
         foreach (['menu', 'lote'] as $how) {
             $acc = Account::factory()->create();
             $charge = Payment::create(['account_id' => $acc->id, 'value' => 30, 'due_date' => $this->day(-20), 'status' => 'overdue']);
+            $charge->forceFill(['overdue_warned_at' => now()->subDays(3)])->save();
             app(BillingService::class)->suspendOverdue(7);
             $this->assertSame('suspended', $acc->fresh()->status);
             $this->travel(1)->hours();
 
             $how === 'menu'
-                ? $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'A conta já estava suspensa · inadimplência (automática)')
+                ? $this->post(route('superadmin.accounts.status', $acc), ['status' => 'suspended'])->assertSessionHas('success', 'Os envios da conta já estavam parados · inadimplência (automática)')
                 : $this->post(route('superadmin.accounts.bulk'), ['action' => 'suspend', 'ids' => [$acc->id]])->assertSessionHas('success');
             app(BillingService::class)->markPaid($charge->fresh());
             $this->assertSame('active', $acc->fresh()->status, $how);

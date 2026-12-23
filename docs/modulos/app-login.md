@@ -47,8 +47,8 @@ Toda entrada bem-sucedida responde **200** com:
 {"status": "signed_in", "token": "ods_…", "data": { "…": "o mesmo Me de GET /api/app/me" }}
 ```
 
-As recusas de conta usam **403** `{message, code}`, com `code` entre `conta`, `bloqueado`, `suspensa`, `plano` e
-`celular` (as mesmas do login antigo) ou `refused` (outras recusas do Google e da Apple, com o texto pronto em `message`).
+As recusas de conta usam **403** `{message, code}`, com `code` entre `conta`, `bloqueado`, `suspensa` e
+`celular` (as mesmas do login antigo; a `plano` deixou de existir em 23/12/2026) ou `refused` (outras recusas do Google e da Apple, com o texto pronto em `message`).
 
 ### `GET /api/app/auth/options?platform=ios|android`
 

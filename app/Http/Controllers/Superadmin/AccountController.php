@@ -311,7 +311,7 @@ class AccountController extends Controller
         }
         // Quem já está assim não muda: a suspensa por atraso enquanto a página estava aberta ainda volta quando pagar.
         if ($account->status === $to) {
-            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : 'A conta já estava suspensa · '.AccountSignals::suspensionReason($account));
+            return back()->with('success', $to === 'active' ? 'A conta já estava ativa.' : ($account->sendingPaused() ? 'Os envios da conta já estavam parados · ' : 'A conta já estava suspensa · ').AccountSignals::suspensionReason($account));
         }
         $account->setStatusByTeam($to === 'active');
 

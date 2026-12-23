@@ -102,7 +102,7 @@ class OpenApiSpec
                             Token pessoal criado por um administrador em **Configurações › API e automações**, aba **Tokens**
                             (exibido uma única vez). Age em nome do usuário que o criou e com o perfil dele: administrador
                             alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
-                            bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
+                            bloqueado ou excluído e conta suspensa pela equipe do ODSign invalidam o token na hora (`401`).
                             MD),
                     ],
                     'oauth' => [
@@ -112,8 +112,8 @@ class OpenApiSpec
                             cadastrados pela equipe). Vale 1 hora, age em nome do administrador que autorizou e só com os
                             escopos autorizados (`403` com `code: insufficient_scope` fora deles). Renove com o refresh
                             token, que é rotativo. Token vencido, revogado ou de aplicativo desconectado: `401` com
-                            `WWW-Authenticate: Bearer error="invalid_token"`. Conta ou usuário parados: `403` com
-                            `code: inactive` ou `awaiting_plan`, sem desconectar.
+                            `WWW-Authenticate: Bearer error="invalid_token"`. Conta suspensa pela equipe do ODSign ou
+                            usuário bloqueado: `403` com `code: inactive`, sem desconectar.
                             MD),
                         'flows' => ['authorizationCode' => [
                             'authorizationUrl' => self::appUrl().'/oauth/authorize',
@@ -461,8 +461,8 @@ class OpenApiSpec
         ];
 
         return [
-            'Unauthorized' => $error('Token ausente, inválido, de usuário bloqueado ou excluído, ou de conta suspensa.', ['message' => 'Não autenticado.']),
-            'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta ou o usuário parados (`code: inactive` ou `awaiting_plan`).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
+            'Unauthorized' => $error('Token ausente, inválido, de usuário bloqueado ou excluído, ou de conta suspensa pela equipe do ODSign.', ['message' => 'Não autenticado.']),
+            'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta suspensa pela equipe do ODSign ou o usuário bloqueado (`code: inactive`).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
             'NotFound' => $error('Envelope inexistente ou de outra conta, endpoint errado, tipo de documento inválido ou documento ainda não concluído.', ['message' => 'Envelope não encontrado.']),
             'PayloadTooLarge' => $error('O pedido inteiro, com os arquivos, passa de 30 MB. Nada foi criado.', ['message' => ErrorPage::TOO_LARGE]),
             'ValidationError' => $error('Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`).', ['message' => 'Escolha a forma de autenticação de Maria Souza.', 'errors' => ['envelope' => ['Escolha a forma de autenticação de Maria Souza.']]]),
@@ -494,7 +494,7 @@ class OpenApiSpec
                 'required' => ['message'],
                 'properties' => [
                     'message' => ['type' => 'string', 'description' => 'Resumo do problema, para exibir ou registrar.'],
-                    'code' => ['type' => 'string', 'enum' => ['insufficient_scope', 'inactive', 'awaiting_plan'], 'description' => 'Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano.'],
+                    'code' => ['type' => 'string', 'enum' => ['insufficient_scope', 'inactive'], 'description' => 'Só no 403 de um aplicativo conectado: escopo que falta, ou conta suspensa ou usuário bloqueado.'],
                     'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens vêm em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
                 ],
             ],
@@ -529,7 +529,7 @@ class OpenApiSpec
                         'name' => ['type' => ['string', 'null']],
                         'cycle' => ['type' => ['string', 'null'], 'enum' => ['monthly', 'yearly', null]],
                         'free' => ['type' => 'boolean'],
-                        'status' => ['type' => 'string', 'enum' => array_keys(AccountUsage::STATUS_LABELS)],
+                        'status' => ['type' => 'string', 'enum' => array_keys(AccountUsage::STATUS_LABELS), 'description' => 'Em `awaiting_plan` (sem plano pago) e `suspended` (cobrança vencida), só o envio de envelopes para, com `422` e o motivo; consultar e baixar seguem.'],
                         'status_label' => ['type' => 'string'],
                         'until' => ['type' => ['string', 'null'], 'format' => 'date', 'description' => 'Último dia do teste grátis, dos dias grátis ou do acesso do plano cancelado.'],
                     ]],

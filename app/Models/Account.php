@@ -27,14 +27,8 @@ class Account extends Model
     public const TRIAL_ENDED = 'trial_ended';
 
     /**
-     * Limites zerados quando a conta precisa assinar um plano pago (mustSubscribe: teste grátis ou dias grátis encerrados):
-     * nada de envios novos até assinar.
-     */
-    public const PAUSED_LIMITS = ['max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
-
-    /**
-     * Chave em settings: suspensa porque o período grátis do plano de entrada (ou o teste grátis) acabou sem um plano pago
-     * ({reason: free|trial, plan, at}). O administrador entra só para contratar e a conta reativa ao pagar.
+     * Chave em settings: envios parados porque os dias grátis, o teste ou o plano cancelado acabaram sem um plano pago
+     * ({reason: free|trial|canceled, plan, at}). Voltam quando um plano é pago.
      */
     public const AWAITING_PLAN = 'awaiting_plan';
 
@@ -160,16 +154,19 @@ class Account extends Model
     }
 
     /**
-     * Limite efetivo: personalizado da conta > plano > ilimitado (null). Quando a conta precisa assinar um plano pago
-     * (mustSubscribe: teste grátis ou dias grátis encerrados), envelopes, WhatsApp e SMS ficam em 0 até assinar.
+     * Limite efetivo: personalizado da conta > plano > ilimitado (null). Com os envios parados, os envelopes ficam em 0; o
+     * WhatsApp e o SMS continuam valendo para o que já saiu: quem ainda vai assinar segue recebendo o convite e o código.
      */
     public function limit(string $key): ?int
     {
+        if ($key === 'max_envelopes_month' && $this->sendingPaused()) {
+            return 0;
+        }
         $custom = $this->custom_limits[$key] ?? null;
         if ($custom !== null && $custom !== '') {
             return (int) $custom;
         }
-        if (in_array($key, self::PAUSED_LIMITS, true) && $this->mustSubscribe()) {
+        if ($key === 'max_envelopes_month' && $this->mustSubscribe()) {
             return 0;
         }
 
@@ -178,7 +175,7 @@ class Account extends Model
 
     /**
      * Teste grátis encerrado sem assinatura e sem plano gratuito para onde voltar: a conta continua no plano do teste (entra,
-     * vê e baixa tudo, e quem já recebeu um envelope termina de assinar), mas não envia envelopes, WhatsApp nem SMS novos.
+     * vê e baixa tudo, e quem já recebeu um envelope termina de assinar), mas não envia envelopes novos.
      * Deixa de valer sozinho quando uma assinatura entra em vigor (contratação paga, Superadmin) ou o plano muda.
      */
     public function trialEnded(): bool
@@ -252,13 +249,42 @@ class Account extends Model
         return (bool) ($sub?->canceledButActive() && $sub->ends_at && $sub->ends_at->toDateString() < Dates::today());
     }
 
-    /** Suspensa aguardando um plano pago: o administrador entra só para contratar (SetTenant); ao pagar, reativa sozinha. */
+    /** Envios parados à espera de um plano pago; ao pagar, voltam sozinhos. */
     public function awaitingPlan(): bool
     {
         return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN));
     }
 
-    /** Por que a conta precisa contratar um plano, no meio da frase: "a conta está suspensa porque o teste grátis terminou". */
+    /** Envios parados por cobrança vencida (BillingService::suspendOverdue); quitada, voltam sozinhos. */
+    public function pausedForDebt(): bool
+    {
+        return $this->status === 'suspended' && $this->suspended_at && $this->setting(BillingService::SUSPENSION_MARK) === $this->suspended_at->toIso8601String();
+    }
+
+    /**
+     * Só o envio para (decisão de 23/12/2026): sem plano em dia, as pessoas entram, veem e baixam tudo, quem já recebeu um
+     * envelope termina de assinar, e o administrador paga ou contrata. A conta suspensa pela equipe (sem marca) fica fechada.
+     */
+    public function sendingPaused(): bool
+    {
+        return $this->pausedForDebt() || $this->awaitingPlan();
+    }
+
+    /** Suspensa pela equipe (Superadmin): ninguém entra, e a API e os apps param. */
+    public function blocked(): bool
+    {
+        return $this->status !== 'active' && ! $this->sendingPaused();
+    }
+
+    /** O que dizer a quem tenta enviar com os envios parados. */
+    public function pausedMessage(): string
+    {
+        return $this->pausedForDebt()
+            ? 'Os envios da conta estão parados porque há uma cobrança vencida. Para voltar a enviar envelopes, um administrador da conta precisa pagar em Configurações › Plano e cobrança.'
+            : mb_ucfirst($this->planEndReason()).'. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.';
+    }
+
+    /** Por que a conta precisa contratar um plano, no meio da frase: "os envios estão parados porque o teste grátis terminou". */
     public function planEndReason(): string
     {
         $awaiting = $this->awaitingPlan() ? $this->setting(self::AWAITING_PLAN) : [];
@@ -276,7 +302,7 @@ class Account extends Model
     }
 
     /**
-     * Suspende até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
+     * Para os envios até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
      * plano cancelado pelo cliente (canceled).
      */
     public function suspendAwaitingPlan(string $reason): void
@@ -292,7 +318,7 @@ class Account extends Model
     /**
      * Suspensa ou reativada pela equipe (Superadmin): as marcas das suspensões automáticas, por falta de plano e por atraso,
      * saem junto. Sem isso, um pagamento reativaria a conta que a equipe suspendeu. A que já está assim não muda, nem no lote: a
-     * suspensa por atraso ainda volta quando pagar.
+     * que está só com os envios parados ainda volta quando pagar (para fechá-la, a equipe reativa e suspende).
      */
     public function setStatusByTeam(bool $active): void
     {
@@ -306,7 +332,7 @@ class Account extends Model
         ]);
     }
 
-    /** Plano pago (ou cortesia) em vigor: desfaz a suspensão de quem aguardava um plano. Devolve se reativou. */
+    /** Plano pago (ou cortesia) em vigor: solta os envios de quem aguardava um plano. Devolve se reativou. */
     public function reactivateWithPlan(): bool
     {
         if (! $this->awaitingPlan()) {
