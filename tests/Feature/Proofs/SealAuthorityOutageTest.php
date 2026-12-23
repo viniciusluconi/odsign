@@ -11,6 +11,7 @@ use App\Services\Proofs\Seal\DevPki;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -74,6 +75,31 @@ class SealAuthorityOutageTest extends TestCase
         $this->travel(2)->minutes();
         $this->completedEnvelope($sender);
         $this->assertSame($before + 1, $this->downloads(self::CRL));
+    }
+
+    /** A lista vale por dias: fora do ar ou com uma página de manutenção no lugar dela, a última baixada continua servindo. */
+    #[TestWith(['', 503])]
+    #[TestWith(['<html><body>Em manutenção</body></html>', 200])]
+    public function test_the_last_list_is_used_while_it_is_valid(string $body, int $status): void
+    {
+        $this->pkiOverrides['inter.crl'] = [$this->crl(7 * 86400), 200];
+        $this->enableProofIntegrations(freetsa: false);
+        $sender = User::factory()->create();
+        $this->assertSealed($this->completedEnvelope($sender), 'com a autoridade no ar');
+
+        $this->pkiOverrides['inter.crl'] = [$body, $status];
+        $this->travel(3)->hours();
+        $before = $this->downloads(self::CRL);
+        $this->assertSealed($this->completedEnvelope($sender), 'com a autoridade fora do ar');
+        $this->assertSame($before + 1, $this->downloads(self::CRL), 'uma tentativa só, e não uma a cada uso');
+
+        // Sem nenhuma lista guardada, a página de manutenção não fica no lugar dela: o selo sai assim que ela volta.
+        Cache::flush();
+        $seal = $this->completedEnvelope($sender)->proof('seal');
+        $this->assertSame('pending', $seal->status);
+        $this->pkiOverrides['inter.crl'] = [$this->crl(7 * 86400), 200];
+        SealCompletionCertificate::dispatchSync($seal->id);
+        $this->assertSame('issued', $seal->fresh()->status, (string) $seal->fresh()->last_error);
     }
 
     public function test_while_the_authority_does_not_publish_the_new_list_the_seal_waits(): void

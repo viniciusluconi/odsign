@@ -287,14 +287,18 @@ class ChainValidator
         return str_contains($body, '-----BEGIN X509 CRL-----') ? (Der::pemBlocks($body, 'X509 CRL')[0] ?? '') : $body;
     }
 
-    /** Hora em que a LCR vence (nextUpdate, a segunda data dela); null quando ela não diz. */
-    protected static function crlExpiry(string $body): ?int
+    /**
+     * As datas da LCR: a emissão e, quando ela diz, o vencimento (nextUpdate).
+     *
+     * @return list<int>|null null quando não é uma LCR (uma página de manutenção que responde 200, por exemplo)
+     */
+    protected static function crlDates(string $body): ?array
     {
         try {
             $fields = Der::children(Der::children(Der::parse(self::crlDer($body))['content'])[0]['content']);
-            $dates = array_values(array_filter($fields, fn (array $f) => in_array($f['tag'], [0x17, 0x18], true)));
+            $dates = array_filter($fields, fn (array $f) => in_array($f['tag'], [0x17, 0x18], true));
 
-            return isset($dates[1]) ? (\DateTimeImmutable::createFromFormat($dates[1]['tag'] === 0x17 ? 'ymdHis\Z' : 'YmdHis\Z', $dates[1]['content'], new \DateTimeZone('UTC')) ?: null)?->getTimestamp() : null;
+            return array_map(fn (array $f) => (int) \DateTimeImmutable::createFromFormat($f['tag'] === 0x17 ? 'ymdHis\Z' : 'YmdHis\Z', $f['content'], new \DateTimeZone('UTC'))->getTimestamp(), array_values($dates)) ?: null;
         } catch (\Throwable) {
             return null;
         }
@@ -310,21 +314,39 @@ class ChainValidator
         if (is_string($cached)) {
             return base64_decode($cached);
         }
+        $body = $this->download($url);
+        if ($kind !== 'crl') {
+            $body === null || Cache::put($key, base64_encode($body), 60 * 1440);
+
+            return $body;
+        }
+        $dates = $body === null ? null : self::crlDates($body);
+        if ($dates === null) {
+            // A última LCR baixada vale até o vencimento dela, e a autoridade fora do ar não deixa o documento sem selo. Por
+            // alguns minutos, o próximo selo nem tenta de novo.
+            $last = Cache::get("{$key}:last");
+            is_string($last) && Cache::put($key, $last, 300);
+
+            return is_string($last) ? base64_decode($last) : null;
+        }
+        $left = ($dates[1] ?? null) === null ? null : $dates[1] - time();
+        $seconds = 60 * (int) config('proofs.seal.crl_cache_minutes', 60);
+        if (($seconds = $left === null ? $seconds : min($seconds, $left)) > 0) {
+            Cache::put($key, base64_encode($body), $seconds);
+            $left && Cache::put("{$key}:last", base64_encode($body), $left);
+        }
+
+        return $body;
+    }
+
+    protected function download(string $url): ?string
+    {
         try {
             $res = Http::timeout(max(1, (int) config('proofs.seal.http_timeout', 15)))->connectTimeout(5)->get($url);
         } catch (\Throwable) {
             return null;
         }
-        if (! $res->successful() || $res->body() === '' || strlen($res->body()) > 20 * 1024 * 1024) {
-            return null;
-        }
-        $seconds = 60 * ($kind === 'crl' ? (int) config('proofs.seal.crl_cache_minutes', 60) : 1440);
-        // A LCR não fica guardada depois de vencer.
-        $expiry = $kind === 'crl' ? self::crlExpiry($res->body()) : null;
-        if (($seconds = $expiry === null ? $seconds : min($seconds, $expiry - time())) > 0) {
-            Cache::put($key, base64_encode($res->body()), $seconds);
-        }
 
-        return $res->body();
+        return $res->successful() && $res->body() !== '' && strlen($res->body()) <= 20 * 1024 * 1024 ? $res->body() : null;
     }
 }
