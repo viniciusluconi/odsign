@@ -29,10 +29,12 @@ use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use App\Services\Verification\EmailCodes;
 use App\Support\EnvelopeQuota;
+use App\Support\SignupOrigin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -220,6 +222,68 @@ class ErasureLeftoversTest extends TestCase
         $this->assertSame($sent, Http::recorded()->count(), 'nada foi pedido a nenhum provedor');
         $this->assertSame([['', 'skipped']], WhatsappMessage::where('envelope_id', $env->id)->get()->map(fn (WhatsappMessage $m) => [$m->to, $m->status])->all());
         $this->assertSame([['', 'skipped', null]], SmsMessage::where('envelope_id', $env->id)->get()->map(fn (SmsMessage $m) => [$m->to, $m->status, $m->body])->all());
+    }
+
+    /** O que ficou sem dono de uma exclusão anterior: o comando mostra e, só com a opção, apaga. */
+    public function test_the_command_shows_and_only_when_asked_erases_what_has_no_owner(): void
+    {
+        Setting::put(SignupOrigin::CLICK_IDS_SETTING, '1');
+        [$admin, $user, $marks] = $this->team();
+        [$gone, $people] = $this->declined($user, 'A', '55119777766');
+        [$stays, $others] = $this->declined($admin, 'B', '55119888877');
+        $signup = Signup::create(['email' => 'zzusuario@teste.test', 'first_name' => 'ZZUSUARIOZZ', 'password' => 'segredo123', 'ip' => '203.0.113.88']);
+        $signup->forceFill(['user_id' => $user->id, 'completed_at' => now()])->save();
+        DB::table('envelopes')->where('id', $gone->id)->delete();
+        DB::table('users')->where('id', $user->id)->delete();
+        // De quem continua: a senha no cadastro, a assinatura trocada e o código de clique que não tem uso.
+        $disk = Storage::disk('local');
+        Signup::where('user_id', $admin->id)->sole()->forceFill(['password' => 'segredo123', 'ip' => '203.0.113.77'])->save();
+        foreach (['antiga' => false, 'nova' => true] as $name => $current) {
+            $disk->put("users/{$admin->id}/{$name}.png", 'x');
+            $admin->signatures()->create(['full_name' => 'Dona', 'initials' => 'D', 'type' => 'draw', 'is_default' => $current, 'signature_path' => "users/{$admin->id}/{$name}.png"]);
+        }
+        $admin->account->forceFill(['settings' => ['signup' => ['origin' => ['utm' => ['source' => 'instagram'], 'click' => ['fbclid' => 'ZZCLIQUEZZ']]]]])->saveQuietly();
+        $this->travel(2)->days();
+        // Envelope que nasce com o comando rodando: os arquivos chegam antes do registro.
+        $disk->put($new = "envelopes/{$admin->account_id}/".Str::uuid().'/novo.pdf', '%PDF');
+        touch($disk->path($new), now()->getTimestamp());
+
+        $all = $marks + $people + ['clique' => 'ZZCLIQUEZZ'];
+        [$left, $kept, $files] = [$this->scan($all), $this->scan($others), $disk->allFiles()];
+        $expected = [
+            'whatsapp_messages' => 2, 'sms_messages' => 1, 'webhook_deliveries' => 6, 'envelope_batch_rows' => 1, 'activity_log' => 11, 'signups' => 2,
+            'password_reset_tokens' => 1, 'user_signatures' => 1, 'accounts' => 1, 'subscriptions' => 0, 'armazenamento' => 2,
+        ];
+
+        // Sem opção, só mostra.
+        $this->assertSame($expected, $this->leftovers());
+        $this->assertSame([$left, $files], [$this->scan($all), $disk->allFiles()]);
+
+        $this->assertSame($expected, $this->leftovers(['--apagar' => true]));
+        // O resto sai sozinho: os logins do app num dia, os códigos e o cache em 30, os avisos do sino em 90.
+        $this->assertSame([], array_diff(array_keys($this->scan($all)), self::MAY_STAY['envelope'], [
+            'app_logins.device_name', 'app_logins.ip', 'cache', 'email_codes.email', 'sessions.ip_address', 'sessions.user_agent', 'sms_codes.phone', 'whatsapp_codes.phone',
+        ]));
+        $this->assertSame(['utm' => ['source' => 'instagram'], 'click' => ['platform' => 'meta']], $admin->account->fresh()->setting('signup.origin'));
+        $this->assertSame(["users/{$admin->id}/antiga.png"], array_values(array_diff($files, $disk->allFiles())), 'os arquivos sem dono pedem a opção deles');
+
+        $this->assertSame(['armazenamento' => 2], array_filter($this->leftovers(['--apagar' => true, '--arquivos' => true])));
+        $this->assertSame([], [...$this->files("envelopes/{$gone->account_id}/{$gone->id}"), ...$this->files("users/{$user->id}")]);
+        // O que tem dono fica como estava.
+        $this->assertSame($kept, $this->scan($others));
+        $this->assertNotEmpty($this->files("envelopes/{$stays->account_id}/{$stays->id}"));
+        $disk->assertExists([$new, "users/{$admin->id}/nova.png"]);
+        $this->assertSame([], array_filter($this->leftovers()));
+    }
+
+    /** @return array<string, int> o que o comando mostra, somado por tabela */
+    protected function leftovers(array $options = []): array
+    {
+        $this->assertSame(0, Artisan::call('erasure:leftovers', $options));
+        preg_match_all('/^\| .+? \| ([a-z_]+)(?: \(local\))? +\| (\d+)/m', $output = Artisan::output(), $rows, PREG_SET_ORDER);
+        $this->assertStringContainsString(isset($options['--apagar']) ? 'Apagado do banco.' : 'Nada foi apagado.', $output);
+
+        return collect($rows)->groupBy(1)->map(fn ($table) => (int) $table->sum(2))->all();
     }
 
     protected function assertLeftOnly(string $deleted, array $marks): void

@@ -50,6 +50,11 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 - A migração `2026_12_02_120000_hard_delete_everything` apagou de vez o que estava na Lixeira (com os arquivos dos
   envelopes; envelopes de usuários excluídos passaram para um administrador ativo da conta) e removeu as colunas
   `deleted_at`. Planos excluídos que ainda tinham contas ficaram inativos e fora do site, em vez de sair.
+- **Exclusões anteriores**: `php artisan erasure:leftovers` mostra, sem mudar nada, o que houver sem dono no banco (mensagens,
+  entregas, linhas do envio em massa, log e cadastros) e no armazenamento (pastas; com `-v`, a lista), e as cópias sem uso (do
+  cadastro já concluído, da assinatura trocada e do clique de anúncio). `--apagar` limpa o banco; `--apagar --arquivos`, também
+  as pastas, pela fila. Não tem volta: faça a cópia antes (`docs/backup.md`) e confira se o armazenamento em uso é o deste
+  banco.
 
 ### Padrão das páginas
 
