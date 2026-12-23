@@ -8,6 +8,7 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
+use App\Support\Queues;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -55,7 +56,7 @@ class ServerHealthTest extends TestCase
     {
         config(['queue.default' => 'database']);
         $info = app(SystemInfo::class);
-        $job = fn (int $minutes, ?int $reserved = null) => DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reserved, 'available_at' => now()->subMinutes($minutes)->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+        $job = fn (int $minutes, ?int $reserved = null, string $queue = 'default') => DB::table('jobs')->insert(['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reserved, 'available_at' => now()->subMinutes($minutes)->getTimestamp(), 'created_at' => now()->getTimestamp()]);
 
         Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp());
         $job(3);
@@ -65,9 +66,14 @@ class ServerHealthTest extends TestCase
         $this->assertTrue($info->health()['scheduler']['ok']);
         $this->artisan('system:check')->assertExitCode(0);
 
-        $job(11);
-        $this->assertFalse($info->health()['queue']['ok']);
-        $this->artisan('system:check')->expectsOutputToContain('há trabalho esperando há 11 min')->assertExitCode(1);
+        // Em qualquer fila: a dos webhooks é a última da vez, e parada também aparece.
+        foreach (['default', Queues::SLOW, Queues::WEBHOOKS] as $queue) {
+            $job(11, null, $queue);
+            $this->assertFalse($info->health()['queue']['ok']);
+            $this->assertSame(4, $info->health()['queue']['pending']);
+            $this->artisan('system:check')->expectsOutputToContain("há trabalho esperando há 11 min na fila {$queue}")->assertExitCode(1);
+            DB::table('jobs')->where('available_at', '<=', now()->subMinutes(11)->getTimestamp())->whereNull('reserved_at')->delete();
+        }
         DB::table('jobs')->delete();
 
         $this->travel(6)->minutes();

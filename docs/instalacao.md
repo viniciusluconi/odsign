@@ -31,9 +31,10 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026) e
-`scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não
-responde não seguram códigos, convites e avisos.
+`queue` (filas `default`, `slow` e `webhooks`, nessa prioridade: conclusão, e-mails e envios; provas e lotes; webhooks),
+`queue-fast` (só a `default`, 22/12/2026) e `scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande ou
+um selo não seguram códigos, convites e avisos; com os webhooks por último, na própria fila (23/12/2026), o sistema de um
+cliente que não responde não segura as provas nem os lotes das outras contas (`docs/integracoes/webhooks.md`).
 
 Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
 iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os
@@ -203,9 +204,9 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow --tries=3` e
-   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui e nenhum aviso sai. No supervisor,
-   `stopwaitsecs` acima do job mais longo (300 s).
+5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow,webhooks --tries=3` e
+   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui, nenhum aviso sai e nenhum webhook é
+   entregue. No supervisor, `stopwaitsecs` acima do job mais longo (300 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
 7. Abra `/instalar`.
@@ -334,7 +335,7 @@ O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o
 
 O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
 
-Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais, e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais em qualquer uma delas (o texto diz qual), e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
 
 O S3 tem limite de espera (`IntegrationConfigurator::S3_HTTP`): 5 s para conectar e 10 s de transferência parada, com uma nova tentativa; depois, a tela diz que o armazenamento está fora do ar e o resto do site segue.
 

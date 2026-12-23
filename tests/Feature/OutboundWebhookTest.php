@@ -14,16 +14,21 @@ use App\Services\Docs\OpenApiSpec;
 use App\Services\FeatureManager;
 use App\Services\WebhookDispatcher;
 use App\Support\OutboundUrl;
+use App\Support\Queues;
 use App\Support\Tenant;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\RunsTheQueue;
 use Tests\TestCase;
 
 /** Webhooks de saída (Configurações › API, aba Webhooks): isolamento, assinatura, SSRF e retentativas. Nunca chama a rede. */
 class OutboundWebhookTest extends TestCase
 {
+    use RunsTheQueue;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -274,6 +279,154 @@ class OutboundWebhookTest extends TestCase
 
         $job->assertReleased(10);
         $this->assertSame('Sem resposta do servidor (tempo limite de 7 s ou falha de conexão).', $d->fresh()->error);
+    }
+
+    // ---------------------------------------------------------------- servidor que não responde
+
+    /** O servidor de https://mudo.cliente.test: 'ok', 'erro' (HTTP 500) ou 'mudo' (10 s até o tempo limite). Os outros respondem na hora. */
+    protected string $server = 'mudo';
+
+    /** Pedidos que chegaram a ele. */
+    protected int $calls = 0;
+
+    protected function withServer(): Webhook
+    {
+        $this->useQueue();
+        $this->freezeTime();
+        Http::fake(function (ClientRequest $r) {
+            if (! str_contains($r->url(), 'mudo.cliente.test')) {
+                return Http::response('ok');
+            }
+            $this->calls++;
+            if ($this->server === 'mudo') {
+                $this->travel(10)->seconds();
+                throw new ConnectionException('cURL error 28: Operation timed out after 10001 milliseconds');
+            }
+
+            return Http::response('', $this->server === 'ok' ? 200 : 500);
+        });
+
+        return $this->webhook(User::factory()->create(), ['url' => 'https://mudo.cliente.test/odsign']);
+    }
+
+    /** Entrega na fila de verdade, como a de um evento. */
+    protected function queued(Webhook $w): WebhookDelivery
+    {
+        $d = $this->delivery($w);
+        DeliverWebhook::dispatch($d->id);
+
+        return $d;
+    }
+
+    /** A fila anda pelos próximos minutos, de 10 em 10 segundos. */
+    protected function workFor(int $minutes): void
+    {
+        $until = now()->addMinutes($minutes);
+        while (now()->lt($until)) {
+            $this->work();
+            $this->travel(10)->seconds();
+        }
+    }
+
+    /** Segundos que um webhook e um carimbo de outras contas, postos agora na fila, levam para sair. */
+    protected function othersTake(): array
+    {
+        $start = now()->getTimestamp();
+        $other = $this->queued($this->webhook(User::factory()->create()));
+        dispatch(fn () => cache()->forever('carimbo', now()->getTimestamp()))->onQueue(Queues::SLOW);
+        $this->work();
+
+        return [cache('carimbo') - $start, $other->fresh()->delivered_at->getTimestamp() - $start];
+    }
+
+    /** Vinte entregas de uma conta a um servidor mudo: a fila espera uma, e o carimbo e o webhook das outras contas passam. */
+    public function test_silent_server_holds_only_its_own_deliveries(): void
+    {
+        $mute = $this->withServer();
+        $waiting = collect(range(1, 20))->map(fn () => $this->queued($mute));
+        $this->assertSame([0, 10], $this->othersTake());
+        // Quem espera não gastou tentativa nem aparece como falha.
+        $this->assertSame([1, 19], [$this->calls, $waiting->map->fresh()->filter(fn (WebhookDelivery $d) => ! $d->attempts && ! $d->error)->count()]);
+
+        // A primeira segue as próprias tentativas, nas mesmas horas de sempre: 10 s e 1 min depois de cada falha.
+        $this->travel(10)->seconds();
+        $this->work();
+        $this->travel(60)->seconds();
+        $this->work();
+        $this->assertSame([3, 3], [$this->calls, $waiting[0]->fresh()->attempts]);
+
+        // Cinco minutos depois ele volta: o que esperava chega, e só se perdeu o que gastou as 3 tentativas.
+        $this->workFor(5);
+        $this->assertLessThanOrEqual(12, $this->calls);
+        $this->server = 'ok';
+        $this->workFor(2);
+        [$arrived, $lost] = $waiting->map->fresh()->partition(fn (WebhookDelivery $d) => $d->delivered_at);
+        $this->assertGreaterThanOrEqual(16, $arrived->count());
+        $this->assertSame([3], $lost->pluck('attempts')->unique()->values()->all());
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** O servidor recusava com erro e parou de responder: as entregas que já tinham uma tentativa também esperam a vez. */
+    public function test_server_that_goes_silent_in_the_middle_of_the_attempts(): void
+    {
+        $mute = $this->withServer();
+        $this->server = 'erro';
+        $deliveries = collect(range(1, 20))->map(fn () => $this->queued($mute));
+        $this->work();
+        $this->assertSame([20, 20], [$this->calls, $deliveries->map->fresh()->where('attempts', 1)->count()]);
+
+        $this->server = 'mudo';
+        $this->travel(10)->seconds();
+        $this->assertSame([0, 10], $this->othersTake());
+        $this->assertSame(21, $this->calls);
+
+        $this->server = 'ok';
+        $this->workFor(2);
+        $this->assertSame([20, 2], [WebhookDelivery::where('webhook_id', $mute->id)->whereNotNull('delivered_at')->count(), (int) $deliveries->map->fresh()->min('attempts')]);
+    }
+
+    /** O servidor que não volta: as entregas não se acumulam na fila para sempre, e a tela diz por que esta não saiu. */
+    public function test_waiting_for_a_silent_server_has_an_end(): void
+    {
+        $mute = $this->withServer();
+        $deliveries = collect(range(1, 20))->map(fn () => $this->queued($mute));
+        $this->workFor(35);
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+        $this->assertLessThan(60, $this->calls, 'as 20 entregas dariam 60 pedidos');
+        foreach ($deliveries->map->fresh() as $d) {
+            $this->assertContains($d->attempts, [0, 3]);
+            $this->assertSame($d->attempts ? 'Sem resposta do servidor (tempo limite de 10 s ou falha de conexão).' : 'O servidor não respondeu às entregas anteriores, e esta não foi enviada.', $d->error);
+        }
+
+        // O botão Testar chama na hora, e a resposta acaba com a pausa para os eventos novos.
+        [$first, $second] = [$this->queued($mute), $this->queued($mute)];
+        $this->work();
+        $this->assertSame([1, 0], [$first->fresh()->attempts, $second->fresh()->attempts]);
+        $this->server = 'ok';
+        $this->actingAs(User::firstWhere('account_id', $mute->account_id))->post(route('settings.webhooks.test', $mute))->assertSessionHas('success');
+        $new = $this->queued($mute);
+        $this->work();
+        $this->assertNotNull($new->fresh()->delivered_at);
+    }
+
+    /** Entregas já gravadas na fila slow, da versão anterior, continuam saindo. */
+    public function test_deliveries_queued_by_the_previous_version_still_go_out(): void
+    {
+        $mute = $this->withServer();
+        $deliveries = collect([$this->queued($mute), $this->queued($mute), $this->queued($this->webhook(User::factory()->create()))]);
+        foreach (DB::table('jobs')->get() as $row) {
+            $payload = json_decode($row->payload, true);
+            $job = unserialize($payload['data']['command']);
+            unset($job->waitingSince);
+            $job->queue = Queues::SLOW;
+            $payload['data']['command'] = serialize($job);
+            DB::table('jobs')->where('id', $row->id)->update(['queue' => Queues::SLOW, 'payload' => json_encode($payload)]);
+        }
+        $this->work();
+        $this->assertSame([1, 0, 1], $deliveries->map(fn (WebhookDelivery $d) => $d->fresh()->attempts)->all());
+        $this->server = 'ok';
+        $this->workFor(2);
+        $this->assertSame(3, WebhookDelivery::whereNotNull('delivered_at')->count());
     }
 
     public function test_redirects_are_not_followed(): void

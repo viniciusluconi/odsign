@@ -91,7 +91,7 @@ trait BillsWithAsaas
     /** Os jobs que já podem rodar. Sem o limite de memória do worker: aqui ele divide o processo com a suíte inteira. */
     protected function work(): void
     {
-        $this->artisan('queue:work', ['--queue' => 'default,slow', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 4096]);
+        $this->artisan('queue:work', ['--queue' => 'default,slow,webhooks', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 4096]);
     }
 
     /** Passa um ou mais dias: 0h de Brasília, com as rotinas da virada, e 9h, com o dia do Asaas e as rotinas da manhã. */

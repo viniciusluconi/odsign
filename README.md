@@ -26,8 +26,8 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 
 ## Serviços (docker-compose.yml)
 
-`app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (filas `default` e `slow`: e-mails, envios, webhooks e
-provas), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, na produção,
+`app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (filas `default`, `slow` e `webhooks`: e-mails e envios, provas
+e lotes, webhooks), `queue-fast` (só a `default`), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, na produção,
 `caddy` (`docker-compose.override.yml`). `mailpit` e `s3` são de desenvolvimento. Os agentes do host (redeploy, host e
 backup) ficam em `scripts/` e são instalados pelo systemd (`docs/instalacao.md`).
 

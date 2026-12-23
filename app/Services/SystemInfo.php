@@ -60,7 +60,8 @@ class SystemInfo
     public const SCHEDULER_SEEN = 'system:scheduler';
 
     /**
-     * A fila anda? O trabalho pronto há mais tempo diz: convites, avisos e conclusões esperam por ela.
+     * A fila anda? O trabalho pronto há mais tempo diz, em qualquer uma das filas (App\Support\Queues): convites, avisos e
+     * conclusões esperam na default, as provas e os lotes na slow e os webhooks na webhooks.
      *
      * @return array{ok: bool|null, error: string|null}
      */
@@ -69,11 +70,11 @@ class SystemInfo
         if (config('queue.connections.'.config('queue.default').'.driver') !== 'database') {
             return ['ok' => true, 'error' => null];
         }
-        $oldest = $this->safe(fn () => DB::table('jobs')->whereNull('reserved_at')->where('available_at', '<=', now()->getTimestamp())->min('available_at'));
-        $late = $oldest ? intdiv(now()->getTimestamp() - (int) $oldest, 60) : 0;
+        $oldest = $this->safe(fn () => DB::table('jobs')->whereNull('reserved_at')->where('available_at', '<=', now()->getTimestamp())->orderBy('available_at')->first(['queue', 'available_at']));
+        $late = $oldest ? intdiv(now()->getTimestamp() - (int) $oldest->available_at, 60) : 0;
 
         return $late >= self::QUEUE_LATE
-            ? ['ok' => false, 'error' => "Parada ou atrasada: há trabalho esperando há {$late} min."]
+            ? ['ok' => false, 'error' => "Parada ou atrasada: há trabalho esperando há {$late} min na fila {$oldest->queue}."]
             : ['ok' => true, 'error' => null];
     }
 
