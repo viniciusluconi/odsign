@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use ReflectionClass;
+use ReflectionParameter;
 use Tests\Concerns\RunsTheQueue;
 use Tests\Concerns\SendsEnvelopes;
 use Tests\Feature\Proofs\InteractsWithProofs;
@@ -162,7 +163,13 @@ class CompletionQueueTest extends TestCase
         foreach (File::files(app_path('Jobs')) as $file) {
             $class = 'App\\Jobs\\'.$file->getFilenameWithoutExtension();
             if (is_subclass_of($class, ShouldQueue::class)) {
-                $timeout = (new ReflectionClass($class))->getDefaultProperties()['timeout'] ?? null;
+                $job = new ReflectionClass($class);
+                $timeout = $job->getDefaultProperties()['timeout'] ?? null;
+                if ($timeout === null && $job->hasProperty('timeout')) {
+                    // Calculado ao criar o job, a partir da configuração.
+                    $timeout = $job->newInstanceArgs(array_map(fn (ReflectionParameter $p) => (string) $p->getType() === 'int' ? 1 : '1',
+                        array_filter($job->getConstructor()->getParameters(), fn (ReflectionParameter $p) => ! $p->isOptional())))->timeout;
+                }
                 $this->assertNotNull($timeout, "{$class} diz quanto pode demorar: sem isso, o worker o interrompe em 60 segundos");
                 $longest = max($longest, $timeout);
             }
