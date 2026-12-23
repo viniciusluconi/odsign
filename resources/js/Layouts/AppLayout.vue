@@ -53,11 +53,13 @@ interface NavItem {
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
+/** Envelopes, modelos, contatos, relatórios e plano são de uma conta: sem ela (Superadmin da plataforma), ficam fora do menu. */
+const hasAccount = computed(() => !!user.value?.account);
 const imp = computed(() => page.props.auth.impersonating);
 // Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
 const { has, locked, openLocked } = useFeature();
 // "Enviar documento" no topo do menu lateral (01/12/2026; sem carregamento em 02/12/2026; o ícone Send preenchido antes do texto desde 12/12/2026, sozinho no menu recolhido): cria o envelope, como o botão do Início e de Envelopes. O clique duplo já é ignorado pelo useBusyAction.
-const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
+const canSend = computed(() => hasAccount.value && has('envelopes.send') && user.value?.role !== 'viewer');
 const { run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
 // Aceite via WhatsApp (12/12/2026): item próprio do menu lateral, que abre a página da forma (apresentação, área de envio e
@@ -76,7 +78,7 @@ const onPlan = computed(() => pathname.value.startsWith(new URL(route('settings.
 // Contadores do menu (aguardando você e rascunhos), em todas as páginas.
 const counts = computed(() => page.props.envelopeCounts);
 const folders = computed(() => page.props.nav?.folders ?? []);
-const admin = computed(() => user.value?.role === 'admin');
+const admin = computed(() => hasAccount.value && user.value?.role === 'admin');
 
 const items = computed<NavItem[]>(() => {
     const onEnvelopes = isRoute('envelopes.index');
@@ -110,6 +112,7 @@ const items = computed<NavItem[]>(() => {
                 active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa') && !onWhatsAppPrepare.value,
                 count: counts.value?.action || undefined,
                 children: envelopeItems,
+                hidden: !hasAccount.value,
             },
             {
                 key: 'whatsapp_signing',
@@ -130,11 +133,11 @@ const items = computed<NavItem[]>(() => {
                 icon: LayoutTemplate,
                 href: route('templates.index'),
                 active: pathname.value.startsWith('/modelos') || pathname.value.startsWith('/envios-em-massa') || pathname.value.endsWith('/envio-em-massa'),
-                hidden: !has('templates') && !lock('templates'),
+                hidden: !hasAccount.value || (!has('templates') && !lock('templates')),
                 locked: lock('templates'),
             },
-            { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
-            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') && !lock('reports'), locked: lock('reports') },
+            { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !hasAccount.value || !has('contacts') },
+            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !hasAccount.value || (!has('reports') && !lock('reports')), locked: lock('reports') },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });

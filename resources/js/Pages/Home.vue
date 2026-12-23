@@ -35,7 +35,9 @@ const { has } = useFeature();
 const { busy, run } = useBusyAction();
 // Enviar documento: o envio padrão (link pessoal), direto para Preparar; o Aceite via WhatsApp tem item próprio no menu lateral (12/12/2026).
 const start = () => run('start', route('envelopes.store'));
-const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
+/** Sem conta (Superadmin da plataforma), não há envelopes para enviar nem para contar. */
+const hasAccount = computed(() => !!page.props.auth.user?.account);
+const canSend = computed(() => hasAccount.value && has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
 // Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
@@ -226,7 +228,7 @@ const planBanner = computed(() => {
                 <input v-if="canSend" ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
                 <!-- Visão geral e Acesso rápido (12/12/2026): o título com o ícone fora de cartão e cada item num bloco claro do
                      primary, com o ícone e o nome no primary (e o número à direita, na Visão geral). -->
-                <section class="ods-home-links" aria-labelledby="visao-geral">
+                <section v-if="hasAccount" class="ods-home-links" aria-labelledby="visao-geral">
                     <h2 id="visao-geral" class="ods-home-links-title"><BarChart3 :size="24" aria-hidden="true" />Visão geral</h2>
                     <ul class="ods-home-links-list">
                         <li v-for="o in overviewRows" :key="o.label">

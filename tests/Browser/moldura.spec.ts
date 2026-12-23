@@ -114,3 +114,20 @@ test('o link copiado: fechar a janela devolve o foco ao botão que a abriu', asy
     await page.keyboard.press('Escape');
     await expect(copy).toBeFocused();
 });
+
+test('Superadmin sem conta: o menu e o Início só mostram o que abre, e a faixa do acessar como cabe no celular', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner({ account: null }));
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link')).toHaveText(['Início']);
+    await expect(page.getByRole('button', { name: /Envelopes|Enviar documento/ })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Visão geral' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Configurações', exact: true }).press('ArrowRight');
+    await expect(page.getByRole('group', { name: 'Configurações' }).getByRole('link')).toHaveText(['Meu perfil', 'Assinatura', 'Segurança', 'Notificações']);
+
+    const client = await newOwner({ name: 'sindico.administrativo.do.condominio@residencialjardimdasacacias.com.br' });
+    await post(page, `/superadmin/acessar-como/${client.id}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Voltar ao Superadmin' })).toBeInViewport({ ratio: 1 });
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+});

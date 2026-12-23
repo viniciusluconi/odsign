@@ -63,7 +63,8 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
   Usuários.
 - **Superadmin sem conta** (`users.account_id` vazio): usa a área do Superadmin e as próprias Configurações. Envelopes,
   documentos, pastas, relatórios, modelos, contatos, envios em massa e as configurações da conta respondem 403
-  (`Concerns\NeedsAccount` e o portão `account-admin`), e o Início e a busca vêm vazios. O `TenantIsolationTest` percorre
+  (`Concerns\NeedsAccount` e o portão `account-admin`), a busca vem vazia, e o menu, o Início e o Enviar documento não
+  oferecem nada disso (23/12/2026). O `TenantIsolationTest` percorre
   todas as rotas do app com um usuário assim. O que é de um cliente abre pelo "Acessar como", que fica registrado.
 
 ### Padrão das páginas
