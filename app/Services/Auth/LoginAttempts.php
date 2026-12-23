@@ -4,6 +4,8 @@ namespace App\Services\Auth;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -57,26 +59,41 @@ class LoginAttempts
         RateLimiter::clear(self::accountKey($email, $this->known($email, $ip)));
     }
 
-    /** Criou uma nova senha pelo e-mail: entra com ela de onde estiver. */
+    /**
+     * Criou uma nova senha pelo e-mail: entra com ela de onde estiver, no celular em que a criou e no escritório. Por um dia, a rede
+     * em que ela foi criada também tem a própria contagem.
+     */
     public function passwordCreated(string $email, ?string $ip): void
     {
-        RateLimiter::clear(self::accountKey($email, ''));
-        RateLimiter::clear(self::accountKey($email, self::block($ip)));
+        $here = self::block($ip);
+        $here !== '' && Cache::put(self::knownKey($email, $here), 1, now()->addDay());
+        $this->known = [];
+        foreach ($this->networks($email)->push('', $here)->unique() as $network) {
+            RateLimiter::clear(self::accountKey($email, $network));
+        }
     }
 
     /** A rede, quando a pessoa já entrou por ela; vazio quando não. */
     protected function known(string $email, ?string $ip): string
     {
-        return $this->known[$email.'|'.$ip] ??= $this->signedInFrom($email, self::block($ip)) ? self::block($ip) : '';
+        $block = self::block($ip);
+
+        return $this->known[$email.'|'.$ip] ??= $block !== '' && (Cache::has(self::knownKey($email, $block)) || $this->networks($email)->contains($block)) ? $block : '';
     }
 
-    protected function signedInFrom(string $email, string $block): bool
+    /** @return Collection<int, string> as redes por onde a pessoa já entrou */
+    protected function networks(string $email): Collection
     {
-        $id = $block !== '' ? User::where('email', self::normalize($email))->value('id') : null;
+        $id = User::where('email', self::normalize($email))->value('id');
 
-        return $id && ActivityLog::where('target_type', 'User')->where('target_id', (string) $id)->where('action', 'login')
+        return $id ? ActivityLog::where('target_type', 'User')->where('target_id', (string) $id)->where('action', 'login')
             ->where('created_at', '>=', now()->subDays(self::KNOWN_DAYS))->latest('id')->limit(200)->pluck('ip')
-            ->contains(fn (?string $used) => self::block($used) === $block);
+            ->map(fn (?string $ip) => self::block($ip))->filter()->unique()->values() : collect();
+    }
+
+    protected static function knownKey(string $email, string $block): string
+    {
+        return 'login-known:'.hash('sha256', self::normalize($email).'|'.$block);
     }
 
     protected static function accountKey(string $email, string $known): string

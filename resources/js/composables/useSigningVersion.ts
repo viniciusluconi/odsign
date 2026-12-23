@@ -25,7 +25,8 @@ export function useSigningVersion(current: () => string | null | undefined): boo
     function reopen() {
         if (opening) return;
         opening = corrected = true;
-        router.visit(window.location.href, { replace: true, onFinish: () => (opening = false) });
+        // Sai dentro da resposta da ação recusada. O mesmo endereço já troca a página no histórico, sem precisar de `replace`.
+        router.visit(window.location.href, { onFinish: () => (opening = false) });
     }
     watch(current, (v) => {
         // Uma resposta trouxe outra versão para a tela já aberta. Com código de acesso, a primeira só chega depois dele.

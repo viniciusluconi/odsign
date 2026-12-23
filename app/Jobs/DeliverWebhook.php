@@ -68,6 +68,8 @@ class DeliverWebhook implements ShouldQueue
             return;
         }
         [$url, $secret, $headers] = $target;
+        // Também nos endereços guardados antes: o que se confere, o que se chama e o que fica em pausa é escrito de um jeito só.
+        $url = rescue(fn () => OutboundUrl::normalize($url), $url, false);
         if ($this->waits($delivery, $url)) {
             return;
         }
@@ -76,7 +78,6 @@ class DeliverWebhook implements ShouldQueue
         $delivery->increment('attempts');
 
         try {
-            // Também nos endereços guardados antes: o que se confere é o que se chama.
             $url = OutboundUrl::normalize($url);
             $ips = OutboundUrl::check($url);
         } catch (\InvalidArgumentException $e) {

@@ -319,7 +319,7 @@ class OutboundWebhookTest extends TestCase
         $this->useQueue();
         $this->freezeTime();
         Http::fake(function (ClientRequest $r) {
-            if (! str_contains($r->url(), 'mudo.cliente.test')) {
+            if (! str_contains(strtolower($r->url()), 'mudo.cliente.test')) {
                 return Http::response('ok');
             }
             $this->calls++;
@@ -389,6 +389,16 @@ class OutboundWebhookTest extends TestCase
         $this->assertGreaterThanOrEqual(16, $arrived->count());
         $this->assertSame([3], $lost->pluck('attempts')->unique()->values()->all());
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** Endereço guardado antes, com maiúscula ou com "#": a pausa vale do mesmo jeito. */
+    public function test_silent_server_is_recognized_however_the_address_was_written(): void
+    {
+        $mute = $this->withServer();
+        $mute->forceFill(['url' => 'https://Mudo.Cliente.test/odsign#eventos'])->saveQuietly();
+        collect(range(1, 5))->each(fn () => $this->queued($mute));
+        $this->work();
+        $this->assertSame(1, $this->calls);
     }
 
     /** O servidor recusava com erro e parou de responder: as entregas que já tinham uma tentativa também esperam a vez. */

@@ -42,6 +42,11 @@ export async function sendEnvelope(scenario: Scenario = {}): Promise<string[]> {
     return (JSON.parse(stdout) as { tokens: string[] }).tokens.map((token) => `/assinar/${token}`);
 }
 
+/** O remetente corrige e envia de novo, trocando o documento ou só o prazo, com a página de assinatura aberta. */
+export async function correctEnvelope(link: string, what: 'documento' | 'prazo'): Promise<void> {
+    await run(php, ['tests/Browser/app.php', 'correct', link.split('/').pop()!, what], { cwd: root, env });
+}
+
 /** Conta nova com os dados pedidos (conta.php); devolve o e-mail do administrador e os ids do envio em massa e dos planos. */
 export async function newAccount(data: Record<string, unknown> = {}): Promise<{ email: string; lote: number; planos: Record<string, number> }> {
     const { stdout } = await run(php, ['tests/Browser/conta.php', JSON.stringify(data)], { cwd: root, env });
