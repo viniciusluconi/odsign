@@ -370,12 +370,21 @@ class EnvelopeAlerts
             ->whereRaw('lower(email) = ?', [mb_strtolower(trim($email))])->get();
     }
 
-    /** Remetente que recebe os avisos (ativo e ainda na conta do envelope; nos links de teste, ninguém). */
+    /**
+     * Quem recebe os avisos: o remetente, enquanto está ativo na conta do envelope; sem ele, o administrador ativo mais antigo
+     * dela. Nos links de teste, ninguém.
+     */
     protected function sender(Envelope $e): ?User
     {
+        if ($e->test_link) {
+            return null;
+        }
         $u = $e->sender;
+        if ($u?->status === 'active' && (int) $u->account_id === (int) $e->account_id) {
+            return $u;
+        }
 
-        return ! $e->test_link && $u && $u->status === 'active' && (int) $u->account_id === (int) $e->account_id ? $u : null;
+        return User::where('account_id', $e->account_id)->where('role', 'admin')->where('status', 'active')->orderBy('id')->first();
     }
 
     /** Remetente, menos quando foi ele mesmo quem agiu (o remetente que também assina). */

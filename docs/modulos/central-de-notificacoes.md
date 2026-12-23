@@ -36,6 +36,9 @@ veio antes diz "Agora é a sua vez.".
 
 ## Catálogo (`NotificationCatalog::TYPES`)
 
+Os avisos de envelope vão ao remetente. Se ele perdeu o acesso (excluído, bloqueado ou em outra conta), vão ao administrador ativo
+mais antigo da conta (23/12/2026, `EnvelopeAlerts::sender`).
+
 | Tipo | Categoria / público | Quando | Observações |
 |---|---|---|---|
 | `envelope.action_required` | Para você / usuário da conta com o e-mail do destinatário | Convite enviado (inclusive correção) | Resolvido ao assinar/recusar ou encerrar o envelope |

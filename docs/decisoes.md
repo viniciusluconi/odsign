@@ -94,6 +94,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Lembretes automáticos e o aviso de que o prazo está acabando só das 8h às 20h de Brasília: o que cairia fora sai na próxima hora permitida, uma vez só, e o lembrete da manhã em que sai o aviso de prazo dá lugar a ele. Reenviar e Lembrar continuam na hora | `docs/modulos/reminders.md` |
 | 23/12/2026 | Webhook do cliente fora do ar: cada entrega é tentada por 6 horas, com intervalos crescentes (antes, 3 vezes em cerca de 1 minuto), e, se não chegar, os administradores da conta são avisados no sino, no máximo uma vez por dia e por webhook. O X-Delivery é o mesmo em todas as tentativas, e um servidor parado continua sem atrasar os outros | `docs/integracoes/webhooks.md`, `docs/modulos/central-de-notificacoes.md` |
 | 23/12/2026 | Correção esquecida: quem enviou é avisado no sino depois de 2 dias com o envelope em correção, uma vez por correção e no máximo 5 avisos por pessoa em 24 horas | `docs/modulos/envelopes-send.md`, `docs/modulos/central-de-notificacoes.md` |
+| 23/12/2026 | Quem enviou perdeu o acesso (excluído, bloqueado ou em outra conta): os avisos do envelope no sino vão ao administrador ativo mais antigo da conta | `docs/modulos/central-de-notificacoes.md` |
 
 ## Decisões substituídas
 
