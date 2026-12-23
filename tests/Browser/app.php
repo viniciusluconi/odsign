@@ -5,7 +5,7 @@
  *
  *   php tests/Browser/app.php install             banco novo, com a conta de teste
  *   php tests/Browser/app.php envelope '<json>'   envelope enviado pelos serviços de verdade; devolve os links em JSON
- *   php tests/Browser/app.php correct <token> <documento|prazo>   correção enviada, com o documento ou só o prazo trocado
+ *   php tests/Browser/app.php correct <token> <documento|papel|prazo>   correção enviada, com o documento ou só o prazo trocado
  *
  * O JSON do envelope: {"documents": [...], "people": [...], "fields": [...], "subject": "...", "attrs": {...}}. Cada
  * documento é o nome de um arquivo de tests/Fixtures ou a lista das folhas em pontos ([[595, 842], [842, 595]]). Com
@@ -139,6 +139,8 @@ switch ($argv[1] ?? '') {
             $old = $envelope->documents()->get();
             $service->addDocument($envelope->fresh(), new UploadedFile(base_path('tests/Fixtures/contrato-teste.pdf'), 'contrato corrigido.pdf', 'application/pdf', null, true));
             $old->each(fn ($document) => $service->removeDocument($envelope->fresh(), $document));
+        } elseif ($argv[3] === 'papel') {
+            $envelope->recipients()->orderBy('id')->first()->update(['sign_as' => ['surety']]);
         } else {
             $envelope->update(['expire_after_days' => 60]);
         }
@@ -146,6 +148,6 @@ switch ($argv[1] ?? '') {
         break;
 
     default:
-        fwrite(STDERR, "Uso: php tests/Browser/app.php install | envelope '<json>' | correct <token> <documento|prazo>\n");
+        fwrite(STDERR, "Uso: php tests/Browser/app.php install | envelope '<json>' | correct <token> <documento|papel|prazo>\n");
         exit(1);
 }

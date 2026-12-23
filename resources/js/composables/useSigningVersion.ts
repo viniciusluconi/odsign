@@ -42,8 +42,11 @@ export function useSigningVersion(current: () => string | null | undefined): boo
     const off = router.on('before', (event) => {
         event.detail.visit.headers = { ...event.detail.visit.headers, ...headers() };
     });
+    // A página que não chegou a abrir de novo (outro toque ou a conexão que caiu naquela hora) abre na próxima recusa.
+    const offError = router.on('error', ({ detail: { errors } }) => void (errors.version && reopen()));
     onBeforeUnmount(() => {
         off();
+        offError();
         if (pageRequests.headers === headers) pageRequests.headers = pageRequests.refused = undefined;
     });
 

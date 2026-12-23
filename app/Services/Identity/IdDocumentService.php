@@ -295,8 +295,8 @@ class IdDocumentService
         }
 
         $raw = (string) @file_get_contents($file->getRealPath());
-        $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
-        if (! $img instanceof GdImage) {
+        $img = Raster::open($raw);
+        if (! $img) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
         [$w, $h] = [imagesx($img), imagesy($img)];

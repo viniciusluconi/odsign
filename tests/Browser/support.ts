@@ -43,7 +43,7 @@ export async function sendEnvelope(scenario: Scenario = {}): Promise<string[]> {
 }
 
 /** O remetente corrige e envia de novo, trocando o documento ou só o prazo, com a página de assinatura aberta. */
-export async function correctEnvelope(link: string, what: 'documento' | 'prazo'): Promise<void> {
+export async function correctEnvelope(link: string, what: 'documento' | 'papel' | 'prazo'): Promise<void> {
     await run(php, ['tests/Browser/app.php', 'correct', link.split('/').pop()!, what], { cwd: root, env });
 }
 
