@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Auth\EmailUserProvider;
-use App\Http\Middleware\RouteThrottle;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\ApiToken;
@@ -26,7 +25,6 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -48,7 +46,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
         // Envio com IA: quem lê o documento (os testes trocam por um leitor falso).
         $this->app->bind(DocumentReader::class, AnthropicReader::class);
-        $this->app->bind(ThrottleRequests::class, RouteThrottle::class);
     }
 
     public function boot(): void
