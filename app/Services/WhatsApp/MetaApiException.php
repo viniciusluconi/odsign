@@ -7,7 +7,7 @@ use RuntimeException;
 /**
  * Erro da Graph API da Meta. getMessage() é a mensagem para o Superadmin (com o código da Meta, sem o token);
  * publicMessage() é a versão para usuários e signatários, sem detalhes técnicos. $unconfirmed: a Meta recebeu o pedido e não
- * respondeu; a mensagem pode ter saído e não é mandada de novo.
+ * respondeu, ou respondeu sem o ID da mensagem; ela pode ter saído e não é mandada de novo.
  */
 class MetaApiException extends RuntimeException
 {

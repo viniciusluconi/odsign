@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Cada mensagem enviada (ou ignorada) pelo WhatsApp da plataforma; a situação chega pelo webhook da Meta ou do WAHA. "Sem
- * confirmação": o envio não teve resposta e pode ter saído, por isso não é repetido. "Cancelada": perdeu o sentido na fila.
+ * confirmação": o envio não teve resposta, ou ela veio sem o ID da mensagem; pode ter saído, por isso não é repetido.
+ * "Cancelada": perdeu o sentido na fila.
  */
 class WhatsappMessage extends Model
 {

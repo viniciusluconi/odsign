@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Services\Sms\SmsCodes;
@@ -399,6 +400,45 @@ class QueuedNoticesTest extends TestCase
         $this->assertSame(1, WhatsappMessage::countingQuota($this->sender->account_id)->count());
         $this->assertSame([], $this->trail($env->recipients->first()));
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** Resposta sem o ID da mensagem (vazia, a página de um intermediário): também pode ter saído, e quem enviou fica sabendo. */
+    public function test_answer_without_the_message_id_is_not_a_confirmed_send(): void
+    {
+        [$tries, $answer] = [0, ''];
+        Http::fake(['waha:3000/api/sendText' => function () use (&$tries, &$answer) {
+            $tries++;
+
+            return Http::response($answer, 201);
+        }]);
+        $this->whatsappReady();
+        foreach (['', '<html>Em manutenção</html>', '[]', '{"id":null,"ack":0}', '{"id":{"fromMe":true}}'] as $i => $answer) {
+            $env = $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+            $this->workFor(40);
+            $m = WhatsappMessage::where('envelope_id', $env->id)->sole();
+            $this->assertSame([$i + 1, 'uncertain', null, []], [$tries, $m->status, $m->wamid, $this->trail($env->recipients->first())], $answer);
+            $this->artisan('notifications:sweep')->run();
+            $bell = UserNotification::where('user_id', $this->sender->id)->where('type', 'envelope.delivery_failed')->where('subject_id', $env->id)->sole();
+            $this->assertSame('unconfirmed', $bell->data['problem']);
+        }
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+    }
+
+    /** O mesmo na consulta do número: sem resposta que se entenda, nada saiu ainda, e o número não leva a culpa. */
+    public function test_unreadable_answer_about_the_number_is_asked_again(): void
+    {
+        $page = true;
+        Http::fake(['waha:3000/api/contacts/check-exists*' => function () use (&$page) {
+            return $page ? Http::response('<html>Em manutenção</html>') : null;
+        }]);
+        $this->whatsappReady();
+        $this->sent($this->sender, [$this->person('Carlos Souza', null, '(11) 98765-4321')]);
+        $this->work();
+        $this->assertSame(['queued', null], [WhatsappMessage::first()->status, WhatsappMessage::first()->error_code]);
+        $page = false;
+        $this->workFor(5);
+        $this->assertSame('accepted', WhatsappMessage::first()->status);
+        $this->assertCount(1, $this->whatsappTexts());
     }
 
     /** Aviso posto na fila antes desta versão, sem o tipo do aviso nem cifra: sai e entra na trilha do mesmo jeito. */

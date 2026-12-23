@@ -371,7 +371,7 @@ class MetaClient
             $template['components'] = $components;
         }
 
-        return $this->call('post', $this->phone().'/messages', array_filter([
+        return $this->send(array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => '+'.Phone::whatsapp($to),
@@ -391,13 +391,28 @@ class MetaClient
      */
     public function sendMessage(string $to, array $message, ?string $callbackData = null, ?string $replyTo = null): array
     {
-        return $this->call('post', $this->phone().'/messages', array_filter([
+        return $this->send(array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => '+'.Phone::whatsapp($to),
             'context' => $replyTo ? ['message_id' => $replyTo] : null,
             'biz_opaque_callback_data' => $callbackData,
         ], fn ($v) => $v !== null) + $message);
+    }
+
+    /**
+     * Envia e confere se a Meta devolveu o ID da mensagem: numa resposta 200 vazia ou de um intermediário no caminho, ela pode
+     * ter saído ou não, como na falta de resposta.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>
+     */
+    protected function send(array $message): array
+    {
+        $res = $this->call('post', $this->phone().'/messages', $message);
+        $id = $res['messages'][0]['id'] ?? null;
+
+        return is_string($id) && $id !== '' ? $res : throw new MetaApiException('Meta: a resposta do envio veio sem o ID da mensagem, que pode ter saído.', unconfirmed: true);
     }
 
     // ---------------------------------------------------------------- mídia
