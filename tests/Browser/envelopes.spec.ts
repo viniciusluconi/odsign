@@ -87,6 +87,19 @@ test('sair do Início enquanto o arquivo sobe: a pessoa fica onde está, e o avi
     await expect(page).toHaveURL(/\/envelopes\/[^/]+\/preparar/);
 });
 
+test('sair do Início enquanto sobe um arquivo que não abre: o aviso não diz que ele foi carregado', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner(), '/');
+    await page.route(/\/envelopes$/, async (route) => (await new Promise((done) => setTimeout(done, 1500)), route.fallback()));
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'quebrado.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nquebrado') });
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Relatórios' }).click();
+    await expect(page.getByText(/quebrado\.pdf: /)).toBeVisible();
+    // Lido na hora: o aviso some sozinho.
+    const notice = page.getByText(/O envelope está em Envelopes › Rascunhos\./);
+    await expect(notice).toBeVisible();
+    expect(await notice.innerText()).not.toContain('foi carregado');
+});
+
 test('anular um envelope que já não está em curso: a janela fecha e o aviso diz o motivo', async ({ visit }) => {
     const owner = await newOwner();
     const page = await visit(DESKTOP);

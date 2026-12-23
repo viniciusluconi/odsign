@@ -51,6 +51,29 @@ test('campo preenchido sem internet: vai de novo ao selecionar Assinar', async (
     await expect(page.getByText('Pronto! Você concluiu sua parte.')).toBeVisible();
 });
 
+test('sessão vencida no meio do preenchimento: depois do código, o que foi digitado continua na tela e vai ao servidor', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ access_code: 'casa123' }, {}], fields: [{ ...number, type: 'text', width: 200, required: false, label: 'Observação' }] });
+    const page = await visit(DESKTOP);
+    const unlock = async () => {
+        await page.getByRole('textbox', { name: 'Código' }).fill('casa123');
+        await page.getByRole('button', { name: 'Validar' }).click();
+    };
+    await page.goto(link);
+    await unlock();
+    const note = page.getByRole('textbox', { name: 'Observação' });
+    await expect(note).toBeVisible();
+    await page.context().clearCookies();
+    await note.fill('Entregar até sexta');
+    await note.blur();
+    await expect(page.getByRole('heading', { name: 'Código de acesso' })).toBeVisible();
+    await unlock();
+    await expect(note).toHaveValue('Entregar até sexta');
+    await header(page).click();
+    await expect(confirm(page)).toBeVisible();
+    await page.reload();
+    await expect(note).toHaveValue('Entregar até sexta');
+});
+
 test('campo no celular: fica no lugar dele no papel, e rolar não apaga o texto pela metade', async ({ visit }) => {
     const [link] = await sendEnvelope({ documents: [Array.from({ length: 8 }, () => [595, 842])], people: [{}, {}], fields: [{ ...number, type: 'text', label: 'Endereço' }] });
     const page = await visit(PHONE);

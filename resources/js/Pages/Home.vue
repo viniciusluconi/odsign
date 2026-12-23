@@ -67,15 +67,18 @@ async function upload(files: FileList | File[] | null | undefined) {
     tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
     uploading.value = true;
     let envelope: { id: string; url: string; error: string | null } | null = null;
+    let loaded = 0;
     for (const f of list.filter((x) => !tooBig.includes(x))) {
         const body = new FormData();
         body.append('files[]', f);
         try {
             if (envelope) {
                 await http(route('documents.store', envelope.id), 'POST', body);
+                loaded++;
             } else {
                 envelope = await http<{ id: string; url: string; error: string | null }>(route('envelopes.store'), 'POST', body);
                 if (envelope.error) toast(`${f.name}: ${envelope.error}`, 'error');
+                else loaded++;
             }
         } catch (e) {
             toast(`${f.name}: ${(e as Error).message}`, 'error');
@@ -90,7 +93,7 @@ async function upload(files: FileList | File[] | null | undefined) {
     done();
     // A pessoa já está em outra tela: ela não é puxada de volta.
     const url = envelope?.url;
-    if (url) toast('O documento foi carregado. O envelope está em Envelopes › Rascunhos.', 'success', { label: 'Abrir', run: () => router.visit(url) });
+    if (url) toast(`${loaded ? (loaded === 1 ? 'O documento foi carregado. ' : 'Os documentos foram carregados. ') : ''}O envelope está em Envelopes › Rascunhos.`, 'success', { label: 'Abrir', run: () => router.visit(url) });
 }
 let left = false;
 onBeforeUnmount(() => (left = true));
