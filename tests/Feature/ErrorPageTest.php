@@ -54,6 +54,17 @@ class ErrorPageTest extends TestCase
         $this->get($page)->assertTooManyRequests()->assertInertia(fn (Assert $p) => $p->component('Error')->where('status', 429)->where('message', null));
     }
 
+    /** Preparar com a sessão vencida: o login no lugar da tela perderia o que a pessoa digitou. As outras ações seguem levando a ele. */
+    public function test_saving_an_envelope_with_an_expired_session_keeps_the_screen(): void
+    {
+        $envelope = '0199f3a2-0000-7000-8000-000000000000';
+
+        $this->put(route('envelopes.update', $envelope), ['send' => true], ['X-Inertia' => 'true'])
+            ->assertUnauthorized()->assertHeaderMissing('X-Inertia')->assertExactJson(['message' => 'Sua sessão expirou. Entre de novo para continuar.']);
+        $this->post(route('envelopes.void', $envelope), [], ['X-Inertia' => 'true'])->assertRedirect(route('login'));
+        $this->put(route('envelopes.update', $envelope), ['send' => true])->assertRedirect(route('login'));
+    }
+
     public function test_an_action_address_opened_directly_shows_the_page_in_portuguese(): void
     {
         $this->get(route('signing.finish', str_repeat('x', 11)))

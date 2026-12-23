@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,8 +42,22 @@ final class ErrorPage
     /** Frases do Laravel e do Symfony, em inglês, que não chegam a ninguém. */
     private const FRAMEWORK = '/^(?:The .+|No query results .+|Too Many Attempts\.|CSRF token mismatch\.|This action is unauthorized\.|Unauthenticated\.|Invalid signature\.|Service Unavailable|Server Error|Not Found|Forbidden|Unauthorized)$/';
 
+    /** Salvar ou enviar em Preparar com a sessão vencida: o login no lugar da tela perderia tudo o que a pessoa digitou. */
+    public static function keepsScreen(Request $request): bool
+    {
+        return $request->header('X-Inertia') && $request->routeIs('envelopes.update');
+    }
+
+    public static function sessionEnded(): JsonResponse
+    {
+        return response()->json(['message' => self::MESSAGES[401]], 401);
+    }
+
     public static function respond(Response $response, Throwable $e, Request $request): Response
     {
+        if ($e instanceof AuthenticationException && self::keepsScreen($request)) {
+            return self::sessionEnded();
+        }
         $status = $response->getStatusCode();
         if ($response instanceof JsonResponse && ! $request->header('X-Inertia')) {
             $data = (array) $response->getData(true);

@@ -25,7 +25,7 @@ import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
-import { http } from '@/lib/http';
+import { http, httpProblem } from '@/lib/http';
 import { scrollToElement } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
@@ -668,6 +668,12 @@ function save(send: boolean, confirmed = false) {
             errors.value = errs as Record<string, string>;
             toast(Object.values(errs)[0] as string, 'error');
             void focusFirstError();
+        },
+        // Nenhuma falha troca Preparar por outra tela: o que a pessoa digitou continua aqui.
+        onHttpException: ({ status, data }) => {
+            if (status === 401) toast('Sua sessão expirou. Entre de novo e tente outra vez: o que você digitou continua aqui.', 'error', { label: 'Entrar', run: () => window.open(route('login'), '_blank', 'noopener') }, 30_000);
+            else toast((data as { props?: { message?: string } } | undefined)?.props?.message || httpProblem(status), 'error');
+            return false;
         },
         onFinish: () => (saving.value = false),
     });

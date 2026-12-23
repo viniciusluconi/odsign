@@ -132,6 +132,12 @@ dono, 12/12/2026, para não confundir):
 
 O Início, Envelopes e Contatos seguem com os botões de sempre.
 
+## O que a pessoa digita em Preparar (23/12/2026)
+
+- **Salvar ou enviar que não deu certo**: sem internet, com o servidor fora ou com a sessão vencida, Preparar continua na tela
+  com tudo o que foi digitado. Com a sessão vencida, o servidor responde só o aviso (`ErrorPage::keepsScreen`), que abre o
+  login em outra aba; as outras ações seguem levando ao login.
+
 ## Modelos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

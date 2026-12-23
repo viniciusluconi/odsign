@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Firebase\FirebaseSessions;
 use App\Services\Firebase\FirebaseUnavailable;
+use App\Support\ErrorPage;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -68,6 +69,9 @@ class FirebaseSession
         $request->session()->regenerateToken();
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['message' => 'Sua sessão terminou. Entre de novo.'], 401);
+        }
+        if (ErrorPage::keepsScreen($request)) {
+            return ErrorPage::sessionEnded();
         }
 
         // Página inteira, como o Sair (LoginController::destroy): as telas do Superadmin com o HMR deixam de valer.
