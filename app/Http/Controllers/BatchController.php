@@ -188,6 +188,7 @@ class BatchController extends Controller implements HasMiddleware
                 'completed' => (int) ($envelopes['completed'] ?? 0),
                 'save_contacts' => (bool) ($batch->options['save_contacts'] ?? true),
                 'template_id' => $batch->template_id,
+                'whatsapp' => $this->bulk->whatsappWaiting($batch),
             ],
             'filter' => $failed ? 'failed' : 'all',
             'rows' => [

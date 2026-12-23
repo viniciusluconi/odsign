@@ -222,7 +222,7 @@ class EnvelopeAlerts
             $waiting = $model::query()->where('status', 'queued')->whereIn('action', QueuedNotices::ASKS)->whereNotNull('recipient_id')->whereNotNull('envelope_id')
                 ->whereBetween('created_at', [now()->subHours(self::DELIVERY_WINDOW_HOURS), now()->subMinutes(self::WAITING_MINUTES)])
                 ->when($channel === 'whatsapp' && ! $this->numberStopped(), fn ($q) => $q->where('provider', '!=', 'qr'))
-                ->orderBy('id')->get(['id', 'action', 'envelope_id', 'recipient_id', 'created_at']);
+                ->orderBy('id')->get(['id', 'action', 'envelope_id', 'recipient_id', 'created_at', ...($channel === 'whatsapp' ? ['bulk'] : [])]);
             $batches = Envelope::withoutGlobalScopes()->whereIn('id', $waiting->pluck('envelope_id')->unique())->whereNotNull('batch_id')->pluck('batch_id', 'id');
             foreach ($waiting->groupBy(fn ($m) => isset($batches[$m->envelope_id]) ? 'batch:'.$batches[$m->envelope_id] : $m->envelope_id) as $key => $messages) {
                 NotificationCenter::safely(function () use ($channel, $key, $messages, $batches, &$count) {
@@ -237,6 +237,7 @@ class EnvelopeAlerts
                         'action' => $first->action,
                         'problem' => 'waiting',
                         'batch' => $batch?->name,
+                        'bulk' => (bool) $first->bulk,
                     ], $batch ? 'envelope_batch' : 'envelope', $batch->id ?? $first->envelope_id, "waiting:{$key}:".$first->created_at->toDateString(), once: true) : 0;
                 });
             }

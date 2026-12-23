@@ -115,6 +115,14 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   venceram juntos saem um por vez, na ordem; "digitando" de 1 a 2,5 s
   antes de cada aviso, nunca nos códigos. O número de destino passa por `check-exists` (acerta o 9º dígito; guardado 30
   dias).
+- **Envio em massa (23/12/2026):** o número é um só para todas as contas, então os avisos de um lote (`whatsapp_messages.bulk`:
+  os convites que ele manda e, depois, os lembretes automáticos e os avisos de prazo dos envelopes dele) têm a fila deles, a
+  `slow`, com horário e vez próprios. Usam no máximo **metade** do limite por hora e do limite por dia (com o padrão, 30 e 200) e
+  só saem sem outro aviso na fila (`QrSender::bulkWait`): convite avulso, código e lembrete das outras contas saem como se o
+  lote não existisse. O que passa do limite do dia sai no seguinte, das 8h às 20h de Brasília, e cada um espera até 14 dias
+  (`SendWhatsAppQrMessage::BULK_WAIT_HOURS`), também com o número fora do ar. O convite da vez seguinte, a correção e os botões
+  Reenviar e Lembrar são de um envelope só e vão na fila comum. Os lembretes contam de quando o convite saiu, e não de quando o
+  lote foi criado.
 - **Reserva dos códigos:** o código que não sai pelo número (sessão fora, freio, limite ou erro) vai pela Cloud API, se
   a ação estiver pronta lá; sem ela, ou se a Meta também recusar (token vencido, pagamento, limite; 22/12/2026),
   `QrUnavailable`, e `WhatsAppCodes` manda **o mesmo código** por SMS (`SmsService::sendNow`) nas finalidades com SMS

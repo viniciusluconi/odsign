@@ -88,7 +88,7 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 - **Documento:** o que fazer com a rubrica e o carimbo numa folha sem espaço em branco, com o PDF que já chega assinado
   digitalmente e com os documentos concluídos antes das correções; por quanto tempo guardar as fotos de quem recusou.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
-  devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
+  devolução de e-mail.
 - **Planos e cobrança:** o acesso aos documentos com a conta em atraso (item 2), com o plano cancelado e no fim do período
   grátis, troca de plano, estorno, arrependimento (item 6), trocar o cartão, teto contra abuso no WhatsApp e no SMS, mudança de
   limite de um plano em uso e ações em lote também no Team (hoje o Starter tem e ele não).

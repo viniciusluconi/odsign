@@ -6,6 +6,7 @@ use App\Jobs\CompleteEnvelope;
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
 use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Notifier;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Dates;
@@ -110,6 +111,10 @@ class ProcessEnvelopeSchedules extends Command
             [$last, $wait] = [$invited, $e->reminder_delay_days];
         }
         if (! $last || $last->copy()->addDays(max(1, $wait))->isFuture()) {
+            return null;
+        }
+        // O convite de todos ainda espera na fila do celular: o lembrete não entraria nela e só gastaria uma das vezes.
+        if ($current->every(fn ($r) => app(QueuedNotices::class)->isWaiting($r))) {
             return null;
         }
         // Contado antes de enviar, pelo mesmo motivo do aviso.

@@ -597,7 +597,7 @@ class NotificationCatalog
         // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
         $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
         if ($problem === 'waiting') {
-            $stopped = self::stopped($v['channel'] ?? '');
+            $stopped = self::stopped($v['channel'] ?? '', ! empty($v['bulk']));
 
             return ! empty($v['batch'])
                 ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
@@ -647,10 +647,10 @@ class NotificationCatalog
         return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
     }
 
-    /** O canal parado, com o aviso esperando na fila. */
-    protected static function stopped(string $channel): string
+    /** O canal parado, com o aviso esperando na fila (os de um envio em massa pelo QR Code esperam bem mais: SendWhatsAppQrMessage). */
+    protected static function stopped(string $channel, bool $bulk = false): string
     {
-        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.';
+        return 'O envio por '.self::channel($channel).' está parado. '.($bulk ? 'Os convites saem sozinhos, aos poucos, quando ele voltar.' : 'A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.');
     }
 
     /**

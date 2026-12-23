@@ -33,7 +33,7 @@ interface Row {
     envelope: { id: string; status: string; status_label: string } | null;
 }
 const props = defineProps<{
-    batch: BatchRow & { pending: number; canceled: number; in_progress: number; completed: number; save_contacts: boolean; template_id: string | null };
+    batch: BatchRow & { pending: number; canceled: number; in_progress: number; completed: number; save_contacts: boolean; template_id: string | null; /** Convites do WhatsApp por QR Code que ainda vão sair, aos poucos. */ whatsapp: string | null };
     rows: Paginated<Row>;
     filter: 'all' | 'failed';
 }>();
@@ -109,6 +109,7 @@ function voidAll() {
                 </div>
                 <UiButton variant="secondary-danger" size="sm" :loading="canceling" @click="cancel">Cancelar o que falta</UiButton>
             </div>
+            <UiAlert v-if="batch.whatsapp" tone="info" class="mt-4">{{ batch.whatsapp }}</UiAlert>
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
             <h2 class="ods-section-label mt-6">Linhas da planilha</h2>
