@@ -414,12 +414,15 @@ const TIPS = [
                 <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 
-            <!-- Orientação ao vivo -->
-            <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
-                <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
-                <div v-if="rejection" class="mt-3 flex flex-wrap justify-center gap-3">
-                    <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
-                    <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+            <!-- Orientação ao vivo. A recusa fica por cima dos controles, e o espaço acima dela encolhe quando falta altura (celular deitado): o botão sempre aparece inteiro e recebe o toque -->
+            <div class="pointer-events-none absolute inset-0 flex flex-col" :class="{ 'z-10': rejection }" aria-live="polite">
+                <div :style="{ flexBasis: `${frame.y + frame.h + 18}px` }" />
+                <div class="flex shrink-0 flex-col items-center px-4 pb-3">
+                    <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-nanquim/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
+                    <div v-if="rejection" class="pointer-events-auto mt-3 flex flex-wrap justify-center gap-3">
+                        <UiButton variant="secondary" class="!border-white !bg-white !text-on-surface" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                        <UiButton v-if="!mobile" variant="secondary" class="!border-white/40 !bg-white/10 !text-white" @click="handoff"><Smartphone :size="20" />Continuar no celular</UiButton>
+                    </div>
                 </div>
             </div>
 

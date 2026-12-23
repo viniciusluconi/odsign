@@ -145,6 +145,11 @@ documentos e medido na outra metade, nos dois sentidos.
 
 Os que ainda passam sem documento têm no fundo um retângulo de verdade do tamanho de um cartão (quadro, tijolo, grade).
 
+## Ninguém preso na câmera (23/12/2026)
+
+- **Botões da recusa**: **Tentar de novo** fica por cima dos controles da câmera e inteiro também com o celular deitado. No
+  computador, a recusa oferece ainda **Continuar no celular**, como no documento pessoal.
+
 ## Limitações conhecidas
 
 - Limites calibrados com rostos sintéticos (testes) e uma foto real de referência; calibre com fotos reais pelas linhas

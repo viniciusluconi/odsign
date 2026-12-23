@@ -139,6 +139,8 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
   costuma tremer o celular justo no primeiro quadro). O desfoque do quadro enviado vai em `meta.metrics.shot_blur`.
 - **Recorte**: a moldura + 5% de folga (`cropFor`), em JPEG (qualidade 0,92) de até 1600 px de largura, enviado com
   `meta` (câmera, `facing`, resolução, medidas, tentativa, celular/computador) só para registro: o servidor refaz tudo.
+- **Sempre há um próximo passo** (23/12/2026). Na foto recusada, os botões ficam por cima dos controles da câmera e
+  inteiros também com o celular deitado.
 
 ## Verificação no servidor (`IdDocumentService::capture`)
 

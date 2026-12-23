@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { DESKTOP, PHONE, expect, sendEnvelope, signButton, test } from './support';
+
+interface Scene {
+    /** Tamanho do vídeo da câmera. */
+    video: [number, number];
+    /** Foto de tests/Fixtures/camera e onde ela aparece no vídeo (x, y, largura e altura), sobre uma parede clara. */
+    photo?: string;
+    at?: [number, number, number, number];
+    mirrored?: boolean;
+}
+/** Troca a câmera do aparelho por um vídeo parado com a cena. */
+async function camera(page: Page, { video, photo, at, mirrored }: Scene): Promise<void> {
+    const src = photo && `data:image/jpeg;base64,${readFileSync(new URL(`../Fixtures/camera/${photo}.jpg`, import.meta.url)).toString('base64')}`;
+    await page.addInitScript(
+        ([[width, height], src, at, mirrored]) => {
+            navigator.mediaDevices.getUserMedia = async () => {
+                const canvas = Object.assign(document.createElement('canvas'), { width, height });
+                const ctx = canvas.getContext('2d')!;
+                const image = new Image();
+                if (src) await Object.assign(image, { src }).decode();
+                // O vídeo do canvas só anda quando o desenho muda.
+                const draw = () => {
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    ctx.fillStyle = 'rgb(226 226 223)';
+                    ctx.fillRect(0, 0, width, height);
+                    if (mirrored) ctx.setTransform(-1, 0, 0, 1, width, 0);
+                    if (src && at) ctx.drawImage(image, ...at);
+                };
+                draw();
+                setInterval(draw, 100);
+                return canvas.captureStream(10);
+            };
+        },
+        [video, src, at, mirrored] as const,
+    );
+}
+
+const shutter = (page: Page) => page.getByRole('button', { name: 'Tirar a foto', exact: true });
+const again = (page: Page) => page.getByRole('button', { name: 'Tentar de novo' });
+
+/** Abre a assinatura com esta forma de autenticação, até a tela que oferece a câmera. */
+async function start(page: Page, method: 'document' | 'selfie'): Promise<void> {
+    const [link] = await sendEnvelope({ people: [{ auth_method: method }] });
+    await page.goto(link);
+    await signButton(page).click();
+}
+async function openCamera(page: Page, method: 'document' | 'selfie', scene: Scene): Promise<void> {
+    await camera(page, scene);
+    await start(page, method);
+    await page.getByRole('button', { name: 'Abrir a câmera' }).click();
+}
+
+for (const [method, what, message] of [
+    ['document', 'documento recusado', 'A foto ficou tremida ou fora de foco. Segure firme, espere a imagem ficar nítida e tente de novo.'],
+    ['selfie', 'selfie recusada', 'Não identificamos seu rosto nem o documento: a foto não ficou boa. Encaixe os dois nas molduras e tente de novo.'],
+] as const) {
+    for (const [where, device, sizes] of [
+        ['no celular, em pé e deitado', PHONE, [[390, 664], [360, 560], [375, 553], [320, 454], [844, 340], [667, 331]]],
+        ['no computador', DESKTOP, [[1280, 585], [1366, 607], [1366, 657], [1440, 789]]],
+    ] as const) {
+        test(`${what} ${where}: os botões aparecem inteiros e recebem o toque`, async ({ visit }) => {
+            const page = await visit(device);
+            await page.route('**/documento-pessoal', (route) => route.fulfill({ json: { accepted: false, side: 'front', reason: 'blur', message } }));
+            await openCamera(page, method, { video: [1280, 720] });
+            for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                await shutter(page).click();
+                if (device === DESKTOP) await page.getByRole('button', { name: 'Continuar no celular' }).click({ trial: true });
+                await expect(again(page)).toBeInViewport({ ratio: 1 });
+                await again(page).click();
+                await expect(again(page)).toHaveCount(0);
+            }
+        });
+    }
+}

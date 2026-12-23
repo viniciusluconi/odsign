@@ -48,4 +48,18 @@ class CameraCaptureTest extends TestCase
         $this->assertCount(1, $faces);
         $this->assertSame([], $warnings);
     }
+
+    // ---------------------------------------------------------------- a página (tests/Browser/camera.spec.ts confere na tela)
+
+    public function test_every_capture_screen_keeps_a_way_out(): void
+    {
+        $read = fn (string $name) => (string) file_get_contents(resource_path("js/Components/Signing/{$name}.vue"));
+        foreach (['IdDocumentCapture', 'SelfieCapture'] as $name) {
+            // Depois da recusa, os botões ficam por cima dos controles da câmera, e no computador há o celular.
+            $this->assertSame(1, preg_match('/<div[^>]*:class="\{ \'z-10\': rejection \}" aria-live="polite">(.*?)<!-- Verificando -->/s', $read($name), $m), $name);
+            foreach (['Tentar de novo', 'Continuar no celular', 'pointer-events-auto'] as $needed) {
+                $this->assertStringContainsString($needed, $m[1], $name);
+            }
+        }
+    }
 }
