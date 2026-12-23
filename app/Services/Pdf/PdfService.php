@@ -69,8 +69,8 @@ class PdfService
 
     /**
      * PDF pronto para a tela de assinatura e para o documento final: normalizado, com tudo o que os leitores desenham por
-     * cima da página (campos preenchidos, textos, marcações e carimbos) já dentro dela e sem o que está em camada desligada.
-     * Assim, o que a pessoa vê antes de assinar é o que fica no documento assinado. No envio ($strict), o arquivo que não
+     * cima da página (campos preenchidos, textos, marcações e carimbos) já dentro dela e sem o que a tela não mostra: camada
+     * desligada, comentário e anexo. Assim, o que a pessoa recebe antes de assinar é o que fica no documento assinado. No envio ($strict), o arquivo que não
      * pode ser levado assim é recusado com o que fazer; sem $strict (envelope enviado antes de 22/12/2026, guardado como veio),
      * entra na página só o que a tela mostrou, e o que não der fica no log.
      *
@@ -92,7 +92,7 @@ class PdfService
             if ($page->pending()) {
                 $temps[] = $changed = $this->tempFile('oda');
                 file_put_contents($changed, $page->contents());
-                if ($page->visible || $page->recompress) {
+                if ($page->visible || $page->notes || $page->recompress) {
                     $temps[] = $changed = $this->rewrite(['--object-streams=disable', '--compress-streams=y', '--flatten-annotations=screen', '--coalesce-contents', ...($page->recompress ? ['--recompress-flate'] : [])], $changed);
                 }
                 if ($changed && $page->hiddenLayers) {

@@ -87,7 +87,8 @@ class DocxConversionTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])
             ->assertOk()->assertJsonPath('documents.0.name', 'Contrato Final.pdf')->assertJsonPath('documents.0.pages', 2);
 
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GOTENBERG.'/forms/libreoffice/convert' && $r->hasFile('files', null, 'documento.docx'));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GOTENBERG.'/forms/libreoffice/convert' && $r->hasFile('files', null, 'documento.docx')
+            && collect($r->data())->contains(fn ($part) => $part['name'] === 'exportFormFields' && $part['contents'] === 'false'));
         $doc = $env->documents()->first();
         $this->assertStringEndsWith('-original.docx', $doc->original_path);
         $this->assertSame(hash('sha256', Storage::disk('local')->get($doc->pdf_path)), $doc->sha256);
@@ -228,6 +229,7 @@ class DocxConversionTest extends TestCase
         Process::assertRan(fn (PendingProcess $p) => $p->timeout === DocumentConverter::TIMEOUT
             && $p->command[0] === '/usr/bin/soffice'
             && in_array('-env:UserInstallation=file://'.$p->path.'/perfil', $p->command, true)
+            && str_contains($p->command[4], '"ExportFormFields":{"type":"boolean","value":"false"}')
             && end($p->command) === $p->path.'/documento.docx');
         $this->assertCount(1, $folders);
         $this->assertDirectoryDoesNotExist($folders[0], 'a pasta com a cópia do documento é apagada');

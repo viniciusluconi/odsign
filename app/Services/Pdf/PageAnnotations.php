@@ -34,6 +34,9 @@ class PageAnnotations
     /** Marcações que os leitores desenham mesmo sem aparência. */
     protected const MARKUP = ['FreeText', 'Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Square', 'Circle', 'Line', 'PolyLine', 'Polygon', 'Ink'];
 
+    /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons). */
+    protected const KEPT = ['Link', 'Widget'];
+
     /** Bits de /F que tiram a anotação da tela: invisível, oculta e só para impressão. */
     protected const HIDDEN = 1 | 2 | 32;
 
@@ -53,6 +56,9 @@ class PageAnnotations
 
     /** Há anotação visível a juntar à página. */
     public bool $visible = false;
+
+    /** Há comentário, anexo ou outra anotação que a tela não mostra: não vai no arquivo que quem assina recebe. */
+    public bool $notes = false;
 
     /** Há camada desligada: fica de fora do documento final, como na tela. */
     public bool $hiddenLayers = false;
@@ -119,7 +125,7 @@ class PageAnnotations
     /** Há algo a acertar para a página importada ficar igual à da tela. */
     public function pending(): bool
     {
-        return $this->visible || $this->hiddenLayers || $this->recompress;
+        return $this->visible || $this->notes || $this->hiddenLayers || $this->recompress;
     }
 
     /** O arquivo com as aparências que faltavam (o mesmo, quando não faltava nenhuma). */
@@ -158,14 +164,14 @@ class PageAnnotations
         $moved = false;
         foreach ($annots->value as $i => $entry) {
             $annot = $this->resolve($entry);
-            if (! $annot instanceof PdfDictionary || (int) $this->number($this->get($annot, 'F')) & self::HIDDEN) {
+            if (! $annot instanceof PdfDictionary) {
                 continue;
             }
             $type = $this->name($this->get($annot, 'Subtype'));
-            if ($type === 'Popup') {
-                continue; // a janela do comentário não é conteúdo da página
-            }
+            // Oculta, ou a janela de um comentário: não é conteúdo da página.
+            $shown = $type !== 'Popup' && ! ((int) $this->number($this->get($annot, 'F')) & self::HIDDEN);
             $new = match (true) {
+                ! $shown => null,
                 $type === 'Widget' => $this->field($annot),
                 in_array($type, self::MARKUP, true) && ! $this->appearance($annot) => $this->markup($annot, (string) $type),
                 default => null,
@@ -178,7 +184,15 @@ class PageAnnotations
                     $moved = true;
                 }
             }
-            $this->visible = $this->visible || $new || $this->appearance($annot) !== null;
+            $drawn = $shown && ($new || $this->appearance($annot) !== null);
+            $this->visible = $this->visible || $drawn;
+            if (! $drawn && ! $this->asShown && ! in_array($type, self::KEPT, true)) {
+                unset($list->value[$i]);
+                if ($entry instanceof PdfIndirectObjectReference) {
+                    $this->objects[$entry->value] = 'null'; // outras partes do arquivo também apontam para ela
+                }
+                $this->notes = $moved = true;
+            }
         }
         if ($moved) {
             $this->replace($page, 'Annots', $list, PdfIndirectObjectReference::create($object->objectNumber, $object->generationNumber));
