@@ -70,7 +70,7 @@ class TrailLayoutTest extends TestCase
         }
         while (count($rows) < $events) {
             $r = $all[count($rows) % count($all)];
-            $log('email_code_sent', "Token de assinatura enviado por e-mail a {$r->name} [".Recipient::maskEmail($r->email).']', $r, self::IPV6);
+            $log('email_code_sent', "Código de assinatura enviado por e-mail a {$r->name} [".Recipient::maskEmail($r->email).']', $r, self::IPV6);
         }
         foreach (array_chunk($rows, 60) as $chunk) {
             AuditEvent::insert($chunk);

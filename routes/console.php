@@ -74,8 +74,8 @@ Artisan::command('billing:canceled-plans {--end-only : Só encerra, sem o aviso 
 
 Artisan::command('billing:free-plans {--end-only : Só encerra, sem o aviso de que está acabando}', function (FreePlanService $free) {
     $r = $free->sweep((bool) $this->option('end-only'));
-    $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
-})->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
+    $this->info("Plano gratuito: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
+})->purpose('Plano gratuito (uma vez por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
 
 // WhatsApp por QR Code: relê a sessão, o bloqueio temporário e a cota do número (só leitura; nunca reinicia nem pareia)
 // e avisa o Superadmin quando a sessão cai.

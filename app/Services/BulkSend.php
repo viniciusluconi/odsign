@@ -588,11 +588,11 @@ class BulkSend
                 $errors[] = "{$who}: informe o nome e o e-mail ou o celular.";
             }
             if ($required && $channel && $channel !== $required) {
-                $errors[] = $required === 'email' ? "{$who}: o token por e-mail do modelo exige o e-mail." : "{$who}: informe o celular: neste modelo, a assinatura é pelo WhatsApp.";
+                $errors[] = $required === 'email' ? "{$who}: o código por e-mail do modelo exige o e-mail." : "{$who}: informe o celular: neste modelo, a assinatura é pelo WhatsApp.";
             }
             foreach (['sms' => 'por SMS', 'whatsapp' => 'pelo WhatsApp'] as $method => $via) {
                 if (in_array($method, $auth, true) && ! $phone) {
-                    $errors[] = "{$who}: informe o celular, que recebe o token {$via}.";
+                    $errors[] = "{$who}: informe o celular, que recebe o código {$via}.";
                 }
             }
             $people[] = ['index' => $role['index'], 'role' => $who, 'name' => $name, 'email' => $validEmail ? $email : null, 'phone' => $phone, 'channel' => $channel ?? 'email'];

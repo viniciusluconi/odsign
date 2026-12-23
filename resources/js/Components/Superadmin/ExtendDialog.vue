@@ -45,7 +45,7 @@ const submit = () => target.value && form.post(route('superadmin.accounts.extend
             <div class="sm:w-1/2 sm:pr-1.5">
                 <UiInput id="extend-days" v-model="form.days" type="number" min="1" max="90" label="Dias a mais" required :error="form.errors.days" :help="preview ? `Novo último dia: ${formatDate(preview, false)}` : 'De 1 a 90 dias.'" />
             </div>
-            <UiInput id="extend-reason" v-model="form.reason" label="Motivo" required maxlength="200" placeholder="Ex.: negociação em andamento, instabilidade no envio" :error="form.errors.reason" help="Fica no log de atividades da conta." />
+            <UiInput id="extend-reason" v-model="form.reason" label="Motivo" required maxlength="200" placeholder="Ex.: negociação em andamento, instabilidade no envio" :error="form.errors.reason" help="Fica na aba Atividade da conta." />
         </form>
         <template #footer>
             <UiButton variant="ghost" :disabled="form.processing" @click="open = false">Cancelar</UiButton>
