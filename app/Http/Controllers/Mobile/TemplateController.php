@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Mobile;
 
+use App\Http\Middleware\SendOnce;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Support\NameSearch;
@@ -117,6 +118,7 @@ class TemplateController extends EnvelopeController
         }
 
         $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
+        SendOnce::began($request, $envelope);
         try {
             $envelope->update(array_filter([
                 'subject' => $data['subject'] ?? ($template->subject ? null : self::subjectFor($template)),
