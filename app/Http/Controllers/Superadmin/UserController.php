@@ -279,10 +279,13 @@ class UserController extends Controller
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         abort_if($user->is_superadmin && ! feature('superadmin.team', $request->user()), 403, 'Superadmins são gerenciados em Equipe.');
-        $sessions->end($user, devices: false);
         $heir = $erasure->heirFor($user);
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        $erasure->user($user, $heir);
+        try {
+            $this->erase($user, $erasure, $sessions);
+        } catch (ValidationException $e) {
+            return back()->with('error', $e->validator->errors()->first());
+        }
         $msg = $moved && $heir ? "Usuário excluído. Os envelopes e modelos passaram para {$heir->name}." : 'Usuário excluído.';
 
         // Excluído na própria página do usuário: "voltar" cairia num 404.

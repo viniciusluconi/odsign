@@ -64,7 +64,7 @@ class Erasure
     {
         $heir = $heir && $heir->id !== $user->id && $heir->account_id === $user->account_id ? $heir : null;
         DB::transaction(function () use ($user, $heir) {
-            $this->handOver($user, $heir, ['user' => 'Este usuário tem envelopes e a conta não tem outro administrador para recebê-los.']);
+            $this->handOver($user, $heir, 'user');
             $this->traces->user($user);
             $user->delete();
         });
@@ -82,7 +82,7 @@ class Erasure
         $from = $user->account;
 
         return DB::transaction(function () use ($user, $from, $to) {
-            $heir = $this->handOver($user, $this->heirFor($user), ['account_id' => "{$user->name} tem envelopes, e a conta {$from?->name} não tem outra pessoa para ficar com eles. Crie outro usuário nela antes."], $to->id);
+            $heir = $this->handOver($user, $this->heirFor($user), 'account_id', $to->id);
             // Antes da mudança: o registro fica no histórico da conta de onde a pessoa sai.
             ActivityLog::record('user_moved', $user, array_filter(['de' => $from?->name, 'para' => $to->name, 'envelopes ficam com' => $heir?->name]), "{$user->name}, de ".($from?->name ?? 'sem conta')." para {$to->name}");
             ApiToken::personal()->where('user_id', $user->id)->get()->each->delete();
@@ -95,11 +95,9 @@ class Erasure
     /**
      * Passa os envelopes, modelos e pastas da pessoa a quem fica, em cada conta onde ela os tem (menos $except), e nunca a
      * alguém de outra conta. $heir recebe os da conta atual dela; nas outras (de onde ela já saiu), o administrador de lá.
-     * Sem ninguém para receber envelopes, recusa com $refusal.
-     *
-     * @param  array<string, string>  $refusal
+     * Sem ninguém para receber envelopes, recusa, com o motivo no campo $field.
      */
-    protected function handOver(User $user, ?User $heir, array $refusal, ?int $except = null): ?User
+    protected function handOver(User $user, ?User $heir, string $field, ?int $except = null): ?User
     {
         $envelopes = fn () => Envelope::withoutGlobalScopes()->where('sender_id', $user->id);
         $folders = fn () => Folder::withoutGlobalScopes()->where('user_id', $user->id);
@@ -107,7 +105,8 @@ class Erasure
         foreach ($envelopes()->distinct()->pluck('account_id')->merge($folders()->distinct()->pluck('account_id'))->unique()->reject(fn ($id) => (int) $id === $except) as $account) {
             $to = (int) $account === (int) $user->account_id ? $heir : $this->heirIn((int) $account, $user);
             if (! $to && $envelopes()->where('account_id', $account)->exists()) {
-                throw ValidationException::withMessages($refusal);
+                $name = Account::whereKey($account)->value('name');
+                throw ValidationException::withMessages([$field => "{$user->name} tem envelopes, e a conta {$name} não tem outra pessoa para ficar com eles. Crie outro usuário nela antes."]);
             }
             if (! $to) {
                 $folders()->where('account_id', $account)->delete(); // sem envelopes dela na conta, estão vazias
@@ -156,7 +155,7 @@ class Erasure
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(function (User $u) use ($account) {
                 // O que ela deixou em outra conta fica com quem está lá.
-                $this->handOver($u, null, ['account' => "{$u->name}, desta conta, tem envelopes em outra conta sem ninguém para ficar com eles."], $account->id);
+                $this->handOver($u, null, 'account', $account->id);
                 $u->delete();
             });
             $account->delete();

@@ -469,7 +469,11 @@ class SettingsController extends Controller
         $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
-        $erasure->user($user, $request->user());
+        try {
+            $erasure->user($user, $request->user());
+        } catch (ValidationException $e) {
+            return back()->with('error', $e->validator->errors()->first());
+        }
 
         return back()->with('success', $moved ? "Usuário excluído. Os envelopes e modelos de {$user->name} passaram para você." : 'Usuário excluído.');
     }

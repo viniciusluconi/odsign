@@ -325,7 +325,7 @@ class AccountController extends Controller
         try {
             $erasure->account($account);
         } catch (ValidationException $e) {
-            throw $e;
+            return back()->with('error', "A conta {$account->name} não foi excluída. ".$e->validator->errors()->first());
         } catch (\Throwable $e) {
             report($e);
 
@@ -341,7 +341,7 @@ class AccountController extends Controller
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->account_id);
         $q = Account::query()->whereIn('id', $ids);
         $n = 0;
-        $skipped = 0;
+        $refused = [];
         $failed = 0;
         foreach ($q->get() as $a) {
             try {
@@ -351,8 +351,8 @@ class AccountController extends Controller
                     'delete' => $erasure->account($a),
                 };
                 $n++;
-            } catch (ValidationException) {
-                $skipped++;
+            } catch (ValidationException $e) {
+                $refused[] = "{$a->name}: ".$e->validator->errors()->first();
             } catch (\Throwable $e) {
                 // Uma conta que falha não para as outras, e continua inteira.
                 report($e);
@@ -360,8 +360,9 @@ class AccountController extends Controller
             }
         }
         $msg = $data['action'] === 'delete' ? "{$n} conta(s) excluída(s)." : "{$n} conta(s) atualizada(s).";
-        $msg .= $skipped ? " {$skipped} com superadmins não foi(ram) excluída(s)." : '';
+        // O motivo das três primeiras: a mensagem precisa caber na tela.
+        $msg .= $refused ? ' '.count($refused).' não foi(ram) excluída(s). '.implode(' ', array_slice($refused, 0, 3)) : '';
 
-        return back()->with($failed ? 'error' : 'success', $msg.($failed ? " {$failed} não mudou(aram) por uma falha: tente de novo em alguns minutos." : ''));
+        return back()->with($failed || $refused ? 'error' : 'success', $msg.($failed ? " {$failed} não mudou(aram) por uma falha: tente de novo em alguns minutos." : ''));
     }
 }
