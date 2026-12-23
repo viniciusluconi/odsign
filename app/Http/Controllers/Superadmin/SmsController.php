@@ -181,7 +181,7 @@ class SmsController extends Controller
         if (isset(SmsProviders::PROVIDERS[$provider]) || $provider === FirebasePhoneAuth::PROVIDER) {
             $q->where('provider', $provider);
         }
-        if ($search = trim((string) $request->input('q', ''))) {
+        if (($search = trim((string) $request->input('q', ''))) !== '') {
             $digits = preg_replace('/\D+/', '', $search);
             $q->where(fn ($w) => $w->when($digits !== '', fn ($w) => $w->orWhereLike('to', "%{$digits}%"))
                 ->orWhereHas('account', fn ($a) => $a->whereLike('name', "%{$search}%"))

@@ -104,10 +104,11 @@ test('janela aberta: a página de trás não rola, no toque nem com o mouse', as
 });
 
 test('no celular, o aviso fica acima dos botões da janela, e o texto comprido dentro dele', async ({ visit }) => {
-    const owner = await newOwner();
+    const owner = await newOwner({ name: 'financeiro.e.contratos@residencialjardimdasacacias.com.br' });
     const page = await visit(SMALL_PHONE);
     const url = await newEnvelope(owner, { people: [{ name: 'sindico.administrativo@residencialjardimdasacacias.com.br' }], send: true });
     await enter(page, owner, url);
+    expect(await sideways(page), 'nome sem espaço na descrição da página').toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Reenviar' }).tap();
     const toast = page.locator('.ods-snackbar');
     await expect(toast).toBeVisible();
