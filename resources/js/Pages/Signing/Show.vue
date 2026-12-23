@@ -1088,7 +1088,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
         <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura na tela' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
-            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
+            <SignatureAdopt ref="adopter" :name="(method !== 'signature' && savedSignature?.full_name) || recipient.name" :initials="(method !== 'signature' && savedSignature?.initials) || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" :saved="method === 'signature' ? savedDrawing : null" :with-initials="hasInitialsField" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-on-surface-variant">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
             <template #footer>

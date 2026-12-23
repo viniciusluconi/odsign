@@ -565,13 +565,23 @@ async function upload(files: FileList | File[] | null) {
         autosave.release();
     }
 }
-async function removeDoc(d: DocumentInfo) {
-    try {
-        await http(route('documents.destroy', [props.envelope.id, d.id]), 'DELETE');
-        documents.value = documents.value.filter((x) => x.id !== d.id);
-    } catch (e) {
-        toast((e as Error).message, 'error');
-    }
+function removeDoc(d: DocumentInfo) {
+    ask({
+        title: 'Excluir o documento?',
+        details: [{ label: 'Documento', value: d.name }],
+        body: `O documento sai do ${isTemplate ? 'modelo' : 'envelope'} de vez. Não dá para desfazer.`,
+        confirm: 'Excluir',
+        danger: true,
+        run: async (done) => {
+            try {
+                await http(route('documents.destroy', [props.envelope.id, d.id]), 'DELETE');
+                documents.value = documents.value.filter((x) => x.id !== d.id);
+            } catch (e) {
+                toast((e as Error).message, 'error');
+            }
+            done();
+        },
+    });
 }
 async function moveDoc(i: number, dir: -1 | 1) {
     const j = i + dir;

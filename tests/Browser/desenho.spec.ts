@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { PHONE, draw, expect, sendEnvelope, signButton, test } from './support';
+import { DESKTOP, PHONE, draw, expect, sendEnvelope, signButton, test } from './support';
+import { sideways } from './telas';
 
 // O navegador escreve no console o pedido que falha sem internet.
 test.use({ expectedErrors: /Failed to load resource/ });
@@ -66,6 +67,21 @@ test('desenho de outra visita: usar o que já estava guardado', async ({ visit }
     await dialog(page).getByRole('button', { name: 'Assinar', exact: true }).click();
     await expect(done(page)).toBeVisible();
 });
+
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: na janela do desenho, o nome é só para conferir, o mesmo que sai no documento`, async ({ visit }) => {
+        const name = `Maria ${'Aparecida '.repeat(8)}da Silva`;
+        const [link] = await sendEnvelope({ people: [{ name, auth_method: 'signature' }, {}] });
+        const page = await visit(screen);
+        await page.goto(link);
+        await signButton(page).click();
+        await expect(dialog(page).getByText(`No documento, seu nome sai como ${name}. Se estiver errado, peça a quem enviou para corrigir.`)).toBeVisible();
+        await expect(dialog(page).getByRole('textbox')).toHaveCount(0);
+        expect(await sideways(page)).toBe(0);
+        await draw(page);
+        await dialog(page).getByRole('button', { name: 'Assinar', exact: true }).click();
+        await expect(done(page)).toBeVisible();
+    });
 
 test('sem internet na hora de assinar: o desenho fica no quadro e segue quando a conexão volta', async ({ visit }) => {
     const [link] = await sendEnvelope({ people: [{ auth_method: 'signature' }, {}] });
