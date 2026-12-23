@@ -117,8 +117,8 @@ class ErasureLeftoversTest extends TestCase
         $this->assertSame($before, $this->scan($others), 'nada do outro envelope mudou');
         $this->assertNotEmpty($this->files("envelopes/{$stays->account_id}/{$stays->id}"));
         $this->get(route('batches.show', EnvelopeBatch::sole()))->assertOk()->assertInertia(fn ($p) => $p
-            ->where('rows.0.status_label', 'Envelope excluído')->where('rows.0.people', [])
-            ->where('rows.1.people.0.name', 'ZZPRIMEIROBZZ'));
+            ->where('rows.data.0.status_label', 'Envelope excluído')->where('rows.data.0.people', [])
+            ->where('rows.data.1.people.0.name', 'ZZPRIMEIROBZZ'));
     }
 
     public function test_a_deleted_user_takes_their_data_and_leaves_the_envelopes_they_sent(): void
