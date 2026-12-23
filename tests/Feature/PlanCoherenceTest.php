@@ -111,14 +111,51 @@ class PlanCoherenceTest extends TestCase
     /** Os números escritos à mão no catálogo à venda (descrição e benefícios) são os dos limites do plano. */
     public function test_numbers_written_in_the_catalog_are_the_limits_of_the_plan(): void
     {
-        $previous = null;
-        foreach (PlanCatalogSeeder::catalog() as $plan) {
+        $catalog = PlanCatalogSeeder::catalog();
+        $this->assertNotEmpty($catalog);
+        $this->assertSame([], $this->wrongNumbers($catalog));
+    }
+
+    /** Os textos de hoje não trazem número nenhum: a conferência é provada com textos que trazem, certos e errados. */
+    public function test_a_wrong_number_written_in_the_catalog_is_found(): void
+    {
+        $team = ['name' => 'Team', 'max_users' => null, 'max_envelopes_month' => 20, 'max_whatsapp_month' => 30, 'max_sms_month' => 30];
+        $big = ['name' => 'Enterprise', 'max_users' => null, 'max_envelopes_month' => 1200, 'max_whatsapp_month' => null, 'max_sms_month' => null];
+
+        $this->assertSame([], $this->wrongNumbers([
+            $team + ['description' => 'Com 20 envelopes, 30 WhatsApp e 30 SMS por mês.'],
+            $big + ['description' => 'Para quem passa de 20 envelopes.', 'benefits' => ['1.200 envelopes por mês']],
+        ]), 'o limite do próprio plano ou o do anterior');
+
+        $this->assertSame(['Team: 25 envelopes', 'Team: 40 SMS', 'Enterprise: 1.000 envelopes', 'Enterprise: 5 usuários'], $this->wrongNumbers([
+            $team + ['description' => 'Com 25 envelopes, 30 WhatsApp e 40 SMS por mês.'],
+            $big + ['benefits' => ['1.000 envelopes por mês', '5 usuários']],
+        ]));
+    }
+
+    /**
+     * Números de envelopes, usuários, WhatsApp e SMS nos textos que não são o limite do plano nem o do anterior ("acima de 60 envelopes").
+     *
+     * @param  list<array<string, mixed>>  $catalog
+     * @return list<string>
+     */
+    protected function wrongNumbers(array $catalog): array
+    {
+        $words = ['envelopes' => 'envelopes', 'usuários' => 'users', 'WhatsApp' => 'whatsapp', 'SMS' => 'sms'];
+        $wrong = [];
+        $previous = [];
+        foreach ($catalog as $plan) {
             $text = implode(' ', [$plan['description'] ?? '', ...(array) ($plan['benefits'] ?? [])]);
-            preg_match_all('/(\d[\d.]*) envelopes/u', $text, $numbers);
-            foreach ($numbers[1] as $n) {
-                $this->assertContains((int) str_replace('.', '', $n), array_filter([$plan['max_envelopes_month'] ?? null, $previous]), "{$plan['name']}: {$text}");
+            preg_match_all('/(\d[\d.]*) ('.implode('|', array_keys($words)).')\b/u', $text, $found, PREG_SET_ORDER);
+            foreach ($found as [$written, $number, $word]) {
+                $column = self::LIMITS[$words[$word]];
+                if (! in_array((int) str_replace('.', '', $number), [$plan[$column] ?? null, $previous[$column] ?? null], true)) {
+                    $wrong[] = "{$plan['name']}: {$written}";
+                }
             }
-            $previous = $plan['max_envelopes_month'] ?? null;
+            $previous = $plan;
         }
+
+        return $wrong;
     }
 }
