@@ -10,10 +10,11 @@ import UiSpinner from './ui/UiSpinner.vue';
  * com todas, um contrato longo esgota a memória do celular. `scale` é a escala pedida; a folha que passaria de `room` (a
  * largura livre) encolhe até caber. O slot "overlay" recebe { page, width, height, scale } para posicionar campos em
  * coordenadas PDF (pontos, origem no canto superior esquerdo) × a escala da folha. `status` diz se dá para confiar no que
- * está na tela: abrindo, pronto ou com falha (o documento não abriu ou uma folha não apareceu por inteiro).
+ * está na tela: abrindo, pronto ou com falha (o documento não abriu ou uma folha não apareceu por inteiro); `refused`, que o
+ * servidor não entrega mais o arquivo para esta página.
  */
 const props = defineProps<{ url: string; documentId: number; scale: number; room: number }>();
-const emit = defineEmits<{ loaded: [sizes: SheetSize[]]; status: [status: 'opening' | 'ready' | 'failed'] }>();
+const emit = defineEmits<{ loaded: [sizes: SheetSize[]]; status: [status: 'opening' | 'ready' | 'failed']; refused: [] }>();
 
 /** Teto de uma folha desenhada, em pixels: o do canvas no iPhone. */
 const MAX_PIXELS = 16_000_000;
@@ -67,6 +68,7 @@ async function load() {
         sheets.value = [];
         error.value = pdfProblem(e);
         loading.value = false;
+        if ([403, 404, 410].includes((e as { status?: number }).status ?? 0)) emit('refused');
     }
 }
 function close() {

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { CPF, PHONE, draw, expect, sendEnvelope, signButton, test, type Person } from './support';
 
 // O navegador escreve no console todo pedido que falha; aqui eles falham de propósito.
-test.use({ expectedErrors: /Failed to load resource/ });
+test.use({ expectedErrors: /Failed to (load resource|fetch)|Unexpected server response/ });
 
 const dialog = (page: Page) => page.getByRole('dialog');
 const open = async (visit: () => Promise<Page>, ...people: Person[]) => {
@@ -127,6 +127,20 @@ test.describe('sessão vencida num documento com código de acesso', () => {
         await page.context().clearCookies();
         await dialog(page).getByRole('button', { name: 'Assinar', exact: true }).click();
         await asksAgain(page);
+    });
+    test('no documento que não tinha aberto', async ({ visit }) => {
+        const [link] = await sendEnvelope({ people: [{ access_code: 'casa123' }] });
+        const page = await visit(PHONE);
+        await page.route('**/documentos/*', (route) => route.abort());
+        await page.goto(link);
+        await enter(page);
+        const retry = page.getByRole('button', { name: 'Tentar de novo' });
+        await expect(retry).toBeVisible();
+        await page.unrouteAll();
+        await page.context().clearCookies();
+        await retry.click();
+        await asksAgain(page);
+        await expect(signButton(page)).toBeEnabled();
     });
     test('na confirmação', async ({ visit }) => {
         const page = await start(() => visit(PHONE), {});

@@ -878,7 +878,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </div>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
-                <PdfDocument :url="envelope.final_url" :scale="zoom" :room="room" :document-id="0" />
+                <PdfDocument :url="envelope.final_url" :scale="zoom" :room="room" :document-id="0" @refused="router.reload()" />
             </div>
         </main>
 
@@ -928,6 +928,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     :document-id="d.id"
                     @loaded="(sizes) => i === 0 && sizes[0] && (firstSheet = sizes[0].w)"
                     @status="(s) => (reading[d.id] = s)"
+                    @refused="router.reload()"
                 >
                     <template #overlay="{ page, scale }">
                         <div

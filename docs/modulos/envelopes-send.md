@@ -169,8 +169,9 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
   poucos segundos enquanto não houver conexão, e mostra a situação nova ou pede para tentar outra vez. Repetir não assina
   duas vezes nem dá erro: quem já assinou vê que já assinou, mesmo que um aviso posterior à assinatura tenha falhado.
 - **Página que ficou para trás** (22/12/2026): com a sessão vencida, ou o documento assinado em outra aba, recusado ou
-  anulado, a chamada da assinatura (`signingHttp`) atualiza a página, que fecha as janelas e pede o código de novo ou mostra
-  a situação. O termo só é aceito, e só entra na trilha, enquanto o documento espera pela pessoa.
+  anulado, a chamada da assinatura (`signingHttp`) ou o PDF recusado (`refused` do leitor) atualiza a página, que fecha as
+  janelas e pede o código de novo ou mostra a situação; baixar o documento assinado também volta para a página, que pede o
+  código. O termo só é aceito, e só entra na trilha, enquanto o documento espera pela pessoa.
 
 ## Coordenadas de campos
 
