@@ -2,12 +2,14 @@
 
 namespace App\Services\WhatsApp\Qr;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\Integration;
 use App\Models\Setting;
 use App\Models\WhatsappMessage;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -205,9 +207,16 @@ class QrConnection
         app(PlatformAlerts::class)->whatsappQr($reason.' Os envios pelo QR Code ficam parados até '.Dates::dateTime($until).'; os códigos saem pela reserva.', "pause:{$code}");
     }
 
+    /** Retomar agora (Superadmin): os avisos que dormiam na fila até o fim da pausa também acordam, no ritmo de sempre (QrSender::claimTurn). */
     public function resume(): void
     {
         $this->remember(['paused_until' => null, 'pause_reason' => null]);
+        $queue = (array) config('queue.connections.'.config('queue.default'));
+        if (($queue['driver'] ?? null) === 'database') {
+            $now = now()->getTimestamp();
+            DB::connection($queue['connection'] ?? null)->table($queue['table'] ?? 'jobs')->whereNull('reserved_at')->where('available_at', '>', $now)
+                ->where('payload', 'like', '%'.class_basename(SendWhatsAppQrMessage::class).'%')->update(['available_at' => $now]);
+        }
     }
 
     /**
