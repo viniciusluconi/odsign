@@ -7,6 +7,7 @@ use App\Models\WhatsappMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\Qr\QrSender;
 use App\Services\WhatsApp\Qr\WahaException;
+use App\Support\Dates;
 use App\Support\Queues;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -78,6 +79,12 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
         }
         // A fila síncrona (testes) não tem como esperar.
         $waits = $this->job && ! $this->job instanceof SyncJob;
+        // Lembrete automático e aviso de prazo que esperaram a vez até a noite: saem de manhã (Dates::daytime).
+        if ($waits && in_array($notice, [QueuedNotices::SCHEDULED, QueuedNotices::EXPIRING], true) && ! Dates::isDaytime(now())) {
+            $this->release((int) ceil(now()->diffInSeconds(Dates::daytime(now()))) + random_int(0, 60));
+
+            return;
+        }
         if ($waits && $message->bulk && $wait = $sender->bulkWait($message)) {
             $this->release($wait);
 

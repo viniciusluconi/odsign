@@ -286,6 +286,7 @@ class NotificationCenterTest extends TestCase
 
     public function test_expiring_and_expired_reach_the_sender(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')], ['expire_enabled' => true, 'expire_after_days' => 5, 'expire_warn_days' => 2]);
         $this->assertNotNull($env->fresh()->expires_at);

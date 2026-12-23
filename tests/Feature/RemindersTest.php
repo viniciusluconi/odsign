@@ -9,6 +9,8 @@ use App\Models\FeatureOverride;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\FeatureManager;
+use App\Support\Dates;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -23,6 +25,12 @@ class RemindersTest extends TestCase
 {
     /** 1x1 PNG transparente */
     protected const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->startInTheMorning();
+    }
 
     /** @param  array<int, array<string, mixed>>  $recipients */
     protected function sentEnvelope(User $sender, array $recipients, array $settings = []): Envelope
@@ -218,5 +226,46 @@ class RemindersTest extends TestCase
         $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
         $this->actingAs($sender)->put(route('settings.account.update'), $payload)->assertForbidden();
         $this->assertFalse((bool) $admin->account->fresh()->setting('reminders.enabled', true));
+    }
+
+    /** Decisão de 23/12/2026: nada de lembrete de madrugada; o que cairia fora do horário sai às 8h, uma vez só. */
+    public function test_reminders_leave_only_from_8h_to_20h(): void
+    {
+        $this->travelTo(Carbon::parse('2027-03-01 23:10', Dates::tz())->utc());
+        $env = $this->sentEnvelope($sender = User::factory()->create(), $this->twoSigners());
+        $at = [];
+        for ($hour = Carbon::parse('2027-03-02 00:00', Dates::tz()); $hour->lt('2027-03-05 07:00'); $hour->addHour()) {
+            $this->travelTo($hour->copy()->utc());
+            $before = $this->reminders('um@teste.test')->count();
+            $this->artisan('envelopes:process-schedules')->assertSuccessful();
+            if ($this->reminders('um@teste.test')->count() > $before) {
+                $at[] = $hour->format('d H');
+            }
+        }
+        $this->assertSame(['03 08', '04 08'], $at);
+
+        // Lembrar, à mão, sai na hora.
+        $this->travelTo(Carbon::parse('2027-03-05 22:30', Dates::tz())->utc());
+        $this->actingAs($sender)->post(route('envelopes.recipients.remind', [$env, $env->recipients[0]]))->assertSessionHasNoErrors();
+        $this->assertCount(3, $this->reminders('um@teste.test'));
+        // E o prazo vale até a meia-noite: o envelope vencido encerra a qualquer hora.
+        $env->update(['expire_enabled' => true, 'expires_at' => Carbon::parse('2027-03-05 23:59:59', Dates::tz())->utc()]);
+        $this->travelTo(Carbon::parse('2027-03-06 01:00', Dates::tz())->utc());
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertSame('expired', $env->fresh()->status);
+    }
+
+    /** O aviso de prazo sai às 9h: o lembrete que ficou da madrugada não sai uma hora antes dele. */
+    public function test_the_expiration_warning_of_the_morning_takes_the_place_of_the_reminder(): void
+    {
+        $this->travelTo(Carbon::parse('2027-03-01 22:00', Dates::tz())->utc());
+        $this->sentEnvelope(User::factory()->create(), $this->twoSigners(), ['reminder_delay_days' => 2, 'expire_warn_days' => 2, 'expires_at' => Carbon::parse('2027-03-06 23:59:59', Dates::tz())->utc()]);
+        Envelope::query()->update(['expires_at' => Carbon::parse('2027-03-06 23:59:59', Dates::tz())->utc()]);
+        foreach (range(0, 12) as $hour) {
+            $this->travelTo(Carbon::parse('2027-03-04', Dates::tz())->setTime($hour, 0)->utc());
+            $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        }
+        $this->assertCount(0, $this->reminders('um@teste.test'));
+        $this->assertCount(1, Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => str_starts_with($m->mailSubject, 'Expira em breve: ')));
     }
 }
