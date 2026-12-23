@@ -22,6 +22,7 @@ use App\Services\Proofs\Timestamp\TimestampToken;
 use App\Services\Proofs\TimestampService;
 use App\Support\Der;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -180,6 +181,27 @@ class EnvelopeProofsTest extends TestCase
         $this->assertNull($ts->last_error);
         $this->assertSame($sealedBytes, Storage::disk('local')->get($env->fresh()->certificate_path));
         $this->assertSame($seal->sha256, $seal->fresh()->sha256);
+    }
+
+    /** Decisão de 23/12/2026: com a FreeTSA desligada, a DigiCert assume; só com as duas desligadas não há carimbo. */
+    public function test_digicert_issues_the_timestamp_when_freetsa_is_off(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        Integration::where('type', 'freetsa')->update(['active' => false]);
+        $this->assertNull($this->completedEnvelope()->proof('timestamp'), 'com as duas desligadas');
+
+        Integration::updateOrCreate(['type' => 'digicert'], ['active' => true, 'credentials' => []]);
+        $ts = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame(['issued', 'DigiCert', 1], [$ts->status, $ts->meta('authority'), $this->reserveCalls], (string) $ts->last_error);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'freetsa'));
+
+        // Fora do ar, a prova espera por ela e sai depois.
+        $this->reserveDown = true;
+        $late = $this->completedEnvelope()->proof('timestamp');
+        $this->assertSame(['pending', 'DigiCert indisponível: respondeu HTTP 503.'], [$late->status, $late->last_error]);
+        $this->reserveDown = false;
+        IssueTimestamp::dispatchSync($late->id);
+        $this->assertSame(['issued', 'DigiCert'], [$late->fresh()->status, $late->fresh()->meta('authority')]);
     }
 
     public function test_digicert_reserve_issues_the_timestamp_when_freetsa_fails(): void

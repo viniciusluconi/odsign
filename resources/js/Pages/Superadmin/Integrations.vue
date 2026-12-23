@@ -57,7 +57,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
     { type: 'apple', group: 'platform', name: 'Apple', title: 'Apple (Iniciar sessão com a Apple)', description: 'Entrar e criar conta com a Apple ID no app do iPhone: só nome e e-mail; o acesso é revogado na Apple quando a conta é excluída.', icon: LogIn },
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
-    { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
+    { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha ou está desligada, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
@@ -151,8 +151,8 @@ const OFF_IMPACT: Record<string, string> = {
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
-    freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo, nem o da DigiCert (os já carimbados não mudam).',
-    digicert: 'com a FreeTSA fora do ar, o carimbo volta a ficar pendente até ela responder (os já carimbados não mudam).',
+    freetsa: 'o carimbo do tempo passa a sair pela DigiCert, se ela estiver ligada; com as duas desligadas, os envelopes concluídos a partir de agora saem sem ele (os já carimbados não mudam).',
+    digicert: 'com a FreeTSA fora do ar, o carimbo volta a ficar pendente até ela responder e, com ela desligada, os envelopes saem sem ele (os já carimbados não mudam).',
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
@@ -368,7 +368,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked class="sm:col-span-2" :label="`Raiz da ${current.name} (SHA-256)`"><span class="text-xs font-medium break-all">{{ tsaInfo.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
                                 <UiDetail v-if="current.type === 'freetsa'" stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all">{{ tsaInfo.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
-                            <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva só age com a FreeTSA ligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
+                            <p v-if="current.type === 'digicert'" class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. A reserva age quando a FreeTSA falha ou está desligada; o envelope, a trilha completa e a verificação pública mostram qual das duas emitiu o carimbo.</p>
                             <p v-else class="text-xs text-on-surface-variant">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo sai pela DigiCert, quando ligada, ou fica pendente até a emissão (com a hora real informada pela autoridade).</p>
                         </template>
                         <template v-else-if="current.type === 'icp_seal'">

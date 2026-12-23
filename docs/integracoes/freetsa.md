@@ -4,8 +4,9 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
 (tipo `freetsa`), sem credenciais: Superadmin › Integrações › FreeTSA › ativar.
 
 ## Reserva: DigiCert (07/12/2026)
-Integração `digicert` (Superadmin › Integrações › DigiCert), sem credenciais, ligada na produção em 22/12/2026. Com ela e
-a FreeTSA ligadas, qualquer falha da FreeTSA (fora do ar, recusa ou resposta que não confere) leva o pedido à DigiCert na
+Integração `digicert` (Superadmin › Integrações › DigiCert), sem credenciais, ligada na produção em 22/12/2026. Com ela
+ligada e a FreeTSA desligada, o carimbo sai direto por ela (23/12/2026): há carimbo com ao menos uma das duas ligada
+(`TimestampService::enabled`). Com as duas ligadas, qualquer falha da FreeTSA (fora do ar, recusa ou resposta que não confere) leva o pedido à DigiCert na
 mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue pendente com os dois motivos.
 - `POST http://timestamp.digicert.com`: o servidor público só atende por HTTP. Só o SHA-256 e o nonce trafegam, e a
   resposta passa pelas mesmas conferências, até a raiz DigiCert Trusted Root G4 (`resources/certs/digicert/cacert.pem`,
