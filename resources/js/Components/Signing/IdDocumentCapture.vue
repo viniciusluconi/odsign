@@ -370,7 +370,7 @@ const TIPS = [
                     @back="step = 'intro'"
                 />
 
-                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" :link="handoffUrl" @retry="start()" @handoff="step = 'handoff'" />
         </CaptureCard>
 
         <!-- Câmera ao vivo com moldura do cartão -->

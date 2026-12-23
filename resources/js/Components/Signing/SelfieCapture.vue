@@ -405,7 +405,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     @back="step = 'intro'"
                 />
 
-                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" :link="handoffUrl" @retry="start()" @handoff="step = 'handoff'" />
         </CaptureCard>
 
         <!-- Câmera frontal ao vivo com as molduras do rosto e do documento -->

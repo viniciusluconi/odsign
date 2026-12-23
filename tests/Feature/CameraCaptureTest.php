@@ -240,5 +240,9 @@ class CameraCaptureTest extends TestCase
         // A consulta do Continuar no celular passa por uma falha sem tirar o QR Code da tela.
         $this->assertMatchesRegularExpression('/onHttpException:.*429.*false/', $read('CaptureHandoff'));
         $this->assertStringContainsString('onNetworkError: () => false', $read('CaptureHandoff'));
+        // Navegador sem câmera ou permissão negada: há o que fazer também no celular.
+        foreach (['Copiar link', 'Safari', 'Chrome', 'Recarregar a página'] as $needed) {
+            $this->assertStringContainsString($needed, $read('CameraErrorPanel'));
+        }
     }
 }

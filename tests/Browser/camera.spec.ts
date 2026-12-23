@@ -79,6 +79,31 @@ for (const [method, what, message] of [
     }
 }
 
+test('celular com a câmera bloqueada: o link é copiado para abrir no Safari ou no Chrome, e recarregar pede a permissão de novo', async ({ visit }) => {
+    const page = await visit(PHONE);
+    // Navegador de dentro de outro aplicativo: sem câmera e sem a área de transferência nova.
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'mediaDevices', { value: undefined });
+        Object.defineProperty(navigator, 'clipboard', { value: undefined });
+        document.addEventListener('copy', () => (document.title = (document.activeElement as HTMLTextAreaElement).value));
+    });
+    await start(page, 'document');
+    await page.getByRole('button', { name: 'Abrir a câmera' }).click();
+    await expect(page.getByText('Abra este link no Safari ou no Chrome:')).toBeVisible();
+    await page.getByRole('button', { name: 'Copiar link' }).click();
+    await expect(page.getByRole('button', { name: 'Link copiado' })).toBeVisible();
+    expect(await page.title()).toMatch(/\/s\/\w{11}$/);
+
+    const denied = await visit(PHONE);
+    await denied.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+    });
+    await start(denied, 'selfie');
+    await denied.getByRole('button', { name: 'Abrir a câmera' }).click();
+    await expect(denied.getByRole('button', { name: 'Copiar link' })).toBeVisible();
+    await Promise.all([denied.waitForEvent('load'), denied.getByRole('button', { name: 'Recarregar a página' }).click()]);
+});
+
 test('Continuar no celular: uma consulta que falha não tira o QR Code da tela, e a próxima traz o que mudou', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await start(page, 'document');

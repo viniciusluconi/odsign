@@ -140,8 +140,10 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 - **Recorte**: a moldura + 5% de folga (`cropFor`), em JPEG (qualidade 0,92) de até 1600 px de largura, enviado com
   `meta` (câmera, `facing`, resolução, medidas, tentativa, celular/computador) só para registro: o servidor refaz tudo.
 - **Sempre há um próximo passo** (23/12/2026). Na foto recusada, os botões ficam por cima dos controles da câmera e
-  inteiros também com o celular deitado. No Continuar no celular (`CaptureHandoff.vue`), a consulta que falha por
-  limite de pedidos, servidor ou internet não tira o QR Code da tela: a próxima tenta de novo.
+  inteiros também com o celular deitado. Com a câmera negada ou sem suporte no celular (o navegador de dentro de outro
+  aplicativo), `CameraErrorPanel.vue` mostra o link com **Copiar link** para abrir no Safari ou no Chrome e, com a permissão
+  negada, **Recarregar a página**, que faz o navegador perguntar de novo. No Continuar no celular (`CaptureHandoff.vue`), a
+  consulta que falha por limite de pedidos, servidor ou internet não tira o QR Code da tela: a próxima tenta de novo.
 
 ## Verificação no servidor (`IdDocumentService::capture`)
 
