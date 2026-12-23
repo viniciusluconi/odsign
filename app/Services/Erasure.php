@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\ApiToken;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Envelope;
+use App\Models\ErasedPayment;
 use App\Models\Folder;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -26,7 +27,8 @@ use RuntimeException;
 /**
  * Exclusão definitiva (02/12/2026): nada vai para a lixeira nem pode ser desfeito. Envelope, usuário e conta saem do
  * banco e do armazenamento, com o que há deles nas outras tabelas (PersonalTraces). Ficam só a contagem dos limites do mês
- * (DeletedEnvelopeSend e o histórico de mensagens) e, no log de atividades, quem excluiu e quando. Também a mudança de conta
+ * (DeletedEnvelopeSend e o histórico de mensagens), no log de atividades, quem excluiu e quando e, da conta, o que ela pagou
+ * (ErasedPayment), por 5 anos. Também a mudança de conta
  * de uma pessoa, que deixa os envelopes dela na conta pela mesma regra.
  */
 class Erasure
@@ -158,6 +160,7 @@ class Erasure
             // Dentro da transação, como os avisos na fila: se a exclusão não terminar, nenhum envelope fica anulado.
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereIn('status', Envelope::IN_PROGRESS)->orderBy('id')->get()
                 ->each(fn (Envelope $e) => app(EnvelopeService::class)->void($e, self::ACCOUNT_CLOSED));
+            ErasedPayment::keep($account);
             $this->traces->account($account, $users);
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(function (User $u) use ($account) {

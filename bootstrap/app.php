@@ -28,6 +28,7 @@ use App\Models\Contact;
 use App\Models\DeletedEnvelopeSend;
 use App\Models\Document;
 use App\Models\EmailCode;
+use App\Models\ErasedPayment;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Models\SmsCode;
@@ -159,10 +160,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
         // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite; códigos
-        // de verificação com mais de 30 dias.
+        // de verificação com mais de 30 dias; pagamentos de contas excluídas com mais de 5 anos.
         $schedule->command('model:prune', ['--model' => [
             AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class,
-            EmailCode::class, SmsCode::class, WhatsappCode::class,
+            EmailCode::class, SmsCode::class, WhatsappCode::class, ErasedPayment::class,
         ]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();

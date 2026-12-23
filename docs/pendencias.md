@@ -91,7 +91,6 @@ Feitas ao dono em 23/12/2026. Sem resposta, cada uma fica como está hoje.
 - **Envio e avisos:** salvar o rascunho sozinho em Preparar; lembretes só em horário comercial; aviso da correção esquecida; ler a
   devolução de e-mail; o ritmo do envio em massa pelo número do QR Code.
 - **Planos e cobrança:** arrependimento (item 6), teto contra abuso no WhatsApp e no SMS e ações em lote também no Team (hoje o Starter tem e ele não).
-- **Conta e equipe:** o que guardar depois de excluir uma conta.
 
 ### No servidor e nos painéis
 

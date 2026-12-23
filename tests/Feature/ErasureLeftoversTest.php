@@ -13,6 +13,7 @@ use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\Integration;
 use App\Models\Partner;
+use App\Models\Payment;
 use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\SmsAction;
@@ -72,7 +73,10 @@ class ErasureLeftoversTest extends TestCase
             'audit_events.actor_email', 'audit_events.actor_name', 'audit_events.description', 'sms_messages.body',
         ],
         'account' => [
-            'activity_log.target_id', 'sms_messages.envelope_id', 'whatsapp_messages.envelope_id',
+            'activity_log.target_id',
+            // O CPF ou CNPJ de quem pagou, com o valor e a data, por 5 anos: guarda fiscal, prometida na Política (AccountDeletionTest).
+            'erased_payments.payer_document',
+            'sms_messages.envelope_id', 'whatsapp_messages.envelope_id',
         ],
     ];
 
@@ -153,6 +157,7 @@ class ErasureLeftoversTest extends TestCase
         $before = $this->scan($others);
         $counted = [WhatsappMessage::count(), SmsMessage::count()];
         $account = $admin->account;
+        Payment::create(['account_id' => $account->id, 'value' => 29.9, 'due_date' => now(), 'status' => 'received', 'paid_at' => now(), 'description' => 'Treinamento da ZZEMPRESAZZ', 'asaas_payment_id' => 'pay_1']);
 
         $this->actingAs($sa)->delete(route('superadmin.accounts.destroy', $account))->assertSessionHas('success');
 
