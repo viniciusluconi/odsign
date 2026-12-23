@@ -7,7 +7,7 @@ import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';

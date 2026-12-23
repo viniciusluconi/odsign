@@ -10,7 +10,7 @@ import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';

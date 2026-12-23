@@ -67,7 +67,7 @@ for ($i = 1; $i <= ($o['users'] ?? 0); $i++) {
 }
 foreach (array_chunk(range(1, max(1, $o['notifications'] ?? 0)), 200) as $chunk) {
     if ($o['notifications'] ?? 0) {
-        UserNotification::insert(array_map(fn ($i) => ['user_id' => $admin->id, 'type' => 'envelope.completed', 'category' => 'envelopes', 'data' => json_encode(['subject' => "Contrato {$i}"]), 'created_at' => now()->subMinutes($i), 'updated_at' => now()], $chunk));
+        UserNotification::insert(array_map(fn ($i) => ['user_id' => $admin->id, 'type' => 'envelope.completed', 'category' => 'envelopes', 'data' => json_encode(['envelope' => "Contrato {$i}"]), 'created_at' => now()->subMinutes($i), 'updated_at' => now()], $chunk));
     }
 }
 $template = function (string $name) use ($account, $admin) {

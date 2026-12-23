@@ -7,7 +7,7 @@ import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import SmsActionDrawer from '@/Components/Superadmin/Sms/SmsActionDrawer.vue';
 import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';
 import SmsConnection from '@/Components/Superadmin/Sms/SmsConnection.vue';

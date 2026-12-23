@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { Plus } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
@@ -9,12 +9,13 @@ import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import ApiTokens from '@/Components/Settings/ApiTokens.vue';
 import ApiWebhooks from '@/Components/Settings/ApiWebhooks.vue';
 import ApiConnectedApps from '@/Components/Settings/ApiConnectedApps.vue';
+import { useTabUrl } from '@/composables/useTabUrl';
 import type { ApiDocs, ApiToken, ConnectedApp, WebhookEvent, WebhookRow } from '@/Components/Settings/types';
 
 /**
  * Configurações › API (administradores): abas Tokens (acesso à API REST), Webhooks (avisos de saída, só com a
  * funcionalidade no plano) e Aplicativos conectados (OAuth, em qualquer plano). A aba fica no endereço (`?tab=webhooks`,
- * `?tab=aplicativos`), para voltar a ela depois de salvar e nos links. A ação principal das abas Tokens e Webhooks
+ * `?tab=aplicativos`), para voltar a ela depois de salvar, nos links e no Voltar do navegador. A ação principal das abas Tokens e Webhooks
  * (Novo token, Novo webhook) fica no cabeçalho da página; aplicativo se conecta pelo próprio aplicativo.
  */
 const props = defineProps<{
@@ -30,13 +31,7 @@ const props = defineProps<{
     connections: ConnectedApp[];
 }>();
 
-const tab = ref<string>(props.tab === 'webhooks' && !props.webhooks ? 'tokens' : props.tab);
-watch(tab, (t) => {
-    const url = new URL(window.location.href);
-    if (t === 'tokens') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', t);
-    window.history.replaceState(window.history.state, '', url);
-});
+const tab = useTabUrl(props.tab, ['tokens', ...(props.webhooks ? ['webhooks'] : []), 'aplicativos']);
 const tabs = computed(() => [
     { key: 'tokens', label: 'Tokens', count: props.tokens.length },
     ...(props.webhooks ? [{ key: 'webhooks', label: 'Webhooks', count: props.webhooks.length }] : []),

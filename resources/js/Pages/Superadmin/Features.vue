@@ -19,7 +19,7 @@ import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 
 interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
 const props = defineProps<{ featureRows: F[]; tab: string; can: { app: boolean; superadmin: boolean } }>();

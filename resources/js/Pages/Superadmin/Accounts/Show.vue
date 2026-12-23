@@ -19,7 +19,7 @@ import AccountTimeline, { type TimelineItem } from '@/Components/Superadmin/Acco
 import AccountFormDrawer from '@/Components/Superadmin/AccountFormDrawer.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import ExtendDialog, { type ExtendTarget } from '@/Components/Superadmin/ExtendDialog.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';

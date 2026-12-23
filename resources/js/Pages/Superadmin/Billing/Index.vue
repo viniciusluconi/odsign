@@ -30,7 +30,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, money, relativeTime, todayISO } from '@/lib/format';
 import { billingTone } from '@/lib/tones';

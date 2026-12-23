@@ -101,6 +101,25 @@ test('um nome comprido não tira as outras colunas da tela nem as espreme', asyn
     }
 });
 
+test('Voltar do navegador abre o filtro das Notificações e a aba da API que estavam no endereço', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, { notifications: 3 }, '/notificacoes');
+    const current = (name: string) => page.locator('main').getByRole('button', { name }).and(page.locator('[aria-current="page"]'));
+    await page.getByRole('button', { name: /^Não lidas/ }).click();
+    await page.waitForURL('**/notificacoes?filter=unread');
+    await page.getByRole('link', { name: 'Contatos' }).click();
+    await expect(page.getByRole('heading', { name: 'Contatos', level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(current('Não lidas')).toBeVisible();
+
+    await open(page, '/configuracoes/api');
+    await page.getByRole('button', { name: /^Aplicativos conectados/ }).click();
+    await page.getByRole('link', { name: 'Contatos' }).click();
+    await expect(page.getByRole('heading', { name: 'Contatos', level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(current('Aplicativos conectados')).toBeVisible();
+});
+
 test('equipe grande: uma página por vez, com a pesquisa', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await enter(page, { users: 30 }, '/configuracoes/usuarios');

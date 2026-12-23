@@ -18,7 +18,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ActivityTimeline from '@/Components/Superadmin/ActivityTimeline.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
-import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import { useTabUrl } from '@/composables/useTabUrl';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
 import { confirmEndSessions, userMenu, userStatus } from '@/Components/Superadmin/userActions';
