@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
 use App\Support\Dates;
+use App\Support\NameSearch;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Envelope extends Model
 {
@@ -79,9 +81,10 @@ class Envelope extends Model
         return $this->hasMany(Recipient::class)->orderBy('routing_order')->orderBy('id');
     }
 
+    /** Na ordem em que foram postos: sem ela, o PostgreSQL devolve por último o campo que acabou de ser gravado. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function auditEvents(): HasMany
@@ -123,6 +126,26 @@ class Envelope extends Model
             ->orWhereHas('recipients', fn ($r) => $r->where('email', $user->email)->where('status', '!=', 'created')));
     }
 
+    /**
+     * Pesquisa de envelopes, a mesma na lista, no cabeçalho, nos apps e no atendimento: o assunto, o nome ou o e-mail de quem
+     * está nele e o ID do envelope.
+     */
+    public function scopeMatching(Builder $q, string $text): Builder
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+
+        return $q->where(fn ($w) => $w->where(fn ($s) => NameSearch::apply($s, $text, 'subject'))
+            ->when(Str::isUuid($text), fn ($i) => $i->orWhere('id', $text))
+            ->orWhereHas('recipients', fn ($r) => $r->where(fn ($p) => $p->where(fn ($n) => NameSearch::apply($n, $text))->orWhereLike('email', $like))));
+    }
+
+    /** Pesquisa de modelos: o nome ou a descrição. */
+    public function scopeTemplatesMatching(Builder $q, string $text): Builder
+    {
+        return $q->where(fn ($w) => $w->where(fn ($n) => NameSearch::apply($n, $text, 'template_name'))
+            ->orWhere(fn ($d) => NameSearch::apply($d, $text, 'template_description')));
+    }
+
     /** Mesma regra de `visibleTo()`, como filtro de consulta. */
     public function scopeVisibleFor(Builder $q, User $user): Builder
     {
@@ -151,11 +174,13 @@ class Envelope extends Model
     /**
      * Trava a linha do envelope até o fim da transação e lê a situação gravada agora. Assinar, recusar, anular, corrigir,
      * expirar e concluir passam por aqui antes de gravar: vale quem chegou primeiro, e o outro vê a situação nova em vez de
-     * escrever por cima dela com a que leu no começo da requisição.
+     * escrever por cima dela com a que leu no começo da requisição. No PostgreSQL, a trava é a que não segura os registros na
+     * trilha (a chave estrangeira deles lê esta linha): quem abre o documento não espera outra pessoa assinar ou concluir.
      */
     public function lockStatus(): string
     {
-        $status = (string) static::withoutGlobalScopes()->whereKey($this->getKey())->lockForUpdate()->value('status');
+        $query = static::withoutGlobalScopes()->whereKey($this->getKey());
+        $status = (string) $query->lock($query->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->value('status');
         $this->setAttribute('status', $status)->syncOriginalAttribute('status');
 
         return $status;
@@ -182,6 +207,14 @@ class Envelope extends Model
     public function statusLabel(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    /** O que a IA leu do documento não vai para o registro de atividades: lá fica só a contagem (App\Jobs\ExtractRecipients). */
+    public function activityChanges(array $changes): array
+    {
+        unset($changes['ai_extraction']);
+
+        return $changes;
     }
 
     public function activityLabel(): string

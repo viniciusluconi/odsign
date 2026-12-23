@@ -12,7 +12,6 @@ use App\Services\Sms\FirebasePhoneAuth;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\Verification\EmailCodes;
 use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppCodes;
@@ -125,6 +124,8 @@ class SigningService
 
     public const ACCESS_CODE_DECAY = 900;
 
+    protected const BAD_NUMBER = 'Digite só o número, como 1234,56.';
+
     /**
      * Código de acesso combinado com o remetente ainda não informado nesta sessão. A sessão guarda uma impressão do
      * código vigente: se o remetente trocar o código (correção), quem já tinha liberado precisa informar o novo.
@@ -206,8 +207,9 @@ class SigningService
 
     public function consent(Recipient $r): void
     {
-        // O aceite vai para a trilha e o comprovante: só de quem já passou pelo código de acesso (ou pelo celular).
-        $this->assertUnlocked($r);
+        // O aceite vai para a trilha e o comprovante: só com o documento esperando por esta pessoa, que já passou pelo código de
+        // acesso (ou pelo celular).
+        $this->assertCanAct($r);
         if (! $r->consent_at) {
             $r->update(['consent_at' => now()]);
             $this->audit->log($r->envelope, 'consented', "{$r->name} aceitou o termo de uso de assinatura eletrônica", $r);
@@ -231,11 +233,14 @@ class SigningService
             throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de informar o CPF ou CNPJ.']);
         }
         $digits = TaxId::normalize($value);
-        if (! TaxId::valid($digits)) {
-            throw ValidationException::withMessages(['tax_id' => match (TaxId::kind($digits)) {
-                'cpf' => 'CPF inválido. Confira os números e digite de novo.',
-                'cnpj' => 'CNPJ inválido. Confira os números e digite de novo.',
-                default => strlen($digits) > 11 ? 'O CNPJ tem 14 caracteres. Confira e digite de novo.' : 'O CPF tem 11 números. Confira e digite de novo.',
+        if (! $r->acceptsTaxId($digits)) {
+            $kind = TaxId::kind($digits);
+            throw ValidationException::withMessages(['tax_id' => match (true) {
+                $kind === 'cpf' => 'CPF inválido. Confira os números e digite de novo.',
+                $kind === 'cnpj' && $r->isWitness() => 'Testemunha assina com o CPF. Digite o seu CPF.',
+                $kind === 'cnpj' => 'CNPJ inválido. Confira os números e digite de novo.',
+                strlen($digits) > 11 && ! $r->isWitness() => 'O CNPJ tem 14 caracteres. Confira e digite de novo.',
+                default => 'O CPF tem 11 números. Confira e digite de novo.',
             }]);
         }
         if ($r->tax_id === $digits) {
@@ -265,12 +270,18 @@ class SigningService
     {
         return match ($f->validation) {
             'email' => filter_var($v, FILTER_VALIDATE_EMAIL) ? null : 'Informe um e-mail válido.',
-            'number' => is_numeric(str_replace(',', '.', $v)) ? null : 'Informe apenas números.',
+            'number' => $this->isNumber($v) ? null : self::BAD_NUMBER,
             'letters' => preg_match('/^[\pL\s]+$/u', $v) ? null : 'Informe apenas letras.',
             'date' => preg_match('#^\d{2}/\d{2}/\d{4}$#', $v) ? null : 'Use o formato dd/mm/aaaa.',
             'cpf' => preg_match('/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/', $v) ? null : 'CPF inválido.',
-            default => $f->type === 'number' && ! is_numeric(str_replace(',', '.', $v)) ? 'Informe apenas números.' : null,
+            default => $f->type === 'number' && ! $this->isNumber($v) ? self::BAD_NUMBER : null,
         };
+    }
+
+    /** Como a pessoa escreve: 1234,56, 1.234,56 ou 1234.56. O documento sai com o que ela digitou. */
+    protected function isNumber(string $v): bool
+    {
+        return is_numeric(str_replace(',', '.', $v)) || preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', trim($v)) === 1;
     }
 
     /**
@@ -366,8 +377,8 @@ class SigningService
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
         // CPF ou CNPJ antes de assinar (opção do remetente, marcada por padrão): conferido antes da forma de autenticação.
-        if ($r->requiresTaxId() && ! TaxId::valid($r->tax_id)) {
-            throw ValidationException::withMessages(['tax_id' => 'Informe seu CPF ou CNPJ para assinar.']);
+        if ($r->requiresTaxId() && ! $r->acceptsTaxId($r->tax_id)) {
+            throw ValidationException::withMessages(['tax_id' => $r->isWitness() ? 'Informe seu CPF para assinar.' : 'Informe seu CPF ou CNPJ para assinar.']);
         }
         // Documentos pedidos pelo remetente e a rubrica das páginas, antes da forma de autenticação.
         if ($missing = app(SignerAttachments::class)->missing($r)) {
@@ -419,7 +430,7 @@ class SigningService
                 $pages = (int) $e->documents->sum('pages');
                 $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
             }
-            $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
+            $how = $r->authLabel() ? ' ('.mb_strtolower($r->usedAuthLabel()).')' : '';
             $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));
 
             return true;
@@ -432,12 +443,7 @@ class SigningService
         app(ContactBook::class)->signed($r);
 
         $this->webhooks->envelope($e, 'recipient.signed', $r);
-        try {
-            $this->envelopes->activateRoutingOrder($e->fresh(), deferCompletion: true);
-        } catch (DocumentStorageException) {
-            // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
-            // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.
-        }
+        $this->envelopes->activateRoutingOrder($e->fresh());
         // Sino: "assinou" para o remetente enquanto falta alguém (concluído já avisou) e o "para você assinar" lido.
         app(EnvelopeAlerts::class)->signed($e, $r);
     }
@@ -508,14 +514,17 @@ class SigningService
                 if ($digits === '') {
                     throw ValidationException::withMessages(['code' => $method === 'email' ? 'Informe o código de 6 dígitos enviado ao seu e-mail.' : 'Informe o código de 6 dígitos enviado ao seu celular.']);
                 }
+                $codes = $this->tokenCodes($r);
+                $via = $codes->sentVia('signing', $r);
                 try {
-                    $this->tokenCodes($r)->verify('signing', $r, $digits);
+                    $codes->verify('signing', $r, $digits);
                 } catch (RuntimeException $ex) {
-                    $this->audit->log($r->envelope, "{$method}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
+                    $this->audit->log($r->envelope, "{$via}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
 
                     throw ValidationException::withMessages(['code' => $ex->getMessage()]);
                 }
-                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($method).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $method]);
+                $r->rememberCodeVia('token', $via === $method ? null : $via);
+                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($via).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $via]);
                 break;
             case 'document':
                 // Pela página, a frente e o verso; pelo WhatsApp (12/12/2026), a foto do lado com a foto basta (o Flow pede
@@ -570,10 +579,12 @@ class SigningService
         $e = $r->envelope;
         $method = (string) $r->tokenMethod();
         $sms = $method === 'sms';
-        $this->tokenCodes($r)->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
+        $codes = $this->tokenCodes($r);
+        $codes->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
             'nome' => $sms ? SmsService::firstName($r->name) : null, 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
         ], fn ($v) => $v !== null));
-        $this->audit->log($e, "{$method}_code_sent", 'Token de assinatura enviado '.self::tokenVia($method)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
+        $via = $codes->sentVia('signing', $r);
+        $this->audit->log($e, "{$via}_code_sent", 'Token de assinatura enviado '.self::tokenVia($via)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
     }
 
     /**
@@ -597,10 +608,13 @@ class SigningService
         $state = ['method' => $method, 'methods' => array_values(array_diff($r->authMethods(), ['whatsapp_sign'])), 'label' => $r->authLabel()];
         if ($r->usesToken()) {
             $codes = $this->tokenCodes($r);
+            $sent = (bool) $codes->pending('signing', $r);
             $state['token'] = [
                 'channel' => $r->tokenMethod(),
+                // Por onde o código na mão da pessoa saiu (a reserva por SMS do WhatsApp): só muda o texto da tela.
+                'via' => $sent ? $codes->sentVia('signing', $r) : $r->tokenMethod(),
                 'masked' => $r->tokenDestinationMasked(),
-                'sent' => (bool) $codes->pending('signing', $r),
+                'sent' => $sent,
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => VerificationCodes::TTL_MINUTES,
             ];
@@ -631,7 +645,8 @@ class SigningService
     }
 
     /**
-     * CPF ou CNPJ pedido antes de assinar, para a tela (null quando o remetente não pediu).
+     * CPF ou CNPJ pedido antes de assinar, para a tela (null quando o remetente não pediu). O número já informado sai
+     * parcialmente oculto, como no histórico da trilha: o link pode ser aberto por mais de uma pessoa.
      *
      * @return array{value: string|null, kind: string|null}|null
      */
@@ -640,9 +655,9 @@ class SigningService
         if (! $r->requiresTaxId()) {
             return null;
         }
-        $valid = TaxId::valid($r->tax_id);
+        $informed = $r->acceptsTaxId($r->tax_id) ? $r->tax_id : null;
 
-        return ['value' => $valid ? TaxId::format($r->tax_id) : null, 'kind' => $valid ? TaxId::kind($r->tax_id) : null];
+        return ['value' => $informed ? TaxId::mask($informed) : null, 'kind' => TaxId::kind($informed)];
     }
 
     /** @return array{type: string, recognized: string, captured_at: string|null}|null */

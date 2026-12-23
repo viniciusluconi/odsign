@@ -127,6 +127,7 @@ class MailNotificationTest extends TestCase
         ]);
         $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $mails = $this->mailsTo('um@teste.test');
         $this->assertCount(2, $mails);
@@ -136,6 +137,7 @@ class MailNotificationTest extends TestCase
         $this->assertNotNull(Recipient::findByToken($first), 'o link do primeiro convite continua valendo');
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
         // Reenviar de novo repete o link, e as três mensagens abrem o documento.
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $this->assertSame($new, $this->tokenFrom($this->mailsTo('um@teste.test')[2]));
         $this->get(route('signing.show', $first))->assertOk();
@@ -170,6 +172,7 @@ class MailNotificationTest extends TestCase
         $env->recipients()->first()->update(['token_expires_at' => now()->subDay()]);
         $this->get(route('signing.show', $first))->assertOk();
 
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
         $this->get(route('signing.show', $first))->assertOk();
         $this->get(route('signing.show', $this->tokenFrom($this->mailsTo('um@teste.test')[1])))->assertOk();
@@ -330,6 +333,7 @@ class MailNotificationTest extends TestCase
         $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
 
         // Reenvio também conta como convite: o lembrete espera o prazo inicial a partir dele.
+        $this->travel(6)->minutes(); // um aviso por pessoa a cada 5 minutos
         $this->actingAs($sender)->post(route('envelopes.resend', $env))->assertSessionHas('success');
         auth()->logout();
         $resent = $this->mailsTo('dois@teste.test');

@@ -55,6 +55,8 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
   faltam, nunca troca o que está cadastrado e nunca duplica. Quem envia nunca entra sozinho (`Notifier::sameEmail`).
 - **Depois da assinatura** (`ContactBook::signed`): só com o CPF ou CNPJ pedido e válido, contato ligado e sem número
   válido; ação do sistema no log, com o número mascarado. Na trilha vale o que a pessoa digitou.
+- **De onde veio o número** (`tax_id_from_signature`, 22/12/2026): marcado quando o CPF ou CNPJ chegou pela assinatura, até
+  alguém da conta trocar o número; só o informado pela conta serve para conferir o CPF na assinatura pelo WhatsApp.
 - **Log de atividades**: criar, alterar e excluir entram no log; o CPF ou CNPJ sempre mascarado.
 - **Excluir** é definitivo (02/12/2026): um contato ou o lote, com confirmação antes dizendo que não dá para desfazer;
   sem Lixeira, Restaurar nem Desfazer. Os destinatários ligados a ele ficam sem a ligação (`recipients.contact_id`

@@ -48,6 +48,9 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   Outra pessoa no mesmo cartão (nome, e-mail, celular, forma de envio, tipo ou ordem diferentes) começa do zero: aceite do
   termo, desenho, rubrica, campos, CPF, fotos e anexos são de quem estava antes. Acerto de acento ou maiúscula no nome não
   apaga nada, e só o nome trocado mantém o link. A correção que o servidor recusa ao enviar não grava nada.
+- **Acentos** (22/12/2026): nome de arquivo do Mac e texto colado dele podem trazer o acento separado da letra. Todo texto que chega
+  (tela, API, apps, planilha do envio em massa e nome de arquivo) é gravado com os dois juntos (`ComposeAccents`, `Text::nfc`),
+  menos a senha: separado, ele vira um quadradinho na trilha, e a busca não acha o nome.
 - **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
   pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
   `envelopes.sign-now` volta com o aviso (23/11/2026). O
@@ -57,8 +60,22 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   esconde a ação (`EnvelopeActions.ts`) (28/11/2026).
 - Na correção, quem já assinou fica como está também na conferência de Preparar (`validate()` pula os cartões
   travados), como no servidor (`sendErrors` só confere a autenticação dos pendentes) (28/11/2026).
+- Arquivos: até 10 por envelope, 25 MB cada e 30 MB no mesmo pedido (22/12/2026). As telas enviam um arquivo por pedido; a
+  API e os apps, todos juntos, e recebem os três limites em `capabilities` (`max_files`, `max_file_mb`, `max_total_mb`) e o
+  413 com o motivo (`docs/instalacao.md` › Limites do envio).
 - Limites dos destinatários iguais nos três canais (tela, API v1 e iPhone): até 50 por envelope, `routing_order` de 1 a
   50 e e-mail de até 190 caracteres (28/11/2026).
+- **Pesquisa e listas** (22/12/2026): `Envelope::matching` é a pesquisa da lista, do cabeçalho, dos apps e do atendimento: o
+  assunto e o nome de quem está no envelope como em Contatos (`NameSearch`: todas as palavras, em qualquer ordem, sem
+  diferença de acentos), o e-mail e o ID. Toda lista paginada termina a ordem pelo `id`: sem o desempate, o PostgreSQL
+  repete e pula registros entre as páginas quando vários têm a mesma data. O filtro de categorias e o nome do envio em massa
+  mostram só o que a pessoa pode abrir. Testes em `tests/Feature/ListsAndSearchTest.php`.
+- **Planilhas CSV** (22/12/2026): a lista de envelopes e os Relatórios exportam todos os envelopes do filtro, na ordem da
+  tela e lidos de 500 em 500 (`EnvelopeCsv`), com o e-mail ou o celular de cada pessoa. Toda planilha do app sai por
+  `App\Support\Csv`: ponto e vírgula, UTF-8 com BOM e um apóstrofo antes do texto que o Excel leria como fórmula (número
+  continua número). Os Relatórios contam os dias no horário de Brasília. Testes em `SpreadsheetExportTest`.
+- **Celular de outro país** (22/12/2026): o que a pessoa digita passa uma vez só por `Phone::normalize`, que precisa do "+".
+  O número já guardado (dígitos com o DDI) vai por `Phone::stored` na cópia e nos envios: lido de novo, viraria brasileiro.
 
 ## Excluir (exclusão definitiva, 02/12/2026)
 
@@ -135,16 +152,59 @@ Documento pessoal: câmera só pela página (`resources/js/lib/idCapture.ts`, ge
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Papel, testemunha, rubrica, documentos pedidos, correção em andamento e envio em massa (15/11/2026, itens 1.1–1.4 e 1.6 de `docs/estrategia-concorrencia.md`): **papel** em `recipients.sign_as` (até 3 códigos de `Recipient::SIGN_AS`, os mesmos da Clicksign; "Outro" com `sign_as_label`; aprovar, homologar e acusar recebimento vão sozinhos e trocam o verbo da página, do convite e da trilha por `signKind`/`signedSentence`), e testemunha sempre informa o CPF (`requiresTaxId`). **Rubrica** em `recipients.initials`: confirmada na mesma janela da assinatura ("Rubricar e assinar", `SigningService::finish` com `initials`, `initialed_at`; nunca um passo à parte nem sozinha), e o `PdfService::initials` desenha as iniciais e a data (fuso de quem enviou) na margem lateral de cada página, uma por linha numa coluna só, sem fundo e só no espaço em branco (22/12/2026: margem direita; sem espaço nela, a esquerda; o `PageInk` acha o branco com o Ghostscript). **Documentos pedidos** em `recipients.attachment_requests` (até 10, ids estáveis por `SignerAttachments::normalize`; funcionalidade `signer_attachments`): PDF, JPG ou PNG de até 10 MB, 5 por pedido, fotos sem EXIF (`ImageMetadata::strip`), cifrados em `recipient_attachments`; os obrigatórios antes de assinar, numa janela que abre ao assinar (`SignerRequests`) e segue para a assinatura; só o remetente e os administradores abrem, nunca no "acessar como", cada abertura no histórico; a trilha lista nome e SHA-256 em "Documentos enviados pelos participantes". **Correção com assinaturas**: quem já assinou fica como está (o servidor ignora, Preparar trava), os documentos não mudam (`assertDocumentsEditable`), ninguém pendente fica antes da ordem de quem assinou, cada mudança vai ao histórico (`correction_started`, `recipient_corrected`, `recipient_added`, `recipient_removed`, `envelope_corrected`), **Corrigir** pede confirmação e **Desistir da correção** volta o envelope a ficar em curso enquanto nada foi mudado (`EnvelopeService::canCancelCorrection`, `correction_canceled`) e reenviar as correções não conta de novo no limite do mês. **Envio em massa** (`bulk_send`, que depende de `templates` por `FeatureManager::REQUIRES`; menu Modelos › Envios em massa): planilha CSV de exemplo com as colunas das funções do modelo, lida por `BulkSend` (Excel em português: ponto e vírgula e Windows-1252; até 500 linhas e 2 MB; conferência linha a linha sem enviar, guardada 30 min), lote em `envelope_batches`/`envelope_batch_rows`, um envelope por linha pela fila (`SendEnvelopeBatch`, blocos de 15 sob trava; `envelopes.batch_id` e o filtro `?lote=`), limite do plano conferido antes e durante, aviso `envelope.batch_done`, cancelar e anular os em curso (`VoidEnvelopeBatch`, blocos de 100).
+Papel, testemunha, rubrica, documentos pedidos, correção em andamento e envio em massa (15/11/2026, itens 1.1–1.4 e 1.6 de `docs/estrategia-concorrencia.md`): **papel** em `recipients.sign_as` (até 3 códigos de `Recipient::SIGN_AS`, os mesmos da Clicksign; "Outro" com `sign_as_label`; aprovar, homologar e acusar recebimento vão sozinhos e trocam o verbo da página, do convite e da trilha por `signKind`/`signedSentence`), e testemunha sempre informa o CPF (`requiresTaxId`). **Rubrica** em `recipients.initials`: confirmada na mesma janela da assinatura ("Rubricar e assinar", `SigningService::finish` com `initials`, `initialed_at`; nunca um passo à parte nem sozinha), e o `PdfService::initials` desenha as iniciais e a data (fuso de quem enviou) na margem lateral de cada página, como na prévia da janela (`InitialsNote.vue`), uma por linha numa coluna só, sem fundo e só no espaço em branco (22/12/2026: margem direita; sem espaço nela, a esquerda; o `PageInk` acha o branco com o Ghostscript). **Documentos pedidos** em `recipients.attachment_requests` (até 10, ids estáveis por `SignerAttachments::normalize`; funcionalidade `signer_attachments`): PDF, JPG ou PNG de até 10 MB, 5 por pedido, fotos sem EXIF (`ImageMetadata::strip`), cifrados em `recipient_attachments`; os obrigatórios antes de assinar, numa janela que abre ao assinar (`SignerRequests`) e segue para a assinatura; só o remetente e os administradores abrem, nunca no "acessar como", cada abertura no histórico; a trilha lista nome e SHA-256 em "Documentos enviados pelos participantes". **Correção com assinaturas**: quem já assinou fica como está (o servidor ignora, Preparar trava), os documentos não mudam (`assertDocumentsEditable`), ninguém pendente fica antes da ordem de quem assinou, cada mudança vai ao histórico (`correction_started`, `recipient_corrected`, `recipient_added`, `recipient_removed`, `envelope_corrected`), **Corrigir** pede confirmação e **Desistir da correção** volta o envelope a ficar em curso enquanto nada foi mudado (`EnvelopeService::canCancelCorrection`, `correction_canceled`) e reenviar as correções não conta de novo no limite do mês. **Envio em massa** (`bulk_send`, que depende de `templates` por `FeatureManager::REQUIRES`; menu Modelos › Envios em massa): planilha CSV de exemplo com as colunas das funções do modelo, lida por `BulkSend` (Excel em português: ponto e vírgula e Windows-1252; até 500 linhas e 2 MB; conferência linha a linha sem enviar, guardada 30 min), lote em `envelope_batches`/`envelope_batch_rows`, um envelope por linha pela fila (`SendEnvelopeBatch`, blocos de 15 sob trava; `envelopes.batch_id` e o filtro `?lote=`), limite do plano conferido antes e durante, aviso `envelope.batch_done`, cancelar e anular os em curso (`VoidEnvelopeBatch`, blocos de 100).
 
 Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirmação e da fila, e a integridade):
 `docs/modulos/bulk-send.md`.
+
+## Leitor do documento
+
+`Components/PdfDocument.vue`, na página de assinatura e no documento concluído, com o pdf.js aberto só por
+`resources/js/lib/pdf.ts`.
+
+- **Digitalizações** (22/12/2026). O pdf.js busca pelo nome os decodificadores de fax G4, JBIG2 e JPEG 2000, os mapas de
+  caracteres, as fontes padrão e os perfis de cor. O build publica tudo em `public/build/pdfjs-<versão>/`
+  (`vite.config.ts`), da versão instalada. Sem essas pastas, a folha digitalizada sai em branco, e sem erro. Uma CSP no app
+  precisa de `'wasm-unsafe-eval'` em `script-src` e de `worker-src 'self'`.
+- **Só o que está perto da tela fica desenhado** (22/12/2026). As caixas das folhas têm o tamanho certo desde a abertura: a
+  altura da página não muda ao rolar, e os campos posicionados não saem do lugar. A folha é desenhada a uma tela de
+  distância e liberada depois de duas e meia. Com todas desenhadas, um contrato longo esgota a memória do celular.
+- **Cada folha cabe na largura** (22/12/2026). A deitada, a A3 e as de tamanhos misturados encolhem até caber, com os campos
+  na escala de cada uma. Girar o aparelho refaz os tamanhos e mantém o ponto da leitura; no zoom dos dedos, o que está à
+  vista é desenhado de novo, nítido.
+- **O que não aparece não se assina** (22/12/2026). Assinar espera todos os documentos abrirem e o que está na tela terminar
+  de aparecer. Quando o documento não abre, ou o pdf.js não consegue ler uma imagem da folha (ele só escreve isso no console;
+  `lib/pdfWorker.ts` avisa a página), a folha diz o que houve e oferece **Tentar de novo**.
+
+## A pessoa sempre sabe o que aconteceu
+
+- **Sem conexão, limite de pedidos, servidor fora** (22/12/2026): todo aviso é em português e diz o que fazer. As chamadas da
+  tela passam por `http()` (`httpProblem`), as visitas do Inertia pelo `app.ts`, e as frases do servidor saem do
+  `App\Support\ErrorPage`. A ação que falha com 419, 429, 500 ou 503 volta para a tela de onde saiu, com o aviso: a página de
+  erro ficaria no endereço da ação, que não abre de novo.
+- **Concluir ou recusar sem resposta** (22/12/2026): só o servidor sabe se valeu. A página pergunta a ele, de novo a cada
+  poucos segundos enquanto não houver conexão, e mostra a situação nova ou pede para tentar outra vez. Repetir não assina
+  duas vezes nem dá erro: quem já assinou vê que já assinou, mesmo que um aviso posterior à assinatura tenha falhado.
+- **Página que ficou para trás** (22/12/2026): com a sessão vencida, ou o documento assinado em outra aba, recusado ou
+  anulado, a chamada da assinatura (`signingHttp`) ou o PDF recusado (`refused` do leitor) atualiza a página, que fecha as
+  janelas e pede o código de novo ou mostra a situação; baixar o documento assinado também volta para a página, que pede o
+  código. O termo só é aceito, e só entra na trilha, enquanto o documento espera pela pessoa.
 
 ## Coordenadas de campos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esquerda (mesma convenção do pdf.js escala 1).
+
+Campos pela API (`fields` em `POST /api/v1/envelopes`, 22/12/2026): `recipient_index` e `document_index` são posições nas
+listas do pedido, com ou sem ordem de assinatura. O que ninguém conseguiria preencher é recusado com 422 antes de qualquer
+convite: posição que não existe, página que o documento não tem, canto do campo fora da folha e tipo fora de
+`EnvelopeApiController::FIELD_TYPES`. São até 500 campos por pedido.
+
+Na página de assinatura (23/12/2026), cada campo vai ao servidor ao sair dele, um de cada vez. O que o servidor recusa, ou a
+conexão perde, fica na tela como a pessoa digitou, marcado e pendente, também no campo opcional: **Assinar** manda de novo e leva
+a ele. O campo de número aceita 1234,56, 1.234,56 e 1234.56, e o documento sai com o que foi digitado. O campo de texto não é
+controlado pelo Vue (`defaultValue`): o leitor desenha folhas enquanto a pessoa digita, e `:value` apagaria o texto pela metade.
 
 ## Links curtos da assinatura
 

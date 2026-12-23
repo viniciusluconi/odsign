@@ -29,7 +29,7 @@ class NotificationCatalog
      * @var array<string, array{label: string, short: string, description: string}>
      */
     public const CATEGORIES = [
-        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda.'],
+        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização.'],
         'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
         'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
         'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos e saúde das integrações.'],
@@ -60,7 +60,7 @@ class NotificationCatalog
         'envelope.voided' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
         'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
-            'label' => 'Convite não entregue', 'description' => 'O convite ou o lembrete pelo WhatsApp ou SMS não chegou ao destinatário (número inválido, cota do plano esgotada...).'],
+            'label' => 'Convite não entregue', 'description' => 'O convite, o lembrete ou o documento concluído não chegou ao destinatário por e-mail, WhatsApp ou SMS (endereço ou número inválido, cota do plano esgotada...).'],
         'envelope.batch_done' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Send', 'tone' => 'success',
             'label' => 'Envio em massa concluído', 'description' => 'Quando um envio em massa por planilha termina, com quantos envelopes saíram e quantos ficaram de fora.'],
         'plan.limit_warning' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'warning',
@@ -262,16 +262,17 @@ class NotificationCatalog
         $many = count($actors) > 1;
         $who = self::people(array_reverse($actors));
         $pending = self::people((array) ($v['pending'] ?? []), 2);
+        $asked = $v['asked'] ?? (! empty($v['viewer']) ? 'visualizar' : 'assinar');
 
         return match ($type) {
             'envelope.action_required' => ! empty($v['self']) ? [
                 // O remetente que também assina: a vez dele chegou depois de outra pessoa.
-                'title' => 'Chegou a sua vez de '.(! empty($v['viewer']) ? 'visualizar' : 'assinar')." {$doc}",
+                'title' => "Chegou a sua vez de {$asked} {$doc}",
                 'body' => ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
                 'url' => $envelopeUrl,
             ] : [
                 'actor' => $v['actor'] ?? null,
-                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.(! empty($v['viewer']) ? 'visualizar' : 'assinar'),
+                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.$asked,
                 'body' => self::join([
                     ! empty($v['message']) ? 'Mensagem: '.self::sentence(self::clip((string) $v['message'], 140)) : null,
                     ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
@@ -308,17 +309,7 @@ class NotificationCatalog
                 'body' => 'Motivo: '.self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'não informado', 160)),
                 'url' => $envelopeUrl,
             ],
-            'envelope.delivery_failed' => [
-                'actor' => $v['actor'] ?? null,
-                'title' => ($v['action'] ?? '') === 'signing_reminder'
-                    ? 'O lembrete de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário')
-                    : 'O convite de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário'),
-                'body' => self::join([
-                    'Pelo '.self::channel($v['channel'] ?? '').': '.(! empty($v['quota']) ? 'a cota mensal do plano acabou.' : self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'a mensagem não foi entregue', 140))),
-                    ! empty($v['quota']) ? 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.' : 'Confira o celular e reenvie pelo envelope.',
-                ]),
-                'url' => $envelopeUrl,
-            ],
+            'envelope.delivery_failed' => self::undelivered($v, $doc, $who, $subjectId, $envelopeUrl),
             'envelope.batch_done' => [
                 'title' => 'Envio em massa concluído: '.(int) ($v['sent'] ?? 0).' de '.(int) ($v['total'] ?? 0).' '.((int) ($v['total'] ?? 0) === 1 ? 'envelope enviado' : 'envelopes enviados'),
                 'body' => (int) ($v['failed'] ?? 0) > 0
@@ -495,7 +486,7 @@ class NotificationCatalog
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
-                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Dashboard.',
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca em Painel › Versões.',
                 'url' => self::path('superadmin.system.dashboard'),
                 'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
             ],
@@ -503,7 +494,8 @@ class NotificationCatalog
                 'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
                 'body' => self::join([
                     ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
-                    'Reemita no Dashboard.',
+                    // O documento já concluído nunca muda: sem o selo na conclusão, ele fica sem.
+                    ! empty($v['final']) ? 'O documento saiu sem ele e não muda mais. Confira o certificado do selo.' : 'Reemita no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#provas' : null,
             ],
@@ -519,7 +511,7 @@ class NotificationCatalog
                 'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',
                 'body' => self::join([
                     ! empty($v['job']) ? 'Último: '.$v['job'].(! empty($v['queue']) ? ' (fila '.$v['queue'].')' : '').'.' : null,
-                    'Reprocesse ou descarte no Dashboard.',
+                    'Reprocesse ou descarte no Painel.',
                 ]),
                 'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#jobs' : null,
             ],
@@ -535,6 +527,48 @@ class NotificationCatalog
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /** Por que um aviso não chegou (EnvelopeAlerts::problem) e o que o remetente faz. */
+    protected const PROBLEMS = [
+        'quota' => ['a cota mensal do plano acabou.', 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.'],
+        'address' => ['o endereço foi recusado.', 'Confira o e-mail e corrija o destinatário no envelope.'],
+        'number' => ['este número não recebe mensagens.', 'Confira o celular e corrija o destinatário no envelope.'],
+        'opt_out' => ['a pessoa pediu para não receber mensagens.', 'Corrija a forma de envio ou copie o link de assinatura no envelope e mande a ela.'],
+        'undelivered' => ['a mensagem não foi entregue a este número.', 'Confira o celular. Se estiver certo, corrija a forma de envio ou copie o link de assinatura no envelope.'],
+        'unconfirmed' => ['não recebemos a confirmação do envio.', 'Se a pessoa não recebeu, reenvie pelo envelope.'],
+        'service' => ['não conseguimos enviar agora.', 'Reenvie mais tarde, corrija a forma de envio ou copie o link de assinatura no envelope.'],
+    ];
+
+    /**
+     * Convite, lembrete ou documento concluído que não chegou, ou que ainda espera para sair (waiting).
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, actor?: string|null, body: string, url: string|null}
+     */
+    protected static function undelivered(array $v, string $doc, string $who, ?string $subjectId, ?string $envelopeUrl): array
+    {
+        $action = (string) ($v['action'] ?? '');
+        $who = $who ?: 'um destinatário';
+        // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
+        $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
+        if ($problem === 'waiting') {
+            $stopped = 'O envio por '.self::channel($v['channel'] ?? '').' está parado. A mensagem sai sozinha quando ele voltar.';
+
+            return ! empty($v['batch'])
+                ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
+                : ['title' => ($action === 'signing_reminder' ? 'O lembrete' : 'O convite')." de {$doc} ainda não saiu para {$who}",
+                    'body' => $stopped.' Se tiver pressa, corrija a forma de envio ou copie o link de assinatura no envelope.', 'url' => $envelopeUrl];
+        }
+        $done = in_array($action, QueuedNotices::DONE, true);
+        [$why, $do] = self::PROBLEMS[$problem] ?? self::PROBLEMS['service'];
+
+        return [
+            'actor' => $v['actor'] ?? null,
+            'title' => ($done ? "O documento concluído {$doc}" : ($action === 'signing_reminder' ? 'O lembrete' : 'O convite')." de {$doc}").($problem === 'unconfirmed' ? ' pode não ter chegado a ' : ' não chegou a ').$who,
+            'body' => 'Por '.self::channel($v['channel'] ?? '').": {$why} ".($done ? 'Baixe o documento no envelope e mande a essa pessoa.' : $do),
+            'url' => $envelopeUrl,
+        ];
     }
 
     /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */
@@ -593,7 +627,7 @@ class NotificationCatalog
 
     protected static function channel(string $channel): string
     {
-        return $channel === 'sms' ? 'SMS' : 'WhatsApp';
+        return ['sms' => 'SMS', 'email' => 'e-mail'][$channel] ?? 'WhatsApp';
     }
 
     /** Nome do mês de "aaaa-mm" (+ $add meses). */

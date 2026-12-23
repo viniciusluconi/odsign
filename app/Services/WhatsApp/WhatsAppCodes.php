@@ -17,7 +17,8 @@ use RuntimeException;
  *
  * Com o WhatsApp por QR Code (15/12/2026), o código que não sai pelo número nem pela Cloud API (QrUnavailable) vai, o
  * mesmo código, por SMS quando a finalidade tem SMS (celular, senha e signatário); na verificação em duas etapas, que não
- * tem SMS, a pessoa tenta de novo ou usa um código de recuperação. O código continua conferido aqui.
+ * tem SMS, a pessoa tenta de novo ou usa um código de recuperação. O código continua conferido aqui, e o registro guarda por
+ * onde ele saiu: a tela, a trilha e a evidência da assinatura dizem esse canal (sentVia).
  */
 class WhatsAppCodes extends VerificationCodes
 {
@@ -35,6 +36,21 @@ class WhatsAppCodes extends VerificationCodes
     public function sendFirst(string $purpose, Model $subject, string $phone, array $context = []): Model
     {
         return $this->pending($purpose, $subject) ?? $this->issue($purpose, $subject, $phone, $context, [], false);
+    }
+
+    public function sentVia(string $purpose, Model $subject): string
+    {
+        return $this->query($purpose, $subject)->latest('id')->first()?->via ?: 'whatsapp';
+    }
+
+    protected function issue(string $purpose, Model $subject, string $phone, array $context, array $values, bool $cooldown = true): Model
+    {
+        $row = parent::issue($purpose, $subject, $phone, $context, $values, $cooldown);
+        if ($this->via !== 'whatsapp') {
+            $row->update(['via' => $this->via]);
+        }
+
+        return $row;
     }
 
     protected function purposes(): array

@@ -27,6 +27,8 @@ const props = defineProps<{
     resendIn: number;
     available: boolean;
     channel: Channel | null;
+    /** Por onde o código em andamento saiu: a reserva por SMS entra quando o WhatsApp está fora. */
+    via: Channel | null;
     channels: { value: Channel; label: string }[];
     changing: boolean;
     current: string | null;
@@ -38,7 +40,8 @@ const props = defineProps<{
 
 const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
 const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
-const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? Sms : WhatsAppIcon));
+const sentBy = computed(() => (props.via === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
+const ChannelIcon = computed(() => (props.via === 'sms' ? Sms : WhatsAppIcon));
 const codeForm = useForm({ code: '' });
 const step = ref(props.step);
 /** Saindo da conta pelo link de baixo (o carregamento aparece nele). */
@@ -113,7 +116,7 @@ onMounted(preloadFirebaseSms);
 
         <!-- 2) O código recebido -->
         <form v-else class="space-y-6" @submit.prevent="verify">
-            <p class="ods-auth-text">Enviamos um código {{ by }} para <b>{{ masked }}</b>.</p>
+            <p class="ods-auth-text">Enviamos um código {{ sentBy }} para <b>{{ masked }}</b>.</p>
             <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
             <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="phoneForm.processing" @resend="resend">
                 Confirmar

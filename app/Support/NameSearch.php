@@ -3,11 +3,12 @@
 namespace App\Support;
 
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 /**
- * Procura de pessoas pelo nome: todas as palavras digitadas, em qualquer ordem, sem diferença de acentos nem de
- * maiúsculas ("jose silva" acha "José da Silva"). O PostgreSQL e o SQLite não ignoram acentos no like: as letras
+ * Procura pelo nome (pessoas, envelopes pelo assunto e modelos): todas as palavras digitadas, em qualquer ordem, sem
+ * diferença de acentos nem de maiúsculas ("jose silva" acha "José da Silva"), e com % e _ valendo como texto. O PostgreSQL e o SQLite não ignoram acentos no like: as letras
  * acentuadas viram a letra simples dos dois lados. No MySQL, a collation da tabela (_ci) já ignora. O apóstrofo
  * tipográfico (D’Ávila) vira o do teclado.
  */
@@ -19,6 +20,14 @@ class NameSearch
 
     /** Palavras do texto que entram na procura: um nome não tem mais que isso, e o texto vem da URL. */
     private const WORDS = 12;
+
+    /** O texto que veio no pedido, até 100 letras e só com o que o banco lê: a URL pode trazer qualquer byte ou uma lista. */
+    public static function typed(Request $request, string $key = 'q'): string
+    {
+        $text = $request->input($key);
+
+        return is_scalar($text) ? trim(mb_substr(str_replace("\0", '', mb_scrub((string) $text)), 0, 100)) : '';
+    }
 
     /** Só os registros em que a coluna tem todas as palavras de `$text`. */
     public static function apply(Builder $q, string $text, string $column = 'name'): void

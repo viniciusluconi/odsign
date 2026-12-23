@@ -2,12 +2,72 @@
 
 namespace Tests\Feature;
 
+use App\Models\Plan;
+use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
 
 /** Páginas de erro das telas em português (App\Support\ErrorPage), com a API mantendo o JSON. */
 class ErrorPageTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.debug' => false]);
+    }
+
+    /** Uma ação da tela que falha com o código dado. */
+    private function failingAction(int $status): string
+    {
+        Route::middleware('web')->post('/teste-de-falha', fn () => $status === 500 ? throw new RuntimeException('Falha interna') : abort($status));
+
+        return '/teste-de-falha';
+    }
+
+    #[TestWith([419, 'Sua sessão expirou. Recarregue a página e tente de novo.'])]
+    #[TestWith([429, 'Muitas tentativas. Aguarde um minuto e tente de novo.'])]
+    #[TestWith([500, 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.'])]
+    #[TestWith([503, 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.'])]
+    public function test_a_failed_action_goes_back_to_its_page_with_the_message(int $status, string $message): void
+    {
+        $url = $this->failingAction($status);
+        $page = route('signing.show', str_repeat('x', 11));
+
+        $this->from($page)->post($url, [], ['X-Inertia' => 'true'])->assertStatus(303)->assertRedirect($page)->assertSessionHas('error', $message);
+        $this->postJson($url)->assertStatus($status)->assertJsonPath('message', $message);
+    }
+
+    public function test_too_many_requests_while_signing_goes_back_to_the_signing_page(): void
+    {
+        RateLimiter::for('signing', fn () => Limit::perMinute(1));
+        $page = route('signing.show', str_repeat('x', 11));
+        $this->get($page)->assertNotFound();
+
+        $this->from($page)->post(route('signing.finish', str_repeat('x', 11)), [], ['X-Inertia' => 'true'])
+            ->assertRedirect($page)->assertSessionHas('error', 'Muitas tentativas. Aguarde um minuto e tente de novo.');
+        // Abrir a página continua mostrando a página de erro, no endereço dela: Tentar de novo a abre depois.
+        $this->get($page)->assertTooManyRequests()->assertInertia(fn (Assert $p) => $p->component('Error')->where('status', 429)->where('message', null));
+    }
+
+    public function test_an_action_address_opened_directly_shows_the_page_in_portuguese(): void
+    {
+        $this->get(route('signing.finish', str_repeat('x', 11)))
+            ->assertMethodNotAllowed()
+            ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 405)->where('message', null));
+    }
+
+    public function test_screen_calls_never_show_internal_names(): void
+    {
+        Route::middleware('web')->get('/teste-de-registro/{plan}', fn (Plan $plan) => $plan->name);
+
+        $this->getJson('/teste-de-registro/999')->assertNotFound()->assertExactJson(['message' => 'O que você procura não existe mais. Atualize a página.']);
+    }
+
     public function test_invalid_signing_link_shows_the_error_page_in_portuguese(): void
     {
         $this->get(route('signing.show', str_repeat('x', 40)))
@@ -25,6 +85,20 @@ class ErrorPageTest extends TestCase
     public function test_api_keeps_the_json_error(): void
     {
         $this->getJson('/api/v1/nao-existe')->assertNotFound()->assertJsonStructure(['message']);
+    }
+
+    /** Avisos das telas (lib/http.ts mostra o message do JSON) e páginas: nunca as frases do Laravel em inglês. */
+    public function test_framework_messages_reach_the_screens_in_portuguese(): void
+    {
+        $this->getJson(route('contacts.search'))->assertUnauthorized()->assertJsonPath('message', 'Sua sessão expirou. Entre de novo para continuar.');
+
+        Route::middleware(['web', 'throttle:1,1'])->get('/uma-por-minuto', fn () => 'ok');
+        $this->get('/uma-por-minuto')->assertOk();
+        $this->getJson('/uma-por-minuto')->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('message', 'Muitas tentativas. Aguarde um minuto e tente de novo.');
+        $this->get('/uma-por-minuto')->assertStatus(429)->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 429)->where('message', null));
+
+        $this->actingAs(User::factory()->role('viewer')->create())->post(route('envelopes.store'))
+            ->assertForbidden()->assertInertia(fn (Assert $page) => $page->component('Error')->where('message', null));
     }
 
     public function test_validation_messages_are_in_portuguese(): void

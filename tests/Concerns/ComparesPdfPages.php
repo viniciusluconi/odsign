@@ -73,6 +73,33 @@ trait ComparesPdfPages
     }
 
     /**
+     * Cada letra do PDF na ordem em que foi escrita, com a posição em pontos a partir do canto superior esquerdo da página ($y é a
+     * linha de base). O texto de uma célula vem inteiro, mesmo quebrado em várias linhas.
+     *
+     * @return list<array{page: int, left: int, right: int, y: int, text: string}>
+     */
+    protected function letters(string $pdf): array
+    {
+        $file = tempnam(sys_get_temp_dir(), 'odt');
+        try {
+            file_put_contents($file, $pdf);
+            $process = new Process([(string) PageInk::ghostscript(), '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=txtwrite', '-dTextFormat=0', '-sOutputFile=-', $file], null, null, null, 120);
+            $process->mustRun();
+            $letters = [];
+            foreach (array_slice(explode('<page>', $process->getOutput()), 1) as $page => $xml) {
+                preg_match_all('/<char bbox="(-?\d+) (-?\d+) (-?\d+) -?\d+" c="([^"]*)"/', $xml, $found, PREG_SET_ORDER);
+                foreach ($found as [, $left, $y, $right, $char]) {
+                    $letters[] = ['page' => $page + 1, 'left' => (int) $left, 'right' => (int) $right, 'y' => (int) $y, 'text' => html_entity_decode($char, ENT_QUOTES | ENT_XML1, 'UTF-8')];
+                }
+            }
+
+            return $letters;
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    /**
      * @param  array{w: int, h: int, data: string}  $page
      * @return array{0: int, 1: int, 2: int}
      */

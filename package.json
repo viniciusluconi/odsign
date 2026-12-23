@@ -4,10 +4,12 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "e2e": "playwright test -c tests/Browser"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@playwright/test": "1.63.0",
         "@resvg/resvg-js": "2.6.2",
         "@tailwindcss/vite": "^4.0.0",
         "@types/node": "^26.6.6",

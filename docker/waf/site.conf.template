@@ -3,6 +3,15 @@ map "$request_method:$uri" $login_client {
     ~^POST:/(login(/(codigo|sms))?|esqueci-senha(/whatsapp)?)/?$ $http_x_odsign_client;
 }
 limit_req_zone $login_client zone=login:1m rate=10r/m;
+# Envio acima de client_max_body_size (413), como no nginx do host (docker/nginx/odsign-app.conf).
+map $uri $odsign_413_type {
+    default "text/html; charset=utf-8";
+    ~^/api/ "application/json";
+}
+map $uri $odsign_413_body {
+    default '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Arquivo grande demais</title><h1>Arquivo grande demais</h1><p>O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.</p>';
+    ~^/api/ '{"message":"O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez."}';
+}
 log_format waf_safe '$time_iso8601 method=$request_method status=$status limit=$limit_req_status';
 server {
     listen 8080 default_server;
@@ -11,6 +20,12 @@ server {
     # O log de erro detalhado do ModSecurity pode incluir dados de formulários e links de assinatura.
     error_log /dev/stderr crit;
     client_max_body_size 30m;
+    error_page 413 @odsign_413;
+    location @odsign_413 {
+        default_type "";
+        add_header Content-Type $odsign_413_type always;
+        return 413 $odsign_413_body;
+    }
     limit_req_status 429;
     limit_req zone=login burst=15 nodelay;
     modsecurity_rules 'SecRule REQUEST_HEADERS:X-ODSign-WAF-Check "@streq verify-block" "id:11001,phase:1,deny,status:403,nolog"';

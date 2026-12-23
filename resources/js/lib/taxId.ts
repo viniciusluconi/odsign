@@ -21,6 +21,15 @@ export function taxIdChars(value: string | null | undefined, letters = false): s
     return out;
 }
 
+/**
+ * CNPJ com letras num texto colado ("CNPJ 12.ABC.345/01DE-35"), para a tela aceitar as letras sem a pessoa trocar o teclado.
+ * Null sem ele, ou quando os números sozinhos já são um CPF ("CPF52998224725").
+ */
+export function cnpjWithLetters(text: string): string | null {
+    const found = text.toUpperCase().match(/\b[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}\/?[0-9A-Z]{4}-?\d{2}\b/)?.[0];
+    return found && /[A-Z]/.test(found) && !taxIdValid(found.replace(/\D/g, '')) ? found : null;
+}
+
 /** Tipo pelo tamanho (e pelas letras): CPF com 11 números, CNPJ com 14 caracteres. */
 export function taxIdKind(value: string | null | undefined): TaxIdKind | null {
     const v = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');

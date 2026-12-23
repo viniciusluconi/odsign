@@ -34,6 +34,8 @@ interface Preview {
     token: string;
     valid: number;
     invalid: number;
+    /** Linhas com aviso (iguais a outra da planilha). */
+    flagged: number;
     warnings: string[];
     remaining: number | null;
     rows: PreviewRow[];
@@ -53,14 +55,19 @@ const checking = ref(false);
 const sending = ref(false);
 const fileName = ref<string | null>(null);
 const preview = ref<Preview | null>(null);
-const onlyErrors = ref(false);
+const onlyIssues = ref(false);
 const saveContacts = ref(true);
 const SHOWN = 100;
 const TYPE_LABELS: Record<string, string> = { signer: 'Assina', in_person_signer: 'Assina presencialmente', cc: 'Recebe uma cópia', viewer: 'Só visualiza' };
 const CHANNEL: Record<string, string> = { email: 'e-mail', whatsapp: 'WhatsApp', sms: 'SMS' };
 
-const shownRows = computed(() => (preview.value?.rows ?? []).filter((r) => !onlyErrors.value || r.errors.length).slice(0, SHOWN));
-const hiddenRows = computed(() => Math.max(0, (preview.value?.rows ?? []).filter((r) => !onlyErrors.value || r.errors.length).length - SHOWN));
+const issues = (r: PreviewRow) => r.errors.length + r.warnings.length > 0;
+const filteredRows = computed(() => (preview.value?.rows ?? []).filter((r) => !onlyIssues.value || issues(r)));
+const shownRows = computed(() => filteredRows.value.slice(0, SHOWN));
+const hiddenRows = computed(() => Math.max(0, filteredRows.value.length - SHOWN));
+/** O filtro só aparece quando separa: há linhas com erro ou aviso e há linhas sem nada. */
+const canFilter = computed(() => !!preview.value && preview.value.rows.some(issues) && !preview.value.rows.every(issues));
+const issuesLabel = computed(() => ['Só as linhas com', [preview.value?.invalid && 'erro', preview.value?.flagged && 'aviso'].filter(Boolean).join(' ou ')].join(' '));
 const remainingNow = computed(() => preview.value?.remaining ?? props.remaining);
 const overLimit = computed(() => !!preview.value && remainingNow.value !== null && preview.value.valid > remainingNow.value);
 /** Acima do limite: o administrador vai a Plano e cobrança; os outros falam com ele. */
@@ -82,7 +89,7 @@ async function check(list: FileList | null) {
     fd.append('file', file);
     try {
         preview.value = await http<Preview>(route('batches.preview', props.template.id), 'POST', fd);
-        onlyErrors.value = preview.value.invalid > 0 && preview.value.valid === 0;
+        onlyIssues.value = false;
     } catch (e) {
         toast((e as Error).message, 'error');
         fileName.value = null;
@@ -160,7 +167,8 @@ function send() {
                 <div class="flex flex-wrap items-center gap-2">
                     <UiBadge tone="success">{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
                     <UiBadge v-if="preview.invalid" tone="danger">{{ preview.invalid }} com erro</UiBadge>
-                    <UiSwitch v-if="preview.invalid && preview.valid" v-model="onlyErrors" class="ml-auto" label="Só as linhas com erro" />
+                    <UiBadge v-if="preview.flagged" tone="warning">{{ preview.flagged }} com aviso</UiBadge>
+                    <UiSwitch v-if="canFilter" v-model="onlyIssues" class="ml-auto" :label="issuesLabel" />
                 </div>
                 <UiAlert v-for="w in preview.warnings" :key="w" tone="info" class="mt-4">{{ w }}</UiAlert>
                 <UiAlert v-if="preview.invalid" tone="warning" class="mt-4">As linhas com erro ficam de fora. Corrija a planilha e envie de novo, ou siga só com as linhas prontas.</UiAlert>

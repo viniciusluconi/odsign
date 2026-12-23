@@ -51,14 +51,11 @@ class MobileEnvelopes
                 ? self::visible($user)->where('folder_id', $folder)->whereHas('folder', fn ($f) => $f->where('user_id', $user->id))
                 : self::visible($user),
         };
-        $search = trim((string) $search);
-        if ($search !== '') {
-            $like = '%'.addcslashes(mb_substr($search, 0, 100), '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('subject', $like)
-                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', $like)->orWhereLike('email', $like)));
+        if (filled($search)) {
+            $q->matching($search);
         }
 
-        return $q->with(['recipients', 'sender'])->orderByDesc('updated_at');
+        return $q->with(['recipients', 'sender'])->orderByDesc('updated_at')->orderByDesc('id');
     }
 
     /** O id da pasta num filtro "f{id}" (null nos outros). */

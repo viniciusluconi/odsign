@@ -15,8 +15,8 @@ info:
       conectados).
     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
-    - **Limite de uso:** 120 requisições por minuto (cabeçalhos `X-RateLimit-*`); cada aplicativo
-      conectado tem o próprio limite.
+    - **Limite de uso:** 120 requisições por minuto para cada usuário, somados os tokens dele (cabeçalhos
+      `X-RateLimit-*`); cada aplicativo conectado tem o próprio limite.
     - **Não há ambiente de testes separado:** as chamadas agem na conta real. Para testar sem enviar
       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
       mensal de envelopes.
@@ -149,6 +149,7 @@ paths:
                       - "docx"
                     max_files: 10
                     max_file_mb: 25
+                    max_total_mb: 30
                   features:
                     signer_attachments: true
                     docx_conversion: true
@@ -190,7 +191,7 @@ paths:
           example: "sent,delivered"
         - name: "from_date"
           in: "query"
-          description: "Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601)."
+          description: "Só envelopes alterados a partir desta data (`AAAA-MM-DD`) ou data e hora (ISO 8601, com o fuso). Sem o fuso, vale o UTC."
           schema:
             type: "string"
             format: "date"
@@ -238,7 +239,7 @@ paths:
                     sender_avatar_url: null
                     folder_id: null
                     updated_at: "2026-11-11T13:40:02+00:00"
-                    expires_at: "2027-03-11T13:05:12+00:00"
+                    expires_at: "2027-03-12T02:59:59+00:00"
                     deleted: false
                 meta:
                   page: 1
@@ -281,8 +282,9 @@ paths:
 
         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
-        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
-        salvo como rascunho** (não crie de novo: corrija no app ou anule e recrie).
+        mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e nada fica
+        salvo**: corrija o pedido e crie de novo. Para guardar o rascunho mesmo com pendências, crie sem
+        `send` e envie depois.
 
         Envie booleanos como `1` ou `0` (multipart). O usuário do token precisa poder enviar
         envelopes (perfil Administrador ou Remetente, com o envio liberado no plano).
@@ -316,6 +318,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -351,7 +354,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -367,6 +370,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -407,6 +411,8 @@ paths:
           "$ref": "#/components/responses/Unauthorized"
         "403":
           "$ref": "#/components/responses/Forbidden"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
         "422":
           "$ref": "#/components/responses/ValidationError"
         "429":
@@ -475,6 +481,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -510,7 +517,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -526,6 +533,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -614,6 +622,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -649,7 +658,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -665,6 +674,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -724,7 +734,9 @@ paths:
       summary: "Reenviar o convite"
       description: |-
         Reenvia o convite aos destinatários da vez que ainda não concluíram, pela mesma forma de envio.
-        O link do convite anterior continua funcionando. Só
+        O link do convite anterior continua funcionando. Quem recebeu um convite ou lembrete há menos de 5
+        minutos não recebe outro; se ninguém puder receber agora, a resposta é `422`, com o horário a
+        partir do qual dá para reenviar em `errors.envelope`. Só
         vale para envelopes em curso (`sent` ou `delivered`); em correção, envie as correções pelo app.
       parameters:
         - name: "id"
@@ -759,7 +771,7 @@ paths:
           "$ref": "#/components/responses/ValidationError"
         "429":
           "$ref": "#/components/responses/TooManyRequests"
-      x-odsign-effect: "Reenvia convites reais e troca o link pessoal de quem está na vez."
+      x-odsign-effect: "Reenvia convites reais a quem está na vez."
   "/envelopes/{id}/void":
     post:
       operationId: "voidEnvelope"
@@ -772,8 +784,8 @@ paths:
       summary: "Anular envelope"
       description: |-
         Anula um envelope em curso. Os destinatários já avisados recebem a notificação da anulação, com
-        o motivo, e os links pessoais param de funcionar. Não dá para desfazer: para corrigir algo,
-        anule e crie outro envelope.
+        o motivo, e os links pessoais deixam de abrir o documento (dizem que ele foi anulado). Não dá para
+        desfazer: para corrigir algo, anule e crie outro envelope.
       parameters:
         - name: "id"
           in: "path"
@@ -819,6 +831,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -854,7 +867,7 @@ paths:
                   completed_at: null
                   voided_at: "2026-11-11T15:20:03+00:00"
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T15:20:03+00:00"
                   deleted_at: null
                   documents:
@@ -870,6 +883,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1032,7 +1046,7 @@ paths:
         | `kind` | Arquivo |
         |---|---|
         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
-        | `original` | **Documento original** (PDF): os documentos como foram enviados, antes das assinaturas |
+        | `original` | **Documento original** (PDF): os documentos antes das assinaturas, num arquivo só. É o arquivo do `original_sha256` |
         | `package` | **Trilha completa** (ZIP): documento assinado, original, comprovante de conclusão, carimbo do tempo `.tsr` (quando emitido) e `LEIA-ME.txt` |
         | `combined` | Trilha completa em ZIP quando há carimbo ou selo emitido. Nos demais casos, o mesmo PDF de `signed` |
         | `final` | o contrato final exatamente como gravado na conclusão (bytes do `final_sha256`) |
@@ -1040,7 +1054,7 @@ paths:
         | `timestamp` | carimbo do tempo RFC 3161 (FreeTSA ou DigiCert) sobre o contrato final (`.tsr`) |
 
         Confira a integridade calculando o SHA-256 do arquivo `signed` (ou `final`) e comparando com
-        `final_sha256`.
+        `final_sha256`; o do arquivo `original`, com `original_sha256`.
       parameters:
         - name: "id"
           in: "path"
@@ -1113,7 +1127,7 @@ paths:
       parameters:
         - name: "q"
           in: "query"
-          description: "Busca no nome e na descrição do modelo."
+          description: "Busca no nome e na descrição do modelo: todas as palavras, em qualquer ordem, sem diferença de acentos nem de maiúsculas."
           schema:
             type: "string"
           example: "procuração"
@@ -1212,6 +1226,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: true
+                  sign_mode: null
                   template_name: "Contrato de honorários"
                   template_description: "Modelo de lançamento: contrato de honorários advocatícios."
                   subject: "Contrato de honorários"
@@ -1263,6 +1278,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1355,7 +1371,21 @@ paths:
       tags:
         - "Modelos"
       summary: "Criar envelope a partir de um modelo"
-      description: "Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis enviados por `role_name`; os papéis não enviados ficam em branco, como no uso pelo app. As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`, `cpf`, `cnpj`, `valor`, `data`, `cidade`); não há substituição de texto dentro do PDF. Com `send=true`, envia em seguida (as pendências de envio respondem `422` e o envelope fica salvo como rascunho)."
+      description: |-
+        Cria um envelope como cópia do modelo (documentos, papéis e campos posicionados) e preenche os papéis
+        enviados por `role_name`. Papel não enviado continua como está no modelo, com a pessoa que já estiver
+        nele. Com papéis de mesmo nome (duas testemunhas), repita o `role_name`: eles são preenchidos na ordem
+        do modelo.
+
+        O e-mail e o celular são sempre os do pedido: o contato de quem estava no modelo não passa para a pessoa
+        nova.
+
+        As variáveis em `variables` preenchem os campos em branco do modelo pelo rótulo ou pelo tipo (`nome`,
+        `cpf`, `cnpj`, `valor`, `data`, `cidade`): o valor aparece preenchido para quem assina, que pode
+        corrigi-lo, e sai no documento assinado. Não há substituição de texto dentro do PDF.
+
+        Com `send=true`, envia em seguida. As pendências de envio respondem `422` e nada fica salvo: corrija o
+        pedido e crie de novo.
       parameters:
         - name: "template"
           in: "path"
@@ -1401,6 +1431,7 @@ paths:
                 data:
                   id: "01a1cc92-f28f-73b8-8dcc-f15232d31a3f"
                   is_template: false
+                  sign_mode: null
                   template_name: null
                   template_description: null
                   subject: "Contrato de prestação de serviços"
@@ -1436,7 +1467,7 @@ paths:
                   completed_at: null
                   voided_at: null
                   declined_at: null
-                  expires_at: "2027-03-11T13:05:12+00:00"
+                  expires_at: "2027-03-12T02:59:59+00:00"
                   updated_at: "2026-11-11T13:40:02+00:00"
                   deleted_at: null
                   documents:
@@ -1452,6 +1483,7 @@ paths:
                         - w: 595.28
                           h: 841.89
                       size: 184233
+                      restricted: false
                       url: "https://app.odsign.com.br/envelopes/01a1cc92-f28f-73b8-8dcc-f15232d31a3f/documentos/812"
                   recipients:
                     - id: 2051
@@ -1961,6 +1993,19 @@ components:
             "$ref": "#/components/schemas/Error"
           example:
             message: "Envelope não encontrado."
+    PayloadTooLarge:
+      description: "O pedido inteiro, com os arquivos, passa de 30 MB. Nada foi criado."
+      headers:
+        X-RateLimit-Limit:
+          "$ref": "#/components/headers/X-RateLimit-Limit"
+        X-RateLimit-Remaining:
+          "$ref": "#/components/headers/X-RateLimit-Remaining"
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/Error"
+          example:
+            message: "O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez."
     ValidationError:
       description: "Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`)."
       headers:
@@ -2012,7 +2057,7 @@ components:
           description: "Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano."
         errors:
           type: "object"
-          description: "Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens de validação de formato vêm em inglês; as pendências do envio, em português."
+          description: "Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens vêm em português."
           additionalProperties:
             type: "array"
             items:
@@ -2166,8 +2211,13 @@ components:
                 type: "string"
             max_files:
               type: "integer"
+              description: "Arquivos por envelope."
             max_file_mb:
               type: "integer"
+              description: "Tamanho máximo de cada arquivo, em MB."
+            max_total_mb:
+              type: "integer"
+              description: "Tamanho máximo do pedido de criação inteiro, com todos os arquivos, em MB."
         features:
           type: "object"
           description: "Funcionalidades do plano que mudam o envio."
@@ -2402,6 +2452,14 @@ components:
         is_template:
           type: "boolean"
           description: "`true` só em `/templates`; nos demais endpoints da API v1, sempre `false`."
+        sign_mode:
+          type:
+            - "string"
+            - "null"
+          enum:
+            - "whatsapp"
+            - null
+          description: "`whatsapp` no envelope do Aceite via WhatsApp (criado no app); `null` nos demais."
         template_name:
           type:
             - "string"
@@ -2411,8 +2469,10 @@ components:
             - "string"
             - "null"
         subject:
-          type: "string"
-          description: "Assunto (vai no convite)."
+          type:
+            - "string"
+            - "null"
+          description: "Assunto (vai no convite). `null` só no rascunho e no modelo ainda sem assunto."
         message:
           type:
             - "string"
@@ -2424,7 +2484,7 @@ components:
           type: "string"
         editable:
           type: "boolean"
-          description: "`true` só no rascunho."
+          description: "Dá para alterar no app: no rascunho, na correção e no modelo."
         signing_order_enabled:
           type: "boolean"
           description: "Segue a ordem de assinatura (`routing_order`)."
@@ -2475,7 +2535,7 @@ components:
           type:
             - "string"
             - "null"
-          description: "SHA-256 dos documentos como foram enviados (definido no envio)."
+          description: "SHA-256 do arquivo `original` (os documentos antes das assinaturas), definido no envio. Nos envelopes concluídos até dezembro de 2026, o número pode não corresponder ao arquivo."
         final_sha256:
           type:
             - "string"
@@ -2520,7 +2580,7 @@ components:
             - "string"
             - "null"
           format: "date-time"
-          description: "Expiração prevista."
+          description: "Expiração prevista: o fim do último dia do prazo, no horário de Brasília."
         updated_at:
           type: "string"
           format: "date-time"
@@ -2553,7 +2613,7 @@ components:
               type: "array"
               items:
                 type: "string"
-              description: "Papéis do modelo (`role_name` dos destinatários), na ordem de assinatura."
+              description: "Papéis do modelo (`role_name` dos destinatários; sem ele, o nome da pessoa), na ordem de assinatura."
             uses:
               type: "integer"
               description: "Quantas vezes o modelo já foi usado."
@@ -2582,7 +2642,7 @@ components:
           type: "array"
           items:
             type: "string"
-          description: "Papéis do modelo (`role_name`), na ordem de assinatura."
+          description: "Papéis do modelo (`role_name`; sem ele, o nome da pessoa), na ordem de assinatura."
         documents:
           type: "integer"
           description: "Quantidade de documentos do modelo."
@@ -2621,7 +2681,7 @@ components:
       properties:
         role_name:
           type: "string"
-          description: "Papel do modelo, igual ao `role_name` do destinatário do modelo (ex.: `Contratante`)."
+          description: "Papel do modelo, igual a um dos `roles` dele (ex.: `Contratante`). Repita o nome para preencher papéis iguais, na ordem do modelo."
         name:
           type: "string"
           maxLength: 150
@@ -2642,7 +2702,9 @@ components:
           maxLength: 30
           description: "Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`."
         channel:
-          "$ref": "#/components/schemas/Channel"
+          allOf:
+            - "$ref": "#/components/schemas/Channel"
+          description: "Forma de envio do convite e dos lembretes. Sem ela, vale a do modelo quando o pedido traz o `phone`; sem o `phone`, é o e-mail."
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
         auth_methods:
@@ -2706,10 +2768,10 @@ components:
           maxItems: 50
           items:
             "$ref": "#/components/schemas/TemplateRecipientInput"
-          description: "Destinatários por papel. Papéis do modelo não enviados ficam em branco."
+          description: "Destinatários por papel. Papel do modelo não enviado continua como está no modelo."
         variables:
           type: "object"
-          description: "Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Não substituem texto dentro do PDF."
+          description: "Variáveis do modelo, pelo rótulo ou pelo tipo do campo: `nome`, `cpf`, `cnpj`, `valor`, `data` e `cidade`. Aparecem preenchidas para quem assina e saem no documento; não substituem texto dentro do PDF."
           additionalProperties:
             type: "string"
     Document:
@@ -2738,6 +2800,9 @@ components:
         size:
           type: "integer"
           description: "Tamanho do PDF em bytes."
+        restricted:
+          type: "boolean"
+          description: "O PDF enviado abria sem senha, mas não deixava editar, copiar ou imprimir. A restrição não passa para o documento assinado. O PDF que pede senha para abrir é recusado (`422`)."
         url:
           type: "string"
           description: "Endereço no app (exige login). Para baixar pela API, use os downloads."
@@ -2755,9 +2820,12 @@ components:
           type:
             - "string"
             - "null"
-          description: "Só em envelopes criados de modelo, no app."
+          description: "Papel no modelo, no próprio modelo e nos envelopes criados dele."
         name:
-          type: "string"
+          type:
+            - "string"
+            - "null"
+          description: "`null` só no rascunho e no modelo, enquanto a pessoa não é informada."
         email:
           type:
             - "string"
@@ -3083,10 +3151,17 @@ components:
             - "copy_sent"
             - "access_code_failed"
             - "access_code_verified"
+            - "not_sent"
+            - "delivery_failed"
             - "whatsapp_sent"
             - "whatsapp_code_sent"
             - "whatsapp_verified"
             - "whatsapp_code_failed"
+            - "whatsapp_signing_sent"
+            - "whatsapp_signing_read"
+            - "whatsapp_signing_clicked"
+            - "whatsapp_signing_decline_clicked"
+            - "whatsapp_signing_failed"
             - "sms_sent"
             - "sms_code_sent"
             - "sms_verified"
@@ -3172,7 +3247,7 @@ components:
           items:
             type: "string"
             format: "binary"
-          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422)."
+          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada e **30 MB no pedido inteiro** (acima disso, `413`). Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422)."
         recipients:
           type: "array"
           minItems: 1
@@ -3182,9 +3257,10 @@ components:
           description: "De 1 a 50 destinatários, como `recipients[0][name]`, `recipients[0][email]`..."
         fields:
           type: "array"
+          maxItems: 500
           items:
             "$ref": "#/components/schemas/FieldInput"
-          description: "Campos posicionados (opcional com `auth_method`), como `fields[0][type]`..."
+          description: "Campos posicionados (opcional com `auth_method`), como `fields[0][type]`... Campo que ninguém conseguiria preencher (página que o documento não tem, fora da folha) é recusado com `422`."
         send:
           type: "integer"
           enum:
@@ -3280,7 +3356,7 @@ components:
         recipient_index:
           type: "integer"
           minimum: 0
-          description: "Posição do destinatário em `recipients`, a partir de 0."
+          description: "Posição do destinatário na lista `recipients` do pedido, a partir de 0 (a posição na lista, e não o `routing_order`)."
         document_index:
           type: "integer"
           minimum: 0
@@ -3304,20 +3380,23 @@ components:
         page:
           type: "integer"
           minimum: 1
+          description: "Página do documento, a partir de 1. Precisa existir nele."
         x:
           type: "number"
           minimum: 0
-          description: "Distância da borda esquerda da página, em pontos."
+          description: "Distância da borda esquerda da página, em pontos. Menor que a largura da página."
         "y":
           type: "number"
           minimum: 0
-          description: "Distância da borda **superior** da página, em pontos."
+          description: "Distância da borda **superior** da página, em pontos. Menor que a altura da página."
         width:
           type: "number"
           minimum: 8
+          maximum: 14400
         height:
           type: "number"
           minimum: 8
+          maximum: 14400
         required:
           type: "integer"
           enum:

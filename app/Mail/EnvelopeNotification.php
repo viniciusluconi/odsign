@@ -2,7 +2,12 @@
 
 namespace App\Mail;
 
+use App\Models\Envelope;
+use App\Models\Recipient;
 use App\Models\Setting;
+use App\Services\Mail\MailFailure;
+use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\QueuedNotices;
 use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
@@ -12,7 +17,11 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
 use Illuminate\Mail\Mailables\Headers;
+use Illuminate\Queue\Middleware\FailOnException;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * E-mail transacional único, parametrizado por modelo: convite, lembrete, concluído, recusado, anulado, código... Um só
@@ -27,6 +36,66 @@ use Illuminate\Queue\SerializesModels;
 class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
 {
     use Queueable, SerializesModels;
+
+    /** Seis tentativas em pouco mais de 4 h: a queda passageira do provedor só atrasa o e-mail. */
+    public int $tries = 6;
+
+    /** @return list<int> segundos até cada nova tentativa */
+    public function backoff(): array
+    {
+        return [60, 300, 900, 3600, 10800];
+    }
+
+    /** Endereço recusado e e-mail que pode ter saído terminam na hora: tentar de novo não adianta ou manda em dobro. */
+    public function middleware(): array
+    {
+        return [new FailOnException(static fn (Throwable $e) => ! MailFailure::retryable($e))];
+    }
+
+    /**
+     * Aviso de um envelope a quem o recebe: conferido antes de sair (QueuedNotices) e contado ao remetente se não sair.
+     *
+     * @var array{id: string, notice: string, action: string, envelope: string, recipient: int, at: int}|null
+     */
+    public ?array $about = null;
+
+    public function about(string $notice, string $action, Envelope $e, Recipient $r): static
+    {
+        $this->about = ['id' => (string) Str::ulid(), 'notice' => $notice, 'action' => $action, 'envelope' => (string) $e->id, 'recipient' => $r->id, 'at' => now()->timestamp];
+
+        return $this;
+    }
+
+    /** Na hora de sair: o aviso que perdeu o sentido na fila e o código ou link que já venceu ficam pelo caminho. */
+    public function send($mailer)
+    {
+        $to = (string) ($this->to[0]['address'] ?? '');
+        $why = ($this->validUntil ?? null) && now()->timestamp > $this->validUntil ? 'o código ou o link venceu'
+            : ($this->about ? app(QueuedNotices::class)->obsoleteMail($this->about, $to) : null);
+        if ($why) {
+            Log::info('E-mail da fila não enviado', array_filter(['envelope' => $this->about['envelope'] ?? null, 'reason' => $why]));
+            if ($this->about) {
+                app(QueuedNotices::class)->notSent($this->about, $to, $why);
+            }
+
+            return null;
+        }
+        $sent = parent::send($mailer);
+        if ($this->about) {
+            // O e-mail já saiu: uma falha aqui não pode fazer a fila mandar de novo.
+            rescue(fn () => app(QueuedNotices::class)->reached($this->about['recipient'], $to));
+        }
+
+        return $sent;
+    }
+
+    /** Fim das tentativas na fila. */
+    public function failed(Throwable $e): void
+    {
+        if ($this->about) {
+            app(EnvelopeAlerts::class)->mailFailed($this->about, (string) ($this->to[0]['address'] ?? ''), $e);
+        }
+    }
 
     /**
      * Modelos do aviso. Só identificam o e-mail (a campanha do link do site); o layout é o mesmo em todos, sem ícone. Os
@@ -58,7 +127,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     {
         try {
             $legal = LegalInfo::get();
-        } catch (\Throwable) {
+        } catch (Throwable) {
             $legal = ['company' => null, 'address' => null];
         }
 
@@ -88,6 +157,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
      * @param  array<int,array{label:string,text:string}>  $messages  caixas opcionais (mensagem do remetente, mensagem para você, motivo)
      * @param  array<int,array{label:string,value:string,tone?:?string}>  $details  linhas de detalhes; tone: success|danger|mono
      * @param  ?string  $code  código em destaque (modelo Código de acesso, sem botão)
+     * @param  ?int  $validUntil  até quando o código ou o link vale (timestamp): depois disso, o e-mail parado na fila não sai
      */
     public function __construct(
         public string $mailSubject,
@@ -108,6 +178,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public string $noteTitle = self::NOTE_TITLE,
         /** Descadastro em um clique do aviso ao remetente (rodapé e List-Unsubscribe). */
         public ?string $unsubscribeUrl = null,
+        public ?int $validUntil = null,
     ) {
         $this->locale = 'pt_BR';
         if (! in_array($this->icon, self::MODELS, true)) {

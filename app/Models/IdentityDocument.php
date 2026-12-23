@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class IdentityDocument extends Model
 {
+    use HasNumericKey;
+
     public const SIDES = ['front' => 'Frente', 'back' => 'Verso', 'selfie' => 'Selfie com documento'];
 
     /** Lados do documento pessoal (forma "Documento pessoal"); a selfie é a foto única da forma "Selfie com documento". */

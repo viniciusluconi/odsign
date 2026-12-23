@@ -11,7 +11,7 @@ import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton from '@/Components/Signing/RestartButton.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
-import { http } from '@/lib/http';
+import { signingHttp } from '@/lib/signing';
 import { CameraError, captureFailure, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
 import { SelfieAnalyzer, VIDEO_POS_Y, captureSelfie, displayRect, selfieGuidance, selfieGuides, type CardSide, type SelfieReport } from '@/lib/selfieCapture';
 
@@ -236,7 +236,7 @@ async function shoot() {
                 device: mobile ? 'mobile' : 'desktop',
             }),
         );
-        const res = await http<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
+        const res = await signingHttp<CaptureResult>(route('signing.identity.store', props.token), 'POST', fd);
         if (res.accepted) {
             if (taken.value?.preview) URL.revokeObjectURL(taken.value.preview);
             taken.value = { type: docType.value, recognized: res.recognized ?? '', captured_at: res.captured_at ?? null, preview };

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Models\EnvelopeCertificate;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Identity\IdDocumentService;
@@ -81,6 +82,7 @@ class SigningTestLinks
 
             $this->identity->restart($r);
             $e->proofs()->withoutGlobalScopes()->delete();
+            EnvelopeCertificate::where('envelope_id', $e->id)->delete();
             $e->auditEvents()->whereNotIn('action', ['created', 'sent'])->delete();
             $r->forceFill([
                 'status' => 'sent',

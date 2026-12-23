@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
+use App\Services\Notifier;
 use App\Services\SignerAttachments;
-use App\Services\Storage\DocumentStorageException;
 use App\Services\TemplateVariables;
+use App\Support\NameSearch;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -48,11 +49,11 @@ class TemplateApiController extends Controller
     public function index(Request $request)
     {
         $this->requireTemplates();
+        $request->validate(['q' => ['nullable', 'string']]);
 
-        $q = Envelope::templates()->with(['sender', 'recipients', 'documents'])->orderByDesc('updated_at');
-        if ($s = trim((string) $request->input('q'))) {
-            $like = '%'.addcslashes($s, '%_\\').'%';
-            $q->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like));
+        $q = Envelope::templates()->with(['sender', 'recipients', 'documents'])->orderByDesc('updated_at')->orderByDesc('id');
+        if (($s = NameSearch::typed($request)) !== '') {
+            $q->templatesMatching($s);
         }
         $page = $q->paginate(min(100, max(1, (int) $request->input('per_page', 25))));
 
@@ -81,13 +82,13 @@ class TemplateApiController extends Controller
      * O envelope nasce como cópia do modelo (`EnvelopeService::duplicate`):
      * documentos, destinatários e campos. Os destinatários enviados são
      * combinados com os do modelo por `role_name`; os papéis não enviados
-     * ficam em branco, como no uso pelo app. As variáveis preenchem os campos
+     * continuam como estão no modelo. As variáveis preenchem os campos
      * em branco (ver `TemplateVariables`); não há substituição de texto
      * dentro do PDF.
      *
-     * Os papéis enviados são validados ANTES da cópia (ver
-     * `validateSuppliedRoles()`): depois do `duplicate()` já é tarde — a cópia
-     * commitou, os documentos foram copiados e `template_use_count` subiu.
+     * Os papéis enviados são validados ANTES da cópia (ver `matchRoles()`):
+     * depois do `duplicate()` já é tarde — a cópia commitou, os documentos
+     * foram copiados e `template_use_count` subiu.
      */
     public function storeEnvelope(Request $request, Envelope $template)
     {
@@ -136,9 +137,9 @@ class TemplateApiController extends Controller
             'recipients.*.phone.required_if' => 'Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.',
         ]);
 
-        // Papéis antes da cópia: papel ausente, desconhecido ou duplicado devolve 422 sem criar rascunho e sem
+        // Papéis antes da cópia: papel ausente, desconhecido ou a mais devolve 422 sem criar rascunho e sem
         // tocar em `template_use_count` (a correção do B2 da revisão do PR #2).
-        $this->validateSuppliedRoles($template, $data['recipients'] ?? []);
+        $this->matchRoles($template, $data['recipients'] ?? []);
 
         $envelope = $this->service->duplicate($template, $request->user(), fromTemplate: true);
         try {
@@ -149,20 +150,13 @@ class TemplateApiController extends Controller
                 $envelope->update(['message' => $data['message']]);
             }
 
-            $this->applyRecipients($envelope, $data['recipients'] ?? []);
-
-            $byRole = [];
-            foreach ($data['recipients'] ?? [] as $item) {
-                if (! empty($item['variables']) && ! empty($item['role_name'])) {
-                    $byRole[TemplateVariables::normalize($item['role_name'])] = $item['variables'];
-                }
-            }
-            app(TemplateVariables::class)->apply($envelope, $data['variables'] ?? [], $byRole);
+            $filled = $this->applyRecipients($envelope, $data['recipients'] ?? []);
+            app(TemplateVariables::class)->apply($envelope, $data['variables'] ?? [], array_filter(array_map(fn (array $item) => $item['variables'] ?? [], $filled)));
 
             if ($request->boolean('send')) {
                 $this->service->send($envelope->fresh());
             }
-        } catch (ValidationException|DocumentStorageException $ex) {
+        } catch (\Throwable $ex) {
             // Como no POST /envelopes: sem o id na resposta, o rascunho pela metade não fica nos Rascunhos do
             // usuário nem os arquivos já gravados no disco. O contador de usos não volta — a pré-validação acima
             // é o que impede o 422 de chegar aqui.
@@ -175,91 +169,103 @@ class TemplateApiController extends Controller
     }
 
     /**
-     * Valida os papéis enviados contra os papéis do modelo e devolve o mapa papel normalizado => destinatário
-     * do modelo. Papel ausente, desconhecido ou duplicado devolve 422. Chamar ANTES de `duplicate()`: depois
-     * da cópia o contador de usos já subiu e o rascunho já existe.
+     * Casa cada destinatário do pedido com um papel do modelo, pelo nome do papel e, entre papéis de mesmo nome (duas
+     * testemunhas), na ordem do modelo. Papel ausente, desconhecido ou a mais devolve 422. Chamar ANTES de `duplicate()`:
+     * depois da cópia o contador de usos já subiu e o rascunho já existe.
      *
-     * @return array<string, Recipient>
+     * @return array<int|string, int> posição no pedido => posição no modelo (a mesma na cópia dele)
      */
-    protected function validateSuppliedRoles(Envelope $template, array $supplied): array
+    protected function matchRoles(Envelope $template, array $supplied): array
     {
         $template->loadMissing('recipients');
-        $byRole = [];
-        foreach ($template->recipients as $recipient) {
-            if ($recipient->role_name) {
-                $byRole[TemplateVariables::normalize($recipient->role_name)] = $recipient;
+        $positions = [];
+        foreach ($template->recipients->values() as $position => $recipient) {
+            $key = TemplateVariables::normalize((string) $recipient->roleLabel());
+            if ($key !== '') {
+                $positions[$key][] = $position;
             }
         }
-        $roles = $template->recipients->map(fn (Recipient $r) => $r->role_name)->filter()->values()->implode(', ');
+        $roles = $template->recipients->map(fn (Recipient $r) => $r->roleLabel())->filter()->implode(', ');
 
-        $seen = [];
+        $match = $used = [];
         foreach ($supplied as $i => $item) {
-            $role = isset($item['role_name']) ? TemplateVariables::normalize($item['role_name']) : null;
-            if ($role === null || $role === '') {
-                throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Informe o papel (role_name) do destinatário, igual ao do modelo.']);
+            $role = TemplateVariables::normalize((string) ($item['role_name'] ?? ''));
+            $nth = $used[$role] ?? 0;
+            $message = match (true) {
+                $role === '' => 'Informe o papel (role_name) do destinatário, igual ao do modelo.',
+                ! isset($positions[$role]) => 'Papel "'.$item['role_name'].'" não existe neste modelo. Papéis do modelo: '.($roles ?: 'nenhum — complete os destinatários no app').'.',
+                ! isset($positions[$role][$nth]) => 'Papel "'.$item['role_name'].'" informado mais vezes do que existe no modelo ('.count($positions[$role]).').',
+                default => null,
+            };
+            if ($message) {
+                throw ValidationException::withMessages(["recipients.{$i}.role_name" => $message]);
             }
-            if (! isset($byRole[$role])) {
-                throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Papel "'.$item['role_name'].'" não existe neste modelo. Papéis do modelo: '.($roles ?: 'nenhum — complete os destinatários no app').'.']);
-            }
-            if (isset($seen[$role])) {
-                throw ValidationException::withMessages(["recipients.{$i}.role_name" => 'Papel "'.$item['role_name'].'" informado mais de uma vez.']);
-            }
-            $seen[$role] = true;
+            $match[$i] = $positions[$role][$nth];
+            $used[$role] = $nth + 1;
         }
 
-        return $byRole;
+        return $match;
     }
 
     /**
-     * Combina os destinatários enviados com os do modelo, por `role_name`.
-     * Papéis do modelo não enviados ficam em branco (o envelope continua
-     * rascunho e é completado no app). Os papéis já foram pré-validados em
-     * `storeEnvelope()`; a checagem aqui é a segunda barreira (a cópia tem os
-     * mesmos papéis do modelo). O envio parcial não apaga ninguém: a lista
-     * completa vai para `syncRecipients`.
+     * Combina os destinatários enviados com os do modelo. O envio parcial não apaga ninguém: a lista completa, na ordem do
+     * modelo, vai para `syncRecipients`, e o papel não enviado fica como está (inclusive nome e contato já preenchidos).
+     *
+     * @return array<int, array<string, mixed>> o que veio no pedido, por id do destinatário criado
      */
-    protected function applyRecipients(Envelope $envelope, array $supplied): void
+    protected function applyRecipients(Envelope $envelope, array $supplied): array
     {
-        $envelope->loadMissing('recipients');
-        $byRole = $this->validateSuppliedRoles($envelope, $supplied);
-
-        $items = [];
-        $seen = [];
-        foreach ($supplied as $item) {
-            $role = TemplateVariables::normalize($item['role_name']);
-            $seen[$role] = true;
-
-            $tpl = $byRole[$role];
-            $merged = [
-                'id' => $tpl->id,
-                'role_name' => $tpl->role_name,
-                'type' => $item['type'] ?? $tpl->type,
-                'name' => $item['name'] ?? $tpl->name,
-                'email' => $item['email'] ?? $tpl->email,
-                'routing_order' => $item['routing_order'] ?? $tpl->routing_order,
-            ];
-            foreach (['phone', 'channel', 'whatsapp_auth', 'sms_auth', 'auth_method', 'auth_methods', 'require_tax_id', 'sign_as', 'sign_as_label', 'initials'] as $key) {
-                if (array_key_exists($key, $item)) {
-                    $merged[$key] = $item[$key];
-                }
-            }
-            // Documentos pedidos a quem assina só com a funcionalidade do plano, como na criação de envelope.
-            if (isset($item['attachment_requests']) && feature('signer_attachments')) {
-                $merged['attachment_requests'] = $item['attachment_requests'];
-            }
-            $items[] = $merged;
+        $recipients = $envelope->loadMissing('recipients')->recipients->values();
+        $byRecipient = [];
+        foreach ($this->matchRoles($envelope, $supplied) as $i => $position) {
+            $byRecipient[$recipients[$position]->id] = $supplied[$i];
+        }
+        if (! $byRecipient) {
+            return [];
         }
 
-        foreach ($envelope->recipients as $recipient) {
-            $role = $recipient->role_name ? TemplateVariables::normalize($recipient->role_name) : null;
-            if ($role === null || ! isset($seen[$role])) {
-                // Papel não enviado: fica como está no modelo (inclusive nome e e-mail pré-preenchidos).
-                $items[] = ['id' => $recipient->id, 'role_name' => $recipient->role_name, 'type' => $recipient->type, 'name' => $recipient->name, 'email' => $recipient->email, 'routing_order' => $recipient->routing_order];
+        $items = $recipients->map(fn (Recipient $r) => ['id' => $r->id, 'role_name' => $r->role_name]
+            + (isset($byRecipient[$r->id]) ? $this->merge($r, $byRecipient[$r->id]) : ['type' => $r->type, 'name' => $r->name, 'email' => $r->email, 'routing_order' => $r->routing_order]));
+        $this->service->syncRecipients($envelope, $items->all(), signingOrder: $envelope->signing_order_enabled);
+
+        return $byRecipient;
+    }
+
+    /**
+     * O destinatário do modelo com o que veio no pedido. O contato é sempre o do pedido: o do modelo é de quem ocupava o
+     * papel antes, e só completa o que falta quando o e-mail ou o celular é o mesmo. A forma de envio do modelo vale quando
+     * há o celular para ela; sem ele, é o e-mail.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    protected function merge(Recipient $r, array $item): array
+    {
+        $phone = Phone::normalize($item['phone'] ?? null);
+        $same = Notifier::sameEmail($item['email'] ?? null, $r->email) || ($phone !== null && $phone === $r->phone);
+        $merged = [
+            'type' => $item['type'] ?? $r->type,
+            'name' => $item['name'] ?? $r->name,
+            'email' => $item['email'] ?? ($same ? $r->email : null),
+            'channel' => $item['channel'] ?? ($phone || ($same && $r->phone) ? ($r->getAttributes()['channel'] ?? 'email') : 'email'),
+            'routing_order' => $item['routing_order'] ?? $r->routing_order,
+        ];
+        if ($phone) {
+            $merged += ['phone' => $item['phone'], 'whatsapp_auth' => $item['whatsapp_auth'] ?? $r->whatsapp_auth, 'sms_auth' => $item['sms_auth'] ?? $r->sms_auth];
+        }
+        if (! $same) {
+            $merged += ['phone' => null, 'contact_id' => null];
+        }
+        foreach (['auth_method', 'auth_methods', 'require_tax_id', 'sign_as', 'sign_as_label', 'initials'] as $key) {
+            if (array_key_exists($key, $item)) {
+                $merged[$key] = $item[$key];
             }
         }
-
-        if ($items) {
-            $this->service->syncRecipients($envelope, $items, signingOrder: $envelope->signing_order_enabled);
+        // Documentos pedidos a quem assina só com a funcionalidade do plano, como na criação de envelope.
+        if (isset($item['attachment_requests']) && feature('signer_attachments')) {
+            $merged['attachment_requests'] = $item['attachment_requests'];
         }
+
+        return $merged;
     }
 }

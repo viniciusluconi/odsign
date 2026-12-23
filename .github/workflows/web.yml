@@ -1,6 +1,7 @@
 # Portões do app web, do site e da central de ajuda (os mesmos do CLAUDE.md), a cada push e pull request:
 # - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real), o Pint e as falhas conhecidas das bibliotecas;
-# - frontend: vue-tsc, ESLint e as falhas conhecidas das bibliotecas.
+# - frontend: vue-tsc, ESLint e as falhas conhecidas das bibliotecas;
+# - navegador (só no pull request e na main): o fluxo de assinatura num Chrome de verdade (tests/Browser).
 # O app do iPhone tem o próprio fluxo (ios.yml).
 name: Web
 
@@ -64,6 +65,17 @@ jobs:
       - name: Pint
         run: vendor/bin/pint --test
 
+  # O firewall da produção (docker/waf) na frente de um servidor de mentira: nenhum pedido do dia a dia pode ser barrado.
+  waf:
+    name: Pedidos do app pelo WAF
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pedidos do dia a dia e ataques de exemplo
+        run: python3 docker/waf/teste.py --todos
+
   frontend:
     name: vue-tsc e ESLint
     runs-on: ubuntu-latest
@@ -87,3 +99,57 @@ jobs:
 
       - name: ESLint
         run: npx eslint resources/js
+
+  navegador:
+    name: Testes de navegador
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Binários do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf ghostscript
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache do Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Dependências do PHP
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Dependências do front
+        run: npm ci --no-audit --no-fund
+
+      - name: Navegador
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Tipos dos testes
+        run: npx tsc -p tests/Browser
+
+      - name: Testes
+        run: npm run e2e
+
+      - name: Telas das falhas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: navegador
+          path: tests/Browser/.saida
+          include-hidden-files: true
+          retention-days: 7

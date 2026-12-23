@@ -31,14 +31,16 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (filas `default` e `slow`: e-mails, envios, webhooks, provas) e `scheduler` (agendador).
+`queue` (filas `default` e `slow`: conclusão, e-mails, envios, webhooks, provas), `queue-fast` (só a `default`, 22/12/2026) e
+`scheduler` (agendador). Com os dois processos, a conclusão de um envelope grande, um selo ou o sistema de um cliente que não
+responde não seguram códigos, convites e avisos.
 
-O worker (`queue`, com `queue:work`) carrega o código, o `.env` e as integrações ao
-iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-o
+Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
+iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os
 com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
-ele termina o job em andamento e o Docker o sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
-`docker compose restart queue`) também espera o job em andamento: o `stop_grace_period` (190 s) fica acima do job
-mais longo. Depois de mudar o `.env`, reinicie
+eles terminam o job em andamento e o Docker os sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
+`docker compose restart queue queue-fast`) também espera o job em andamento: o `stop_grace_period` (310 s) fica acima do job
+mais longo (`CompleteEnvelope`, 300 s), e o `retry_after` de `config/queue.php` (330 s), também. Depois de mudar o `.env`, reinicie
 também o agendador: `docker compose restart scheduler`.
 
 ### Ajuste de design ao vivo (HMR) só para o superadmin (28/11/2026)
@@ -112,6 +114,12 @@ O que muda em relação ao resto deste documento:
   com o IP de quem acessa em `X-ODSign-Client` e a porta de origem em `X-ODSign-Client-Port` (desde 03/12/2026, para os
   registros de acesso; o WAF repassa as duas), como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
   pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
+- **Limites do envio** (22/12/2026): 25 MB por arquivo (o app confere e diz) e 30 MB no pedido inteiro, iguais no nginx do
+  host, no WAF (`client_max_body_size`, `MODSEC_REQ_BODY_LIMIT`), no PHP (`docker/php/php.ini`) e no que a API informa
+  (`SendingCapabilities`). Acima disso, o nginx responde 413 com o motivo: JSON em `/api/`, uma página em português nas
+  telas (`@odsign_413`, também no WAF). Um pedido leva até 10.000 valores (`max_input_vars` e `MODSEC_ARGUMENTS_LIMIT`).
+  O `UploadLimitsTest` confere que todos concordam. O nginx do host não muda sozinho no deploy: copie para o arquivo dele os
+  dois `map $uri $odsign_413_*` e o bloco `error_page 413` do modelo, rode `nginx -t` e `systemctl reload nginx`.
 - **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`, com os dois nomes:
   `certbot certonly --webroot -w /var/www/html --cert-name odsign-app -d app.odsign.com.br -d verificar.odsign.com.br`),
   renovado pelo `certbot.timer` do host, com o gancho que recarrega o nginx.
@@ -183,9 +191,9 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Worker de fila (systemd/supervisor): `php artisan queue:work --queue=default,slow --tries=3` (inclui as respostas
-   automáticas às mensagens recebidas no WhatsApp; sem ele, nenhuma é respondida). No supervisor, `stopwaitsecs` acima do job mais
-   longo (180 s).
+5. Workers de fila (systemd/supervisor), dois processos: `php artisan queue:work --queue=default,slow --tries=3` e
+   `php artisan queue:work --queue=default --tries=3`. Sem eles, nenhum envelope conclui e nenhum aviso sai. No supervisor,
+   `stopwaitsecs` acima do job mais longo (300 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
 7. Abra `/instalar`.
@@ -287,7 +295,17 @@ php artisan test        # testes de feature, sempre no SQLite em memória (o php
 npx vue-tsc --noEmit    # typecheck
 npx eslint resources/js # lint frontend
 vendor/bin/pint --test  # lint PHP
+npm run e2e             # testes de navegador (tests/Browser), num Chrome de verdade
 ```
+
+Os testes de navegador sobem o app sozinhos: compilam o front, criam um SQLite e uma pasta de arquivos em
+`tests/Browser/.app` (`app.php`, com uma conta e pessoas fictícias) e ligam o servidor do PHP como o da produção, em
+`127.0.0.1:8190`. O banco, os arquivos, o e-mail e as filas são próprios (`env.mjs`, acima do `.env`), e o navegador não faz
+nenhum pedido para fora (`support.ts` recusa e acusa); o teste também falha se a página deixar erro no console. No CI, rodam no
+pull request e na `main` (`web.yml`). O navegador é o do Playwright (`npx playwright install chromium`), o da nuvem ou o de
+`E2E_CHROME`; o PHP, o de `E2E_PHP` ou o 8.5 instalado (o SQLite com vários processos precisa do PHP 8.4 em diante). Sem
+recompilar o front: `E2E_BUILD=0`, com o `public/build` já feito.
+Um teste só: `npm run e2e -- leitor.spec.ts -g "fax"`.
 
 ## Política de senha
 Mínimo de 6 caracteres, sem outras regras — decisão de produto (backend `Password::defaults()` + `resources/js/lib/validation.ts`).
@@ -296,7 +314,9 @@ Mínimo de 6 caracteres, sem outras regras — decisão de produto (backend `Pas
 
 O UFW permite 22/TCP (SSH), 80/TCP (redirecionamento para HTTPS), 443/TCP e 443/UDP (HTTP/3). A unidade `odsign-docker-firewall.service` aplica essas restrições de publicação web aos containers na cadeia `DOCKER-USER`. O Caddy renova o certificado e encaminha as requisições HTTPS ao serviço interno `waf`, que usa ModSecurity e OWASP Core Rule Set. Só o proxy público define o endereço de cliente usado para limitar pedidos de login e recuperação de senha.
 
-A imagem do WAF é fixada pelo digest em `docker-compose.override.yml`. Para validar uma atualização, teste o serviço interno, o acesso normal a `/login` e a resposta 403 de `GET /up` com o cabeçalho `X-ODSign-WAF-Check: verify-block`. O acesso normal a `/up` deve responder 200. Exclusões do CRS ficam em `docker/waf/odsign-exclusions-before.conf` (montado como plugin "-before" do CRS; aplicar com `docker compose up -d waf`); hoje Superadmin › Integrações (27/11/2026: os nomes `json.credentials.*` disparavam a 930120 e todo salvar dava 403, e os campos de segredo, senhas, chaves e tokens, não passam pelo CRS) e Superadmin › Sistema › Alterar versão e fazer redeploy e o gerar texto (30/11/2026, regra 11020: só os campos de prosa livre `notes` e `changes`, que citam arquivos, comandos e código, saem do CRS; a versão segue conferida); e o arquivo de conversões do Google Ads (05/12/2026, regra 11030: o robô da importação programada faz GET em `/conversoes/{destino}.csv` com `Content-Type: text/csv`, que a 920420 recusava com 403; só essa regra, só GET e só esse caminho). Depois de mudar o arquivo, `docker exec odsign-prod-waf nginx -t` e `nginx -s reload` (o arquivo é montado direto: edite no lugar, sem trocar o arquivo). Para achar a regra de um 403 sem expor dados de produção, repita o pedido num container descartável da mesma imagem, que registra as regras no log. Aplique mudanças de configuração do Caddy com `caddy validate` e `caddy reload` no container.
+A imagem do WAF é fixada pelo digest em `docker-compose.override.yml`. Para validar uma atualização, teste o serviço interno, o acesso normal a `/login` e a resposta 403 de `GET /up` com o cabeçalho `X-ODSign-WAF-Check: verify-block`. O acesso normal a `/up` deve responder 200. Exclusões do CRS ficam em `docker/waf/odsign-exclusions-before.conf` (montado como plugin "-before" do CRS; aplicar com `docker compose up -d waf`); hoje Superadmin › Integrações (27/11/2026: os nomes `json.credentials.*` disparavam a 930120 e todo salvar dava 403, e os campos de segredo, senhas, chaves e tokens, não passam pelo CRS) e Superadmin › Sistema › Alterar versão e fazer redeploy e o gerar texto (30/11/2026, regra 11020: só os campos de prosa livre `notes` e `changes`, que citam arquivos, comandos e código, saem do CRS; a versão segue conferida); e o arquivo de conversões do Google Ads (05/12/2026, regra 11030: o robô da importação programada faz GET em `/conversoes/{destino}.csv` com `Content-Type: text/csv`, que a 920420 recusava com 403; só essa regra, só GET e só esse caminho); e o que a pessoa digita ou envia (22/12/2026, regras 11040 a 11060): a assinatura, que chega como imagem em base64 e era sempre recusada; o texto livre (assunto, mensagem, motivo, campo preenchido, descrição) e a senha; o nome do arquivo com apóstrofo, ponto e vírgula ou igual; o nome solto de um comando em qualquer campo ("São Paulo/SP" no começo da linha, "DF Engenharia"); e os eventos dos provedores, que o app confere pela assinatura ou pela chave. O limite de valores por pedido (`MODSEC_ARGUMENTS_LIMIT`, 10.000, o mesmo `max_input_vars` do PHP) comporta um envelope com 50 pessoas; acima dele, o WAF responde 400, e o app, 422 (`CompleteForm`), porque o PHP cortaria o resto sem avisar.
+
+`python3 docker/waf/teste.py` (no CI e em qualquer máquina com Docker) sobe a mesma imagem com as mesmas variáveis e regras na frente de um servidor de mentira e manda quase 2.000 pedidos fictícios das telas, dos aplicativos, da API e dos provedores: falha se algum for barrado, dizendo a regra, ou se um ataque de exemplo passar. Rode ao mudar as exclusões, ao atualizar a imagem do WAF e ao criar um campo de texto livre, senha, imagem ou arquivo (inclua o pedido novo nele). Depois de mudar o arquivo de exclusões ou as variáveis, recrie o contêiner (`docker compose up -d --force-recreate waf`): o Git troca o arquivo, e o contêiner continuaria lendo o antigo. Aplique mudanças de configuração do Caddy com `caddy validate` e `caddy reload` no container.
 
 O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o socket de `clamav-daemon` em `CLAMAV_SOCKET` na VPS. O middleware verifica uploads multipart e imagens de assinatura e rubrica recebidas em base64. Se detectar uma ameaça, recusa o envio com 422. Se o serviço de verificação falhar, responde 503. O timer `odsign-security-scan.timer` confere diariamente os arquivos em `storage/app`.
 

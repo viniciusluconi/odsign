@@ -43,6 +43,15 @@ class SendEnvelopeBatch implements ShouldQueue
         }
     }
 
+    /**
+     * Interrompido em todas as tentativas: o lote termina com o motivo. Sem a trava, que pode ser a deste mesmo processo,
+     * encerrado pelo tempo limite.
+     */
+    public function failed(?\Throwable $e): void
+    {
+        app(BulkSend::class)->giveUp($this->batchId);
+    }
+
     /** @return list<int> */
     public function backoff(): array
     {

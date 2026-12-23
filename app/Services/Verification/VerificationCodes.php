@@ -61,6 +61,12 @@ abstract class VerificationCodes
         return max(0, static::RESEND_SECONDS - (int) $last->created_at->diffInSeconds(now()));
     }
 
+    /** Canal por onde o último código saiu de verdade: o próprio ou, no WhatsApp, a reserva por SMS (WhatsAppCodes). */
+    public function sentVia(string $purpose, Model $subject): string
+    {
+        return $this->channel();
+    }
+
     /** Último código ainda utilizável (para a tela mostrar o passo "digite o código"). */
     public function pending(string $purpose, Model $subject): ?Model
     {

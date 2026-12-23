@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\ImageMetadata;
+use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -114,7 +116,7 @@ class SignerAttachments
 
     /**
      * Guarda um arquivo enviado por quem assina. Fotos perdem os metadados (EXIF, localização do celular) antes do
-     * SHA-256; PDFs ficam como vieram.
+     * SHA-256; PDFs ficam como vieram, com o cabeçalho no começo do arquivo (os primeiros 1.024 bytes, como nos leitores).
      *
      * @throws ValidationException
      */
@@ -132,8 +134,10 @@ class SignerAttachments
         $bytes = (string) file_get_contents($file->getRealPath());
         if ($mime !== 'application/pdf') {
             $bytes = ImageMetadata::strip($bytes, $mime);
-        } elseif (! str_starts_with($bytes, '%PDF-')) {
-            throw ValidationException::withMessages(['file' => 'O arquivo não é um PDF válido.']);
+        } elseif (! str_contains(substr($bytes, 0, 1024), '%PDF-')) {
+            throw ValidationException::withMessages(['file' => 'O arquivo não é um PDF válido. Envie outro PDF ou uma foto do documento.']);
+        } elseif (PdfService::qpdf() && app(PdfService::class)->protection($file->getRealPath()) === 'password') { // quem pediu não o leria; sem o qpdf não há como saber
+            throw ValidationException::withMessages(['file' => 'Este PDF pede senha para abrir. Envie uma cópia sem senha ou uma foto do documento.']);
         }
         $e = $r->envelope;
         $ext = $mime === 'application/pdf' ? 'pdf' : ($mime === 'image/png' ? 'png' : 'jpg');
@@ -217,7 +221,7 @@ class SignerAttachments
      */
     public static function fileName(?string $original, string $ext): string
     {
-        $base = pathinfo((string) $original, PATHINFO_FILENAME);
+        $base = pathinfo((string) Text::nfc($original), PATHINFO_FILENAME);
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}"\\\\\/:*?<>|]+/u', ' ', $base));
         $base = Str::limit($base !== '' ? $base : 'documento', 120, '');
 

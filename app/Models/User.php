@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Jobs\RevokeAppleSignIn;
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Firebase\FirebaseMirror;
 use App\Services\Notifications\NotificationCenter;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, LogsActivity, Notifiable;
+    use HasFactory, HasNumericKey, LogsActivity, Notifiable;
 
     public const ROLES = ['admin' => 'Administrador', 'sender' => 'Remetente', 'viewer' => 'Visualizador'];
 
@@ -193,7 +194,7 @@ class User extends Authenticatable
             'Criar nova senha',
             Notifier::url('password.reset', ['token' => $token, 'email' => $this->email]),
             'Se você não pediu a troca de senha, ignore este e-mail: a senha atual continua valendo. Não encaminhe este e-mail nem o link para outras pessoas.',
-            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para escolher uma nova senha. O link vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?'],
+            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para escolher uma nova senha. O link vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?', 'validUntil' => now()->addMinutes($minutes)->getTimestamp()],
         );
     }
 
