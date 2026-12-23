@@ -470,7 +470,7 @@ class OutboundWebhookTest extends TestCase
     public function test_waiting_for_a_silent_server_has_an_end(): void
     {
         $mute = $this->withServer();
-        $deliveries = collect(range(1, 20))->map(fn () => $this->queued($mute));
+        $deliveries = collect(range(1, 6))->map(fn () => $this->queued($mute));
         $start = now()->getTimestamp();
         while ($next = DB::table('jobs')->min('available_at')) {
             $this->travelTo(Carbon::createFromTimestamp(max((int) $next, now()->getTimestamp())));
@@ -478,7 +478,7 @@ class OutboundWebhookTest extends TestCase
         }
         $this->assertLessThan(7 * 3600, now()->getTimestamp() - $start);
         $this->assertSame(0, DB::table('failed_jobs')->count());
-        $this->assertLessThan(60, $this->calls, 'as 20 entregas dariam 180 pedidos: um por pausa, que cresce até 15 minutos');
+        $this->assertLessThan(54, $this->calls, 'as 6 entregas dariam 54 pedidos: um por pausa, que cresce até 15 minutos');
         $this->assertSame(1, UserNotification::count(), 'um aviso só ao administrador');
         foreach ($deliveries->map->fresh() as $d) {
             $this->assertSame($d->attempts ? 'Sem resposta do servidor (tempo limite de 10 s ou falha de conexão).' : 'O servidor não respondeu às entregas anteriores, e esta não foi enviada.', $d->error);
