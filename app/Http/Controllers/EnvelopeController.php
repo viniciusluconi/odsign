@@ -439,6 +439,9 @@ class EnvelopeController extends Controller implements HasMiddleware
         if ($send) {
             abort_unless($request->user()->can('send'), 403, 'Você não tem permissão para enviar envelopes.');
         }
+        // Fechar guarda o rascunho com o contato pela metade; a conferência fica para o envio. A correção muda um envelope já
+        // enviado, e cada mudança entra na trilha: nela, só dados completos.
+        $unfinished = $request->boolean('close') && $envelope->status !== 'correct';
         $data = $request->validate([
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
@@ -457,11 +460,11 @@ class EnvelopeController extends Controller implements HasMiddleware
             'recipients.*.id' => ['nullable', 'integer'],
             'recipients.*.type' => ['required', Rule::in(array_keys(Recipient::TYPES))],
             'recipients.*.name' => ['nullable', 'string', 'max:150'],
-            'recipients.*.email' => ['nullable', 'email', 'max:190'],
+            'recipients.*.email' => ['nullable', $unfinished ? 'string' : 'email', 'max:190'],
             'recipients.*.role_name' => ['nullable', 'string', 'max:100'],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
-            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.phone' => ['nullable', 'string', 'max:30', ...($unfinished ? [] : [Phone::rule()])],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
@@ -564,10 +567,23 @@ class EnvelopeController extends Controller implements HasMiddleware
             return redirect()->route($template ? 'templates.index' : 'envelopes.index');
         }
         if ($request->boolean('close') || ($request->boolean('send') && $envelope->is_template)) {
-            return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
+            return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])
+                ->with('success', ($envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.').$this->incompletePhones($data['recipients'] ?? []));
         }
 
         return back();
+    }
+
+    /** O celular só fica gravado inteiro (Recipient::phone): fechar com um pela metade diz de quem ele ficou em branco. */
+    protected function incompletePhones(array $recipients): string
+    {
+        $names = collect($recipients)->filter(fn (array $r) => filled($r['phone'] ?? null) && ! Phone::normalize($r['phone']))->map(fn (array $r) => $r['name'] ?? null)->values();
+
+        return match ($names->count()) {
+            0 => '',
+            1 => ' O celular'.(filled($names[0]) ? " de {$names[0]}" : '').' estava incompleto e ficou em branco.',
+            default => " {$names->count()} celulares estavam incompletos e ficaram em branco.",
+        };
     }
 
     /**

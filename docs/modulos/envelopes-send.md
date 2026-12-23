@@ -137,6 +137,9 @@ O Início, Envelopes e Contatos seguem com os botões de sempre.
 - **Salvar ou enviar que não deu certo**: sem internet, com o servidor fora ou com a sessão vencida, Preparar continua na tela
   com tudo o que foi digitado. Com a sessão vencida, o servidor responde só o aviso (`ErrorPage::keepsScreen`), que abre o
   login em outra aba; as outras ações seguem levando ao login.
+- **Guardar e fechar** aceita o contato pela metade: o rascunho e o modelo ficam como a pessoa os deixou, e a conferência é do
+  envio. O celular só fica gravado inteiro (`Recipient::phone`), e o aviso diz de quem ele ficou em branco. Na correção, cada
+  mudança entra na trilha de um envelope já enviado: o contato pela metade volta.
 
 ## Modelos
 
