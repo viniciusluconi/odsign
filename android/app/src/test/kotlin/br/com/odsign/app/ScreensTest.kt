@@ -369,6 +369,9 @@ class ScreensTest {
         waitForTag("recovery-codes")
         capture("31-codigos-de-recuperacao")
         app.toast = null
+        compose.onNodeWithText("Copiar").performScrollTo().performClick()
+        waitFor("Códigos copiados.")
+        app.toast = null
         compose.onNodeWithTag("recovery-done").performScrollTo().performClick()
         waitForTag("two-factor-current")
     }
