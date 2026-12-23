@@ -119,10 +119,10 @@ class AsaasNoAnswerTest extends TestCase
     public function test_the_order_made_by_the_support_chat_waits_for_the_answer_too(): void
     {
         $admin = $this->customer();
-        $ask = fn (string $code = '') => app(SupportTools::class)->run('odsign_alterar_plano', $admin->fresh(), ['plano_id' => (string) $this->plans['Team']->id, 'forma_de_pagamento' => 'pix', 'codigo_da_previa' => $code], 'conversa-1');
         $this->asaas->fail = ['POST /subscriptions' => [FakeAsaas::LOST], 'GET /subscriptions' => [FakeAsaas::DOWN]];
 
-        $answer = $ask($ask()['codigo_da_previa']);
+        app(SupportTools::class)->run('odsign_alterar_plano', $admin->fresh(), ['plano_id' => (string) $this->plans['Team']->id, 'forma_de_pagamento' => 'pix'], 'conversa-1', 'm1');
+        $answer = app(SupportTools::class)->run('odsign_confirmar', $admin->fresh(), [], 'conversa-1', 'm2');
         $this->assertTrue($answer['feito']);
         $this->assertStringContainsString('Não faça outro pedido', $answer['orientacao']);
         $this->orderStatus($admin, Subscription::sole()->id)->assertJsonPath('order.pix.payload', fn ($v) => (bool) $v);

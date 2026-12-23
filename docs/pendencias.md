@@ -20,7 +20,7 @@ está na própria linha.
 | Documentos legais | Versão 2.18, de 16/12/2026, no site |
 | Cadastro público | Ligado, com o Starter |
 | Cobrança em atraso | Conta suspensa depois de 7 dias. Com as decisões de 23/12/2026: só o envio para, 15 dias depois, com aviso por e-mail antes |
-| Atendimento | Desligado por decisão do dono de 22/12/2026. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar (item 1) |
+| Atendimento | Chat e assistente ligados em 23/12/2026 por decisão do dono, com acesso completo à conta, também aos envelopes, antes dos textos legais (item 1) |
 
 ### Planos
 
@@ -53,9 +53,9 @@ decidiu em 23/12/2026.
 
 ### Esperando o dono
 
-1. **Desligar o Libredesk no servidor.** Já está decidido (22/12/2026), e o código já está pronto para o chat e a central
-   desligados. Falta o passo na produção, com o roteiro em [`integracoes/atendimento.md`](integracoes/atendimento.md) (Desligar e
-   religar): chat, links da central no app e na API, site, lojas e o endereço `ajuda.`.
+1. **Textos legais do assistente do atendimento** (`integracoes/atendimento.md`), ligado em 23/12/2026 antes deles. Falta uma versão que
+   preveja o chat, o assistente, a Anthropic no atendimento e o cookie do widget, e o aviso de 30 dias do Acordo (7.2) aos
+   administradores, porque ele consulta e corrige envelopes. Até lá, o chat está em desacordo com os textos publicados. A central de ajuda segue desligada, conforme a decisão de 22/12/2026.
 2. **Textos legais atrás do que já está ligado.** A proposta está em `legal/textos-2.19.md`, com cada trecho atual, o novo e o motivo.
    A Política e o Acordo 2.18 não citam: o WhatsApp por QR Code (número comum,
    sem os termos de tratamento de dados da plataforma comercial da Meta); o registro do número em hash e da hora da última

@@ -86,21 +86,22 @@ class PaymentPageTest extends TestCase
     public function test_the_assistant_shows_the_new_price_before_ordering(): void
     {
         $tools = app(SupportTools::class);
-        $call = fn (string $preview = '') => $tools->run('odsign_alterar_plano', $this->admin->fresh(), ['plano_id' => (string) $this->plans['Team']->id, 'forma_de_pagamento' => 'pix', 'codigo_da_previa' => $preview], 'conversa-1');
-        $first = $call();
+        $call = fn (string $message) => $tools->run('odsign_alterar_plano', $this->admin->fresh(), ['plano_id' => (string) $this->plans['Team']->id, 'forma_de_pagamento' => 'pix'], 'conversa-1', $message);
+        $confirm = fn (string $message) => $tools->run('odsign_confirmar', $this->admin->fresh(), [], 'conversa-1', $message);
+        $first = $call('m1');
         $this->assertStringContainsString('29,90', $first['previa']['valor']);
         $this->plans['Team']->update(['price' => 39.9]);
 
         try {
-            $call($first['codigo_da_previa']);
+            $confirm('m2');
             $this->fail('o preço mudou depois da prévia');
         } catch (SupportToolDenied $e) {
-            $this->assertStringContainsString('os dados mudaram', $e->getMessage());
+            $this->assertStringContainsString('mudou nesse meio tempo', $e->getMessage());
         }
         $this->assertSame(0, Subscription::count());
-        $second = $call();
+        $second = $call('m3');
         $this->assertStringContainsString('39,90', $second['previa']['valor']);
-        $this->assertSame('R$ 39,90', $call($second['codigo_da_previa'])['pedido']['valor']);
+        $this->assertSame('R$ 39,90', $confirm('m4')['pedido']['valor']);
     }
 
     // ---------------------------------------------------------------- a renovação

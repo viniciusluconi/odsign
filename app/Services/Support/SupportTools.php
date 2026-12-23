@@ -18,16 +18,23 @@ use App\Services\Billing\AsaasClient;
 use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
+use App\Services\Billing\Coupons;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\PlanChange;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\Proofs\ProofManager;
+use App\Services\Sms\SmsService;
+use App\Services\Support\Concerns\ActsOnAccount;
+use App\Services\Support\Concerns\ActsOnEnvelopes;
+use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\TaxId;
 use App\Support\Tenant;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -42,26 +49,36 @@ use stdClass;
  * identificada na conversa (AtendeIdentity), na conta dela e com as mesmas regras do app: o que ela não vê ou não pode
  * fazer no app, também não faz por aqui. Plano e cobrança, só o administrador da conta.
  *
- * Ações que mudam plano ou cobrança têm duas etapas: a primeira chamada devolve só a prévia e um código; a segunda, com o
- * mesmo código, faz. O código vale 10 minutos, para esta conversa e estes dados. Fora de propósito: excluir, anular,
- * corrigir envelopes, cupom, estorno, e-mail de login, celular, dados de cartão, senha (só o link para a própria pessoa
- * criar outra), link de assinatura, documentos, fotos e códigos.
+ * O que mexe em dinheiro, avisa alguém ou não tem volta tem duas etapas: a ferramenta devolve só a prévia, e odsign_confirmar
+ * a executa, com os dados que a pessoa viu. A confirmação só vale depois de uma mensagem nova da pessoa: o assistente nunca
+ * confirma sozinho, na mesma resposta. A prévia vale 30 minutos, uma por conversa. O que custaria à empresa
+ * (cortesia, desconto, cupom que a pessoa não tem, estorno, limite acima do plano) não existe aqui. Também ficam de fora o
+ * que protege a própria pessoa: e-mail de login, celular, duas etapas, a senha em si (só o link para ela criar outra), dados
+ * de cartão, link de assinatura, documentos, fotos e códigos; e a exclusão da conta.
  */
 class SupportTools
 {
+    use ActsOnAccount, ActsOnEnvelopes;
+
     /** Respondem sem identificar a pessoa. */
     public const PUBLIC = ['odsign_planos_disponiveis'];
 
     /** Ferramentas com dados de envelopes (Dados do Cliente no Acordo): só a partir da data do fim do aviso aos clientes. */
-    public const ENVELOPE_TOOLS = ['odsign_buscar_envelopes', 'odsign_ver_envelope', 'odsign_reenviar_convite', 'odsign_reprocessar_prova'];
+    public const ENVELOPE_TOOLS = [
+        'odsign_buscar_envelopes', 'odsign_ver_envelope', 'odsign_reenviar_convite', 'odsign_lembrar_destinatario', 'odsign_corrigir_envelope', 'odsign_concluir_correcao',
+        'odsign_enviar_rascunho', 'odsign_anular_envelope', 'odsign_excluir_envelope', 'odsign_destravar_envelope', 'odsign_reprocessar_prova',
+    ];
 
     /** Intervalo mínimo entre dois reenvios do mesmo envelope, em segundos: cada um pode gastar cota. */
     public const RESEND_COOLDOWN = 600;
 
     /** Validade da prévia de uma ação em duas etapas. */
-    public const PREVIEW_SECONDS = 600;
+    public const PREVIEW_SECONDS = 1800;
 
     protected const STATUSES = ['rascunho' => ['created'], 'em_curso' => ['sent', 'delivered'], 'concluido' => ['completed'], 'recusado' => ['declined'], 'anulado' => ['voided'], 'expirado' => ['expired'], 'correcao' => ['correct']];
+
+    /** @var array{ferramenta: string, dados: array<string, string>, mensagem: string} o pedido em curso, guardado com a prévia */
+    protected array $asked = ['ferramenta' => '', 'dados' => [], 'mensagem' => ''];
 
     protected const METHODS = ['pix' => 'PIX', 'boleto' => 'BOLETO'];
 
@@ -74,7 +91,6 @@ class SupportTools
             'parameters' => ['type' => 'object', 'properties' => $properties === [] ? new stdClass : $properties, 'required' => $required, 'additionalProperties' => false],
         ];
         $envelope = ['envelope_id' => $text('Id do envelope, devolvido por odsign_buscar_envelopes.')];
-        $confirm = ['codigo_da_previa' => $text('Deixe vazio na primeira chamada, que devolve a prévia. Depois que a pessoa confirmar a prévia na mensagem mais recente dela, chame de novo com o código que a prévia devolveu.')];
 
         return [
             $tool('odsign_identificar_pessoa', 'Identificar a pessoa',
@@ -85,6 +101,8 @@ class SupportTools
                 false, ['codigo' => $text('Código de 6 dígitos, como a pessoa escreveu.')], ['codigo']),
             $tool('odsign_esquecer_identidade', 'Esquecer a identificação',
                 'Desliga a conversa da conta confirmada, quando a pessoa pede, diz que a conta não é dela ou quer tratar de outra conta.', false),
+            $tool('odsign_confirmar', 'Confirmar a prévia',
+                'Executa a última prévia mostrada nesta conversa, com os mesmos dados. Use só depois que a pessoa disser claramente que sim, na mensagem seguinte à prévia. Não precisa repetir nada.', false),
             $tool('odsign_planos_disponiveis', 'Planos disponíveis',
                 'Planos à venda agora, com o id, o preço por mês, os limites do mês (envelopes, usuários, WhatsApp e SMS) e a descrição. Não precisa identificar a pessoa.', true),
             $tool('odsign_resumo_da_conta', 'Resumo da conta',
@@ -97,17 +115,44 @@ class SupportTools
             $tool('odsign_enviar_link_de_senha', 'Enviar link para criar nova senha',
                 'Manda ao e-mail de login da própria pessoa identificada o link para criar uma nova senha (vale 7 dias e só uma vez). Use quando ela esqueceu a senha ou não consegue entrar. Você nunca vê, define nem informa senhas.', false),
             $tool('odsign_alterar_plano', 'Contratar ou mudar de plano',
-                'Contrata ou muda o plano da conta, por Pix ou boleto. O plano novo vale quando a primeira cobrança é paga; até lá, o atual continua. No cartão de crédito, devolve o link da página de pagamento do app, onde a própria pessoa digita o cartão. Duas etapas: a primeira chamada devolve a prévia. Só para o administrador da conta.',
+                'Contrata ou muda o plano da conta. Plano maior: por Pix ou boleto, vale quando a primeira cobrança é paga, e até lá o atual continua; no cartão de crédito, devolve o link da página de pagamento do app, onde a própria pessoa digita o cartão. Plano menor: começa no próximo vencimento, sem pagar agora. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
                 false, [
                     'plano_id' => $text('Id do plano, devolvido por odsign_planos_disponiveis.'),
-                    'forma_de_pagamento' => $text('pix, boleto ou cartao.', ['enum' => ['pix', 'boleto', 'cartao']]),
-                ] + $confirm, ['plano_id', 'forma_de_pagamento']),
+                    'forma_de_pagamento' => $text('pix, boleto ou cartao. Não precisa no plano menor.', ['enum' => ['pix', 'boleto', 'cartao']]),
+                    'cupom' => $text('Código de cupom que a própria pessoa informou (opcional). Nunca sugira nem invente um.'),
+                ], ['plano_id']),
+            $tool('odsign_desistir_da_mudanca', 'Desistir da mudança de plano',
+                'Desiste da mudança para um plano menor, já marcada para o próximo vencimento. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false),
+            $tool('odsign_cancelar_pedido', 'Cancelar o pedido de plano',
+                'Cancela o pedido de plano que ainda aguarda pagamento, com a cobrança dele. O plano atual não muda. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false),
+            $tool('odsign_trocar_forma_de_pagamento', 'Trocar a forma de pagamento',
+                'Troca a forma de pagamento da assinatura sem mudar de plano, também nas cobranças em aberto. Para o cartão, devolve o link da página do app. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false, ['forma_de_pagamento' => $text('pix, boleto ou cartao.', ['enum' => ['pix', 'boleto', 'cartao']])], ['forma_de_pagamento']),
             $tool('odsign_cancelar_plano', 'Cancelar o plano',
-                'Cancela a renovação do plano pago: a cobrança recorrente para e o plano segue até o fim do período pago. Duas etapas: a primeira chamada devolve a prévia (até quando vale e o que acontece depois). Só para o administrador da conta.',
-                false, $confirm),
+                'Cancela a renovação do plano pago: a cobrança recorrente para e o plano segue até o fim do período pago. Devolve a prévia (até quando vale e o que acontece depois), e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false),
             $tool('odsign_desfazer_cancelamento', 'Desfazer o cancelamento',
-                'Desfaz o cancelamento do plano, enquanto ele ainda está em vigor: a renovação volta, com o valor e o vencimento de sempre. Duas etapas: a primeira chamada devolve a prévia. Só para o administrador da conta.',
-                false, $confirm),
+                'Desfaz o cancelamento do plano, enquanto ele ainda está em vigor: a renovação volta, com o valor e o vencimento de sempre. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false),
+            $tool('odsign_atualizar_dados_da_conta', 'Atualizar os dados da conta',
+                'Muda o nome, o CPF ou CNPJ ou o e-mail de contato da empresa, usados nas cobranças. Não muda o e-mail de login de ninguém. Devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false, ['nome' => $text('Nome novo da conta (opcional).'), 'documento' => $text('CPF ou CNPJ novo (opcional).'), 'email' => $text('E-mail de contato novo (opcional).')]),
+            $tool('odsign_usuarios', 'Usuários da conta',
+                'Os usuários da conta, com o id, o perfil, a situação, o convite e o último acesso, e quantos o plano permite. Só para o administrador da conta.', true),
+            $tool('odsign_gerenciar_usuario', 'Gerenciar um usuário',
+                'Convida alguém para a conta ou, num usuário que já existe, manda o link para entrar ou criar nova senha, muda o perfil, bloqueia, desbloqueia ou exclui. Menos enviar_link, tudo devolve a prévia, e só acontece com odsign_confirmar. Só para o administrador da conta.',
+                false, [
+                    'acao' => $text('O que fazer.', ['enum' => ['convidar', 'enviar_link', 'mudar_perfil', 'bloquear', 'desbloquear', 'excluir']]),
+                    'usuario_id' => $text('Id do usuário, devolvido por odsign_usuarios. Não precisa em convidar.'),
+                    'nome' => $text('Nome de quem vai ser convidado.'),
+                    'email' => $text('E-mail de quem vai ser convidado.'),
+                    'perfil' => $text('admin: administrador; sender: remetente, que envia envelopes; viewer: visualizador, que só consulta. Em convidar e mudar_perfil.', ['enum' => array_keys(User::ROLES)]),
+                ], ['acao']),
+            $tool('odsign_webhooks', 'Webhooks da conta',
+                'Sem acao: os webhooks da conta, com a situação e as últimas entregas e erros. Com acao: manda um teste, liga ou desliga um deles. Só para o administrador da conta.',
+                false, ['webhook_id' => $text('Id do webhook, devolvido por esta ferramenta.'), 'acao' => $text('testar, ligar ou desligar (opcional).', ['enum' => ['testar', 'ligar', 'desligar']])]),
             $tool('odsign_buscar_envelopes', 'Buscar envelopes',
                 'Lista até 10 envelopes que a pessoa vê no app, dos mais recentes para os mais antigos, com id, assunto, situação, prazo e quem falta assinar.',
                 true, [
@@ -119,6 +164,39 @@ class SupportTools
                 true, $envelope, ['envelope_id']),
             $tool('odsign_reenviar_convite', 'Reenviar convite',
                 'Reenvia o convite a quem falta assinar na vez atual. O link que a pessoa já tem continua valendo, e o envio pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta. Peça a confirmação da pessoa antes.',
+                false, $envelope, ['envelope_id']),
+            $tool('odsign_lembrar_destinatario', 'Lembrar um destinatário',
+                'Manda um lembrete a uma pessoa só, que está na vez de assinar. Pode contar na cota de WhatsApp ou SMS. Só para quem enviou o envelope ou administra a conta.',
+                false, $envelope + ['destinatario_id' => $text('Id do destinatário, devolvido por odsign_ver_envelope.')], ['envelope_id', 'destinatario_id']),
+            $tool('odsign_corrigir_envelope', 'Corrigir envelope',
+                'Corrige um rascunho ou um envelope em curso: contato, nome, forma de envio ou autenticação de um destinatário, inclui ou retira alguém, muda o assunto, a mensagem, o prazo ou os lembretes. No envelope em curso, as correções saem na mesma hora. Use quando o convite não chegou por e-mail ou celular errado, ou para trocar o canal. Mande só o que muda. Os documentos só mudam no app. Devolve a prévia, e só acontece com odsign_confirmar. Só para quem enviou o envelope ou administra a conta.',
+                false, $envelope + [
+                    'acao' => $text('corrigir (padrão), incluir ou retirar um destinatário.', ['enum' => ['corrigir', 'incluir', 'retirar']]),
+                    'destinatario_id' => $text('Id do destinatário a corrigir ou retirar, devolvido por odsign_ver_envelope.'),
+                    'nome' => $text('Nome do destinatário.'),
+                    'email' => $text('E-mail do destinatário.'),
+                    'celular' => $text('Celular do destinatário, com o DDD.'),
+                    'forma_de_envio' => $text('Por onde o convite vai.', ['enum' => array_keys(Recipient::CHANNELS)]),
+                    'autenticacao' => $text('Como a pessoa se identifica ao assinar, uma ou mais, separadas por vírgula: link (só o link pessoal), signature (assinatura na tela), email, sms ou whatsapp (código), document (foto do documento), selfie.'),
+                    'assunto' => $text('Assunto novo, até 100 letras.'),
+                    'mensagem' => $text('Mensagem nova aos destinatários, até 500 letras.'),
+                    'prazo_em_dias' => $text('Prazo para assinar, em dias a partir de agora (1 a 365).'),
+                    'lembrete_a_cada_dias' => $text('Intervalo dos lembretes automáticos, em dias (1 a 60); 0 desliga.'),
+                ], ['envelope_id']),
+            $tool('odsign_concluir_correcao', 'Concluir a correção',
+                'Resolve o envelope parado em correção, em que ninguém consegue assinar. enviar: manda o que foi mudado no app; devolve a prévia, e só acontece com odsign_confirmar. desistir: desfaz a correção, só se nada foi mudado. Só para quem enviou o envelope ou administra a conta.',
+                false, $envelope + ['acao' => $text('enviar ou desistir.', ['enum' => ['enviar', 'desistir']])], ['envelope_id', 'acao']),
+            $tool('odsign_enviar_rascunho', 'Enviar um rascunho',
+                'Envia para assinatura um rascunho pronto. Se faltar algo, responde o quê. Conta no limite de envelopes do mês. Devolve a prévia, e só acontece com odsign_confirmar. Só para quem criou o envelope ou administra a conta.',
+                false, $envelope, ['envelope_id']),
+            $tool('odsign_anular_envelope', 'Anular envelope',
+                'Anula um envelope em curso: ninguém mais assina, e quem já recebeu é avisado. Não tem volta. Devolve a prévia, e só acontece com odsign_confirmar. Só para quem enviou o envelope ou administra a conta.',
+                false, $envelope + ['motivo' => $text('Motivo, que os destinatários veem (até 200 letras).')], ['envelope_id', 'motivo']),
+            $tool('odsign_excluir_envelope', 'Excluir envelope',
+                'Exclui de vez um rascunho ou um envelope que já terminou, com todos os arquivos. Ninguém recupera. Use só quando a pessoa pedir para excluir. Devolve a prévia, e só acontece com odsign_confirmar. Só para quem enviou o envelope ou administra a conta.',
+                false, $envelope, ['envelope_id']),
+            $tool('odsign_destravar_envelope', 'Destravar envelope',
+                'Retoma o envelope em que todos assinaram e o documento final não saiu, ou em que alguém da vez nunca recebeu o convite. Se não houver nada travado, diz o que falta. Só para quem enviou o envelope ou administra a conta.',
                 false, $envelope, ['envelope_id']),
             $tool('odsign_reprocessar_prova', 'Reprocessar prova',
                 'Manda de novo para a fila o carimbo do tempo ou o selo eletrônico, parado ou com falha, de um envelope concluído. Só para quem enviou o envelope ou administra a conta.',
@@ -134,13 +212,20 @@ class SupportTools
 
     /**
      * Executa a ferramenta como a pessoa. O que ela não pode fazer vira SupportToolDenied, com o texto para o assistente
-     * explicar. $conversation separa as prévias de conversas diferentes.
+     * explicar. $conversation separa as prévias de conversas diferentes, e $message é a mensagem da pessoa que está sendo
+     * respondida.
      *
      * @param  array<string, string>  $input
      * @return array<string, mixed>
      */
-    public function run(string $name, ?User $user, array $input, string $conversation): array
+    public function run(string $name, ?User $user, array $input, string $conversation, string $message = ''): array
     {
+        // O código da prévia nunca vem de fora: só odsign_confirmar o põe.
+        unset($input['codigo_da_previa']);
+        if ($name === 'odsign_confirmar') {
+            [$name, $input] = $this->confirmed($user, $conversation, $message);
+        }
+        $this->asked = ['ferramenta' => $name, 'dados' => array_diff_key($input, ['codigo_da_previa' => 1]), 'mensagem' => $message];
         if ($name === 'odsign_planos_disponiveis') {
             return $this->plans();
         }
@@ -167,17 +252,33 @@ class SupportTools
                 'odsign_cobrancas' => $this->payments($this->admin($user)),
                 'odsign_segunda_via' => $this->secondCopy($this->admin($user), $s('cobranca_id')),
                 'odsign_enviar_link_de_senha' => $this->passwordLink($user),
-                'odsign_alterar_plano' => $this->changePlan($this->admin($user), $s('plano_id'), $s('forma_de_pagamento'), $preview, $conversation),
+                'odsign_alterar_plano' => $this->changePlan($this->admin($user), $s('plano_id'), $s('forma_de_pagamento'), $s('cupom'), $preview, $conversation),
+                'odsign_desistir_da_mudanca' => $this->keepPlan($this->admin($user), $preview, $conversation),
+                'odsign_cancelar_pedido' => $this->cancelOrder($this->admin($user), $preview, $conversation),
+                'odsign_trocar_forma_de_pagamento' => $this->changeMethod($this->admin($user), $s('forma_de_pagamento'), $preview, $conversation),
+                'odsign_atualizar_dados_da_conta' => $this->updateCompany($this->admin($user), $input, $preview, $conversation),
+                'odsign_usuarios' => $this->people($this->admin($user)),
+                'odsign_gerenciar_usuario' => $this->managePerson($this->admin($user), $input, $preview, $conversation),
+                'odsign_webhooks' => $this->webhooks($this->admin($user), $input),
                 'odsign_cancelar_plano' => $this->cancelPlan($this->admin($user), $preview, $conversation),
                 'odsign_desfazer_cancelamento' => $this->resumePlan($this->admin($user), $preview, $conversation),
                 'odsign_buscar_envelopes' => $this->search($user, $s('busca'), $s('situacao')),
                 'odsign_ver_envelope' => $this->details($user, $this->find($user, $s('envelope_id'))),
                 'odsign_reenviar_convite' => $this->resend($user, $this->find($user, $s('envelope_id'))),
+                'odsign_lembrar_destinatario' => $this->remind($user, $this->find($user, $s('envelope_id')), $s('destinatario_id')),
+                'odsign_corrigir_envelope' => $this->correctEnvelope($user, $this->find($user, $s('envelope_id')), $input, $preview, $conversation),
+                'odsign_concluir_correcao' => $this->finishCorrection($user, $this->find($user, $s('envelope_id')), $s('acao'), $preview, $conversation),
+                'odsign_enviar_rascunho' => $this->sendDraft($user, $this->find($user, $s('envelope_id')), $preview, $conversation),
+                'odsign_anular_envelope' => $this->voidEnvelope($user, $this->find($user, $s('envelope_id')), $s('motivo'), $preview, $conversation),
+                'odsign_excluir_envelope' => $this->deleteEnvelope($user, $this->find($user, $s('envelope_id')), $preview, $conversation),
+                'odsign_destravar_envelope' => $this->unstick($user, $this->find($user, $s('envelope_id'))),
                 'odsign_reprocessar_prova' => $this->retryProof($user, $this->find($user, $s('envelope_id')), $s('tipo')),
                 default => throw new SupportToolDenied('Ferramenta desconhecida.'),
             };
         } catch (ValidationException $e) {
             throw new SupportToolDenied((string) collect($e->errors())->flatten()->first());
+        } catch (LockTimeoutException) {
+            throw new SupportToolDenied('Já há uma mudança em andamento nesta conta. Espere alguns instantes e confira em odsign_resumo_da_conta antes de tentar de novo.');
         } finally {
             Tenant::clear();
             Auth::forgetUser();
@@ -242,15 +343,33 @@ class SupportTools
                     'cancelada_vale_ate' => $sub->canceledButActive() ? Dates::date($sub->ends_at?->toDateString()) : null,
                     'teste_gratis_ate' => $sub->status === 'trial' ? Dates::date($sub->trial_ends_at?->toDateString()) : null,
                 ] : null,
+                'mudanca_marcada' => $sub?->next_plan_id ? ['plano' => $sub->nextPlan?->name, 'comeca_em' => Dates::date($sub->next_plan_on?->toDateString())] : null,
+                'envios_parados' => $account->sendingPaused() ? $account->pausedMessage() : null,
                 'pode_cancelar' => $user->isAdmin() && $cancellation->cancelable($account) !== null,
                 'pode_desfazer_cancelamento' => $user->isAdmin() && $cancellation->resumable($account) !== null,
                 'pedido_aguardando_pagamento' => $pending ? ['plano' => $pending->plan?->name, 'valor' => PlanCatalog::money($pending->effectiveValue())] : null,
                 'uso_do_mes' => collect($usage->usage($account))->mapWithKeys(fn (array $u, string $key) => [$labels[$key] ?? $key => $u['limit'] === null ? "{$u['used']} (ilimitado)" : "{$u['used']} de {$u['limit']}"])->all(),
                 'administradores' => $user->isAdmin() ? null : User::where('account_id', $account->id)->where('role', 'admin')->where('status', 'active')->pluck('name')->all(),
             ],
+            'canais_de_envio' => [
+                'email' => 'disponível',
+                'whatsapp' => $this->channel(app(WhatsAppService::class)->senderOptions($account)),
+                'sms' => $this->channel(app(SmsService::class)->senderOptions($account)),
+            ],
             'funcionalidades_fora_do_plano' => array_keys(array_filter(app(FeatureManager::class)->all($user), fn ($on) => ! $on)),
             'onde_ver_no_app' => ['plano_e_cobranca' => route('settings.plan'), 'meu_perfil' => route('settings.profile')],
         ];
+    }
+
+    /** @param  array<string, mixed>  $options */
+    protected function channel(array $options): string
+    {
+        return match (true) {
+            $options['limit'] !== null && $options['limit'] <= 0 => 'fora do plano',
+            ! $options['invite'] => 'indisponível agora na plataforma',
+            $options['remaining'] === 0 => 'limite do mês atingido',
+            default => 'disponível'.($options['remaining'] === null ? '' : ", restam {$options['remaining']} neste mês"),
+        };
     }
 
     /** @return array<string, mixed> */
@@ -304,7 +423,7 @@ class SupportTools
     }
 
     /** @return array<string, mixed> */
-    protected function changePlan(User $user, string $planId, string $method, string $preview, string $conversation): array
+    protected function changePlan(User $user, string $planId, string $method, string $code, string $preview, string $conversation): array
     {
         $plan = ctype_digit($planId) ? Plan::find((int) $planId) : null;
         if (! $plan || ! $plan->selfServiceAvailable()) {
@@ -319,10 +438,10 @@ class SupportTools
             throw new SupportToolDenied('O plano atual está cancelado e ainda em vigor. Para mudar de plano, desfaça o cancelamento antes (odsign_desfazer_cancelamento) ou espere o fim do período.');
         }
         if (app(PlanChange::class)->available($account, $plan)) {
-            return [
-                'link_para_confirmar' => route('settings.plan', ['plano' => $plan->id, 'mudar' => 1]),
-                'orientacao' => 'O plano '.$plan->name.' é menor que o atual: ele começa no próximo vencimento, sem pagar nada agora. A pessoa confirma nesse link.',
-            ];
+            return $this->scheduleSmallerPlan($user, $plan, $preview, $conversation);
+        }
+        if ($current?->status === 'active' && (int) $current->plan_id === (int) $plan->id) {
+            throw new SupportToolDenied('A conta já está neste plano.');
         }
         if ($method === 'cartao') {
             return [
@@ -336,12 +455,18 @@ class SupportTools
         if (! TaxId::valid($account->document)) {
             throw new SupportToolDenied('A conta ainda não tem um CPF ou CNPJ válido, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
         }
-        $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $plan->effectivePrice()];
+        try {
+            $coupon = $code !== '' ? app(Coupons::class)->check($code, $account, $plan) : null;
+        } catch (CouponException $e) {
+            throw new SupportToolDenied($e->getMessage());
+        }
+        $value = $coupon ? Coupons::quote($plan, $coupon)['value'] : $plan->effectivePrice();
+        $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $value, 'cupom' => $coupon?->code];
         if ($preview === '') {
             return $this->preview($conversation, 'odsign_alterar_plano', $user, $data, [
                 'plano_atual' => $account->plan?->name,
                 'plano_novo' => $plan->name,
-                'valor' => PlanCatalog::money($plan->effectivePrice()).($plan->cycle === 'yearly' ? ' por ano' : ' por mês'),
+                'valor' => PlanCatalog::money($value).($plan->cycle === 'yearly' ? ' por ano' : ' por mês').($coupon ? ', com o cupom '.$coupon->code : ''),
                 'forma_de_pagamento' => $method === 'pix' ? 'Pix' : 'boleto',
                 'quando_muda' => 'O plano novo vale assim que a primeira cobrança for paga. Até lá, o plano atual continua. Os dias já pagos do plano atual não são descontados.',
                 'pedido_anterior' => $account->pendingSubscription ? 'O pedido que aguarda pagamento ('.$account->pendingSubscription->plan?->name.') será substituído por este.' : null,
@@ -349,7 +474,7 @@ class SupportTools
         }
         $this->consume($conversation, 'odsign_alterar_plano', $user, $data, $preview);
         try {
-            [$sub] = app(BillingService::class)->checkout($account, $plan, self::METHODS[$method]);
+            [$sub] = app(BillingService::class)->checkout($account, $plan, self::METHODS[$method], couponCode: $coupon?->code, shown: $value);
         } catch (AsaasUncertainException) {
             // Sem resposta do Asaas: o pedido fica, e a cobrança aparece em Plano e cobrança assim que ele responder.
             $sub = Subscription::where('account_id', $account->id)->latest('id')->firstOrFail();
@@ -380,11 +505,13 @@ class SupportTools
         $sub = $cancellation->cancelable($account) ?? throw new SupportToolDenied('Não há um plano pago com renovação para cancelar.');
         if ($preview === '') {
             $ends = PlanCancellation::endsAt($sub);
+            $withdrawal = PlanCancellation::withdrawalUntil($sub);
 
             return $this->preview($conversation, 'odsign_cancelar_plano', $user, ['sub' => $sub->id], [
                 'plano' => $sub->plan?->name,
                 'vale_ate' => Dates::date($ends),
                 'mensalidade_em_aberto' => PlanCancellation::unpaid($sub) ? 'Há mensalidade vencida: o plano vale só até hoje.' : null,
+                'direito_de_arrependimento' => $withdrawal ? 'Até '.Dates::date($withdrawal).', quem contratou pela internet pode receber o valor de volta (Código de Defesa do Consumidor, art. 49). Conte isso à pessoa: se ela quiser a devolução, passe para a equipe, que faz o estorno.' : null,
                 'depois' => 'A cobrança recorrente para agora e nada mais é cobrado. Depois do último dia, a conta vai para o plano gratuito, se ainda tiver direito, ou para de enviar envelopes até contratar outro plano. Dá para desfazer até o último dia.',
             ]);
         }
@@ -450,6 +577,7 @@ class SupportTools
         $ids = $e->recipients->pluck('id');
         $whatsapp = WhatsappMessage::whereIn('recipient_id', $ids)->latest('id')->get()->groupBy('recipient_id');
         $sms = SmsMessage::whereIn('recipient_id', $ids)->latest('id')->get()->groupBy('recipient_id');
+        $notices = app(QueuedNotices::class);
         $delivery = fn (WhatsappMessage|SmsMessage $m) => ($m::STATUS_LABELS[$m->status] ?? $m->status).' em '.Dates::dateTime($m->created_at).($m->error ? ' ('.mb_substr($m->error, 0, 160).')' : '');
 
         return [
@@ -464,6 +592,7 @@ class SupportTools
             'motivo_da_anulacao' => $e->void_reason,
             'impede_o_envio' => $e->isDraft() && $this->manages($user, $e) ? array_values(app(EnvelopeService::class)->sendErrors($e)) : [],
             'destinatarios' => $e->recipients->map(fn (Recipient $r) => [
+                'id' => (string) $r->id,
                 'nome' => $r->name,
                 'email' => $r->email,
                 'celular' => $r->phone ? Phone::mask($r->phone) : null,
@@ -476,6 +605,8 @@ class SupportTools
                 'visualizou_em' => Dates::dateTime($r->delivered_at),
                 'assinou_em' => Dates::dateTime($r->signed_at),
                 'motivo_da_recusa' => $r->decline_reason,
+                'aviso_na_fila' => $e->isInProgress() && $notices->isWaiting($r),
+                'ultimo_aviso_nao_chegou' => $e->isInProgress() && $notices->lastFailed($r),
                 'entregas_whatsapp' => ($whatsapp[$r->id] ?? collect())->take(3)->map($delivery)->values()->all(),
                 'entregas_sms' => ($sms[$r->id] ?? collect())->take(3)->map($delivery)->values()->all(),
             ])->values()->all(),
@@ -530,7 +661,8 @@ class SupportTools
     }
 
     /**
-     * Guarda a prévia de uma ação em duas etapas e devolve o código que a segunda chamada precisa mandar.
+     * Guarda a prévia e o pedido que a gerou, para odsign_confirmar executar exatamente o que a pessoa viu. Uma por conversa: a
+     * nova toma o lugar da anterior.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $details
@@ -538,14 +670,38 @@ class SupportTools
      */
     protected function preview(string $conversation, string $action, User $user, array $data, array $details): array
     {
-        $code = strtoupper(bin2hex(random_bytes(3)));
+        $code = bin2hex(random_bytes(16));
         Cache::put($this->previewKey($conversation, $action, $user, $data), $code, self::PREVIEW_SECONDS);
+        Cache::put($this->pendingKey($conversation), ['usuario' => $user->id, 'codigo' => $code] + $this->asked, self::PREVIEW_SECONDS);
 
         return [
             'previa' => array_filter($details, fn ($v) => $v !== null),
-            'codigo_da_previa' => $code,
-            'orientacao' => 'Nada foi feito ainda. Mostre a prévia à pessoa, pergunte se ela confirma e encerre a mensagem. Só quando ela confirmar, chame de novo com os mesmos dados e este codigo_da_previa (vale 10 minutos). Não mostre o código à pessoa.',
+            'orientacao' => 'Nada foi feito ainda. Conte à pessoa o que vai mudar, pergunte se pode fazer e encerre a mensagem. Quando ela disser que sim, use odsign_confirmar.',
         ];
+    }
+
+    /**
+     * O pedido da prévia que a pessoa acabou de confirmar. Na mesma mensagem que gerou a prévia não há confirmação possível.
+     *
+     * @return array{0: string, 1: array<string, string>}
+     */
+    protected function confirmed(?User $user, string $conversation, string $message): array
+    {
+        $pending = Cache::get($this->pendingKey($conversation));
+        if (! $user || ! is_array($pending) || $pending['usuario'] !== $user->id) {
+            throw new SupportToolDenied('Não há prévia esperando confirmação nesta conversa, ou ela venceu. Chame de novo a ferramenta da ação e mostre a prévia à pessoa.');
+        }
+        if ($message === '' || $message === $pending['mensagem']) {
+            throw new SupportToolDenied('A pessoa ainda não respondeu a esta prévia. Mostre a prévia, pergunte se pode fazer e encerre a mensagem: a confirmação só vale na resposta dela.');
+        }
+        Cache::forget($this->pendingKey($conversation));
+
+        return [$pending['ferramenta'], $pending['dados'] + ['codigo_da_previa' => $pending['codigo']]];
+    }
+
+    protected function pendingKey(string $conversation): string
+    {
+        return 'atende-pending:'.hash('sha256', $conversation);
     }
 
     /** @param  array<string, mixed>  $data */
@@ -553,8 +709,8 @@ class SupportTools
     {
         $key = $this->previewKey($conversation, $action, $user, $data);
         $stored = Cache::get($key);
-        if (! is_string($stored) || ! hash_equals($stored, strtoupper($code))) {
-            throw new SupportToolDenied('Código da prévia inválido ou vencido, ou os dados mudaram. Chame de novo sem codigo_da_previa para gerar outra prévia e mostre à pessoa.');
+        if (! is_string($stored) || ! hash_equals($stored, $code)) {
+            throw new SupportToolDenied('O que a prévia mostrava mudou nesse meio tempo, e nada foi feito. Chame de novo a ferramenta da ação e mostre a prévia nova à pessoa.');
         }
         Cache::forget($key);
     }

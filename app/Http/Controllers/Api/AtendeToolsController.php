@@ -54,9 +54,11 @@ class AtendeToolsController extends Controller
             if (! $user && ! in_array($name, SupportTools::PUBLIC, true)) {
                 return $this->reply(['ok' => false, 'identificacao_necessaria' => true, 'erro' => self::NOT_IDENTIFIED]);
             }
+            // A mensagem da pessoa que está sendo respondida: é ela que mostra que houve resposta depois da prévia.
+            $message = trim((string) $request->header('X-Libredesk-Message-UUID'));
             $conversation = $identity->contactId.':'.trim((string) $request->header('X-Libredesk-Conversation-UUID'));
 
-            return $this->reply(['ok' => true, 'resultado' => $this->tools->run($name, $user, $input, $conversation)]);
+            return $this->reply(['ok' => true, 'resultado' => $this->tools->run($name, $user, $input, $conversation, $message)]);
         } catch (SupportToolDenied $e) {
             return $this->reply(['ok' => false, 'erro' => $e->getMessage()]);
         } catch (Throwable $e) {

@@ -15,8 +15,9 @@ class AuditLogger
         // outra conta: o nome e o e-mail dela não são deste envelope.
         $user = $request?->routeIs('signing.*') ? null : auth()->user();
         $console = app()->runningInConsole() && ! app()->runningUnitTests();
-        // Na assinatura pelo WhatsApp, quem chama é o servidor da Meta: o IP e o navegador não são os da pessoa.
-        $origin = $console || $request?->routeIs('webhooks.whatsapp') ? null : $request;
+        // Na assinatura pelo WhatsApp e no atendimento, quem chama é outro servidor: o IP e o navegador não são os da pessoa.
+        $support = (bool) $request?->routeIs('support.atende.*');
+        $origin = $console || $support || $request?->routeIs('webhooks.whatsapp') ? null : $request;
 
         return AuditEvent::create([
             'envelope_id' => $envelope->id,
@@ -31,7 +32,7 @@ class AuditLogger
             'user_agent' => $origin ? substr((string) $origin->userAgent(), 0, 1000) : null,
             'document_sha256' => $sha256,
             'envelope_status' => $envelope->status,
-            'meta' => $meta ?: null,
+            'meta' => $meta + ($support ? ['via' => 'atendimento'] : []) ?: null,
             'created_at' => now(),
         ]);
     }

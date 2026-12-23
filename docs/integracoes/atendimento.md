@@ -10,6 +10,10 @@ expõe. Quando não resolve, passa para a equipe **Suporte ODSign**.
 veja "Desligar e religar", no fim. No servidor, o chat ainda estava ligado nessa data, à espera do passo de desligar
 (`docs/pendencias.md`, item 1).
 
+**De volta, com acesso completo à conta (pedido do dono de 23/12/2026):** o assistente roda no VJud, que ficou com o Libredesk, e
+resolve sozinho o que a pessoa pode fazer na própria conta, também nos envelopes. **Ligado para os clientes no mesmo dia, por decisão do
+dono, antes da versão nova dos textos legais e do aviso de 30 dias do Acordo** ("Textos legais e dados de envelopes", abaixo).
+
 ## Peças
 
 | Onde | O quê |
@@ -29,12 +33,20 @@ Todas com o prefixo `odsign_` (os nomes são únicos no Libredesk, que também t
 | `odsign_resumo_da_conta` | perfil, plano, assinatura, uso do mês, cancelamento, administradores, funcionalidades fora do plano | identificado |
 | `odsign_enviar_link_de_senha` | link para criar nova senha (`PasswordLinks`), só ao e-mail de login da própria pessoa | identificado |
 | `odsign_cobrancas`, `odsign_segunda_via` | últimas cobranças, fatura, Pix copia e cola e linha digitável | administrador |
-| `odsign_alterar_plano` | pedido de plano por Pix ou boleto (`BillingService::checkout`); no cartão, só o link da página de pagamento | administrador, com prévia |
-| `odsign_cancelar_plano`, `odsign_desfazer_cancelamento` | `PlanCancellation::cancel` e `resume` | administrador, com prévia |
-| `odsign_buscar_envelopes`, `odsign_ver_envelope`, `odsign_reenviar_convite`, `odsign_reprocessar_prova` | envelopes que a pessoa vê; reenviar e reprocessar só quem enviou ou administra | identificado, a partir do fim do aviso |
+| `odsign_alterar_plano` | plano maior por Pix ou boleto (`BillingService::checkout`), com o cupom que a pessoa tiver; no cartão, só o link da página de pagamento; plano menor, no próximo vencimento (`PlanChange::schedule`) | administrador, com prévia |
+| `odsign_desistir_da_mudanca`, `odsign_cancelar_pedido`, `odsign_trocar_forma_de_pagamento` | `PlanChange::undo`, `BillingService::cancelPending`, `PaymentMethodChange::to` (Pix e boleto; cartão, pelo app) | administrador, com prévia |
+| `odsign_cancelar_plano`, `odsign_desfazer_cancelamento` | `PlanCancellation::cancel` e `resume`; a prévia conta o direito de arrependimento, quando ainda vale | administrador, com prévia |
+| `odsign_atualizar_dados_da_conta` | nome, CPF ou CNPJ e e-mail de contato da empresa | administrador, com prévia |
+| `odsign_usuarios`, `odsign_gerenciar_usuario` | lista; convidar, mudar o perfil, bloquear, desbloquear e excluir, com prévia; mandar o link de acesso, na hora | administrador |
+| `odsign_webhooks` | situação, últimas entregas e erros; testar, ligar e desligar | administrador |
+| `odsign_buscar_envelopes`, `odsign_ver_envelope` | envelopes que a pessoa vê, com o diagnóstico da entrega | identificado, a partir do fim do aviso |
+| `odsign_reenviar_convite`, `odsign_lembrar_destinatario`, `odsign_destravar_envelope`, `odsign_reprocessar_prova` | reenvio, lembrete, conclusão ou convite parado, carimbo e selo com falha | quem enviou ou administra |
+| `odsign_corrigir_envelope`, `odsign_concluir_correcao`, `odsign_enviar_rascunho`, `odsign_anular_envelope`, `odsign_excluir_envelope` | corrigir (contato, canal, autenticação, incluir, retirar, assunto, mensagem, prazo, lembretes), sair da correção, enviar, anular e excluir | quem enviou ou administra, com prévia |
+| `odsign_confirmar` | executa a última prévia da conversa | quem recebeu a prévia |
 
-Fora de propósito: excluir, anular ou corrigir envelopes, cupom, estorno, desconto, e-mail de login, celular, dados de
-cartão, a senha em si, link de assinatura, documentos, fotos e códigos. Esses pedidos vão para a equipe.
+Fora de propósito, porque custaria à empresa: desconto, cortesia, estorno, crédito e limite acima do plano. Fora também o que
+protege a própria pessoa: e-mail de login, celular, duas etapas, a senha em si, dados de cartão, link de assinatura, documentos,
+fotos e códigos, que ela troca ou vê no app. O estorno do arrependimento e a exclusão da conta vão para a equipe.
 
 ## Segurança
 
@@ -48,8 +60,12 @@ cartão, a senha em si, link de assinatura, documentos, fotos e códigos. Esses 
 - **Recusados pelo código**: Superadmin e quem usa a verificação em duas etapas, porque o código por e-mail não pode valer
   mais que o segundo fator. Quem usa as duas etapas abre o chat logado no app. O Superadmin vê o chat no app, mas as
   ferramentas nunca agem como ele, nem pelo login. O "acessar como" não tem o chat.
-- **Duas etapas**: mudar, cancelar ou desfazer o cancelamento do plano só com o `codigo_da_previa` que a primeira chamada
-  devolveu, para a mesma conversa, a mesma pessoa e os mesmos dados, em até 10 minutos.
+- **Prévia e confirmação**: o que mexe em dinheiro, avisa alguém ou não tem volta devolve só a prévia, e `odsign_confirmar`
+  executa exatamente os dados que a pessoa viu, em até 30 minutos, na mesma conversa. A confirmação só vale com uma mensagem nova
+  da pessoa (`X-Libredesk-Message-UUID`): o assistente não consegue confirmar sozinho, mesmo que alguém peça para ele não perguntar.
+  Sem esse cabeçalho, nada com prévia é executado.
+- **Trilha**: o que o assistente faz sai em nome da pessoa que pediu, sem o IP nem o navegador do servidor do atendimento
+  (`AuditLogger`), com `via: atendimento` nos dados do evento, e entra em Atividades.
 - **Token**: no ODSign fica só o hash SHA-256 (integração `support_atende`, cifrada). O token fica no Libredesk (cabeçalho
   das ferramentas) e em `/opt/libredesk-deploy/.env` (`ODSIGN_ATENDE_TOOLS_TOKEN`).
 
@@ -62,15 +78,17 @@ atendimento e o cookie do widget, `libredesk-*`), o chat fica em desacordo com o
 dono em 11/12/2026 e encerrado com a decisão de 22/12/2026 de desligar.
 
 Os dados dos envelopes são Dados do Cliente, e o Acordo (7.2) pede 30 dias de aviso antes de um suboperador novo. O aviso
-de 08/12/2026 (textos 2.16) para o assistente foi encerrado pela 2.17. Por isso as quatro ferramentas de envelope ficam
-**fechadas** (`--envelopes-from=nunca`) até um aviso novo; depois dele, informe o dia do fim do prazo.
+de 08/12/2026 (textos 2.16) para o assistente foi encerrado pela 2.17. Por isso as ferramentas de envelope
+ficaram fechadas (`--envelopes-from=nunca`) até 23/12/2026, quando o dono decidiu abri-las antes do aviso, junto com a volta do chat:
+risco aceito por ele, que só acaba com os textos novos e o aviso enviado (`docs/pendencias.md`, item 1). Para fechar só elas de novo:
+`--envelopes-from=nunca`.
 
 ## Operar
 
 ```bash
 php artisan support:atende                                   # situação
 php artisan support:atende --token-hash=<sha256> --url=https://atende.orvya.net --inbox=<uuid> --widget-secret=<segredo> --on
-php artisan support:atende --envelopes-from=aaaa-mm-dd       # fim de um aviso novo de 30 dias; "nunca" fecha (hoje)
+php artisan support:atende --envelopes-from=aaaa-mm-dd       # a partir de quando valem; "nunca" fecha
 php artisan support:atende --off                             # desliga o chat no app e as ferramentas na hora
 ```
 
@@ -97,6 +115,9 @@ buscadores e os links antigos.
 
 Para religar: `support:atende --on`, `DOCS_DOMAIN=ajuda.odsign.com.br` e `php artisan api:spec`, depois de uma versão nova dos
 textos legais que preveja o chat e o assistente.
+
+No VJud, o assistente usa **Responder só pelas próprias instruções**: a base de conhecimento de lá é uma só para todos os assistentes,
+e a de outra empresa não pode chegar aos clientes do ODSign.
 
 Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /opt/libredesk-deploy/scripts/odsign_atende.py`
 para o Libredesk ler as definições. As instruções do assistente ficam nesse script.

@@ -169,6 +169,7 @@ class AtendeToolsTest extends TestCase
         }
         // Sem prévia, código inventado não faz nada.
         $this->assertFalse($this->tool('odsign_cancelar_plano', ['codigo_da_previa' => 'ABC123'], $this->appContact($admin))->json('ok'));
+        $this->assertFalse($this->tool('odsign_confirmar', [], $this->appContact($admin))->json('ok'));
     }
 
     public function test_the_password_link_goes_only_to_the_person_and_waits_a_minute(): void
