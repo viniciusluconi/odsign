@@ -10,6 +10,7 @@ use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Subscription;
+use App\Services\Billing\PlanLimits;
 use App\Services\FeatureManager;
 use App\Services\SignupService;
 use Database\Seeders\PlanCatalogSeeder;
@@ -47,6 +48,8 @@ class PlanController extends Controller
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
                 // O Interno, da operação: só consulta.
                 'protected' => $p->name === PlanCatalogSeeder::PROTECTED,
+                // Quantas contas cada limite alcança, para dizer antes de salvar.
+                'reach' => $p->accounts_count ? PlanLimits::reach($p) : null,
             ]),
             // base: em todos os planos (FeatureManager::BASE), sem ajuste por plano.
             'featureRows' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
@@ -202,10 +205,12 @@ class PlanController extends Controller
         if ($refusal = array_filter($refusal)) {
             return back()->withErrors($refusal)->with('error', reset($refusal));
         }
+        $before = $plan->only(array_keys(Plan::LIMITS));
         $plan->update(collect($data)->except('features')->all());
+        $kept = PlanLimits::lowered($plan, $before);
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 
-        return back()->with('success', 'Plano atualizado.');
+        return back()->with('success', 'Plano atualizado.'.($kept ? ' O limite menor vale a partir da renovação para '.($kept === 1 ? '1 conta que já paga.' : "{$kept} contas que já pagam.") : ''));
     }
 
     /**

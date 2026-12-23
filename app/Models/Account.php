@@ -6,6 +6,7 @@ use App\Jobs\SyncAsaasCustomer;
 use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\PlanLimits;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use App\Support\RowLock;
@@ -169,8 +170,11 @@ class Account extends Model
         if ($key === 'max_envelopes_month' && $this->mustSubscribe()) {
             return 0;
         }
+        $limit = $this->plan?->{$key};
+        // O plano ficou com um limite menor: quem já paga segue com o de antes até renovar.
+        $kept = (int) $this->subscription?->plan_id === (int) $this->plan_id ? ($this->subscription?->keptLimits() ?? []) : [];
 
-        return $this->plan?->{$key};
+        return array_key_exists($key, $kept) ? PlanLimits::larger($limit, $kept[$key]) : $limit;
     }
 
     /**

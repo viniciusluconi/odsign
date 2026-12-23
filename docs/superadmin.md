@@ -58,6 +58,9 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 
 ### Conta e contatos de cada um (22/12/2026)
 
+- **Limite de plano mudado** (23/12/2026, `App\Services\Billing\PlanLimits`): a gaveta do plano diz quantas contas mudam antes de salvar. O
+  limite maior vale na hora; o menor, para quem já paga, só na renovação de cada uma (`subscriptions.kept_limits`); no gratuito, no
+  teste e na cortesia, na hora. Conta com limite próprio não muda.
 - **"Acessar como" é só consulta** (23/12/2026, `App\Http\Middleware\ReadOnlyImpersonation`, no grupo web): a equipe vê o que a pessoa vê, e todo
   pedido que grava algo é recusado com "O "Acessar como" é só para consulta…": assinar, enviar, anular, excluir, mudar dados,
   usuários, plano, token ou webhook. A página de assinatura também não abre, porque só de abrir a trilha diria que o cliente viu o

@@ -95,6 +95,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Estorno e contestação do cartão: a equipe é avisada, e o estorno total da mensalidade em curso encerra o plano na hora; a contestação e o estorno de uma parte só avisam | `docs/integracoes/asaas.md` |
 | 23/12/2026 | Troca de plano: a página de pagamento avisa antes que os dias já pagos do plano atual não são descontados; o plano menor não se paga agora e começa no próximo vencimento, com desistência até lá | `docs/modulos/contratacao-online.md` |
 | 23/12/2026 | Quem já assina troca o cartão ou a forma de pagamento em Plano e cobrança, sem mudar de plano: Pix e boleto na hora; o cartão, só na página de pagamento do Asaas, sem nenhum dado dele por aqui | `docs/integracoes/asaas.md` |
+| 23/12/2026 | Limite de plano mudado no Superadmin: a tela diz quantas contas mudam antes de salvar, e o limite menor, para quem já paga, só vale na renovação | `docs/superadmin.md` |
 
 ## Decisões substituídas
 

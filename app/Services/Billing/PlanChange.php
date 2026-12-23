@@ -121,7 +121,7 @@ class PlanChange
         }
         [$from, $plan, $account] = [$sub->plan, $sub->nextPlan, $sub->account];
         // O cupom valia para o plano de antes.
-        $sub->update(['plan_id' => $plan->id, 'value' => $sub->next_value, 'discount' => $sub->next_discount, 'coupon_id' => null, 'coupon_discount' => 0] + self::cleared());
+        $sub->update(['plan_id' => $plan->id, 'value' => $sub->next_value, 'discount' => $sub->next_discount, 'coupon_id' => null, 'coupon_discount' => 0, 'kept_limits' => null] + self::cleared());
         if ((int) $account->plan_id === (int) $from?->id) {
             $account->update(['plan_id' => $plan->id]);
         }

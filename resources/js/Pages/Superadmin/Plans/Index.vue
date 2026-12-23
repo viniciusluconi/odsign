@@ -6,6 +6,7 @@ import { Package, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -25,6 +26,7 @@ import { useConfirm } from '@/composables/useConfirm';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { money } from '@/lib/format';
 
+type LimitKey = 'max_users' | 'max_envelopes_month' | 'max_whatsapp_month' | 'max_sms_month';
 interface P {
     id: number;
     name: string;
@@ -44,6 +46,8 @@ interface P {
     max_sms_month: number | null;
     active: boolean;
     accounts_count: number;
+    // Quantas contas cada limite alcança (fora as com limite próprio) e quantas delas já pagam; null sem contas.
+    reach: Record<LimitKey, { accounts: number; paying: number }> | null;
     features: Record<string, boolean>;
     is_public: boolean;
     purchasable: boolean;
@@ -118,6 +122,17 @@ function open(p?: P) {
     form.clearErrors();
     drawer.value = true;
 }
+// Limite mudado com contas no plano: diz quantas mudam, antes de salvar. O menor, para quem já paga, só vale na renovação.
+const LIMIT_KEYS: LimitKey[] = ['max_users', 'max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
+const limitImpact = computed(() => {
+    const p = editing.value;
+    if (!p?.reach) return null;
+    const value = (v: unknown) => (v === '' || v === null || v === undefined ? Infinity : Number(v));
+    const changed = LIMIT_KEYS.filter((k) => value(form[k]) !== value(p[k]));
+    if (!changed.length) return null;
+    const lower = changed.filter((k) => value(form[k]) < value(p[k]));
+    return { accounts: Math.max(...changed.map((k) => p.reach![k].accounts)), later: lower.length ? Math.max(...lower.map((k) => p.reach![k].paying)) : 0 };
+});
 function submit() {
     const o = { preserveScroll: true, onSuccess: () => (drawer.value = false) };
     form.transform((d) => ({
@@ -320,6 +335,12 @@ const FEATURE_OPTS = [
                         <UiInput id="plan-whatsapp" v-model.number="form.max_whatsapp_month" type="number" min="0" label="WhatsApp por mês" placeholder="Ilimitado" help="0 = não incluído." :error="form.errors.max_whatsapp_month" />
                         <UiInput id="plan-sms" v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" placeholder="Ilimitado" help="0 = não incluído (a forma de envio SMS some)." :error="form.errors.max_sms_month" />
                     </div>
+                    <UiAlert v-if="limitImpact" :tone="limitImpact.accounts ? 'warning' : 'info'">
+                        <template v-if="!limitImpact.accounts">Nenhuma conta muda: as deste plano têm limite próprio.</template>
+                        <template v-else>
+                            Muda para <b>{{ count(limitImpact.accounts, 'conta', 'contas') }}</b>, ao salvar.<template v-if="limitImpact.later"> O limite menor, para {{ limitImpact.later === 1 ? 'a que já paga' : `as ${limitImpact.later.toLocaleString('pt-BR')} que já pagam` }}, só vale na renovação de cada uma.</template>
+                        </template>
+                    </UiAlert>
                     <p class="ods-help">
                         No WhatsApp e no SMS da plataforma contam convites, lembretes, avisos de envelope e o código de quem assina. Não contam a confirmação do celular, a recuperação de senha e os
                         lembretes de cobrança.
