@@ -37,6 +37,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -103,7 +104,7 @@ class EnvelopeController extends Controller implements HasMiddleware
         if ($category = trim((string) $request->input('category'))) {
             $q->where('category', $category);
         }
-        if ($statuses = array_filter((array) $request->input('status', []))) {
+        if ($statuses = array_filter(Arr::flatten((array) $request->input('status', [])))) {
             $map = ['inprogress' => Envelope::IN_PROGRESS];
             $q->whereIn('status', collect($statuses)->flatMap(fn ($s) => $map[$s] ?? [$s])->all());
         }
@@ -146,8 +147,15 @@ class EnvelopeController extends Controller implements HasMiddleware
         return $user->role === 'sender' || $folder === 'drafts' ? 'me' : 'all';
     }
 
+    /** Todo filtro da lista é um texto só, menos a situação: uma lista no lugar dele, num endereço montado à mão, é ignorada. */
+    protected static function onlyTextFilters(Request $request): void
+    {
+        $request->query->replace(array_filter($request->query->all(), fn ($value, $key) => $key === 'status' || is_scalar($value), ARRAY_FILTER_USE_BOTH));
+    }
+
     public function index(Request $request): Response|RedirectResponse
     {
+        self::onlyTextFilters($request);
         // Pasta que não existe mais (eliminada) ou não é sua: volta para Todos os envelopes.
         $folder = (string) $request->input('folder', 'all');
         if (str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) && ! Folder::whereKey((int) substr($folder, 1))->where('user_id', $request->user()->id)->exists()) {
@@ -165,7 +173,7 @@ class EnvelopeController extends Controller implements HasMiddleware
             'filters' => [
                 'folder' => $request->input('folder', 'all'),
                 'q' => NameSearch::typed($request),
-                'status' => array_values((array) $request->input('status', [])),
+                'status' => Arr::flatten((array) $request->input('status', [])),
                 'date' => $request->input('date', self::defaultDate($request)),
                 'from' => $request->input('date') === 'custom' ? $request->input('from') : null,
                 'to' => $request->input('date') === 'custom' ? $request->input('to') : null,
@@ -186,6 +194,8 @@ class EnvelopeController extends Controller implements HasMiddleware
 
     public function export(Request $request): StreamedResponse
     {
+        self::onlyTextFilters($request);
+
         return EnvelopeCsv::download($this->query($request));
     }
 

@@ -65,8 +65,8 @@ class AccountController extends Controller
         match ($sort) {
             'name' => $q->orderBy('name'),
             'users' => $q->orderByDesc('users_count'),
-            // Quem nunca teve atividade fica no fim: sem isso, o PostgreSQL começaria pelos vazios.
-            'activity' => $q->orderByRaw('last_activity_at desc nulls last'),
+            // Quem nunca teve atividade fica no fim. Só o PostgreSQL começaria pelos vazios, e o MySQL não conhece o NULLS LAST.
+            'activity' => $q->orderByRaw('last_activity_at desc'.(DB::connection()->getDriverName() === 'pgsql' ? ' nulls last' : '')),
             default => $q->latest(),
         };
         $page = $q->latest('id')->paginate(25)->withQueryString();

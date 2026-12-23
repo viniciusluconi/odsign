@@ -173,6 +173,27 @@ class SuperadminPermissionsTest extends TestCase
         $this->assertFalse($client->fresh()->is_superadmin);
     }
 
+    /** Na conta em que alguém da equipe está, o administrador da conta cuida dos demais usuários, e não dele. */
+    public function test_someone_of_the_team_is_not_managed_by_the_administrator_of_the_account(): void
+    {
+        $owner = User::factory()->superadmin()->create();
+        $admin = User::factory()->create(['account_id' => $owner->account_id, 'role' => 'admin']);
+        $colleague = User::factory()->create(['account_id' => $owner->account_id, 'role' => 'sender']);
+        $before = $owner->fresh()->getAttributes();
+        $data = fn (User $user) => ['name' => 'Outro nome', 'email' => $user->email, 'role' => 'viewer', 'status' => 'active'];
+
+        $this->actingAs($admin);
+        $this->put(route('settings.users.update', $owner), $data($owner))->assertForbidden();
+        $this->post(route('settings.users.password-link', $owner))->assertForbidden();
+        $this->delete(route('settings.users.destroy', $owner))->assertForbidden();
+        $this->assertSame($before, $owner->fresh()->getAttributes());
+        $this->put(route('settings.users.update', $colleague), $data($colleague))->assertSessionHas('success', 'Usuário atualizado.');
+
+        // Quem também é da equipe continua podendo.
+        $this->actingAs(User::factory()->superadmin()->create(['account_id' => $owner->account_id]));
+        $this->put(route('settings.users.update', $owner), ['role' => 'admin'] + $data($owner))->assertSessionHas('success', 'Usuário atualizado.');
+    }
+
     public function test_joining_the_team_starts_from_the_chosen_access(): void
     {
         $this->actingAs(User::factory()->superadmin()->create());

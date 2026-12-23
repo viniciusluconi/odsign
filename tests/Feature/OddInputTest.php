@@ -61,6 +61,14 @@ class OddInputTest extends TestCase
         }
     }
 
+    public function test_a_list_in_place_of_a_filter_never_breaks_the_envelopes(): void
+    {
+        foreach (['folder[]=1', 'category[]=1', 'sender[]=me', 'date[]=1', 'q[]=a', 'sort[]=a&dir[]=a', 'lote[]=1', 'status[0][x]=sent', 'status=sent', 'status[]=inprogress'] as $filter) {
+            $this->assertSame(200, $this->answer('GET', '/envelopes?'.$filter), $filter);
+            $this->assertSame(200, $this->answer('GET', '/envelopes/exportar?'.$filter), $filter);
+        }
+    }
+
     public function test_accents_from_an_old_windows_address_still_find_and_a_null_character_is_dropped(): void
     {
         $account = Account::factory()->create(['name' => 'Prestação de Serviços']);

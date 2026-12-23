@@ -369,6 +369,13 @@ class SettingsController extends Controller
         return back()->with('success', "Convite enviado para {$user->email}.");
     }
 
+    /** Só usuários da própria conta. Quem é da equipe do ODSign é gerenciado em Equipe, no Superadmin, também quando está nela. */
+    protected function authorizeManaging(Request $request, User $user): void
+    {
+        abort_unless($user->account_id === $request->user()->account_id, 404);
+        abort_if($user->is_superadmin && ! $request->user()->is_superadmin, 403, 'Esta pessoa é da equipe do ODSign e é gerenciada em Superadmin › Equipe.');
+    }
+
     /**
      * Nome, papel, situação e contatos de um usuário da conta. O e-mail de login e o celular são canais de entrada e de
      * recuperação da senha: os próprios trocam só em Meu perfil, e ninguém os troca no "acessar como". O e-mail de outra
@@ -377,7 +384,7 @@ class SettingsController extends Controller
      */
     public function updateUser(Request $request, User $user, EmailChanges $changes)
     {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
+        $this->authorizeManaging($request, $user);
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -419,7 +426,7 @@ class SettingsController extends Controller
     /** Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou). */
     public function sendPasswordLink(Request $request, User $user, PasswordLinks $links)
     {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
+        $this->authorizeManaging($request, $user);
         if ($user->status !== 'active') {
             return back()->with('error', 'Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.');
         }
@@ -434,7 +441,7 @@ class SettingsController extends Controller
     /** Exclusão definitiva: os envelopes, modelos e pastas do usuário passam para quem excluiu (Erasure::user). */
     public function destroyUser(Request $request, User $user, Erasure $erasure)
     {
-        abort_unless($user->account_id === $request->user()->account_id, 404);
+        $this->authorizeManaging($request, $user);
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
         $moved = Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->exists();
         $erasure->user($user, $request->user());
