@@ -544,6 +544,8 @@ class AsaasIntegrationTest extends TestCase
         $order = Subscription::create(['account_id' => $acc->id, 'plan_id' => Plan::factory()->create()->id, 'status' => 'pending', 'value' => 300, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pix']);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $sub->id, 'value' => 30, 'due_date' => now('America/Sao_Paulo')->subDays(10)->toDateString(), 'status' => 'overdue', 'asaas_payment_id' => 'pay_1']);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $order->id, 'value' => 300, 'due_date' => now('America/Sao_Paulo')->subDays(8)->toDateString(), 'status' => 'overdue', 'asaas_payment_id' => 'pay_pix']);
+        $this->asaasOn();
+        Http::fake(['*/payments/pay_1' => Http::response(['id' => 'pay_1', 'status' => 'OVERDUE', 'customer' => 'cus_1', 'subscription' => 'sub_1'])]);
 
         $this->assertSame(1, (new BillingService)->suspendOverdue(5));
         $this->assertSame('suspended', $acc->fresh()->status);

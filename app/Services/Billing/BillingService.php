@@ -16,11 +16,13 @@ use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use App\Support\TaxId;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -590,6 +592,17 @@ class BillingService
         return $known;
     }
 
+    /**
+     * Antes de uma rotina suspender a conta por falta de plano: o pedido em aberto pode já ter sido pago, com o aviso do Asaas
+     * perdido, e aí ele entra em vigor. Devolve se deu para saber; senão, a rotina tenta de novo no dia seguinte.
+     */
+    public function confirmOrder(int $accountId): bool
+    {
+        $order = Subscription::where('account_id', $accountId)->where('status', 'pending')->latest('id')->first();
+
+        return ! $order || ($this->asaas->configured() && $this->confirmPending($order));
+    }
+
     /** Dias, depois do vencimento da 1ª cobrança, até o pedido não pago sair. */
     public const ORDER_DAYS = 7;
 
@@ -605,9 +618,10 @@ class BillingService
     }
 
     /**
-     * Rotina de hora em hora (billing:pending-orders). O que ficou sem resposta do Asaas é conferido de novo. O pedido que
-     * venceu há mais de ORDER_DAYS sai, aqui e lá: a assinatura dele geraria uma cobrança por mês de um plano que a pessoa
-     * nunca teve. Antes, ele é conferido: o que já foi pago ativa o plano, e sem resposta do Asaas fica para a próxima vez.
+     * Rotina de hora em hora (billing:pending-orders). O que ficou sem resposta do Asaas é conferido de novo, e também o pedido
+     * da conta suspensa, que volta se ele já foi pago. O pedido que venceu há mais de ORDER_DAYS sai, aqui e lá: a assinatura
+     * dele geraria uma cobrança por mês de um plano que a pessoa nunca teve. Antes, ele é conferido: o que já foi pago ativa o
+     * plano, e sem resposta do Asaas fica para a próxima vez.
      *
      * @return array{found: int, expired: int}
      */
@@ -617,7 +631,8 @@ class BillingService
         if (! $this->asaas->configured()) {
             return $done;
         }
-        Subscription::where('status', 'pending')->where(fn ($q) => $q->whereNull('asaas_subscription_id')->orWhereNull('next_due_date')->orWhereDate('next_due_date', '<', self::expiryLimit()))
+        Subscription::where('status', 'pending')->where(fn ($q) => $q->whereNull('asaas_subscription_id')->orWhereNull('next_due_date')->orWhereDate('next_due_date', '<', self::expiryLimit())
+            ->orWhereHas('account', fn ($a) => $a->where('status', 'suspended')))
             ->orderBy('id')->get()->each(function (Subscription $order) use (&$done) {
                 rescue(function () use ($order, &$done) {
                     $unanswered = ! $order->asaas_subscription_id;
@@ -1316,33 +1331,114 @@ class BillingService
     }
 
     /**
-     * Suspende contas com cobrança vencida há mais de N dias (0 = desligado). Nunca suspende a conta da equipe do
-     * Superadmin. Antes, marca como vencidas as cobranças só locais em atraso (markLocalOverdue), mesmo com 0.
+     * Rotina diária (billing:suspend-overdue): suspende as contas com cobrança vencida há mais de N dias (0 = desligado), nunca
+     * a da equipe do Superadmin. Antes, marca como vencidas as cobranças só locais em atraso (markLocalOverdue), mesmo com 0.
+     *
+     * A cobrança que está no Asaas é conferida lá primeiro, porque o aviso do pagamento pode não ter chegado: quem pagou não é
+     * suspenso, e quem já estava suspenso por atraso volta. Sem resposta, nada muda hoje, e a equipe fica sabendo se durar.
      */
     public function suspendOverdue(int $days): int
     {
         $this->markLocalOverdue();
-        if ($days <= 0) {
-            return 0;
-        }
-        $limit = Carbon::parse(Dates::today())->subDays($days)->toDateString();
-        $ids = Payment::where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
+        [$this->unanswered, $this->failure] = [0, null];
+        $limit = $days > 0 ? Carbon::parse(Dates::today())->subDays($days)->toDateString() : null;
+        $late = $limit ? Payment::where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id') : [];
+        $unconfirmed = [];
         $count = 0;
-        Account::whereIn('id', $ids)->where('status', 'active')
-            ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))
-            ->get()
-            ->each(function (Account $a) use ($limit, &$count) {
-                $count += DB::transaction(fn () => $this->suspendForDebt($a, $limit)) ? 1 : 0;
+        Account::where(fn ($q) => $q->where('status', 'active')->whereIn('id', $late)->whereDoesntHave('users', fn ($u) => $u->where('is_superadmin', true)))
+            ->orWhere(fn ($q) => $q->where('status', 'suspended')->whereNotNull('settings->'.self::SUSPENSION_MARK))
+            ->orderBy('id')->get()
+            ->each(function (Account $a) use ($limit, &$unconfirmed, &$count) {
+                $before = $a->status === 'active' ? $limit : null;
+                $debt = $this->confirmDebt($a, $before);
+                if ($debt === null) {
+                    $unconfirmed[] = $a->name;
+                } elseif ($debt && $before) {
+                    $count += DB::transaction(fn () => $this->suspendForDebt($a, $debt, $before)) ? 1 : 0;
+                }
             });
+        app(PlatformAlerts::class)->overdueUnconfirmed($unconfirmed, $this->failure);
 
         return $count;
     }
 
-    protected function suspendForDebt(Account $a, string $limit): bool
+    /** Cobranças vencidas que a conta deve; com $before, só as que venceram antes desse dia. */
+    protected function debts(Account $a, ?string $before = null): HasMany
     {
-        Account::lockForBilling($a->id);
-        // De novo, com a conta travada: a cobrança pode ter sido paga enquanto a rotina rodava.
-        if (! $a->payments()->where('status', 'overdue')->owed()->whereDate('due_date', '<', $limit)->exists()) {
+        return $a->payments()->where('status', 'overdue')->owed()->when($before, fn ($q) => $q->whereDate('due_date', '<', $before));
+    }
+
+    /**
+     * A conta deve mesmo? Cada cobrança vencida que está no Asaas é conferida lá; depois delas, a que só existe aqui vale como
+     * está. Na conta já suspensa (sem $before), a primeira que segue em aberto basta.
+     *
+     * @return Payment|false|null a cobrança devida, vencida antes de $before; false se não há nenhuma; null se não deu para saber
+     */
+    protected function confirmDebt(Account $a, ?string $before): Payment|false|null
+    {
+        $debt = false;
+        foreach ($this->debts($a)->orderByRaw('asaas_payment_id is null')->orderBy('due_date')->orderBy('id')->get() as $payment) {
+            $open = $payment->asaas_payment_id ? $this->openThere($payment) : true;
+            // Relida: a resposta pode ter mudado a situação ou o vencimento.
+            if ($open === false || ! $this->debts($a, $before)->whereKey($payment->id)->exists()) {
+                continue;
+            }
+            $debt = $debt ?: ($open ? $payment : null);
+            if ($debt && ! $before) {
+                break;
+            }
+        }
+
+        return $debt;
+    }
+
+    /** Faltas de resposta seguidas até a rotina parar de perguntar no dia: cada uma espera o tempo limite inteiro. */
+    protected const UNANSWERED = 3;
+
+    protected int $unanswered = 0;
+
+    /** Código HTTP da última conferência que falhou (0 = sem resposta); null com a integração desligada. */
+    protected ?int $failure = null;
+
+    /**
+     * A cobrança vencida segue em aberto no Asaas? A resposta é gravada como o webhook gravaria, com tudo o que ela muda: paga,
+     * excluída ou com outro vencimento. Null: não deu para saber.
+     */
+    protected function openThere(Payment $payment): ?bool
+    {
+        if (! $this->asaas->configured() || $this->unanswered >= self::UNANSWERED) {
+            return null;
+        }
+        try {
+            $data = $this->asaas->getPayment($payment->asaas_payment_id);
+            $this->unanswered = 0;
+            if (self::text($data, 'id') !== $payment->asaas_payment_id) {
+                throw new RuntimeException('Asaas: a resposta não é da cobrança pedida.');
+            }
+            $this->handleWebhook(['event' => 'PAYMENT_UPDATED', 'payment' => $data]);
+        } catch (AsaasRequestException $e) {
+            // Com a chave recusada, perguntar pelas outras não adianta.
+            $this->unanswered = in_array($e->status, [401, 403], true) ? self::UNANSWERED : $this->unanswered + ($e->refused() ? 0 : 1);
+            $this->failure = $e->status;
+            Log::warning('Cobrança em atraso sem confirmação do Asaas', ['payment' => $payment->id, 'reason' => $e->getMessage()]);
+
+            return null;
+        } catch (\Throwable $e) {
+            $this->failure = 0;
+            report($e);
+
+            return null;
+        }
+
+        return ($data['deleted'] ?? false) !== true && in_array(self::REMOTE_STATUS[self::text($data, 'status')] ?? null, ['pending', 'overdue'], true);
+    }
+
+    protected function suspendForDebt(Account $account, Payment $debt, string $before): bool
+    {
+        Account::lockForBilling($account->id);
+        // De novo, com a conta travada: ela pode ter pago, ou mudado de outro jeito, enquanto a rotina rodava.
+        $a = Account::query()->whereKey($account->id)->where('status', 'active')->first();
+        if (! $a || ! $this->debts($a, $before)->whereKey($debt->id)->exists()) {
             return false;
         }
         $at = now()->startOfSecond();

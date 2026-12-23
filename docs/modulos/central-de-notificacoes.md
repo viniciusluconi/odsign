@@ -57,6 +57,7 @@ veio antes diz "Agora é a sua vez.".
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.payment_review` | Plataforma / Superadmin com Cobranças | Pagamento que não liberou nada na conta (pedido ou plano já cancelado, cobrança cancelada, pedido que não existe mais) | Um por cobrança, com o valor; abre as cobranças da conta |
 | `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |
+| `platform.asaas` | Plataforma / Superadmin com Integrações | Cobrança pelo Asaas com problema (23/12/2026): contas em atraso que ele não confirma se pagaram, desde o dia anterior | Um por semana enquanto durar. O texto diz o que fazer (`NotificationCatalog::asaas`); abre Integrações › Asaas |
 | `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |
 | `platform.sms_paused` | Plataforma / Superadmin com Integrações | `SmsProviders::pause` | No máximo um por hora e provedor |
 | `platform.whatsapp_template` | Plataforma / Superadmin com Integrações | Modelo REJECTED, PAUSED ou DISABLED (webhook ou sincronização) | Evento `updated` de `WhatsappTemplate` |

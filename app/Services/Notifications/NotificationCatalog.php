@@ -111,6 +111,8 @@ class NotificationCatalog
             'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
+        'platform.asaas' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Cobrança pelo Asaas com problema', 'description' => 'Contas em atraso que o Asaas não confirma se pagaram: elas não são suspensas até ele responder.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -454,6 +456,7 @@ class NotificationCatalog
                 'body' => 'A conta volta sozinha quando as cobranças vencidas forem pagas.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
+            'platform.asaas' => self::asaas($v),
             'platform.account_deletion' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
@@ -583,6 +586,33 @@ class NotificationCatalog
             'body' => 'Por '.self::channel($v['channel'] ?? '').": {$why} ".($done ? 'Baixe o documento no envelope e mande a essa pessoa.' : $do),
             'url' => $envelopeUrl,
         ];
+    }
+
+    /**
+     * Cobrança pelo Asaas com problema (PlatformAlerts::asaas): o que parou e o que a equipe faz.
+     *
+     * @param  array<string, mixed>  $v
+     * @return array{actor: string|null, title: string, body: string, url: string|null}
+     */
+    protected static function asaas(array $v): array
+    {
+        $many = (int) ($v['total'] ?? 1) > 1;
+        $account = $many ? null : ($v['account'] ?? null);
+        $status = $v['status'] ?? null;
+        [$title, $body] = match ($v['problem'] ?? null) {
+            'unconfirmed' => [
+                $many ? (int) $v['total'].' contas em atraso sem confirmação do Asaas' : ($account ?? 'Uma conta').' está em atraso, e o Asaas não confirma',
+                'Desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '—').' não dá para saber se '.($many ? 'elas pagaram, e nada muda nelas' : 'a conta pagou, e nada muda nela').' até ele responder. '.match (true) {
+                    $status === null => 'A integração está desligada: ligue em Integrações › Asaas.',
+                    in_array($status, [401, 403], true) => 'A chave da API foi recusada: confira em Integrações › Asaas.',
+                    $status === 404 => 'A cobrança não existe lá: se ela não é devida, cancele em Cobranças.',
+                    default => 'Ele não está respondendo: use Testar conexão em Integrações › Asaas.',
+                },
+            ],
+            default => ['Cobrança pelo Asaas com problema', 'Confira em Integrações › Asaas.'],
+        };
+
+        return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
     }
 
     /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */

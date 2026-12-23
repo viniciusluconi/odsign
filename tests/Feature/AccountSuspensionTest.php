@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Account;
 use App\Models\Payment;
 use App\Models\User;
+use App\Services\Billing\BillingService;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\BillsWithAsaas;
 use Tests\TestCase;
@@ -115,5 +116,25 @@ class AccountSuspensionTest extends TestCase
         $this->travel(1)->days();
         $this->schedule(['billing:suspend-overdue']);
         $this->assertSame([true, 'active', 'received'], [$paid, $admin->account->fresh()->status, $late->fresh()->status]);
+    }
+
+    public function test_what_changes_while_the_asaas_answers_is_kept(): void
+    {
+        [$pays, $byTeam] = [$this->customer(), $this->customer()];
+        $this->contract($pays, 'Team');
+        $this->contract($byTeam, 'Team');
+        $this->nextDay(38);
+        // O Asaas diz que a cobrança segue em aberto e, antes de a rotina suspender, uma conta paga e a equipe suspende a outra.
+        $this->asaas->during['GET /payments/{id}'] = function () use ($pays, $byTeam) {
+            $this->asaas->pay(Payment::where('account_id', $pays->account_id)->where('status', 'overdue')->value('asaas_payment_id'));
+            $this->hook(...array_values(array_pop($this->asaas->events)))->assertOk();
+            $this->asaas->during['GET /payments/{id}'] = fn () => $byTeam->account->fresh()->setStatusByTeam(false);
+        };
+        $this->travel(1)->days();
+        $this->schedule(['billing:suspend-overdue']);
+
+        $this->assertSame([], $this->asaas->during, 'as duas foram conferidas');
+        $this->assertSame(['active', 'suspended'], [$pays->account->fresh()->status, $byTeam->account->fresh()->status]);
+        $this->assertNull($byTeam->account->fresh()->setting(BillingService::SUSPENSION_MARK), 'a suspensão é da equipe, e só ela desfaz');
     }
 }
