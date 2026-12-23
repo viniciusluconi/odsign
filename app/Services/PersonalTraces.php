@@ -77,6 +77,7 @@ class PersonalTraces
         ActivityLog::where('target_type', class_basename(ApiToken::class))
             ->where(fn (Builder $q) => $q->where('user_id', $u->id)->orWhereIn('target_id', ApiToken::where('user_id', $u->id)->pluck('id')->map(fn ($id) => (string) $id)))
             ->update(['description' => null]);
+        $this->keepOpposition($u);
     }
 
     /** @param  Collection<int, User>  $users  todos os da conta */
@@ -159,5 +160,16 @@ class PersonalTraces
 
         return $webhooks->isEmpty() && $apps->isEmpty() ? null : WebhookDelivery::where('payload->envelope->id', $envelopeId)
             ->where(fn (Builder $q) => $q->whereIn('webhook_id', $webhooks)->orWhereIn('oauth_connection_id', $apps));
+    }
+
+    /** A oposição à medição de anúncios vale para a conta e não sai com a pessoa: sem o clique, nada mais vai ao Google Ads. */
+    protected function keepOpposition(User $u): void
+    {
+        $account = $u->ad_tracking_opt_out_at ? $u->account()->first() : null;
+        $settings = $account?->settings ?? [];
+        if (isset($settings['signup']['origin']['click'])) {
+            unset($settings['signup']['origin']['click']);
+            $account->forceFill(['settings' => $settings])->saveQuietly();
+        }
     }
 }
