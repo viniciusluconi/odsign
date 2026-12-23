@@ -63,7 +63,8 @@ class ContactController extends Controller implements HasMiddleware
         // Ordenação por coluna (A–Z por padrão); o id desempata para a paginação não repetir nem pular contatos.
         $sort = in_array($request->input('sort'), self::SORTS, true) ? $request->input('sort') : 'name';
         $dir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
-        $page = $q->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
+        // Sem o dado da coluna (empresa, por exemplo), o contato vai para o fim nas duas ordens.
+        $page = $q->orderByRaw("{$sort} is null")->orderBy($sort, $dir)->orderBy('id')->paginate(25)->withQueryString();
 
         return Inertia::render('Contacts/Index', [
             'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],

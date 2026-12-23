@@ -58,14 +58,15 @@ class AccountController extends Controller
         if (($s = trim((string) $request->input('q'))) !== '') {
             SearchController::accountQuery(mb_substr($s, 0, 100), true, $q);
         }
-        if ($plan = $request->input('plan')) {
+        if ($plan = $request->integer('plan')) {
             $q->where('plan_id', $plan);
         }
         $sort = $request->input('sort', 'recent');
         match ($sort) {
             'name' => $q->orderBy('name'),
             'users' => $q->orderByDesc('users_count'),
-            'activity' => $q->orderByDesc('last_activity_at'),
+            // Quem nunca teve atividade fica no fim: sem isso, o PostgreSQL começaria pelos vazios.
+            'activity' => $q->orderByRaw('last_activity_at desc nulls last'),
             default => $q->latest(),
         };
         $page = $q->paginate(25)->withQueryString();
@@ -247,7 +248,7 @@ class AccountController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'document' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:190'],
-            'plan_id' => ['nullable', 'exists:plans,id'],
+            'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'custom_limits' => ['nullable', 'array'],
             ...Arr::prependKeysWith(array_fill_keys(array_keys(Plan::LIMITS), ['nullable', 'integer', 'min:0', 'max:'.Plan::MAX_LIMIT]), 'custom_limits.'),
             'features' => ['nullable', 'array'],
@@ -330,7 +331,7 @@ class AccountController extends Controller
 
     public function bulk(Request $request, Erasure $erasure)
     {
-        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete'])], 'ids' => ['required', 'array']]);
+        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete'])], 'ids' => ['required', 'array'], 'ids.*' => ['integer']]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->account_id);
         $q = Account::query()->whereIn('id', $ids);
         $n = 0;

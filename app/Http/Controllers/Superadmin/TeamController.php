@@ -89,7 +89,7 @@ class TeamController extends Controller
     {
         $modules = ['modules' => ['nullable', 'array'], 'modules.*' => ['string']];
         if ($request->filled('user_id')) {
-            $data = $request->validate(['user_id' => ['required', 'exists:users,id']] + $modules);
+            $data = $request->validate(['user_id' => ['required', 'integer', 'exists:users,id']] + $modules);
             $user = User::findOrFail($data['user_id']);
             abort_if($user->is_superadmin, 422, 'Este usuário já faz parte da equipe.');
             $user->update(['is_superadmin' => true]);

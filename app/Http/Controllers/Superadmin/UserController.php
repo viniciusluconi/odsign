@@ -161,7 +161,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
-            'account_id' => ['required', 'exists:accounts,id'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
@@ -176,7 +176,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
-            'account_id' => ['required', 'exists:accounts,id'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
             'is_superadmin' => ['sometimes', 'boolean'],
@@ -279,7 +279,8 @@ class UserController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(['block', 'unblock', 'delete', 'move', 'logout'])],
             'ids' => ['required', 'array'],
-            'account_id' => ['nullable', 'required_if:action,move', 'exists:accounts,id'],
+            'ids.*' => ['integer'],
+            'account_id' => ['nullable', 'required_if:action,move', 'integer', 'exists:accounts,id'],
         ]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->id);
         $to = $data['action'] === 'move' ? Account::findOrFail($data['account_id']) : null;

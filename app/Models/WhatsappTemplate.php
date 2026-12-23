@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Modelo de mensagem (template) da conta WhatsApp Business da plataforma, espelho do que está na Meta. */
 class WhatsappTemplate extends Model
 {
-    use LogsActivity;
+    use HasNumericKey, LogsActivity;
 
     public const STATUS_LABELS = [
         'APPROVED' => 'Aprovado',

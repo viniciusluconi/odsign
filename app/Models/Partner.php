@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Partner extends Model
 {
-    use LogsActivity;
+    use HasNumericKey, LogsActivity;
 
     public const STATUSES = ['active' => 'Ativo', 'inactive' => 'Inativo'];
 

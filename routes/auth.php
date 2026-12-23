@@ -53,6 +53,6 @@ Route::middleware('guest')->group(function () {
 // PasswordLinks): assinado, vale por 7 dias e uma vez só. Fora do guest: abre também com a sessão
 // do app aberta (o link de Meu perfil chega com a pessoa conectada); depois de criar, a entrada é pelo login.
 Route::middleware('throttle:20,1')->group(function () {
-    Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create');
-    Route::post('/criar-senha/{user}/{stamp}', [PasswordController::class, 'create'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create.store');
+    Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('password.create');
+    Route::post('/criar-senha/{user}/{stamp}', [PasswordController::class, 'create'])->where(['user' => '[0-9]{1,18}', 'stamp' => '[a-f0-9]{32}'])->name('password.create.store');
 });

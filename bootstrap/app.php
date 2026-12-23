@@ -17,6 +17,7 @@ use App\Http\Middleware\RecordAccess;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
+use App\Http\Middleware\ValidText;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\DeletedEnvelopeSend;
@@ -69,6 +70,8 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Antes de tudo: nenhum texto fora do UTF-8 chega ao resto do app.
+        $middleware->prepend(ValidText::class);
         PreventRequestsDuringMaintenance::except('/up');
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         $middleware->appendToGroup('web', ScanUploads::class);

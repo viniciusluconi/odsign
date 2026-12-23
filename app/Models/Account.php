@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
@@ -15,7 +16,7 @@ use Illuminate\Support\Carbon;
 
 class Account extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory, HasNumericKey, LogsActivity;
 
     /** Chave em settings: teste grátis encerrado sem plano gratuito para onde voltar ({plan_id, at}; TrialService::end). */
     public const TRIAL_ENDED = 'trial_ended';

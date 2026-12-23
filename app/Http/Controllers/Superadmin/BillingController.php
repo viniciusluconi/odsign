@@ -181,8 +181,8 @@ class BillingController extends Controller
     public function subscribe(Request $request, BillingService $billing)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:accounts,id'],
-            'plan_id' => ['required', 'exists:plans,id'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:'.Plan::MAX_PRICE],
             'courtesy' => ['boolean'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
@@ -200,7 +200,7 @@ class BillingController extends Controller
     public function oneOff(Request $request, BillingService $billing)
     {
         $data = $request->validate([
-            'account_id' => ['required', 'exists:accounts,id'],
+            'account_id' => ['required', 'integer', 'exists:accounts,id'],
             'value' => ['required', 'numeric', 'min:1', 'max:'.Plan::MAX_PRICE],
             'due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
             'description' => ['required', 'string', 'max:200'],

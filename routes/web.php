@@ -464,7 +464,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::redirect('/configuracoes/sistema', '/superadmin/dashboard');
             Route::post('/sistema/jobs/{uuid}/reprocessar', [Superadmin\HealthController::class, 'retryJob'])->name('system.jobs.retry');
             Route::delete('/sistema/jobs/{uuid}', [Superadmin\HealthController::class, 'forgetJob'])->name('system.jobs.forget');
-            Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->whereNumber('proof')->middleware('throttle:30,1')->name('system.proofs.retry');
+            Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->where('proof', '[0-9]{1,18}')->middleware('throttle:30,1')->name('system.proofs.retry');
         });
         Route::get('/atividades', [Superadmin\DashboardController::class, 'activity'])->name('activity');
     });

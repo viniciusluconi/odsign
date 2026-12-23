@@ -31,6 +31,10 @@ class EnsureSuperadmin
             abort_unless(SuperadminModules::any($user, ...$modules), 403, 'Módulo desativado.');
         }
         Tenant::clear();
+        // Todo filtro das listas do Superadmin é um texto só: uma lista no lugar dele no endereço é ignorada.
+        if ($request->isMethod('GET')) {
+            $request->query->replace(array_filter($request->query->all(), 'is_scalar'));
+        }
 
         return $next($request);
     }

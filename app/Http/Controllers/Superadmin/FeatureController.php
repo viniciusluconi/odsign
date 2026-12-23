@@ -47,7 +47,7 @@ class FeatureController extends Controller
             'key' => ['required', 'exists:features,key'],
             'enabled' => ['nullable', 'boolean'],
             'scope' => ['nullable', 'in:global,user'],
-            'user_id' => ['nullable', 'required_if:scope,user', 'exists:users,id'],
+            'user_id' => ['nullable', 'required_if:scope,user', 'integer', 'exists:users,id'],
             'value' => ['nullable', 'required_if:scope,user', 'in:on,off,inherit'],
         ]);
         $me = $request->user();
