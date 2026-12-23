@@ -131,3 +131,18 @@ test('Superadmin sem conta: o menu e o Início só mostram o que abre, e a faixa
     await expect(page.getByRole('button', { name: 'Voltar ao Superadmin' })).toBeInViewport({ ratio: 1 });
     expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
+
+test('tema e texto mudados neste navegador: no computador, o menu do perfil volta ao padrão', async ({ visit }) => {
+    const owner = await newOwner();
+    const page = await visit(DESKTOP);
+    await enter(page, owner);
+    const profile = page.getByRole('button', { name: /^Perfil de/ });
+    await profile.click();
+    await expect(page.getByRole('menuitem', { name: 'Meu perfil' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Voltar à aparência padrão' })).toHaveCount(0);
+    await page.evaluate(() => (localStorage.setItem('odsign.aparencia', 'dark'), localStorage.setItem('odsign.escala', '2')));
+    await page.reload();
+    await profile.click();
+    await page.getByRole('menuitem', { name: 'Voltar à aparência padrão' }).click();
+    expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toMatchObject({ odsWorkspace: 'light', odsScale: '0' });
+});

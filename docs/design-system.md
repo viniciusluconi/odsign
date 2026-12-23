@@ -137,7 +137,8 @@ fecha ao sair, sem ação no clique (08/12/2026); o clique em Envelopes só abre
 lista. As pastas ficam numa lista que rola sozinha quando são muitas (`.ods-nav-folders`, ao menos cinco à vista, com a aberta já no
 lugar): o resto do menu continua perto (23/12/2026). Recolhido: 68 px, só os ícones, com as dicas à direita. Abaixo de 1024 px: barra superior de 56 px com o botão
 Menu, o símbolo, o menu da conta, a busca (abre pelo ícone), o sino e o avatar; o menu lateral abre como gaveta modal (até
-360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé (o tamanho do texto e o tema saíram da barra superior do computador em 09/12/2026 e ficam só aqui). A gaveta inteira rola, com o logotipo e o fechar no topo:
+360 px, cantos de 16 do lado de dentro, fundo escurecido; itens de 56 px em pílula) com a aparência no pé (o tamanho do texto e o tema saíram da barra superior do computador em 09/12/2026 e ficam só aqui; no computador, quem os mudou neste
+navegador tem **Voltar à aparência padrão** no menu do perfil, 23/12/2026). A gaveta inteira rola, com o logotipo e o fechar no topo:
 nenhum item fica fora do alcance do dedo, nem com Configurações aberta (23/12/2026). Toda página usa
 o `UiPageHeader` (título, a descrição embaixo, as ações na altura do título e, 8 px abaixo, as abas) e o conteúdo com 32
 px de respiro (`--page-gutter`, 09/12/2026, no lugar de 24; 16 no celular); no Superadmin, ele vem do `SuperadminLayout` (`title`, `description`, `back`). Preparar

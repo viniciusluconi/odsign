@@ -84,6 +84,8 @@ const menu = computed(() => [
     ...(props.superadmin ? [backItem] : []),
     ...(!props.superadmin && user.value?.is_superadmin && !page.props.auth.impersonating ? [superadminItem] : []),
     ...(!desktop.value && referral.value ? [referralItem] : []),
+    // O tema e o tamanho do texto ficam só na gaveta do celular (09/12/2026): quem os mudou neste navegador volta por aqui.
+    ...(desktop.value && (dark.value || scale.value) ? [{ label: 'Voltar à aparência padrão', action: () => ((dark.value = false), (scale.value = 0)) }] : []),
     ...(help.value.length ? [{ divider: true, label: '' }, ...help.value] : []),
     { divider: true, label: '' },
     { label: 'Sair', action: () => { logoutSupportChat(); router.post(route('logout')); } },
