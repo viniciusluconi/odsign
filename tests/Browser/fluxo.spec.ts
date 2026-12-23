@@ -77,6 +77,12 @@ test('documentos pedidos: a janela diz quem abre os arquivos', async ({ visit })
     const [link] = await sendEnvelope({ people: [{ attachment_requests: [{ name: 'Comprovante de residência' }] }] });
     const page = await visit(PHONE);
     await page.goto(link);
+    // O termo diz o mesmo, e o que fica registrado da pessoa, também de quem só tem o celular no envelope.
+    await page.getByRole('button', { name: /^termo de uso/ }).first().click();
+    await expect(page.getByRole('dialog')).toContainText('Registraremos seu e-mail ou celular');
+    await expect(page.getByRole('dialog')).toContainText('na trilha de assinaturas e no comprovante de conclusão');
+    await expect(page.getByRole('dialog')).toContainText('que só o remetente e os administradores da conta dele abrem');
+    await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).last().click();
     await signButton(page).click();
     await expect(page.getByRole('dialog')).toContainText('só o remetente e os administradores da conta dele abrem os arquivos');
 });

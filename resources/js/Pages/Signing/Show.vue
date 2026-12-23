@@ -526,7 +526,7 @@ const consentExtras = computed(() => {
     const parts: string[] = [];
     if (props.signAs?.label && props.signAs.kind === 'sign') parts.push(`assine como ${props.signAs.label.toLowerCase()}`);
     if (props.initials) parts.push('rubrique as páginas (as suas iniciais e a data saem na margem lateral de cada uma, onde houver espaço em branco)');
-    if (requests.value.length) parts.push(`envie ${requests.value.length === 1 ? 'o documento pedido' : 'os documentos pedidos'} (${requests.value.map((q) => q.name).join(', ')}), que só o remetente abre`);
+    if (requests.value.length) parts.push(`envie ${requests.value.length === 1 ? 'o documento pedido' : 'os documentos pedidos'} (${requests.value.map((q) => q.name).join(', ')}), que só o remetente e os administradores da conta dele abrem`);
     if (!parts.length) return null;
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : parts[0];
     return `${props.envelope.sender.name} pediu que você ${list}. Tudo fica registrado na trilha de assinaturas.`;
@@ -1065,7 +1065,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-outline-variant bg-surface px-4 pt-4 text-sm text-on-surface-variant" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
                 <p class="mb-2 font-semibold text-on-surface">Termo de uso de assinatura eletrônica</p>
                 <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico e admite como válida a assinatura eletrônica feita nesta plataforma, como meio de comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).</p>
-                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no comprovante de conclusão.</p>
+                <p class="mt-2">Registraremos seu e-mail ou celular, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão na trilha de assinaturas e no comprovante de conclusão.</p>
                 <p v-if="has('link')" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="has('signature')" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
