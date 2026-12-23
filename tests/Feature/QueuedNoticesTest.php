@@ -17,6 +17,7 @@ use App\Services\Sms\SmsService;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Trail;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
@@ -358,6 +359,29 @@ class QueuedNoticesTest extends TestCase
     }
 
     // ---------------------------------------------------------------- nunca duas vezes
+
+    /**
+     * Quem envia (e-mail, SMS e WhatsApp) distingue a conexão que não abriu, que pode ser repetida, da resposta que não veio, com a
+     * mensagem talvez já entregue, pela exceção do cliente HTTP. Num servidor de verdade: uma versão nova da biblioteca que junte
+     * as duas faria o convite sair duas vezes.
+     */
+    public function test_a_lost_answer_is_not_a_connection_that_never_opened(): void
+    {
+        Http::allowStrayRequests(['http://127.0.0.1:*']);
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        $url = 'http://'.stream_socket_get_name($server, false);
+        $reason = function () use ($url) {
+            try {
+                Http::connectTimeout(1)->timeout(1)->withOptions(['proxy' => ''])->post($url, ['a' => 1]);
+            } catch (ConnectionException $e) {
+                return $e->getPrevious() instanceof ConnectException;
+            }
+            $this->fail('Ninguém responde neste endereço.');
+        };
+        $this->assertFalse($reason(), 'recebeu o pedido e não respondeu');
+        fclose($server);
+        $this->assertTrue($reason(), 'ninguém atende');
+    }
 
     /** O WhatsApp recebeu o pedido e não respondeu a tempo: a mensagem pode ter saído. */
     public function test_unanswered_whatsapp_is_not_sent_again(): void

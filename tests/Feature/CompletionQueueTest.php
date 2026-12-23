@@ -104,7 +104,7 @@ class CompletionQueueTest extends TestCase
         $this->travel(5)->minutes();
         $this->work();
 
-        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test'] as $email) {
+        foreach (['p1@teste.test', 'p2@teste.test', 'p3@teste.test', 'remetente@teste.test'] as $email) {
             $this->assertCount(1, $this->completedMails($email), $email);
         }
         $this->assertSame(0, DB::table('jobs')->count());
