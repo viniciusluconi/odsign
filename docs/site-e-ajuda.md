@@ -48,7 +48,7 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 ## Configuração
 
 - `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links; `DOCS_DOMAIN` vazio com a central
-  desligada) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue` e `scheduler`.
+  desligada) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue`, `queue-fast` e `scheduler`.
 - Planos: `config/plans.php` (comparativo e "Incluído em todos os planos"), com preços e limites de Superadmin › Planos
   (`App\Services\Billing\PlanCatalog`). Prestador: `config/legal.php` (`LEGAL_*`).
 - Hospedagem e DNS (zona na Hostinger): o site fica no plano Unlimited da Hostinger (`odsign.com.br`, SSL da Hostinger);

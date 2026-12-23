@@ -224,8 +224,8 @@ O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostin
 (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
 1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central) e `SITE_API_KEY` (`openssl rand -hex 32`; a
-   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
-   `scheduler`.
+   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue`,
+   `queue-fast` e `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
    `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
    do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.
