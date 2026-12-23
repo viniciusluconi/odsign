@@ -38,6 +38,9 @@ final class ImageAnalyzer
 
     public const FAINT = [5, 4, 2.0, 0.8];
 
+    /** Largura do recorte em pé, em alturas da foto: os lados do RG e do passaporte abertos caem nas faixas dele. */
+    public const STANDING_RATIO = 0.9;
+
     /**
      * As bordas do cartão são procuradas junto às margens (o recorte do documento pessoal tem só 5% de folga; o da selfie
      * é procurado pelo CardFinder). $tolerant: bordas pelo critério tolerante da análise ao vivo, que acha também a borda
@@ -262,6 +265,24 @@ final class ImageAnalyzer
         ['w' => $w, 'h' => $h, 'l' => $l] = $this->luma($img);
 
         return count(array_filter($this->sides($l, $w, $h, self::FAINT)));
+    }
+
+    /**
+     * Documento em pé no meio da moldura, que é deitada (o RG ou o passaporte aberto): os dois lados compridos dele, também com a
+     * borda bem fraca, num recorte em pé da foto.
+     */
+    public function standing(GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $part = (int) min($w, self::STANDING_RATIO * $h);
+        $crop = imagecrop($img, ['x' => intdiv($w - $part, 2), 'y' => 0, 'width' => $part, 'height' => $h]);
+        if (! $crop) {
+            return false;
+        }
+        ['w' => $w, 'h' => $h, 'l' => $l] = $this->luma($crop);
+        $sides = $this->sides($l, $w, $h, self::FAINT);
+
+        return $sides['left'] && $sides['right'];
     }
 
     /**
