@@ -98,7 +98,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
             <div class="space-y-6 max-xl:order-last">
                 <StatGrid :columns="2">
-                    <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
+                    <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent.toLocaleString('pt-BR')} no total`" />
                     <StatCard label="Sessões ativas" :value="stats.sessions" />
                 </StatGrid>
                 <UiCard title="Detalhes">

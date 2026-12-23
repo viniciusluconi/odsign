@@ -154,7 +154,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
 
             <UiCard title="Como funciona">
                 <ul class="list-disc space-y-1.5 pl-4 text-sm text-on-surface-variant">
-                    <li>Códigos (cadastro, celular, senha e signatário) saem na hora; avisos e lembretes vão pela fila, que tenta de novo quando o provedor está fora do ar.</li>
+                    <li>Códigos (celular, senha, entrada e signatário) saem na hora; avisos e lembretes vão pela fila, que tenta de novo quando o provedor está fora do ar.</li>
                     <li>A SMS Mais não envia em dobro o mesmo identificador: um SMS sem confirmação é conferido pela consulta da situação e só sai de novo se ela não o recebeu.</li>
                     <li>Credenciais e webhooks de cada provedor ficam na aba Conexão, cifrados no banco.</li>
                 </ul>

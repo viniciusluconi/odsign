@@ -351,17 +351,26 @@ class SmsController extends Controller
     public function enableAll()
     {
         $n = 0;
-        foreach (array_keys(SmsActions::ACTIONS) as $key) {
+        $incomplete = [];
+        foreach (SmsActions::ACTIONS as $key => $def) {
             $a = SmsAction::firstOrNew(['action' => $key]);
-            if (! $a->exists || ! $a->active) {
-                $a->active = true;
-                $a->save();
-                $n++;
+            if ($a->exists && $a->active) {
+                continue;
             }
+            // Como em updateAction: sem o código ou o link no texto salvo, a mensagem não serviria a quem recebe.
+            if (array_diff($def['required'] ?? [], SmsText::variables($a->text()))) {
+                $incomplete[] = $def['label'];
+
+                continue;
+            }
+            $a->active = true;
+            $a->save();
+            $n++;
         }
         $this->sms->forget();
+        $done = $n ? "{$n} ação(ões) ligada(s) com o texto salvo." : ($incomplete ? 'Nenhuma ação foi ligada.' : 'Todas as ações já estavam ligadas.');
 
-        return back()->with('success', $n ? "{$n} ação(ões) ligada(s) com o texto padrão." : 'Todas as ações já estavam ligadas.');
+        return back()->with($incomplete ? 'error' : 'success', $done.($incomplete ? ' Falta o código ou o link no texto de: '.implode(', ', $incomplete).'.' : ''));
     }
 
     public function testAction(Request $request, string $action)

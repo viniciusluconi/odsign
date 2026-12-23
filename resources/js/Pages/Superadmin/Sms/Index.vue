@@ -83,11 +83,11 @@ const balanceCard = (key: string) => {
     return { value: providerBalance(p), detail: p.snapshot.fetched_at ? `${extra}atualizado ${relativeTime(p.snapshot.fetched_at)}` : 'ainda não consultado' };
 };
 const deliveredPct = computed(() => (props.kpis.month_total ? Math.round((props.kpis.delivered / props.kpis.month_total) * 100) : 0));
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 const monthDetail = computed(() => {
     const k = props.kpis;
     if (!k.month_total) return 'nenhum envio neste mês';
-    return `${plural(k.month_parts, 'parte', 'partes')} · ${deliveredPct.value}% entregues · ${plural(k.failed, 'falha', 'falhas')}${k.fallback ? ` · ${k.fallback} pela reserva` : ''}`;
+    return `${plural(k.month_parts, 'parte', 'partes')} · ${deliveredPct.value}% entregues · ${plural(k.failed, 'falha', 'falhas')}${k.fallback ? ` · ${k.fallback.toLocaleString('pt-BR')} pela reserva` : ''}`;
 });
 
 const refreshing = ref(false);

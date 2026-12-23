@@ -60,8 +60,8 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'digicert', group: 'proofs', name: 'DigiCert', title: 'Carimbo do tempo — DigiCert (reserva da FreeTSA)', description: 'Emite o carimbo do tempo quando a FreeTSA falha, com as mesmas conferências (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
-    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site. Desligado até a Política de privacidade 2.12.', icon: BarChart3 },
-    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Enviar com IA ou Preencher com IA. Desligada até o teste com documentos reais e o Acordo novo.', icon: Sparkles },
+    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -145,7 +145,7 @@ const OFF_IMPACT: Record<string, string> = {
     mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
     whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas.',
     whatsapp_qr: 'as mensagens do WhatsApp voltam a sair pela Cloud API da Meta (o número do QR Code continua conectado).',
-    smsmais: 'nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças.',
+    smsmais: 'nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças.',
     firebase_sms: 'os códigos da confirmação do celular e do token do signatário passam a sair pela SMS Mais.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
@@ -273,7 +273,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         <template v-if="current.type === 'asaas'">
                             <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" :error="credError('api_key')" />
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
-                                <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
+                                <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" placeholder="Selecione" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
                                 <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
                             </div>
                             <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" :error="credError('webhook_token')" />
@@ -284,7 +284,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
                         <template v-else-if="current.type === 'mail'">
-                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
+                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" placeholder="Selecione" class="sm:max-w-xs" :options="[{ value: 'hostinger', label: 'Hostinger (Mail API)' }, { value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
                             <template v-if="forms.mail.credentials.driver === 'hostinger'">
                                 <UiInput v-model="forms.mail.credentials.api_token" label="Token da Mail API" autocomplete="off" :error="credError('api_token')" help="No hPanel, em E-mails › Agentic mail › API, gere o token da caixa que envia." />
                                 <p class="text-sm text-on-surface-variant"><template v-if="mailAddress">Os e-mails saem por <b class="break-all">{{ mailAddress }}</b>. </template>O SMTP abaixo, quando preenchido, fica de reserva.</p>
@@ -297,7 +297,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3">
                                     <UiInput v-model="forms.mail.credentials.username" label="Usuário" />
                                     <UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" :error="credError('password')" />
-                                    <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
+                                    <UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" placeholder="Selecione" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" />
                                 </div>
                             </template>
                             <div v-else class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" :error="credError('key')" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" :error="credError('secret')" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
@@ -329,7 +329,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">
-                                Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Cobranças › Origem dos clientes, Identificadores de clique). Sai só o código do
+                                Só os marcos de quem chegou por um clique do Google Ads (gclid), até 90 dias depois do clique, com o identificador guardado (Aquisição › Identificadores de clique). Sai só o código do
                                 clique, o nome da conversão, a hora e o valor: nada de nome, e-mail ou celular. Deixe em branco o que não deve ir.
                             </p>
                             <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">

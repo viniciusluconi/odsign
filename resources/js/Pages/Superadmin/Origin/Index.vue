@@ -51,7 +51,6 @@ const props = defineProps<{
     conversions: { click_ids: boolean; destinations: { key: string; enabled: boolean; counts: Record<string, number> }[] };
 }>();
 
-// Identificadores de clique e Google Ads: ligar só depois de publicada a Política de privacidade 2.12.
 const DESTINATION: Record<string, string> = { google: 'Google Ads' };
 const countsLabel = (c: Record<string, number>) =>
     [
@@ -173,7 +172,7 @@ function saveSpend() {
                 <template #footer><UiButton type="submit" form="spend-form" variant="primary" :loading="spendForm.processing">Salvar gasto</UiButton></template>
             </UiCard>
 
-            <UiCard title="Identificadores de clique e Google Ads" description="Desligado até publicar a Política de privacidade 2.12 (docs/legal/privacidade-2.12.md).">
+            <UiCard title="Identificadores de clique e Google Ads" description="Ligam o cadastro ao anúncio de onde ele veio, como diz a Política de privacidade. Quem se opõe em Meu perfil não vai ao Google Ads.">
                 <UiSwitch
                     :model-value="conversions.click_ids"
                     :disabled="togglingIds"

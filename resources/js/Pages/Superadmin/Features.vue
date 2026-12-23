@@ -99,7 +99,7 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
         <StatGrid :columns="3">
             <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
-            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
+            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan.toLocaleString('pt-BR')} por plano · ${kpis.account.toLocaleString('pt-BR')} por conta`" />
         </StatGrid>
 
         <UiFilterBar :clearable="filtered" @clear="clearFilters">

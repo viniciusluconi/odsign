@@ -78,7 +78,7 @@ const connectionCard = computed(() => {
 });
 const sender = computed(() => props.connection.snapshot.numbers.find((n) => n.id === props.connection.phone_number_id));
 const deliveredPct = computed(() => (props.kpis.month_total ? Math.round((props.kpis.delivered / props.kpis.month_total) * 100) : 0));
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- modelos
 const drawer = ref(false);

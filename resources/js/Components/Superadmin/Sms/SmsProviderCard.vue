@@ -44,8 +44,8 @@ const fallbackReady = computed(() => !!props.other && props.other.configured && 
 const offText = computed(() => {
     const p = props.provider;
     if (p.env_available) return `As credenciais desta tela deixam de valer e os SMS da ${p.label} voltam a usar as credenciais do .env deste servidor.`;
-    if (fallbackReady.value) return `Sem a ${p.label} no .env deste servidor, todos os SMS (códigos do cadastro e de acesso, convites, lembretes e cobranças) passam a sair só pela ${props.other?.label}, sem reserva.`;
-    return `Sem a ${p.label} no .env deste servidor e sem outro provedor pronto, nenhum SMS da plataforma sai: códigos do cadastro e de acesso, convites, lembretes e cobranças, até você ligar de novo.`;
+    if (fallbackReady.value) return `Sem a ${p.label} no .env deste servidor, todos os SMS (códigos de acesso e de assinatura, convites, lembretes e cobranças) passam a sair só pela ${props.other?.label}, sem reserva.`;
+    return `Sem a ${p.label} no .env deste servidor e sem outro provedor pronto, nenhum SMS da plataforma sai: códigos de acesso e de assinatura, convites, lembretes e cobranças, até você ligar de novo.`;
 });
 // Desligar no painel para os envios desse provedor na hora: confirma com o impacto escrito.
 const { request: confirmRequest, ask } = useConfirm();

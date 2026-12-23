@@ -189,6 +189,24 @@ class SmsIntegrationTest extends TestCase
         $this->actingAs($user)->get(route('superadmin.sms.index'))->assertForbidden();
     }
 
+    public function test_turning_every_message_on_uses_the_saved_text_and_leaves_out_the_one_without_the_code(): void
+    {
+        $this->smsReady();
+        $this->actingAs(User::factory()->superadmin()->create());
+        SmsAction::query()->delete();
+        SmsAction::create(['action' => 'signing_code', 'active' => false, 'body' => 'Seu token chegou.']);
+        SmsAction::create(['action' => 'signing_invite', 'active' => false, 'body' => 'Assine em {{link}}']);
+        $n = count(SmsActions::ACTIONS) - 1;
+
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('error', "{$n} ação(ões) ligada(s) com o texto salvo. Falta o código ou o link no texto de: Código do signatário.");
+        $this->assertFalse(SmsAction::find('signing_code')->active);
+        $this->assertSame([true, 'Assine em {{link}}'], [SmsAction::find('signing_invite')->active, SmsAction::find('signing_invite')->body]);
+
+        $this->put(route('superadmin.sms.actions.update', 'signing_code'), ['active' => false, 'body' => 'Seu token: {{codigo}}']);
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success', '1 ação(ões) ligada(s) com o texto salvo.');
+        $this->post(route('superadmin.sms.actions.enable'))->assertSessionHas('success', 'Todas as ações já estavam ligadas.');
+    }
+
     // ---------------------------------------------------------------- webhook
 
     public function test_webhook_token_can_be_rotated_and_is_validated(): void
