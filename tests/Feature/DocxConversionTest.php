@@ -248,7 +248,7 @@ class DocxConversionTest extends TestCase
 
     public function test_the_converter_container_has_no_way_out(): void
     {
-        $service = fn (string $name, string $file = 'docker-compose.yml') => preg_match('/^  '.$name.':\\n((?:    .*\\n|\\n)+)/m', (string) file_get_contents(base_path($file)), $m) ? $m[1] : '';
+        $service = fn (string $name, string $file = 'docker-compose.yml') => preg_match('/^  '.$name.':(?: &\w+)?\\n((?:    .*\\n|\\n)+)/m', (string) file_get_contents(base_path($file)), $m) ? $m[1] : '';
         $converter = $service('gotenberg');
         $this->assertStringContainsString("    networks: [conversao]\n", $converter);
         $this->assertStringContainsString('LIBREOFFICE_DENY_PRIVATE_IPS: "true"', $converter);
@@ -259,6 +259,7 @@ class DocxConversionTest extends TestCase
         foreach (['app', 'queue', 'scheduler'] as $name) {
             $this->assertStringContainsString("    networks: [default, conversao]\n", $service($name), $name);
         }
+        $this->assertStringContainsString("    <<: *queue\n", $service('queue-fast'), 'a fila rápida herda as redes da outra');
         $this->assertStringNotContainsString('conversao', $service('postgres').$service('waha').$service('waf', 'docker-compose.override.yml'));
     }
 
