@@ -281,6 +281,31 @@ class OutboundWebhookTest extends TestCase
         $this->assertSame('Sem resposta do servidor (tempo limite de 7 s ou falha de conexão).', $d->fresh()->error);
     }
 
+    /** Quem recebe separa a repetição do evento novo pelo X-Delivery, e o contrato anuncia os cabeçalhos que a entrega manda. */
+    public function test_every_attempt_of_a_delivery_carries_the_same_id(): void
+    {
+        $this->useQueue();
+        $this->freezeTime();
+        $answers = [Http::response('', 500), new ConnectionException('cURL error 28'), Http::response('ok')];
+        $sent = [];
+        Http::fake(function (ClientRequest $r) use (&$answers, &$sent) {
+            $sent[] = $r;
+            $answer = array_shift($answers) ?? Http::response('ok');
+
+            return $answer instanceof \Throwable ? throw $answer : $answer;
+        });
+        $w = $this->webhook(User::factory()->create());
+        $first = $this->queued($w);
+        $this->workFor(2);
+        $second = $this->queued($w);
+        $this->work();
+
+        $this->assertNotNull($first->fresh()->delivered_at);
+        $this->assertSame([$first->id, $first->id, $first->id, $second->id], array_map(fn (ClientRequest $r) => (int) $r->header('X-Delivery')[0], $sent));
+        $contract = OpenApiSpec::document()['webhooks'][$second->event]['post']['parameters'];
+        $this->assertEqualsCanonicalizing(array_column($contract, 'name'), array_values(array_filter(array_keys($sent[3]->headers()), fn (string $h) => str_starts_with($h, 'X-'))));
+    }
+
     // ---------------------------------------------------------------- servidor que não responde
 
     /** O servidor de https://mudo.cliente.test: 'ok', 'erro' (HTTP 500) ou 'mudo' (10 s até o tempo limite). Os outros respondem na hora. */

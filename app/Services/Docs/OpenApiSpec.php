@@ -945,6 +945,7 @@ class OpenApiSpec
                 'description' => self::EVENT_DESCRIPTIONS[$event] ?? $event,
                 'parameters' => [
                     ['name' => 'X-Event', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => $event]],
+                    ['name' => 'X-Delivery', 'in' => 'header', 'required' => true, 'description' => 'Identificador da entrega, o mesmo em todas as tentativas dela: guarde os já processados para não tratar o mesmo evento duas vezes.', 'schema' => ['type' => 'string', 'example' => '48213']],
                     ['name' => 'X-Signature', 'in' => 'header', 'required' => true, 'description' => 'HMAC-SHA256 do corpo bruto com o segredo do webhook, em hexadecimal minúsculo (64 caracteres).', 'schema' => ['type' => 'string', 'pattern' => '^[0-9a-f]{64}$']],
                 ],
                 'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/WebhookEvent'], 'example' => self::exampleWebhook($event)]]],

@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Entrega um webhook assinado com HMAC-SHA256 do corpo enviado (cabeçalho X-Signature) e o evento em X-Event.
+ * Entrega um webhook assinado com HMAC-SHA256 do corpo enviado (cabeçalho X-Signature), o evento em X-Event e o id da
+ * entrega em X-Delivery, o mesmo em todas as tentativas, para quem recebe não processar o evento duas vezes.
  * Até 3 tentativas com backoff; entrega já feita, webhook excluído ou desligado não são (re)enviados.
  * Só envia para endereços públicos (OutboundUrl), sem seguir redirecionamentos.
  *
@@ -23,8 +24,8 @@ use Illuminate\Support\Facades\Log;
  * próprias tentativas; as outras para o mesmo endereço esperam uma pausa curta, e as das outras contas passam.
  *
  * Evento do aplicativo (entrega com oauth_connection_id): vai à URL de eventos do aplicativo conectado, assinado com o
- * segredo dos eventos dele, com o id da entrega em X-Delivery e o momento do envio em X-Timestamp. Aplicativo
- * desativado ou conexão desfeita não recebem mais nada, menos o próprio connection.revoked.
+ * segredo dos eventos dele, com o momento do envio em X-Timestamp. Aplicativo desativado ou conexão desfeita não
+ * recebem mais nada, menos o próprio connection.revoked.
  */
 class DeliverWebhook implements ShouldQueue
 {
@@ -94,7 +95,7 @@ class DeliverWebhook implements ShouldQueue
             $res = Http::timeout($timeout)
                 ->withoutRedirecting()
                 ->withOptions(OutboundUrl::pinOptions($url, $ips))
-                ->withHeaders(['X-Signature' => $signature, 'X-Event' => $delivery->event] + $headers)
+                ->withHeaders(['X-Signature' => $signature, 'X-Event' => $delivery->event, 'X-Delivery' => (string) $delivery->id] + $headers)
                 ->withBody($body, 'application/json')
                 ->post($url);
         } catch (\Throwable $e) {
@@ -140,7 +141,7 @@ class DeliverWebhook implements ShouldQueue
                 return null;
             }
 
-            return [$client->events_url, (string) $client->events_secret, ['X-Delivery' => (string) $delivery->id, 'X-Timestamp' => (string) now()->getTimestamp()]];
+            return [$client->events_url, (string) $client->events_secret, ['X-Timestamp' => (string) now()->getTimestamp()]];
         }
         $webhook = $delivery->webhook;
         // O teste manual (test.ping) vale também para webhook desligado.
