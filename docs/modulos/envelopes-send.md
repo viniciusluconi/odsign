@@ -252,6 +252,11 @@ conexão perde, fica na tela como a pessoa digitou, marcado e pendente, também 
 a ele. O campo de número aceita 1234,56, 1.234,56 e 1234.56, e o documento sai com o que foi digitado. O campo de texto não é
 controlado pelo Vue (`defaultValue`): o leitor desenha folhas enquanto a pessoa digita, e `:value` apagaria o texto pela metade.
 
+## Mensagem de quem enviou
+
+No topo da página de assinatura, a mensagem que passa de 6 linhas aparece recolhida, com **Ver mensagem inteira**
+(`SenderMessage.vue`, 23/12/2026): o documento fica perto, e o leitor de tela lê o texto todo.
+
 ## Links curtos da assinatura
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

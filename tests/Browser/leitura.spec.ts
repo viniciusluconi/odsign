@@ -15,6 +15,27 @@ test('mensagem com um link comprido: a página fica na largura do celular, com o
     await expect(signButton(page)).toBeInViewport({ ratio: 1 });
 });
 
+for (const [screen, where] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as const)
+    test(`${where}: a mensagem longa vem recolhida, e a curta não`, async ({ visit }) => {
+        const message = `Olá, tudo bem?\n${'Leia com calma cada cláusula do contrato antes de assinar.\n'.repeat(40)}Um abraço, Rita.`;
+        const page = await visit(screen);
+        await page.goto((await sendEnvelope({ attrs: { message } }))[0]);
+        const sheet = page.locator('[data-page="1"]');
+        const more = page.getByRole('button', { name: 'Ver mensagem inteira' });
+        await expect(more).toBeVisible();
+        await expect(sheet).toBeInViewport();
+        expect(await sideways(page)).toBe(0);
+        await more.click();
+        await expect(more).toHaveCount(0);
+        await expect(sheet).not.toBeInViewport();
+        await page.getByText('Um abraço, Rita.').scrollIntoViewIfNeeded();
+
+        await page.goto((await sendEnvelope({ attrs: { message: 'Olá! Segue o contrato.\nQualquer dúvida, é só responder.' } }))[0]);
+        await expect(page.getByText('Segue o contrato.')).toBeVisible();
+        await expect(sheet).toBeVisible();
+        await expect(more).toHaveCount(0);
+    });
+
 test('leitor de tela: o texto de cada página vem antes do botão Assinar', async ({ visit }) => {
     const [link] = await sendEnvelope({ documents: ['contrato-teste.pdf', 'digitalizado-fax-g4.pdf'] });
     const page = await visit(DESKTOP);

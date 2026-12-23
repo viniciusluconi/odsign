@@ -12,6 +12,7 @@ import TaxIdDialog from '@/Components/Signing/TaxIdDialog.vue';
 import SignerRequests from '@/Components/Signing/SignerRequests.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import RestartButton, { RESTART } from '@/Components/Signing/RestartButton.vue';
+import SenderMessage from '@/Components/Signing/SenderMessage.vue';
 import SigningGate from '@/Components/Signing/SigningGate.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -921,7 +922,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
-                    <p v-if="envelope.message" class="mt-3 border-l-2 border-outline-control pl-3 text-sm whitespace-pre-line text-on-surface-variant">{{ envelope.message }}</p>
+                    <SenderMessage v-if="envelope.message" :text="envelope.message" />
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
                     <p v-if="!consented && !barVisible" class="mt-3 text-xs text-on-surface-variant">
                         Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.

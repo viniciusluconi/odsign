@@ -95,6 +95,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Foto do documento pessoal ou selfie recusada 3 vezes seguidas: junto do Tentar de novo, a sugestão de fundo escuro e o nome e o e-mail de quem enviou; captura, molduras e passos sem mudança | `docs/modulos/auth-selfie.md`, `docs/modulos/auth-document.md` |
 | 23/12/2026 | Dicas da câmera: limpar a lente, documento sobre uma superfície escura e o que fotografar na frente e no verso de um passaporte | `docs/modulos/auth-document.md` |
 | 23/12/2026 | Assinatura na tela: o nome aparece só como texto, igual ao que sai no documento, com a orientação de pedir a correção a quem enviou; excluir um documento do rascunho pede confirmação | `docs/modulos/auth-document.md`, `docs/modulos/envelopes-send.md` |
+| 23/12/2026 | Excluir uma notificação e Excluir lidas pedem confirmação; na página de assinatura, a mensagem longa de quem enviou aparece recolhida, com Ver mensagem inteira | `docs/modulos/central-de-notificacoes.md`, `docs/modulos/envelopes-send.md` |
 
 ## Decisões substituídas
 
