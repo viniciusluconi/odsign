@@ -9,8 +9,9 @@ export function maskPhoneInput(value: string | null | undefined): string {
     if (raw.trim().startsWith('+')) return '+' + raw.replace(/[^\d ]/g, '').replace(/\s{2,}/g, ' ').trimStart().slice(0, 20);
     let d = raw.replace(/\D/g, '');
     // Colou com o 55 na frente (ex.: 5511987654321): mostra no formato nacional. No campo já com a máscara, "(55) 99123-4567" é
-    // o DDD 55: o dígito a mais é só ignorado, em vez de virar outro número.
-    if (d.length > 11 && d.startsWith('55') && !/^\(55\) \d{4}/.test(raw)) d = d.slice(2);
+    // o DDD 55: o dígito a mais é só ignorado, em vez de virar outro número. Tecla a tecla, 5511987654321 também passa por essa
+    // máscara, mas não como celular: "(55) 1198", ou "(55) 9198" nos DDDs de 91 a 99.
+    if (d.length > 11 && d.startsWith('55') && !/^\(55\) 9\d[0-8]\d/.test(raw)) d = d.slice(2);
     d = d.slice(0, 11);
     if (d.length <= 2) return d.length ? `(${d}` : '';
     const ddd = d.slice(0, 2);
