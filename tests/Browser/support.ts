@@ -60,6 +60,10 @@ export async function login(page: Page, email: string): Promise<void> {
 type Options = { expectedErrors: RegExp | null };
 type Fixtures = Options & { visit: (options?: BrowserContextOptions) => Promise<Page> };
 
+/** Cada pessoa vem da própria rede: os limites por endereço (entrar, código, fotos) não somam um teste com o outro. */
+let people = 0;
+const network = (): string => `10.${process.pid % 250}.${Math.floor(++people / 250)}.${people % 250}`;
+
 /**
  * `visit()` abre o navegador de mais uma pessoa. Nenhum pedido sai da máquina, e o teste falha se a página deixar erro no
  * console (arquivo bloqueado, exceção, pedido recusado), a não ser os de `expectedErrors`.
@@ -70,7 +74,7 @@ export const test = base.extend<Fixtures>({
         const contexts: BrowserContext[] = [];
         const errors: string[] = [];
         await use(async (options = PHONE) => {
-            const context = await browser.newContext({ ...contextOptions, baseURL: origin, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', ...options });
+            const context = await browser.newContext({ ...contextOptions, baseURL: origin, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', extraHTTPHeaders: { 'X-Forwarded-For': network() }, ...options });
             contexts.push(context);
             await context.route((url) => url.origin !== origin, (route) => (errors.push(`pedido para fora: ${route.request().url()}`), route.abort()));
             const page = await context.newPage();
