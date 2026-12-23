@@ -2,10 +2,13 @@
 
 namespace App\Jobs;
 
+use App\Models\Recipient;
 use App\Models\WhatsappMessage;
 use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\Qr\QrSender;
 use App\Services\WhatsApp\Qr\WahaException;
+use App\Support\Dates;
+use App\Support\Queues;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,6 +23,9 @@ use Illuminate\Queue\MaxAttemptsExceededException;
  * o sentido na espera não sai (QueuedNotices). Falhas de rede são tentadas
  * de novo (3 vezes), o envio sem resposta não, e o resto fica como "Falhou" em Envios com falha. O payload vai cifrado: leva
  * o texto completo, com o link pessoal.
+ *
+ * Os de um envio em massa (WhatsappMessage::$bulk) vão pela fila slow, com o ritmo e os limites deles (QrSender::bulkWait), e
+ * esperam BULK_WAIT_HOURS: com muitos convites, o que passa do limite do dia sai nos dias seguintes.
  */
 class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 {
@@ -27,6 +33,8 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 
     /** Quanto um aviso espera pelo número. */
     public const WAIT_HOURS = 24;
+
+    public const BULK_WAIT_HOURS = 24 * 14;
 
     public int $maxExceptions = 3;
 
@@ -38,11 +46,16 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
     protected const CORRECTION_WAIT = 300;
 
     /** @param  string|null  $notice  o que o aviso é, para a trilha (QueuedNotices) */
-    public function __construct(public int $messageId, public string $text, public ?string $notice = null) {}
+    public function __construct(public int $messageId, public string $text, public ?string $notice = null, public int $waitHours = self::WAIT_HOURS)
+    {
+        if ($waitHours === self::BULK_WAIT_HOURS) {
+            $this->onQueue(Queues::SLOW);
+        }
+    }
 
     public function retryUntil(): DateTimeInterface
     {
-        return now()->addHours(self::WAIT_HOURS);
+        return now()->addHours($this->waitHours);
     }
 
     public function handle(QrSender $sender): void
@@ -64,13 +77,25 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 
             return;
         }
+        // A fila síncrona (testes) não tem como esperar.
+        $waits = $this->job && ! $this->job instanceof SyncJob;
+        // Lembrete automático e aviso de prazo que esperaram a vez até a noite: saem de manhã (Dates::daytime).
+        if ($waits && in_array($notice, [QueuedNotices::SCHEDULED, QueuedNotices::EXPIRING], true) && ! Dates::isDaytime(now())) {
+            $this->release((int) ceil(now()->diffInSeconds(Dates::daytime(now()))) + random_int(0, 60));
+
+            return;
+        }
+        if ($waits && $message->bulk && $wait = $sender->bulkWait($message)) {
+            $this->release($wait);
+
+            return;
+        }
         if ($reason = $sender->blocked()) {
             $this->wait($message, $sender, $reason);
 
             return;
         }
-        // A fila síncrona (testes) não tem como esperar.
-        if ($this->job && ! $this->job instanceof SyncJob && $wait = $sender->claimTurn($message)) {
+        if ($waits && $wait = $sender->claimTurn($message)) {
             $this->release($wait);
 
             return;
@@ -92,19 +117,23 @@ class SendWhatsAppQrMessage implements ShouldBeEncrypted, ShouldQueue
 
             return;
         }
+        // O convite de um envio em massa pode sair dias depois do envelope: os lembretes contam de quando ele saiu.
+        if ($message->bulk && $message->action === 'signing_invite') {
+            Recipient::whereKey($message->recipient_id)->update(['sent_at' => now()]);
+        }
         $notices->left($message, $notice);
     }
 
     /** O número parou: o aviso volta para a fila ou, se ele só volta depois do prazo do aviso, falha agora, e não daqui a dias. */
     protected function wait(WhatsappMessage $message, QrSender $sender, string $reason): void
     {
-        if ($sender->stoppedPast($message->created_at->copy()->addHours(self::WAIT_HOURS))) {
+        if ($sender->stoppedPast($message->created_at->copy()->addHours($message->bulk ? self::BULK_WAIT_HOURS : self::WAIT_HOURS))) {
             $message->update(['status' => 'failed', 'failed_at' => now(), 'error' => $reason]);
 
             return;
         }
         $message->update(['error' => $reason]);
-        $this->release($sender->retryIn());
+        $this->release($sender->retryIn() + ($message->bulk ? $sender->bulkAhead($message) : 0));
     }
 
     public function failed(?\Throwable $e): void

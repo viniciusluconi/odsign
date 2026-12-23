@@ -35,6 +35,10 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   (22/12/2026, `Recipient::repeatToken`).
 - Teto: `reminder_max` (3, sem tela para mudar) **por vez na ordem**. A contagem recomeça quando chega a vez da próxima
   ordem e quando as correções são enviadas; o reenvio só reinicia o relógio, não a contagem.
+- **Das 8h às 20h de Brasília** (23/12/2026, `Dates::daytime`): os lembretes automáticos e o aviso "Expira em breve" que cairiam
+  fora desse horário saem na primeira execução da manhã, uma vez só, também os que esperavam a vez na fila do WhatsApp por QR Code.
+  Conclusão e fim do prazo seguem a qualquer hora, e o Lembrar e o Reenviar, na hora. No dia em que o aviso de prazo sai, às 9h, o
+  lembrete das 8h dá lugar a ele.
 - O aviso "Expira em breve" sai às 9h de Brasília, tantos dias antes do prazo quanto diz **Avisar antes**, e nunca a quem foi
   convidado nesse dia ou depois, porque o convite já diz a data (23/12/2026).
 - O aviso "Expira em breve" vale como lembrete daquele ciclo (`last_reminder_at`), sem segundo e-mail, e não conta no
@@ -57,7 +61,7 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
 - `tests/Feature/RemindersTest.php`: teto por vez, a próxima ordem com os próprios lembretes, correções enviadas
   reiniciando o teto, funcionalidade desligada para o remetente (e religada), opção desligada no envelope, cadeado e
   teto em Preparar, validação dos dias em Preparar, padrões da conta (validação, uso no rascunho novo e só
-  administradores).
+  administradores), horário das 8h às 20h.
 - `tests/Feature/MailNotificationTest.php`: uma vez por execução, respeitando a ordem, link válido, prazo inicial
   depois do convite da próxima ordem e do reenvio, aviso de expiração como lembrete do ciclo.
 - `tests/Feature/EnvelopeFlowTest.php::test_reminders_and_expiration_command`, `tests/Feature/EnvelopeUxTest.php`

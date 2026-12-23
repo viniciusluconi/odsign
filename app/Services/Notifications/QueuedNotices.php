@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Jobs\SendWhatsAppQrMessage;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Payment;
@@ -141,8 +142,11 @@ class QueuedNotices
      */
     protected function waiting(string $model, Recipient $r): Builder
     {
-        // Um dia é o máximo que um aviso espera pelo número: registro mais velho perdeu o job e não segura os seguintes.
-        return $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)->where('created_at', '>=', now()->subHours(25));
+        // Um dia é o máximo que um aviso espera pelo número (os de um envio em massa, duas semanas): registro mais velho perdeu o
+        // job e não segura os seguintes.
+        return $model::where('envelope_id', $r->envelope_id)->where('recipient_id', $r->id)->where('status', 'queued')->whereIn('action', self::ASKS)
+            ->where(fn ($q) => $q->where('created_at', '>=', now()->subHours(25))
+                ->when($model === WhatsappMessage::class, fn ($q) => $q->orWhere(fn ($b) => $b->where('bulk', true)->where('created_at', '>=', now()->subHours(SendWhatsAppQrMessage::BULK_WAIT_HOURS + 1)))));
     }
 
     // ---------------------------------------------------------------- antes de sair

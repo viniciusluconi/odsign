@@ -14,7 +14,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Firebase (códigos por SMS no site; tipo `firebase_sms`, em Superadmin › SMS › Conexão) | chave da API Web, ID do projeto e ID do app Web (valores públicos do SDK) | confere a chave no Firebase e o domínio do app entre os autorizados |
 | GitHub (código-fonte) | token fine-grained (Contents: leitura; o painel só faz o `git fetch`), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
-| DigiCert (reserva do carimbo do tempo) | nenhum (só ativar; age só quando a FreeTSA falha) | o mesmo teste, na própria DigiCert |
+| DigiCert (reserva do carimbo do tempo) | nenhum (só ativar; age quando a FreeTSA falha ou está desligada) | o mesmo teste, na própria DigiCert |
 | Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web (e, para o app do iPhone, o Client ID de um cliente do tipo iOS); a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
 | Apple (Iniciar sessão com a Apple no app do iPhone; tipo `apple`) | Team ID (vazio = `IOS_TEAM_ID`), Key ID e a chave .p8 com o serviço Sign in with Apple ([`modulos/app-login.md`](modulos/app-login.md)) | troca um código inválido em `appleid.apple.com/auth/token` com o client_secret assinado: `invalid_grant` = chave aceita, `invalid_client` = recusada |
 | Google Ads (conversões; tipo `google_ads`) | nomes das conversões e a senha do arquivo de importação ([`modulos/medicao-e-atribuicao.md`](modulos/medicao-e-atribuicao.md)) | — |
@@ -43,7 +43,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 - Detalhes, regras e registro de integridade: [integracoes/mail.md](integracoes/mail.md).
 
 ## Webhooks de saída
-Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|delivered|signed|declined`. Corpo JSON assinado com HMAC-SHA256 (`X-Signature`), evento em `X-Event` e id da entrega em `X-Delivery` (o mesmo em todas as tentativas), 3 tentativas com backoff, histórico de entregas por webhook.
+Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|delivered|signed|declined`. Corpo JSON assinado com HMAC-SHA256 (`X-Signature`), evento em `X-Event` e id da entrega em `X-Delivery` (o mesmo em todas as tentativas), tentativas por 6 horas com intervalos crescentes e aviso no sino do administrador, histórico de entregas por webhook.
 - Cada webhook só recebe eventos da própria conta e só os marcados; segredo exibido uma vez ao criar (cifrado, nunca listado).
 - URLs só `http/https` públicas (sem localhost, IPs privados, metadados de nuvem), conferidas no cadastro e em cada entrega; redirecionamentos não são seguidos.
 - Excluir é definitivo (02/12/2026), com confirmação antes, e leva as entregas do webhook; o botão Testar envia um `test.ping` assinado (até 10 por minuto).

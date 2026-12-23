@@ -7,7 +7,7 @@
  *   php tests/Browser/conta.php '<json>'   devolve em JSON o e-mail do administrador e os ids do envio em massa e dos planos
  *
  * O JSON, com tudo opcional: {"user": {...}, "account": {...}, "plan": "Business", "subscription": {...}, "payments": [{...}],
- * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "..."},
+ * "contacts": ["Nome", ...], "users": 30, "notifications": 600, "envelopes": 1200, "templates": 30, "batch": {"name": "...", "rows": 60, "error": "...", "whatsapp": 12},
  * "rewards": 1}.
  */
 
@@ -23,6 +23,7 @@ use App\Models\Referral;
 use App\Models\ReferralReward;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
 use App\Support\Dates;
 use Illuminate\Contracts\Console\Kernel;
@@ -84,6 +85,13 @@ if ($b = $o['batch'] ?? null) {
     foreach (range(1, $b['rows'] ?? 1) as $line) {
         $batch->rows()->forceCreate(['envelope_batch_id' => $batch->id, 'line' => $line + 1, 'status' => 'failed', 'error' => $b['error'] ?? 'O e-mail não é válido.',
             'data' => ['people' => [['role' => 'Cliente', 'name' => "Pessoa {$line}", 'email' => "pessoa{$line}@example.com", 'channel' => 'email']]]]);
+    }
+    // Convites do lote que ainda esperam na fila do WhatsApp por QR Code.
+    if ($waiting = $b['whatsapp'] ?? 0) {
+        $env = Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $account->id, 'sender_id' => $admin->id, 'subject' => $b['name'], 'status' => 'sent', 'sent_at' => now(), 'batch_id' => $batch->id]);
+        foreach (range(1, $waiting) as $i) {
+            WhatsappMessage::create(['account_id' => $account->id, 'envelope_id' => $env->id, 'action' => 'signing_invite', 'provider' => 'qr', 'bulk' => true, 'to' => '5511900000000', 'status' => 'queued']);
+        }
     }
     $out['lote'] = $batch->id;
 }

@@ -14,8 +14,8 @@ use App\Services\Storage\DocumentStorage;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Carimbo do tempo sobre o contrato final já gravado: pela FreeTSA e, quando ela falha, pela DigiCert (a reserva, se
- * ligada). Sempre lê os bytes publicados (final_document_path)
+ * Carimbo do tempo sobre o contrato final já gravado: pela FreeTSA e, quando ela falha ou está desligada, pela
+ * DigiCert (a reserva, se ligada). Sempre lê os bytes publicados (final_document_path)
  * e confere que o SHA-256 deles é o registrado no envelope e na prova antes de pedir o carimbo: nenhuma
  * retentativa carimba outra versão. A data do carimbo é a genTime informada pela autoridade (hora real da emissão,
  * mesmo quando o pedido sai horas depois da conclusão).
@@ -24,7 +24,13 @@ class TimestampService
 {
     public function __construct(protected FreeTsa $primary, protected DigiCert $reserve, protected DocumentStorage $storage, protected AuditLogger $audit) {}
 
+    /** Com ao menos uma das duas autoridades ligada, há carimbo. */
     public static function enabled(): bool
+    {
+        return self::primaryEnabled() || self::reserveEnabled();
+    }
+
+    protected static function primaryEnabled(): bool
     {
         return (bool) Integration::active(FreeTsa::KEY);
     }
@@ -35,13 +41,16 @@ class TimestampService
     }
 
     /**
-     * Carimbo da FreeTSA ou, em qualquer falha dela, da reserva ligada. Com as duas falhando, vale tentar de novo se uma
+     * Carimbo da FreeTSA ou, com ela desligada ou em qualquer falha dela, da reserva ligada. Com as duas falhando, vale tentar de novo se uma
      * das falhas for passageira.
      *
      * @return array{request: string, token: TimestampToken, authority: TimestampAuthority}
      */
     protected function stamp(string $digest): array
     {
+        if (! self::primaryEnabled()) {
+            return $this->reserve->stamp($digest) + ['authority' => $this->reserve];
+        }
         try {
             return $this->primary->stamp($digest) + ['authority' => $this->primary];
         } catch (ProofException $e) {

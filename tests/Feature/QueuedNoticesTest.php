@@ -135,6 +135,7 @@ class QueuedNoticesTest extends TestCase
     /** Cinco dias de fila parada com o agendador rodando: a pessoa recebe um aviso, não um por dia. */
     public function test_notices_that_piled_up_do_not_arrive_all_at_once(): void
     {
+        $this->startInTheMorning();
         $this->hostingerMail();
         Http::fake(['api.mail.hostinger.com/*' => Http::response(null, 204)]);
         $this->whatsappReady();
@@ -177,6 +178,7 @@ class QueuedNoticesTest extends TestCase
     /** E-mail e celular na mesma pessoa (API): o lembrete sai pelos dois, e a trilha diz cada um. */
     public function test_person_with_both_channels_gets_both(): void
     {
+        $this->startInTheMorning();
         $this->hostingerMail();
         Http::fake(['api.mail.hostinger.com/*' => Http::response(null, 204)]);
         $this->whatsappReady();

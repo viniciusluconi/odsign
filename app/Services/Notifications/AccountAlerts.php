@@ -8,6 +8,8 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\Webhook;
+use App\Models\WebhookDelivery;
 use App\Services\Notifier;
 use App\Support\Dates;
 use App\Support\EnvelopeQuota;
@@ -40,6 +42,18 @@ class AccountAlerts
                 $this->center->send($this->admins($account), 'plan.limit_reached', $data, 'account', $account->id, "limit:100:{$ym}", once: true);
             } elseif ($used >= (int) ceil($limit * 0.8)) {
                 $this->center->send($this->admins($account), 'plan.limit_warning', $data, 'account', $account->id, "limit:80:{$ym}", once: true);
+            }
+        });
+    }
+
+    /** Um evento não chegou ao webhook da conta, depois de todas as tentativas (DeliverWebhook): um aviso por webhook e dia. */
+    public function webhookFailed(Webhook $webhook, WebhookDelivery $delivery): void
+    {
+        NotificationCenter::safely(function () use ($webhook, $delivery) {
+            if ($account = Account::find($webhook->account_id)) {
+                $this->center->send($this->admins($account), 'account.webhook_failed', [
+                    'host' => (string) parse_url($webhook->url, PHP_URL_HOST), 'event' => $delivery->event, 'error' => $delivery->error,
+                ], 'webhook', $webhook->id, "webhook:{$webhook->id}:".Dates::today(), once: true);
             }
         });
     }

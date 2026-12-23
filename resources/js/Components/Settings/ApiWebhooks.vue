@@ -176,7 +176,7 @@ const links = computed(() =>
                         <dd class="text-on-surface-variant">o HMAC-SHA256 do corpo, calculado com o segredo do webhook.</dd>
                     </div>
                 </dl>
-                <p class="text-on-surface-variant">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida: são até 3 tentativas.</p>
+                <p class="text-on-surface-variant">Responda com um código 2xx em até {{ timeout }} segundos. Sem isso, a entrega é repetida por 6 horas, com intervalos cada vez maiores. Se ela não chegar, os administradores da conta recebem um aviso no sino.</p>
                 <p class="text-on-surface-variant"><b class="font-medium text-on-surface">Testar</b> envia na hora um evento <code>test.ping</code>, assinado da mesma forma, e mostra o resultado.</p>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>

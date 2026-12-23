@@ -282,6 +282,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminders_and_expiration_warning_are_sent_once_to_current_signers(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -313,6 +314,7 @@ class MailNotificationTest extends TestCase
 
     public function test_reminder_waits_for_the_latest_invitation_of_the_current_order_and_resend(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [
             ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
@@ -355,6 +357,7 @@ class MailNotificationTest extends TestCase
 
     public function test_expiration_warning_does_not_replace_an_invitation_sent_inside_the_warning_window(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
             settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => 2, 'expire_warn_days' => 3]);

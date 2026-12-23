@@ -431,6 +431,7 @@ class EnvelopeLifecycleTest extends TestCase
 
     public function test_one_broken_envelope_does_not_stop_the_routine_nor_repeats_reminders(): void
     {
+        $this->startInTheMorning();
         $settings = ['reminder_enabled' => true, 'reminder_delay_days' => 1, 'reminder_frequency_days' => 2, 'expire_enabled' => true, 'expire_after_days' => 30];
         $broken = $this->sent(User::factory()->create(), [$this->person('Associação', 'associacao@teste.test')], $settings);
         $this->sent(User::factory()->create(), [$this->person('Bruno', 'bruno@teste.test')], $settings);

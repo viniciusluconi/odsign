@@ -59,6 +59,8 @@ class NotificationCatalog
             'label' => 'Prazo acabando', 'description' => 'Quando os destinatários recebem o aviso de que o prazo do envelope está acabando.'],
         'envelope.expired' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Clock', 'tone' => 'warning',
             'label' => 'Envelope expirado', 'description' => 'O prazo acabou sem todas as assinaturas.'],
+        'envelope.correction_waiting' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'FilePen', 'tone' => 'warning',
+            'label' => 'Correção parada', 'description' => 'Quando um envelope seu fica 2 dias em correção. Enquanto as correções não são enviadas, ninguém consegue assinar.'],
         'envelope.voided' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
         'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
@@ -79,6 +81,8 @@ class NotificationCatalog
             'label' => 'Aplicativo conectado', 'description' => 'Quando outro administrador conecta um aplicativo à conta, pelo botão Conectar do próprio aplicativo. A lista fica em Configurações › API e automações › Aplicativos conectados.'],
         'account.app_disconnected' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'warning',
             'label' => 'Aplicativo desconectado', 'description' => 'Quando um aplicativo deixa de ter acesso à conta: desconectado por um administrador, pelo próprio aplicativo ou por segurança.'],
+        'account.webhook_failed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Plug', 'tone' => 'danger',
+            'label' => 'Webhook sem resposta', 'description' => 'Quando um evento não chega ao seu sistema depois de 6 horas de tentativas. No máximo um aviso por dia para cada webhook.'],
         'account.legal_changed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Info', 'tone' => 'accent', 'locked' => true,
             'label' => 'Mudança na Política de privacidade', 'description' => 'Mudanças relevantes na Política de privacidade e no Acordo de tratamento de dados. Aviso obrigatório.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
@@ -309,6 +313,11 @@ class NotificationCatalog
                 'body' => ($pending ? "Não concluíram: {$pending}. " : '').'Para enviar de novo, faça uma cópia do envelope.',
                 'url' => $envelopeUrl,
             ],
+            'envelope.correction_waiting' => [
+                'title' => "A correção de {$doc} ainda não foi enviada",
+                'body' => 'Em correção desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '2 dias').'. Até você enviar as correções, ninguém consegue assinar.',
+                'url' => $envelopeUrl,
+            ],
             'envelope.voided' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um administrador')." anulou {$doc}",
@@ -329,6 +338,11 @@ class NotificationCatalog
                 'title' => ($v['by'] ?? 'Um administrador').' conectou o aplicativo '.($v['app'] ?? ''),
                 'body' => 'Ele age em nome de quem autorizou, só com as permissões aceitas. Para tirar o acesso, use Desconectar.',
                 'url' => self::path('settings.api', ['tab' => 'aplicativos']),
+            ],
+            'account.webhook_failed' => [
+                'title' => 'Um evento não chegou a '.($v['host'] ?? 'um webhook'),
+                'body' => 'O '.($v['event'] ?? 'evento').' não foi recebido em 6 horas de tentativas. '.self::sentence((string) ($v['error'] ?? 'Sem resposta do servidor')).' Os próximos eventos continuam saindo.',
+                'url' => self::path('settings.api', ['tab' => 'webhooks']),
             ],
             'account.app_disconnected' => [
                 'actor' => $v['by'] ?? null,
@@ -597,7 +611,7 @@ class NotificationCatalog
         // Avisos gravados antes de 22/12/2026 só diziam se era a cota.
         $problem = $v['problem'] ?? (empty($v['quota']) ? 'service' : 'quota');
         if ($problem === 'waiting') {
-            $stopped = self::stopped($v['channel'] ?? '');
+            $stopped = self::stopped($v['channel'] ?? '', ! empty($v['bulk']));
 
             return ! empty($v['batch'])
                 ? ['title' => 'Os convites do envio em massa “'.self::clip((string) $v['batch'], 90).'” ainda não saíram', 'body' => $stopped, 'url' => $subjectId ? self::path('batches.show', $subjectId) : null]
@@ -647,10 +661,10 @@ class NotificationCatalog
         return ['actor' => $account, 'title' => $title, 'body' => $body, 'url' => self::path('superadmin.integrations.index', ['tab' => 'asaas'])];
     }
 
-    /** O canal parado, com o aviso esperando na fila. */
-    protected static function stopped(string $channel): string
+    /** O canal parado, com o aviso esperando na fila (os de um envio em massa pelo QR Code esperam bem mais: SendWhatsAppQrMessage). */
+    protected static function stopped(string $channel, bool $bulk = false): string
     {
-        return 'O envio por '.self::channel($channel).' está parado. A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.';
+        return 'O envio por '.self::channel($channel).' está parado. '.($bulk ? 'Os convites saem sozinhos, aos poucos, quando ele voltar.' : 'A mensagem sai sozinha se ele voltar em até '.SendWhatsAppQrMessage::WAIT_HOURS.' horas.');
     }
 
     /**

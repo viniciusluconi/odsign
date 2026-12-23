@@ -179,6 +179,18 @@ test('envio em massa: a janela pesquisa entre muitos modelos, e as linhas vêm e
     await expect(page.locator('tbody tr').first()).toContainText('Pessoa 1');
 });
 
+test('envio em massa: a tela do lote diz quantos convites do WhatsApp ainda vão sair, no celular e no computador', async ({ visit }) => {
+    for (const device of [PHONE, DESKTOP]) {
+        const page = await visit(device);
+        const { lote } = await enter(page, { batch: { name: LONG_NAMES[2], whatsapp: 12 } }, '/envios-em-massa');
+        await textSize(page, 2);
+        await open(page, `/envios-em-massa/${lote}`);
+        const notice = page.getByText('Faltam sair 12 convites pelo WhatsApp. Eles vão aos poucos: até 30 por hora e 200 por dia. O que passar disso sai no dia seguinte. Não precisa enviar de novo.');
+        await expect(notice).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+});
+
 test('Relatórios com o ponto do milhar, e o exemplo do webhook é aceito pelo campo', async ({ visit }) => {
     const page = await visit(DESKTOP);
     await enter(page, { plan: 'Corporate', envelopes: 1234 }, '/relatorios');

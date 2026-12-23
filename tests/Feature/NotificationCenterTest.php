@@ -286,6 +286,7 @@ class NotificationCenterTest extends TestCase
 
     public function test_expiring_and_expired_reach_the_sender(): void
     {
+        $this->startInTheMorning();
         $sender = User::factory()->create();
         $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')], ['expire_enabled' => true, 'expire_after_days' => 5, 'expire_warn_days' => 2]);
         $this->assertNotNull($env->fresh()->expires_at);
@@ -860,5 +861,27 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(['Ana', 'Beto'], $merged['actors']);
         $this->assertFalse($merged['viewer']);
         $this->assertSame(2, $merged['count']);
+    }
+
+    /** Decisão de 23/12/2026: sem quem enviou, os avisos do envelope ficam com o administrador ativo mais antigo da conta. */
+    public function test_when_the_sender_lost_access_the_oldest_admin_follows_the_envelope(): void
+    {
+        $gone = User::factory()->create(['status' => 'blocked']);
+        $account = $gone->account_id;
+        $oldest = User::factory()->create(['account_id' => $account]);
+        User::factory()->create(['account_id' => $account]);
+        $stranger = User::factory()->create();
+        $bell = fn () => UserNotification::where('type', 'envelope.viewed')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        foreach ([['status' => 'blocked'], ['account_id' => $stranger->account_id]] as $i => $change) {
+            $sender = User::factory()->role('sender')->create(['account_id' => $account]);
+            $env = $this->sendEnvelope($sender, [$this->signer('Ana', "ana{$i}@externo.test")]);
+            $sender->forceFill($change)->save();
+            $this->open($env->recipients[0]);
+            $this->assertSame(array_fill(0, $i + 1, $oldest->id), $bell());
+        }
+        // Ativo na conta, é ele quem recebe.
+        $sender = User::factory()->role('sender')->create(['account_id' => $account]);
+        $this->open($this->sendEnvelope($sender, [$this->signer('Ana', 'ana@externo.test')])->recipients[0]);
+        $this->assertSame([$oldest->id, $oldest->id, $sender->id], $bell());
     }
 }

@@ -957,7 +957,7 @@ class OpenApiSpec
                 ],
                 'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/WebhookEvent'], 'example' => self::exampleWebhook($event)]]],
                 'responses' => [
-                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa (até 3: na hora, ~10 s e ~1 min depois). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, por até 30 minutos.'],
+                    '2XX' => ['description' => 'Recebido. Responda em poucos segundos; qualquer outro código, redirecionamento ou falta de resposta gera nova tentativa, por 6 horas e com intervalos crescentes (10 s, 1 min, 5 min, 15 min, 30 min, 1 h e 2 h). Sem resposta, os eventos seguintes para o mesmo endereço esperam o seu servidor voltar, também por até 6 horas. O evento que não chega nesse prazo não é mais enviado, e os administradores da conta são avisados no aplicativo.'],
                 ],
             ]];
         }

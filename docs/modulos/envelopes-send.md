@@ -44,6 +44,8 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   prorrogado na correção vale para o link que a pessoa já tem. Anulado ou expirado, ele abre a página com a situação e sem
   acesso ao documento (`SigningService::showsDocument`): quem recebe pelo celular não tem outro aviso. Concluído, vale 30
   dias (`CompletionService::LINK_DAYS`; o e-mail diz até quando) e depois diz a quem pedir a cópia.
+- **Correção esquecida** (23/12/2026): enquanto as correções não são enviadas, ninguém assina e o envelope não expira nem lembra
+  ninguém. Depois de 2 dias, quem enviou recebe um aviso no sino, uma vez por correção (`envelope.correction_waiting`).
 - **Correção** (22/12/2026): trocar, incluir, retirar ou reordenar documento fica na trilha e impede desistir da correção.
   Outra pessoa no mesmo cartão (nome, e-mail, celular, forma de envio, tipo ou ordem diferentes) começa do zero: aceite do
   termo, desenho, rubrica, o que digitou nos campos, CPF, fotos e anexos são de quem estava antes. O valor, a data e a cidade

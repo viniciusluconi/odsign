@@ -8,16 +8,19 @@ use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\FeatureManager;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\WebhookDispatcher;
 use App\Support\OutboundUrl;
 use App\Support\Queues;
 use App\Support\Tenant;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -260,12 +263,67 @@ class OutboundWebhookTest extends TestCase
         $this->assertNull($d->delivered_at);
         $this->assertSame(1, $d->attempts);
 
-        // Última tentativa: fica registrada, sem nova liberação na fila.
+        // Última tentativa, no fim das 6 horas: fica registrada, sem nova liberação na fila.
+        $this->travel(DeliverWebhook::GIVE_UP_HOURS)->hours();
         $last = (new DeliverWebhook($d->id))->withFakeQueueInteractions();
         $last->job->attempts = 3;
         $last->handle();
         $last->assertNotReleased();
         $this->assertSame(2, $d->fresh()->attempts);
+    }
+
+    /** Decisão de 23/12/2026: um sistema fora do ar por algumas horas ainda recebe o evento, e o administrador sabe do que não chegou. */
+    public function test_a_failed_delivery_is_retried_for_six_hours_and_then_the_admins_are_told(): void
+    {
+        $down = $this->withServer();
+        $this->server = 'erro';
+        $admin = User::firstWhere('account_id', $down->account_id);
+        $sender = User::factory()->role('sender')->create(['account_id' => $down->account_id]);
+        $start = now()->getTimestamp();
+        [$lost, $late] = [$this->queued($down), null];
+        $at = [];
+        while ($next = DB::table('jobs')->min('available_at')) {
+            $this->travelTo(Carbon::createFromTimestamp(max((int) $next, now()->getTimestamp())));
+            $this->work();
+            $at[] = now()->getTimestamp() - $start;
+            if (count($at) === 8) {
+                $this->assertSame(0, UserNotification::count(), 'nenhum aviso enquanto ainda tenta');
+                $late = $this->queued($down);
+                $this->work();
+            }
+            $this->server = $lost->fresh()->attempts >= 9 ? 'ok' : 'erro';
+        }
+        $this->assertSame([0, 10, 70, 370, 1270, 3070, 6670, 13870], array_slice($at, 0, 8));
+        $this->assertSame([9, 'HTTP 500', null], [$lost->fresh()->attempts, $lost->fresh()->error, $lost->fresh()->delivered_at]);
+        $this->assertSame(6 * 3600, $lost->fresh()->updated_at->getTimestamp() - $start);
+        $this->assertNotNull($late->fresh()->delivered_at, 'o seguinte chegou quando o servidor voltou');
+        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
+
+        $notice = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->sole());
+        $this->assertSame(['Um evento não chegou a mudo.cliente.test', 'O envelope.completed não foi recebido em 6 horas de tentativas. HTTP 500. Os próximos eventos continuam saindo.', route('settings.api', ['tab' => 'webhooks'], false)], [$notice['title'], $notice['body'], $notice['url']]);
+        $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count());
+        // Muitos eventos perdidos no mesmo dia: um aviso só.
+        (new DeliverWebhook($this->delivery($down)->id))->failed(null);
+        $this->assertSame(1, UserNotification::count());
+        $this->travel(1)->days();
+        (new DeliverWebhook($this->delivery($down)->id))->failed(null);
+        $this->assertSame(2, UserNotification::count());
+    }
+
+    /** Trabalho da versão anterior, com o limite de 3 tentativas gravado nele: segue pelas 6 horas, sem cair em failed_jobs. */
+    public function test_a_job_with_the_old_limit_of_attempts_goes_on(): void
+    {
+        $down = $this->withServer();
+        $this->server = 'erro';
+        $d = $this->queued($down);
+        $row = DB::table('jobs')->sole();
+        DB::table('jobs')->update(['payload' => json_encode(['maxTries' => 3] + json_decode($row->payload, true))]);
+        $this->workFor(8);
+        $this->server = 'ok';
+        $this->travel(15)->minutes();
+        $this->work();
+        $this->assertNotNull($d->fresh()->delivered_at);
+        $this->assertSame([5, 0], [$d->fresh()->attempts, DB::table('failed_jobs')->count()]);
     }
 
     public function test_connection_failure_gives_a_clear_message_and_retries(): void
@@ -380,14 +438,12 @@ class OutboundWebhookTest extends TestCase
         $this->work();
         $this->assertSame([3, 3], [$this->calls, $waiting[0]->fresh()->attempts]);
 
-        // Cinco minutos depois ele volta: o que esperava chega, e só se perdeu o que gastou as 3 tentativas.
+        // Cinco minutos depois ele volta: tudo o que esperava chega, e nada se perde.
         $this->workFor(5);
         $this->assertLessThanOrEqual(12, $this->calls);
         $this->server = 'ok';
-        $this->workFor(2);
-        [$arrived, $lost] = $waiting->map->fresh()->partition(fn (WebhookDelivery $d) => $d->delivered_at);
-        $this->assertGreaterThanOrEqual(16, $arrived->count());
-        $this->assertSame([3], $lost->pluck('attempts')->unique()->values()->all());
+        $this->workFor(10);
+        $this->assertSame(20, $waiting->map->fresh()->filter(fn (WebhookDelivery $d) => $d->delivered_at)->count());
         $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
     }
 
@@ -424,15 +480,21 @@ class OutboundWebhookTest extends TestCase
     public function test_waiting_for_a_silent_server_has_an_end(): void
     {
         $mute = $this->withServer();
-        $deliveries = collect(range(1, 20))->map(fn () => $this->queued($mute));
-        $this->workFor(35);
-        $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
-        $this->assertLessThan(60, $this->calls, 'as 20 entregas dariam 60 pedidos');
+        $deliveries = collect(range(1, 6))->map(fn () => $this->queued($mute));
+        $start = now()->getTimestamp();
+        while ($next = DB::table('jobs')->min('available_at')) {
+            $this->travelTo(Carbon::createFromTimestamp(max((int) $next, now()->getTimestamp())));
+            $this->work();
+        }
+        $this->assertLessThan(7 * 3600, now()->getTimestamp() - $start);
+        $this->assertSame(0, DB::table('failed_jobs')->count());
+        $this->assertLessThan(54, $this->calls, 'as 6 entregas dariam 54 pedidos: um por pausa, que cresce até 15 minutos');
+        $this->assertSame(1, UserNotification::count(), 'um aviso só ao administrador');
         foreach ($deliveries->map->fresh() as $d) {
-            $this->assertContains($d->attempts, [0, 3]);
             $this->assertSame($d->attempts ? 'Sem resposta do servidor (tempo limite de 10 s ou falha de conexão).' : 'O servidor não respondeu às entregas anteriores, e esta não foi enviada.', $d->error);
         }
 
+        $this->travel(15)->minutes(); // o fim da última pausa
         // O botão Testar chama na hora, e a resposta acaba com a pausa para os eventos novos.
         [$first, $second] = [$this->queued($mute), $this->queued($mute)];
         $this->work();

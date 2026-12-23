@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Integration;
 use App\Models\WhatsappMessage;
+use App\Services\Notifications\QueuedNotices;
 use App\Services\WhatsApp\Qr\QrConnection;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Dates;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -119,5 +121,16 @@ class WhatsAppQrPaceTest extends TestCase
         [$gaps, $order] = $this->drain();
         $this->assertCount(40, $order);
         $this->assertGreaterThanOrEqual(20, min($gaps));
+    }
+
+    /** Lembrete automático que esperou a vez até a noite: sai às 8h. O convite e o Lembrar saem a qualquer hora. */
+    public function test_an_automatic_reminder_does_not_leave_the_queue_at_night(): void
+    {
+        $this->travelTo(Carbon::parse('2027-03-01 21:00', Dates::tz())->utc());
+        foreach ([QueuedNotices::SCHEDULED, QueuedNotices::REMINDER, QueuedNotices::INVITE] as $i => $notice) {
+            app(WhatsAppService::class)->queue('signing_reminder', "551198000000{$i}", ['nome' => 'Ana', 'documento' => 'Contrato', 'link' => 'abcdefghijk'], [], $notice);
+        }
+        $this->drain();
+        $this->assertSame(['02 08', '01 21', '01 21'], WhatsappMessage::orderBy('id')->get()->map(fn ($m) => Dates::local($m->sent_at)->format('d H'))->all());
     }
 }

@@ -503,8 +503,8 @@ class WhatsAppSigning
         $sent = ! $flowId ? null : $this->whatsapp->sendSession('signing_whatsapp_flow', (string) $r->phone, ['type' => 'interactive', 'interactive' => [
             'type' => 'flow',
             'body' => ['text' => mb_substr($photo
-                ? "Para {$what}, confirme o seu CPF, fotografe o seu documento com foto (o lado com a sua foto) e confirme o aceite. Código de verificação do documento: {$signing->shortHash()}."
-                : "Para {$what}, confirme o seu CPF e o aceite. Código de verificação do documento: {$signing->shortHash()}.", 0, 1024)],
+                ? "Para {$what}, confirme o seu CPF, fotografe o seu documento com foto (o lado com a sua foto) e confirme o aceite."
+                : "Para {$what}, confirme o seu CPF e o aceite.", 0, 1024)],
             'footer' => ['text' => 'A confirmação abre no celular.'],
             'action' => ['name' => 'flow', 'parameters' => [
                 'flow_message_version' => '3',
