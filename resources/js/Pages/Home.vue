@@ -12,6 +12,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
@@ -49,8 +50,12 @@ const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-/** Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar (lá fica o Preencher com IA). */
-function upload(files: FileList | File[] | null | undefined) {
+/**
+ * Arquivos soltos ou escolhidos: o envelope do envio padrão já nasce com eles e abre Preparar (lá fica o Preencher com IA).
+ * Um arquivo por requisição, como em Preparar: juntos, passariam do limite do pedido (30 MB). O que não entra é avisado, e
+ * os outros seguem.
+ */
+async function upload(files: FileList | File[] | null | undefined) {
     const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
     if (list.length > 10) {
@@ -58,23 +63,31 @@ function upload(files: FileList | File[] | null | undefined) {
         if (fileInput.value) fileInput.value.value = '';
         return;
     }
-    // O mesmo limite de Preparar, antes de subir: acima dele o proxy recusa o corpo (413) e o aviso seria uma página de erro.
     const tooBig = list.filter((f) => f.size > 25 * 1024 * 1024);
-    if (tooBig.length) {
-        tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
-        if (fileInput.value) fileInput.value.value = '';
-        return;
+    tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
+    uploading.value = true;
+    let envelope: { id: string; url: string; error: string | null } | null = null;
+    for (const f of list.filter((x) => !tooBig.includes(x))) {
+        const body = new FormData();
+        body.append('files[]', f);
+        try {
+            if (envelope) {
+                await http(route('documents.store', envelope.id), 'POST', body);
+            } else {
+                envelope = await http<{ id: string; url: string; error: string | null }>(route('envelopes.store'), 'POST', body);
+                if (envelope.error) toast(`${f.name}: ${envelope.error}`, 'error');
+            }
+        } catch (e) {
+            toast(`${f.name}: ${(e as Error).message}`, 'error');
+        }
     }
-    router.post(route('envelopes.store'), { files: list }, {
-        forceFormData: true,
-        onStart: () => (uploading.value = true),
-        // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
-        onFinish: () => {
-            uploading.value = false;
-            if (fileInput.value) fileInput.value.value = '';
-        },
-        onError: (e) => toast((Object.values(e)[0] as string) ?? 'Não foi possível enviar o arquivo.', 'error'),
-    });
+    // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
+    const done = () => {
+        uploading.value = false;
+        if (fileInput.value) fileInput.value.value = '';
+    };
+    if (envelope) router.visit(envelope.url, { onFinish: done });
+    else done();
 }
 function onDrop(ev: DragEvent) {
     dragging.value = false;

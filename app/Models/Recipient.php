@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasNumericKey;
 use App\Services\Notifier;
 use App\Support\Dates;
 use App\Support\Phone;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 
 class Recipient extends Model
 {
-    use HasFactory;
+    use HasFactory, HasNumericKey;
 
     /** Como a pessoa participa (Preparar mostra no campo Papel; "presencial" só chega pela API e assina como os outros). */
     public const TYPES = [
@@ -149,7 +150,7 @@ class Recipient extends Model
     /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute
     {
-        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+        return Attribute::make(set: fn ($value) => Phone::stored(is_string($value) ? $value : null));
     }
 
     public const CHANNELS = ['email' => 'E-mail', 'whatsapp' => 'WhatsApp', 'sms' => 'SMS'];
@@ -593,15 +594,22 @@ class Recipient extends Model
         return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
     }
 
+    /** Papel no modelo (Cliente, Testemunha); sem ele, o nome da pessoa que já está no modelo. */
+    public function roleLabel(): ?string
+    {
+        return $this->role_name ?: $this->name;
+    }
+
     /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */
     public function contactLabel(): string
     {
         return $this->email ?: Phone::format($this->phone);
     }
 
+    /** Na ordem em que foram postos (a do botão Próximo na assinatura), como Envelope::fields. */
     public function fields(): HasMany
     {
-        return $this->hasMany(Field::class);
+        return $this->hasMany(Field::class)->orderBy('id');
     }
 
     public function needsAction(): bool

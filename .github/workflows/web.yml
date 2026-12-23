@@ -65,6 +65,17 @@ jobs:
       - name: Pint
         run: vendor/bin/pint --test
 
+  # O firewall da produção (docker/waf) na frente de um servidor de mentira: nenhum pedido do dia a dia pode ser barrado.
+  waf:
+    name: Pedidos do app pelo WAF
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pedidos do dia a dia e ataques de exemplo
+        run: python3 docker/waf/teste.py --todos
+
   frontend:
     name: vue-tsc e ESLint
     runs-on: ubuntu-latest

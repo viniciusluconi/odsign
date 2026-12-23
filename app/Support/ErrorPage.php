@@ -14,39 +14,46 @@ use Throwable;
  * Páginas de erro das telas em português (Pages/Error.vue), no lugar das páginas em inglês do Laravel: link de
  * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. A ação que falha (um formulário, o
  * Assinar) volta para a tela de onde saiu, com o aviso: a página de erro ficaria no endereço da ação, que não abre de novo.
- * As chamadas que a própria tela faz (JSON) levam a mesma frase. A API segue com as respostas de bootstrap/app.php. Com
- * APP_DEBUG ligado, o 500 continua com a página de depuração.
+ * A API, os apps e as chamadas que a própria tela faz (JSON) levam a mesma frase. Com APP_DEBUG ligado, o 500 continua com
+ * a página de depuração.
  */
 final class ErrorPage
 {
-    public const STATUSES = [403, 404, 405, 410, 419, 429, 500, 503];
+    public const STATUSES = [403, 404, 405, 410, 413, 419, 429, 500, 503];
+
+    /** Pedido acima de SendingCapabilities::MAX_TOTAL_MB (a mesma frase dos proxies: docker/nginx e docker/waf). */
+    public const TOO_LARGE = 'O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.';
 
     /** O que a pessoa lê quando o app não escreveu a própria mensagem. */
     private const MESSAGES = [
+        401 => 'Sua sessão expirou. Entre de novo para continuar.',
         403 => 'Você não tem permissão para fazer isso.',
         404 => 'O que você procura não existe mais. Atualize a página.',
         405 => 'Este endereço não abre direto. Volte à página anterior e tente de novo.',
         410 => 'Este link não vale mais.',
+        413 => self::TOO_LARGE,
         419 => 'Sua sessão expirou. Recarregue a página e tente de novo.',
         429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
         500 => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.',
         503 => 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.',
     ];
 
-    /** Frases do Laravel e do Symfony, que não vão para a tela. */
-    private const FRAMEWORK = '/^(?:The .+|No query results .+|Too Many Attempts\.|CSRF token mismatch\.|This action is unauthorized\.|Invalid signature\.|Service Unavailable|Server Error|Not Found|Forbidden|Unauthorized)$/';
+    /** Frases do Laravel e do Symfony, em inglês, que não chegam a ninguém. */
+    private const FRAMEWORK = '/^(?:The .+|No query results .+|Too Many Attempts\.|CSRF token mismatch\.|This action is unauthorized\.|Unauthenticated\.|Invalid signature\.|Service Unavailable|Server Error|Not Found|Forbidden|Unauthorized)$/';
 
     public static function respond(Response $response, Throwable $e, Request $request): Response
     {
         $status = $response->getStatusCode();
-        if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($status === 500 && config('app.debug'))) {
+        if ($response instanceof JsonResponse && ! $request->header('X-Inertia')) {
+            $data = (array) $response->getData(true);
+
+            return isset(self::MESSAGES[$status]) && self::own($data['message'] ?? null) === null ? $response->setData(['message' => self::MESSAGES[$status]] + $data) : $response;
+        }
+        if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($status === 500 && config('app.debug')) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
             return $response;
         }
-        $message = self::message($e);
-        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            return $response instanceof JsonResponse ? $response->setData(['message' => $message ?? self::MESSAGES[$status]] + (array) $response->getData(true)) : $response;
-        }
-        if ($request->header('X-Inertia') && ! $request->isMethod('GET') && in_array($status, [419, 429, 500, 503], true)) {
+        $message = $e instanceof HttpExceptionInterface && ! $e->getPrevious() instanceof ModelNotFoundException ? self::own($e->getMessage()) : null;
+        if ($request->header('X-Inertia') && ! $request->isMethod('GET') && in_array($status, [413, 419, 429, 500, 503], true)) {
             return back(303)->with('error', $message ?? self::MESSAGES[$status]); // 303: o navegador volta sempre com GET
         }
 
@@ -60,12 +67,9 @@ final class ErrorPage
     }
 
     /** Só o texto que o app escreveu num abort(); nunca nomes internos (model, rota) nem as frases do Laravel. */
-    private static function message(Throwable $e): ?string
+    private static function own(mixed $message): ?string
     {
-        if (! $e instanceof HttpExceptionInterface || $e->getPrevious() instanceof ModelNotFoundException) {
-            return null;
-        }
-        $message = trim($e->getMessage());
+        $message = is_string($message) ? trim($message) : '';
 
         return $message === '' || str_contains($message, '\\') || preg_match(self::FRAMEWORK, $message) ? null : $message;
     }

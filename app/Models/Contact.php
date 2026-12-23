@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
+use App\Models\Concerns\HasNumericKey;
 use App\Models\Concerns\LogsActivity;
 use App\Support\NameSearch;
 use App\Support\Phone;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class Contact extends Model
 {
-    use BelongsToAccount, LogsActivity;
+    use BelongsToAccount, HasNumericKey, LogsActivity;
 
     protected $fillable = ['account_id', 'user_id', 'name', 'email', 'phone', 'tax_id', 'company'];
 

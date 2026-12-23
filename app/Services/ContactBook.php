@@ -85,10 +85,10 @@ class ContactBook
         $same = fn (Contact $c) => ($email !== null && Contact::normalizedEmail($c->email) === $email) || ($phone !== null && $c->phone === $phone);
 
         // O banco já filtra pelas palavras do nome, em ordem e com qualquer espaço entre elas, sem diferença de maiúsculas;
-        // as letras que podem ter acento (e o ç e o ñ) viram "_" (um caractere qualquer), porque o PostgreSQL e o SQLite
-        // não ignoram acentos no like. O PHP confere o nome inteiro com nameKey.
+        // as letras que podem ter acento (e o ç, o ñ e o apóstrofo, que o celular troca por ’) viram "_" (um caractere
+        // qualquer), porque o PostgreSQL e o SQLite não ignoram acentos no like. O PHP confere o nome inteiro com nameKey.
         $pattern = collect(explode(' ', Str::squish(Str::ascii($name))))
-            ->map(fn (string $w) => (string) preg_replace('/[aeiouycn]/i', '_', addcslashes($w, '%_\\')))->implode('%');
+            ->map(fn (string $w) => (string) preg_replace('/[aeiouycn\']/i', '_', addcslashes($w, '%_\\')))->implode('%');
 
         return Contact::query()->where('account_id', $accountId)
             ->whereLike('name', $pattern)

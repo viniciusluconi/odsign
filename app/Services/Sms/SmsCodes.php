@@ -113,7 +113,7 @@ class SmsCodes extends VerificationCodes
 
         $message = new SmsMessage([
             'action' => $action,
-            'to' => Phone::normalize($phone) ?? (string) preg_replace('/\D+/', '', $phone),
+            'to' => Phone::stored($phone) ?? (string) preg_replace('/\D+/', '', $phone),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,

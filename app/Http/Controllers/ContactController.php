@@ -57,7 +57,7 @@ class ContactController extends Controller implements HasMiddleware
     {
         $q = Contact::query();
         // Comparado com '' (e não pela verdade do texto): a pesquisa "0" também filtra.
-        if (($s = trim((string) $request->input('q'))) !== '') {
+        if (($s = NameSearch::typed($request)) !== '') {
             $q->search($s);
         }
         // Ordenação por coluna (A–Z por padrão); o id desempata para a paginação não repetir nem pular contatos.
@@ -67,7 +67,7 @@ class ContactController extends Controller implements HasMiddleware
 
         return Inertia::render('Contacts/Index', [
             'contacts' => ['data' => collect($page->items())->map(fn (Contact $c) => $c->present())->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $page->perPage()]],
-            'filters' => ['q' => $request->input('q', ''), 'sort' => $sort, 'dir' => $dir],
+            'filters' => ['q' => $s, 'sort' => $sort, 'dir' => $dir],
         ]);
     }
 
@@ -79,7 +79,7 @@ class ContactController extends Controller implements HasMiddleware
      */
     public function search(Request $request)
     {
-        $s = trim((string) $request->input('q'));
+        $s = NameSearch::typed($request);
         $typed = $s !== '';
         $byName = ! preg_match('/[\d@._]/', $s);
         $contacts = Contact::query()

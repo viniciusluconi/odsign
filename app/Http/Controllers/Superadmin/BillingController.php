@@ -41,7 +41,7 @@ class BillingController extends Controller
 
             return $query;
         };
-        $pq = $filtered()->with(['account:id,name,status,suspended_at,settings', 'subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date');
+        $pq = $filtered()->with(['account:id,name,status,suspended_at,settings', 'subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date')->latest('id');
         if ($st = $request->input('status')) {
             $pq->where('status', $st);
         }
@@ -140,7 +140,7 @@ class BillingController extends Controller
             default => $q,
         };
         $view = self::subView($request);
-        $page = $base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->paginate(25, ['*'], 'sub_page')->withQueryString();
+        $page = $base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->latest('id')->paginate(25, ['*'], 'sub_page')->withQueryString();
 
         return [
             'data' => collect($page->items())->map(fn (Subscription $s) => [

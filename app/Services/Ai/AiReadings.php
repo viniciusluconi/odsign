@@ -167,6 +167,7 @@ class AiReadings
             'status' => $x['status'],
             'document_type' => $x['document_type'] ?? null,
             'recipients' => $x['recipients'] ?? [],
+            'omitted' => (int) ($x['omitted'] ?? 0),
             'mentioned' => $x['mentioned'] ?? [],
             'error' => $x['error'] ?? null,
             'finished_at' => $x['finished_at'] ?? null,

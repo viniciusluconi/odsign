@@ -54,6 +54,7 @@ object SampleData {
             fileTypes = listOf("pdf", "jpg", "jpeg", "png", "doc", "docx"),
             maxFiles = 10,
             maxFileMb = 25,
+            maxTotalMb = 30,
         ),
         notifications = NotificationSummary(unseen = 2, unread = 3),
         links = AppLinks(

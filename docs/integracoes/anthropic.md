@@ -32,6 +32,7 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
   **Também citados no documento (não incluídos)**, com o motivo e **Adicionar**.
 - Falhou ou passou de 75 s na tela (60 s no servidor): "Não consegui ler os destinatários deste documento. Preencha
   abaixo." e o envio manual de hoje.
+- Mais gente do que cabe no envelope (50 pessoas): entram as primeiras, e um aviso diz quantas faltam (22/12/2026).
 - Nada sai sem a pessoa conferir e apertar **Enviar para assinatura**. Quem já estava na lista nunca é apagado nem
   trocado: ganha só o motivo. Você mesmo vira o Incluir-me.
 
@@ -63,11 +64,11 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 | Desligar por conta | Configurações › Dados da empresa › Envio com IA (`accounts.settings.ai.enabled`), só para o administrador e só com a IA disponível |
 | Limite | `App\Services\Ai\AiReadings`: 1,5 vez o limite de envelopes do mês do plano, para cima (Starter com 5: 8 leituras); sem limite de envelopes, sem limite. Falha antes de a IA ler não conta. Acabou: a opção aparece desativada com o motivo |
 | Leitura | `App\Services\Ai\RecipientExtractor` (pedido, esquema e conferência da resposta) e `AnthropicReader` (SDK oficial `anthropic-ai/sdk`, PDF como bloco de documento, saída estruturada em `output_config.format`) |
-| Fila | `App\Jobs\ExtractRecipients`, fila padrão, uma tentativa; na hospedagem compartilhada, depois da resposta no mesmo processo |
+| Fila | `App\Jobs\ExtractRecipients`, fila padrão, uma tentativa; na hospedagem compartilhada, depois da resposta no mesmo processo. A fila é a dos convites: a leitura inteira cabe em `ai.timeout` (60 s), com a segunda tentativa só para a falha que vem logo e com o tempo que sobrou (`AnthropicReader::withinTime`, sem as novas tentativas do SDK, que recomeçam o tempo), e o limite do job é um minuto maior. Se a fila para no meio, `failed()` registra o motivo e libera a tela (22/12/2026) |
 | Resultado | `envelopes.ai_extraction` (situação, sugestões e citados), apagado ao aplicar na tela, em Preencher manualmente, no envio e com o envelope |
 | Uso e custo | `ai_readings` (modelo, páginas, tokens, custo estimado, tempo, quantos sugeridos, erro), sem nada do documento; resumo do mês em Superadmin › Integrações › Anthropic |
 | Rotas | `envelopes.store` com `ai=1`; `POST/GET/DELETE /envelopes/{envelope}/ia` (`envelopes.ai.start`, `.status`, `.discard`) |
-| Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem; a trilha do PDF não muda |
+| Registro | `ai_requested` e `ai_suggested` no log de atividades, só com a contagem (`Envelope::activityChanges` tira `ai_extraction` do que o log guarda de cada mudança); a trilha do PDF não muda |
 | Configuração | `config/ai.php`: modelo padrão, esforço, tempo máximo, páginas (acima de 20, as 5 primeiras e as 5 últimas), tamanho máximo, proporção do limite e preços para a estimativa |
 
 ## Modelo e custo

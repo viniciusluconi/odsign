@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Plan;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -84,6 +85,20 @@ class ErrorPageTest extends TestCase
     public function test_api_keeps_the_json_error(): void
     {
         $this->getJson('/api/v1/nao-existe')->assertNotFound()->assertJsonStructure(['message']);
+    }
+
+    /** Avisos das telas (lib/http.ts mostra o message do JSON) e páginas: nunca as frases do Laravel em inglês. */
+    public function test_framework_messages_reach_the_screens_in_portuguese(): void
+    {
+        $this->getJson(route('contacts.search'))->assertUnauthorized()->assertJsonPath('message', 'Sua sessão expirou. Entre de novo para continuar.');
+
+        Route::middleware(['web', 'throttle:1,1'])->get('/uma-por-minuto', fn () => 'ok');
+        $this->get('/uma-por-minuto')->assertOk();
+        $this->getJson('/uma-por-minuto')->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('message', 'Muitas tentativas. Aguarde um minuto e tente de novo.');
+        $this->get('/uma-por-minuto')->assertStatus(429)->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 429)->where('message', null));
+
+        $this->actingAs(User::factory()->role('viewer')->create())->post(route('envelopes.store'))
+            ->assertForbidden()->assertInertia(fn (Assert $page) => $page->component('Error')->where('message', null));
     }
 
     public function test_validation_messages_are_in_portuguese(): void

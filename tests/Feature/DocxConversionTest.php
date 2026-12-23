@@ -122,7 +122,8 @@ class DocxConversionTest extends TestCase
         $this->assertSame(['Contrato Final.pdf'], $env->documents()->pluck('name')->all());
 
         // Conversão que falha no segundo arquivo: antes, a ValidationException passava pelo catch (RuntimeException),
-        // voltava ao Início e deixava o rascunho pela metade escondido nos Rascunhos. Agora a pessoa segue para ele.
+        // voltava ao Início e deixava o rascunho pela metade escondido nos Rascunhos. Agora a pessoa segue para ele, com o
+        // nome do arquivo que ficou de fora.
         $calls = 0;
         $reply = function () use (&$calls) {
             return ++$calls === 1 ? Http::response($this->pdfBytes(), 200) : Http::response('erro interno', 500);
@@ -130,7 +131,7 @@ class DocxConversionTest extends TestCase
         $res = $this->post(route('envelopes.store'), ['files' => [$this->docx('Primeiro.docx'), $this->docx('Segundo.docx')]]);
         $draft = Envelope::latest('id')->first();
         $this->assertNotSame($env->id, $draft->id);
-        $res->assertRedirect(route('envelopes.prepare', $draft))->assertSessionHas('error', DocumentConverter::FAILED)->assertSessionHasNoErrors();
+        $res->assertRedirect(route('envelopes.prepare', $draft))->assertSessionHas('error', 'Segundo.docx: '.DocumentConverter::FAILED)->assertSessionHasNoErrors();
         $this->assertSame(['Primeiro.pdf'], $draft->documents()->pluck('name')->all());
     }
 
