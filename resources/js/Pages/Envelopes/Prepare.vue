@@ -29,7 +29,7 @@ import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/
 import { http, httpProblem } from '@/lib/http';
 import { scrollToElement } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
-import { bytes } from '@/lib/format';
+import { bytes, pageList } from '@/lib/format';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
 import { useConfirm } from '@/composables/useConfirm';
@@ -50,6 +50,8 @@ const props = defineProps<{
     /** Teto de lembretes automáticos de cada vez na ordem. */
     reminderMax: number;
     docxEnabled: boolean;
+    /** Letras que a fonte do documento assinado desenha (interior de uma classe de expressão regular). */
+    pdfLetters: string;
     categories: string[];
     /** Papéis de quem assina ("assinar como"): qualificações (kind sign) e ações (aprovar, homologar, acusar recebimento). */
     signAsOptions: { value: string; label: string; kind: 'sign' | 'approve' | 'ratify' | 'receipt' }[];
@@ -558,6 +560,34 @@ async function upload(files: FileList | File[] | null) {
         uploading.value = false;
         dragOver.value = false;
     }
+    void measureRooms();
+}
+/**
+ * Páginas sem espaço em branco (23/12/2026): o carimbo do ODSign e as rubricas nunca saem por cima do conteúdo e, nelas, ficam só na
+ * trilha. A conta é do servidor, um documento por vez; sem resposta, não há aviso.
+ */
+const rooms = reactive<Record<number, ({ stamp: boolean; initials: number } | null)[]>>({});
+let measuring = false;
+async function measureRooms() {
+    if (measuring || isTemplate) return;
+    measuring = true;
+    for (let d; (d = documents.value.find((x) => !(x.id in rooms))); ) {
+        rooms[d.id] = [];
+        await http<{ pages: (typeof rooms)[number] }>(route('documents.room', [props.envelope.id, d.id])).then((r) => (rooms[d!.id] = r.pages), () => undefined);
+    }
+    measuring = false;
+}
+onMounted(measureRooms);
+function roomNotice(d: DocumentInfo): string | null {
+    const people = form.recipients.filter((r) => signs(r) && r.initials).length;
+    const without = (lacks: (p: { stamp: boolean; initials: number }) => boolean) => (rooms[d.id] ?? []).flatMap((p, i) => (p && lacks(p) ? [i + 1] : []));
+    const stamp = without((p) => !p.stamp);
+    const initials = without((p) => p.initials < people);
+    const pages = [...new Set([...stamp, ...initials])].sort((a, b) => a - b);
+    if (!pages.length) return null;
+    const initialsLabel = initials.every((n) => !rooms[d.id][n - 1]!.initials) ? 'as rubricas' : 'as rubricas que não cabem';
+    const what = !initials.length ? 'o carimbo do ODSign fica' : stamp.length ? `o carimbo do ODSign e ${initialsLabel} ficam` : `${initialsLabel} ficam`;
+    return `Sem espaço em branco ${d.pages === 1 ? 'na página' : pages.length === 1 ? `na página ${pages[0]}` : `nas páginas ${pageList(pages)}`}: ${what} só na trilha de assinaturas.`;
 }
 async function removeDoc(d: DocumentInfo) {
     try {
@@ -749,6 +779,14 @@ function fitWaMode(r: RecipientForm) {
     r.auth_methods = AUTH_ORDER.filter((m) => m === 'whatsapp_sign' || (m === 'document' && hasAuth(r, 'document')));
 }
 // ---------------------------------------------------------------- forma de autenticação
+/** O que o documento assinado não mostra do nome: emoji e letras que a Arial não tem saem só no PDF (23/12/2026). */
+const unprintable = new RegExp(`[^${props.pdfLetters}\\p{Z}\\p{C}\\p{M}]`, 'gu');
+function nameNotice(name: string): string | null {
+    const text = name.normalize('NFC');
+    const lost = [...new Set(text.match(unprintable) ?? [])];
+    if (!lost.length) return null;
+    return text.replace(unprintable, '').replace(/[\p{Z}\p{C}\p{M}]/gu, '') ? `No documento assinado, o nome sai sem ${lost.join(' ')}` : 'No documento assinado, este nome não aparece: escreva com letras como as do português.';
+}
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
 /** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
 const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
@@ -982,6 +1020,8 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         <a :href="d.url" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="ods-list-detail">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                         <p v-if="d.restricted" class="ods-list-detail">A restrição de edição deste PDF não vai para o documento assinado.</p>
+                                        <p v-if="d.digitally_signed" class="ods-list-detail">A assinatura digital deste PDF não vale no documento assinado. O arquivo enviado fica guardado na página do envelope.</p>
+                                        <p v-if="roomNotice(d)" class="ods-list-detail">{{ roomNotice(d) }}</p>
                                     </div>
                                     <!-- O motivo no ⓘ (foco e leitor de tela), não numa dica do texto, que o teclado não alcança. -->
                                     <p v-if="documentsLocked" class="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">
@@ -1124,6 +1164,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         @select="(s) => pickContact(r, s)"
                                                     />
                                                     <p v-if="aiCheck(r, 'name')" class="mt-1 text-xs text-warning-600">Confira este campo</p>
+                                                    <p v-if="nameNotice(r.name)" class="mt-1 text-xs text-on-surface-variant">{{ nameNotice(r.name) }}</p>
                                                 </div>
                                                 <div class="ods-field-group min-w-0" role="group" :aria-labelledby="`rsend-${r.key}`">
                                                     <label :id="`rsend-${r.key}`" :for="`rsend-${r.key}-control`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></label>

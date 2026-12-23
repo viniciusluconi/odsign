@@ -68,6 +68,18 @@ export function bytes(n: number): string {
     return `${(n / 1048576).toFixed(1)} MB`;
 }
 
+/** "2, 5 a 7 e 9": páginas em ordem, com as seguidas juntas (como Trail::pageList). */
+export function pageList(pages: number[]): string {
+    const runs: [number, number][] = [];
+    for (const page of pages) {
+        const last = runs[runs.length - 1];
+        if (last && last[1] === page - 1) last[1] = page;
+        else runs.push([page, page]);
+    }
+    const parts = runs.flatMap(([from, to]) => (to - from > 1 ? [`${from} a ${to}`] : from === to ? [`${from}`] : [`${from}`, `${to}`]));
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : (parts[0] ?? '');
+}
+
 /** As mesmas de User::initials(). O primeiro caractere inteiro: um emoji ocupa duas posições, e meio emoji não se grava. */
 export function initials(name: string | null | undefined): string {
     const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);

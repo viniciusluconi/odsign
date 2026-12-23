@@ -283,15 +283,48 @@ final class Trail
         };
     }
 
-    /** "Rubricou as 12 páginas (iniciais MSS) em 15/11/2026 10:02:11"; null sem rubrica. */
-    public static function initialsLine(Recipient $r, Envelope $e, string $tz): ?string
+    /**
+     * "Rubricou as 12 páginas (iniciais MSS) em 15/11/2026 10:02:11"; null sem rubrica. $noRoom: as páginas do documento assinado em
+     * que ela não foi desenhada, para não cobrir o conteúdo.
+     *
+     * @param  list<int>  $noRoom
+     */
+    public static function initialsLine(Recipient $r, Envelope $e, string $tz, array $noRoom = []): ?string
     {
         if (! $r->initialsAllPages() || ! $r->initialed_at) {
             return null;
         }
         $pages = (int) $e->documents->sum('pages');
 
-        return 'Rubricou '.($pages === 1 ? 'a página' : "as {$pages} páginas").' (iniciais '.$r->initialsText().') em '.self::datetime($r->initialed_at, $tz);
+        return 'Rubricou '.($pages === 1 ? 'a página' : "as {$pages} páginas").' (iniciais '.$r->initialsText().') em '.self::datetime($r->initialed_at, $tz)
+            .($noRoom ? '. '.self::withoutRoom($noRoom, $pages).', a rubrica fica só na trilha de assinaturas' : '');
+    }
+
+    /** "Sem espaço em branco nas páginas 2 e 5 a 7": onde o ODSign não desenhou nada, para não cobrir o conteúdo. */
+    public static function withoutRoom(array $pages, int $total): string
+    {
+        return 'Sem espaço em branco '.match (true) {
+            $total === 1 => 'na página',
+            count($pages) === $total => 'nas páginas',
+            count($pages) === 1 => 'na página '.$pages[0],
+            default => 'nas páginas '.self::pageList($pages),
+        };
+    }
+
+    /** "2, 5 a 7 e 9" @param  list<int>  $pages  em ordem */
+    protected static function pageList(array $pages): string
+    {
+        $runs = [];
+        foreach ($pages as $page) {
+            if ($runs && end($runs)[1] === $page - 1) {
+                $runs[array_key_last($runs)][1] = $page;
+            } else {
+                $runs[] = [$page, $page];
+            }
+        }
+        $parts = array_merge(...array_map(fn (array $run) => $run[1] - $run[0] > 1 ? ["{$run[0]} a {$run[1]}"] : range($run[0], $run[1]), $runs));
+
+        return collect($parts)->join(', ', ' e ');
     }
 
     /** "RG ou CNH (2 arquivos), Comprovante de residência (1 arquivo)"; null sem documentos enviados. */
@@ -343,7 +376,7 @@ final class Trail
     protected const DOWNLOADS = [
         'final' => 'documento assinado', 'signed' => 'documento assinado', 'combined' => 'documento assinado',
         'original' => 'documento original', 'package' => 'trilha completa em ZIP', 'certificate' => 'comprovante de conclusão',
-        'timestamp' => 'carimbo do tempo',
+        'timestamp' => 'carimbo do tempo', 'uploaded' => 'arquivo enviado, com a assinatura digital',
     ];
 
     /**

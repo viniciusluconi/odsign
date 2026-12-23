@@ -478,8 +478,10 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $e = $r->envelope;
-        // Quem já concluiu a sua parte baixa o original antes de todos assinarem (o assinado sai na conclusão).
-        $ownOriginal = $kind === 'original' && in_array($r->status, ['signed', 'completed'], true) && ! in_array($e->status, ['voided', 'declined'], true);
+        // O original, para ler antes de assinar (na vez da pessoa, o que a página já mostra: 23/12/2026) ou guardar depois da sua
+        // parte, antes de todos assinarem (o assinado sai na conclusão).
+        $ownOriginal = $kind === 'original' && ($this->signing->state($r) === 'sign'
+            || (in_array($r->status, ['signed', 'completed'], true) && ! in_array($e->status, ['voided', 'declined'], true)));
         abort_unless($ownOriginal || ($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'combined', 'final', 'certificate', 'timestamp'], true)), 404);
         // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta. A página pede o
         // código de novo a quem ficou com ela aberta até a sessão vencer.

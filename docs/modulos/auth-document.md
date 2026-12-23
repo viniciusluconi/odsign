@@ -257,7 +257,8 @@ tecido, granito, mão, rosto, foto preta):
   confirma que quem assinou é o titular. Quem confere as fotos é o remetente, nos detalhes do envelope e nos Anexos da
   trilha.
 - Fotos valem só para a pessoa e a forma em que foram tiradas: correção que reinicia o destinatário, troca a forma ou
-  retira a pessoa do envelope apaga as fotos (`forget`; os arquivos saem depois do commit).
+  retira a pessoa do envelope apaga as fotos (`forget`; os arquivos saem depois do commit). As de **quem não assinou** saem 30 dias
+  depois da recusa, da anulação ou do vencimento (`identity:prune`, 23/12/2026); as de quem assinou, nunca.
 - As fotos só são aceitas depois do aceite do termo (que avisa que elas vão para a trilha) e nunca são vistas no
   "acessar como" do Superadmin: a rota responde 403 e a tela do envelope não as lista, porque cada visualização entra
   na trilha em nome de quem está logado.

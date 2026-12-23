@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Services\ContactBook;
 use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Pdf\PdfFont;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SendModes;
@@ -388,6 +389,8 @@ class EnvelopeController extends Controller implements HasMiddleware
             // Teto de lembretes automáticos de cada vez na ordem (recomeça na vez seguinte e nas correções enviadas).
             'reminderMax' => (int) $envelope->reminder_max,
             'docxEnabled' => feature('docx_conversion'),
+            // Letras que a fonte do documento assinado desenha: o nome com emoji ou de outro alfabeto recebe um aviso.
+            'pdfLetters' => PdfFont::pattern(),
             // Papéis ("assinar como"), documentos pedidos a quem assina e a correção com assinaturas (documentos travados).
             'signAsOptions' => collect(Recipient::SIGN_AS)->map(fn ($o, $key) => ['value' => $key, 'label' => $o['label'], 'kind' => $o['kind']])->values(),
             'attachmentsEnabled' => feature('signer_attachments'),

@@ -9,6 +9,7 @@ use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Raster;
 use GdImage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -35,6 +36,9 @@ class IdDocumentService
 {
     /** Tentativas por signatário e hora (aceitas ou recusadas). */
     public const MAX_ATTEMPTS = 30;
+
+    /** Dias até sair a foto de quem não assinou, contados do fim do envelope (forgetUnsigned). */
+    public const UNSIGNED_DAYS = 30;
 
     /** Largura máxima guardada (o recorte do navegador já vem perto disso). */
     public const MAX_WIDTH = 1600;
@@ -545,6 +549,30 @@ class IdDocumentService
             $doc->delete();
             DB::afterCommit(fn () => $this->storage->delete($doc->path));
         }
+    }
+
+    /**
+     * Fotos de quem não assinou, depois de UNSIGNED_DAYS da recusa, da anulação ou do vencimento do envelope (23/12/2026). As de quem
+     * assinou nunca saem, nem num envelope que não concluiu. O arquivo sai antes do registro: com o armazenamento fora do ar, a foto
+     * continua no envelope e a rotina tenta na noite seguinte. A trilha não muda.
+     *
+     * @return array{erased: int, left: int} quantas saíram agora e quantas ainda faltam
+     */
+    public function forgetUnsigned(int $limit): array
+    {
+        $due = fn () => IdentityDocument::query()
+            ->whereHas('recipient', fn (Builder $r) => $r->whereNull('signed_at')->whereNotIn('status', ['signed', 'completed']))
+            ->whereHas('envelope', fn (Builder $e) => $e->withoutGlobalScopes()->whereIn('status', ['declined', 'voided', 'expired'])
+                ->whereRaw('coalesce(status_changed_at, updated_at) < ?', [now()->subDays(self::UNSIGNED_DAYS)->toDateTimeString()]));
+        $erased = 0;
+        foreach ($due()->orderBy('id')->limit($limit)->get(['id', 'path']) as $doc) {
+            if (! $this->storage->delete($doc->path)) {
+                break;
+            }
+            $erased += (int) $doc->delete();
+        }
+
+        return ['erased' => $erased, 'left' => $due()->count()];
     }
 
     /** Links de teste (SigningTestLinks): sem as fotos, as tentativas e as recusas já contadas, como na primeira visita. */

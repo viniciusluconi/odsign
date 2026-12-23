@@ -140,7 +140,7 @@ class CompletionService
 
             // A marca diz que o documento assinado já traz a trilha de assinaturas no fim (download "Documento assinado"
             // sai como está; nos envelopes anteriores, o documento e o comprovante são juntados).
-            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, ['trail' => true, 'icp' => (bool) $icp], $sha);
+            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, ['trail' => true, 'icp' => (bool) $icp, ...(array_filter($this->pdf->noRoom) ? ['no_room' => array_filter($this->pdf->noRoom)] : [])], $sha);
             if ($icp) {
                 $this->audit->log($envelope, 'document_sealed', 'Documento assinado digitalmente com o certificado ICP-Brasil de '.$icp['subject_name'].' (CNPJ '.Cnpj::format($icp['cnpj']).')'.(! empty($icp['development']) ? ' — credencial de desenvolvimento' : ''), null, [], $sha);
             }

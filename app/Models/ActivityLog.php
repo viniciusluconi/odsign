@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +12,8 @@ use Illuminate\Support\Str;
 
 class ActivityLog extends Model
 {
+    use MassPrunable;
+
     protected $table = 'activity_log';
 
     public $timestamps = false;
@@ -102,5 +106,11 @@ class ActivityLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** 1 ano (23/12/2026). Nenhuma regra do app lê registro mais antigo que um mês; a prova do envelope é a trilha (audit_events). */
+    public function prunable(): Builder
+    {
+        return static::where('created_at', '<', now()->subYear());
     }
 }

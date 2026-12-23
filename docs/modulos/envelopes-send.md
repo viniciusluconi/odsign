@@ -246,6 +246,14 @@ listas do pedido, com ou sem ordem de assinatura. O que ninguém conseguiria pre
 convite: posição que não existe, página que o documento não tem, canto do campo fora da folha e tipo fora de
 `EnvelopeApiController::FIELD_TYPES`. São até 500 campos por pedido.
 
+Termo de quem assina (23/12/2026): diz que o e-mail **ou o celular** fica na trilha e no comprovante, e que os documentos pedidos são
+abertos pelo remetente **e pelos administradores da conta dele**. O aceite registra a data na trilha (`consented`), sem o texto nem a
+versão do termo: quem já aceitou não é perguntado de novo.
+
+Baixar antes de assinar (23/12/2026): o menu **Outras ações** da página de assinatura tem **Baixar o documento**, o mesmo PDF do Documento
+original, só na vez da pessoa e com o código de acesso já digitado (`signing.download`, `original`). Na espera da vez, na correção ou
+com o envelope anulado, vencido ou recusado, não. O download fica no histórico.
+
 Na página de assinatura (23/12/2026), cada campo vai ao servidor ao sair dele, um de cada vez. O que o servidor recusa, ou a
 conexão perde, fica na tela como a pessoa digitou, marcado e pendente, também no campo opcional: **Assinar** manda de novo e leva
 a ele. O campo de número aceita 1234,56, 1.234,56 e 1234.56, e o documento sai com o que foi digitado. O campo de texto não é

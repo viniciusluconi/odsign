@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\NeedsAccount;
 use App\Models\Document;
 use App\Models\Envelope;
+use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
+use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\DocumentUploads;
+use App\Support\Downloads;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class DocumentController extends Controller implements HasMiddleware
@@ -47,6 +51,40 @@ class DocumentController extends Controller implements HasMiddleware
             'Content-Disposition' => 'inline; filename="'.addslashes($document->name).'"',
             'Cache-Control' => 'private, max-age=600',
         ]);
+    }
+
+    /**
+     * O arquivo como quem enviou mandou, só quando ele já tinha assinatura digital: é nele que ela vale. Nos outros, o Documento
+     * original é o PDF que quem assina viu, e o que mais houver no arquivo (comentários, camadas) não sai.
+     */
+    public function uploaded(Request $request, Envelope $envelope, Document $document, DocumentStorage $storage, AuditLogger $audit)
+    {
+        abort_unless($document->envelope_id === $envelope->id && $document->digitally_signed, 404);
+        abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
+        $bytes = $storage->get($document->original_path);
+        if (! $envelope->is_template) {
+            $audit->log($envelope, 'downloaded', $request->user()->name.' transferiu o documento (uploaded)');
+        }
+
+        return response($bytes, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => Downloads::disposition(Downloads::safeName($document->baseName()).'-enviado.pdf'), 'Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * Espaço em branco das páginas, para Preparar avisar antes do envio onde o carimbo e as rubricas ficam só na trilha
+     * (PdfService::marginRoom). O documento guardado não muda: a conta é feita uma vez.
+     */
+    public function room(Request $request, Envelope $envelope, Document $document, PdfService $pdf)
+    {
+        abort_unless($document->envelope_id === $envelope->id, 404);
+        abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
+        $key = "margin-room:{$document->id}:{$document->sha256}";
+        $pages = Cache::get($key);
+        if ($pages === null) {
+            $pages = $pdf->marginRoom($envelope, $document);
+            Cache::put($key, $pages, in_array(null, $pages, true) ? now()->addHour() : now()->addDays(30));
+        }
+
+        return response()->json(['pages' => $pages]);
     }
 
     public function reorder(Request $request, Envelope $envelope)
