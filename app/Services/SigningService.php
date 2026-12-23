@@ -125,6 +125,8 @@ class SigningService
 
     public const ACCESS_CODE_DECAY = 900;
 
+    protected const BAD_NUMBER = 'Digite só o número, como 1234,56.';
+
     /**
      * Código de acesso combinado com o remetente ainda não informado nesta sessão. A sessão guarda uma impressão do
      * código vigente: se o remetente trocar o código (correção), quem já tinha liberado precisa informar o novo.
@@ -269,12 +271,18 @@ class SigningService
     {
         return match ($f->validation) {
             'email' => filter_var($v, FILTER_VALIDATE_EMAIL) ? null : 'Informe um e-mail válido.',
-            'number' => is_numeric(str_replace(',', '.', $v)) ? null : 'Informe apenas números.',
+            'number' => $this->isNumber($v) ? null : self::BAD_NUMBER,
             'letters' => preg_match('/^[\pL\s]+$/u', $v) ? null : 'Informe apenas letras.',
             'date' => preg_match('#^\d{2}/\d{2}/\d{4}$#', $v) ? null : 'Use o formato dd/mm/aaaa.',
             'cpf' => preg_match('/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/', $v) ? null : 'CPF inválido.',
-            default => $f->type === 'number' && ! is_numeric(str_replace(',', '.', $v)) ? 'Informe apenas números.' : null,
+            default => $f->type === 'number' && ! $this->isNumber($v) ? self::BAD_NUMBER : null,
         };
+    }
+
+    /** Como a pessoa escreve: 1234,56, 1.234,56 ou 1234.56. O documento sai com o que ela digitou. */
+    protected function isNumber(string $v): bool
+    {
+        return is_numeric(str_replace(',', '.', $v)) || preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', trim($v)) === 1;
     }
 
     /**

@@ -190,6 +190,7 @@ const settling = ref(false);
 async function sign() {
     if (settling.value) return;
     settling.value = true;
+    await saveAll();
     const shown = (await Promise.all(props.documents.map((d) => readers[d.id]?.settled()))).every(Boolean);
     settling.value = false;
     if (shown) return finish();
@@ -529,7 +530,9 @@ const adoptButton = computed(() => (finishAfterAdopt.value ? (initialsPending.va
 
 const isAuto = (t: string) => ['date_signed', 'name', 'email'].includes(t);
 const filled = (f: FieldInfo) => f.value !== null && f.value !== undefined && f.value !== '';
-const pending = computed(() => fields.value.filter((f) => f.required && !f.read_only && !isAuto(f.type) && !filled(f)));
+/** Campos que o servidor não guardou, com o motivo: o que a pessoa digitou fica na tela, e o campo segue pendente. */
+const unsaved = reactive(new Map<number, string>());
+const pending = computed(() => fields.value.filter((f) => unsaved.has(f.id!) || (f.required && !f.read_only && !isAuto(f.type) && !filled(f))));
 const ready = computed(() => pending.value.length === 0);
 /** Barra "Pronto para assinar?" no rodapé (com ela, no celular, o botão do cabeçalho some). */
 const barVisible = computed(() => ready.value && (started.value || !hasFields.value) && !locked.value && !doneInfo.value);
@@ -556,13 +559,26 @@ watch(
 );
 onBeforeUnmount(() => barObserver?.disconnect());
 
-async function save(f: FieldInfo, value: string | null) {
+/** Os campos vão ao servidor um de cada vez, na ordem em que foram preenchidos. */
+let saving: Promise<void> = Promise.resolve();
+function save(f: FieldInfo, value: string | null) {
     f.value = value;
-    try {
-        await signingHttp(route('signing.field', [props.token, f.id]), 'PUT', { value });
-    } catch (e) {
-        toast((e as Error).message, 'error');
-    }
+    saving = saving.then(async () => {
+        try {
+            await signingHttp(route('signing.field', [props.token, f.id]), 'PUT', { value });
+            unsaved.delete(f.id!);
+        } catch (e) {
+            unsaved.set(f.id!, (e as Error).message);
+            toast((e as Error).message, 'error');
+        }
+    });
+}
+/** Espera o que está a caminho e manda de novo o que o servidor não guardou: a conexão pode ter voltado. */
+async function saveAll() {
+    const lost = fields.value.filter((f) => unsaved.has(f.id!));
+    await saving;
+    lost.filter((f) => unsaved.has(f.id!)).forEach((f) => save(f, f.value ?? null));
+    await saving;
 }
 function goNext() {
     started.value = true;
@@ -573,7 +589,8 @@ function goNext() {
     nextTick(() => (el?.querySelector('input,select,textarea,button') as HTMLElement | null)?.focus());
 }
 /** Botão flutuante: leva ao próximo campo; quando já diz "Assinar", leva à assinatura e abre a janela dela, como o campo. */
-function guide() {
+async function guide() {
+    if (unsaved.size) await saveAll();
     const next = pending.value[0];
     if (!started.value || next?.type !== 'signature') return goNext();
     scrollToElement(document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`), 'center');
@@ -591,7 +608,8 @@ async function adopt() {
             const sig = await adopter.value?.produce();
             if (!sig) return;
             const res = await signingHttp<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
-            fields.value = res.fields;
+            const typed = new Map(fields.value.map((f) => [f.id, f.value]));
+            fields.value = res.fields.map((f) => (unsaved.has(f.id!) ? { ...f, value: typed.get(f.id) } : f));
             signaturePreview.value = sig.signature;
             initialsPreview.value = sig.initials_image;
         }
@@ -916,9 +934,10 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             v-for="f in fields.filter((x) => x.document_id === d.id && x.page === page)"
                             :key="f.id"
                             class="absolute"
+                            :class="unsaved.has(f.id!) && 'rounded-xs outline-2 outline-danger-600'"
                             :style="fieldStyle(f, scale)"
                             :data-field-id="f.id"
-                            v-tooltip="f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
+                            v-tooltip="unsaved.get(f.id!) || f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
                         >
                             <!-- assinatura / iniciais -->
                             <button
@@ -955,27 +974,30 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                                 :options="(f.options ?? []).map((o) => ({ value: o, label: o }))"
                                 @update:model-value="(v) => save(f, v === null ? null : String(v))"
                             />
-                            <!-- texto / número / nota / empresa / cargo -->
+                            <!-- texto / número / nota / empresa / cargo: defaultValue, porque :value apagaria o texto pela metade a cada vez
+                                 que o leitor desenha uma folha -->
                             <textarea
                                 v-else-if="f.type === 'note'"
-                                class="h-full w-full resize-none rounded-xs border border-primary bg-primary-container/70 px-1"
-                                :value="f.value ?? ''"
+                                class="block h-full w-full resize-none rounded-xs border border-primary bg-primary-container/70 px-1"
+                                :defaultValue="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
                                 :placeholder="f.label ?? ''"
                                 :aria-label="f.label || 'Nota'"
+                                :aria-invalid="unsaved.has(f.id!)"
                                 @change="save(f, ($event.target as HTMLTextAreaElement).value || null)"
                             />
                             <input
                                 v-else
-                                class="h-full w-full rounded-xs border bg-primary-container/70 px-1"
+                                class="block h-full w-full rounded-xs border bg-primary-container/70 px-1"
                                 :class="f.required && !filled(f) ? 'border-primary' : 'border-outline'"
-                                :value="f.value ?? ''"
+                                :defaultValue="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
                                 :inputmode="f.type === 'number' ? 'decimal' : undefined"
                                 :placeholder="f.label || (f.type === 'company' ? 'Empresa' : f.type === 'title' ? 'Cargo' : '')"
                                 :aria-label="f.label || FIELD_LABELS[f.type] || 'Campo'"
+                                :aria-invalid="unsaved.has(f.id!)"
                                 @change="save(f, ($event.target as HTMLInputElement).value || null)"
                             />
                         </div>

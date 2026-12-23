@@ -69,6 +69,21 @@ class SigningPageTest extends TestCase
         $this->assertSame('signed', $env->recipients()->orderBy('id')->first()->status);
     }
 
+    public function test_a_number_field_accepts_the_brazilian_format(): void
+    {
+        [$env, [$ana]] = $this->envelope($this->person('Ana', 'ana@example.com'));
+        $field = $env->fields()->create(['document_id' => $env->documents()->value('id'), 'recipient_id' => $env->recipients()->value('id'), 'type' => 'number', 'page' => 1, 'x' => 60, 'y' => 300, 'width' => 90, 'height' => 20, 'required' => true, 'validation' => 'none']);
+        $save = fn (string $value) => $this->putJson(route('signing.field', [$ana, $field]), ['value' => $value]);
+
+        foreach (['1.234,56', '12.345.678', '1234,56', '1234.56', '-1.234,5', '42'] as $value) {
+            $save($value)->assertOk()->assertJson(['value' => $value]);
+        }
+        foreach (['doze', '1.23.4', '1,234.56', 'R$ 10,00'] as $value) {
+            $save($value)->assertStatus(422)->assertJsonPath('errors.value.0', 'Digite só o número, como 1234,56.');
+        }
+        $this->assertSame('42', $field->fresh()->value, 'o valor recusado não troca o guardado');
+    }
+
     public function test_the_term_is_not_accepted_after_the_document_is_over(): void
     {
         [$env, [$ana, $beto]] = $this->envelope($this->person('Ana', 'ana@example.com'), $this->person('Beto', 'beto@example.com'));

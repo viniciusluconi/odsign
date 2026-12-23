@@ -178,6 +178,11 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
 
 Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esquerda (mesma convenção do pdf.js escala 1).
 
+Na página de assinatura (23/12/2026), cada campo vai ao servidor ao sair dele, um de cada vez. O que o servidor recusa, ou a
+conexão perde, fica na tela como a pessoa digitou, marcado e pendente, também no campo opcional: **Assinar** manda de novo e leva
+a ele. O campo de número aceita 1234,56, 1.234,56 e 1234.56, e o documento sai com o que foi digitado. O campo de texto não é
+controlado pelo Vue (`defaultValue`): o leitor desenha folhas enquanto a pessoa digita, e `:value` apagaria o texto pela metade.
+
 ## Links curtos da assinatura
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
