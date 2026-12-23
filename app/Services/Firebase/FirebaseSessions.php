@@ -102,6 +102,8 @@ class FirebaseSessions
      * podendo entrar.
      *
      * @return User|null o dono do cookie, ou null se não vale mais
+     *
+     * @throws FirebaseUnavailable sem as chaves do Google não dá para dizer se vale (quem chama mantém a sessão)
      */
     public function owner(?string $cookie): ?User
     {
@@ -111,6 +113,8 @@ class FirebaseSessions
         }
         try {
             $claims = $this->tokens->firebaseSession($cookie, $project);
+        } catch (FirebaseUnavailable $e) {
+            throw $e;
         } catch (RuntimeException) {
             return null;
         }

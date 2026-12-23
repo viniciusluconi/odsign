@@ -474,15 +474,22 @@ class FirebaseAuth
 
     /**
      * Renova a sessão de um aparelho (securetoken: grant_type=refresh_token). Sessões cortadas no Firebase (validSince),
-     * usuário excluído ou desativado: null.
+     * usuário excluído ou desativado: null. Limite de pedidos ou chave da API recusada não são o fim da sessão do aparelho.
      *
      * @return array{id_token: string, refresh_token: string, expires_in: int, uid: string}|null
+     *
+     * @throws FirebaseUnavailable o Firebase não disse se a sessão vale (o app tenta de novo depois)
      */
     public function refreshDeviceSession(#[\SensitiveParameter] string $refreshToken): ?array
     {
         $response = $this->client('token', ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken], 'https://securetoken.googleapis.com/v1/', asForm: true);
         if (! $response->successful()) {
-            return null;
+            $reason = (string) $response->json('error.message');
+            if (preg_match('/^(INVALID_REFRESH_TOKEN|MISSING_REFRESH_TOKEN|TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND)/', $reason)) {
+                return null;
+            }
+
+            throw new FirebaseUnavailable('O Firebase não renovou a sessão do aparelho ('.($reason ?: 'HTTP '.$response->status()).').');
         }
         $id = (string) $response->json('id_token');
         $refresh = (string) $response->json('refresh_token');

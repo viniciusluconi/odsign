@@ -12,6 +12,15 @@ use Illuminate\Support\Facades\Schema;
 class IntegrationConfigurator
 {
     /**
+     * Espera pelo S3 (config/filesystems.php e a integração): 5 s para conectar e 10 s de transferência parada, com uma nova
+     * tentativa. O limite de execução do PHP não conta a espera de rede, e poucas leituras paradas prenderiam todos os
+     * processos do site. Um arquivo grande que continua chegando não é cortado.
+     */
+    public const S3_HTTP = ['connect_timeout' => 5, 'read_timeout' => 10, 'curl' => [CURLOPT_LOW_SPEED_LIMIT => 1, CURLOPT_LOW_SPEED_TIME => 10]];
+
+    public const S3_RETRIES = 1;
+
+    /**
      * Configuração do disco S3 a partir das credenciais da integração (mesma usada pelo teste em Superadmin › Integrações).
      * Com endpoint (MinIO, R2, Wasabi...), usa path-style; região vazia vira us-east-1.
      *
@@ -30,6 +39,8 @@ class IntegrationConfigurator
             'bucket' => trim((string) ($c['bucket'] ?? '')) ?: null,
             'endpoint' => $endpoint,
             'use_path_style_endpoint' => (bool) $endpoint,
+            'http' => self::S3_HTTP,
+            'retries' => self::S3_RETRIES,
         ];
     }
 
@@ -111,7 +122,13 @@ class IntegrationConfigurator
             if (! Schema::hasTable('integrations')) {
                 return;
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // A fila e o agendador vivem por horas com a configuração do início: sem o banco (que ainda está subindo), param e o
+            // contêiner os reinicia, em vez de gravar documentos no disco do .env e enviar pelo e-mail dele.
+            if (app()->runningConsoleCommand('queue:work', 'schedule:work', 'schedule:run')) {
+                throw $e;
+            }
+
             return;
         }
 

@@ -1,0 +1,171 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Services\IntegrationConfigurator;
+use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
+use App\Services\SystemInfo;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** O servidor diz quando algo parou, e um serviço que não responde nunca segura o site. */
+class ServerHealthTest extends TestCase
+{
+    public function test_storage_that_does_not_answer_fails_in_seconds(): void
+    {
+        $disk = IntegrationConfigurator::s3Disk(['bucket' => 'docs', 'key' => 'k', 'secret' => 's', 'endpoint' => 'http://127.0.0.1:1']);
+        foreach ([$disk, config('filesystems.disks.s3')] as $config) {
+            $this->assertLessThanOrEqual(5, $config['http']['connect_timeout']);
+            $this->assertLessThanOrEqual(10, $config['http']['curl'][CURLOPT_LOW_SPEED_TIME]);
+            $this->assertSame(1, $config['retries']);
+        }
+
+        // Um "S3" que aceita a conexão e nunca responde. A espera de verdade é de 10 s por tentativa; aqui, 1 s.
+        $mute = proc_open([PHP_BINARY, '-r', '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n"; $c = []; while (true) { if ($x = @stream_socket_accept($s, 30)) { $c[] = $x; } }'], [1 => ['pipe', 'w']], $pipes);
+        try {
+            $disk['endpoint'] = 'http://'.trim((string) fgets($pipes[1]));
+            $disk['http']['curl'][CURLOPT_LOW_SPEED_TIME] = 1;
+            $disk['http']['read_timeout'] = 1;
+            config(['filesystems.disks.s3' => $disk + ['throw' => false], 'filesystems.documents' => 's3']);
+            Storage::forgetDisk('s3');
+            $start = microtime(true);
+            foreach (['get' => ['x.pdf'], 'put' => ['x.pdf', 'conteúdo']] as $method => $args) {
+                try {
+                    app(DocumentStorage::class)->{$method}(...$args);
+                    $this->fail('Sem resposta do armazenamento, a operação não pode dar certo.');
+                } catch (DocumentStorageException) {
+                }
+            }
+            $this->assertLessThan(30, microtime(true) - $start);
+        } finally {
+            proc_terminate($mute, 9);
+            proc_close($mute);
+        }
+    }
+
+    public function test_stopped_queue_and_scheduler_show_as_a_problem(): void
+    {
+        config(['queue.default' => 'database']);
+        $info = app(SystemInfo::class);
+        $job = fn (int $minutes, ?int $reserved = null) => DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => $reserved, 'available_at' => now()->subMinutes($minutes)->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+
+        Cache::forever(SystemInfo::SCHEDULER_SEEN, now()->getTimestamp());
+        $job(3);
+        $job(-30); // agendado para depois
+        $job(40, now()->getTimestamp()); // em andamento
+        $this->assertTrue($info->health()['queue']['ok']);
+        $this->assertTrue($info->health()['scheduler']['ok']);
+        $this->artisan('system:check')->assertExitCode(0);
+
+        $job(11);
+        $this->assertFalse($info->health()['queue']['ok']);
+        $this->artisan('system:check')->expectsOutputToContain('há trabalho esperando há 11 min')->assertExitCode(1);
+        DB::table('jobs')->delete();
+
+        $this->travel(6)->minutes();
+        $this->assertFalse($info->health()['scheduler']['ok']);
+        $this->artisan('system:check')->expectsOutputToContain('a última volta foi há 6 min')->assertExitCode(1);
+
+        // O agendador volta a rodar e grava a hora.
+        $this->artisan('schedule:run');
+        $this->assertTrue($info->health()['scheduler']['ok']);
+    }
+
+    public function test_the_team_hears_about_the_stopped_queue_from_outside_the_app(): void
+    {
+        $team = User::factory()->create(['is_superadmin' => true]);
+
+        $this->artisan('odsign:security-alert', ['event' => 'queue'])->assertSuccessful();
+
+        $this->assertSame(1, UserNotification::where('user_id', $team->id)->where('type', 'platform.security')->count());
+        $this->assertStringContainsString('system:check', File::get(base_path('scripts/security-monitor.sh')));
+    }
+
+    public function test_every_foreign_key_has_an_index(): void
+    {
+        $missing = [];
+        foreach (Schema::getTables(Schema::getCurrentSchemaName()) as $table) {
+            $indexes = collect(Schema::getIndexes($table['name']));
+            foreach (Schema::getForeignKeys($table['name']) as $key) {
+                if (! $indexes->contains(fn (array $i) => array_slice($i['columns'], 0, count($key['columns'])) === $key['columns'])) {
+                    $missing[] = $table['name'].'.'.implode('+', $key['columns']);
+                }
+            }
+        }
+
+        $this->assertSame([], $missing, 'O PostgreSQL não cria o índice da chave estrangeira: crie na migração.');
+    }
+
+    public function test_new_version_migrates_before_the_new_code_answers(): void
+    {
+        $root = sys_get_temp_dir().'/odsign-deploy-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists("{$root}/storage/app/deploy/requests");
+        try {
+            File::put("{$root}/VERSION", "1.0.0\n");
+            File::put("{$root}/.env", "APP_VERSION=1.0.0\n");
+            File::put("{$root}/docker-compose.yml", "services: {}\n");
+            File::put("{$root}/CHANGELOG.md", "# Histórico de versões\n");
+            File::put("{$root}/storage/app/deploy/requests/3.version", "1.0.1\n");
+
+            Process::env(['ODSIGN_ROOT' => $root, 'ODSIGN_LOCK_DIR' => "{$root}/lock", 'DEPLOY_DRY_RUN' => '1'])->run(['bash', base_path('scripts/deploy-agent.sh')])->throw();
+
+            $log = File::get("{$root}/storage/app/deploy/status/3.log");
+            $this->assertSame('success', trim(File::get("{$root}/storage/app/deploy/status/3.status")), $log);
+            $migrate = strpos($log, 'artisan migrate --force');
+            $this->assertNotFalse($migrate);
+            $this->assertGreaterThan($migrate, (int) strpos($log, 'up -d'));
+        } finally {
+            File::deleteDirectory($root);
+        }
+    }
+
+    public function test_worker_does_not_start_without_the_integrations(): void
+    {
+        config(['database.connections.fora' => ['driver' => 'pgsql', 'host' => '127.0.0.1', 'port' => 1, 'database' => 'x', 'username' => 'x', 'password' => 'x']]);
+        $default = config('database.default');
+        $argv = $_SERVER['argv'];
+        config(['database.default' => 'fora']);
+        try {
+            // No site, uma falha do banco aqui não pode virar erro em todas as páginas.
+            app(IntegrationConfigurator::class)->apply();
+
+            $_SERVER['argv'] = ['artisan', 'queue:work'];
+            $this->expectException(\Throwable::class);
+            app(IntegrationConfigurator::class)->apply();
+        } finally {
+            $_SERVER['argv'] = $argv;
+            config(['database.default' => $default]);
+        }
+    }
+
+    public function test_old_leftovers_are_cleaned_every_day(): void
+    {
+        config(['cache.default' => 'database']);
+        DB::table('cache')->insert([['key' => 'vencida', 'value' => 'x', 'expiration' => now()->subHour()->getTimestamp()], ['key' => 'vale', 'value' => 'x', 'expiration' => now()->addHour()->getTimestamp()]]);
+        foreach (['velha' => 31, 'nova' => 2] as $uuid => $days) {
+            DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()->subDays($days)]);
+        }
+        $old = tempnam(sys_get_temp_dir(), 'odt');
+        $new = tempnam(sys_get_temp_dir(), 'odt');
+        touch($old, now()->subDays(2)->getTimestamp());
+        try {
+            $this->artisan('system:prune')->assertSuccessful();
+
+            $this->assertSame(['vale'], DB::table('cache')->whereIn('key', ['vencida', 'vale'])->pluck('key')->all());
+            $this->assertSame(['nova'], DB::table('failed_jobs')->pluck('uuid')->all());
+            $this->assertFileDoesNotExist($old);
+            $this->assertFileExists($new);
+        } finally {
+            @unlink($old);
+            @unlink($new);
+        }
+    }
+}

@@ -34,6 +34,7 @@ class PlatformAlerts
         'malware' => 'O ClamAV encontrou um arquivo suspeito no armazenamento local. Confira a varredura na VPS.',
         'protection' => 'Uma proteção da VPS ou a verificação HTTPS do aplicativo falhou.',
         'boot_ok' => 'A VPS reiniciou. SSH, HTTP, HTTPS, WAF, banco de dados e antivírus passaram na verificação após a inicialização.',
+        'queue' => 'A fila ou o agendador do aplicativo parou: convites, avisos, lembretes e conclusões esperam. Confira Filas e Agendador no Painel.',
         'dependencies' => 'A auditoria de dependências encontrou um aviso ou não conseguiu concluir.',
     ];
 

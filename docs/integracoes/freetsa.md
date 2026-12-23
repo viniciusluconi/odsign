@@ -18,6 +18,10 @@ mesma tentativa (`TimestampService::stamp`). Com as duas falhando, a prova segue
   no máximo 1 requisição por segundo. A Política de privacidade e o Acordo de
   tratamento de dados citam a DigiCert desde a 2.14 (08/12/2026); os Termos de uso (9.2) ainda citam só a FreeTSA.
 
+## Integração desligada com provas na fila (22/12/2026)
+Desligar a FreeTSA, a DigiCert ou o selo não reprova o que está na fila: a prova espera e sai quando religarem, dentro do prazo
+das tentativas. Só o selo sem certificado (removido) falha na hora, com o motivo.
+
 ## Fluxo
 1. `CompletionService` grava o contrato final em `envelopes/{conta}/{envelope}/final-{sha256[0..16]}.pdf` (caminho
    endereçado pelo conteúdo: conclusões simultâneas nunca sobrescrevem a versão da outra) e, na mesma transação da

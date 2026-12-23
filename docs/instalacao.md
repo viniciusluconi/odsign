@@ -327,4 +327,8 @@ O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o
 
 O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
 
-Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. A verificação da VPS roda a cada cinco minutos por `odsign-security-monitor.timer` e também grava alertas no journal com o identificador `odsign-security`. Os relatórios da auditoria e da varredura local ficam em `/var/lib/odsign-security`, acessível ao root.
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. No Painel, **Filas** fica com falha quando um trabalho pronto espera há 10 minutos ou mais, e **Agendador**, quando ele não roda há 5 (`SystemInfo`). O mesmo teste, `php artisan system:check`, roda fora do app, no timer abaixo, porque um agendador parado não avisa que parou. Todo dia, `system:prune` apaga o cache vencido, as falhas da fila com mais de 30 dias, os links de senha vencidos e as cópias temporárias que um processo interrompido deixou.
+
+O S3 tem limite de espera (`IntegrationConfigurator::S3_HTTP`): 5 s para conectar e 10 s de transferência parada, com uma nova tentativa; depois, a tela diz que o armazenamento está fora do ar e o resto do site segue.
+
+A verificação da VPS roda a cada cinco minutos por `odsign-security-monitor.timer` e também grava alertas no journal com o identificador `odsign-security`. Os relatórios da auditoria e da varredura local ficam em `/var/lib/odsign-security`, acessível ao root.

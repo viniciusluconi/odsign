@@ -55,6 +55,13 @@ O plano completo, com os arquivos de cada fase: `docs/relatorios/2026-12-firebas
   - Por isso o login montado por elas dava 404 e o Sair parecia não fazer nada. O problema já existia antes do Firebase.
 
 
+### Google fora do ar (22/12/2026)
+O Google fora por instantes não encerra a sessão de ninguém. As chaves públicas que conferem o cookie e o ID token valem por
+1 hora e a última resposta boa fica guardada por 7 dias (`IdTokens::keys`), com uma nova busca por minuto enquanto ele não
+responde. Sem nenhuma guardada, vale a sessão do site ou o token do aparelho até dar para conferir. Na renovação do aparelho,
+só `INVALID_REFRESH_TOKEN`, `TOKEN_EXPIRED`, `USER_DISABLED` e `USER_NOT_FOUND` encerram a sessão; limite de pedidos e chave da
+API recusada respondem 503, e o app tenta de novo depois.
+
 ### Fase 6: o que o teste de 16/12/2026 mostrou
 
 Com um usuário de teste (`mfa-teste-claude`, já excluído) e um número de teste do Firebase (já retirado):
