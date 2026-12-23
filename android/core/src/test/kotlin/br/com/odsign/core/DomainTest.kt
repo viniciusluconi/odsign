@@ -60,6 +60,9 @@ class DomainTest {
         assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
         assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
         assertEquals("um dígito a mais não troca o número", "(55) 99123-4567", PhoneNumber.typing("(55) 99123-45678"))
+        for (ddd in 11..99) {
+            assertEquals("tecla a tecla, com o 55 do país", "($ddd) 98765-4321", "55${ddd}987654321".fold("") { field, key -> PhoneNumber.typing(field + key) })
+        }
         assertEquals("colou com o código do país entre parênteses", "(11) 3333-4444", PhoneNumber.typing("(55) 11 3333-4444"))
     }
 
