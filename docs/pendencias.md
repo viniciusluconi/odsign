@@ -84,7 +84,7 @@ WhatsApp e SMS sem limite nos cinco. Quem manda é o Superadmin › Planos. Falt
 
 O dono aprovou todas em 23/12/2026, com a sugestão de cada uma (`docs/decisoes.md`). O que cabia no código já está feito. Dos documentos
 concluídos antes das correções, nenhum é refeito: quem foi afetado recebe a oferta de um novo envio. O que falta é no servidor, no Superadmin,
-no site, nas lojas e nos textos legais (roteiro da revisão).
+no site, nas lojas e nos textos legais: `docs/relatorios/2026-12-revisao-roteiro.md` (servidor, passo a passo) e `docs/relatorios/2026-12-revisao-site.md` (site e artigos da central).
 
 ### Aprovado, para depois desta publicação
 

@@ -46,6 +46,18 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 - Atendimento e central de ajuda do Libredesk desligados por configuração, com o código mantido
 - Testes num navegador de verdade e a suíte também no PHP 8.5 e no PostgreSQL 19; bibliotecas com falha conhecida atualizadas
 
+### Decisões do dono (23/12/2026)
+
+- Preparar guarda o rascunho sozinho; correção esquecida avisa no sino depois de 2 dias; lembretes automáticos só das 8h às 20h
+- Carimbo e rubricas nunca por cima do conteúdo, aviso no PDF que já tem assinatura digital, e emoji fora só no PDF
+- Quem só visualiza não recusa; baixar o PDF antes de assinar; na terceira foto recusada, a tela diz com quem falar
+- Conta sem plano em dia: só o envio para, 15 dias depois do vencimento e com aviso por e-mail; a verificação pública reconhece o documento de um envelope excluído
+- Troca de plano com aviso dos dias já pagos, plano menor no próximo vencimento, troca do cartão e da forma de pagamento e o arrependimento de 7 dias dito ao cancelar
+- Superadmin: Acessar como só consulta, estorno e contestação avisados, e o limite de um plano mostra quantas contas mudam
+- Webhook tentado por 6 horas, com aviso à conta; envio em massa pelo QR Code sem atrasar os outros; DigiCert também com a FreeTSA desligada
+- Prazos de guarda: fotos de quem não assinou, 30 dias; webhooks, 90 dias; mensagens e atividades, 1 ano; pagamentos de conta excluída, 5 anos
+- iPhone sem nenhuma menção a plano, preço ou compra; contatos ao digitar o nome nos dois apps
+
 ## [1.5.0] — 11/12/2026
 
 ### Notas da revisão
