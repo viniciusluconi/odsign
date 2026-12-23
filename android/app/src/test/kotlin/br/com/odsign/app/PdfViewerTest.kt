@@ -45,6 +45,40 @@ class PdfViewerTest : ScreenTest() {
         assertTrue("em memória, só as páginas à vista e as vizinhas: $alive de ${pages.drawn.size}", alive < 8)
     }
 
+    /** Uma página que não abre diz isso: em branco, pareceria uma página vazia do contrato. */
+    @Test
+    fun pageThatDoesNotOpenSaysSo() {
+        val pages = object : DocumentPages {
+            override val count = 3
+            override fun draw(index: Int, width: Int): Bitmap? = if (index == 1) null else createBitmap(100, 140)
+            override fun close() = Unit
+        }
+        compose.setContent { OdsTheme(darkTheme = false) { PdfViewer(PreviewDocument("Contrato", File("contrato.pdf")), onClose = {}, open = { pages }) } }
+        waitUntil { page(1, 3) }
+        compose.onNodeWithTag("preview-pages").performScrollToIndex(1)
+        waitFor("Esta página não abriu")
+    }
+
+    /** Documento digitalizado, que demora a desenhar: as páginas por onde a pessoa passou depressa não seguram a que ela vê. */
+    @Test
+    fun pagesThatLeftTheScreenAreNotDrawn() {
+        val order: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+        val pages = object : DocumentPages {
+            override val count = 60
+            override fun draw(index: Int, width: Int): Bitmap {
+                Thread.sleep(150)
+                order += index
+                return createBitmap(100, 140)
+            }
+            override fun close() = Unit
+        }
+        compose.setContent { OdsTheme(darkTheme = false) { PdfViewer(PreviewDocument("Contrato", File("contrato.pdf")), onClose = {}, open = { pages }) } }
+        waitUntil { page(1, 60) && order.isNotEmpty() }
+        for (index in 5..50 step 5) compose.onNodeWithTag("preview-pages").performScrollToIndex(index)
+        waitUntil { 50 in order }
+        assertTrue("desenhou ${order.size} páginas para mostrar a 51: $order", order.size < 15)
+    }
+
     @Test
     fun damagedFileSaysWhatToDo() {
         compose.setContent { OdsTheme(darkTheme = false) { PdfViewer(PreviewDocument("Contrato", File("x.pdf")), onClose = {}, open = { error("não abre") }) } }

@@ -72,6 +72,54 @@ class UrlConnectionTransportTest {
         }
     }
 
+    /** O sinal some no meio da subida: a conexão fica aberta e nada anda. A pessoa não pode ficar presa na tela do envio. */
+    @Test
+    fun uploadThatStopsHalfwayEnds() {
+        ServerSocket(0).use { socket ->
+            val clients = mutableListOf<java.net.Socket>()
+            thread(isDaemon = true) { runCatching { while (true) clients += socket.accept() } }
+            val transport = UrlConnectionTransport(stallMillis = 1_000)
+            val large = draft.copy(files = listOf(UploadFile(filename = "a.pdf", mimeType = "application/pdf", data = ByteArray(20 * 1024 * 1024))))
+            var error: Throwable? = null
+            val sending = thread(isDaemon = true) {
+                error = runBlocking { runCatching { ApiClient("http://127.0.0.1:${socket.localPort}", transport) { "ods_teste" }.createEnvelope(large) }.exceptionOrNull() }
+            }
+            sending.join(10_000)
+            assertEquals("o servidor não recebeu o envio inteiro: nada saiu", ApiError.Offline, error)
+            clients.forEach { it.close() }
+        }
+    }
+
+    /** Uma rede lenta, que anda aos poucos, não é uma subida parada. */
+    @Test
+    fun slowUploadThatMovesIsNotCut() {
+        val received = AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = Executors.newCachedThreadPool()
+            createContext("/") { exchange ->
+                val buffer = ByteArray(1_000_000)
+                while (true) {
+                    val read = exchange.requestBody.read(buffer)
+                    if (read < 0) break
+                    received.addAndGet(read)
+                    Thread.sleep(2)
+                }
+                exchange.sendResponseHeaders(422, -1)
+                exchange.close()
+            }
+            start()
+        }
+        val large = draft.copy(files = listOf(UploadFile(filename = "a.pdf", mimeType = "application/pdf", data = ByteArray(20 * 1024 * 1024))))
+        val started = System.nanoTime()
+        val error = runBlocking {
+            runCatching { ApiClient("http://127.0.0.1:${server.address.port}", UrlConnectionTransport(stallMillis = 500)) { "ods_teste" }.createEnvelope(large) }.exceptionOrNull()
+        }
+        val took = (System.nanoTime() - started) / 1_000_000
+        assertTrue("levou $took ms, mais que o limite de uma parada", took > 500)
+        assertTrue("$error", error is ApiError.Validation && received.get() > 20 * 1024 * 1024)
+        server.stop(0)
+    }
+
     @Test
     fun serverThatDoesNotAcceptTheConnectionIsOffline() {
         val port = ServerSocket(0).use { it.localPort }

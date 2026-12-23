@@ -59,6 +59,8 @@ class DomainTest {
         assertEquals("+35191", PhoneNumber.typing("+351 91"))
         assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
         assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
+        assertEquals("um dígito a mais não troca o número", "(55) 99123-4567", PhoneNumber.typing("(55) 99123-45678"))
+        assertEquals("colou com o código do país entre parênteses", "(11) 3333-4444", PhoneNumber.typing("(55) 11 3333-4444"))
     }
 
     /** Contato conferido campo a campo antes de salvar; o celular digitado nunca some em silêncio. */

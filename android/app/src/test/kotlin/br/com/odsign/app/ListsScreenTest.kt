@@ -1,6 +1,9 @@
 package br.com.odsign.app
 
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -178,6 +181,47 @@ class ListsScreenTest : ScreenTest() {
         compose.onNodeWithText("Tentar de novo").performClick()
         waitUntil { !has("Sem conexão com a internet") }
         assertTrue(has("Destinatários"))
+    }
+
+    /** Puxar o Início e sair antes da resposta: ao voltar, nada fica girando, e puxar de novo pede de novo. */
+    @Test
+    fun leavingHalfwayThroughARefreshDoesNotLeaveItSpinning() {
+        val server = TestServer()
+        val app = launch(server)
+        waitFor("Visão geral")
+        val before = server.calls("GET home").size
+        server.latency = 800
+        compose.onNodeWithTag("home").performTouchInput { swipeDown() }
+        waitUntil { server.calls("GET home").size == before + 1 }
+        compose.runOnIdle { app.push(Route.Search) }
+        live(1_200)
+        server.latency = 0
+        compose.runOnIdle { app.back() }
+        waitForTag("home")
+        live(500)
+        compose.onNodeWithTag("home").performTouchInput { swipeDown() }
+        waitUntil { server.calls("GET home").size > before + 1 }
+        waitUntil { compose.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Muito abaixo na lista: voltar de um envelope mantém o lugar com poucos pedidos (o servidor aceita um tanto por minuto). */
+    @Test
+    fun comingBackFromFarDownTheListAsksForFewPages() {
+        val server = TestServer(total = 400)
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.showEnvelopes(EnvelopeFilter.ALL) }
+        waitForTag("row-${TestServer.envelopeId(1)}")
+        val far = hasTestTag("row-${TestServer.envelopeId(300)}")
+        waitUntil(60_000) { runCatching { compose.onNodeWithTag("envelopes").performScrollToNode(far) }.isSuccess }
+        val before = server.calls("GET envelopes").size
+        compose.runOnIdle { app.push(Route.Envelope(TestServer.envelopeId(300))) }
+        live(500)
+        compose.runOnIdle { app.back() }
+        waitUntil { server.calls("GET envelopes").size > before }
+        live(1_000)
+        compose.onNode(far).assertIsDisplayed()
+        assertTrue("pediu ${server.calls("GET envelopes").size - before} páginas", server.calls("GET envelopes").size - before <= 5)
     }
 
     /** Trocar de situação, de período ou de página antes de a resposta chegar não é erro. */

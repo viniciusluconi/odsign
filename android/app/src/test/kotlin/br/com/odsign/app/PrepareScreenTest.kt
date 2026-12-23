@@ -34,10 +34,18 @@ class PrepareScreenTest : ScreenTest() {
         tap("discard-envelope")
         waitFor("O envelope pode ter saído na última tentativa")
         compose.onNodeWithText("Cancelar").performClick()
+        // Outro erro na tentativa seguinte não muda isso: a primeira ainda pode ter saído.
         lost = false
+        server.offline = true
+        tap("send-envelope")
+        waitFor("Sem conexão com a internet")
+        tap("discard-envelope")
+        waitFor("O envelope pode ter saído na última tentativa")
+        compose.onNodeWithText("Cancelar").performClick()
+        server.offline = false
         tap("send-envelope")
         waitFor("Você recebe um aviso a cada assinatura")
-        val keys = server.calls("POST envelopes").map { it.header("Idempotency-Key") }
+        val keys = server.calls("POST envelopes").map { it.header("Idempotency-Key") }.filterIndexed { i, _ -> i != 1 }
         assertEquals(2, keys.size)
         assertNotNull(keys[0])
         assertEquals("a nova tentativa do mesmo envelope leva a mesma chave", keys[0], keys[1])
@@ -130,5 +138,20 @@ class PrepareScreenTest : ScreenTest() {
         waitUntil { app.toast != null }
         assertEquals("Envelope enviado.", app.toast?.message)
         assertEquals(1, app.sentCount)
+    }
+
+    /** Na confirmação, os contadores ainda atualizam, mas o envio já terminou: o que chega de fora abre na hora. */
+    @Test
+    fun theConfirmationIsNotStillSending() {
+        val server = TestServer()
+        val held = java.util.concurrent.CountDownLatch(1)
+        server.answer = { request, route ->
+            if (server.calls("POST envelopes").isNotEmpty() && request.method == "GET" && route == "notifications/summary") held.await()
+            null
+        }
+        val app = prepareAndSend(server, latency = 0)
+        waitFor("Você recebe um aviso a cada assinatura")
+        assertFalse(app.newEnvelope!!.model.sending)
+        held.countDown()
     }
 }

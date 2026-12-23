@@ -2,6 +2,9 @@ package br.com.odsign.core.api
 
 import br.com.odsign.core.domain.PlainText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -13,6 +16,8 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** Requisição HTTP do cliente da API (o transporte decide como enviar). */
 data class HttpRequest(
@@ -47,7 +52,7 @@ fun interface HttpTransport {
  */
 class NetworkException(message: String, val offline: Boolean, cause: Throwable? = null, val sent: Boolean = false) : IOException(message, cause)
 
-class UrlConnectionTransport : HttpTransport {
+class UrlConnectionTransport(private val stallMillis: Long = 60_000) : HttpTransport {
     override suspend fun send(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
         val connection = try {
             URI(request.url).toURL().openConnection() as HttpURLConnection
@@ -56,6 +61,7 @@ class UrlConnectionTransport : HttpTransport {
         }
         // Daqui para a frente o servidor pode ter recebido o pedido inteiro.
         var sent = false
+        val stalled = AtomicBoolean(false)
         try {
             connection.requestMethod = request.method
             connection.connectTimeout = 15_000
@@ -69,7 +75,7 @@ class UrlConnectionTransport : HttpTransport {
                 connection.setFixedLengthStreamingMode(body.size)
             }
             connection.connect()
-            if (body != null) connection.outputStream.use { it.write(body) }
+            if (body != null) upload(connection, body, stalled)
             sent = true
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
@@ -77,12 +83,44 @@ class UrlConnectionTransport : HttpTransport {
             val headers = connection.headerFields.filterKeys { it != null }.mapValues { it.value.joinToString(", ") }
             HttpResponse(status, bytes, headers)
         } catch (error: IOException) {
-            val offline = error is UnknownHostException || error is ConnectException || error is SocketTimeoutException ||
+            val offline = stalled.get() || error is UnknownHostException || error is ConnectException || error is SocketTimeoutException ||
                 error is NoRouteToHostException || error is InterruptedIOException
             throw NetworkException(error.message ?: "Falha de rede", offline, error, sent)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /**
+     * Sobe o corpo aos pedaços. O sistema não tem limite para a subida: se o sinal some no meio, ela ficaria parada, e a pessoa,
+     * presa na tela. Sem andar por [stallMillis], a conexão cai e o envio pode ser tentado de novo.
+     */
+    private suspend fun upload(connection: HttpURLConnection, body: ByteArray, stalled: AtomicBoolean) = coroutineScope {
+        val moved = AtomicLong(System.nanoTime())
+        val watch = launch {
+            while (true) {
+                delay(stallMillis / 10)
+                if (System.nanoTime() - moved.get() > stallMillis * 1_000_000) {
+                    stalled.set(true)
+                    connection.disconnect()
+                    break
+                }
+            }
+        }
+        try {
+            connection.outputStream.use { out ->
+                for (from in body.indices step CHUNK) {
+                    out.write(body, from, minOf(CHUNK, body.size - from))
+                    moved.set(System.nanoTime())
+                }
+            }
+        } finally {
+            watch.cancel()
+        }
+    }
+
+    private companion object {
+        const val CHUNK = 16 * 1024
     }
 }
 

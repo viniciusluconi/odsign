@@ -69,8 +69,10 @@ object PhoneNumber {
     fun typing(input: String): String {
         val digits = input.filter { it in '0'..'9' }
         if (input.trimStart().startsWith("+")) return "+$digits"
-        // Colou com o 55 na frente (5511987654321): fica no formato nacional, como no site.
-        val d = (if (digits.length > 11 && digits.startsWith("55")) digits.drop(2) else digits).take(11)
+        // Colou com o 55 na frente (5511987654321): fica no formato nacional, como no site. No campo já com a máscara,
+        // "(55) 99123-4567" é o DDD 55: o dígito a mais é só ignorado, em vez de virar outro número.
+        val masked = Regex("^\\(55\\) \\d{4}").containsMatchIn(input)
+        val d = (if (digits.length > 11 && digits.startsWith("55") && !masked) digits.drop(2) else digits).take(11)
         return when (d.length) {
             0 -> ""
             in 1..2 -> "($d"

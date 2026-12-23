@@ -176,7 +176,7 @@ class ArrivalsAppTest {
         sending.upsert(DraftRecipient(name = "Ana", email = "ana@x.test"))
         app.launch { sending.send(app) }
         app.receivedFile(file("Outro.pdf"))
-        assertEquals("O documento abre quando o envio em curso terminar.", app.toast?.message)
+        assertEquals("O documento abre depois deste envio.", app.toast?.message)
         app.open(link)
         assertNull(app.linkToConfirm)
         assertSame(sending, app.newEnvelope?.model)
@@ -185,6 +185,75 @@ class ArrivalsAppTest {
         assertEquals("Envelope enviado.", app.toast?.message)
         assertEquals(listOf("Outro.pdf"), app.files())
         assertEquals(listOf<Route>(Route.Envelope(link.id)), app.stack.toList())
+    }
+
+    /** O envio falhou: o que chegou no meio dele é de outro envelope, e espera este sair ou fechar. */
+    @Test
+    fun whatArrivesWhileSendingNeverEntersTheEnvelopeThatFailed() = runTest(UnconfinedTestDispatcher()) {
+        for (discards in listOf(false, true)) {
+            val server = Server().apply {
+                gates["POST envelopes"] = CompletableDeferred()
+                answers["POST envelopes"] = HttpResponse(422, """{"message":"O limite do mês foi atingido.","errors":{}}""".toByteArray())
+            }
+            val app = model(backgroundScope, mock = false, transport = server, tokens = MemoryTokens("ods_teste"))
+            app.start()
+            app.startNewEnvelope(file("Contrato da Ana.pdf"))
+            val ana = app.newEnvelope!!.model
+            ana.upsert(DraftRecipient(name = "Ana", email = "ana@x.test"))
+            app.launch { ana.send(app) }
+            app.receivedFile(file("Contrato do Bruno.pdf"))
+            server.gates["POST envelopes"]!!.complete(Unit)
+            assertEquals("O limite do mês foi atingido.", ana.error)
+            assertEquals(listOf("Contrato da Ana.pdf"), app.files())
+
+            if (discards) {
+                app.closeEnvelope()
+            } else {
+                server.answers.clear()
+                ana.send(app)
+                assertEquals(listOf("Contrato da Ana.pdf"), ana.draft.files.map { it.filename })
+            }
+            assertEquals("depois dele, o do Bruno abre num envelope próprio", listOf("Contrato do Bruno.pdf"), app.files())
+            assertTrue(app.newEnvelope!!.model.draft.recipients.isEmpty())
+        }
+    }
+
+    /** Compartilhado na tela de entrada: o envelope que estava em montagem volta como era, e o arquivo abre depois dele. */
+    @Test
+    fun whatArrivesAtTheEntryWaitsForTheEnvelopeThatCameBack() = runTest(UnconfinedTestDispatcher()) {
+        val server = Server().apply { answers["POST envelopes"] = HttpResponse(401, "{}".toByteArray()) }
+        val app = model(backgroundScope, mock = false, transport = server, tokens = MemoryTokens("ods_teste"))
+        app.start()
+        app.startNewEnvelope(file("Contrato da Ana.pdf"))
+        app.newEnvelope!!.model.upsert(DraftRecipient(name = "Ana", email = "ana@x.test"))
+        app.newEnvelope!!.model.send(app)
+        app.receivedFile(file("Contrato do Bruno.pdf"))
+        app.enter()
+        assertEquals(listOf("Contrato da Ana.pdf"), app.files())
+        app.closeEnvelope()
+        assertEquals(listOf("Contrato do Bruno.pdf"), app.files())
+    }
+
+    /** O arquivo que esperava a conta de uma pessoa não abre para outra que entra depois. */
+    @Test
+    fun fileThatWaitedForOnePersonIsNotOpenedForAnother() = runTest(UnconfinedTestDispatcher()) {
+        for (samePerson in listOf(true, false)) {
+            val server = Server().apply { gates["POST envelopes"] = CompletableDeferred() }
+            val app = model(backgroundScope, mock = false, transport = server, tokens = MemoryTokens("ods_teste"))
+            app.start()
+            app.startNewEnvelope(file("Contrato.pdf"))
+            val sending = app.newEnvelope!!.model
+            sending.upsert(DraftRecipient(name = "Ana", email = "ana@x.test"))
+            app.launch { sending.send(app) }
+            app.receivedFile(file("Da mesma pessoa.pdf"))
+            server.answers["POST envelopes"] = HttpResponse(401, "{}".toByteArray())
+            server.gates["POST envelopes"]!!.complete(Unit)
+            assertEquals(SessionState.SignedOut, app.state)
+            if (!samePerson) server.answers["POST auth/login"] = signedInAs(SampleData.me.user.id + 1)
+            app.enter()
+            app.closeEnvelope()
+            assertEquals(if (samePerson) listOf("Da mesma pessoa.pdf") else null, app.files())
+        }
     }
 
     /** A sessão que cai no envio diz o motivo na entrada e devolve o envelope à mesma pessoa. */

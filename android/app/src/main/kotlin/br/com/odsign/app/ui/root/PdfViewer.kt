@@ -158,8 +158,11 @@ fun PdfViewer(document: PreviewDocument, onClose: () -> Unit, open: (File) -> Do
 @Composable
 private fun DocumentPage(pages: DocumentPages, index: Int, width: Int, ratios: MutableMap<Int, Float>) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var failed by remember { mutableStateOf(false) }
     LaunchedEffect(pages, index, width) {
-        bitmap = withContext(Dispatchers.IO) { pages.draw(index, width) }?.also { ratios[index] = it.width.toFloat() / it.height }
+        // Um desenho por vez: a página que já saiu da tela deixa a fila, e a que a pessoa está vendo não espera por ela.
+        bitmap = withContext(drawing) { pages.draw(index, width) }?.also { ratios[index] = it.width.toFloat() / it.height }
+        failed = bitmap == null
     }
     DisposableEffect(Unit) {
         onDispose { bitmap?.recycle() }
@@ -169,9 +172,19 @@ private fun DocumentPage(pages: DocumentPages, index: Int, width: Int, ratios: M
         Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.White)
             .semantics { contentDescription = PagePreview.label(index, pages.count) },
     ) {
-        bitmap?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        val drawn = bitmap
+        when {
+            drawn != null -> Image(drawn.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            // Uma folha em branco pareceria uma página vazia do contrato.
+            failed -> Box(Modifier.fillMaxSize().background(Ods.colors.card), contentAlignment = Alignment.Center) {
+                EmptyState("CircleAlert", "Esta página não abriu", "Compartilhe o arquivo para abrir em outro app.")
+            }
+            else -> LoadingView()
+        }
     }
 }
+
+private val drawing = Dispatchers.IO.limitedParallelism(1)
 
 /** O número da página no meio da tela; o leitor de tela já o tem em cada página. */
 @Composable

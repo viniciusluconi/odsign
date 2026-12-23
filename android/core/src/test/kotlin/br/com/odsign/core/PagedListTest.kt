@@ -65,6 +65,22 @@ class PagedListTest {
         assertEquals("a tela já quer outra", completed, completed.replacedBy(fresh))
     }
 
+    /** Muito abaixo na lista, só as primeiras páginas vêm de novo: o resto continua, sem repetir o que mudou de lugar. */
+    @Test
+    fun theBeginningAskedAgainKeepsTheRest() {
+        val old = PagedList<Int, String>().wanting("todos").first("todos", slice(1..60, "4"))
+        val fresh = PagedList<Int, String>().wanting("todos").first("todos", slice(0..19, "2"))
+        val list = old.startingWith(fresh) { it }
+        assertEquals((0..60).toList(), list.items)
+        assertEquals("e segue de onde tinha parado", "4", list.nextToAsk)
+        val without3 = PagedList<Int, String>().wanting("todos").first("todos", Slice((1..21) - 3, "2"))
+        assertEquals("o que saiu do começo não volta no meio", (1..60) - 3, old.startingWith(without3) { it }.items)
+        val shorter = PagedList<Int, String>().wanting("todos").first("todos", slice(1..15, null))
+        assertEquals("a lista encolheu: só o que existe", (1..15).toList(), old.startingWith(shorter) { it }.items)
+        val completed = old.wanting("concluídos")
+        assertEquals("a tela já quer outra", completed, completed.startingWith(fresh) { it })
+    }
+
     /** Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista. */
     @Test
     fun refreshWhileTheNextPageLoads() {
