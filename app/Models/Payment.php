@@ -46,6 +46,12 @@ class Payment extends Model
             ->orWhere(fn (Builder $o) => $o->where($oneOff)->whereHas('subscription', fn (Builder $s) => $s->where('status', 'canceled'))));
     }
 
+    /** Mensalidade da assinatura. A avulsa também fica ligada a ela, mas leva a nossa referência. */
+    public function isFee(): bool
+    {
+        return $this->subscription_id !== null && $this->asaas_reference === null;
+    }
+
     /** Avulsa (criada pela equipe), e não mensalidade do plano: tem a nossa referência ou só existe aqui. */
     public function isOneOff(): bool
     {

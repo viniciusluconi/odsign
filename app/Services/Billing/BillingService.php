@@ -868,25 +868,26 @@ class BillingService
             $tracker->record($account, 'estorno', 'pay:'.$payment->id, $value);
         } elseif ($this->isFirstPaid($payment)) {
             $tracker->record($account, 'pagamento_1', 'primeiro', $value, $payment->paid_at);
-        } elseif ($payment->subscription_id) {
+        } elseif ($payment->isFee()) {
             $tracker->record($account, 'renovacao', 'pay:'.$payment->id, $value, $payment->paid_at);
         }
     }
 
     /**
-     * Programa de indicação (Referrals): o 1º pagamento da conta (cobrança de assinatura) concede o mês grátis às duas
-     * contas, já com o plano ativado; o estorno dele revoga o que não foi usado.
+     * Programa de indicação (Referrals): a 1ª mensalidade paga da conta concede o mês grátis às duas contas, já com o plano
+     * ativado; o estorno dela revoga o que não foi usado. A avulsa paga antes não conta nem gasta a vez.
      */
     protected function trackReferral(Payment $payment, string $to): void
     {
         if (in_array($to, ['received', 'refunded'], true)) {
-            app(Referrals::class)->paymentChanged($payment->fresh() ?? $payment, $to, $to === 'received' && $this->isFirstPaid($payment));
+            app(Referrals::class)->paymentChanged($payment->fresh() ?? $payment, $to, $to === 'received' && $payment->isFee() && $this->isFirstPaid($payment, feesOnly: true));
         }
     }
 
-    protected function isFirstPaid(Payment $payment): bool
+    protected function isFirstPaid(Payment $payment, bool $feesOnly = false): bool
     {
-        return ! Payment::where('account_id', $payment->account_id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
+        return ! Payment::where('account_id', $payment->account_id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)
+            ->when($feesOnly, fn ($q) => $q->whereNull('asaas_reference'))->exists();
     }
 
     /**

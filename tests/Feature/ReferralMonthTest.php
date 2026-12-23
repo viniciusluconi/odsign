@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Feature;
+use App\Models\MarketingEvent;
 use App\Models\Payment;
 use App\Models\ReferralReward;
 use App\Models\User;
@@ -62,6 +63,29 @@ class ReferralMonthTest extends TestCase
         $this->assertSame(['22/12/2026 received 29.90', '22/01/2027 canceled 29.90'], $this->fees());
         $reward = ReferralReward::where('account_id', $this->referrer->account_id)->sole();
         $this->assertSame(['applied', 29.9, '2027-01-22'], [$reward->status, (float) $reward->amount, $reward->payment->due_date->toDateString()]);
+    }
+
+    public function test_only_the_first_fee_of_the_plan_grants_the_month(): void
+    {
+        $this->contract($this->referrer, 'Team');
+        $referred = $this->company('beta', '11.222.333/0001-81');
+        app(Referrals::class)->attach($referred->account, ['referral' => app(Referrals::class)->codeFor($this->referrer->account)]);
+        // Uma cobrança avulsa paga antes de contratar não concede o mês nem gasta a vez da primeira mensalidade.
+        $this->actingAs(User::factory()->superadmin()->create())->post(route('superadmin.billing.one-off'), ['account_id' => $referred->account_id, 'value' => 500, 'due_date' => '2026-12-30', 'description' => 'Consultoria', 'billing_type' => 'PIX'])->assertSessionHas('success');
+        $this->asaas->pay(Payment::where('description', 'Consultoria')->value('asaas_payment_id'));
+        $this->deliver();
+        $this->assertSame(0, ReferralReward::count());
+
+        $this->contract($referred, 'Team');
+        $this->nextDay();
+        $this->assertSame(['applied', 'applied'], ReferralReward::orderBy('id')->pluck('status')->all());
+        // No relatório Origem, a avulsa paga depois também não é renovação do plano.
+        $this->actingAs(User::factory()->superadmin()->create())->post(route('superadmin.billing.one-off'), ['account_id' => $referred->account_id, 'value' => 80, 'due_date' => '2026-12-30', 'description' => 'Treinamento', 'billing_type' => 'PIX'])->assertSessionHas('success');
+        $training = Payment::where('description', 'Treinamento')->sole();
+        $this->asaas->pay($training->asaas_payment_id);
+        $this->deliver();
+        $this->assertSame('received', $training->fresh()->status);
+        $this->assertFalse(MarketingEvent::where('event', 'renovacao')->where('reference', 'pay:'.$training->id)->exists());
     }
 
     public function test_a_lost_answer_never_gives_a_second_month(): void

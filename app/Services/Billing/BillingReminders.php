@@ -55,10 +55,10 @@ class BillingReminders
         Setting::put(self::SETTING, json_encode(array_intersect_key($data, self::DEFAULTS) + self::DEFAULTS));
     }
 
-    /** Assinatura cobrada automaticamente (cartão de crédito): não recebe lembrete antes do vencimento. */
+    /** Mensalidade cobrada automaticamente (cartão de crédito): não recebe lembrete antes do vencimento. A avulsa recebe. */
     public static function automatic(Payment $p): bool
     {
-        if (! $p->subscription_id) {
+        if (! $p->isFee()) {
             return false;
         }
         $type = strtoupper((string) ($p->subscription?->billing_type ?: $p->billing_type));

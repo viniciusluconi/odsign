@@ -142,7 +142,7 @@ class Referrals
     /** Primeiro pagamento da conta indicada: as duas recompensas, uma vez por indicação. */
     public function qualify(Payment $payment): ?Referral
     {
-        if (! $payment->subscription_id || (float) $payment->value <= 0) {
+        if (! $payment->isFee() || (float) $payment->value <= 0) {
             return null;
         }
         $rewards = [];

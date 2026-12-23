@@ -119,8 +119,20 @@ class UnpaidOrdersTest extends TestCase
             $this->nextDay();
             app(BillingReminders::class)->run();
         }
-        $this->assertSame(['Consultoria before:3', 'Consultoria before:1', 'Consultoria overdue:1'],
-            SmsMessage::orderBy('id')->get()->map(fn ($m) => Payment::find($m->payment_id)->description.' '.$m->reference)->all());
+        $this->assertSame(['Consultoria before:3', 'Consultoria before:1', 'Consultoria overdue:1'], $this->reminders());
+
+        // Quem paga o plano no cartão, cobrado sozinho, também é lembrado da avulsa.
+        $this->contract($this->admin, 'Team', 'credit_card');
+        $this->asaas->fail = [];
+        $this->actingAs($team)->post(route('superadmin.billing.one-off'), ['account_id' => $this->admin->account_id, 'value' => 80, 'due_date' => '2026-12-31', 'description' => 'Treinamento', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        app(BillingReminders::class)->run();
+        $this->assertContains('Treinamento before:3', $this->reminders());
+    }
+
+    /** @return list<string> os SMS de cobrança, com a descrição da cobrança e a etapa */
+    protected function reminders(): array
+    {
+        return SmsMessage::orderBy('id')->get()->map(fn ($m) => Payment::find($m->payment_id)->description.' '.$m->reference)->all();
     }
 
     public function test_what_was_left_without_an_answer_is_found_within_the_hour(): void

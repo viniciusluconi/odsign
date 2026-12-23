@@ -45,8 +45,8 @@ para o administrador da conta, no lugar do item do menu lateral.
 - **Cadastro**: `SignupService::complete` chama `Referrals::attach` depois de criar a conta (nunca impede o cadastro):
   código de uma conta com o programa ligado → `referrals` (uma por conta indicada, índice único), `signed_up`, ou
   `blocked` com o motivo. A conta indicada vê em Plano e cobrança o aviso **Você chegou por uma indicação**.
-- **Recompensa**: no **primeiro pagamento** real da conta indicada (a primeira cobrança recebida da conta, de assinatura,
-  com valor; `BillingService::trackReferral`, depois de ativar o plano, no webhook e no "marcar como paga"), a indicação
+- **Recompensa**: no **primeiro pagamento** real da conta indicada (a primeira mensalidade recebida da conta, com valor; a
+  avulsa paga antes não conta nem gasta a vez; `BillingService::trackReferral`, depois de ativar o plano, no webhook e no "marcar como paga"), a indicação
   vira `qualified` e cada lado ganha um `referral_rewards` (`referrer` e `referred`, um de cada por indicação),
   aplicado pela fila (`ApplyReferralReward`, 5 tentativas): na **próxima mensalidade em aberto** da assinatura paga em
   vigor (conferida antes no Asaas, `GET /subscriptions/{id}/payments?status=PENDING`), mensal → a cobrança é excluída
