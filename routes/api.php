@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\TemplateApiController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\Superadmin;
 use App\Http\Middleware\EnsureAppVersion;
+use App\Http\Middleware\SendOnce;
 use App\Http\Middleware\SiteApiKey;
 use App\Services\Billing\PlanCatalog;
 use Illuminate\Support\Facades\Route;
@@ -80,7 +81,7 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
         Route::get('/recipients', [Mobile\AccountController::class, 'recipients'])->name('recipients');
         Route::post('/account-deletion', [Mobile\AccountController::class, 'requestDeletion'])->middleware('throttle:5,1')->name('account-deletion');
         Route::get('/envelopes', [Mobile\EnvelopeController::class, 'index'])->name('envelopes.index');
-        Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware('throttle:20,1')->name('envelopes.store');
+        Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware(['throttle:20,1', SendOnce::class])->name('envelopes.store');
         Route::get('/envelopes/{envelope}', [Mobile\EnvelopeController::class, 'show'])->name('envelopes.show');
         Route::post('/envelopes/{envelope}/send', [Mobile\EnvelopeController::class, 'send'])->name('envelopes.send');
         Route::post('/envelopes/{envelope}/resend', [Mobile\EnvelopeController::class, 'resend'])->name('envelopes.resend');
@@ -111,7 +112,7 @@ Route::prefix('app')->name('mobile.')->middleware(EnsureAppVersion::class)->grou
         Route::get('/folders', [Mobile\FolderController::class, 'index'])->name('folders.index');
         Route::get('/templates', [Mobile\TemplateController::class, 'templates'])->name('templates.index');
         Route::get('/templates/{template}', [Mobile\TemplateController::class, 'template'])->name('templates.show');
-        Route::post('/templates/{template}/use', [Mobile\TemplateController::class, 'useTemplate'])->middleware('throttle:20,1')->name('templates.use');
+        Route::post('/templates/{template}/use', [Mobile\TemplateController::class, 'useTemplate'])->middleware(['throttle:20,1', SendOnce::class])->name('templates.use');
         Route::get('/contacts', [Mobile\ContactController::class, 'index'])->name('contacts.index');
         Route::post('/contacts', [Mobile\ContactController::class, 'store'])->name('contacts.store');
         Route::put('/contacts/{contact}', [Mobile\ContactController::class, 'update'])->name('contacts.update');

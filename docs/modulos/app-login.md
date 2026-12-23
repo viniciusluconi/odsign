@@ -179,7 +179,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 - **Renovação:** `POST /api/app/auth/firebase/refresh {refresh_token}`, com o token do aparelho no Bearer.
   - `{status: "refreshed", firebase}`: o app guarda a sessão nova.
   - `{status: "legacy"}`: a funcionalidade foi desligada, o vínculo é desfeito e o app esquece a sessão e segue com o token.
-  - `401`: a sessão acabou, e o app volta ao login.
+  - `401`: a sessão acabou, e o app volta ao login. Só ele a termina: com o limite de pedidos (429), o servidor fora ou uma
+    resposta que não se entende, o app mostra o erro, guarda a sessão e tenta de novo no pedido seguinte.
   - Os apps renovam um minuto antes de vencer e quando recebem o `firebase_session`, uma vez, repetindo o pedido.
 - **Troca da senha** (`PUT /api/app/profile/password`, 22/12/2026): os outros aparelhos e os navegadores saem, e a resposta
   traz `firebase` com a sessão nova deste aparelho, que o app guarda como em qualquer resposta. Sem resposta do Firebase, o
@@ -190,7 +191,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
   - `off`: o app esquece a sessão guardada.
 - **Onde fica:** no `ODSignCore` (`APIClient`, `FirebaseSession.swift`) e no `core` do Android (`ApiClient`,
   `FirebaseSession.kt`), sem o SDK do Firebase. A sessão fica cifrada ao lado do token: no Keychain
-  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas.
+  (`FirebaseKeychainStore`) e no Android Keystore (`KeystoreTokenStore`). Sair ou perder a sessão apaga as duas;
+  ao sair, uma cópia cifrada espera só até o servidor confirmar o encerramento (`EndedSession`, `docs/modulos/app-ios.md`).
 - **Fixtures:** `auth-signed-in-firebase`, `firebase-session-required`, `me-firebase`, `firebase-refreshed`,
   `firebase-session-active` e `firebase-legacy`.
 
@@ -199,7 +201,8 @@ Vale para os apps que mandam `X-ODSign-Session: firebase` (iOS 1.4.0 e Android 1
 Definida em Superadmin › Configurações › Apps do celular. Abaixo dela, toda rota `/api/app/*` responde
 `403 {code: "inactive", update: true, minimum, message}`, com a mensagem para atualizar na loja (`EnsureAppVersion`,
 pela versão do User-Agent). Todas as versões publicadas mostram esse `inactive` na tela cheia de acesso suspenso, com a
-mensagem do servidor.
+mensagem do servidor. As que leem o `update` (22/12/2026) mostram **Atualize o ODSign**, com o Atualizar, que abre a loja, e o
+Tentar de novo, sem o Sair: a sessão continua guardada. Vale também antes de entrar, nas opções da entrada.
 
 ## No servidor
 

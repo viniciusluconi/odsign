@@ -152,17 +152,32 @@ public struct TemplateRole: Codable, Hashable, Identifiable, Sendable {
     public var authentication: AuthMethod? { authMethod.flatMap(AuthMethod.init(rawValue:)) }
 }
 
-/// Quem ocupa um papel no "Usar modelo": o nome, a forma de envio e o e-mail ou o celular.
+extension TemplateDetail {
+    /// O formulário do "Usar modelo": uma pessoa por papel ou, no modelo só com o documento, a primeira em branco.
+    public func fills(capabilities: Capabilities?) -> [TemplateFill] {
+        recipients.isEmpty ? [TemplateFill(person: 1, capabilities: capabilities)] : recipients.map { TemplateFill(role: $0, capabilities: capabilities) }
+    }
+}
+
+/// Quem recebe, no "Usar modelo": a pessoa de um papel ou, no modelo só com o documento, a que for adicionada. O nome, a forma
+/// de envio e o e-mail ou o celular.
 public struct TemplateFill: Hashable, Identifiable, Sendable {
+    /// O máximo de pessoas num envelope.
+    public static let limit = 50
+
+    /// O da linha na tela: o do papel ou o número da pessoa.
     public let id: Int
+    /// O papel do modelo (`TemplateRole.id`); nulo no modelo só com o documento.
+    public let roleId: Int?
     public let role: String
     public var name: String
     public var email: String
     public var phone: String
     public var channel: Channel
 
-    public init(id: Int, role: String, name: String = "", email: String = "", phone: String = "", channel: Channel = .email) {
+    public init(id: Int, roleId: Int?, role: String, name: String = "", email: String = "", phone: String = "", channel: Channel = .email) {
         self.id = id
+        self.roleId = roleId
         self.role = role
         self.name = name
         self.email = email
@@ -179,7 +194,12 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
         } else {
             channel = capabilities?.defaultChannel ?? .email
         }
-        self.init(id: role.id, role: role.role, name: role.name ?? "", email: role.email ?? "", phone: PhoneNumber.editable(role.phone), channel: channel)
+        self.init(id: role.id, roleId: role.id, role: role.role, name: role.name ?? "", email: role.email ?? "", phone: PhoneNumber.editable(role.phone), channel: channel)
+    }
+
+    /// Mais uma pessoa, no modelo só com o documento.
+    public init(person number: Int, capabilities: Capabilities?) {
+        self.init(id: number, roleId: nil, role: "Destinatário", channel: capabilities?.defaultChannel ?? .email)
     }
 
     public var normalizedPhone: String? { PhoneNumber.normalize(phone) }
@@ -187,9 +207,10 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
     /// O que falta, com as regras do servidor (que confere de novo).
     public func problems(capabilities: Capabilities?) -> [String] {
         var problems: [String] = []
-        let who = name.trimmingCharacters(in: .whitespaces).isEmpty ? role : name
-        if name.trimmingCharacters(in: .whitespaces).isEmpty {
-            problems.append("Informe o nome de quem fica como \(role).")
+        let unnamed = name.trimmingCharacters(in: .whitespaces).isEmpty
+        let who = unnamed ? (roleId == nil ? "quem recebe" : role) : name
+        if unnamed {
+            problems.append(roleId == nil ? "Informe o nome de quem recebe." : "Informe o nome de quem fica como \(role).")
         }
         if channel == .email {
             if !EmailAddress.isValid(email) {
@@ -212,7 +233,7 @@ public struct TemplateFill: Hashable, Identifiable, Sendable {
     /// Um item de `recipients` do `POST /templates/{id}/use`.
     public var body: TemplateUseRecipient {
         let mail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        return TemplateUseRecipient(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: normalizedPhone.map { "+" + $0 }, channel: channel.rawValue)
+        return TemplateUseRecipient(id: roleId, name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: mail.isEmpty ? nil : mail, phone: PhoneNumber.sendable(phone), channel: channel.rawValue)
     }
 }
 
@@ -230,7 +251,7 @@ public struct TemplateUse: Codable, Hashable, Sendable {
 }
 
 public struct TemplateUseRecipient: Codable, Hashable, Sendable {
-    /// O papel do modelo (`TemplateRole.id`) que a pessoa ocupa.
+    /// O papel do modelo (`TemplateRole.id`) que a pessoa ocupa; nulo no modelo só com o documento.
     public let id: Int?
     public let name: String
     public let email: String?
@@ -314,7 +335,7 @@ public struct ContactInput: Codable, Hashable, Sendable {
             let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text
         }
-        return ContactBody(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: clean(email), phone: PhoneNumber.normalize(phone).map { "+" + $0 }, taxId: clean(taxId), company: clean(company))
+        return ContactBody(name: name.trimmingCharacters(in: .whitespacesAndNewlines), email: clean(email), phone: PhoneNumber.sendable(phone), taxId: clean(taxId), company: clean(company))
     }
 }
 
@@ -371,6 +392,11 @@ public struct Report: Codable, Hashable, Sendable {
 
     /// Os períodos das abas.
     public static let periods = [7, 30, 90, 365]
+
+    /// De quem são os números: o administrador vê os da conta; os demais, só os dos próprios envios.
+    public static func description(isAdmin: Bool) -> String {
+        isAdmin ? "Os envelopes da conta criados no período." : "Os envelopes que você criou no período."
+    }
 }
 
 public struct ReportTotals: Codable, Hashable, Sendable {
@@ -381,12 +407,12 @@ public struct ReportTotals: Codable, Hashable, Sendable {
     public let voided: Int
     public let expired: Int
     public let drafts: Int
-    /// Concluídos sobre enviados, em porcentagem (0 a 100).
-    public let completionRate: Double
+    /// Concluídos sobre enviados, em porcentagem (0 a 100; nil sem enviados no período).
+    public let completionRate: Double?
     /// Tempo médio até a conclusão, em horas (nil sem concluídos).
     public let avgHours: Double?
 
-    public init(sent: Int, completed: Int, inProgress: Int, declined: Int, voided: Int, expired: Int, drafts: Int, completionRate: Double, avgHours: Double?) {
+    public init(sent: Int, completed: Int, inProgress: Int, declined: Int, voided: Int, expired: Int, drafts: Int, completionRate: Double?, avgHours: Double?) {
         self.sent = sent
         self.completed = completed
         self.inProgress = inProgress
@@ -398,8 +424,8 @@ public struct ReportTotals: Codable, Hashable, Sendable {
         self.avgHours = avgHours
     }
 
-    /// "75%".
-    public var completionText: String { "\(Int(completionRate.rounded()))%" }
+    /// "75%" ou "—".
+    public var completionText: String { completionRate.map { "\(Int($0.rounded()))%" } ?? "—" }
 
     /// "3 h", "2,5 dias" ou "—".
     public var averageText: String {

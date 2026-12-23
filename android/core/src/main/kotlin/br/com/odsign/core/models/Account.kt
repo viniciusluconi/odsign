@@ -87,7 +87,10 @@ data class HomeData(
     val recent: List<EnvelopeRow>,
     /** Uso do mês do administrador de conta com limite, sem plano nem preço (regra das lojas); null nos demais. */
     val usage: HomeUsage? = null,
-)
+) {
+    /** Ver todos no cartão Aguardando você: o Início traz só os primeiros, e a lista da situação tem os outros. */
+    val offersAllTasks: Boolean get() = tasks.size >= 5
+}
 
 /** Envelopes enviados no mês e o limite da conta. */
 @Serializable

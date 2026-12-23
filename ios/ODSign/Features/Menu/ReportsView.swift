@@ -26,7 +26,7 @@ struct ReportsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader("Relatórios", description: "Os envelopes da conta no período.")
+                PageHeader("Relatórios", description: Report.description(isAdmin: app.me?.user.isAdmin ?? false))
                 PageTabs(options: ReportPeriod.all, selection: $period, label: \.label)
                     .padding(.horizontal, -Theme.pageMargin)
                 if let error {

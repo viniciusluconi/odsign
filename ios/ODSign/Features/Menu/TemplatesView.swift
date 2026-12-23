@@ -5,11 +5,9 @@ import SwiftUI
 /// ocupa cada papel e envia. Criar e editar modelos ficam no site (precisam dos campos no documento).
 struct TemplatesView: View {
     @Environment(AppModel.self) private var app
-    @State private var items: [TemplateRow] = []
-    @State private var meta: PageMeta?
+    @State private var list = PagedList<TemplateRow, String>()
     @State private var search = ""
     @State private var loading = true
-    @State private var loadingMore = false
     @State private var error: String?
 
     var body: some View {
@@ -56,7 +54,7 @@ struct TemplatesView: View {
                             }
                         }
                     }
-                    if loadingMore {
+                    if list.loadingMore {
                         ProgressView()
                             .tint(Theme.accent)
                             .frame(maxWidth: .infinity)
@@ -79,30 +77,34 @@ struct TemplatesView: View {
         .workspacePage()
     }
 
+    private var items: [TemplateRow] { list.items }
+
     private func load() async {
+        let search = search
+        list.want(search)
         loading = true
         defer { loading = false }
         do {
             let page = try await app.api.templates(search: search)
             if Task.isCancelled { return }
-            items = page.data
-            meta = page.meta
+            list.first(search, page.slice)
             error = nil
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
+            list.fail(search)
             self.error = app.message(for: error)
         }
     }
 
+    /// A página seguinte da busca que está na tela (a que chega depois de trocar a busca é descartada).
     private func loadMore() async {
-        guard let meta, meta.hasMore, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        if let page = try? await app.api.templates(search: search, page: meta.page + 1) {
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.data.filter { !known.contains($0.id) })
-            self.meta = page.meta
+        guard let search = list.wanted, let cursor = list.nextToAsk, let page = Int(cursor) else { return }
+        list.ask(cursor)
+        do {
+            list.more(search, cursor, try await app.api.templates(search: search, page: page).slice)
+        } catch {
+            list.fail(search)
         }
     }
 }
@@ -208,33 +210,35 @@ struct TemplateDetailView: View {
                             }
                         }
                     }
-                    ContentCard("Papéis", padded: false) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(template.recipients.enumerated()), id: \.element.id) { index, role in
-                                if index > 0 {
-                                    RowDivider(leading: 68)
-                                }
-                                HStack(spacing: 12) {
-                                    Text("\(index + 1)")
-                                        .font(.body.weight(.medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(Theme.onPrimaryContainer)
-                                        .frame(width: 40, height: 40)
-                                        .background(Circle().fill(Theme.primaryContainer))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(role.role)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(Theme.onSurface)
-                                        Text(roleDetail(role))
-                                            .font(.caption)
-                                            .foregroundStyle(Theme.onSurfaceVariant)
-                                            .fixedSize(horizontal: false, vertical: true)
+                    if !template.recipients.isEmpty {
+                        ContentCard("Papéis", padded: false) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(template.recipients.enumerated()), id: \.element.id) { index, role in
+                                    if index > 0 {
+                                        RowDivider(leading: 68)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack(spacing: 12) {
+                                        Text("\(index + 1)")
+                                            .font(.body.weight(.medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(Theme.onPrimaryContainer)
+                                            .frame(width: 40, height: 40)
+                                            .background(Circle().fill(Theme.primaryContainer))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(role.role)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(Theme.onSurface)
+                                            Text(roleDetail(role))
+                                                .font(.caption)
+                                                .foregroundStyle(Theme.onSurfaceVariant)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .accessibilityElement(children: .combine)
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                .accessibilityElement(children: .combine)
                             }
                         }
                     }
@@ -291,6 +295,7 @@ struct UseTemplateView: View {
     @State private var sending = false
     @State private var error: String?
     @State private var sent: EnvelopeDetail?
+    @State private var sendKey = SendKey<TemplateUse>()
 
     init(id: String) {
         self.id = id
@@ -301,6 +306,9 @@ struct UseTemplateView: View {
     private var channels: [Channel] {
         Channel.allCases.filter { capabilities?.isAvailable(channel: $0) ?? ($0 == .email) }
     }
+
+    /// O modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+    private var choosesPeople: Bool { template?.recipients.isEmpty ?? false }
 
     private var problems: [String] {
         guard attempted else { return [] }
@@ -320,7 +328,7 @@ struct UseTemplateView: View {
                     self.sent = nil
                     attempted = false
                     if let template {
-                        fills = template.recipients.map { TemplateFill(role: $0, capabilities: capabilities) }
+                        fills = template.fills(capabilities: capabilities)
                     }
                 } onClose: {
                     app.goBack()
@@ -342,7 +350,7 @@ struct UseTemplateView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader("Usar modelo", description: template.map { "\($0.name): diga quem fica em cada papel." })
+                PageHeader("Usar modelo", description: template.map { "\($0.name): diga quem \(choosesPeople ? "recebe" : "fica em cada papel")." })
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("use-template-problems")
@@ -354,7 +362,13 @@ struct UseTemplateView: View {
                     LoadingView()
                 } else {
                     ForEach($fills) { $fill in
-                        ContentCard(fill.role) {
+                        ContentCard(fill.role, trailing: {
+                            if choosesPeople && fills.count > 1 {
+                                IconButton("trash", label: "Remover destinatário", identifier: "use-remove-\(fill.id)") {
+                                    fills.removeAll { $0.id == fill.id }
+                                }
+                            }
+                        }, content: {
                             VStack(alignment: .leading, spacing: 16) {
                                 OutlinedField("Nome completo", text: $fill.name, content: .name, capitalization: .words, identifier: "use-name-\(fill.id)")
                                 if channels.count > 1 {
@@ -368,10 +382,19 @@ struct UseTemplateView: View {
                                     OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
                                 }
                             }
+                        })
+                    }
+                    if choosesPeople && fills.count < TemplateFill.limit {
+                        Button {
+                            fills.append(TemplateFill(person: (fills.map(\.id).max() ?? 0) + 1, capabilities: capabilities))
+                        } label: {
+                            ButtonLabel("Adicionar destinatário", symbol: "person.badge.plus")
                         }
+                        .pill(.outlined, fullWidth: true)
+                        .accessibilityIdentifier("use-add-person")
                     }
                     ContentCard("Mensagem") {
-                        OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = String($0.prefix(100)) }), supporting: "\(subject.count)/100", identifier: "use-subject")
+                        OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = PlainText.limited($0, to: PlainText.subject) }), supporting: "\(PlainText.count(subject))/100", identifier: "use-subject")
                     }
                     Button {
                         Task { await send() }
@@ -394,8 +417,8 @@ struct UseTemplateView: View {
         do {
             let detail = try await app.api.template(id: id)
             template = detail
-            subject = String((detail.subject ?? detail.name).prefix(100))
-            fills = detail.recipients.map { TemplateFill(role: $0, capabilities: capabilities) }
+            subject = PlainText.limited(detail.subject ?? detail.name, to: PlainText.subject)
+            fills = detail.fills(capabilities: capabilities)
             error = nil
         } catch {
             self.error = app.message(for: error)
@@ -410,12 +433,21 @@ struct UseTemplateView: View {
         defer { sending = false }
         do {
             let text = subject.trimmingCharacters(in: .whitespacesAndNewlines)
-            sent = try await app.api.useTemplate(id: template.id, TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text))
+            let use = TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text)
+            sent = try await app.api.useTemplate(id: template.id, use, key: sendKey.key(for: use))
+            // Saiu da página no meio do envio: a pessoa fica sabendo como terminou.
+            if app.path.last != .useTemplate(id) {
+                app.show(message: "Envelope enviado.")
+            }
             app.sentCount += 1
             await app.refreshSummary()
             await app.loadHome()
         } catch {
-            self.error = app.message(for: error)
+            let text = app.sendingMessage(for: error)
+            self.error = text
+            if app.path.last != .useTemplate(id) {
+                app.toast = Toast(message: text, isError: true)
+            }
         }
     }
 }

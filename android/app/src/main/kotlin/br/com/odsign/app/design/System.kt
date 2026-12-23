@@ -2,6 +2,9 @@ package br.com.odsign.app.design
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,11 +12,16 @@ import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import br.com.odsign.core.domain.FileNames
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.models.UploadFile
 import com.google.android.play.core.review.ReviewManagerFactory
 import java.io.ByteArrayOutputStream
@@ -22,26 +30,51 @@ import java.io.File
 /** Página da web numa guia do navegador dentro do app (assinatura da própria pessoa, central de ajuda, termos). */
 object WebPages {
     fun open(context: Context, url: String) {
-        val intent = CustomTabsIntent.Builder()
+        val tab = CustomTabsIntent.Builder()
             .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFFFFFFFF.toInt()).build())
             .setShowTitle(true)
             .setUrlBarHidingEnabled(false)
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .build()
+        // Os endereços do ODSign também são do app (App Links): sem dizer que é no navegador, o sistema os devolveria para cá.
+        val browser = CustomTabsClient.getPackageName(context, emptyList())
+        if (browser != null) {
+            tab.intent.setPackage(browser)
+        } else {
+            tab.intent.selector = Intent(Intent.ACTION_VIEW, "https:".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        }
         try {
-            intent.launchUrl(context, url.toUri())
+            tab.launchUrl(context, url.toUri())
         } catch (_: ActivityNotFoundException) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Toast.makeText(context, "Instale um navegador para abrir esta página.", Toast.LENGTH_LONG).show()
         }
     }
 }
 
-/** Arquivo temporário para a prévia ou para compartilhar, com um nome legível. */
+/** A página do ODSign no Google Play, no aplicativo da loja ou, sem ele, no navegador. */
+object StorePage {
+    private const val URL = "https://play.google.com/store/apps/details?id=br.com.odsign.app"
+
+    fun open(context: Context) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, URL.toUri()).setPackage("com.android.vending"))
+        } catch (_: ActivityNotFoundException) {
+            WebPages.open(context, URL)
+        }
+    }
+}
+
+/** Arquivo temporário para a prévia ou para compartilhar, com um nome legível; sai do aparelho ao sair da conta e ao abrir o app. */
 object TemporaryFiles {
+    private fun folder(context: Context) = File(context.cacheDir, "shared")
+
+    fun clear(context: Context) {
+        folder(context).deleteRecursively()
+    }
+
     fun write(context: Context, data: ByteArray, filename: String): File {
-        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
-        val safe = filename.replace("/", "-").replace(":", "-").replace("\\", "-").ifBlank { "documento.pdf" }
-        val file = File(folder, safe)
+        val folder = folder(context).apply { mkdirs() }
+        val file = File(folder, FileNames.onDisk(filename))
         file.writeBytes(data)
         return file
     }
@@ -61,6 +94,15 @@ object TemporaryFiles {
     }
 }
 
+/** Copia uma chave ou códigos: marcado como sensível, o Android não mostra na tela o que foi copiado. */
+object SecretClipboard {
+    fun copy(context: Context, label: String, text: String) {
+        val clip = ClipData.newPlainText(label, text)
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+    }
+}
+
 /** Arquivos que chegam ao app: seletor de arquivos, "Compartilhar"/"Abrir com" de outros apps, fotos e digitalização. */
 object IncomingFiles {
     fun read(context: Context, uri: Uri, fallbackName: String? = null): UploadFile? = runCatching {
@@ -77,7 +119,7 @@ object IncomingFiles {
         }
         val ext = filename.substringAfterLast('.', "").lowercase()
         val type = UploadFile.mimeType(ext).takeIf { it != "application/octet-stream" } ?: mime ?: "application/octet-stream"
-        UploadFile(filename = filename, mimeType = type, data = data, pages = if (ext == "pdf") PdfPages.count(context, data) else null)
+        UploadFile(filename = PlainText.composed(filename), mimeType = type, data = data, pages = if (ext == "pdf") PdfPages.count(context, data) else null)
     }.getOrNull()
 
     /** Foto escolhida: JPEG de qualidade 85, já de pé (como o iPhone faz com as Fotos). */

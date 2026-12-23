@@ -1,5 +1,6 @@
 package br.com.odsign.core.models
 
+import br.com.odsign.core.domain.Slice
 import br.com.odsign.core.domain.Tone
 import kotlinx.serialization.Serializable
 
@@ -48,7 +49,9 @@ data class NotificationSummary(val unseen: Int, val unread: Int) {
 }
 
 @Serializable
-data class NotificationPage(val data: List<AppNotification>, val next: String? = null, val summary: NotificationSummary)
+data class NotificationPage(val data: List<AppNotification>, val next: String? = null, val summary: NotificationSummary) {
+    val slice: Slice<AppNotification> get() = Slice(data, next)
+}
 
 /** Resposta das marcações (lida, não lida, excluída): os avisos alterados ou excluídos e os contadores novos. */
 @Serializable

@@ -42,6 +42,7 @@ import br.com.odsign.app.NewEnvelopeRequest
 import br.com.odsign.app.design.Icon
 import br.com.odsign.app.design.IncomingFiles
 import br.com.odsign.app.design.PdfPages
+import br.com.odsign.app.ui.components.ActionPair
 import br.com.odsign.app.ui.components.ButtonKind
 import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ConfirmDialog
@@ -60,6 +61,7 @@ import br.com.odsign.app.ui.components.ProblemList
 import br.com.odsign.app.ui.components.SwitchRow
 import br.com.odsign.app.ui.components.consumeTouches
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.isTight
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.envelopes.findActivity
 import br.com.odsign.app.ui.shell.FocusBar
@@ -68,12 +70,11 @@ import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDetail
-import br.com.odsign.core.models.EnvelopeDraft
-import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.UploadFile
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -81,59 +82,6 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-class PrepareModel {
-    var draft by mutableStateOf(EnvelopeDraft())
-    var recent by mutableStateOf<List<RecentRecipient>>(emptyList())
-    var sending by mutableStateOf(false)
-    var attempted by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
-    var created by mutableStateOf<EnvelopeDetail?>(null)
-    var subjectEdited = false
-
-    val isDirty: Boolean get() = draft.files.isNotEmpty() || draft.recipients.isNotEmpty() || draft.subject.isNotEmpty()
-
-    fun add(file: UploadFile) {
-        draft = draft.copy(files = draft.files + file)
-        if (!subjectEdited && draft.subject.isEmpty()) {
-            draft = draft.copy(subject = file.baseName.take(100))
-        }
-    }
-
-    fun upsert(recipient: DraftRecipient) {
-        val index = draft.recipients.indexOfFirst { it.id == recipient.id }
-        draft = draft.copy(recipients = if (index >= 0) draft.recipients.toMutableList().also { it[index] = recipient } else draft.recipients + recipient)
-    }
-
-    fun remove(id: String) {
-        draft = draft.copy(recipients = draft.recipients.filterNot { it.id == id })
-    }
-
-    fun move(from: Int, to: Int) {
-        if (to !in draft.recipients.indices) return
-        draft = draft.copy(recipients = draft.recipients.toMutableList().also { it.add(to, it.removeAt(from)) })
-    }
-
-    suspend fun loadRecent(app: AppModel) {
-        recent = runCatching { app.api.recentRecipients() }.getOrDefault(emptyList())
-    }
-
-    suspend fun send(app: AppModel) {
-        attempted = true
-        error = null
-        if (draft.problems(app.me?.capabilities).isNotEmpty()) return
-        sending = true
-        try {
-            created = app.api.createEnvelope(draft)
-            app.incrementSent()
-            app.refreshSummary()
-        } catch (failure: Exception) {
-            error = app.message(failure)
-        } finally {
-            sending = false
-        }
-    }
-}
 
 private data class Editing(val recipient: DraftRecipient, val isNew: Boolean)
 
@@ -144,8 +92,8 @@ private data class Editing(val recipient: DraftRecipient, val isNew: Boolean)
  */
 @Composable
 fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit) {
-    var model by remember { mutableStateOf(PrepareModel().apply { draft = draft.copy(whatsapp = request.whatsapp) }) }
-    val whatsapp = request.whatsapp
+    val model = request.model
+    val whatsapp = model.draft.whatsapp
     var editing by remember { mutableStateOf<Editing?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -209,12 +157,13 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     }
 
     LaunchedEffect(Unit) {
-        request.file?.let { if (model.draft.files.isEmpty()) model.add(it) }
-        if (request.pick) pickFiles()
+        if (request.takePick()) pickFiles()
         model.loadRecent(app)
     }
 
     fun close() {
+        // Com o envio em curso, descartar prometeria que nada sai.
+        if (model.sending) return
         if (model.isDirty && model.created == null) confirmDiscard = true else onClose()
     }
 
@@ -228,14 +177,11 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                 SentView(created, onOpen = {
                     onClose()
                     app.open(DeepLink.Envelope(created.id))
-                }, onNew = {
-                    model = PrepareModel()
-                    scope.launch { model.loadRecent(app) }
-                })
+                }, onNew = { app.startNewEnvelope(whatsapp = whatsapp) })
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                FocusBar(if (whatsapp) "Aceite via WhatsApp" else "Enviar documento", ::close, closeLabel = "Descartar")
+                FocusBar(if (whatsapp) "Aceite via WhatsApp" else "Enviar documento", ::close, closeLabel = "Descartar", closeEnabled = !model.sending)
                 val problems = if (model.attempted) model.draft.problems(capabilities) else emptyList()
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(
@@ -271,7 +217,7 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                                                         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                                                     )
                                                 }
-                                                OdsIconButton("Trash", "Tirar ${file.filename}", { model.draft = model.draft.copy(files = model.draft.files - file) })
+                                                OdsIconButton("Trash", "Tirar ${file.filename}", { model.edit { it.copy(files = it.files - file) } })
                                             }
                                         }
                                     }
@@ -317,42 +263,42 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
                             )
                             ListDivider()
                             SwitchRow(
-                                "Seguir a ordem da lista", model.draft.signingOrder, { model.draft = model.draft.copy(signingOrder = it) }, icon = "ListOrdered",
+                                "Seguir a ordem da lista", model.draft.signingOrder, { inOrder -> model.edit { it.copy(signingOrder = inOrder) } }, icon = "ListOrdered",
                                 supporting = if (model.draft.signingOrder) "Cada pessoa recebe o convite depois que a anterior concluir." else "Todos recebem o convite ao mesmo tempo.",
                             )
                         }
 
                         ContentCard(title = "Mensagem") {
                             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OdsTextField(model.draft.subject, {
-                                    model.draft = model.draft.copy(subject = it.take(100))
+                                OdsTextField(model.draft.subject, { text ->
+                                    model.edit { it.copy(subject = PlainText.limited(text, PlainText.SUBJECT)) }
                                     model.subjectEdited = true
                                 }, "Assunto", testTag = "subject")
                                 OdsTextField(
-                                    model.draft.message, { model.draft = model.draft.copy(message = it) }, "Mensagem para os destinatários (opcional)",
+                                    model.draft.message, { text -> model.edit { it.copy(message = text) } }, "Mensagem para os destinatários (opcional)",
                                     singleLine = false, minLines = 3,
                                 )
                             }
                         }
 
                     }
+                    // Enquanto envia, a tela não recebe toque: o que está nela é o que está saindo.
+                    if (model.sending) Box(Modifier.matchParentSize().consumeTouches())
                 }
                 // Barra fixa embaixo (o celular do web): Descartar e a ação principal por último, na largura que sobra.
                 HorizontalDivider(color = c.outlineVariant)
-                Row(
-                    Modifier.fillMaxWidth().background(c.card).navigationBarsPadding().imePadding().padding(horizontal = PageGutter, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, testTag = "discard-envelope")
+                val compact = isTight()
+                ActionPair(Modifier.background(c.card).navigationBarsPadding().imePadding().padding(horizontal = PageGutter, vertical = 12.dp)) {
+                    OdsButton("Descartar", ::close, kind = ButtonKind.SECONDARY, enabled = !model.sending, compact = compact, testTag = "discard-envelope")
                     OdsButton(
                         "Enviar para assinatura", {
+                            val sending = app.launch { model.send(app) }
                             scope.launch {
-                                model.send(app)
+                                sending.join()
                                 if (model.created == null) scroll.animateScrollTo(0)
                             }
-                        }, Modifier.weight(1f),
-                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, testTag = "send-envelope",
+                        },
+                        icon = "SendFilled", enabled = !model.sending, loading = model.sending, compact = compact, testTag = "send-envelope",
                     )
                 }
             }
@@ -375,11 +321,22 @@ fun PreparePage(app: AppModel, request: NewEnvelopeRequest, onClose: () -> Unit)
     if (confirmDiscard) {
         ConfirmDialog(
             title = "Descartar este envelope?",
-            message = "Os documentos e destinatários escolhidos não serão enviados.",
+            message = model.discardMessage,
             confirm = "Descartar",
             destructive = true,
             onConfirm = onClose,
             onDismiss = { confirmDiscard = false },
+        )
+    }
+    // Um aviso ou um link tocado com o envelope em montagem.
+    app.linkToConfirm?.let { link ->
+        ConfirmDialog(
+            title = "Descartar este envelope?",
+            message = model.discardMessage,
+            confirm = "Descartar e abrir",
+            destructive = true,
+            onConfirm = { app.discardAndOpen(link) },
+            onDismiss = { app.linkToConfirm = null },
         )
     }
 }

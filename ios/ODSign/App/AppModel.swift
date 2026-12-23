@@ -13,6 +13,8 @@ enum SessionState: Equatable {
     case signedIn
     /// Conta ou usuário parado: o aparelho continua conectado e volta quando a conta for reativada.
     case inactive(String)
+    /// O app está abaixo da versão mínima: só atualizando na loja.
+    case updateRequired(String)
 }
 
 /// Páginas da gaveta lateral (o menu lateral do web, 16/12/2026): Início, Envelopes (com a situação ou a pasta),
@@ -52,11 +54,17 @@ enum AppRoute: Hashable {
 }
 
 /// Pedido para abrir Preparar (com os arquivos escolhidos no Início ou o que veio do "Compartilhar", quando houver), no
-/// envio padrão ou no Aceite via WhatsApp.
+/// envio padrão ou no Aceite via WhatsApp. O envelope em montagem mora aqui, no estado do app, e não na tela.
 struct NewEnvelopeRequest: Identifiable {
     let id = UUID()
-    var files: [UploadFile] = []
-    var mode: SendMode = .standard
+    var model: NewEnvelopeModel
+
+    @MainActor
+    init(files: [UploadFile] = [], mode: SendMode = .standard) {
+        model = NewEnvelopeModel(files: files, mode: mode)
+    }
+
+    @MainActor var files: [UploadFile] { model.draft.files }
 }
 
 struct Toast: Identifiable, Equatable {
@@ -72,7 +80,9 @@ struct Toast: Identifiable, Equatable {
 @Observable
 @MainActor
 final class AppModel {
-    var state: SessionState = .launching
+    var state: SessionState = .launching {
+        didSet { updateLockWindow() }
+    }
     var me: Me?
     var summary: NotificationSummary = .zero
 
@@ -103,7 +113,11 @@ final class AppModel {
     /// Página da web no Safari do app (ajuda, termos, privacidade, o perfil e a segurança no site).
     var webPage: WebPage?
 
-    var isLocked = false
+    var isLocked = false {
+        didSet { updateLockWindow() }
+    }
+    @ObservationIgnored let lockWindow = LockWindow()
+    @ObservationIgnored private var unlocking = false
     var lockEnabled: Bool {
         didSet { UserDefaults.standard.set(lockEnabled, forKey: Self.lockKey) }
     }
@@ -115,11 +129,21 @@ final class AppModel {
 
     let api: APIClient
     let isMock: Bool
+    private let usesSystemPush: Bool
     private let tokens: TokenBox
     private let keychain = KeychainStore()
     /// Sessão do Firebase do aparelho (Fase 3): o cliente da API guarda e renova; sair ou perder a sessão apaga.
     private let firebaseSession: FirebaseKeychainStore
-    @ObservationIgnored private var pendingLink: DeepLink?
+    private let endedSessions = EndedSessionsStore()
+    @ObservationIgnored private var finishingLogouts = false
+    /// O que chegou de fora do app e ainda não pôde abrir (`Arrivals`).
+    @ObservationIgnored private var waitingLink: DeepLink?
+    @ObservationIgnored private var waitingFiles: [UploadFile] = []
+    /// Link ou aviso tocado com um envelope em montagem: Preparar pergunta antes de descartar.
+    var linkToConfirm: DeepLink?
+    /// O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo.
+    @ObservationIgnored private var keptEnvelope: (person: Int, request: NewEnvelopeRequest)?
+    @ObservationIgnored private var loadingAccount = false
     /// O que a escolha na gaveta faz depois que ela termina de fechar (a página nunca troca no meio da animação).
     @ObservationIgnored private var afterDrawerCloses: (() -> Void)?
     @ObservationIgnored private var backgroundedAt: Date?
@@ -128,8 +152,10 @@ final class AppModel {
     static let sentKey = "sentFromApp"
     static let installedKey = "installedBefore"
 
-    init(mock: Bool) {
+    /// `transport` troca a rede de verdade por um servidor falso nos testes, sem as notificações do sistema.
+    init(mock: Bool, transport: HTTPTransport? = nil) {
         isMock = mock
+        usesSystemPush = !mock && transport == nil
         lockEnabled = mock ? false : UserDefaults.standard.bool(forKey: Self.lockKey)
         sentCount = UserDefaults.standard.integer(forKey: Self.sentKey)
         let tokens = TokenBox()
@@ -139,7 +165,7 @@ final class AppModel {
         if mock {
             api = APIClient(baseURL: AppConfig.baseURL, transport: MockTransport(store: MockStore(), latency: AppConfig.isScreenshotRun ? 0 : 250), userAgent: "ODSign-iOS/demo") { "ods_exemplo_do_app" }
         } else {
-            api = APIClient(baseURL: AppConfig.baseURL, userAgent: AppConfig.userAgent, firebase: firebaseSession) { tokens.value }
+            api = APIClient(baseURL: AppConfig.baseURL, transport: transport ?? URLSessionTransport(), userAgent: AppConfig.userAgent, firebase: firebaseSession) { tokens.value }
         }
     }
 
@@ -148,6 +174,7 @@ final class AppModel {
     /// Abertura do app: com o token guardado, confere a conta; sem ele, a tela de login.
     func start() async {
         guard state == .launching else { return }
+        TemporaryFiles.clear()
         if isMock {
             if AppConfig.startsSignedOut {
                 state = .signedOut
@@ -156,14 +183,17 @@ final class AppModel {
             me = (try? await api.me()) ?? SampleData.me
             summary = me?.notifications ?? SampleData.me.notifications
             state = .signedIn
+            openWaiting()
             return
         }
         // O Keychain sobrevive à reinstalação do app: na primeira abertura depois de instalar, começa sem login.
         if !UserDefaults.standard.bool(forKey: Self.installedKey) {
             keychain.delete()
             firebaseSession.saveFirebase(nil)
+            endedSessions.save([])
             UserDefaults.standard.set(true, forKey: Self.installedKey)
         }
+        Task { await finishLogouts() }
         guard let token = keychain.read() else {
             state = .signedOut
             return
@@ -173,22 +203,40 @@ final class AppModel {
         do {
             try await loadMe()
             state = .signedIn
-            consumePendingLink()
+            openWaiting()
             await registerForPushIfAllowed()
         } catch APIError.unauthorized {
-            forgetSession()
-        } catch APIError.inactive(let message) {
-            state = .inactive(message)
+            sessionEnded()
         } catch {
-            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo.
+            guard !stopped(by: error) else { return }
+            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo, e a conta também (ensureAccount).
             state = .signedIn
+            openWaiting()
+        }
+    }
+
+    /// Entrou sem rede: carrega a conta que faltou e abre o que esperava por ela. Chamado ao carregar o Início (também ao
+    /// puxar para atualizar), ao abrir a gaveta e ao voltar para o app; com a conta carregada, não faz nada.
+    func ensureAccount() async {
+        guard state == .signedIn, me == nil, !loadingAccount else { return }
+        loadingAccount = true
+        defer { loadingAccount = false }
+        do {
+            try await loadMe()
+            openWaiting()
+            await registerForPushIfAllowed()
+        } catch {
+            message(for: error)
         }
     }
 
     /// O que a tela de login mostra (Google, Apple, cadastro), lido do servidor ao abrir o login.
     func loadAuthOptions() async {
-        if let options = try? await api.authOptions(platform: "ios") {
-            authOptions = options
+        do {
+            authOptions = try await api.authOptions(platform: "ios")
+        } catch {
+            // Sem elas, valem as que já estavam; o app desatualizado não entra, e a tela já é a de atualizar.
+            stopped(by: error)
         }
     }
 
@@ -200,7 +248,18 @@ final class AppModel {
         summary = session.data.notifications
         loginError = nil
         state = .signedIn
-        consumePendingLink()
+        let kept = keptEnvelope
+        keptEnvelope = nil
+        if kept != nil || !waitingFiles.isEmpty {
+            // A tela de entrada termina de fechar antes de Preparar abrir por cima.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+        }
+        if let kept, kept.person == session.data.user.id {
+            kept.request.model.error = nil
+            newEnvelope = kept.request
+        }
+        openWaiting()
+        Task { await finishLogouts() }
         await requestPushPermission()
     }
 
@@ -223,11 +282,38 @@ final class AppModel {
         }
     }
 
+    /// Sair vale na hora, com ou sem rede: o aparelho esquece a conta e deixa de receber os avisos; o servidor fica sabendo
+    /// em seguida.
     func signOut() async {
-        if !isMock {
-            try? await api.logout()
+        if !isMock, let session = api.currentSession {
+            endedSessions.save(endedSessions.load() + [session])
+        }
+        waitingLink = nil
+        waitingFiles = []
+        keptEnvelope = nil
+        forgetSession()
+        await finishLogouts()
+    }
+
+    /// Encerra no servidor as sessões que já saíram deste aparelho; a que ficou sem rede tenta de novo ao abrir e ao voltar ao
+    /// app.
+    private func finishLogouts() async {
+        guard !isMock, !finishingLogouts else { return }
+        finishingLogouts = true
+        defer { finishingLogouts = false }
+        for session in endedSessions.load() where await api.end(session) {
+            endedSessions.save(endedSessions.load().filter { $0 != session })
+        }
+    }
+
+    /// A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar.
+    private func sessionEnded() {
+        guard state != .signedOut else { return }
+        if let person = me?.user.id, let open = newEnvelope, [.editing, .sending].contains(open.model.stage) {
+            keptEnvelope = (person, open)
         }
         forgetSession()
+        loginError = APIError.unauthorized.message
     }
 
     private func forgetSession() {
@@ -244,10 +330,17 @@ final class AppModel {
         folders = []
         isDrawerOpen = false
         newEnvelope = nil
+        linkToConfirm = nil
         webPage = nil
         isLocked = false
         state = .signedOut
+        // Os avisos param no próprio aparelho, mesmo que o servidor ainda não saiba; entrar de novo registra outra vez.
+        UIApplication.shared.unregisterForRemoteNotifications()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
+        TemporaryFiles.clear(received: true)
+        // As respostas que as versões anteriores deixaram no cache do sistema.
+        URLCache.shared.removeAllCachedResponses()
     }
 
     func loadMe() async throws {
@@ -257,15 +350,29 @@ final class AppModel {
         await updateBadge()
     }
 
-    /// Tela de conta parada: tenta de novo.
+    /// Conta parada e app desatualizado trocam de tela, já com o motivo.
+    @discardableResult
+    private func stopped(by error: Error) -> Bool {
+        switch error as? APIError {
+        case .inactive(let message)?: state = .inactive(message)
+        case .updateRequired(let message)?: state = .updateRequired(message)
+        default: return false
+        }
+        return true
+    }
+
+    /// Tela de conta parada ou de atualização: tenta de novo.
     func retryInactive() async {
         do {
-            try await loadMe()
-            state = .signedIn
-        } catch APIError.unauthorized {
-            forgetSession()
-        } catch APIError.inactive(let message) {
-            state = .inactive(message)
+            if isMock || tokens.value != nil {
+                try await loadMe()
+                state = .signedIn
+                openWaiting()
+            } else {
+                // Sem conta no aparelho, a versão é conferida nas opções de entrar.
+                authOptions = try await api.authOptions(platform: "ios")
+                state = .signedOut
+            }
         } catch {
             show(error)
         }
@@ -275,21 +382,28 @@ final class AppModel {
     @discardableResult
     func message(for error: Error) -> String {
         if let error = error as? APIError {
-            switch error {
-            case .unauthorized:
-                forgetSession()
-            case .inactive(let message):
-                state = .inactive(message)
-            default:
-                break
+            if error == .unauthorized {
+                sessionEnded()
+            } else {
+                stopped(by: error)
             }
             return error.message
         }
         return "Algo deu errado. Tente de novo."
     }
 
+    /// O texto do erro ao enviar um envelope: sem a resposta do servidor, ele pode ter saído.
+    func sendingMessage(for error: Error) -> String {
+        let text = message(for: error)
+        return (error as? APIError)?.sendingMessage ?? text
+    }
+
     func show(_ error: Error) {
-        toast = Toast(message: message(for: error), isError: true)
+        let text = message(for: error)
+        switch error as? APIError {
+        case .unauthorized?, .inactive?, .updateRequired?: break // Trocam de tela, já com o motivo.
+        default: toast = Toast(message: text, isError: true)
+        }
     }
 
     func show(message: String) {
@@ -310,7 +424,7 @@ final class AppModel {
 
     /// Pede a permissão das notificações (uma vez; o push nunca é obrigatório para usar o app).
     func requestPushPermission() async {
-        guard !isMock, !AppConfig.isScreenshotRun else { return }
+        guard usesSystemPush, !AppConfig.isScreenshotRun else { return }
         let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])) ?? false
         if granted {
             UIApplication.shared.registerForRemoteNotifications()
@@ -319,7 +433,7 @@ final class AppModel {
     }
 
     func registerForPushIfAllowed() async {
-        guard !isMock else { return }
+        guard usesSystemPush else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
             UIApplication.shared.registerForRemoteNotifications()
@@ -327,6 +441,7 @@ final class AppModel {
     }
 
     func registerPushToken(_ token: Data) {
+        guard tokens.value != nil else { return }
         let hex = token.map { String(format: "%02x", $0) }.joined()
         var update = AppConfig.deviceUpdate
         update.pushToken = hex
@@ -344,6 +459,9 @@ final class AppModel {
 
     /// Início e a gaveta: os números, o que aguarda a pessoa e os últimos envelopes.
     func loadHome() async {
+        if me == nil {
+            Task { await ensureAccount() }
+        }
         do {
             home = try await api.home()
             homeError = nil
@@ -458,11 +576,34 @@ final class AppModel {
         isDrawerOpen = false
     }
 
-    func open(_ link: DeepLink) {
-        guard state == .signedIn else {
-            pendingLink = link
-            return
+    private var sessionStage: SessionStage {
+        switch state {
+        case .launching: return .starting
+        case .signedOut: return .signedOut
+        case .inactive, .updateRequired: return .suspended
+        case .signedIn: return me == nil ? .withoutAccount : .ready
         }
+    }
+
+    private var draftStage: DraftStage { newEnvelope?.model.stage ?? .none }
+
+    func open(_ link: DeepLink) {
+        switch Arrivals.link(session: sessionStage, draft: draftStage) {
+        case .open: show(link)
+        case .wait: waitingLink = link
+        case .ask: linkToConfirm = link
+        }
+    }
+
+    /// A pessoa escolheu descartar o envelope em montagem para abrir o que tocou.
+    func discardAndOpen(_ link: DeepLink) {
+        linkToConfirm = nil
+        newEnvelope = nil
+        open(link)
+    }
+
+    private func show(_ link: DeepLink) {
+        newEnvelope = nil
         isDrawerOpen = false
         switch link {
         case .envelope(let id):
@@ -476,26 +617,38 @@ final class AppModel {
         }
     }
 
-    private func consumePendingLink() {
-        if let link = pendingLink {
-            pendingLink = nil
+    /// Abre o link e os arquivos que esperavam a conta, a entrada ou o fim de um envio.
+    private func openWaiting() {
+        if let link = waitingLink {
+            waitingLink = nil
             open(link)
         }
+        let files = waitingFiles
+        waitingFiles = []
+        for file in files {
+            received(file)
+        }
+    }
+
+    /// Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso.
+    func sendingFinished(_ model: NewEnvelopeModel) {
+        guard waitingLink != nil || !waitingFiles.isEmpty else { return }
+        if model.created != nil {
+            show(message: "Envelope enviado.")
+        }
+        openWaiting()
     }
 
     /// Endereço aberto pelo sistema: Universal Link do app.odsign.com.br ou arquivo do "Compartilhar"/"Abrir com".
     func handleOpenURL(_ url: URL) {
         if url.isFileURL {
-            guard let file = Self.uploadFile(from: url) else {
+            let file = Self.uploadFile(from: url)
+            TemporaryFiles.discardReceived(url)
+            guard let file else {
                 toast = Toast(message: "Não foi possível abrir o arquivo.", isError: true)
                 return
             }
-            if state == .signedIn {
-                isDrawerOpen = false
-                newEnvelope = NewEnvelopeRequest(files: [file])
-            } else {
-                toast = Toast(message: "Entre na sua conta para enviar o documento.", symbol: "person.crop.circle")
-            }
+            received(file)
             return
         }
         if let link = DeepLink.from(url: url) {
@@ -503,11 +656,28 @@ final class AppModel {
         }
     }
 
+    /// Um arquivo do "Compartilhar"/"Abrir com": abre Preparar, entra no envelope que já está aberto ou espera a vez dele.
+    func received(_ file: UploadFile) {
+        let step = Arrivals.file(session: sessionStage, draft: draftStage, canSend: me?.user.canSend ?? false)
+        switch step {
+        case .start: startNewEnvelope(files: [file])
+        case .add: newEnvelope?.model.add(file)
+        case .refuse: break
+        case .wait, .waitForConnection, .waitForSending, .signIn: waitingFiles.append(file)
+        }
+        if let message = step.message {
+            toast = Toast(message: message, isError: step == .refuse, symbol: step == .signIn ? "person.crop.circle" : nil)
+        }
+        if step == .waitForConnection {
+            Task { await ensureAccount() }
+        }
+    }
+
     /// Enviar documento (gaveta, Início e Envelopes): Preparar em tela cheia, com os arquivos já escolhidos; no Aceite via
     /// WhatsApp, com o documento e no modo WhatsApp.
     func startNewEnvelope(files: [UploadFile] = [], mode: SendMode = .standard) {
         guard me?.user.canSend ?? false else {
-            toast = Toast(message: "O seu perfil não envia envelopes. Fale com o administrador da conta.", isError: true)
+            toast = Toast(message: me == nil ? APIError.offline.message : (Arrivals.File.refuse.message ?? ""), isError: true)
             return
         }
         isDrawerOpen = false
@@ -529,6 +699,22 @@ final class AppModel {
 
     // MARK: - Bloqueio com Face ID
 
+    private func updateLockWindow() {
+        if isLocked && state == .signedIn {
+            lockWindow.showLock(self)
+        } else {
+            lockWindow.hide()
+        }
+    }
+
+    /// O app saiu da tela: com o bloqueio ligado, a miniatura dos apps recentes não mostra o conteúdo. Chamado dentro do
+    /// aviso do sistema, que fotografa a tela logo depois.
+    func coverForAppSwitcher() {
+        if lockEnabled && state == .signedIn {
+            lockWindow.showCover()
+        }
+    }
+
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
@@ -537,14 +723,23 @@ final class AppModel {
             if lockEnabled, state == .signedIn, let since = backgroundedAt, Date().timeIntervalSince(since) > 30 {
                 isLocked = true
             }
+            // No lugar da capa: o bloqueio ou a tela.
+            updateLockWindow()
             backgroundedAt = nil
-            Task { await refreshSummary() }
+            Task {
+                await ensureAccount()
+                await refreshSummary()
+                await finishLogouts()
+            }
         default:
             break
         }
     }
 
     func unlock() async {
+        guard !unlocking else { return }
+        unlocking = true
+        defer { unlocking = false }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {

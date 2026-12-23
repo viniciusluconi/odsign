@@ -210,7 +210,7 @@ struct RecipientEditorView: View {
                             recipient.email = email
                         }
                         if let phone = picked.phone, let normalized = PhoneNumber.normalize(phone) {
-                            recipient.phone = normalized.hasPrefix("55") ? PhoneNumber.typing(String(normalized.dropFirst(2))) : "+" + normalized
+                            recipient.phone = PhoneNumber.editable(normalized)
                         }
                         // Contato só com e-mail: o convite vai pelo e-mail.
                         if recipient.channel.needsPhone && recipient.phone.isEmpty && picked.email != nil {

@@ -3,20 +3,27 @@ package br.com.odsign.core
 import br.com.odsign.core.domain.AuthMethod
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.FileNames
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.PagePreview
 import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.Capabilities
 import br.com.odsign.core.models.CapabilityOption
+import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.ContactBody
+import br.com.odsign.core.models.ContactInput
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDraft
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.RecentRecipient
 import br.com.odsign.core.models.UploadFile
+import java.text.Normalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,6 +57,112 @@ class DomainTest {
         assertEquals("(11) 9876-5", PhoneNumber.typing("1198765"))
         assertEquals("(11) 98765-4321", PhoneNumber.typing("11987654321"))
         assertEquals("+35191", PhoneNumber.typing("+351 91"))
+        assertEquals("colou com o 55 na frente", "(11) 98765-4321", PhoneNumber.typing("5511987654321"))
+        assertEquals("55 também é um DDD", "(55) 99123-4567", PhoneNumber.typing("55991234567"))
+    }
+
+    /** Contato conferido campo a campo antes de salvar; o celular digitado nunca some em silêncio. */
+    @Test
+    fun contactFormIsCheckedBeforeSaving() {
+        assertEquals(mapOf("name" to "Informe o nome do contato."), ContactInput(name = " ").problems)
+        val incomplete = ContactInput(name = "Pedro Alves", email = "pedro@", phone = "98765-4321")
+        assertEquals(mapOf("email" to "Informe um e-mail válido.", "phone" to "Informe um celular válido com DDD."), incomplete.problems)
+        assertEquals("se chegar a sair, o servidor recusa o número", "98765-4321", incomplete.body.phone)
+        val complete = ContactInput(name = " Pedro Alves ", phone = "(11) 98765-4321", taxId = "12.ABC.345/01DE-35", company = " ")
+        assertEquals(emptyMap<String, String>(), complete.problems)
+        assertEquals(ContactBody("Pedro Alves", phone = "+5511987654321", taxId = "12.ABC.345/01DE-35"), complete.body)
+        assertEquals(ContactInput("Ana", "ana@x.test", "(11) 98765-4321"), ContactInput(Contact(1, "Ana", "ana@x.test", "5511987654321")))
+    }
+
+    /** O celular opcional (envio por e-mail) incompleto é avisado, em vez de sumir do envelope. */
+    @Test
+    fun incompleteOptionalPhoneIsNotDropped() {
+        val ana = DraftRecipient(name = "Ana", email = "ana@x.test", channel = Channel.EMAIL)
+        assertEquals(emptyList<String>(), ana.problems(null))
+        assertEquals(listOf("Confira o celular de Ana, com o DDD."), ana.copy(phone = "98765-4321").problems(null))
+        assertEquals(listOf("Informe um celular válido com DDD para Ana."), ana.copy(phone = "98765-4321", channel = Channel.WHATSAPP).problems(null))
+    }
+
+    /** O nome longo é cortado para o aparelho gravar, com a extensão; o que cabe não muda. */
+    @Test
+    fun fileNamesFitTheDevice() {
+        assertEquals("Contrato de locação.pdf", FileNames.onDisk("Contrato de locação.pdf"))
+        assertEquals("Contrato- obra 1-2.pdf", FileNames.onDisk("Contrato: obra 1/2.pdf"))
+        for (empty in listOf("", "  ", "..", ".pdf")) assertEquals("documento.pdf", FileNames.onDisk(empty))
+        assertEquals("documento.docx", FileNames.onDisk(".docx"))
+        assertEquals("ã".repeat(98) + ".pdf", FileNames.onDisk("ã".repeat(150) + ".pdf"))
+        assertEquals("a".repeat(200), FileNames.onDisk("a".repeat(300)))
+        assertEquals("o ponto no meio do nome não é a extensão", "Aditivo n. 2 ao contrato de locação", FileNames.onDisk("Aditivo n. 2 ao contrato de locação"))
+    }
+
+    /**
+     * O nome do arquivo e o assunto saem com o acento junto da letra, também quando o arquivo veio com ele separado; o limite do
+     * assunto é contado como no servidor, em que um emoji usa vários caracteres.
+     */
+    @Test
+    fun textGoesAsTheServerKeepsAndCounts() {
+        val separate = Normalizer.normalize("Locação do imóvel", Normalizer.Form.NFD)
+        assertEquals("Locação do imóvel", PlainText.composed(separate))
+        assertEquals("Locação do imóvel".length, PlainText.count(separate))
+        val draft = EnvelopeDraft(subject = separate, files = listOf(UploadFile(filename = "$separate.pdf", mimeType = "application/pdf", data = ByteArray(1))), recipients = listOf(DraftRecipient(name = separate, email = "ana@x.test")))
+        val body = draft.multipartForm().finished().toString(Charsets.UTF_8)
+        assertTrue(body.contains("filename=\"Locação do imóvel.pdf\"") && !body.contains(separate))
+
+        assertEquals("ção".repeat(33) + "ç", PlainText.composed(PlainText.limited(Normalizer.normalize("ção".repeat(40), Normalizer.Form.NFD), 100)))
+        val thumbs = "\uD83D\uDC4D\uD83C\uDFFD"
+        assertEquals("cada um vale dois, e nenhum sai pela metade", thumbs.repeat(50), PlainText.limited(thumbs.repeat(60), 100))
+        assertEquals(emptyList<String>(), draft.copy(subject = thumbs.repeat(50)).problems(null))
+        assertEquals(listOf("O assunto pode ter até 100 caracteres."), draft.copy(subject = thumbs.repeat(51)).problems(null))
+        assertEquals("Contrato", PlainText.limited("Contrato", 100))
+    }
+
+    /** A página na largura da tela; a muito comprida encolhe na mesma proporção, para caber na memória. */
+    @Test
+    fun pagePreviewFitsTheScreenAndTheMemory() {
+        assertEquals("A4", 1080 to 1528, PagePreview.pixels(1080, 595, 842))
+        assertEquals("deitada", 1080 to 763, PagePreview.pixels(1080, 842, 595))
+        val (width, height) = PagePreview.pixels(1080, 200, 14_400)
+        assertTrue("$width x $height", width * height <= 12_100_000 && height / width == 72)
+        assertEquals(1080 to 1, PagePreview.pixels(1080, 14_400, 0))
+        assertEquals("Página 61 de 70", PagePreview.label(60, 70))
+    }
+
+    /** Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB. */
+    @Test
+    fun allFilesTogetherFitOneRequest() {
+        fun capabilities(total: String) = JsonCoding.json.decodeFromString(
+            Capabilities.serializer(), """{"auth_methods":[],"channels":[],"file_types":["pdf"],"max_files":10,"max_file_mb":25$total}""",
+        )
+        fun totalProblems(sizes: List<Int>, capabilities: Capabilities) = EnvelopeDraft(
+            files = sizes.map { UploadFile(filename = "foto.pdf", mimeType = "application/pdf", data = ByteArray(it * 1024 * 1024)) },
+        ).problems(capabilities).filter { it.contains("somam") }
+        val informed = capabilities(""","max_total_mb":30""")
+        assertEquals(emptyList<String>(), totalProblems(listOf(10, 10, 9), informed))
+        assertEquals(
+            listOf("Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."),
+            totalProblems(listOf(8, 8, 8, 8), informed),
+        )
+        val older = capabilities("")
+        assertEquals(emptyList<String>(), totalProblems(listOf(14, 14), older))
+        assertEquals(1, totalProblems(listOf(10, 10, 9), older).size)
+    }
+
+    /** O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo. */
+    @Test
+    fun storedPhoneComesBackTheSameInAnyCountry() {
+        val stored = mapOf(
+            "Argentina" to "5491112345678", "Portugal" to "351912345678", "Estados Unidos" to "14155552671", "Noruega" to "4791234567",
+            "França" to "33912345678", "Dinamarca" to "4532123456", "Brasil" to "5511987654321", "Brasil, fixo" to "556133334444",
+        )
+        for ((country, digits) in stored) {
+            assertEquals(country, digits, PhoneNumber.normalize(PhoneNumber.editable(digits)))
+            val recent = DraftRecipient.fromRecent(RecentRecipient("Ana", null, digits, "whatsapp", "link"))
+            assertEquals("recente, $country", digits, recent.normalizedPhone)
+            assertEquals("recente, $country", emptyList<String>(), recent.problems(null).filter { it.contains("celular") })
+        }
+        assertEquals("+351912345678", PhoneNumber.editable("351912345678"))
+        assertEquals("(11) 98765-4321", PhoneNumber.editable("5511987654321"))
+        assertEquals("", PhoneNumber.editable(null))
     }
 
     @Test

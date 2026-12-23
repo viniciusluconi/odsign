@@ -3,7 +3,6 @@ package br.com.odsign.app.ui.envelopes
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,8 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import br.com.odsign.app.AppModel
@@ -57,6 +55,7 @@ import br.com.odsign.app.ui.components.Callout
 import br.com.odsign.app.ui.components.ConfirmDialog
 import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
+import br.com.odsign.app.ui.components.FullScreenDialog
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
 import br.com.odsign.app.ui.components.LoadingView
@@ -82,6 +81,7 @@ import br.com.odsign.app.ui.theme.tabular
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.PlainText
 import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.RecipientStatus
 import br.com.odsign.core.domain.Tone
@@ -388,7 +388,7 @@ fun RecipientRow(recipient: Recipient, order: Int?, colorIndex: Int) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(recipient.displayName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
             if (recipient.contact.isNotEmpty()) {
-                Text(recipient.contact, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(recipient.contact, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(recipient.deliveryChannel.icon, size = 16.dp, tint = c.onSurfaceVariant)
@@ -398,7 +398,7 @@ fun RecipientRow(recipient: Recipient, order: Int?, colorIndex: Int) {
                     if (recipient.kind != RecipientKind.CC) (recipient.authLabel ?: recipient.authentication?.label)?.let { add(it) }
                     if (recipient.kind == RecipientKind.CC) add("Recebe uma cópia")
                 }
-                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             timeline(recipient)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant) }
             if (recipient.recipientStatus == RecipientStatus.DECLINED) {
@@ -464,8 +464,7 @@ fun VoidDialog(onCancel: () -> Unit, onConfirm: suspend (String) -> Unit) {
     var reason by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BackHandler(onBack = onCancel)
+    FullScreenDialog(onCancel) {
         Column(Modifier.fillMaxSize().background(Ods.colors.card)) {
             FocusBar("Anular envelope", onCancel, closeLabel = "Cancelar") {
                 OdsButton(
@@ -481,7 +480,7 @@ fun VoidDialog(onCancel: () -> Unit, onConfirm: suspend (String) -> Unit) {
             }
             Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(16.dp)) {
                 OdsTextField(
-                    reason, { reason = it.take(200) }, "Motivo", singleLine = false, minLines = 3,
+                    reason, { reason = PlainText.limited(it, 200) }, "Motivo", singleLine = false, minLines = 3,
                     help = "Ninguém mais consegue assinar este envelope. Os destinatários são avisados e o motivo fica na trilha.",
                     testTag = "void-reason",
                 )
@@ -496,10 +495,13 @@ fun AuditPage(app: AppModel, id: String) {
     var events by remember(id) { mutableStateOf<List<AuditEvent>>(emptyList()) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var loading by remember(id) { mutableStateOf(true) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
     val c = Ods.colors
-    LaunchedEffect(id) {
+    LaunchedEffect(id, attempt) {
+        loading = true
         try {
             events = app.api.auditEvents(id)
+            error = null
         } catch (failure: Exception) {
             error = app.message(failure)
         } finally {
@@ -512,7 +514,7 @@ fun AuditPage(app: AppModel, id: String) {
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
         ) {
             item { PageHeader("Histórico do envelope", Modifier.padding(bottom = 16.dp)) }
-            error?.let { item { Callout(it) } }
+            error?.let { item { Callout(it, actionTitle = "Tentar de novo", action = { attempt += 1 }) } }
             if (loading && events.isEmpty()) item { LoadingView(Modifier.padding(top = 48.dp)) }
             itemsIndexed(events, key = { _, event -> event.id }) { index, event ->
                 Column(Modifier.fillMaxWidth().cardSegmentFor(index, events.size)) {

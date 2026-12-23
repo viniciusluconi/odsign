@@ -25,6 +25,110 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(PhoneNumber.typing("1198765"), "(11) 9876-5")
         XCTAssertEqual(PhoneNumber.typing("11987654321"), "(11) 98765-4321")
         XCTAssertEqual(PhoneNumber.typing("+351 91"), "+35191")
+        XCTAssertEqual(PhoneNumber.typing("5511987654321"), "(11) 98765-4321", "colou com o 55 na frente")
+        XCTAssertEqual(PhoneNumber.typing("55991234567"), "(55) 99123-4567", "55 também é um DDD")
+    }
+
+    /// Os documentos somados cabem num envio: o limite que o servidor informa ou, sem ele, um pouco menos que os 30 MB.
+    func testAllFilesTogetherFitOneRequest() throws {
+        func capabilities(_ total: String) throws -> Capabilities {
+            try JSONCoding.decoder().decode(Capabilities.self, from: Data(#"{"auth_methods":[],"channels":[],"file_types":["pdf"],"max_files":10,"max_file_mb":25\#(total)}"#.utf8))
+        }
+        func totalProblems(_ sizes: [Int], _ capabilities: Capabilities) -> [String] {
+            EnvelopeDraft(files: sizes.map { UploadFile(filename: "foto.pdf", mimeType: "application/pdf", data: Data(count: $0 * 1024 * 1024)) })
+                .problems(capabilities: capabilities).filter { $0.contains("somam") }
+        }
+        let informed = try capabilities(#","max_total_mb":30"#)
+        XCTAssertEqual(totalProblems([10, 10, 9], informed), [])
+        XCTAssertEqual(totalProblems([8, 8, 8, 8], informed), ["Os documentos somam mais de 30 MB. Envie arquivos menores ou em envelopes separados."])
+        let older = try capabilities("")
+        XCTAssertEqual(totalProblems([14, 14], older), [])
+        XCTAssertEqual(totalProblems([10, 10, 9], older).count, 1)
+    }
+
+    /// O celular digitado nunca some em silêncio: o incompleto é avisado e, se chegar a sair, o servidor recusa.
+    func testIncompletePhoneIsNotDropped() {
+        let contact = ContactInput(name: "Pedro Alves", phone: "98765-4321")
+        XCTAssertEqual(contact.problems, ["Confira o celular, com o DDD."])
+        XCTAssertEqual(contact.body.phone, "98765-4321")
+        XCTAssertNil(ContactInput(name: "Pedro Alves", phone: " ").body.phone)
+        var ana = DraftRecipient(name: "Ana", email: "ana@x.test", channel: .email)
+        XCTAssertEqual(ana.problems(capabilities: nil), [])
+        ana.phone = "98765-4321"
+        XCTAssertEqual(ana.problems(capabilities: nil), ["Confira o celular de Ana, com o DDD."])
+        ana.channel = .whatsapp
+        XCTAssertEqual(ana.problems(capabilities: nil), ["Informe um celular válido com DDD para Ana."])
+    }
+
+    /// O nome longo é cortado para o aparelho gravar, com a extensão; o que cabe não muda.
+    func testFileNamesFitTheDevice() {
+        XCTAssertEqual(FileNames.onDisk("Contrato de locação.pdf"), "Contrato de locação.pdf")
+        XCTAssertEqual(FileNames.onDisk("Contrato: obra 1/2.pdf"), "Contrato- obra 1-2.pdf")
+        for empty in ["", "  ", "..", ".pdf"] {
+            XCTAssertEqual(FileNames.onDisk(empty), "documento.pdf")
+        }
+        XCTAssertEqual(FileNames.onDisk(".docx"), "documento.docx")
+        XCTAssertEqual(FileNames.onDisk(String(repeating: "ã", count: 150) + ".pdf"), String(repeating: "ã", count: 98) + ".pdf")
+        XCTAssertEqual(FileNames.onDisk(String(repeating: "a", count: 300)), String(repeating: "a", count: 200))
+        XCTAssertEqual(FileNames.onDisk("Aditivo n. 2 ao contrato de locação"), "Aditivo n. 2 ao contrato de locação", "o ponto no meio do nome não é a extensão")
+    }
+
+    /// O nome do arquivo e o assunto saem com o acento junto da letra, também quando o arquivo veio com ele separado; o limite do
+    /// assunto é contado como no servidor, em que um emoji usa vários caracteres.
+    func testTextGoesAsTheServerKeepsAndCounts() throws {
+        let separate = "Locação do imóvel".decomposedStringWithCanonicalMapping
+        XCTAssertGreaterThan(separate.unicodeScalars.count, 17)
+        XCTAssertEqual(PlainText.count(separate), 17)
+        let file = UploadFile(filename: separate + ".pdf", mimeType: "application/pdf", data: Data([1]))
+        XCTAssertEqual(Array(file.filename.utf8), Array("Locação do imóvel.pdf".utf8))
+        let draft = EnvelopeDraft(subject: separate, files: [file], recipients: [DraftRecipient(name: separate, email: "ana@x.test")])
+        let body = draft.multipartForm().finished()
+        XCTAssertNotNil(body.range(of: Data("filename=\"Locação do imóvel.pdf\"".utf8)))
+        XCTAssertNil(body.range(of: Data(separate.utf8)))
+
+        XCTAssertEqual(PlainText.limited(String(repeating: "ção", count: 40).decomposedStringWithCanonicalMapping, to: 100), String(repeating: "ção", count: 33) + "ç")
+        let thumbs = { (count: Int) in String(repeating: "\u{1F44D}\u{1F3FD}", count: count) }
+        XCTAssertEqual(PlainText.limited(thumbs(60), to: 100), thumbs(50), "cada um vale dois, e nenhum sai pela metade")
+        var emojis = draft
+        emojis.subject = thumbs(50)
+        XCTAssertEqual(emojis.problems(capabilities: nil), [])
+        emojis.subject = thumbs(51)
+        XCTAssertEqual(emojis.problems(capabilities: nil), ["O assunto pode ter até 100 caracteres."])
+        XCTAssertEqual(PlainText.limited("Contrato", to: 100), "Contrato")
+    }
+
+    /// A página digitalizada cabe numa A4 a 200 dpi, de pé ou deitada, na mesma proporção.
+    func testScannedPageIsReducedToA4At200Dpi() {
+        func pixels(_ width: Double, _ height: Double) -> [Double] {
+            let size = ScanPage.pixels(width: width, height: height)
+            return [size.width, size.height]
+        }
+        XCTAssertEqual(pixels(2448, 3264), [1654, 2205])
+        XCTAssertEqual(pixels(3264, 2448), [2205, 1654], "deitada")
+        XCTAssertEqual(pixels(3000, 9000), [780, 2339], "um recibo comprido")
+        XCTAssertEqual(pixels(800, 600), [800, 600], "nunca aumenta")
+        XCTAssertEqual(pixels(0, 0), [1, 1])
+    }
+
+    /// O número guardado volta igual do campo, em qualquer país: nos recentes, no contato e no papel do modelo.
+    func testStoredPhoneComesBackTheSameInAnyCountry() {
+        let stored = [
+            "Argentina": "5491112345678", "Portugal": "351912345678", "Estados Unidos": "14155552671", "Noruega": "4791234567",
+            "França": "33912345678", "Dinamarca": "4532123456", "Brasil": "5511987654321", "Brasil, fixo": "556133334444",
+        ]
+        for (country, digits) in stored {
+            XCTAssertEqual(PhoneNumber.normalize(PhoneNumber.editable(digits)), digits, country)
+            let recent = DraftRecipient(recent: RecentRecipient(name: "Ana", email: nil, phone: digits, channel: "whatsapp", authMethod: "link"))
+            XCTAssertEqual(recent.normalizedPhone, digits, "recente, \(country)")
+            let contact = ContactInput(contact: Contact(id: 1, name: "Ana", email: nil, phone: digits, taxId: nil, company: nil))
+            XCTAssertEqual(contact.body.phone, "+" + digits, "contato, \(country)")
+            XCTAssertEqual(contact.problems, [], "contato, \(country)")
+            let role = TemplateRole(id: 1, role: "Cliente", type: "signer", name: "Ana", email: nil, phone: digits, channel: "whatsapp", authMethod: "link", routingOrder: 1)
+            XCTAssertEqual(TemplateFill(role: role, capabilities: SampleData.me.capabilities).body.phone, "+" + digits, "papel, \(country)")
+        }
+        XCTAssertEqual(PhoneNumber.editable("351912345678"), "+351912345678")
+        XCTAssertEqual(PhoneNumber.editable("5511987654321"), "(11) 98765-4321")
+        XCTAssertEqual(PhoneNumber.editable(nil), "")
     }
 
     func testEmail() {

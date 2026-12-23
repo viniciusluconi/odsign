@@ -27,7 +27,7 @@ struct WorkspaceView: View {
             .background(Theme.canvas.ignoresSafeArea())
         }
         .fullScreenCover(item: $app.newEnvelope) { request in
-            PrepareView(initialFiles: request.files, mode: request.mode)
+            PrepareView(model: request.model)
                 .environment(app)
         }
         .sheet(item: $app.webPage) { page in

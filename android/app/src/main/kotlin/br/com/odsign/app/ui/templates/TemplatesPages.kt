@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,25 +43,31 @@ import br.com.odsign.app.ui.components.ContentCard
 import br.com.odsign.app.ui.components.EmptyState
 import br.com.odsign.app.ui.components.ListDivider
 import br.com.odsign.app.ui.components.ListRow
+import br.com.odsign.app.ui.components.LoadMoreAtTheEnd
 import br.com.odsign.app.ui.components.LoadingView
 import br.com.odsign.app.ui.components.OdsButton
+import br.com.odsign.app.ui.components.OdsIconButton
 import br.com.odsign.app.ui.components.OdsTextField
 import br.com.odsign.app.ui.components.PageGutter
 import br.com.odsign.app.ui.components.PageHeader
+import br.com.odsign.app.ui.components.PagedModel
+import br.com.odsign.app.ui.components.Refreshable
 import br.com.odsign.app.ui.components.SearchPill
 import br.com.odsign.app.ui.components.SegmentedControl
 import br.com.odsign.app.ui.components.cardSegment
 import br.com.odsign.app.ui.components.contentWidth
+import br.com.odsign.app.ui.components.pagedFooter
 import br.com.odsign.app.ui.components.testTagged
 import br.com.odsign.app.ui.theme.Ods
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.SendKey
 import br.com.odsign.core.domain.Channel
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.TemplateDetail
 import br.com.odsign.core.models.TemplateRecipient
+import br.com.odsign.core.models.TemplateRole
 import br.com.odsign.core.models.TemplateRow
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,65 +77,68 @@ import kotlinx.coroutines.launch
 @Composable
 fun TemplatesPage(app: AppModel) {
     var search by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf<List<TemplateRow>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val pages = remember { PagedModel<TemplateRow, String>({ it.id }) { app, text, cursor -> app.api.templates(text, cursor?.toInt() ?: 1).slice } }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         snapshotFlow { search }.distinctUntilChanged().collectLatest { text ->
             if (text.isNotEmpty()) delay(300)
-            try {
-                items = app.api.templates(text).data
-                error = null
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                error = app.message(failure)
-            }
+            pages.reload(app, text)
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.contentWidth().fillMaxSize().testTagged("templates"),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
-        ) {
-            item { PageHeader("Modelos", description = "Use um modelo para enviar o mesmo documento com os papéis já definidos.") }
-            item { SearchPill(search, { search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
-            error?.let { item { Callout(it, Modifier.padding(bottom = 16.dp)) } }
-            val list = items
-            when {
-                list == null && error == null -> item { LoadingView(Modifier.padding(top = 48.dp)) }
-                list.isNullOrEmpty() -> item {
-                    ContentCard {
-                        EmptyState(
-                            "LayoutTemplate", if (search.isEmpty()) "Nenhum modelo ainda" else "Nada encontrado para “$search”.",
-                            if (search.isEmpty()) "Crie os modelos no ODSign pelo navegador, em Modelos." else null,
-                        )
+    LoadMoreAtTheEnd(app, pages)
+    Refreshable(pages.refreshing, onRefresh = { scope.launch { pages.refresh(app) } }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.contentWidth().fillMaxSize().testTagged("templates"),
+                state = pages.scroll,
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 24.dp),
+            ) {
+                item { PageHeader("Modelos", description = "Use um modelo para enviar o mesmo documento com os papéis já definidos.") }
+                item { SearchPill(search, { search = it }, "Pesquisar modelos", Modifier.padding(vertical = 16.dp), onClear = { search = "" }) }
+                pages.error?.let { error ->
+                    item { Callout(error, Modifier.padding(bottom = 16.dp), actionTitle = "Tentar de novo", action = { scope.launch { pages.refresh(app) } }) }
+                }
+                val list = pages.items
+                when {
+                    pages.loading && list.isEmpty() -> item { LoadingView(Modifier.padding(top = 48.dp)) }
+                    pages.isEmpty -> item {
+                        ContentCard {
+                            EmptyState(
+                                "LayoutTemplate", if (search.isEmpty()) "Nenhum modelo ainda" else "Nada encontrado para “$search”.",
+                                if (search.isEmpty()) "Crie os modelos no ODSign pelo navegador, em Modelos." else null,
+                            )
+                        }
+                    }
+                    else -> itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
+                        val c = Ods.colors
+                        Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
+                            ListRow(
+                                row.name,
+                                supporting = listOfNotNull(
+                                    row.roles.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                                    "${row.documents} ${if (row.documents == 1) "documento" else "documentos"} · usado ${row.uses} ${if (row.uses == 1) "vez" else "vezes"}",
+                                ).joinToString("\n"),
+                                icon = "LayoutTemplate", iconTint = c.accent,
+                                trailing = { Icon("ChevronRight", size = 20.dp, tint = c.onSurfaceVariant) },
+                                onClick = { app.push(Route.Template(row.id)) },
+                                testTag = "template-${row.id}",
+                            )
+                            if (index < list.lastIndex) ListDivider(inset = 56.dp)
+                        }
                     }
                 }
-                else -> itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
-                    val c = Ods.colors
-                    Column(Modifier.fillMaxWidth().cardSegment(index == 0, index == list.lastIndex, c.card, c.outlineVariant)) {
-                        ListRow(
-                            row.name,
-                            supporting = listOfNotNull(
-                                row.roles.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                                "${row.documents} ${if (row.documents == 1) "documento" else "documentos"} · usado ${row.uses} ${if (row.uses == 1) "vez" else "vezes"}",
-                            ).joinToString("\n"),
-                            icon = "LayoutTemplate", iconTint = c.accent,
-                            trailing = { Icon("ChevronRight", size = 20.dp, tint = c.onSurfaceVariant) },
-                            onClick = { app.push(Route.Template(row.id)) },
-                            testTag = "template-${row.id}",
-                        )
-                        if (index < list.lastIndex) ListDivider(inset = 56.dp)
-                    }
-                }
+                pagedFooter(pages) { scope.launch { pages.loadMore(app) } }
+                item { Box(Modifier.navigationBarsPadding()) }
             }
-            item { Box(Modifier.navigationBarsPadding()) }
         }
     }
 }
 
-/** Quem ocupa um papel no formulário de Usar modelo. */
-private class RoleInput(name: String, email: String, phone: String, channel: Channel) {
+/** O máximo de pessoas num envelope. */
+private const val MAX_PEOPLE = 50
+
+/** Quem recebe, no formulário de Usar modelo: a pessoa de um papel ou, no modelo só com o documento, a que for adicionada. */
+private class RoleInput(val role: TemplateRole? = null, name: String = "", email: String = "", phone: String = "", channel: Channel = Channel.EMAIL) {
     var name by mutableStateOf(name)
     var email by mutableStateOf(email)
     var phone by mutableStateOf(phone)
@@ -144,41 +155,49 @@ fun TemplatePage(app: AppModel, id: String) {
     var error by remember(id) { mutableStateOf<String?>(null) }
     var errors by remember(id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var sending by remember(id) { mutableStateOf(false) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
     val roles = remember(id) { mutableStateListOf<RoleInput>() }
-    val scope = rememberCoroutineScope()
+    val sendKey = remember(id) { SendKey<List<TemplateRecipient>>() }
     val c = Ods.colors
     val channels = Channel.entries.filter { app.me?.capabilities?.isAvailable(it) ?: (it == Channel.EMAIL) }
-    LaunchedEffect(id) {
+    fun blank() = RoleInput(channel = app.me?.capabilities?.defaultChannel ?: Channel.EMAIL)
+    LaunchedEffect(id, attempt) {
+        error = null
         try {
             val detail = app.api.template(id)
             template = detail
             roles.clear()
             roles += detail.recipients.map { r ->
-                RoleInput(r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.typing(r.phone.orEmpty().removePrefix("55")), Channel.from(r.channel) ?: Channel.EMAIL)
-            }
+                RoleInput(r, r.name.orEmpty(), r.email.orEmpty(), PhoneNumber.editable(r.phone), Channel.from(r.channel) ?: Channel.EMAIL)
+            }.ifEmpty { listOf(blank()) }
         } catch (failure: Exception) {
             error = app.message(failure)
         }
     }
-    fun send() = scope.launch {
+    // Pelo processo do app: sair da página no meio do envio não esconde como ele terminou.
+    fun send() = app.launch {
         sending = true
         errors = emptyMap()
         error = null
         try {
-            val sent = app.api.useTemplate(id, roles.mapIndexed { index, r ->
+            val people = roles.map { r ->
                 TemplateRecipient(
-                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.normalize(r.phone)?.let { "+$it" }, r.channel.raw,
-                    template?.recipients?.getOrNull(index)?.id,
+                    r.name.trim(), r.email.trim().ifEmpty { null }, PhoneNumber.sendable(r.phone), r.channel.raw, r.role?.id,
                 )
-            })
+            }
+            val sent = app.api.useTemplate(id, people, key = sendKey.of(people))
             app.show("Envelope enviado.")
-            app.back()
-            app.push(Route.Envelope(sent.id))
+            if (app.stack.lastOrNull() == Route.Template(id)) {
+                app.back()
+                app.push(Route.Envelope(sent.id))
+            }
         } catch (failure: ApiError.Validation) {
             errors = failure.errors.mapValues { it.value.firstOrNull().orEmpty() }
             error = failure.message
         } catch (failure: Exception) {
-            error = app.message(failure)
+            val text = app.sendingMessage(failure)
+            error = text
+            if (app.stack.lastOrNull() != Route.Template(id)) app.show(text, isError = true)
         } finally {
             sending = false
         }
@@ -186,7 +205,7 @@ fun TemplatePage(app: AppModel, id: String) {
     val detail = template
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         if (detail == null) {
-            if (error != null) Callout(error!!, Modifier.padding(PageGutter)) else LoadingView()
+            error?.let { Callout(it, Modifier.padding(PageGutter), actionTitle = "Tentar de novo", action = { attempt += 1 }) } ?: LoadingView()
             return@Box
         }
         Column(
@@ -203,11 +222,18 @@ fun TemplatePage(app: AppModel, id: String) {
             }
             error?.let { Callout(it) }
             ContentCard(title = "Quem recebe", description = if (detail.signingOrder) "Na ordem da lista: cada pessoa recebe o convite depois da anterior." else null) {
-                detail.recipients.forEachIndexed { index, role ->
-                    val input = roles.getOrNull(index) ?: return@forEachIndexed
+                // O modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
+                val choosesPeople = detail.recipients.isEmpty()
+                roles.forEachIndexed { index, input ->
                     if (index > 0) ListDivider()
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip(role.role, Tone.ACCENT)
+                        input.role?.let { Chip(it.role, Tone.ACCENT) }
+                        if (choosesPeople && roles.size > 1) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Destinatário ${index + 1}", style = MaterialTheme.typography.titleSmall, color = c.onSurface, modifier = Modifier.weight(1f))
+                                OdsIconButton("Trash", "Remover o destinatário ${index + 1}", { roles.remove(input) }, Modifier.testTagged("role-$index-remove"))
+                            }
+                        }
                         OdsTextField(
                             input.name, { input.name = it }, "Nome", capitalization = KeyboardCapitalization.Words,
                             error = errors["recipients.$index.name"], testTag = "role-$index-name",
@@ -227,6 +253,13 @@ fun TemplatePage(app: AppModel, id: String) {
                             )
                         }
                     }
+                }
+                if (choosesPeople && roles.size < MAX_PEOPLE) {
+                    ListDivider()
+                    ListRow(
+                        "Adicionar destinatário", icon = "UserPlus", iconTint = c.accent, titleColor = c.accent, onClick = { roles += blank() },
+                        testTag = "add-person",
+                    )
                 }
             }
             OdsButton(

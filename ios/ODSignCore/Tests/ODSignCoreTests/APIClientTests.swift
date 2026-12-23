@@ -95,6 +95,76 @@ final class APIClientTests: XCTestCase {
         }
     }
 
+    /// O pedido que não saiu é falta de rede; a resposta que não chegou é outra coisa: o envelope pode ter saído.
+    func testNoAnswerIsNotLackOfConnection() async {
+        func failure(_ code: URLError.Code) async -> APIError? {
+            let client = APIClient(baseURL: base, transport: FailingTransport(error: URLError(code)), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft(subject: "Contrato"))
+                return nil
+            } catch {
+                return error as? APIError
+            }
+        }
+        for code in [URLError.Code.timedOut, .networkConnectionLost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .noAnswer)
+            XCTAssertEqual(error?.sendingMessage.contains("o envelope pode ter saído. Confira em Envelopes"), true)
+            XCTAssertEqual(error?.message.contains("Sem conexão"), false)
+        }
+        for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost] {
+            let error = await failure(code)
+            XCTAssertEqual(error, .offline)
+            XCTAssertEqual(error?.sendingMessage, APIError.offline.message, "nada saiu do aparelho: o texto do envio é o de sempre")
+        }
+    }
+
+    /// 413: a recusa vem antes do app, em HTML ou com um texto que não é para a pessoa.
+    func testRequestTooLargeSaysWhatToDo() async {
+        for body in ["<html><h1>413 Request Entity Too Large</h1></html>", #"{"message":"The POST data is too large."}"#] {
+            let client = APIClient(baseURL: base, transport: RecordingTransport(status: 413, body: body), token: { "t" })
+            do {
+                _ = try await client.createEnvelope(EnvelopeDraft())
+                XCTFail("esperava erro")
+            } catch {
+                XCTAssertEqual((error as? APIError)?.sendingMessage, "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez.")
+            }
+        }
+    }
+
+    /// O envio espera 3 minutos em qualquer tamanho (o Word pequeno também é convertido); o resto, 30 segundos.
+    func testSendsWaitLongerThanTheOtherRequests() async {
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(EnvelopeDraft(files: [UploadFile(filename: "a.docx", mimeType: "", data: Data(count: 10))]))
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []))
+        _ = try? await client.sendDraft(id: "e1")
+        _ = try? await client.resend(id: "e1")
+        XCTAssertEqual(transport.requests.map(\.timeoutInterval), [180, 180, 180, 30])
+    }
+
+    /// A nova tentativa do mesmo envelope leva a mesma chave; mudou alguma coisa, é outro envio.
+    func testSendKeyIsTheSameWhileTheEnvelopeDoesNotChange() async {
+        var sendKey = SendKey<EnvelopeDraft>()
+        let draft = EnvelopeDraft(subject: "Contrato", files: [UploadFile(filename: "a.pdf", mimeType: "application/pdf", data: Data(count: 10))])
+        let first = sendKey.key(for: draft)
+        XCTAssertEqual(sendKey.key(for: draft), first)
+        var other = draft
+        other.recipients = [DraftRecipient(name: "Ana")]
+        let changed = sendKey.key(for: other)
+        XCTAssertNotEqual(changed, first)
+        XCTAssertNotEqual(sendKey.key(for: draft), first, "voltou ao que era, mas é outro envio")
+        var another = SendKey<EnvelopeDraft>()
+        XCTAssertNotEqual(another.key(for: draft), first, "outro envelope igual, outra chave")
+
+        let transport = RecordingTransport(status: 422)
+        let client = APIClient(baseURL: base, transport: transport, token: { "t" })
+        _ = try? await client.createEnvelope(draft, key: first)
+        _ = try? await client.useTemplate(id: "m1", TemplateUse(recipients: []), key: changed)
+        _ = try? await client.createEnvelope(draft)
+        XCTAssertEqual(transport.requests.map { $0.value(forHTTPHeaderField: "Idempotency-Key") }, [first, changed, nil])
+    }
+
     func testMultipartFormOfANewEnvelope() {
         var draft = EnvelopeDraft(subject: " Contrato ", message: "Olá", signingOrder: true)
         draft.files = [UploadFile(filename: "Contrato \"final\".pdf", mimeType: "application/pdf", data: Data("PDF".utf8))]
@@ -169,6 +239,24 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(fill.body, TemplateUseRecipient(id: 1, name: "Bruno", email: nil, phone: "+5511987654321", channel: "whatsapp"))
         fill.channel = .email
         XCTAssertEqual(fill.problems(capabilities: nil), ["Informe um e-mail válido para Bruno."])
+    }
+
+    /// O modelo só com o documento, sem papéis, começa com uma pessoa em branco; quem não tem papel vai sem o `id`, que o
+    /// servidor leria como o de um papel.
+    func testTemplateWithoutRolesAsksWhoReceives() throws {
+        let role = TemplateRole(id: 7, role: "Cliente", type: "signer", name: nil, email: nil, phone: nil, channel: "email", authMethod: "link", routingOrder: 1)
+        func template(_ roles: [TemplateRole]) -> TemplateDetail {
+            TemplateDetail(id: "modelo", name: "Regulamento", description: nil, owner: nil, roles: [], documents: 1, uses: 0, updatedAt: nil, subject: nil, message: nil, signingOrder: false, documentsList: [], recipients: roles)
+        }
+        XCTAssertEqual(template([role]).fills(capabilities: nil).map(\.body.id), [7])
+        var fill = try XCTUnwrap(template([]).fills(capabilities: nil).first)
+        XCTAssertEqual(fill.problems(capabilities: nil), ["Informe o nome de quem recebe.", "Informe um e-mail válido para quem recebe."])
+        fill.name = "Ana Souza"
+        fill.email = "ana@x.test"
+        XCTAssertEqual(fill.problems(capabilities: nil), [])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONCoding.encoder().encode(fill.body)) as? [String: Any])
+        XCTAssertEqual(json["name"] as? String, "Ana Souza")
+        XCTAssertNil(json["id"])
     }
 
     func testMockServerSettingsAndLibrary() async throws {
@@ -289,5 +377,10 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(update.data.unread, 0)
         let message = try await client.requestAccountDeletion(reason: nil)
         XCTAssertTrue(message.contains("15 dias"))
+    }
+
+    /// As respostas levam os dados da conta: o cache do sistema não as guarda no aparelho.
+    func testAnswersAreNotKeptInTheSystemCache() {
+        XCTAssertNil(URLSessionTransport().session.configuration.urlCache)
     }
 }

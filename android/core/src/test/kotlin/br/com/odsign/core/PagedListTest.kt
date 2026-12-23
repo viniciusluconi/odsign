@@ -1,0 +1,65 @@
+package br.com.odsign.core
+
+import br.com.odsign.core.domain.PagedList
+import br.com.odsign.core.domain.Slice
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** As listas com páginas (envelopes, contatos, modelos, notificações e a busca). */
+class PagedListTest {
+    private fun slice(range: IntRange, next: String?) = Slice(range.toList(), next)
+    private fun PagedList<Int, String>.more(key: String, cursor: String, slice: Slice<Int>) = more(key, cursor, slice) { it }
+
+    @Test
+    fun pagesFollowOneAnotherAndAreAskedOnce() {
+        var list = PagedList<Int, String>().wanting("todos")
+        assertNull("nada chegou ainda", list.nextToAsk)
+        list = list.first("todos", slice(1..20, "2"))
+        assertEquals("2", list.nextToAsk)
+        list = list.asking("2")
+        assertTrue(list.loadingMore)
+        assertNull("a página 2 já foi pedida", list.nextToAsk)
+        list = list.more("todos", "2", slice(20..40, "3"))
+        assertEquals("sem repetir o item que mudou de página", (1..40).toList(), list.items)
+        list = list.asking("3").more("todos", "3", slice(41..45, null))
+        assertNull("acabou", list.nextToAsk)
+        assertFalse(list.loadingMore)
+    }
+
+    @Test
+    fun answerFromAnotherListIsDiscarded() {
+        val all = PagedList<Int, String>().wanting("todos").first("todos", slice(1..20, "2")).asking("2")
+        val completed = all.wanting("concluídos")
+        assertFalse("ainda são os itens da lista anterior", completed.answered)
+        assertNull("não continua a lista anterior", completed.nextToAsk)
+        assertEquals("a página 2 de Todos chegou tarde", completed, completed.more("todos", "2", slice(21..40, "3")))
+        val loaded = completed.first("concluídos", slice(100..110, null))
+        assertEquals((100..110).toList(), loaded.items)
+        assertEquals("nem depois de a nova chegar", loaded, loaded.more("todos", "2", slice(21..40, "3")))
+        assertEquals("a primeira página atrasada também não", loaded, loaded.first("todos", slice(1..20, "2")))
+    }
+
+    @Test
+    fun failureKeepsOnlyTheListItBelongsTo() {
+        val all = PagedList<Int, String>().wanting("todos").first("todos", slice(1..20, "2"))
+        val failed = all.asking("2").failed("todos")
+        assertEquals("atualizar ou continuar que falha não apaga a lista", all.items, failed.items)
+        assertEquals("e a página pode ser pedida de novo", "2", failed.nextToAsk)
+        val other = all.wanting("concluídos").failed("concluídos")
+        assertTrue("os itens de Todos não ficam em Concluídos", other.items.isEmpty())
+        assertFalse("nem parece que Concluídos está vazia", other.answered)
+        assertEquals(all, all.failed("rascunhos"))
+    }
+
+    /** Puxar para atualizar com a página seguinte a caminho: ela só entra se ainda continua a lista. */
+    @Test
+    fun refreshWhileTheNextPageLoads() {
+        val list = PagedList<Int, String>().wanting("todos").first("todos", slice(1..20, "2")).asking("2").more("todos", "2", slice(21..40, "3")).asking("3")
+        val refreshed = list.first("todos", slice(1..20, "2"))
+        assertEquals(refreshed, refreshed.more("todos", "3", slice(41..45, null)))
+        assertEquals((1..40).toList(), refreshed.more("todos", "2", slice(21..40, "3")).items)
+    }
+}

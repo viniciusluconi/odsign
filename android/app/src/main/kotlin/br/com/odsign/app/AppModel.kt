@@ -8,8 +8,13 @@ import androidx.compose.runtime.setValue
 import br.com.odsign.app.auth.AuthModel
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.EndedSessionStore
+import br.com.odsign.core.api.MemoryEndedSessionStore
 import br.com.odsign.core.auth.DeepLink
+import br.com.odsign.core.domain.Arrivals
+import br.com.odsign.core.domain.DraftStage
 import br.com.odsign.core.domain.EnvelopeFilter
+import br.com.odsign.core.domain.SessionStage
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.Folder
@@ -17,8 +22,12 @@ import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.UploadFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -29,6 +38,9 @@ sealed class SessionState {
 
     /** Conta ou usuário parado: o aparelho continua conectado e volta quando a conta for reativada. */
     data class Inactive(val message: String) : SessionState()
+
+    /** O app está abaixo da versão mínima: só atualizando na loja. */
+    data class UpdateRequired(val message: String) : SessionState()
 }
 
 /** Páginas da gaveta lateral (os itens do menu lateral do web, 16/12/2026). */
@@ -53,14 +65,20 @@ sealed class Route {
     data object DeleteAccount : Route()
 }
 
-/** Pedido para abrir a tela de envio (com o arquivo que veio do "Compartilhar", quando houver). */
+/** Pedido para abrir Preparar (com o arquivo que veio do "Compartilhar", quando houver), com o envelope em montagem. */
 data class NewEnvelopeRequest(
     val file: UploadFile? = null,
     val pick: Boolean = false,
     /** Aceite via WhatsApp: Preparar no modo WhatsApp (um documento, cada pessoa pelo celular). */
     val whatsapp: Boolean = false,
     val id: String = UUID.randomUUID().toString(),
-)
+) {
+    val model = PrepareModel(whatsapp).apply { file?.let(::add) }
+    private var picked = false
+
+    /** A escolha dos arquivos abre uma vez só, também se a tela for desenhada de novo. */
+    fun takePick(): Boolean = (pick && !picked).also { picked = true }
+}
 
 data class Toast(val message: String, val isError: Boolean = false, val id: String = UUID.randomUUID().toString())
 
@@ -89,7 +107,13 @@ interface Platform {
     val pushConfigured: Boolean
     fun pushPermissionGranted(): Boolean
     fun requestPushToken(onToken: (String) -> Unit)
+
+    /** Desliga o push no próprio aparelho: ao sair, os avisos param mesmo que o servidor ainda não saiba. */
+    fun stopPush()
     fun clearNotifications()
+
+    /** Apaga os documentos que a prévia e o compartilhar deixaram no aparelho. */
+    fun clearFiles()
     fun canUseDeviceLock(): Boolean
     val biometryName: String
 }
@@ -116,6 +140,7 @@ class AppModel(
     private val platform: Platform,
     val baseUrl: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val ended: EndedSessionStore = MemoryEndedSessionStore(),
 ) {
     var state by mutableStateOf<SessionState>(SessionState.Launching)
     var me by mutableStateOf<Me?>(null)
@@ -134,7 +159,7 @@ class AppModel(
     var preview by mutableStateOf<PreviewDocument?>(null)
 
     /** Telas de login, cadastro e senha nova (sem navegador); a entrada termina em [signedIn]. */
-    val auth = AuthModel(api, { platform.deviceUpdate }, ::signedIn)
+    val auth = AuthModel(api, { platform.deviceUpdate }, ::signedIn, ::stopped)
 
     var toast by mutableStateOf<Toast?>(null)
 
@@ -149,10 +174,23 @@ class AppModel(
     /** Pede a permissão das notificações (a Activity mostra o pedido do sistema). */
     var pushPermissionRequest by mutableIntStateOf(0)
 
-    private var pendingLink: DeepLink? = null
+    /** O que chegou de fora do app e ainda não pôde abrir ([Arrivals]). */
+    private var waitingLink: DeepLink? = null
+    private val waitingFiles = mutableListOf<UploadFile>()
+
+    /** Link ou aviso tocado com um envelope em montagem: Preparar pergunta antes de descartar. */
+    var linkToConfirm by mutableStateOf<DeepLink?>(null)
+
+    /** O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo. */
+    private var keptEnvelope: Pair<Int, NewEnvelopeRequest>? = null
+    private var loadingAccount = false
+    private val logouts = Mutex()
     private var backgroundedAt: Long? = null
 
     val biometryName: String get() = platform.biometryName
+
+    /** Trabalho que vai até o fim mesmo se a tela fechar (o envio de um envelope). */
+    fun launch(block: suspend () -> Unit): Job = scope.launch { block() }
 
     fun updateLockEnabled(value: Boolean) {
         lockEnabled = value
@@ -169,11 +207,13 @@ class AppModel(
     /** Abertura do app: com o token guardado, confere a conta; sem ele, a tela de login. */
     suspend fun start() {
         if (state != SessionState.Launching) return
+        platform.clearFiles()
+        launch { finishLogouts() }
         if (isMock) {
             me = SampleData.me
             summary = SampleData.me.notifications
             state = SessionState.SignedIn
-            consumePendingLink()
+            openWaiting()
             return
         }
         if (tokens.read() == null) {
@@ -184,15 +224,35 @@ class AppModel(
         try {
             loadMe()
             state = SessionState.SignedIn
-            consumePendingLink()
+            openWaiting()
             registerForPushIfAllowed()
         } catch (_: ApiError.Unauthorized) {
-            forgetSession()
-        } catch (error: ApiError.Inactive) {
-            state = SessionState.Inactive(error.text)
-        } catch (_: Exception) {
-            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo.
+            sessionEnded()
+        } catch (error: Exception) {
+            if (stopped(error)) return
+            // Sem rede: entra com o que der; as telas mostram o erro e tentam de novo, e a conta também (ensureAccount).
             state = SessionState.SignedIn
+            openWaiting()
+        }
+    }
+
+    /**
+     * Entrou sem rede: carrega a conta que faltou e abre o que esperava por ela. Chamado ao carregar o Início (também ao
+     * puxar para atualizar), ao abrir a gaveta e ao voltar para o app; com a conta carregada, não faz nada.
+     */
+    suspend fun ensureAccount() {
+        if (state != SessionState.SignedIn || me != null || loadingAccount) return
+        loadingAccount = true
+        try {
+            loadMe()
+            openWaiting()
+            registerForPushIfAllowed()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            message(error)
+        } finally {
+            loadingAccount = false
         }
     }
 
@@ -202,15 +262,46 @@ class AppModel(
         me = session.data
         summary = session.data.notifications
         state = SessionState.SignedIn
-        consumePendingLink()
+        keptEnvelope?.let { (person, request) ->
+            request.model.error = null
+            if (person == session.data.user.id) newEnvelope = request
+        }
+        keptEnvelope = null
+        openWaiting()
         requestPushPermission()
+        launch { finishLogouts() }
     }
 
-    suspend fun signOut() {
-        if (!isMock) {
-            runCatching { api.logout() }
-        }
+    /** Sair vale na hora, com ou sem rede: o aparelho esquece a conta e desliga o push; o servidor fica sabendo em seguida. */
+    fun signOut() {
+        if (!isMock) api.currentSession()?.let { ended.saveEnded(ended.loadEnded() + it) }
+        waitingLink = null
+        waitingFiles.clear()
+        keptEnvelope = null
         forgetSession()
+        launch { finishLogouts() }
+    }
+
+    /** Encerra no servidor as sessões que já saíram deste aparelho; a que ficou sem rede tenta de novo ao abrir e ao voltar ao app. */
+    private suspend fun finishLogouts() = logouts.withLock {
+        for (session in ended.loadEnded()) {
+            // Sem rede, o Firebase também não desligou o push: repete junto.
+            if (!hasSession) platform.stopPush()
+            if (api.end(session)) ended.saveEnded(ended.loadEnded() - session)
+        }
+    }
+
+    /** Há uma conta neste aparelho (o aviso que chega depois de sair não aparece). */
+    val hasSession: Boolean get() = isMock || tokens.read() != null
+
+    /** A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar. */
+    private fun sessionEnded() {
+        if (state == SessionState.SignedOut) return
+        val person = me?.user?.id
+        val open = newEnvelope?.takeIf { it.model.stage == DraftStage.EDITING || it.model.stage == DraftStage.SENDING }
+        forgetSession()
+        if (person != null && open != null) keptEnvelope = person to open
+        auth.error = ApiError.Unauthorized.message
     }
 
     private fun forgetSession() {
@@ -220,11 +311,14 @@ class AppModel(
         stack.clear()
         destination = Destination.HOME
         newEnvelope = null
+        linkToConfirm = null
         preview = null
         isLocked = false
         auth.reset()
         state = SessionState.SignedOut
+        if (!isMock) platform.stopPush()
         platform.clearNotifications()
+        platform.clearFiles()
     }
 
     suspend fun loadMe() {
@@ -233,15 +327,28 @@ class AppModel(
         summary = fresh.notifications
     }
 
-    /** Tela de conta parada: tenta de novo. */
+    /** Conta parada e app desatualizado trocam de tela, já com o motivo. */
+    private fun stopped(error: Throwable): Boolean {
+        state = when (error) {
+            is ApiError.Inactive -> SessionState.Inactive(error.text)
+            is ApiError.UpdateRequired -> SessionState.UpdateRequired(error.text)
+            else -> return false
+        }
+        return true
+    }
+
+    /** Tela de conta parada ou de atualização: tenta de novo. */
     suspend fun retryInactive() {
         try {
-            loadMe()
-            state = SessionState.SignedIn
-        } catch (_: ApiError.Unauthorized) {
-            forgetSession()
-        } catch (error: ApiError.Inactive) {
-            state = SessionState.Inactive(error.text)
+            if (hasSession) {
+                loadMe()
+                state = SessionState.SignedIn
+                openWaiting()
+            } else {
+                // Sem conta no aparelho, a versão é conferida nas opções de entrar.
+                api.authOptions(PLATFORM)
+                state = SessionState.SignedOut
+            }
         } catch (error: Exception) {
             show(error)
         }
@@ -249,19 +356,25 @@ class AppModel(
 
     /** Texto do erro para a tela; token revogado leva ao login e conta parada, ao aviso. */
     fun message(error: Throwable): String {
+        // A tela mudou e o pedido dela foi cancelado: não é erro, e quem chamou termina aqui.
+        if (error is CancellationException) throw error
         if (error is ApiError) {
-            when (error) {
-                is ApiError.Unauthorized -> forgetSession()
-                is ApiError.Inactive -> state = SessionState.Inactive(error.text)
-                else -> Unit
-            }
+            if (error is ApiError.Unauthorized) sessionEnded() else stopped(error)
             return error.message
         }
         return "Algo deu errado. Tente de novo."
     }
 
+    /** O texto do erro ao enviar um envelope: sem a resposta do servidor, ele pode ter saído. */
+    fun sendingMessage(error: Throwable): String {
+        val text = message(error)
+        return (error as? ApiError)?.sendingMessage ?: text
+    }
+
     fun show(error: Throwable) {
-        toast = Toast(message(error), isError = true)
+        val text = message(error)
+        val changedScreen = error is ApiError.Unauthorized || error is ApiError.Inactive || error is ApiError.UpdateRequired
+        if (!changedScreen) show(text, isError = true)
     }
 
     fun show(message: String, isError: Boolean = false) {
@@ -312,11 +425,32 @@ class AppModel(
 
     // Navegação
 
-    fun open(link: DeepLink) {
-        if (state != SessionState.SignedIn) {
-            pendingLink = link
-            return
+    private val sessionStage: SessionStage
+        get() = when (state) {
+            SessionState.Launching -> SessionStage.STARTING
+            SessionState.SignedOut -> SessionStage.SIGNED_OUT
+            is SessionState.Inactive, is SessionState.UpdateRequired -> SessionStage.SUSPENDED
+            SessionState.SignedIn -> if (me == null) SessionStage.WITHOUT_ACCOUNT else SessionStage.READY
         }
+
+    private val draftStage: DraftStage get() = newEnvelope?.model?.stage ?: DraftStage.NONE
+
+    fun open(link: DeepLink) {
+        when (Arrivals.link(sessionStage, draftStage)) {
+            Arrivals.Link.OPEN -> show(link)
+            Arrivals.Link.WAIT -> waitingLink = link
+            Arrivals.Link.ASK -> linkToConfirm = link
+        }
+    }
+
+    /** A pessoa escolheu descartar o envelope em montagem para abrir o que tocou. */
+    fun discardAndOpen(link: DeepLink) {
+        linkToConfirm = null
+        newEnvelope = null
+        open(link)
+    }
+
+    private fun show(link: DeepLink) {
         when (link) {
             is DeepLink.Envelope -> {
                 newEnvelope = null
@@ -333,11 +467,22 @@ class AppModel(
         }
     }
 
-    private fun consumePendingLink() {
-        pendingLink?.let {
-            pendingLink = null
+    /** Abre o link e os arquivos que esperavam a conta, a entrada ou o fim de um envio. */
+    private fun openWaiting() {
+        waitingLink?.let {
+            waitingLink = null
             open(it)
         }
+        val files = waitingFiles.toList()
+        waitingFiles.clear()
+        files.forEach(::receivedFile)
+    }
+
+    /** Um envio terminou: abre o que chegou no meio dele, e a confirmação do envio vira um aviso. */
+    fun sendingFinished(model: PrepareModel) {
+        if (waitingLink == null && waitingFiles.isEmpty()) return
+        if (model.created != null) show("Envelope enviado.")
+        openWaiting()
     }
 
     /** Abre uma tela por cima da página atual (a mesma tela no topo não abre de novo). */
@@ -374,17 +519,21 @@ class AppModel(
             toast = Toast("Não foi possível abrir o arquivo.", isError = true)
             return
         }
-        if (state == SessionState.SignedIn) {
-            startNewEnvelope(file)
-        } else {
-            toast = Toast("Entre na sua conta para enviar o documento.")
+        val step = Arrivals.file(sessionStage, draftStage, me?.user?.canSend == true)
+        when {
+            step == Arrivals.File.START -> startNewEnvelope(file)
+            step == Arrivals.File.ADD -> newEnvelope?.model?.add(file)
+            step.waits -> waitingFiles += file
         }
+        step.message?.let { show(it, isError = step == Arrivals.File.REFUSE) }
+        if (step == Arrivals.File.WAIT_FOR_CONNECTION) launch { ensureAccount() }
     }
 
     /** Abre Enviar documento (Preparar); [pick] já abre a escolha dos arquivos (a área de envio do Início). */
     fun startNewEnvelope(file: UploadFile? = null, pick: Boolean = false, whatsapp: Boolean = false) {
-        if (me?.user?.canSend != true) {
-            toast = Toast("O seu perfil não envia envelopes. Fale com o administrador da conta.", isError = true)
+        val user = me?.user
+        if (user?.canSend != true) {
+            show(if (user == null) ApiError.Offline.message else Arrivals.File.REFUSE.message!!, isError = true)
             return
         }
         newEnvelope = NewEnvelopeRequest(file, pick = pick && file == null, whatsapp = whatsapp)
@@ -414,7 +563,11 @@ class AppModel(
             isLocked = true
         }
         backgroundedAt = null
-        scope.launch { refreshSummary() }
+        scope.launch {
+            ensureAccount()
+            refreshSummary()
+        }
+        launch { finishLogouts() }
     }
 
     fun unlocked() {

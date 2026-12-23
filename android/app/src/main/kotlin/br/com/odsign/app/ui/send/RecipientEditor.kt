@@ -102,11 +102,7 @@ fun RecipientEditor(
             readContact(context, uri)?.let { picked ->
                 var next = value.copy(name = picked.name.ifBlank { value.name })
                 picked.email?.let { next = next.copy(email = it) }
-                picked.phone?.let { phone ->
-                    PhoneNumber.normalize(phone)?.let { normalized ->
-                        next = next.copy(phone = if (normalized.startsWith("55")) PhoneNumber.typing(normalized.drop(2)) else "+$normalized")
-                    }
-                }
+                picked.phone?.let { PhoneNumber.normalize(it) }?.let { next = next.copy(phone = PhoneNumber.editable(it)) }
                 value = next
             }
         }
@@ -145,14 +141,20 @@ fun RecipientEditor(
                             value.phone, { value = value.copy(phone = PhoneNumber.typing(it), channel = Channel.WHATSAPP) }, "Celular com DDD (WhatsApp)",
                             keyboardType = KeyboardType.Phone, testTag = "recipient-phone",
                         )
-                        Text("O que a pessoa confirma", style = MaterialTheme.typography.labelLarge, color = c.onSurface, modifier = Modifier.padding(top = 8.dp))
-                        SegmentedControl(
-                            listOf("Só o CPF", "CPF e foto do documento"), if (value.whatsappDocument) 1 else 0,
-                            { value = value.copy(whatsappDocument = it == 1, channel = Channel.WHATSAPP) },
-                        )
-                        Text(
-                            if (value.whatsappDocument) "A pessoa informa o CPF e fotografa a frente do documento pessoal pela câmera do WhatsApp." else "A pessoa informa o CPF e aceita na conversa.",
-                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                    }
+                }
+                if (whatsapp) ContentCard(title = "O que a pessoa confirma") {
+                    fun choose(document: Boolean) { value = value.copy(whatsappDocument = document, channel = Channel.WHATSAPP) }
+                    RadioRow(
+                        "Só o CPF", "A pessoa toca em Assinar e confirma com o CPF, na conversa.", !value.whatsappDocument, { choose(false) },
+                        icon = "IdCard", testTag = "whatsapp-cpf",
+                    )
+                    // Só quando a conta tem o documento pessoal, como no iPhone; a escolha já feita continua à vista.
+                    if (value.whatsappDocument || capabilities?.isAvailable(AuthMethod.DOCUMENT) == true) {
+                        ListDivider(inset = 56.dp)
+                        RadioRow(
+                            "CPF e foto do documento", "Além do CPF, a pessoa fotografa o documento pessoal pela câmera do WhatsApp.", value.whatsappDocument, { choose(true) },
+                            icon = "Camera", testTag = "whatsapp-document",
                         )
                     }
                 }

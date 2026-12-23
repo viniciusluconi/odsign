@@ -9,6 +9,7 @@ import br.com.odsign.core.models.AuthResponse
 import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.Contact
+import br.com.odsign.core.models.ContactBody
 import br.com.odsign.core.models.ContactInput
 import br.com.odsign.core.models.Folder
 import br.com.odsign.core.models.MessageData
@@ -47,6 +48,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -140,6 +142,22 @@ class ApiClient(
         }
     }
 
+    /** A sessão deste aparelho agora, para encerrar no servidor depois de sair ([end]). */
+    fun currentSession(): EndedSession? = token()?.let { EndedSession(it, firebase?.loadFirebase()) }
+
+    /** Encerra no servidor uma sessão que já saiu deste aparelho; falso quando vale tentar de novo depois. */
+    suspend fun end(session: EndedSession): Boolean {
+        val client = ApiClient(baseUrl, transport, userAgent, firebase?.let { MemoryFirebaseSessionStore(session.firebase) }, clock) { session.token }
+        return try {
+            client.logout()
+            true
+        } catch (error: ApiError) {
+            // Só a resposta de que ela não existe mais encerra o assunto. Sem rede, com o servidor fora ou com a conta parada, a
+            // sessão continua aberta lá.
+            error is ApiError.Unauthorized || error is ApiError.NotFound
+        }
+    }
+
     /**
      * Conta e permissões. Com a sessão do Firebase disponível para a pessoa (`firebase_session: available`), liga a sessão
      * do aparelho já conectado, sem pedir a senha; com `off`, esquece a sessão guardada.
@@ -182,12 +200,17 @@ class ApiClient(
 
     suspend fun envelope(id: String): EnvelopeDetail = send("GET", "envelopes/$id", serializer = dataOf(EnvelopeDetail.serializer())).data
 
-    suspend fun createEnvelope(draft: EnvelopeDraft): EnvelopeDetail {
+    /** Cria e envia o envelope; com a [key] da tentativa anterior ([SendKey]), o servidor pode reconhecer o mesmo envio. */
+    suspend fun createEnvelope(draft: EnvelopeDraft, key: String? = null): EnvelopeDetail {
         val form = draft.multipartForm()
-        return send("POST", "envelopes", body = form.finished(), contentType = form.contentType, serializer = dataOf(EnvelopeDetail.serializer())).data
+        return send(
+            "POST", "envelopes", body = form.finished(), contentType = form.contentType, headers = sendKey(key), timeoutMillis = SENDING_TIMEOUT,
+            serializer = dataOf(EnvelopeDetail.serializer()),
+        ).data
     }
 
-    suspend fun sendDraft(id: String): EnvelopeDetail = send("POST", "envelopes/$id/send", serializer = dataOf(EnvelopeDetail.serializer())).data
+    suspend fun sendDraft(id: String): EnvelopeDetail =
+        send("POST", "envelopes/$id/send", timeoutMillis = SENDING_TIMEOUT, serializer = dataOf(EnvelopeDetail.serializer())).data
 
     suspend fun resend(id: String): EnvelopeDetail = send("POST", "envelopes/$id/resend", serializer = dataOf(EnvelopeDetail.serializer())).data
 
@@ -294,8 +317,11 @@ class ApiClient(
     suspend fun template(id: String): TemplateDetail = send("GET", "templates/$id", serializer = dataOf(TemplateDetail.serializer())).data
 
     /** Usar modelo: quem ocupa cada papel, na ordem do modelo; o envelope sai enviado. */
-    suspend fun useTemplate(id: String, recipients: List<TemplateRecipient>, subject: String? = null, message: String? = null): EnvelopeDetail =
-        sendJson("POST", "templates/$id/use", UseTemplateBody(recipients, subject, message), UseTemplateBody.serializer(), dataOf(EnvelopeDetail.serializer())).data
+    suspend fun useTemplate(id: String, recipients: List<TemplateRecipient>, subject: String? = null, message: String? = null, key: String? = null): EnvelopeDetail =
+        sendJson(
+            "POST", "templates/$id/use", UseTemplateBody(recipients, subject, message), UseTemplateBody.serializer(), dataOf(EnvelopeDetail.serializer()),
+            headers = sendKey(key), timeoutMillis = SENDING_TIMEOUT,
+        ).data
 
     suspend fun contacts(search: String? = null, page: Int = 1): Page<Contact> {
         val query = mutableListOf("page" to page.toString())
@@ -304,10 +330,10 @@ class ApiClient(
     }
 
     suspend fun createContact(input: ContactInput): Contact =
-        sendJson("POST", "contacts", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+        sendJson("POST", "contacts", input.body, ContactBody.serializer(), dataOf(Contact.serializer())).data
 
     suspend fun updateContact(id: Int, input: ContactInput): Contact =
-        sendJson("PUT", "contacts/$id", input, ContactInput.serializer(), dataOf(Contact.serializer())).data
+        sendJson("PUT", "contacts/$id", input.body, ContactBody.serializer(), dataOf(Contact.serializer())).data
 
     suspend fun deleteContact(id: Int): String = send("DELETE", "contacts/$id", serializer = MessageResponse.serializer()).message
 
@@ -315,38 +341,56 @@ class ApiClient(
 
     // HTTP
 
-    fun request(method: String, path: String, query: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, contentType: String? = null): HttpRequest {
+    fun request(
+        method: String,
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+        body: ByteArray? = null,
+        contentType: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMillis: Int = TIMEOUT,
+    ): HttpRequest {
         val base = baseUrl.trimEnd('/')
         val queryString = if (query.isEmpty()) "" else "?" + query.joinToString("&") { (k, v) -> "${encode(k)}=${encode(v)}" }
-        val headers = linkedMapOf(
+        val all = linkedMapOf(
             "Accept" to "application/json",
             "Accept-Language" to "pt-BR",
             "User-Agent" to userAgent,
         )
         if (contentType != null) {
-            headers["Content-Type"] = contentType
+            all["Content-Type"] = contentType
         }
-        token()?.let { headers["Authorization"] = "Bearer $it" }
+        all += headers
+        token()?.let { all["Authorization"] = "Bearer $it" }
         firebase?.let { store ->
-            headers[FIREBASE_CAPABLE] = "firebase"
-            store.loadFirebase()?.let { headers[FIREBASE_TOKEN] = it.idToken }
+            all[FIREBASE_CAPABLE] = "firebase"
+            store.loadFirebase()?.let { all[FIREBASE_TOKEN] = it.idToken }
         }
-        val timeout = if (body != null && body.size > 1_000_000) 180_000 else 30_000
-        return HttpRequest(method, "$base/api/app/$path$queryString", headers, body, timeout)
+        return HttpRequest(method, "$base/api/app/$path$queryString", all, body, timeoutMillis)
     }
 
-    suspend fun raw(method: String, path: String, query: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, contentType: String? = null): HttpResponse {
+    suspend fun raw(
+        method: String,
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+        body: ByteArray? = null,
+        contentType: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMillis: Int = TIMEOUT,
+    ): HttpResponse {
+        // Montado a cada tentativa: a repetição já leva a sessão renovada.
+        fun make() = request(method, path, query, body, contentType, headers, timeoutMillis)
         // Sessão do Firebase vencendo: renova antes (as entradas, sem token do aparelho, não têm sessão).
         val store = firebase
         if (store != null && token() != null && store.loadFirebase()?.expiring(clock()) == true) {
             refreshFirebase(store.loadFirebase())
         }
-        var response = transmit(request(method, path, query, body, contentType))
+        var response = transmit(make())
         // O servidor pediu a sessão renovada (`code: firebase_session`): renova uma vez e repete o pedido.
         if (store != null && response.status == 401 && codeOf(response.body) == "firebase_session") {
             val before = store.loadFirebase()
             if (before != null && refreshFirebase(before)) {
-                response = transmit(request(method, path, query, body, contentType))
+                response = transmit(make())
             } else {
                 store.saveFirebase(null)
             }
@@ -367,7 +411,11 @@ class ApiClient(
     } catch (error: ApiError) {
         throw error
     } catch (error: NetworkException) {
-        throw if (error.offline) ApiError.Offline else ApiError.Server(0, "Não foi possível falar com o servidor. Tente de novo.")
+        throw when {
+            error.sent -> ApiError.NoAnswer
+            error.offline -> ApiError.Offline
+            else -> ApiError.Server(0, "Não foi possível falar com o servidor. Tente de novo.")
+        }
     } catch (error: java.io.IOException) {
         throw ApiError.Offline
     }
@@ -385,16 +433,19 @@ class ApiClient(
         val body = json.encodeToString(RefreshBody.serializer(), RefreshBody(current.refreshToken)).toByteArray(Charsets.UTF_8)
         val headers = request("POST", "auth/firebase/refresh", body = body, contentType = "application/json")
         val response = transmit(headers.copy(headers = headers.headers - FIREBASE_TOKEN))
-        if (response.status !in 200..299) {
-            if (response.status == 401) store.saveFirebase(null)
-            if (response.status >= 500) throw error(response.status, response.body)
+        // Só a recusa (401) termina a sessão. O limite de pedidos, o servidor fora ou uma resposta que não se entende passam, e a
+        // sessão continua guardada para a próxima tentativa.
+        if (response.status == 401) {
+            store.saveFirebase(null)
             return@withLock false
         }
+        if (response.status !in 200..299) throw error(response.status, response.body)
         val status = runCatching { (json.parseToJsonElement(response.body.toString(Charsets.UTF_8)) as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull }.getOrNull()
         val tokens = firebaseTokens(response.body)
         when {
             status == "refreshed" && tokens != null -> store.saveFirebase(tokens.session(clock()))
-            else -> store.saveFirebase(null)
+            status == "legacy" -> store.saveFirebase(null)
+            else -> throw ApiError.Decoding("auth/firebase/refresh")
         }
         true
     }
@@ -420,9 +471,11 @@ class ApiClient(
         query: List<Pair<String, String>> = emptyList(),
         body: ByteArray? = null,
         contentType: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMillis: Int = TIMEOUT,
         serializer: KSerializer<T>,
     ): T {
-        val response = raw(method, path, query, body, contentType)
+        val response = raw(method, path, query, body, contentType, headers, timeoutMillis)
         return try {
             json.decodeFromString(serializer, response.body.toString(Charsets.UTF_8))
         } catch (error: Exception) {
@@ -430,10 +483,20 @@ class ApiClient(
         }
     }
 
-    private suspend fun <B, T> sendJson(method: String, path: String, payload: B, bodySerializer: KSerializer<B>, serializer: KSerializer<T>): T {
+    private suspend fun <B, T> sendJson(
+        method: String,
+        path: String,
+        payload: B,
+        bodySerializer: KSerializer<B>,
+        serializer: KSerializer<T>,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMillis: Int = TIMEOUT,
+    ): T {
         val body = json.encodeToString(bodySerializer, payload).toByteArray(Charsets.UTF_8)
-        return send(method, path, body = body, contentType = "application/json", serializer = serializer)
+        return send(method, path, body = body, contentType = "application/json", headers = headers, timeoutMillis = timeoutMillis, serializer = serializer)
     }
+
+    private fun sendKey(key: String?): Map<String, String> = if (key == null) emptyMap() else mapOf(SEND_KEY to key)
 
     private fun <T> dataOf(serializer: KSerializer<T>): KSerializer<DataEnvelope<T>> = DataEnvelope.serializer(serializer)
 
@@ -533,6 +596,14 @@ class ApiClient(
         /** ID token do Firebase do aparelho. */
         const val FIREBASE_TOKEN = "X-Firebase-Token"
 
+        /** A chave do envio ([SendKey]): a mesma nas novas tentativas do mesmo envelope. */
+        const val SEND_KEY = "Idempotency-Key"
+
+        private const val TIMEOUT = 30_000
+
+        /** Quanto esperar o envio de um envelope: os arquivos sobem e o servidor converte o Word antes de responder. */
+        private const val SENDING_TIMEOUT = 180_000
+
         private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
         /** Erro a partir do status e do corpo JSON do Laravel ({message, code, errors}). */
@@ -552,12 +623,14 @@ class ApiClient(
                 401 -> ApiError.Unauthorized
                 // Recusas do login (conta, bloqueado, suspensa, plano, celular, refused): o texto do servidor vale; sem ele, o do app.
                 403 -> when {
+                    code == "inactive" && body?.get("update")?.jsonPrimitive?.booleanOrNull == true -> ApiError.UpdateRequired(message)
                     code == "inactive" -> ApiError.Inactive(message)
                     // Verificação em duas etapas: o desafio; sem ele legível, a mensagem do servidor (pede para atualizar).
                     code == "two_factor" -> twoFactorChallenge(body)?.let { ApiError.TwoFactorRequired(it) } ?: ApiError.Forbidden(message, code)
                     else -> ApiError.Forbidden(serverMessage ?: code?.let(AppLogin::refusalMessage) ?: message, code)
                 }
                 404 -> ApiError.NotFound(message)
+                413 -> ApiError.Server(status, ApiError.TOO_LARGE)
                 422 -> ApiError.Validation(message, errors, code)
                 429 -> ApiError.RateLimited(message)
                 else -> ApiError.Server(status, if (status >= 500) "O servidor não respondeu como esperado. Tente de novo em instantes." else message)

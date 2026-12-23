@@ -9,6 +9,7 @@ use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -60,6 +61,14 @@ class TemplateController extends EnvelopeController
         ]]);
     }
 
+    /** Modelo sem assunto: o app não o pergunta, e vale o nome do modelo ou, sem ele, o do documento. */
+    protected static function subjectFor(Envelope $template): string
+    {
+        $name = $template->template_name === 'Modelo sem título' ? '' : (string) $template->template_name;
+
+        return Str::limit($name ?: (string) $template->documents()->orderBy('order')->first()?->baseName(), 100, '');
+    }
+
     /**
      * Usar modelo: o envelope do modelo, com cada papel preenchido, enviado em seguida. Cada pessoa vem com o `id` do papel que
      * ela ocupa; nas versões do app que ainda não o mandam, vale a ordem do modelo.
@@ -98,7 +107,7 @@ class TemplateController extends EnvelopeController
             throw ValidationException::withMessages($errors);
         }
         $people = collect($data['recipients'])->values();
-        if ($people->pluck('id')->filter()->isNotEmpty()) {
+        if ($roles->isNotEmpty() && $people->pluck('id')->filter()->isNotEmpty()) {
             $byRole = $people->keyBy('id');
             // Editado depois de aberto no app, com outros papéis: ninguém pode cair no papel de outra pessoa.
             if ($roles->pluck('id')->diff($byRole->keys())->isNotEmpty()) {
@@ -109,7 +118,10 @@ class TemplateController extends EnvelopeController
 
         $envelope = $this->service->duplicate($template, $user, fromTemplate: true);
         try {
-            $envelope->update(array_filter(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null], fn ($v) => $v !== null));
+            $envelope->update(array_filter([
+                'subject' => $data['subject'] ?? ($template->subject ? null : self::subjectFor($template)),
+                'message' => $data['message'] ?? null,
+            ], fn ($v) => $v !== null));
             if ($roles->isEmpty()) {
                 $this->service->syncRecipients($envelope, $people->map(fn (array $r, int $i) => [
                     'type' => 'signer', 'name' => $r['name'], 'email' => $r['email'] ?? null, 'phone' => $r['phone'] ?? null,

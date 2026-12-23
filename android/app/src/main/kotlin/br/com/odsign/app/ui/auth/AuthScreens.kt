@@ -119,7 +119,11 @@ fun AuthFlow(auth: AuthModel, google: GoogleSignIn) {
     val context = LocalContext.current
     val open: (String) -> Unit = { WebPages.open(context, it) }
 
+    // Ao abrir a entrada e, se não vieram (sem rede), de novo ao abrir as opções de entrar.
     LaunchedEffect(auth) { auth.loadOptions() }
+    LaunchedEffect(auth.sheet) {
+        if (auth.sheet != null && auth.options == null) auth.loadOptions()
+    }
     BackHandler(enabled = auth.step != AuthStep.WELCOME || auth.confirm != null) {
         if (auth.confirm != null) auth.dismissConfirm() else auth.back()
     }
@@ -203,7 +207,8 @@ private fun WelcomePage(auth: AuthModel, open: (String) -> Unit, onGoogle: () ->
                     color = Color.White, textAlign = TextAlign.Center,
                 ),
                 maxLines = 2,
-                autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 44.sp, stepSize = 1.sp),
+                // O mínimo pequeno: com a letra grande, o painel cresce e a frase diminui, em vez de sumir atrás dele.
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 44.sp, stepSize = 1.sp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { heading() },
             )
             Image(
@@ -264,12 +269,14 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 private fun EntryOptions(kind: AuthSheet, auth: AuthModel, open: (String) -> Unit, onGoogle: () -> Unit) {
     val signup = kind == AuthSheet.START && auth.signupAvailable
-    Box(Modifier.fillMaxWidth()) {
-        OdsIconButton("ArrowLeft", "Voltar", auth::dismissSheet, Modifier.align(Alignment.CenterStart).testTagged("sheet-cancel"), tint = Ods.colors.onSurface)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OdsIconButton("ArrowLeft", "Voltar", auth::dismissSheet, Modifier.testTagged("sheet-cancel"), tint = Ods.colors.onSurface)
         Text(
             if (kind == AuthSheet.START) "Primeiros passos" else "Entrar", style = MaterialTheme.typography.headlineSmall, color = Ods.colors.onSurface,
-            textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).semantics { heading() },
+            textAlign = TextAlign.Center, modifier = Modifier.weight(1f).semantics { heading() },
         )
+        // A largura da seta, para o título ficar no meio do painel.
+        Spacer(Modifier.width(48.dp))
     }
     if (auth.googleAvailable) {
         OdsButton(

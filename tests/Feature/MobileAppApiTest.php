@@ -11,15 +11,19 @@ use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\UserNotification;
 use App\Services\Auth\AppLogins;
+use App\Services\EnvelopeService;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Push\ApnsClient;
 use App\Services\Push\FcmClient;
 use App\Support\Dates;
 use App\Support\LegalInfo;
+use App\Support\Tenant;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -118,6 +122,64 @@ class MobileAppApiTest extends TestCase
         $this->as($token)->postJson("/api/app/envelopes/{$id}/void", [])->assertStatus(422)->assertJsonValidationErrors('reason');
         $this->as($token)->postJson("/api/app/envelopes/{$id}/void", ['reason' => 'Valor errado'])->assertOk()->assertJsonPath('data.status', 'voided')->assertJsonPath('data.permissions.void', false);
         $this->as($token)->getJson("/api/app/envelopes/{$id}/files/signed")->assertNotFound();
+    }
+
+    /** A resposta que se perdeu no caminho: a nova tentativa, com a mesma chave, recebe o envelope que já saiu. */
+    public function test_trying_the_same_send_again_never_sends_another_envelope(): void
+    {
+        Mail::fake();
+        $sender = User::factory()->create();
+        $token = $this->device($sender);
+        $envelopes = fn (): int => Envelope::withoutGlobalScopes()->where('is_template', false)->count();
+        $send = fn (?string $key, array $change = [], ?string $as = null) => $this->as($as ?? $token)->post('/api/app/envelopes', $change + [
+            'subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana Souza', 'email' => 'ana@externo.test']],
+        ], array_filter(['Idempotency-Key' => $key]));
+        $key = (string) Str::uuid();
+
+        // A tentativa recusada não conta: corrigida, ela sai.
+        $send($key, ['recipients' => [['name' => 'Ana Souza', 'channel' => 'sms']]])->assertStatus(422);
+        $first = $send($key)->assertCreated();
+        $again = $send($key)->assertOk();
+        $this->assertSame($first->json('data'), $again->json('data'));
+        $this->assertSame(1, $envelopes());
+        Mail::assertQueuedCount(1);
+
+        // Outra chave é outro envio, a mesma chave de outra pessoa também, e o app antigo, sem chave, segue como era.
+        $send((string) Str::uuid())->assertCreated();
+        $send($key, as: $this->device(User::factory()->create(['account_id' => $sender->account_id])))->assertCreated();
+        $send(null)->assertCreated();
+        $send(null)->assertCreated();
+        $this->assertSame(5, $envelopes());
+
+        // A primeira ainda em curso: a segunda espera, e não cria nada se ela não terminar.
+        $this->freezeTime();
+        Sleep::fake(syncWithCarbon: true);
+        $busy = (string) Str::uuid();
+        Cache::lock('app-send:'.$sender->id.':'.hash('sha256', 'api/app/envelopes '.$busy).':lock', 300)->get();
+        $send($busy)->assertStatus(409)->assertJsonPath('message', 'Este envio ainda está em andamento. Espere um pouco e confira em Envelopes.');
+        $this->assertSame(5, $envelopes());
+    }
+
+    public function test_using_a_template_twice_with_the_same_key_sends_one_envelope(): void
+    {
+        $sender = User::factory()->create();
+        $token = $this->device($sender);
+        $service = app(EnvelopeService::class);
+        $this->actingAs($sender);
+        Tenant::set($sender->account_id);
+        $template = $service->createDraft($sender, template: true);
+        $service->addDocument($template, $this->fixturePdf());
+        Tenant::set(null);
+        // O modelo não tem papéis: o `id` que vier com a pessoa não vale.
+        $use = fn (string $key = 'b1c2d3e4-0000-4000-8000-000000000001') => $this->as($token)->postJson("/api/app/templates/{$template->id}/use", ['recipients' => [['id' => 7, 'name' => 'Ana Souza', 'email' => 'ana@externo.test']]], ['Idempotency-Key' => $key]);
+
+        // Sem assunto no modelo, que o app não pergunta: vale o nome do documento ou, com nome próprio, o do modelo.
+        $id = $use()->assertCreated()->assertJsonPath('data.subject', 'contrato')->json('data.id');
+        $use()->assertOk()->assertJsonPath('data.id', $id);
+        $this->assertSame(1, Envelope::withoutGlobalScopes()->where('is_template', false)->count());
+
+        Envelope::withoutGlobalScopes()->whereKey($template->id)->update(['template_name' => 'Contrato de locação']);
+        $use('b1c2d3e4-0000-4000-8000-000000000002')->assertCreated()->assertJsonPath('data.subject', 'Contrato de locação');
     }
 
     public function test_the_app_lists_only_envelope_notices_with_the_envelope_to_open(): void

@@ -1,5 +1,6 @@
 package br.com.odsign.core.api
 
+import br.com.odsign.core.domain.PlainText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -40,8 +41,11 @@ fun interface HttpTransport {
     suspend fun send(request: HttpRequest): HttpResponse
 }
 
-/** Falha de rede (sem conexão, servidor fora): o cliente da API traduz para [ApiError.Offline]. */
-class NetworkException(message: String, val offline: Boolean, cause: Throwable? = null) : IOException(message, cause)
+/**
+ * Falha de rede: o cliente da API traduz para [ApiError.Offline] (sem conexão, servidor fora) ou, quando o pedido chegou a
+ * sair ([sent]), para [ApiError.NoAnswer].
+ */
+class NetworkException(message: String, val offline: Boolean, cause: Throwable? = null, val sent: Boolean = false) : IOException(message, cause)
 
 class UrlConnectionTransport : HttpTransport {
     override suspend fun send(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
@@ -50,6 +54,8 @@ class UrlConnectionTransport : HttpTransport {
         } catch (error: Exception) {
             throw NetworkException("Endereço inválido", offline = false, cause = error)
         }
+        // Daqui para a frente o servidor pode ter recebido o pedido inteiro.
+        var sent = false
         try {
             connection.requestMethod = request.method
             connection.connectTimeout = 15_000
@@ -61,8 +67,10 @@ class UrlConnectionTransport : HttpTransport {
             if (body != null) {
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(body.size)
-                connection.outputStream.use { it.write(body) }
             }
+            connection.connect()
+            if (body != null) connection.outputStream.use { it.write(body) }
+            sent = true
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
             val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
@@ -71,7 +79,7 @@ class UrlConnectionTransport : HttpTransport {
         } catch (error: IOException) {
             val offline = error is UnknownHostException || error is ConnectException || error is SocketTimeoutException ||
                 error is NoRouteToHostException || error is InterruptedIOException
-            throw NetworkException(error.message ?: "Falha de rede", offline, error)
+            throw NetworkException(error.message ?: "Falha de rede", offline, error, sent)
         } finally {
             connection.disconnect()
         }
@@ -85,6 +93,10 @@ sealed class ApiError(override val message: String) : Exception(message) {
 
     /** Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso. */
     data class Inactive(val text: String) : ApiError(text)
+
+    /** O app está abaixo da versão mínima: só atualizando na loja (o servidor manda como conta parada, com `update: true`). */
+    data class UpdateRequired(val text: String) : ApiError(text)
+
     /** Sem permissão; no login, a recusa da conta com o `code` (conta, bloqueado, suspensa, plano, celular, refused). */
     data class Forbidden(val text: String, val code: String? = null) : ApiError(text)
     data class NotFound(val text: String) : ApiError(text)
@@ -98,9 +110,22 @@ sealed class ApiError(override val message: String) : Exception(message) {
         ApiError(errors.values.firstOrNull()?.firstOrNull() ?: text)
     data class RateLimited(val text: String) : ApiError(text)
     data class Server(val status: Int, val text: String) : ApiError(text)
+    /** O pedido não saiu do aparelho. */
     data object Offline : ApiError("Sem conexão com a internet. Confira a rede e tente de novo.")
+
+    /** O pedido saiu e a resposta não chegou (tempo esgotado, conexão que caiu): o servidor pode ter feito o que foi pedido. */
+    data object NoAnswer : ApiError("Não recebemos a resposta do servidor. Confira a rede e tente de novo.")
     data class Decoding(val detail: String) :
         ApiError("Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde.")
+
+    /** O texto do erro ao enviar um envelope: sem a resposta, ele pode ter saído, e enviar de novo mandaria outro igual. */
+    val sendingMessage: String
+        get() = if (this == NoAnswer) "Não recebemos a resposta do servidor, e o envelope pode ter saído. Confira em Envelopes antes de enviar de novo." else message
+
+    companion object {
+        /** 413: a recusa vem do servidor web, antes do app, muitas vezes em HTML. */
+        const val TOO_LARGE = "Os documentos passam do tamanho aceito num envio. Escolha arquivos menores ou envie menos arquivos por vez."
+    }
 
     /** Erros de um campo do formulário (ex.: "recipients.0.phone"). */
     fun errors(field: String): List<String> = (this as? Validation)?.errors?.get(field).orEmpty()
@@ -115,13 +140,13 @@ class MultipartForm(val boundary: String = "ODSign-${UUID.randomUUID()}") {
     fun add(name: String, value: String) {
         write("--$boundary\r\n")
         write("Content-Disposition: form-data; name=\"${escape(name)}\"\r\n\r\n")
-        write(value)
+        write(PlainText.composed(value))
         write("\r\n")
     }
 
     fun addFile(name: String, data: ByteArray, filename: String, mimeType: String) {
         write("--$boundary\r\n")
-        write("Content-Disposition: form-data; name=\"${escape(name)}\"; filename=\"${escape(filename)}\"\r\n")
+        write("Content-Disposition: form-data; name=\"${escape(name)}\"; filename=\"${escape(PlainText.composed(filename))}\"\r\n")
         write("Content-Type: $mimeType\r\n\r\n")
         body.write(data)
         write("\r\n")

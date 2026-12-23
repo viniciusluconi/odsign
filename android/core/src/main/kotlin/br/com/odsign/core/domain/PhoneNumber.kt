@@ -49,12 +49,28 @@ object PhoneNumber {
         return "+$d"
     }
 
-    /** Máscara enquanto a pessoa digita um número brasileiro: (11) 98765-4321. */
-    fun typing(input: String): String {
-        if (input.startsWith("+")) {
-            return "+" + input.drop(1).filter { it in '0'..'9' }
+    /**
+     * O número guardado (dígitos com o código do país) no campo: o brasileiro com a máscara e o de outro país com o "+",
+     * senão ele seria lido como brasileiro ao salvar ou enviar (o phoneFieldValue do site).
+     */
+    fun editable(stored: String?): String {
+        val d = stored.orEmpty().filter { it in '0'..'9' }
+        return when {
+            d.isEmpty() -> ""
+            d.startsWith("55") && (d.length == 12 || d.length == 13) -> typing(d.drop(2))
+            else -> "+$d"
         }
-        val d = input.filter { it in '0'..'9' }.take(11)
+    }
+
+    /** O que vai ao servidor, com o "+" e o código do país. O que não é válido vai como está: ele recusa, em vez de sumir. */
+    fun sendable(typed: String): String? = normalize(typed)?.let { "+$it" } ?: typed.trim().ifEmpty { null }
+
+    /** Máscara enquanto a pessoa digita: (11) 98765-4321; com "+" na frente (outro país), só os dígitos. */
+    fun typing(input: String): String {
+        val digits = input.filter { it in '0'..'9' }
+        if (input.trimStart().startsWith("+")) return "+$digits"
+        // Colou com o 55 na frente (5511987654321): fica no formato nacional, como no site.
+        val d = (if (digits.length > 11 && digits.startsWith("55")) digits.drop(2) else digits).take(11)
         return when (d.length) {
             0 -> ""
             in 1..2 -> "($d"

@@ -195,6 +195,9 @@ public struct HomeData: Codable, Hashable, Sendable {
         self.recent = recent
         self.usage = usage
     }
+
+    /// Ver todos no cartão Aguardando você: o Início traz só os primeiros, e a lista da situação tem os outros.
+    public var offersAllTasks: Bool { tasks.count >= 5 }
 }
 
 /// Envelopes enviados no mês e o limite da conta.

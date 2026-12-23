@@ -50,23 +50,34 @@ public enum PhoneNumber {
         return "+" + d
     }
 
-    /// O número guardado pelo servidor (só dígitos com o DDI) no campo de edição: o brasileiro com a máscara, os outros
-    /// com o "+".
+    /// O número guardado (dígitos com o código do país) no campo: o brasileiro com a máscara e o de outro país com o "+",
+    /// senão ele seria lido como brasileiro ao salvar ou enviar (o phoneFieldValue do site).
     public static func editable(_ stored: String?) -> String {
         let d = (stored ?? "").filter(\.isASCIIDigit)
         guard !d.isEmpty else { return "" }
         if d.hasPrefix("55") && (d.count == 12 || d.count == 13) {
             return typing(String(d.dropFirst(2)))
         }
-        return d.count <= 11 ? typing(d) : "+" + d
+        return "+" + d
     }
 
-    /// Máscara enquanto a pessoa digita um número brasileiro: (11) 98765-4321.
-    public static func typing(_ input: String) -> String {
-        if input.hasPrefix("+") {
-            return "+" + input.dropFirst().filter(\.isASCIIDigit)
+    /// O que vai ao servidor, com o "+" e o código do país. O que não é válido vai como está: ele recusa, em vez de sumir.
+    public static func sendable(_ typed: String) -> String? {
+        if let digits = normalize(typed) {
+            return "+" + digits
         }
-        let d = String(input.filter(\.isASCIIDigit).prefix(11))
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// Máscara enquanto a pessoa digita: (11) 98765-4321; com "+" na frente (outro país), só os dígitos.
+    public static func typing(_ input: String) -> String {
+        let digits = input.filter(\.isASCIIDigit)
+        if input.trimmingCharacters(in: .whitespaces).hasPrefix("+") {
+            return "+" + digits
+        }
+        // Colou com o 55 na frente (5511987654321): fica no formato nacional, como no site.
+        let d = String((digits.count > 11 && digits.hasPrefix("55") ? String(digits.dropFirst(2)) : digits).prefix(11))
         switch d.count {
         case 0: return ""
         case 1...2: return "(\(d)"

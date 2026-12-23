@@ -537,7 +537,7 @@ struct VoidSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .fixedSize(horizontal: false, vertical: true)
-                    OutlinedField("Motivo", text: Binding(get: { reason }, set: { reason = String($0.prefix(200)) }), supporting: "\(reason.count)/200", lines: 3...6, identifier: "void-reason")
+                    OutlinedField("Motivo", text: Binding(get: { reason }, set: { reason = PlainText.limited($0, to: 200) }), supporting: "\(PlainText.count(reason))/200", lines: 3...6, identifier: "void-reason")
                     HStack {
                         Spacer()
                         Button("Cancelar") { dismiss() }
