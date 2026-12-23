@@ -33,12 +33,14 @@ export interface WebhookEvent {
 /** Artigos da central de ajuda e referência da API (ausentes com o site desligado). */
 export interface ApiDocs {
     reference: string;
-    quickstart: string;
-    token: string;
-    webhooks: string;
-    signature: string;
+    quickstart: string | null;
+    token: string | null;
+    webhooks: string | null;
+    signature: string | null;
     events: string;
 }
+/** Links de ajuda de uma seção, sem os guias que não existem (central de ajuda desligada). */
+export const docLinks = (links: { label: string; href: string | null }[]) => links.filter((l): l is { label: string; href: string } => !!l.href);
 
 /** Aplicativo conectado à conta pelo OAuth (aba Aplicativos conectados). */
 export interface ConnectedApp {

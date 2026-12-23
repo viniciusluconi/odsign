@@ -26,7 +26,7 @@ const props = defineProps<{
     events: WebhookEvent[];
     newSecret: string | null;
     webhookTimeout: number;
-    docs: ApiDocs | null;
+    docs: ApiDocs;
     connections: ConnectedApp[];
 }>();
 

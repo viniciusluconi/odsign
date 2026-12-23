@@ -18,7 +18,7 @@ import HelpLinks from './HelpLinks.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatDate } from '@/lib/format';
-import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types';
+import { docLinks, type ApiDocs, type WebhookDelivery, type WebhookEvent, type WebhookRow } from './types';
 
 /**
  * Aba Webhooks de Configurações › API (funcionalidade `webhooks` do plano): webhooks da conta com as últimas 10 entregas,
@@ -26,7 +26,7 @@ import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types
  * testar (`test.ping`), editar e excluir (de vez, com confirmação) no menu ⋮ e o segredo exibido uma única vez num aviso fixo. Ao lado,
  * como as entregas chegam e a ajuda.
  */
-const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs | null }>();
+const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs }>();
 const appName = computed(() => usePage().props.app.name);
 
 const drawer = ref(false);
@@ -72,13 +72,11 @@ defineExpose({ openCreate: () => open() });
 
 const status = (d: WebhookDelivery) => (d.delivered_at ? { tone: 'success' as const, label: 'Entregue' } : d.error ? { tone: 'danger' as const, label: 'Falhou' } : { tone: 'neutral' as const, label: 'Pendente' });
 const links = computed(() =>
-    props.docs
-        ? [
-              { label: 'Webhooks de saída', href: props.docs.webhooks },
-              { label: 'Validar a assinatura dos webhooks', href: props.docs.signature },
-              { label: 'Eventos na referência da API', href: props.docs.events },
-          ]
-        : [],
+    docLinks([
+        { label: 'Webhooks de saída', href: props.docs.webhooks },
+        { label: 'Validar a assinatura dos webhooks', href: props.docs.signature },
+        { label: 'Eventos na referência da API', href: props.docs.events },
+    ]),
 );
 </script>
 

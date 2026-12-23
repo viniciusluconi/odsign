@@ -2,7 +2,7 @@
 
 O site público (`odsign.com.br`, com a referência interativa da API em `odsign.com.br/ajuda/api`) fica na hospedagem da
 Hostinger, com código próprio. A central de ajuda é, desde 11/12/2026, a central "odsign" do Libredesk deste servidor, em
-`ajuda.odsign.com.br`. Este app não tem páginas, views, CSS, JavaScript, artigos nem rotas deles: só entrega o que o site
+`ajuda.odsign.com.br`, **desligada desde 22/12/2026** por decisão do dono (`docs/integracoes/atendimento.md` › Desligar e religar). Este app não tem páginas, views, CSS, JavaScript, artigos nem rotas deles: só entrega o que o site
 precisa pela API pública e aponta para os dois nos links.
 
 ## Central de ajuda
@@ -47,8 +47,8 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## Configuração
 
-- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links; na produção,
-  `DOCS_DOMAIN=ajuda.odsign.com.br`) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue` e `scheduler`.
+- `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (os domínios do site e da central, para os links; `DOCS_DOMAIN` vazio com a central
+  desligada) e `SITE_API_KEY` (a mesma chave configurada no site). Depois de mudar, `php artisan config:clear` e `optimize`, e reinicie `queue` e `scheduler`.
 - Planos: `config/plans.php` (comparativo e "Incluído em todos os planos"), com preços e limites de Superadmin › Planos
   (`App\Services\Billing\PlanCatalog`). Prestador: `config/legal.php` (`LEGAL_*`).
 - Hospedagem e DNS (zona na Hostinger): o site fica no plano Unlimited da Hostinger (`odsign.com.br`, SSL da Hostinger);

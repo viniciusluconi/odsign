@@ -15,6 +15,7 @@ use App\Services\SendModes;
 use App\Services\Support\SupportChat;
 use App\Support\Branding;
 use App\Support\PlanLocks;
+use App\Support\SiteLinks;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -64,9 +65,9 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn () => $user ? $this->notifications($user) : null,
             // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
             'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
-            // Ajuda: a central de ajuda e o chat do atendimento no Libredesk (fora do Superadmin; o chat também fora do
-            // "acessar como", que não pode falar pela pessoa).
-            'help' => fn () => $user && ! $request->routeIs('superadmin.*') ? ['url' => HelpCenter::url(), 'chat' => $impersonatorId ? null : SupportChat::for($user)] : null,
+            // Ajuda, fora do Superadmin: a central e o chat do atendimento no Libredesk (o chat também fora do "acessar como",
+            // que não pode falar pela pessoa) ou, com a central desligada, o Fale conosco do site.
+            'help' => fn () => $user && ! $request->routeIs('superadmin.*') ? ['url' => HelpCenter::url(), 'contact' => HelpCenter::url() ? null : SiteLinks::contact(), 'chat' => $impersonatorId ? null : SupportChat::for($user)] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

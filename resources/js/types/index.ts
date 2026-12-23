@@ -36,7 +36,7 @@ export interface SharedProps {
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
     /** Central de ajuda e chat do atendimento (Libredesk); null no Superadmin e sem login, e o chat também no "acessar como". */
-    help: { url: string | null; chat: SupportChat | null } | null;
+    help: { url: string | null; contact: string | null; chat: SupportChat | null } | null;
     flash: {
         success: string | null;
         error: string | null;

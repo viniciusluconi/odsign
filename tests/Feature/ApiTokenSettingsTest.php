@@ -86,7 +86,8 @@ class ApiTokenSettingsTest extends TestCase
         $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs.reference', 'https://odsign.com.br/ajuda/api')
             ->where('docs.events', 'https://odsign.com.br/ajuda/api#eventos')
             ->where('docs.token', 'https://ajuda.odsign.com.br/pt-BR/articles/token-de-api')->where('docs.signature', 'https://ajuda.odsign.com.br/pt-BR/articles/validar-webhooks'));
+        // Com a central desligada somem só os guias dela; a referência da API fica no site.
         config(['site.docs_domain' => '']);
-        $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs', null));
+        $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs.reference', 'https://odsign.com.br/ajuda/api')->where('docs.token', null)->where('docs.signature', null));
     }
 }
