@@ -745,7 +745,7 @@ class PdfService
     }
 
     /**
-     * Só algumas páginas de um PDF (números a partir de 1, na ordem dada), num PDF novo. Usado no Envio com IA, que lê
+     * Só algumas páginas de um PDF (números a partir de 1, na ordem dada), num PDF novo. Usado no Preencher com IA, que lê
      * só o começo e o fim dos documentos longos.
      *
      * @param  list<int>  $pages

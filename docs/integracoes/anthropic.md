@@ -1,4 +1,4 @@
-# Anthropic: Preencher com IA (envio com IA)
+# Anthropic: Preencher com IA
 
 Decisão do dono de 11/12/2026, na proposta "Envio com leitura do documento pela IA" (Claude Doc da equipe). A regra
 "Sem IA no produto" (07/12/2026) foi revogada no mesmo dia e trocada por: **IA só para ler o documento e sugerir os
@@ -60,7 +60,7 @@ textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece 
 |---|---|
 | Integração | Superadmin › Integrações › Anthropic (tipo `anthropic`: chave da API cifrada e modelo; Testar consulta o modelo com a chave). Não liga sem a chave |
 | Funcionalidade | `envelopes.ai_recipients` (de base, `FeatureManager::BASE`: todos os planos), ligada no padrão global desde 11/12/2026 |
-| Desligar por conta | Configurações › Dados da empresa › Envio com IA (`accounts.settings.ai.enabled`), só para o administrador e só com a IA disponível |
+| Desligar por conta | Configurações › Dados da empresa › Preencher com IA (`accounts.settings.ai.enabled`), só para o administrador e só com a IA disponível |
 | Limite | `App\Services\Ai\AiReadings`: 1,5 vez o limite de envelopes do mês do plano, para cima (Starter com 5: 8 leituras); sem limite de envelopes, sem limite. Falha antes de a IA ler não conta. Acabou: a opção aparece desativada com o motivo |
 | Leitura | `App\Services\Ai\RecipientExtractor` (pedido, esquema e conferência da resposta) e `AnthropicReader` (SDK oficial `anthropic-ai/sdk`, PDF como bloco de documento, saída estruturada em `output_config.format`) |
 | Fila | `App\Jobs\ExtractRecipients`, fila padrão, uma tentativa; na hospedagem compartilhada, depois da resposta no mesmo processo. A fila é a dos convites: a leitura inteira cabe em `ai.timeout` (60 s), com a segunda tentativa só para a falha que vem logo e com o tempo que sobrou (`AnthropicReader::withinTime`, sem as novas tentativas do SDK, que recomeçam o tempo), e o limite do job é um minuto maior. Se a fila para no meio, `failed()` registra o motivo e libera a tela (22/12/2026) |

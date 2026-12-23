@@ -61,7 +61,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
-    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Envio com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -157,7 +157,7 @@ const OFF_IMPACT: Record<string, string> = {
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
     google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    anthropic: 'as opções Enviar com IA e Preencher com IA somem; o envio segue como sempre, sem IA.',
+    anthropic: 'a opção Preencher com IA some de Preparar; o envio segue como sempre, sem IA.',
 };
 /** Carimbo, selo e webhooks não têm segredos nem configuração no .env. */
 const NO_SECRETS = ['freetsa', 'digicert', 'icp_seal', 'webhooks'];
@@ -325,7 +325,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiDetail stacked label="Custo estimado no mês">US$ {{ Number(ai.month.cost_usd).toFixed(2) }}</UiDetail>
                                 <UiDetail stacked label="Tempo médio">{{ (Number(ai.month.avg_ms) / 1000).toFixed(1) }} s</UiDetail>
                             </dl>
-                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Envio com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
+                            <p class="text-xs text-on-surface-variant">A IA também depende da funcionalidade Preencher com IA, ligada em Planos › Funcionalidades (vale em todos os planos), e cada conta pode desligá-la em Configurações › Dados da empresa.</p>
                         </template>
                         <template v-else-if="current.type === 'google_ads'">
                             <p class="text-sm text-on-surface-variant">

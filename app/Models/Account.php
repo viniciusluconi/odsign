@@ -310,10 +310,18 @@ class Account extends Model
         return true;
     }
 
-    /** No log de atividades, o documento vai com parte oculta, e a coluna de busca dele (uma cópia) não aparece. */
+    /**
+     * No log de atividades, o documento vai com parte oculta, a coluna de busca dele (uma cópia) não aparece e, das
+     * configurações, vai só o que mudou: elas guardam também a origem do cadastro.
+     */
     public function activityChanges(array $changes): array
     {
         unset($changes['document_digits']);
+        if (array_key_exists('settings', $changes)) {
+            [$before, $now] = [$this->getOriginal('settings') ?? [], $this->settings ?? []];
+            $changed = array_filter(array_keys($before + $now), fn ($key) => ($before[$key] ?? null) !== ($now[$key] ?? null));
+            $changes['settings'] = array_replace(array_fill_keys($changed, null), Arr::only($now, $changed));
+        }
 
         return isset($changes['document']) ? array_replace($changes, ['document' => TaxId::mask($changes['document'])]) : $changes;
     }

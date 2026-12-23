@@ -26,8 +26,6 @@ const props = defineProps<{
     onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
-    /** Envio com IA (estado da conta); desde 12/12/2026 sem botão aqui: o Preencher com IA fica em Preparar. */
-    ai?: { shown: boolean; available: boolean; reason: string | null; remaining: number | null } | null;
 }>();
 const page = usePage();
 const { has } = useFeature();

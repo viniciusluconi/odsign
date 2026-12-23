@@ -101,7 +101,7 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
   administrador ativo da conta (`Erasure::user`).
 - O que é excluído só volta pelo backup do banco e do armazenamento (`docs/backup.md`).
 
-## Envio com IA (11/12/2026)
+## Preencher com IA (11/12/2026)
 
 Por escolha de quem envia, a IA da Anthropic lê o documento e preenche só quem assina (nome, e-mail, celular e papel,
 com o CPF lido no cartão), com os campos dela destacados para conferir antes de enviar: **Preencher com IA** em

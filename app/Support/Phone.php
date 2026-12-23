@@ -128,7 +128,8 @@ final class Phone
     public static function rule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail) {
-            if ($value !== null && trim((string) $value) !== '' && ! self::normalize((string) $value)) {
+            // Uma lista no lugar do texto já é recusada pela regra string.
+            if (is_scalar($value) && trim((string) $value) !== '' && ! self::normalize((string) $value)) {
                 $fail('Informe um celular válido com DDD (fora do Brasil, comece com + e o código do país).');
             }
         };
