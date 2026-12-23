@@ -7,9 +7,10 @@ import UiButton from '@/Components/ui/UiButton.vue';
 /**
  * Página de erro das telas (não da API): no lugar das páginas em inglês do Laravel. `message` é o texto do abort()
  * quando o app deu um (ex.: "Este link expirou. Peça ao remetente para reenviar."); sem ele, o texto padrão do código.
- * Montada por bootstrap/app.php (ErrorPage).
+ * Recurso que o plano não tem (`outsidePlan`): a mensagem diz qual plano tem, e o administrador segue para os planos
+ * (`plansUrl`). Montada por bootstrap/app.php (ErrorPage).
  */
-const props = defineProps<{ status: number; message?: string | null }>();
+const props = defineProps<{ status: number; message?: string | null; outsidePlan?: boolean; plansUrl?: string | null }>();
 
 const texts: Record<number, { title: string; subtitle: string }> = {
     403: { title: 'Acesso não permitido', subtitle: 'Você não tem permissão para abrir esta página.' },
@@ -23,7 +24,7 @@ const texts: Record<number, { title: string; subtitle: string }> = {
     503: { title: 'Voltamos em instantes', subtitle: 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.' },
 };
 
-const text = computed(() => texts[props.status] ?? texts[500]);
+const text = computed(() => (props.outsidePlan ? { title: 'Fora do seu plano', subtitle: '' } : (texts[props.status] ?? texts[500])));
 const subtitle = computed(() => props.message || text.value.subtitle);
 function retry() {
     window.location.reload();
@@ -35,11 +36,15 @@ const reload = computed(() => props.status === 419 || props.status === 429 || pr
     <Head :title="text.title" />
     <AuthLayout :title="text.title" :subtitle="subtitle">
         <div class="ods-auth-actions">
-            <UiButton v-if="reload" variant="primary" @click="retry">Tentar de novo</UiButton>
+            <template v-if="plansUrl">
+                <UiButton variant="ghost" external href="/">Ir para o início</UiButton>
+                <UiButton variant="primary" external :href="plansUrl">Ver planos</UiButton>
+            </template>
+            <UiButton v-else-if="reload" variant="primary" @click="retry">Tentar de novo</UiButton>
             <UiButton v-else variant="primary" external href="/">Ir para o início</UiButton>
         </div>
         <template #below>
-            <span class="text-on-surface-variant">Erro {{ status }}</span>
+            <span v-if="!outsidePlan" class="text-on-surface-variant">Erro {{ status }}</span>
         </template>
     </AuthLayout>
 </template>

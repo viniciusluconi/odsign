@@ -10,6 +10,8 @@ os cupons, o plano gratuito do cadastro, o teste grátis dos planos pagos e o ca
 
 Funcionalidades: `feature('chave')` (backend) e `useFeature()` (frontend); prioridade usuário > conta > plano > global; `FeatureManager::explain` diz o valor e o nível que decidiu. Recurso fora do plano aparece com cadeado e o nome do plano mais barato à venda que o tem (`App\Support\PlanLocks`, prop `locked`, `useFeature().locked(chave)`; menu, Preparar, Início e o envio de arquivos do Word), nunca escondido; desligado pelo administrador ou pelo Superadmin (ajuste de conta ou usuário) segue escondido; nada disso na API nem no app do iPhone. As de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de entrar, decisão de 14/11/2026) fazem parte de todo plano: o plano não as liga nem desliga (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado; conta e usuário seguem valendo) e nunca aparecem como diferença entre planos.
 
+Página aberta pelo endereço sem o recurso no plano (23/12/2026, `App\Support\PlanLocked`): **Fora do seu plano**, com o plano mais barato que o traz e, para o administrador, **Ver planos**; uma ação volta para a tela com a mesma frase. O que foi desligado para a conta ou para a pessoa não fala de plano.
+
 ## Desconto, cupons, teste grátis, Starter e cancelamento
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

@@ -2,19 +2,25 @@
 
 namespace Tests\Feature;
 
+use App\Models\EnvelopeBatch;
+use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\FeatureManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /** Páginas de erro das telas em português (App\Support\ErrorPage), com a API mantendo o JSON. */
 class ErrorPageTest extends TestCase
 {
+    use TestPlans;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -29,6 +35,8 @@ class ErrorPageTest extends TestCase
         return '/teste-de-falha';
     }
 
+    #[TestWith([409, 'Não foi possível concluir. Atualize a página e tente de novo.'])]
+    #[TestWith([422, 'Não foi possível concluir. Atualize a página e tente de novo.'])]
     #[TestWith([419, 'Sua sessão expirou. Recarregue a página e tente de novo.'])]
     #[TestWith([429, 'Muitas tentativas. Aguarde um minuto e tente de novo.'])]
     #[TestWith([500, 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.'])]
@@ -40,6 +48,39 @@ class ErrorPageTest extends TestCase
 
         $this->from($page)->post($url, [], ['X-Inertia' => 'true'])->assertStatus(303)->assertRedirect($page)->assertSessionHas('error', $message);
         $this->postJson($url)->assertStatus($status)->assertJsonPath('message', $message);
+    }
+
+    /** O motivo que o app escreveu aparece como aviso, na tela em que a pessoa estava. */
+    public function test_a_refused_action_says_why_on_its_own_page(): void
+    {
+        $user = User::factory()->create();
+        $batch = EnvelopeBatch::withoutGlobalScopes()->forceCreate(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Contratos', 'status' => 'done', 'total' => 1, 'sent' => 1]);
+        $page = route('batches.show', $batch);
+        $this->actingAs($user)->from($page)->post(route('batches.cancel', $batch), [], ['X-Inertia' => 'true'])->assertRedirect($page)->assertSessionHas('error', 'Este envio já terminou.');
+        $this->from(route('settings.users'))->delete(route('settings.users.destroy', $user), [], ['X-Inertia' => 'true'])->assertRedirect(route('settings.users'))->assertSessionHas('error', 'Você não pode excluir a si mesmo.');
+        $this->postJson(route('batches.cancel', $batch))->assertStatus(422)->assertJsonPath('message', 'Este envio já terminou.');
+    }
+
+    public function test_a_page_outside_the_plan_says_which_plan_has_it(): void
+    {
+        $plans = $this->testPlans();
+        $admin = User::factory()->create();
+        $admin->account->update(['plan_id' => $plans['Starter']->id]);
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+
+        $this->actingAs($admin)->get(route('reports.index'))->assertForbidden()->assertInertia(fn (Assert $p) => $p->component('Error')
+            ->where('message', 'Relatórios fazem parte do plano Team. Veja em Configurações › Plano e cobrança.')->where('outsidePlan', true)->where('plansUrl', route('settings.plan')));
+        // Quem não administra a conta não abre Plano e cobrança.
+        $this->actingAs($sender)->get(route('reports.index'))->assertForbidden()->assertInertia(fn (Assert $p) => $p
+            ->where('message', 'Relatórios fazem parte do plano Team. Fale com o administrador da conta.')->where('outsidePlan', true)->where('plansUrl', null));
+        // Uma ação da tela volta para ela com a mesma frase.
+        $this->actingAs($admin)->from(route('envelopes.index'))->post(route('envelopes.bulk'), [], ['X-Inertia' => 'true'])
+            ->assertRedirect(route('envelopes.index'))->assertSessionHas('error', 'Ações em lote fazem parte do plano Business. Veja em Configurações › Plano e cobrança.');
+
+        // Desligado para a conta: não é questão de plano.
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $admin->account_id, 'feature_key' => 'contacts', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('contacts.index'))->assertForbidden()->assertInertia(fn (Assert $p) => $p->where('message', 'Este recurso não está disponível para a sua conta.')->where('outsidePlan', false)->where('plansUrl', null));
     }
 
     public function test_too_many_requests_while_signing_goes_back_to_the_signing_page(): void

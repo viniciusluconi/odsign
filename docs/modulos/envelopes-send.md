@@ -203,7 +203,7 @@ Envio em massa em detalhe (pontos de entrada, regras da conferência, da confirm
 
 - **Sem conexão, limite de pedidos, servidor fora** (22/12/2026): todo aviso é em português e diz o que fazer. As chamadas da
   tela passam por `http()` (`httpProblem`), as visitas do Inertia pelo `app.ts`, e as frases do servidor saem do
-  `App\Support\ErrorPage`. A ação que falha com 419, 429, 500 ou 503 volta para a tela de onde saiu, com o aviso: a página de
+  `App\Support\ErrorPage`. A ação recusada ou que falha (409, 413, 419, 422, 429, 500 ou 503) volta para a tela de onde saiu, com o aviso: a página de
   erro ficaria no endereço da ação, que não abre de novo.
 - **Concluir ou recusar sem resposta** (22/12/2026): só o servidor sabe se valeu. A página pergunta a ele, de novo a cada
   poucos segundos enquanto não houver conexão, e mostra a situação nova ou pede para tentar outra vez. Repetir não assina

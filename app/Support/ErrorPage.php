@@ -13,14 +13,18 @@ use Throwable;
 
 /**
  * Páginas de erro das telas em português (Pages/Error.vue), no lugar das páginas em inglês do Laravel: link de
- * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. A ação que falha (um formulário, o
- * Assinar) volta para a tela de onde saiu, com o aviso: a página de erro ficaria no endereço da ação, que não abre de novo.
+ * assinatura inválido ou expirado, sessão vencida, acesso negado, falha e manutenção. A ação que falha ou é recusada (um
+ * formulário, o Assinar) volta para a tela de onde saiu, com o aviso: a página de erro ficaria no endereço da ação, que não
+ * abre de novo.
  * A API, os apps e as chamadas que a própria tela faz (JSON) levam a mesma frase. Com APP_DEBUG ligado, o 500 continua com
  * a página de depuração.
  */
 final class ErrorPage
 {
     public const STATUSES = [403, 404, 405, 410, 413, 419, 429, 500, 503];
+
+    /** Recusas de uma ação da tela, que voltam para ela com o aviso. */
+    private const ACTIONS = [409, 413, 419, 422, 429, 500, 503];
 
     /** Pedido acima de SendingCapabilities::MAX_TOTAL_MB (a mesma frase dos proxies: docker/nginx e docker/waf). */
     public const TOO_LARGE = 'O envio passa de 30 MB. Escolha arquivos menores ou envie menos arquivos por vez.';
@@ -31,9 +35,11 @@ final class ErrorPage
         403 => 'Você não tem permissão para fazer isso.',
         404 => 'O que você procura não existe mais. Atualize a página.',
         405 => 'Este endereço não abre direto. Volte à página anterior e tente de novo.',
+        409 => 'Não foi possível concluir. Atualize a página e tente de novo.',
         410 => 'Este link não vale mais.',
         413 => self::TOO_LARGE,
         419 => 'Sua sessão expirou. Recarregue a página e tente de novo.',
+        422 => 'Não foi possível concluir. Atualize a página e tente de novo.',
         429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
         500 => 'Não foi possível concluir agora por um erro interno. Tente de novo em alguns minutos.',
         503 => 'O ODSign está passando por uma atualização. Tente de novo em alguns minutos.',
@@ -64,16 +70,19 @@ final class ErrorPage
 
             return isset(self::MESSAGES[$status]) && self::own($data['message'] ?? null) === null ? $response->setData(['message' => self::MESSAGES[$status]] + $data) : $response;
         }
-        if (! in_array($status, self::STATUSES, true) || $request->is('api/*') || ($status === 500 && config('app.debug')) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
-            return $response;
-        }
         $message = $e instanceof HttpExceptionInterface && ! $e->getPrevious() instanceof ModelNotFoundException ? self::own($e->getMessage()) : null;
-        if ($request->header('X-Inertia') && ! $request->isMethod('GET') && in_array($status, [413, 419, 429, 500, 503], true)) {
+        $shown = ! $request->is('api/*') && ! ($status === 500 && config('app.debug'));
+        if ($shown && $request->header('X-Inertia') && ! $request->isMethod('GET') && (in_array($status, self::ACTIONS, true) || $e instanceof PlanLocked)) {
             return back(303)->with('error', $message ?? self::MESSAGES[$status]); // 303: o navegador volta sempre com GET
+        }
+        if (! $shown || ! in_array($status, self::STATUSES, true) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+            return $response;
         }
 
         try {
-            return Inertia::render('Error', ['status' => $status, 'message' => $message])
+            $outsidePlan = $e instanceof PlanLocked && $e->outsidePlan;
+
+            return Inertia::render('Error', ['status' => $status, 'message' => $message, 'outsidePlan' => $outsidePlan, 'plansUrl' => $outsidePlan && $request->user()?->isAdmin() ? route('settings.plan') : null])
                 ->toResponse($request)
                 ->setStatusCode($status);
         } catch (Throwable) {
