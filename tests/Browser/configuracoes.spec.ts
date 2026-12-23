@@ -234,3 +234,19 @@ test.describe('recurso fora do plano', () => {
         await expect(page.getByRole('heading', { name: 'Plano e cobrança', level: 1 })).toBeVisible();
     });
 });
+
+test.describe('o servidor recusa antes de a sessão abrir', () => {
+    test.use({ expectedErrors: /status of 50[03]/ });
+
+    test('a ação avisa na própria tela, sem abrir a resposta numa janela', async ({ visit }) => {
+        const page = await visit();
+        await enter(page, {}, '/configuracoes/perfil');
+        await page.getByLabel(/^Nome/).first().fill('Rita Nova');
+        for (const status of [503, 500]) {
+            await page.route('**/configuracoes/perfil', (route) => route.fulfill({ status, contentType: 'text/html', body: '<p>Não foi possível concluir agora.</p>' }), { times: 1 });
+            await page.getByRole('button', { name: /^Salvar/ }).first().click();
+            await expect(page.getByText('O servidor não respondeu. Tente de novo em instantes.')).toHaveCount(status === 503 ? 1 : 2);
+            await expect(page.locator('#inertia-error-dialog')).toHaveCount(0);
+        }
+    });
+});
