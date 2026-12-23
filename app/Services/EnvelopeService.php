@@ -27,11 +27,12 @@ use App\Support\Dates;
 use App\Support\EnvelopeQuota;
 use App\Support\Phone;
 use App\Support\PlanLocks;
+use App\Support\RowLock;
 use App\Support\Text;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -704,7 +705,7 @@ class EnvelopeService
             }
             // Conferido de novo com a conta travada: dois envios ao mesmo tempo com um só no saldo não passam os dois.
             if (! $corrected && $envelope->account) {
-                Account::whereKey($envelope->account_id)->lockForUpdate()->value('id');
+                RowLock::on(Account::whereKey($envelope->account_id))->value('id');
                 $this->assertMonthlyLimit($envelope);
             }
             $envelope->forceFill([

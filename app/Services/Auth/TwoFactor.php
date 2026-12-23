@@ -8,6 +8,7 @@ use App\Services\Firebase\FirebaseAuth;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
+use App\Support\RowLock;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -437,7 +438,7 @@ class TwoFactor
         if (self::method($user) === self::TOTP && preg_match('/^\d[\d\s]*$/', $code)) {
             // Trava a linha: dois pedidos com o mesmo código ao mesmo tempo não entram os dois.
             return DB::transaction(function () use ($user, $code) {
-                $fresh = User::whereKey($user->id)->lockForUpdate()->first();
+                $fresh = RowLock::on(User::whereKey($user->id))->first();
                 $step = $fresh ? Totp::verify((string) $fresh->two_factor_secret, $code, $fresh->two_factor_last_step) : null;
                 if ($step === null) {
                     return false;
@@ -451,7 +452,7 @@ class TwoFactor
         }
 
         return DB::transaction(function () use ($user, $code) {
-            $fresh = User::whereKey($user->id)->lockForUpdate()->first();
+            $fresh = RowLock::on(User::whereKey($user->id))->first();
             $hash = self::hashCode($code);
             $codes = array_values((array) $fresh?->two_factor_recovery_codes);
             foreach ($codes as $i => $stored) {

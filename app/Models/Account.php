@@ -8,6 +8,7 @@ use App\Models\Concerns\LogsActivity;
 use App\Services\Billing\BillingService;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
+use App\Support\RowLock;
 use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -83,7 +84,7 @@ class Account extends Model
      */
     public static function lockForBilling(int $id): void
     {
-        static::query()->whereKey($id)->lockForUpdate()->value('id');
+        RowLock::on(static::query()->whereKey($id))->value('id');
     }
 
     /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
