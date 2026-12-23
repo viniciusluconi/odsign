@@ -502,8 +502,9 @@ class BillingService
         }
         try {
             $list = $this->asaas->subscriptionPayments($sub->asaas_subscription_id)['data'] ?? [];
-        } catch (\Throwable) {
-            return false;
+        } catch (\Throwable $e) {
+            // Ela não existe mais lá: não há cobrança nenhuma a espelhar, e não adianta esperar por outra resposta.
+            return $e instanceof AsaasRequestException && $e->status === 404;
         }
         try {
             foreach (is_array($list) ? $list : [] as $data) {
@@ -915,7 +916,7 @@ class BillingService
 
     /**
      * Cobrança avulsa. Recusada pelo Asaas, ela não é criada aqui. Sem resposta, fica com a referência com que foi mandada
-     * ("pay:ID"): criar a mesma de novo confere essa antes, em vez de gerar outra.
+     * ("pay:ID"): criar a mesma de novo confere essa antes, em vez de gerar outra, também quando o aviso do Asaas já a confirmou.
      *
      * @throws RuntimeException com a mensagem para a equipe
      */
@@ -924,9 +925,14 @@ class BillingService
         return $this->locked($account, function () use ($account, $value, $dueDate, $description, $billingType) {
             $customer = $this->asaas->configured() ? $this->ensureCustomer($account) : null;
             $data = ['value' => round($value, 2), 'due_date' => Carbon::parse($dueDate)->toDateString(), 'description' => $description, 'billing_type' => $billingType];
-            $payment = $customer ? $account->payments()->unconfirmed()->latest('id')->get()->first(fn (Payment $p) => (float) $p->value === $data['value']
-                && $p->due_date->toDateString() === $data['due_date'] && $p->description === $description && $p->billing_type === $billingType) : null;
+            // A que ficou sem resposta: já confirmada, pelo aviso do Asaas ou pela rotina, ou ainda não.
+            $lost = "one-off-unanswered:{$account->id}:".hash('xxh128', (string) json_encode($data));
+            $payment = $customer ? $account->payments()->whereNotNull('asaas_payment_id')->where('status', '<>', 'canceled')->find(Cache::get($lost))
+                ?? $account->payments()->unconfirmed()->latest('id')->get()->first(fn (Payment $p) => (float) $p->value === $data['value']
+                    && $p->due_date->toDateString() === $data['due_date'] && $p->description === $description && $p->billing_type === $billingType) : null;
             if ($payment && $this->confirmPayment($payment)) {
+                Cache::forget($lost);
+
                 return $payment;
             }
             $payment ??= DB::transaction(function () use ($account, $data, $customer) {
@@ -951,12 +957,14 @@ class BillingService
                 if (rescue(fn () => $this->linkPayment($payment), false, false)) {
                     return $payment;
                 }
+                Cache::put($lost, $payment->id, now()->addDay());
                 throw new RuntimeException(self::NO_ANSWER);
             } catch (\Throwable $e) {
                 $payment->delete();
                 throw $e;
             }
             $payment->update(['asaas_payment_id' => $remote['id'], 'invoice_url' => $remote['invoiceUrl'] ?? null]);
+            Cache::forget($lost);
 
             return $payment;
         }, 'Há outra cobrança desta conta sendo gerada. Aguarde um instante e confira em Cobranças antes de tentar de novo.');

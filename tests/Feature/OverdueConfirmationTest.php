@@ -295,6 +295,23 @@ class OverdueConfirmationTest extends TestCase
         $this->assertSame([['Padaria Aurora está em atraso, e o Asaas não confirma', 'Desde 30/01/2027 não dá para saber se a conta pagou, e nada muda nela até ele responder. A integração está desligada: ligue em Integrações › Asaas.']], $this->warnings());
     }
 
+    /** Cancelar plano sem resposta nenhuma: a pessoa lê que nada mudou, mas a renovação parou lá. A equipe confere. */
+    public function test_the_team_checks_a_cancellation_that_was_never_answered(): void
+    {
+        $admin = $this->customer(account: ['name' => 'Padaria Aurora']);
+        $sub = $this->contract($admin, 'Team');
+        $cancel = fn () => $this->actingAs($admin->fresh())->post(route('settings.plan.cancel-subscription'));
+        // Com a conferência dizendo que ela segue ativa, não há o que conferir.
+        $this->asaas->fail = ['PUT /subscriptions/{id}' => [FakeAsaas::DOWN]];
+        $cancel()->assertSessionHas('error');
+        $this->assertSame([], $this->warnings());
+
+        $this->asaas->fail = ['PUT /subscriptions/{id}' => [FakeAsaas::LOST], 'GET /subscriptions/{id}' => [FakeAsaas::DOWN]];
+        $cancel()->assertSessionHas('error');
+        $this->assertSame(['active', 'INACTIVE'], [$sub->fresh()->status, $this->asaas->subscriptions[$sub->asaas_subscription_id]['status']]);
+        $this->assertSame([['Padaria Aurora tentou cancelar o plano, e o Asaas não respondeu', 'A tela pediu para tentar de novo, mas a renovação pode ter parado lá. Confira a assinatura no painel do Asaas: inativa, ela não cobra mais, e o plano segue valendo aqui.']], $this->warnings());
+    }
+
     // ---------------------------------------------------------------- avisos do Asaas recusados
 
     /** @param  array<string, mixed>  $payload */

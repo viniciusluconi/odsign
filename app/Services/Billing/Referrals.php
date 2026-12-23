@@ -299,7 +299,7 @@ class Referrals
     /**
      * Próxima mensalidade em aberto da assinatura (vence hoje ou depois e ainda não tem recompensa), conferida antes no
      * Asaas: o webhook da cobrança gerada pode não ter chegado. Só entre as que o Asaas diz serem da assinatura: a avulsa,
-     * que aqui também fica ligada a ela, nunca sai de graça.
+     * que aqui também fica ligada a ela, nunca sai de graça. Sem o número do Asaas, a avulsa é a que tem a referência dela.
      */
     protected function nextPayment(Subscription $sub): ?Payment
     {
@@ -322,7 +322,7 @@ class Referrals
         $used = ReferralReward::whereNotNull('payment_id')->pluck('payment_id');
 
         return Payment::where('subscription_id', $sub->id)->where('status', 'pending')->whereDate('due_date', '>=', Dates::today())
-            ->when($ids !== null, fn ($q) => $q->whereIn('asaas_payment_id', $ids))
+            ->when($ids !== null, fn ($q) => $q->whereIn('asaas_payment_id', $ids), fn ($q) => $q->whereNull('asaas_reference'))
             ->whereNotIn('id', $used)->orderBy('due_date')->orderBy('id')->first();
     }
 

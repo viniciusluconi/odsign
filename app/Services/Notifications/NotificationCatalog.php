@@ -638,6 +638,7 @@ class NotificationCatalog
                     default => 'Ele não está respondendo: use Testar conexão em Integrações › Asaas.',
                 },
             ],
+            'cancel' => [($account ?? 'Uma conta').' tentou cancelar o plano, e o Asaas não respondeu', 'A tela pediu para tentar de novo, mas a renovação pode ter parado lá. Confira a assinatura no painel do Asaas: inativa, ela não cobra mais, e o plano segue valendo aqui.'],
             'removals' => ['Cancelamentos esperando o Asaas', 'A integração está desligada, e o que foi cancelado aqui continua cobrando lá. Ligue em Integrações › Asaas: os cancelamentos saem sozinhos em até uma hora.'],
             default => ['Cobrança pelo Asaas com problema', 'Confira em Integrações › Asaas.'],
         };

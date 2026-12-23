@@ -208,6 +208,8 @@ class PlanCancellation
             // Sem resposta ou recusa: confere se ela ficou inativa mesmo assim (ou se já não existe lá).
             $remote = $this->remote($id);
             if (($remote['status'] ?? null) !== 'INACTIVE' && ($remote['deleted'] ?? false) !== true) {
+                // Nem a conferência respondeu: a renovação pode ter parado lá, com o plano valendo aqui sem cobrança nenhuma.
+                $remote ?? app(PlatformAlerts::class)->asaas('cancel', $sub->id.':'.now()->toDateString(), ['account' => $sub->account?->name]);
                 throw new RuntimeException('Não foi possível cancelar a cobrança recorrente agora. Nada foi alterado: tente de novo em alguns minutos.');
             }
         }
