@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PrunesMessages;
 use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class WhatsappMessage extends Model
 {
+    use PrunesMessages;
+
     public const STATUS_LABELS = [
         'queued' => 'Na fila',
         'uncertain' => 'Sem confirmação',

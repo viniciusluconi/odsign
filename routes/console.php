@@ -9,6 +9,7 @@ use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
@@ -26,6 +27,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 // Quem perdeu o celular e os códigos de recuperação: o suporte desativa a verificação em duas etapas depois de conferir a
 // identidade por fora (fica no log de atividades). Com SUPERADMIN_TWO_FACTOR=true, o Superadmin ativa de novo ao entrar.
@@ -145,6 +147,13 @@ Artisan::command('system:prune', function () {
     }
     $this->info("Limpeza: {$expired} linha(s) do cache e {$files} temporário(s).");
 })->purpose('Apaga o que só cresce: cache vencido, falhas da fila com mais de 30 dias, links de senha vencidos e temporários');
+
+Artisan::command('identity:prune {--limite=500 : Quantas fotos no máximo nesta vez}', function (IdDocumentService $photos) {
+    ['erased' => $erased, 'left' => $left] = $photos->forgetUnsigned(max(1, (int) $this->option('limite')));
+    $message = "Fotos de quem não assinou: {$erased} apagada(s), {$left} para as próximas noites.";
+    $erased || $left ? Log::info($message) : null;
+    $this->info($message);
+})->purpose('Apaga as fotos do documento pessoal e as selfies de quem não assinou, 30 dias depois da recusa, da anulação ou do vencimento');
 
 Artisan::command('notifications:prune', function (NotificationCenter $center) {
     $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');

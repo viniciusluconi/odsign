@@ -93,6 +93,8 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Carimbo e rubricas nunca por cima do conteúdo: sem espaço em branco na página, ficam só na trilha, com o número das páginas, e Preparar avisa antes do envio | `docs/modulos/provas-do-envelope.md` |
 | 23/12/2026 | PDF que já tem assinatura digital: aviso em Preparar de que ela não vale no documento assinado, e o arquivo enviado, intacto, para quem enviou baixar na página do envelope | `docs/modulos/provas-do-envelope.md` |
 | 23/12/2026 | Envelope concluído que foi excluído (também com a conta): ficam só o SHA-256 do documento assinado e a data da conclusão, sem nome de ninguém, para a verificação pública responder que ele foi concluído no ODSign e que quem enviou excluiu o envelope; vale para as exclusões desde então | `docs/modulos/provas-do-envelope.md` |
+| 23/12/2026 | Fotos do documento pessoal e selfies de quem não assinou: apagadas 30 dias depois da recusa, da anulação ou do vencimento do envelope, em lotes por noite; as de quem assinou nunca | `docs/backup.md` |
+| 23/12/2026 | Prazos de guarda: entregas de webhook, 90 dias; histórico de mensagens do WhatsApp e SMS e registro de atividades, 1 ano; a trilha e as provas do envelope não têm prazo | `docs/backup.md` |
 
 ## Decisões substituídas
 

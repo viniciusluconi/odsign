@@ -21,6 +21,7 @@ use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SuperadminViteDevServer;
 use App\Http\Middleware\ThrottleEachRoute;
 use App\Http\Middleware\ValidText;
+use App\Models\ActivityLog;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\Contact;
@@ -30,7 +31,10 @@ use App\Models\EmailCode;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Models\SmsCode;
+use App\Models\SmsMessage;
+use App\Models\WebhookDelivery;
 use App\Models\WhatsappCode;
+use App\Models\WhatsappMessage;
 use App\Models\WhatsappWindow;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
@@ -155,11 +159,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
         // tokens vencidos, gastos ou revogados; envios de envelopes excluídos de meses que já não contam no limite; códigos
-        // de verificação com mais de 30 dias.
+        // de verificação com mais de 30 dias. Históricos (23/12/2026): entregas de webhook com mais de 90 dias; mensagens do
+        // WhatsApp e SMS e registro de atividades com mais de 1 ano (a trilha do envelope é outra tabela e não sai).
         $schedule->command('model:prune', ['--model' => [
             AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class, DeletedEnvelopeSend::class,
-            EmailCode::class, SmsCode::class, WhatsappCode::class,
+            EmailCode::class, SmsCode::class, WhatsappCode::class, WebhookDelivery::class, SmsMessage::class, WhatsappMessage::class, ActivityLog::class,
         ]])->dailyAt('04:10');
+        // Fotos do documento pessoal e selfies de quem não assinou, 30 dias depois do fim do envelope, em lotes por noite.
+        $schedule->command('identity:prune')->dailyAt('04:20')->withoutOverlapping();
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');
