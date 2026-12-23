@@ -1,7 +1,7 @@
 # Informações para a revisão da App Store
 
 Para App Store Connect › versão › Informações para a revisão do app. O revisor não recebe SMS: a conta de demonstração
-entra com senha, já tem o celular confirmado e envelopes de exemplo.
+entra só com a senha (sem celular) e já tem envelopes de exemplo.
 
 ## Conta de demonstração
 
@@ -43,8 +43,8 @@ next to "Continuar com o Google" (guideline 4.8).
 
 Main features to review:
 1. Side menu (button at the top left, or swipe from the left edge): Enviar documento, Início,
-   Envelopes (by status and folders), Aceite via WhatsApp, Modelos, Contatos, Relatórios and
-   Configurações, the same items as the ODSign website.
+   Envelopes (by status and folders), Modelos, Contatos, Relatórios and Configurações, the same
+   items as the ODSign website ("Aceite via WhatsApp" is listed only when that channel is available).
 2. Início (Home): upload area, overview counters and quick access.
 3. Envelopes: list by status, folders and search; open one to see recipients, documents (preview),
    history, resend and void.

@@ -28,7 +28,7 @@ quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`Featur
 - **Controller**: `App\Http\Controllers\TemplateController`; a busca do cabeçalho em `SearchController`.
 - **Serviço**: `EnvelopeService::createDraft(template: true)`, `duplicate(asTemplate|fromTemplate)`.
 - **Telas**: `resources/js/Pages/Templates/Index.vue`; Preparar (`Pages/Envelopes/Prepare.vue`) para editar; o atalho
-  "Usar modelo" no Início (`Home.vue`), o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
+  o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
   "Salvar como modelo" no menu do envelope (`EnvelopeActions.ts`).
 - **API v1** (`App\Http\Controllers\Api\TemplateApiController`, roadmap v3 P0.1): modelos expostos com os escopos dos
   envelopes (`envelopes:read` para listar e detalhar, `envelopes:write` para criar a partir do modelo) e a

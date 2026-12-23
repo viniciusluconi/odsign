@@ -25,7 +25,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (com a confirmação, também no lote). |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
-| Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). |
+| Ajuda | artigo `contatos` da central de ajuda (`docs/site-e-ajuda.md`). |
 
 ## Regras importantes
 
@@ -76,7 +76,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 - `tests/Feature/ContactListTest.php` (ordenação, agenda da conta toda e isolamento entre contas, exclusão em lote,
   usuário sem conta, pesquisa "0" e **Enviar documento**).
 - `tests/Feature/BulkSendTest.php` (`test_add_to_contacts_of_the_batch_decides_whatever_the_template_had`).
-- `tests/Feature/GlobalSearchTest.php`, `tests/Feature/LegalContactsTest.php`, `tests/Feature/PlanPresentationTest.php`
+- `tests/Feature/GlobalSearchTest.php`, `tests/Feature/PlanPresentationTest.php`
   (funcionalidade de base).
 
 ## Integridade

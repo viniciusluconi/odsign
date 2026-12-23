@@ -41,7 +41,7 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 | `App\Http\Middleware\AuthenticateToken` (`auth.token:personal,oauth` na API v1) e `EnsureTokenScope` (`scope:<escopo>` por rota) | token OAuth vencido, revogado ou de aplicativo desativado: 401 com `WWW-Authenticate: Bearer error="invalid_token"`; conta ou usuário parados: 403 com `code` (`inactive`, `awaiting_plan`), sem desconectar; sem o escopo: 403 `insufficient_scope` |
 | `GET /api/v1/account` (`Api\AccountApiController`, escopo `account:read`, também com o token pessoal) | conta, usuário, plano e situação, limites e uso do mês (`AccountUsage`), formas de envio e de autenticação com o motivo (`SendingCapabilities`, sem o texto neutro do app do iPhone), funcionalidades que mudam o envio e os links |
 | `php artisan oauth:client` (`routes/console.php`) | cadastra (nome, `--redirect` repetível, `--scopes`, `--events-url`, `--logo`, `--homepage`, `--privacy`, `--terms`), mostra o `client_secret` e o segredo dos eventos uma única vez; `--list`; `--rotate=<client_id>` troca o segredo |
-| Configurações › API, aba Aplicativos conectados (`?tab=aplicativos`, `Components/Settings/ApiConnectedApps.vue`, `DELETE /configuracoes/api/aplicativos/{conexão}`) | só administradores, em qualquer plano: aplicativo, quem conectou, quando, permissões, último uso e Desconectar |
+| Configurações › API e automações, aba Aplicativos conectados (`?tab=aplicativos`, `Components/Settings/ApiConnectedApps.vue`, `DELETE /configuracoes/api/aplicativos/{conexão}`) | só administradores, em qualquer plano: aplicativo, quem conectou, quando, permissões, último uso e Desconectar |
 | Superadmin › Integrações (`Superadmin\OAuthClientController`, `Components/Superadmin/OAuthClients.vue`, permissão de Integrações) | lista, contas conectadas, endereços, último evento do aplicativo e falhas em 24 h, liga e desliga |
 
 ## Escopos
@@ -49,8 +49,8 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
 | Escopo | Rotas da API v1 |
 |---|---|
 | `account:read` | `GET /account` |
-| `envelopes:read` | `GET /envelopes`, `GET /envelopes/{id}`, `GET /envelopes/{id}/audit-events` |
-| `envelopes:write` | `POST /envelopes`, `POST /envelopes/{id}/send`, `/resend` e `/void` |
+| `envelopes:read` | `GET /envelopes`, `GET /envelopes/{id}`, `GET /envelopes/{id}/audit-events`, `GET /templates` e `GET /templates/{id}` |
+| `envelopes:write` | `POST /envelopes`, `POST /envelopes/{id}/send`, `/resend` e `/void`, e `POST /templates/{id}/envelopes` |
 | `documents:read` | `GET /envelopes/{id}/documents/{kind}` |
 
 O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao aplicativo (RFC 6749 §3.3).

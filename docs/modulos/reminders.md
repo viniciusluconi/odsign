@@ -31,8 +31,8 @@ de 23/11/2026 (`docs/estrategia-comercial.md`); fora do plano, o cadeado (`PlanL
   opção do envelope fica guardada e nada sai; com ela de volta (troca de plano), os envelopes em curso passam a lembrar.
 - O lembrete conta a partir do **último convite da vez** (`recipients.sent_at`: envio, vez na ordem, correção ou
   reenvio): convite mais novo que o último lembrete espera `reminder_delay_days`; senão vale `reminder_frequency_days`
-  desde o último lembrete. Nunca sai um lembrete logo depois de um convite (o token novo invalidaria o link que acabou
-  de chegar).
+  desde o último lembrete. Nunca sai um lembrete logo depois de um convite. O lembrete não troca o link do convite
+  (22/12/2026, `Recipient::repeatToken`).
 - Teto: `reminder_max` (3, sem tela para mudar) **por vez na ordem**. A contagem recomeça quando chega a vez da próxima
   ordem e quando as correções são enviadas; o reenvio só reinicia o relógio, não a contagem.
 - O aviso "Expira em breve" vale como lembrete daquele ciclo (`last_reminder_at`), sem segundo e-mail, e não conta no

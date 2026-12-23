@@ -7,14 +7,15 @@ sem abrir a página do ODSign no navegador. No iPhone, também **Continuar com o
 O login antigo pelo navegador com PKCE (`/app/entrar` + `POST /api/app/sessions`, [`app-ios.md`](app-ios.md) § 1)
 continua no servidor para as versões já publicadas dos apps.
 
-Regras das lojas que continuam valendo: nenhum plano, preço, teste grátis ou compra no app. O cadastro cria a conta no
+Regras das lojas: nenhuma tela de plano, preço, teste grátis ou compra no app; desde 16/12/2026, o administrador abre Plano e
+cobrança pela página do site (`app-menu-e-configuracoes.md`). O cadastro cria a conta no
 plano do cadastro (o mesmo do site), e o app não diz qual é o plano.
 
 ## Telas (30/11/2026, aprovadas pelo dono)
 
-As mesmas nos dois apps (`ios/ODSign/Features/Login`, `android/…/features/auth`), com os mesmos textos e a mesma ordem;
-o desenho segue o de cada app (Material 3 no Android; no iPhone, o Liquid Glass do iOS 26 desde 05/12/2026,
-[`app-ios.md`](app-ios.md) › Design):
+As mesmas nos dois apps (`ios/ODSign/Features/Auth`, `android/…/ui/auth`), com os mesmos textos e a mesma ordem. Desde
+16/12/2026, o desenho é o da entrada do app web no celular (`docs/design-system.md` › Apps do celular), com as opções de entrar
+num painel embutido no pé das boas-vindas, sem folha; a lista abaixo é a de 30/11/2026 e vale para a ordem e os textos:
 
 1. **Boas-vindas**: o fundo do topo do site (`.s-hero-dark`: nanquim com o brilho ultramar no canto de cima e o luz
    embaixo), o logotipo negativo, "Do combinado / ao assinado." (a segunda linha em luz), a ilustração do documento
@@ -59,7 +60,7 @@ O que a tela de login mostra:
   "password_reset": true,
   "google": {"client_id": "000-abc.apps.googleusercontent.com"},
   "apple": true,
-  "terms_url": "https://odsign.com.br/termos",
+  "terms_url": "https://odsign.com.br/termos-de-uso",
   "privacy_url": "https://odsign.com.br/privacidade",
   "password_min": 6
 }}
@@ -96,7 +97,7 @@ mais antigas mostram a `message`. As versões novas (código atual dos dois apps
 **iPhone:** o núcleo traz o `403` como `AuthResult.twoFactor(TwoFactorChallenge)` nas quatro entradas (`login`, `google`,
 `apple`, `resetPassword`), com `method` (`.totp`, `.whatsapp`; sem o campo ou desconhecido, `.totp`), `phone`, `resendIn`
 e `sendError`; `APIClient.verifyTwoFactor` manda o código e `resendTwoFactorWhatsApp` reenvia (`TwoFactorCodeSent`; testes
-em `NativeAuthTests` com as fixtures). A tela `TwoFactorView` (`ios/ODSign/Features/Login`) abre depois da senha e da
+em `NativeAuthTests` com as fixtures). A tela `TwoFactorView` (`ios/ODSign/Features/Auth`) abre depois da senha e da
 nova senha (por cima do login; a seta volta ao login) e depois do Google, da Apple ou da senha que liga a conta (em tela
 cheia; o X volta às boas-vindas). Três modos, no desenho das telas de código ([`app-ios.md`](app-ios.md) › Design): app
 autenticador (seis caixas), WhatsApp (seis caixas, a frase com o celular, **Reenviar código** com a contagem do

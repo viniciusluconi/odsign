@@ -8,7 +8,7 @@ os cupons, o plano gratuito do cadastro, o teste grátis dos planos pagos e o ca
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Funcionalidades: `feature('chave')` (backend) e `useFeature()` (frontend); prioridade usuário > conta > plano > global; `FeatureManager::explain` diz o valor e o nível que decidiu. Recurso fora do plano aparece com cadeado e o nome do plano mais barato à venda que o tem (`App\Support\PlanLocks`, prop `locked`, `useFeature().locked(chave)`; menu, Preparar, Início e o envio de arquivos do Word), nunca escondido; desligado pelo administrador ou pelo Superadmin (ajuste de conta ou usuário) segue escondido; nada disso na API nem no app do iPhone. As de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de entrar, decisão de 14/11/2026) fazem parte de todo plano: o plano não as liga nem desliga (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado; conta e usuário seguem valendo) e nunca aparecem como diferença entre planos.
+Funcionalidades: `feature('chave')` (backend) e `useFeature()` (frontend); prioridade usuário > conta > plano > global; `FeatureManager::explain` diz o valor e o nível que decidiu. Recurso fora do plano aparece com cadeado e o nome do plano mais barato à venda que o tem (`App\Support\PlanLocks`, prop `locked`, `useFeature().locked(chave)`; menu, Preparar, Início e o envio de arquivos do Word), nunca escondido; desligado pelo administrador ou pelo Superadmin (ajuste de conta ou usuário) segue escondido; nada disso na API nem no app do iPhone. As de base (`FeatureManager::BASE`: envio, contatos, as formas de entrar, a IA dos destinatários e as duas etapas pelo WhatsApp; documento pessoal e selfie saíram em 30/11/2026) fazem parte de todo plano: o plano não as liga nem desliga (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado; conta e usuário seguem valendo) e nunca aparecem como diferença entre planos.
 
 Página aberta pelo endereço sem o recurso no plano (23/12/2026, `App\Support\PlanLocked`): **Fora do seu plano**, com o plano mais barato que o traz e, para o administrador, **Ver planos**; uma ação volta para a tela com a mesma frase. O que foi desligado para a conta ou para a pessoa não fala de plano.
 
@@ -33,8 +33,8 @@ usuário pertence a uma conta só, então o contador não alterna entre as conta
 ## Indique e ganhe (02/12/2026)
 
 Programa de indicação (`App\Services\Billing\Referrals`, decisão do dono de 02/12/2026; regras comerciais em
-`docs/estrategia-comercial.md`, seção 6, item 9). Funcionalidade **`referral`**, nasce **desligada** (migração
-`2026_12_02_200000_create_referrals_tables`): ligar em Superadmin › Recursos (padrão global, ou por conta/plano). É um
+`docs/estrategia-comercial.md`, seção 6, item 9). Funcionalidade **`referral`**, **ligada para todos desde 02/12/2026** (migração
+`2026_12_02_200000_create_referrals_tables`; numa instalação nova, ligar em Superadmin › Planos › Funcionalidades). É um
 programa da plataforma, não um diferencial de plano: com ela desligada, o botão some (não leva cadeado). Desde 12/12/2026
 o acesso é o botão tonal **Indique e ganhe** na barra superior, antes de Configurações (no celular, no menu do avatar), só
 para o administrador da conta, no lugar do item do menu lateral.
@@ -69,7 +69,7 @@ para o administrador da conta, no lugar do item do menu lateral.
   mensalidade, Usada ou Cancelada). Não mostra quem se cadastrou (nome ou e-mail de outra empresa).
 - **Log**: `referral_signup`, `referral_blocked`, `referral_qualified`, `referral_revoked` e `referral_reward_applied`
   nas atividades das contas.
-- **Ligado para todos em 02/12/2026** (decisão do dono, padrão global em Superadmin › Recursos), antes do teste no sandbox do Asaas.
+- **Ligado para todos em 02/12/2026** (decisão do dono, padrão global em Superadmin › Planos › Funcionalidades), antes do teste no sandbox do Asaas.
   Artigo da central: `ajuda.odsign.com.br/pt-BR/articles/indique-e-ganhe`.
 - **Ainda pendente (o programa já está ligado)**: conferir no sandbox do Asaas que a mensalidade excluída de uma assinatura não é gerada de
   novo (a documentação diz que não) e que o `PUT /payments/{id}` aceita o valor menor na anuidade já gerada.
@@ -95,7 +95,7 @@ cadastro apagava): a página do plano abre com ele depois do cadastro (`CouponSi
 
 ## Contratação online: o que faz e pontos de entrada
 
-A conta troca ou contrata o plano sozinha, anual por padrão, a partir do app ou do site. O plano só muda quando o 1º
+A conta troca ou contrata o plano sozinha, a partir do app ou do site (só mensal desde 13/11/2026). O plano só muda quando o 1º
 pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, boleto, webhook): [../integracoes/asaas.md](../integracoes/asaas.md).
 
 | Onde | O quê |

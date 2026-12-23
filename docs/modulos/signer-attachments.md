@@ -28,7 +28,7 @@ participantes", sem o conteúdo.
 | `Notifier` (convite) | "Documentos pedidos" nos detalhes do convite por e-mail. |
 | `Support\Trail::attachmentsLine`, `resources/views/pdf/certificate.blade.php` | Linha "Documentos" de cada pessoa e a seção "Documentos enviados pelos participantes" (nome, data, SHA-256). |
 | Dados | `recipients.attachment_requests` (JSON `[{id, name, help, required}]`), tabela `recipient_attachments` (migração `2026_11_15_120000_add_sign_as_initials_attachments_and_batches`). |
-| Catálogo | `FeatureManager::CATALOG`, `config/site.php` (Incluído em todos os planos e comparativo), central de ajuda `envelopes/documentos-pedidos`, `assinar/enviar-documentos-pedidos`, `envelopes/adicionar-destinatarios`, `envelopes/reenviar-corrigir-anular`. |
+| Catálogo | `FeatureManager::CATALOG`, `config/plans.php` (Incluído em todos os planos e comparativo), central de ajuda `documentos-pedidos`, `enviar-documentos-pedidos`, `adicionar-destinatarios` e `reenviar-corrigir-anular`. |
 
 ## Regras importantes
 

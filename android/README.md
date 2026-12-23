@@ -9,7 +9,7 @@ funções e regras do app do iPhone (`ios/`), no layout do app web com a gaveta 
 ## Tudo roda aqui (Linux)
 
 Compilar, testar (inclusive as telas, pelo Robolectric, sem emulador), assinar e gerar o APK e o AAB da Play Store.
-Nada vai para o GitHub Actions. O Gradle roda num contêiner com memória limitada (a VPS divide a RAM com a produção);
+O GitHub Actions faz o mesmo (`android.yml`) e envia o AAB ao Google Play. O Gradle roda num contêiner com memória limitada (a VPS divide a RAM com a produção);
 o SDK do Android e o cache ficam em `~/.android-build` (fora do repositório).
 
 Primeira vez (SDK do Android, só das fontes oficiais do Google):
@@ -64,7 +64,7 @@ depuração, `br.com.odsign.app.debug`).
 
 ## Continuar com o Google
 
-O login, o cadastro e a senha nova são telas do app (`app/.../features/auth`, API em
+O login, o cadastro e a senha nova são telas do app (`app/.../ui/auth`, API em
 [`docs/modulos/app-login.md`](../docs/modulos/app-login.md)); o Google vem pelo Credential Manager. Para funcionar:
 
 - Superadmin › Integrações › Google: o ID do cliente do tipo **Aplicativo da Web** (o app o recebe de

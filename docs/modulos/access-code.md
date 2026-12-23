@@ -21,7 +21,7 @@ comprovante ("... com código de acesso").
 | `Recipient::methodLabel`, `resources/views/pdf/certificate.blade.php` | "com código de acesso" no método e data/hora de "Código de acesso confirmado" na trilha de aceite. |
 | `AuditEvent::ACTION_LABELS` | `access_code_failed` (Falha no código de acesso), `access_code_verified` (Código de acesso confirmado). |
 | `Presenter::recipient` | Só `has_access_code` (o hash é `$hidden` no modelo e nunca vai para a tela/API). |
-| Catálogo | `FeatureManager::CATALOG`, `PlanCatalogSeeder` (desligado no Rubrica), `config/site.php` (comparativo do site). |
+| Catálogo | `FeatureManager::CATALOG`, `PlanCatalogSeeder` (desligado no Starter), `config/plans.php` (comparativo do site). |
 
 ## Regras importantes
 

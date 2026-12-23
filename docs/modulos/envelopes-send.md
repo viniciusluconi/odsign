@@ -104,8 +104,8 @@ selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.m
 ## Envio com IA (11/12/2026)
 
 Por escolha de quem envia, a IA da Anthropic lê o documento e preenche só quem assina (nome, e-mail, celular e papel,
-com o CPF lido no cartão), com os campos dela destacados para conferir antes de enviar. **Enviar com IA** no Início
-(ao lado do Enviar documento, que segue sem IA) e **Preencher com IA** em Preparar, com um documento anexado. Só no
+com o CPF lido no cartão), com os campos dela destacados para conferir antes de enviar: **Preencher com IA** em
+Preparar, com um documento anexado (o botão Enviar com IA do Início saiu em 12/12/2026). Só no
 rascunho (nem no modelo nem na correção); nunca apaga nem troca quem já está na lista; a forma de envio sai das regras
 do preenchimento manual. Falhou, a tela segue como sempre. Grátis em todos os planos, com até 1,5 vez o limite de
 envelopes em leituras por mês; o administrador desliga para a conta em Configurações › Dados da empresa. Ligado em

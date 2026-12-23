@@ -12,9 +12,9 @@ assumida pelo dono (16/12/2026), como a Arial nos PDFs. A Roboto Mono (Apache 2.
 
 O app do Android segue com a **Google Sans Flex** (Google, OFL 1.1), a TTF variável oficial do repositório google/fonts, sem
 alteração (`android/app/src/main/res/font/google_sans_flex.ttf`), que foi a fonte da web de 04 a 16/12/2026. O app do
-iPhone usa a SF Pro do sistema, com o Dynamic Type, desde 05/12/2026 (Liquid Glass do iOS 26, `docs/modulos/app-ios.md`).
+iPhone usa a SF Pro do sistema, com o Dynamic Type, desde 05/12/2026 (`docs/modulos/app-ios.md`).
 
-Os e-mails e as imagens geradas seguem com a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1),
+Os e-mails seguem com a **Inter** (Rasmus Andersson, <https://github.com/rsms/inter>, versão 4.1),
 desta pasta: **Inter** no texto e **Inter Display** nos títulos; de 27/11 a 04/12/2026 ela também era a fonte do app.
 Vieram do `Inter-4.1.zip` da página de versões oficial (SHA-256
 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`).
@@ -77,11 +77,5 @@ licença assumida pelo dono, como foi com a Amazon Ember.
   `App\Services\Pdf\PdfFont::register()` as registra como a família `odsarial` (normal e `B`) no carimbo do envelope,
   nas rubricas, na assinatura dos campos, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
   (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
-
-## Imagens geradas
-
-`scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp, em `public/whatsapp`) usa a Inter Regular no texto e a
-Display Regular e Bold no título, os WOFF2 de `web/inter`; como regerar, no README de lá. As imagens publicadas ainda são
-as da Amazon Ember até a próxima geração.
 
 Os tamanhos e pesos de cada papel estão no [design system](../../docs/design-system.md#tipografia).

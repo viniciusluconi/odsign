@@ -1,6 +1,7 @@
 # Instalação na VPS
 
-Nesta VPS, configure `APP_URL=https://app.odsign.com.br`. O Caddy serve o app diretamente nesse domínio.
+Na produção, `APP_URL=https://app.odsign.com.br`: o nginx do host termina o TLS e encaminha ao WAF ("Servidor da produção",
+abaixo). Numa VPS só do ODSign, quem faz isso é o Caddy (profile `caddy`).
 
 ## Requisitos
 - Linux (Ubuntu 22.04/24.04 recomendado) com Docker + Docker Compose **ou** PHP 8.5 (extensões: pdo_pgsql/pdo_sqlite, gd, zip, intl, bcmath, exif, pcntl, mbstring, opcache, redis), Composer 2, Node 26 LTS.
@@ -9,7 +10,9 @@ Nesta VPS, configure `APP_URL=https://app.odsign.com.br`. O Caddy serve o app di
 
 ## Opção A — Docker (mais rápido para continuar o desenvolvimento)
 ```bash
-unzip APP_COMPLETO_DOCUSIGN_REF.zip -d odsign && cd odsign
+git clone <endereço deste repositório> odsign && cd odsign
+# Só os arquivos de desenvolvimento: o docker-compose.override.yml é o da produção (WAF, backup do banco) e não sobe aqui.
+export COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
 cp .env.example .env
 # Defina DB_PASSWORD no .env. Guarde a senha administrativa fora do checkout.
 install -d -m 700 /etc/odsign
@@ -19,8 +22,8 @@ docker compose build app
 docker compose run --rm app composer install
 docker compose run --rm app php artisan key:generate
 docker compose run --rm app php artisan migrate --seed
-npm ci && npm run build          # ou use o public/build já incluído no zip
-docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d
+npm ci && npm run build
+docker compose up -d
 ```
 Enquanto o Docker Hub não publicar a tag `postgres:19.0`, a mesma imagem pode ser construída a partir da revisão do Docker Official Images utilizada nesta VPS. Execute antes de iniciar o Compose:
 
@@ -37,7 +40,7 @@ responde não seguram códigos, convites e avisos.
 
 Os workers (`queue` e `queue-fast`, com `queue:work`) carregam o código, o `.env` e as integrações ao
 iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-os
-com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
+com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Visão geral › Reiniciar workers):
 eles terminam o job em andamento e o Docker os sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
 `docker compose restart queue queue-fast`) também espera o job em andamento: o `stop_grace_period` (310 s) fica acima do job
 mais longo (`CompleteEnvelope`, 300 s), e o `retry_after` de `config/queue.php` (330 s), também. Depois de mudar o `.env`, reinicie
@@ -55,17 +58,18 @@ docker compose --profile hmr stop vite
 - O `SuperadminViteDevServer` (grupo web) usa esse arquivo só para o superadmin, também durante o "acessar como" que ele
   abriu, e só se o Vite responder em `HMR_SERVER` (padrão `vite:5173`): um `vite.hot` que sobrou de um Vite parado à
   força não quebra as telas. Para ele, põe o cookie `ods_hmr` (sem criptografia, só HTTPS, `HttpOnly`) com a `HMR_KEY`.
-- O Caddy só encaminha ao Vite (`/@vite`, `/@id`, `/@fs`, `/node_modules`, `/resources` e o WebSocket `/__vite_hmr`) os
-  pedidos com esse cookie; os outros vão ao WAF como sempre (dão 404, como antes). Sem o Vite de pé, esses pedidos dão
+- O nginx do host (ou o Caddy, numa VPS só do ODSign) só encaminha ao Vite (`/@vite`, `/@id`, `/@fs`, `/node_modules`,
+  `/resources` e o WebSocket `/__vite_hmr`) os pedidos com esse cookie; os outros vão ao WAF como sempre (dão 404, como antes). Sem o Vite de pé, esses pedidos dão
   502 e nada mais muda.
 - `HMR_KEY` no `.env`, com 32 caracteres ou mais (`openssl rand -hex 32`); sem ela, o `vite` não sobe e ninguém usa o dev
-  server. Nunca com o prefixo `VITE_`: o Vite leva essas variáveis para o navegador. Depois de trocar a chave, recrie o
-  Caddy (`docker compose up -d --no-deps caddy`).
+  server. Nunca com o prefixo `VITE_`: o Vite leva essas variáveis para o navegador. Depois de trocar a chave, ponha
+  a nova no lugar de `__HMR_KEY__` no nginx do host e rode `nginx -t` e `systemctl reload nginx` (com o Caddy, recrie-o:
+  `docker compose --profile caddy up -d --no-deps caddy`).
 - Para os clientes, as mudanças só valem depois do `npm run build`.
 
 ### Modo desenvolvimento e dados de teste
 Para uma instalação de desenvolvimento, com o HMR para todos e o Mailpit (`docker-compose.dev.yml`), use
-`APP_ENV=local`, `APP_DEBUG=true`. Os workers seguem os do `docker-compose.yml` (`queue:work`; o override não os muda)
+`APP_ENV=local`, `APP_DEBUG=true` e o mesmo `COMPOSE_FILE` da Opção A. Os workers seguem os do `docker-compose.yml` (`queue:work`)
 e não recarregam o código sozinhos: depois de mudar o código que roda na fila,
 `docker compose exec -T app php artisan queue:restart`, como acima.
 ```bash
@@ -77,9 +81,8 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 `leitor@demo.test` (visualizador), `admin@acme.test`. Envelope "Procuração para representação" usa código de acesso `1234`.
 O superadmin entra com a senha, mas a área dele só abre depois de ativar a verificação em duas etapas em Configurações ›
 Segurança; só no desenvolvimento, `SUPERADMIN_TWO_FACTOR=false` no `.env` dispensa.
-Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
-Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
-O agente de verificações das Revisões de IA (`scripts/install-check-agent.sh`, systemd `odsign-checks.path`) saiu com elas em 01/12/2026; num servidor que o tinha, desligue a unidade (`systemctl disable --now odsign-checks.path`).
+Troca de versão pelo painel (Superadmin › Painel › Versões): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
+Nome do host e DNS pelo painel (Superadmin › Configurações › Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
 
 ### Agentes do host e o que os containers podem alterar
 
@@ -96,8 +99,7 @@ nos containers do PHP, então:
   comuns, criam as respostas como arquivos novos (`mktemp` + `mv`) e guardam as travas em `/run/lock/odsign` e as cópias
   de `/etc` do agente de host em `/var/lib/odsign/host-backup`, fora do alcance do app.
 
-Ainda fica gravável o resto do código. A revisão pela IA e o assistente de commits, que dependiam disso, saíram em
-01/12/2026; montar o projeto inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto e
+Ainda fica gravável o resto do código. Montar o projeto inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto e
 segue como decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
 Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite`), rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
@@ -105,7 +107,7 @@ Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite
 
 Desde 01/12/2026 a produção roda no servidor da Orvya Digital (`179.198.98.94`, Ubuntu 24.04), ao lado do Orvya, na
 pasta `/opt/odsign` (até 01/12/2026, `/root/odsign-hostinger`; o `.env` fixa `COMPOSE_PROJECT_NAME=odsign-hostinger`
-para manter o volume do banco e os nomes dos containers, e as units `odsign-*` do systemd usam `ODSIGN_ROOT=/opt/odsign`); a VPS antiga (`191.252.208.73`, Kinghost) ficou parada em manutenção como reserva.
+para manter o volume do banco; os contêineres têm nome fixo, `odsign-prod-<serviço>`, desde 22/12/2026, e as units `odsign-*` do systemd usam `ODSIGN_ROOT=/opt/odsign`); a VPS antiga (`191.252.208.73`, Kinghost) ficou parada em manutenção como reserva.
 O que muda em relação ao resto deste documento:
 
 - **TLS pelo nginx do host**, que já atende o Orvya nas portas 80 e 443: o site `/etc/nginx/sites-available/10-odsign-app`
@@ -163,33 +165,32 @@ do anterior.
   alguém: `grep '"user":ID' storage/logs/access/access-*.log` ou pelo IP.
 - **Cópia fora do servidor:** os arquivos ficam só no disco da VPS; o backup do banco não os leva.
 
-## Produção atual (app.odsign.com.br, 18/11/2026)
+## Produção atual (app.odsign.com.br, 22/12/2026)
 
-A produção roda a Opção A, com o `docker-compose.override.yml` da produção: Caddy (80/443, HTTPS automático) na frente
-do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
-`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, as duas filas e o agendador. E-mail e
-documentos saem pelas integrações do Superadmin (e-mail pela Hostinger e S3 na AWS); o Mailpit e o S3 de teste não
-sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphans` do agente os remove). Assets de
-`public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).
+A produção roda a Opção A, com o `docker-compose.override.yml` da produção: o nginx do host na frente do WAF, e ele na
+frente do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
+`artisan serve`, que lê o `.env` a cada requisição, com o roteador `docker/php/server.php`), mais PostgreSQL 19, Gotenberg, o WAHA, o agendador e **um** processo de
+fila, que atende as duas filas (`--queue=default,slow`). E-mail e documentos saem pelas integrações do Superadmin (e-mail
+pela Hostinger e S3 na AWS). Assets de `public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).
 
 Os serviços PHP (`app`, filas e agendador) sobem com `init: true` (28/11/2026): o `php -S` e o `schedule:work` como
 PID 1 não recolhem processos órfãos (a manutenção destacada do git, por exemplo), e os zumbis esgotavam o limite de
-processos do container (o Claude Code, que saiu da imagem em 01/12/2026, caía com signal 6 ao fazer commit pelo painel). O `GitRepository` também roda o
+processos do container. O `GitRepository` também roda o
 git com `maintenance.autoDetach=false`. Para conferir: `docker exec odsign-prod-app cat /sys/fs/cgroup/pids.current`
 (dezenas, não milhares).
 
 O `php -S` não é recomendado para produção (um processo por worker, sem limite de memória por requisição, sem
 reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer, numa janela de manutenção):
 
-1. Imagem com `php:8.3-fpm` (as mesmas extensões e o Tesseract do `docker/php/Dockerfile`), com
+1. Imagem com `php:8.5-fpm` (as mesmas extensões e o Tesseract do `docker/php/Dockerfile`), com
    OPcache ligado, sem o JIT (`opcache.jit=disable`, como em `docker/php/php.ini`: com ele, o PHP 8.5 erra a conta do QR Code
    do comprovante e nenhum envelope conclui), e `pm = dynamic` (comece com `pm.max_children = 12`, `pm.max_requests = 500`).
-2. Serviço `app` com `php-fpm` (porta 9000 só na rede interna) e o Caddy com `root * /var/www/html/public`,
-   `php_fastcgi app:9000` e `file_server` (o Caddy precisa montar `public/` só para leitura).
+2. Serviço `app` com `php-fpm` (porta 9000 só na rede interna) e, entre ele e o WAF, um nginx interno com a raiz em
+   `/var/www/html/public`, `fastcgi_pass app:9000` e os arquivos estáticos (montando `public/` só para leitura).
 3. Com o OPcache, o código novo só vale depois de reiniciar o FPM (`docker compose restart app`, no agente de troca de
    versão); o `.env` segue como hoje (com o `php artisan optimize`, só depois de um novo `optimize`).
 4. Teste de carga e das chamadas do app a ele mesmo (teste de webhooks, que travava com um worker só) antes de trocar.
-5. Desfazer: voltar o `command` do `app` para o `php -S` e o Caddy para `reverse_proxy app:8000`.
+5. Desfazer: voltar o `command` do `app` para o `php -S` e o WAF para o `app:8000`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + PostgreSQL)
 1. `composer install --no-dev -o` · `npm ci && npm run build`
@@ -212,10 +213,11 @@ o agente de troca de versão e o backup do banco) e os binários na pasta do usu
 
 ## Site público e central de ajuda (fora deste app)
 
-O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostinger) e consomem a API pública do app
-(`docs/site-e-ajuda.md`). Aqui só é preciso:
+O site (na Hostinger) e a central de ajuda (no Libredesk do servidor) ficam fora deste repositório e consomem a API pública do
+app (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
-1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central) e `SITE_API_KEY` (`openssl rand -hex 32`; a
+1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central; sem a central no ar, deixe `DOCS_DOMAIN=` vazio,
+   sem apagar a linha: sem ela, vale o padrão de `config/site.php`) e `SITE_API_KEY` (`openssl rand -hex 32`; a
    mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
    `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
@@ -254,9 +256,9 @@ regras em `docs/estrategia-login.md`.
   retorno em `https://app.odsign.com.br/google/retorno`. Código por SMS para entrar: ligue a ação **Código para
   entrar** em Superadmin › SMS.
 
-## Firewall e fail2ban (produção)
+## Firewall e fail2ban (só numa VPS só do ODSign)
 
-Desde 17/11/2026 a VPS tem o firewall do host (ufw), só com 22, 80 e 443 (TCP e UDP, para o HTTP/3), e o fail2ban no
+O servidor atual não usa estas regras ("Servidor da produção", acima). Na VPS antiga, desde 17/11/2026 havia o firewall do host (ufw), só com 22, 80 e 443 (TCP e UDP, para o HTTP/3), e o fail2ban no
 SSH. O SSH segue aceitando senha e o root, por decisão; desligar fica para depois (`docs/iso-27001.md`, item 1).
 
 ```bash
@@ -315,11 +317,11 @@ Um teste só: `npm run e2e -- leitor.spec.ts -g "fax"`.
 ## Política de senha
 Mínimo de 6 caracteres, sem outras regras — decisão de produto (backend `Password::defaults()` + `resources/js/lib/validation.ts`).
 
-## Segurança da VPS de app.odsign.com.br
+## Segurança do servidor de app.odsign.com.br
 
-O UFW permite 22/TCP (SSH), 80/TCP (redirecionamento para HTTPS), 443/TCP e 443/UDP (HTTP/3). A unidade `odsign-docker-firewall.service` aplica essas restrições de publicação web aos containers na cadeia `DOCKER-USER`. O Caddy renova o certificado e encaminha as requisições HTTPS ao serviço interno `waf`, que usa ModSecurity e OWASP Core Rule Set. Só o proxy público define o endereço de cliente usado para limitar pedidos de login e recuperação de senha.
+O nginx do host termina o HTTPS e encaminha as requisições ao serviço interno `waf`, que usa ModSecurity e OWASP Core Rule Set; nenhum serviço do ODSign publica porta fora de `127.0.0.1`. Numa VPS só do ODSign, esse papel é do Caddy, com o UFW (80/TCP, 443/TCP, 443/UDP e o SSH) e a unidade `odsign-docker-firewall.service`, que aplica as restrições de publicação aos contêineres na cadeia `DOCKER-USER`. Só o proxy público define o endereço de cliente usado para limitar pedidos de login e recuperação de senha.
 
-A imagem do WAF é fixada pelo digest em `docker-compose.override.yml`. Para validar uma atualização, teste o serviço interno, o acesso normal a `/login` e a resposta 403 de `GET /up` com o cabeçalho `X-ODSign-WAF-Check: verify-block`. O acesso normal a `/up` deve responder 200. Exclusões do CRS ficam em `docker/waf/odsign-exclusions-before.conf` (montado como plugin "-before" do CRS; aplicar com `docker compose up -d waf`); hoje Superadmin › Integrações (27/11/2026: os nomes `json.credentials.*` disparavam a 930120 e todo salvar dava 403, e os campos de segredo, senhas, chaves e tokens, não passam pelo CRS) e Superadmin › Sistema › Alterar versão e fazer redeploy e o gerar texto (30/11/2026, regra 11020: só os campos de prosa livre `notes` e `changes`, que citam arquivos, comandos e código, saem do CRS; a versão segue conferida); e o arquivo de conversões do Google Ads (05/12/2026, regra 11030: o robô da importação programada faz GET em `/conversoes/{destino}.csv` com `Content-Type: text/csv`, que a 920420 recusava com 403; só essa regra, só GET e só esse caminho); e o que a pessoa digita ou envia (22/12/2026, regras 11040 a 11060): a assinatura, que chega como imagem em base64 e era sempre recusada; o texto livre (assunto, mensagem, motivo, campo preenchido, descrição) e a senha; o nome do arquivo com apóstrofo, ponto e vírgula ou igual; o nome solto de um comando em qualquer campo ("São Paulo/SP" no começo da linha, "DF Engenharia"); e os eventos dos provedores, que o app confere pela assinatura ou pela chave. O limite de valores por pedido (`MODSEC_ARGUMENTS_LIMIT`, 10.000, o mesmo `max_input_vars` do PHP) comporta um envelope com 50 pessoas; acima dele, o WAF responde 400, e o app, 422 (`CompleteForm`), porque o PHP cortaria o resto sem avisar.
+A imagem do WAF é fixada pelo digest em `docker-compose.override.yml`. Para validar uma atualização, teste o serviço interno, o acesso normal a `/login` e a resposta 403 de `GET /up` com o cabeçalho `X-ODSign-WAF-Check: verify-block`. O acesso normal a `/up` deve responder 200. Exclusões do CRS ficam em `docker/waf/odsign-exclusions-before.conf` (montado como plugin "-before" do CRS; aplicar com `docker compose up -d waf`); hoje Superadmin › Integrações (27/11/2026: os nomes `json.credentials.*` disparavam a 930120 e todo salvar dava 403, e os campos de segredo, senhas, chaves e tokens, não passam pelo CRS) e Superadmin › Painel › Versões › Alterar versão e fazer redeploy e o gerar texto (30/11/2026, regra 11020: só os campos de prosa livre `notes` e `changes`, que citam arquivos, comandos e código, saem do CRS; a versão segue conferida); e o arquivo de conversões do Google Ads (05/12/2026, regra 11030: o robô da importação programada faz GET em `/conversoes/{destino}.csv` com `Content-Type: text/csv`, que a 920420 recusava com 403; só essa regra, só GET e só esse caminho); e o que a pessoa digita ou envia (22/12/2026, regras 11040 a 11060): a assinatura, que chega como imagem em base64 e era sempre recusada; o texto livre (assunto, mensagem, motivo, campo preenchido, descrição) e a senha; o nome do arquivo com apóstrofo, ponto e vírgula ou igual; o nome solto de um comando em qualquer campo ("São Paulo/SP" no começo da linha, "DF Engenharia"); e os eventos dos provedores, que o app confere pela assinatura ou pela chave. O limite de valores por pedido (`MODSEC_ARGUMENTS_LIMIT`, 10.000, o mesmo `max_input_vars` do PHP) comporta um envelope com 50 pessoas; acima dele, o WAF responde 400, e o app, 422 (`CompleteForm`), porque o PHP cortaria o resto sem avisar.
 
 `python3 docker/waf/teste.py` (no CI e em qualquer máquina com Docker) sobe a mesma imagem com as mesmas variáveis e regras na frente de um servidor de mentira e manda quase 2.000 pedidos fictícios das telas, dos aplicativos, da API e dos provedores: falha se algum for barrado, dizendo a regra, ou se um ataque de exemplo passar. Rode ao mudar as exclusões, ao atualizar a imagem do WAF e ao criar um campo de texto livre, senha, imagem ou arquivo (inclua o pedido novo nele). Depois de mudar o arquivo de exclusões ou as variáveis, recrie o contêiner (`docker compose up -d --force-recreate waf`): o Git troca o arquivo, e o contêiner continuaria lendo o antigo. Aplique mudanças de configuração do Caddy com `caddy validate` e `caddy reload` no container.
 

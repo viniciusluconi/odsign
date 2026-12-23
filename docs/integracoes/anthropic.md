@@ -1,14 +1,13 @@
-# Anthropic: Envio com IA
+# Anthropic: Preencher com IA (envio com IA)
 
 Decisão do dono de 11/12/2026, na proposta "Envio com leitura do documento pela IA" (Claude Doc da equipe). A regra
 "Sem IA no produto" (07/12/2026) foi revogada no mesmo dia e trocada por: **IA só para ler o documento e sugerir os
 destinatários (Anthropic), por escolha de quem envia; o envio sem IA continua o padrão e o administrador pode desligar a
 IA da conta.**
 
-**Situação (11/12/2026):** a Política de privacidade, o Acordo de tratamento de dados e os Termos 2.17 foram publicados
-e a funcionalidade `envelopes.ai_recipients` foi ligada no mesmo dia, por decisão do dono, sem esperar os 30 dias do
-aviso de suboperador (`docs/legal/textos-2.17.md`). A IA só aparece com a integração `anthropic` ligada e com a chave
-da API (Superadmin › Integrações), que o dono cola; o teste com documentos reais (abaixo) roda com essa chave.
+**Situação (22/12/2026):** funcionalidade `envelopes.ai_recipients` e integração `anthropic` ligadas na produção, com os
+textos legais da 2.17 em diante (`docs/legal/textos-2.17.md`). A IA só aparece com as duas ligadas e com a chave da API
+(Superadmin › Integrações). O teste com documentos reais (abaixo) usa essa chave.
 
 ## O que a pessoa vê
 
@@ -59,8 +58,8 @@ da API (Superadmin › Integrações), que o dono cola; o teste com documentos r
 
 | Parte | Onde |
 |---|---|
-| Integração | Superadmin › Integrações › Anthropic (tipo `anthropic`: chave da API cifrada e modelo; Testar consulta o modelo com a chave). Desligada por padrão; não liga sem a chave |
-| Funcionalidade | `envelopes.ai_recipients` (de base, `FeatureManager::BASE`: todos os planos), nascida desligada no padrão global |
+| Integração | Superadmin › Integrações › Anthropic (tipo `anthropic`: chave da API cifrada e modelo; Testar consulta o modelo com a chave). Não liga sem a chave |
+| Funcionalidade | `envelopes.ai_recipients` (de base, `FeatureManager::BASE`: todos os planos), ligada no padrão global desde 11/12/2026 |
 | Desligar por conta | Configurações › Dados da empresa › Envio com IA (`accounts.settings.ai.enabled`), só para o administrador e só com a IA disponível |
 | Limite | `App\Services\Ai\AiReadings`: 1,5 vez o limite de envelopes do mês do plano, para cima (Starter com 5: 8 leituras); sem limite de envelopes, sem limite. Falha antes de a IA ler não conta. Acabou: a opção aparece desativada com o motivo |
 | Leitura | `App\Services\Ai\RecipientExtractor` (pedido, esquema e conferência da resposta) e `AnthropicReader` (SDK oficial `anthropic-ai/sdk`, PDF como bloco de documento, saída estruturada em `output_config.format`) |
@@ -83,7 +82,7 @@ de 5 páginas: cerca de R$ 0,15 no Starter e R$ 25 no Enterprise (tabela complet
 mensal do plano do Claude, a chave tem de ser da organização do Console ligada ao plano; vale um espaço de trabalho
 próprio para o ODSign, com teto de gasto, e a recarga automática com teto.
 
-## Teste com documentos reais (antes de ligar)
+## Teste com documentos reais
 
 `php artisan ai:test-recipients {pasta} [--model=] [--out=relatorio.json]`: lê cada PDF da pasta com o mesmo pedido e
 o mesmo esquema da função e compara com o `gabarito.json` marcado à mão (formato no topo de

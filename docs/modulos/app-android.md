@@ -5,7 +5,7 @@ funções e regras, mudando o que é próprio da plataforma. Desde 16/12/2026 (v
 app web**, com a gaveta lateral no estilo do app do Claude (`docs/design-system.md` › Apps do celular), cada um na
 composição nativa: o Android em Compose com o Material 3. Usa a mesma API do app
 (`/api/app/*`), entra, cria a conta e recupera a senha nas próprias telas, sem navegador ([`app-login.md`](app-login.md),
-§ 5), e segue as mesmas regras das lojas (nada de plano, preço, teste grátis ou compra; exclusão da conta pelo app).
+§ 5), e segue as mesmas regras das lojas (nenhuma tela de plano, preço, teste grátis ou compra: Plano e cobrança abre a página do site, só para o administrador; exclusão da conta pelo app).
 Base: [`docs/modulos/app-ios.md`](app-ios.md) e [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md).
 Comandos: [`android/README.md`](../../android/README.md).
 
@@ -67,8 +67,8 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 
 | iPhone | Android | Por quê |
 |---|---|---|
-| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a `ModalNavigationDrawer` do M3 por cima da página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
-| SF Pro com o Dynamic Type | Google Sans Flex (a mesma fonte variável do web), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
+| SwiftUI, a gaveta própria que empurra a página, SF Symbols | Compose com a `PushDrawer` própria, que também empurra a página, Material Symbols | O mesmo layout do web, cada um no padrão da plataforma (16/12/2026) |
+| SF Pro com o Dynamic Type | Google Sans Flex (a TTF oficial; o web usa a HubSpot Sans desde 16/12/2026), em `sp`, na escala do M3 | `sp` segue o tamanho de fonte escolhido no Android |
 | Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |
 | Face ID / Touch ID / código | BiometricPrompt: biometria ou o bloqueio de tela | "Bloquear com a biometria" |
@@ -82,7 +82,7 @@ mesmo `AppModel`, o mesmo núcleo e a mesma sessão do Firebase:
 | Folha de compartilhar | Seletor de compartilhamento do Android (FileProvider) | |
 | Avaliação da App Store | Avaliação da Play Store (In-App Review), nas mesmas condições | |
 | Arrastar para reordenar, deslizar para apagar | Setas para subir e descer e a lixeira em cada linha; nas notificações, deslizar e o toque longo | Acessível e sem gesto escondido |
-| Folhas ("sheets"), confirmações e menus | Telas cheias por cima com a barra de foco (X), `AlertDialog`, `ModalBottomSheet` e menus suspensos | |
+| Folhas ("sheets"), confirmações e menus | Telas cheias por cima com a barra de foco (X), `AlertDialog` e menus suspensos | |
 | Número no ícone do app | O Android mostra o ponto/número pelas notificações | Não há API de número do ícone |
 
 Claro e escuro pelo tema do aparelho (16/12/2026; antes, só o claro) e só retrato, como o iPhone. Android 9 (API 28) ou mais novo; alvo API 36 (o exigido pela Play Store),
@@ -120,7 +120,7 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 
 ## 5. Login, cadastro e aparelho
 
-- Telas nativas (`features/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
+- Telas nativas (`ui/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
   app lê `GET /api/app/auth/options?platform=android` (se falhar, mostra só o e-mail e a senha, sem o Google nem o
   Criar conta); Entrar (`auth/login`); Esqueci minha senha (código de 6 dígitos por e-mail e a senha nova, com a
   contagem do Reenviar código pelo `resend_in`); Criar conta em três etapas (e-mail; nome, sobrenome, empresa
@@ -131,12 +131,12 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 - Layout da entrada (30/11/2026, `docs/identidade-visual/10-app-boas-vindas`; no M3 desde 04/12/2026): a tela inicial
   sem sessão é a de boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo
   negativo (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e os botões **Primeiros passos**
-  (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre a folha inferior do M3 (Continuar com
+  (preenchido em branco) e **Já tenho uma conta** (contornado). Cada um abre as opções num painel embutido no pé da tela, sem folha desde 16/12/2026 (Continuar com
   Google; Continuar com um e-mail ou Usar e-mail e senha; os Termos
   de uso e a Política de privacidade; Cancelar). As telas de entrada (e-mail do cadastro, Entrar, etapas 2 e 3 e senha
   nova) seguem a entrada das contas do Google: botão de ícone no alto (X volta às boas-vindas, a seta à etapa
   anterior), o símbolo, o título 24/32 centrado, campos contornados do M3 e o botão preenchido, desligado até os campos
-  estarem preenchidos; as de código seguem as telas de verificação do Google (§ 1.1). Pela folha, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
+  estarem preenchidos; as de código seguem as telas de verificação do Google (§ 1.1). Pelo painel, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
 - Continuar com o Google: o Credential Manager (`androidx.credentials` com o `GetSignInWithGoogleOption`, em
   `CredentialManagerGoogleSignIn`) usa como `serverClientId` o `google.client_id` das opções e devolve o ID token, que
   vai para `POST /api/app/auth/google`. `confirm` abre por cima (com o X) a tela da senha da conta e repete a chamada com `password`;
@@ -235,7 +235,7 @@ assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um clien
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
 9+, só celular, retrato, claro e escuro, mesmas telas e regras do iPhone, no layout do app web com a gaveta lateral no
 estilo do app do Claude desde 16/12/2026 (1.4.0; os papéis de `palette.css`, Google Sans Flex, Material Symbols do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
-Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
+Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), com Plano e cobrança só como a página do site; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
 tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`) e, desde 16/12/2026, também no GitHub
 Actions (`android.yml`: testes a cada push e, no disparo manual, AAB assinado enviado ao Play); chave de upload em
 `android/signing/` (fora do git) e no secret do ambiente `google-play` do GitHub. Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo

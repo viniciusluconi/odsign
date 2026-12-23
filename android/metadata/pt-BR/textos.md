@@ -40,7 +40,7 @@ DOCUMENTO ASSINADO COM VALIDADE
 
 SEGURANÇA
 • Entre no próprio app com e-mail e senha ou Google
-• Verificação em duas etapas por app autenticador, se você ativar
+• Verificação em duas etapas pelo app autenticador ou pelo WhatsApp, se você ativar
 • Bloqueio com a biometria ou o bloqueio de tela
 • Nenhum rastreamento e nenhuma publicidade
 

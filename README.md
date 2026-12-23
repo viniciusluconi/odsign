@@ -5,14 +5,14 @@ de cada signatário (link, assinatura na tela, código por e-mail, SMS ou WhatsA
 trilha de assinaturas no PDF final, carimbo do tempo e selo eletrônico ICP-Brasil da operadora e verificação pública.
 Contas com usuários, modelos, contatos, envio em massa e relatórios; API REST v1 com webhooks e aplicativos conectados
 (OAuth 2.0); Superadmin multi-conta com planos, cobrança (Asaas) e WhatsApp e SMS da
-plataforma; site, central de ajuda e app do iPhone. Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4,
+plataforma; apps do iPhone e do Android. O site e a central de ajuda ficam fora deste repositório. Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4,
 PHP 8.5 e PostgreSQL 19.
 
 Funcionamento e fluxos especificados a partir de engenharia reversa observacional do DocuSign (conta própria) — **código 100% próprio**, sem marca, textos ou chamadas à API da referência.
 
 - Regras para agentes e índice da documentação: [CLAUDE.md](CLAUDE.md)
 - Instalação: [docs/instalacao.md](docs/instalacao.md) · Backup: [docs/backup.md](docs/backup.md)
-- Estado da produção e pendências: [docs/pendencias.md](docs/pendencias.md)
+- Estado da produção e pendências: [docs/pendencias.md](docs/pendencias.md) · Decisões de produto: [docs/decisoes.md](docs/decisoes.md)
 - Superadmin: [docs/superadmin.md](docs/superadmin.md) · Integrações: [docs/integracoes.md](docs/integracoes.md) · API: [docs/openapi.yaml](docs/openapi.yaml)
 - Design system: [docs/design-system.md](docs/design-system.md)
 
@@ -22,26 +22,29 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 |---|---|
 | `odsign.com.br` | site público e referência da API (`/ajuda/api`), hospedados separadamente |
 | `ajuda.odsign.com.br` | central de ajuda (central "odsign" do Libredesk deste servidor, pelo nginx do host) |
-| `app.odsign.com.br` | app, login, assinatura, verificação e API |
+| `app.odsign.com.br` | app, login, assinatura, links curtos e API |
+| `verificar.odsign.com.br` | verificação pública dos documentos (`routes/verify.php`) |
 
 ## Serviços (docker-compose.yml)
 
 `app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (filas `default` e `slow`: e-mails, envios, webhooks e
-provas), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, na produção,
-`caddy` (`docker-compose.override.yml`). `mailpit` e `s3` são de desenvolvimento. Os agentes do host (redeploy, host e
-backup) ficam em `scripts/` e são instalados pelo systemd (`docs/instalacao.md`).
+provas), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, com o WhatsApp por QR Code, `waha` (profile `waha`). Na
+produção (`docker-compose.override.yml`), o nginx do servidor termina o TLS e encaminha ao `waf`; `caddy` (profile `caddy`,
+para um servidor só do ODSign) e `vite` (profile `hmr`) ficam desligados. `mailpit` e `s3` são de desenvolvimento
+(`docker-compose.dev.yml`). Os agentes do host (redeploy, host e backup) ficam em `scripts/` e são instalados pelo systemd
+(`docs/instalacao.md`).
 
 ## Estrutura
 
 ```text
-app/Services        EnvelopeService, SigningService, CompletionService, Pdf/, Proofs/, Billing/ (Asaas), Auth/, OAuth/,
-                    WhatsApp/, Sms/, Mail/, Notifications/, Site/, Docs/
-app/Http/Controllers  app, assinatura pública, Superadmin/, Api/ (v1), Mobile/ (app do iPhone), Site/, Docs/
-resources/js        Pages/ (Inertia), Components/ui (design system), Layouts/, lib/, site/ (scripts do site)
-resources/views     site/, docs/, mail/, pdf/ (Blade)
-resources/docs      artigos da central de ajuda
+app/Services        EnvelopeService, SigningService, CompletionService, Pdf/, Proofs/, Billing/ (Asaas), Auth/, Firebase/,
+                    OAuth/, WhatsApp/, Sms/, Mail/, Notifications/, Ai/, Docs/ (contrato da API)
+app/Http/Controllers  app, assinatura pública, Superadmin/, Api/ (v1 e API pública do site), Mobile/ (apps do celular), OAuth/
+resources/js        Pages/ (Inertia), Components/ui (design system), Layouts/, icons/, lib/
+resources/views     mail/, pdf/ (Blade)
 ios/                app do iPhone (SwiftUI) e o núcleo ODSignCore
-tests/Feature       fluxo completo, segurança/multi-tenant, Superadmin, cobrança, site e API
+android/            app do Android (Compose) e o núcleo espelho dele
+tests/Feature       fluxo completo, segurança/multi-tenant, Superadmin, cobrança, apps e API
 tests/Browser       fluxo de assinatura e leitor do documento num Chrome de verdade (npm run e2e)
 ```
 

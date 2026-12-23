@@ -1,12 +1,11 @@
 # Design system do ODSign
 
-Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) e o app do Android usam o
+Desde 04/12/2026 o app web (app, Superadmin, assinatura e páginas públicas) usa o
 **Material Design 3** (https://m3.material.io) espelhado nos componentes do **console do Firebase**
 (`console.firebase.google.com`, medido em 04/12/2026 no projeto `odsign-76992` e conferido de novo, componente por
 componente, em 08/12/2026). Quando os dois diferem, vale o console do Firebase; onde ele não tem o componente ou ainda usa o
-do Material 2, vale o M3 oficial (Angular Material e Material Web). Do design anterior (preset shadcn-vue
-Luma, Inter, Lucide) fica **só o `--primary`**, o ultramar `#2f4be3`: desde 08/12/2026 as outras cores do app web também
-são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Desde 16/12/2026 os apps do
+do Material 2, vale o M3 oficial (Angular Material e Material Web). O `--primary` é o ultramar do logotipo, `#2f4be3`; as
+outras cores são os papéis de cor do M3 (`resources/css/palette.css`, claro e escuro; seção Cores). Desde 16/12/2026 os apps do
 iPhone e do Android seguem o layout e as cores do app web, com uma gaveta lateral no estilo do app do Claude (seção Apps
 do celular). Formas, tipografia, elevação, estados, componentes, layout e ícones seguem as tabelas abaixo.
 
@@ -24,7 +23,7 @@ ink-1 é o texto (preto a 90%, aqui `--on-surface`) e ink-2 o secundário (preto
 |---|---|---|
 | Fonte | Google Sans (títulos, navegação, botões) e Roboto (corpo); ícones Google Symbols 20/24 | **HubSpot Sans** (16/12/2026, licença assumida pelo dono; antes, a Google Sans Flex) em tudo; **Material Symbols Outlined** (Apache 2.0) |
 | Fundo da página | canvas `#fafafa`, cartões brancos | `--canvas` (neutro claro da paleta) e `--surface` (cartão) |
-| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 36 em pílula (36 px desde 16/12/2026; 32 de 12 a 16/12/2026 e 38 de 09 a 12/12/2026, medidas do dono), `6px 14px`, ícone 24 + 8 de espaço (12/12/2026; antes, 20 + 16), 14/20 500 em ink-2, 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 38 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 38 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
+| Menu lateral | 256 px, branco sem borda, `0 8px`; itens 240 × 36 em pílula (36 px desde 16/12/2026; 32 de 12 a 16/12/2026 e 38 de 09 a 12/12/2026, medidas do dono), `6px 14px`, ícone 24 + 8 de espaço (12/12/2026; antes, 20 + 16), 14/20 400 em ink-2 (500 até 12/12/2026), 1 px entre eles; mouse e página atual em neutro a 4%; grupo com o `chevron_right` (que não gira) e o submenu ao lado, num painel de 236 px, raio 16, elevação 1 (os itens dele seguem o menu, 36 px); divisórias de 1 px entre blocos; embaixo, a faixa de 48 px com o recolher (`chevron_left`). Recolhido: 68 px, itens 52 × 36 | `.ods-nav-item`, `UiNavGroup`, `.ods-nav-flyout` |
 | Barra superior | 54 px (desde 09/12/2026, medida do dono; 48 no Firebase), `0 24px`; seletor do projeto 14/20 500 com o `arrow_drop_down` de 24; à direita, botões de ícone de 40 (no Firebase, numa coluna de 56 px; no ODSign, na própria barra desde 04/12/2026) e o avatar no fim | `.ods-topbar`, `.ods-topbar-actions` |
 | Título da página | 32/38 500, com 24 px até a barra superior (16 no celular, 08/12/2026; no Firebase, 4) e 8 até as abas; 32 px de respiro lateral (24 até 08/12/2026; 16 no celular) | `UiPageHeader`, `.ods-page-title` |
 | Abas | 40 px, `0 16px`, 14/20 500 com 0,25 px entre as letras; ativa no primary com o indicador de 3 px arredondado em cima; divisória de 1 px (`--outline-control`) embaixo de toda a faixa, a partir do texto da primeira aba; só o texto, sem ícone, e com o mouse só a cor dele (08/12/2026); conteúdo 40 px abaixo; as da página sempre na linha toda do conteúdo, acima das colunas (08/12/2026) | `UiPageTabs` e `UiTabs` (o mesmo desenho) |
@@ -74,14 +73,14 @@ Firebase:
 | field | 16/20 | 400 | texto dentro dos campos |
 | field-label | 13/20 | 400 | rótulo dos campos e das propriedades |
 | body-small | 12/16 | 400 | legendas, ajuda dos campos |
-| label-large | 14/20 | 500 | botões, abas, itens do menu lateral |
+| label-large | 14/20 | 500 | botões e abas; no peso 400, os itens do menu lateral e dos menus suspensos |
 | label-medium | 12/16 | 500 | cabeçalho de tabela, selos |
 | label-small | 11/16 | 500 | contadores |
 
 No Tailwind (`theme.css`) a escala substitui a padrão: `text-xs` 12/16, `text-sm` 14/20, `text-base` 16/24, `text-lg`
 18/24, `text-xl` 20/28, `text-2xl` 24/32, `text-3xl` 26/32 (headline do Firebase), `text-4xl` 36/44; `font-semibold` e
-`font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família (a Google
-Sans Flex tem o eixo óptico, que o navegador ajusta sozinho pelo tamanho).
+`font-medium` saem em 500 (o M3 não usa 600 em texto) e `font-bold` em 600. `font-display` é a mesma família, a HubSpot
+Sans, nos cortes Book (400) e Medium (500).
 
 **Forma (shape scale do M3).** `--shape-xs` 4 px (campos, dicas, avisos rápidos), `--shape-sm` 8 px (chips,
 cartões de escolha, blocos de resumo), `--shape-md` 12 px (cartões, avisos, busca das listas), `--shape-lg` 16 px (janelas,
@@ -126,12 +125,12 @@ no menu do perfil, no computador e no celular (sem o botão Ajuda na barra super
 40 com as dicas abaixo; sem a coluna da direita desde 04/12/2026). Sem espaço para tudo (23/12/2026), o nome da empresa encolhe
 antes da busca, que nunca fica com menos de 216 px, e o Indique e ganhe fica só com o ícone. As notificações abrem numa folha encaixada à direita,
 abaixo da barra (`NotificationBell`, 08/12/2026): a partir de 1696 px ela empurra o conteúdo (416 a 544 px, conforme a
-janela; a barra de seleção acompanha), que continua com a largura de computador das tabelas; entre 640
+janela; a barra de ações em lote, `UiBulkBar`, flutua no pé e acompanha), que continua com a largura de computador das tabelas; entre 640
 e 1695 px fica por cima, com a elevação 3; no celular, ocupa a tela. Os avisos são cartões contornados no canvas, e o sino
 aberto fica no primary-container. O menu
-lateral tem, de cima para baixo: logotipo (28 px de altura no app, 08/12/2026), **Enviar documento** (botão preenchido do app, com o ícone Send preenchido, `SendFilled`, antes do texto, como nos outros botões Enviar documento e no Enviar para assinatura e Enviar correções de Preparar, 12/12/2026; o mesmo ícone sozinho no recolhido; com a IA disponível, abre a janela das duas formas), os itens
-(Início, Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos, Relatórios; 36 px em pílula (32 e raio 16 de 12 a 16/12/2026), `6px 14px`, ícone de 24 (12/12/2026; 20 antes) a 8 px do texto, o de Envelopes com 1 px de folga de cada lado na mesma caixa (uns 17 px de largura), porque o envelope dos Material Symbols é mais largo,
-14/20 500 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
+lateral tem, de cima para baixo: logotipo (32 px de altura no app, 12/12/2026), **Enviar documento** (botão preenchido do app, com o ícone Send preenchido, `SendFilled`, antes do texto, como nos outros botões Enviar documento e no Enviar para assinatura e Enviar correções de Preparar, 12/12/2026; o mesmo ícone sozinho no recolhido; cria o envelope e abre Preparar, sem janela), os itens
+(Início, Envelopes com as situações e as pastas, Aceite via WhatsApp, Plano e cobrança para o administrador, Modelos, Contatos, Relatórios; 36 px em pílula (32 e raio 16 de 12 a 16/12/2026), `6px 14px`, ícone de 24 (12/12/2026; 20 antes) a 8 px do texto, o de Envelopes com 1 px de folga de cada lado na mesma caixa (uns 17 px de largura), porque o envelope dos Material Symbols é mais largo,
+14/20 400 em on-surface-variant; o da página atual com on-surface a 4%), divisórias de 1 px entre blocos, o rodapé da área
 (no app, **Configurações** no pé do menu, acima de uma linha e do plano, 12/12/2026, no lugar do fim da lista; abaixo dela, só para o administrador, o plano da conta com os envelopes por mês e **Alterar**, que leva a Plano e cobrança, 08/12/2026, escondido no recolhido; no Superadmin, a versão) e a faixa de 48 px com o botão de recolher. Envelopes, com as situações e as pastas, abre a lista no próprio menu (12/12/2026; recolhido, o painel ao lado), e
 Configurações abre o submenu ao lado do menu (`UiNavGroup`, `.ods-nav-flyout`) ao passar o mouse e o
 fecha ao sair, sem ação no clique (08/12/2026); o clique em Envelopes só abre e fecha a lista dele no menu, sem levar a uma página (`inline`, sem o fundo no botão enquanto aberta; 12/12/2026); no toque, o botão abre e fecha, e pelo teclado também (→ abre e entra nele, ↑ ↓ Home e End andam, ← e Esc fecham e devolvem o foco ao botão); na gaveta do celular, abrem na própria
@@ -168,8 +167,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `UiCheckbox`, `UiRadio`, `UiSwitch` | caixa 18 px raio 2 com borda de 2 px em on-surface-variant, marcada no primary; opção 20 px; interruptor do M3 52 × 32 com a bolinha de 16 (24 ligada, com o `check`); camada de estado de 40 px redonda |
 | `.ods-choice-card` | cartão de escolha do Firebase (raio 8, `16px 20px`, com ícone e descrição desde 09/12/2026; escolhido no primary com o fundo a 8%; indisponível esmaecido): categoria, forma de pagamento, imagem ou desenho. Em grade, `.ods-choice-grid` |
 | `.ods-metric-panel` | cartão de métricas do Firebase: cabeçalho com a legenda, os números do período e o gráfico com eixo e datas (Relatórios › Utilização) |
-| `.ods-howto-step` | bloco no primary a 10% (raio 12, 24 px), com o ícone de 24 num círculo cheio de 48 e o texto centrado: os passos do Como funciona do Aceite via WhatsApp (título 16/24 e texto 14/20) |
-| `.ods-stat-tile` | os números de Relatórios (12/12/2026, no lugar do `StatCard`): bloco no primary a 10% (raio 12, 24 px, 16 no celular), alinhado à esquerda, com o ícone de 28 no primary, sem fundo, na linha do número 26/32 e o nome 14/20 embaixo; os que abrem a lista escurecem a 14% com o mouse |
+| `.ods-feature-card` | cartão de destaque (seção Cartão de destaque, no fim): o Como funciona do Aceite via WhatsApp (`.ods-howto`), os números de Relatórios, a Visão geral e o Acesso rápido do Início e o Incluído em todos os planos |
 | `UiCard`, `.ods-panel` | cartão contornado do Firebase (12, contorno de 1 px, sem sombra), respiro de 24 (16 no celular); cabeçalho com título 16/24 500, a descrição e as ações (`.ods-card-actions`, botões de 36, sem aumentar a altura do cabeçalho); rodapé com as ações à direita. Botão de texto na ponta: o texto, e não a área dele, alinha com a borda do conteúdo. Frase no lugar da lista: `.ods-card-note` |
 | `.ods-section-title` | título de seção dentro de cartão, janela ou painel (16/24 500), a seção separada por uma divisória com 24 px |
 | `.ods-list-item` | linha de lista do M3 nas medidas do Firebase: 56 px, ícone de 20 ou avatar, texto 14/20 (`.ods-list-text`), detalhe 12/16 (`.ods-list-detail`) e o valor à direita (`.ods-list-value`); `--actions` com botões, que no celular descem para baixo do texto; `--top` com três linhas ou mais. Divisórias até a borda: `UiCard :padded="false"` ou, com respiro, `.ods-list--bleed` (também em tabelas) |
@@ -212,10 +210,10 @@ Material Symbols Outlined (FILL 0, GRAD 0 e wght 300 desde 12/12/2026, no lugar 
 20, 24 e 48, licença Apache 2.0 na pasta), extraídos da fonte variável oficial por
 `scripts/icons/material/extract.py`. `node scripts/icons/build.mjs` gera `resources/js/icons/index.ts` (o componente
 escolhe o tamanho óptico pelo `size`), os vetores de 24 dp do Android e, no iPhone, só a marca do WhatsApp. Marcas (WhatsApp, Apple)
-seguem no Bootstrap Icons, e os PDFs também (os e-mails não têm ícones desde 11/12/2026). Tamanhos (08/12/2026): 18 nos botões, chips e links com texto; 20 ao
-lado do texto 14/20 (menu lateral, menus, listas, avisos, busca e resultados) e no botão só de ícone das linhas densas
-(32 px); 24 só nos botões de ícone de 40, nas barras e na seta dos seletores. Nos menus, listas, avisos e busca o Firebase
-usa 24: aqui são 20, o mesmo do menu lateral, porque 24 pesava ao lado do texto de 14. 16 só ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
+seguem no Bootstrap Icons, e os PDFs também (os e-mails não têm ícones desde 11/12/2026). Tamanhos: 18 nos botões, chips e links com texto; 20 ao
+lado do texto 14/20 (menus, listas, avisos e resultados da busca) e no botão só de ícone das linhas densas
+(32 px); 24 no menu lateral e na lupa das buscas (12/12/2026), nos botões de ícone de 40, nas barras e na seta dos seletores.
+Nos menus, listas e avisos o Firebase usa 24: aqui são 20, porque 24 pesava ao lado do texto de 14. 16 só ao lado de texto 12/16; 48 nos estados vazios, com o desenho próprio de 48 (`grandes` em `map.json`).
 
 ## Apps do celular
 
@@ -366,10 +364,10 @@ E-mails: um único layout em `resources/views/mail/envelope.blade.php` + versão
 ## Marca
 
 Marca (identidade visual v2, `docs/identidade-visual`): o nome se escreve sempre **ODSign** (O e D maiúsculos; nunca
-"OdSign"), e os textos do site e da ajuda passam por `SiteKit::brand`, que troca pelo nome de Configurações gerais;
+"OdSign"); o nome de Configurações gerais entra nos textos por `App\Support\Brand`;
 logotipos oficiais em `public/brand` (nunca redesenhar com a fonte): `AppLogo` usa a horizontal em cor nos fundos claros,
 a negativa nos escuros, só o símbolo onde `name=""` (menu recolhido e barra superior do celular, também no Superadmin) e a
-horizontal oficial com selo no Superadmin, com a versão negativa no escuro. O site usa `<x-site.logo>`. Favicon SVG,
+horizontal oficial com selo no Superadmin, com a versão negativa no escuro. Favicon SVG,
 ícones instaláveis e manifesto ficam em `public/`, com o Ultramar na cor do tema. Logotipo/favicon enviados em Superadmin
 › Configurações gerais substituem os oficiais. As formas das telas são as do Material 3 (seção Tokens); nos e-mails, todo
 objeto arredondado tem o mesmo raio nos quatro cantos (cartão 8, botão e caixas 6, desde 11/12/2026; o logotipo leva

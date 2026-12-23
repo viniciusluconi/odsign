@@ -25,8 +25,8 @@ decisões: `docs/estrategia-login.md` (fase 2).
 | sem vínculo, e-mail de um usuário que **nunca entrou e sem celular confirmado** (convite, `GoogleLogin::invited`) | vincula e troca a senha por uma aleatória |
 | sem vínculo, e-mail de um usuário que **já entrou** ou **com celular confirmado** (cadastro público que ainda não entrou no app) | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`, só quando ele vale para entrar: `LoginController::smsAllowed`, com `login.sms`, e só no celular que recebeu o código) |
 | sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha e, desde 07/12/2026, sem celular nem código); sem cadastro público ou com `login.google` desligada no padrão global (`GoogleLogin::forNewAccounts`), recusa |
-| e-mail não confirmado pelo Google, Superadmin, bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada, outro Google já vinculado | recusa, com a mensagem na tela de entrada (as mesmas do login com senha) e nenhuma sessão |
-| login aberto pelo app do iPhone (`AppLogins`) | o botão não aparece e o endereço direto `/google` volta ao login, sem ir ao Google |
+| e-mail não confirmado pelo Google, bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada, outro Google já vinculado | recusa, com a mensagem na tela de entrada (as mesmas do login com senha) e nenhuma sessão |
+| login aberto pelo navegador a partir de uma versão antiga do app do iPhone (`AppLogins`; hoje os apps entram com o Google nas próprias telas, `docs/modulos/app-login.md`) | o botão não aparece e o endereço direto `/google` volta ao login, sem ir ao Google |
 
 A confirmação de conta já usada barra o "pré-sequestro" (alguém cria a conta antes com o e-mail de outra pessoa: o
 cadastro público não confirma o e-mail) e o domínio de empresa comprado por outra pessoa (mesmo e-mail, outro `sub`).
@@ -38,15 +38,14 @@ Google ligado à conta no meio tempo (`GoogleLogin::OTHER_GOOGLE`) e este Google
 (nem a senha do convite), quando o banco recusa o vínculo. No convite, o retorno que perde a corrida decide de novo pelo
 vínculo gravado (`resolve` tenta uma vez). No cadastro, a conta nasce sem o vínculo. Nunca vira erro 500.
 
-**Cadastro pelo Google vencido:** a sessão `signup.google` vale 30 minutos. Se ela vence depois dos dados, com a senha
-aleatória já gravada (marca `signup.google_password` na sessão), o código não cria a conta: o cadastro volta aos dados
-com "A confirmação do Google expirou. Crie uma senha para concluir o cadastro." e não vincula.
+**Cadastro pelo Google vencido:** a sessão `signup.google` vale 30 minutos. Vencida, o cadastro segue como o do e-mail: pede
+uma senha e o código por e-mail, e a conta nasce sem o vínculo com o Google.
 
 ## Configuração no Google Cloud
 
 1. **Projeto e cliente OAuth:** no Google Cloud da operadora, em Google Auth Platform › Clients, crie um cliente do tipo
    **Aplicativo da Web** com o URI de redirecionamento autorizado que Superadmin › Integrações › Google mostra
-   (`https://app.odsign.com.br/google/retorno`; com o `secure.` removido em 26/11/2026, troque o antigo `https://secure.odsign.com.br/google/retorno` por este). Não é preciso origem JavaScript (não há script do Google na página).
+   (`https://app.odsign.com.br/google/retorno`). Não é preciso origem JavaScript (não há script do Google na página).
 2. **Branding:** nome **ODSign**, logotipo, e-mail de suporte, página inicial `https://odsign.com.br`, política de
    privacidade `https://odsign.com.br/privacidade`, termos `https://odsign.com.br/termos-de-uso` e domínio autorizado
    `odsign.com.br`, confirmado no Search Console.

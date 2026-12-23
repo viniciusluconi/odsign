@@ -1,5 +1,8 @@
 # Entrar com código por SMS — `login.sms`
 
+> **Desligada na produção em 22/12/2026** (padrão global em Superadmin › Planos › Funcionalidades). O código continua no app e
+> este documento vale para quando ela for ligada.
+
 Funcionalidade da área app (clientes), de base (`FeatureManager::BASE`: faz parte de todo plano; o plano não liga nem
 desliga, mas o padrão global e os ajustes de conta e de usuário valem). No login, **Receber código por SMS** usa o
 e-mail digitado e manda um código de 6 dígitos ao celular **confirmado** da conta desse e-mail. Com o código certo, a
@@ -23,7 +26,7 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 
 - **Não revela quem tem conta**: e-mail inexistente, sem celular, celular não confirmado, Superadmin, usuário
   bloqueado, conta suspensa e funcionalidade desligada recebem a mesma tela e o mesmo erro ao digitar; nada é enviado.
-- **Superadmin nunca** entra por código (só e-mail e senha).
+- **Superadmin nunca** entra por código (só e-mail e senha, Google ou Apple).
 - **"Manter conectado"**: o escolhido no login vale até a entrada. O reenvio da tela do código manda só o e-mail; o
   servidor mantém a escolha do pedido em andamento para o mesmo e-mail (sem pedido anterior, o padrão é ligado).
 - **Reenvio**: o código novo invalida o anterior só depois de aceito pelo provedor; falhas (intervalo, limite, envio)
@@ -38,11 +41,11 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 
 ## Testes
 
-- `tests/Feature/SmsLoginTest.php`: envio ao celular confirmado e entrada no app (com a linha do domínio e o
+- `tests/Feature/SmsLoginTest.php`: envio ao celular confirmado e entrada no app (sem a linha do domínio, com o
   código mascarado no histórico); resposta igual para e-mail desconhecido, sem celular, não confirmado e Superadmin;
   funcionalidade desligada (usuário e conta), bloqueado e conta suspensa; reenvio que mantém o "Manter conectado" e
   invalida o código anterior; tela do código sem pedido e com o pedido vencido; limite por conexão; Superadmin sem
-  recuperação pelo SMS; linha do domínio só quando cabe; botão com o padrão global desligado e os ajustes
+  recuperação pelo SMS; nenhum SMS com a linha do domínio (08/12/2026); botão com o padrão global desligado e os ajustes
   (`test_with_the_global_default_off_the_button_follows_the_overrides`); código enviado ao celular anterior
   (`test_a_code_sent_to_the_previous_phone_does_not_sign_in`).
 - `tests/Feature/LoginMethodsTest.php`: o código entra direto no app.
