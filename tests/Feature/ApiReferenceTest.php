@@ -304,6 +304,7 @@ class ApiReferenceTest extends TestCase
             ['name' => 'Bia', 'phone' => '11987654321', 'channel' => 'whatsapp', 'auth_method' => 'link'],
             ['name' => 'Caio', 'email' => 'caio@teste.test', 'type' => 'cc'], ['name' => 'Davi', 'email' => 'davi@teste.test', 'type' => 'viewer'],
         ]]));
+        $this->travel(6)->minutes(); // um aviso repetido espera uns minutos
         $check('Message', 'reenviar', $api()->postJson('/api/v1/envelopes/'.$full->json('data.id').'/resend'), '');
         $done = $check('Envelope', 'com campos', $create(['fields' => [['recipient_index' => 0, 'type' => 'text', 'page' => 1, 'x' => 72, 'y' => 400, 'required' => '0']], 'recipients' => [['name' => 'Eva', 'email' => 'eva@teste.test', 'auth_method' => 'link']]]))->json('data.id');
         $this->signAs($this->tokenFrom($this->mailsTo('eva@teste.test')->first()));
