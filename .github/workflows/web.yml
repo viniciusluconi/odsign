@@ -54,7 +54,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, pdo_pgsql, bcmath, exif, pcntl, sodium, fileinfo
-          ini-values: memory_limit=1G
+          ini-values: memory_limit=1G, opcache.jit=disable
           coverage: none
           tools: composer:v2
 
@@ -116,7 +116,7 @@ jobs:
         with:
           php-version: '8.5'
           extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
-          ini-values: memory_limit=1G
+          ini-values: memory_limit=1G, opcache.jit=disable
           coverage: none
           tools: composer:v2
 
