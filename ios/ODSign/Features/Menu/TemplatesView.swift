@@ -7,7 +7,6 @@ struct TemplatesView: View {
     @Environment(AppModel.self) private var app
     @State private var list = PagedList<TemplateRow, String>()
     @State private var search = ""
-    @State private var loading = true
     @State private var error: String?
 
     var body: some View {
@@ -20,17 +19,17 @@ struct TemplatesView: View {
                         Task { await load() }
                     }
                 }
-                if loading && items.isEmpty {
-                    LoadingView()
+                if list.isEmpty {
+                    ContentCard {
+                        if search.isEmpty {
+                            EmptyState(symbol: "doc.on.doc", title: "Nenhum modelo ainda", message: "Os modelos criados no site aparecem aqui para usar no iPhone.")
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome ou pela descrição do modelo.")
+                        }
+                    }
                 } else if items.isEmpty {
                     if error == nil {
-                        ContentCard {
-                            if search.isEmpty {
-                                EmptyState(symbol: "doc.on.doc", title: "Nenhum modelo ainda", message: "Os modelos criados no site aparecem aqui para usar no iPhone.")
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome ou pela descrição do modelo.")
-                            }
-                        }
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {
@@ -83,9 +82,9 @@ struct TemplatesView: View {
     private func load(fromTheTop: Bool = false) async {
         let search = search
         list.want(search)
-        loading = true
-        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
-        defer { if list.wanted == search { loading = false } }
+        if !list.answered && !fromTheTop {
+            error = nil
+        }
         do {
             let fetch = { (cursor: String?) in try await app.api.templates(search: search, page: cursor.flatMap(Int.init) ?? 1).slice }
             let first = fromTheTop ? try await fetch(nil) : nil
@@ -96,12 +95,16 @@ struct TemplatesView: View {
             } else if let fresh {
                 list.replace(with: fresh)
             }
-            error = nil
+            if list.wanted == search {
+                error = nil
+            }
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
-            list.fail(search)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(search) {
+                self.error = text
+            }
         }
     }
 
@@ -291,22 +294,93 @@ struct TemplateDetailView: View {
     }
 }
 
+/// O que está sendo preenchido em Usar modelo e o envio.
+@Observable
+@MainActor
+final class UseTemplateModel {
+    let id: String
+    var template: TemplateDetail?
+    var fills: [TemplateFill] = []
+    var subject = ""
+    var attempted = false
+    var sending = false
+    var error: String?
+    var sent: EnvelopeDetail?
+    @ObservationIgnored private var sendKey = SendKey<TemplateUse>()
+
+    init(id: String) {
+        self.id = id
+    }
+
+    func problems(_ capabilities: Capabilities?) -> [String] {
+        guard attempted else { return [] }
+        var list: [String] = []
+        if subject.trimmingCharacters(in: .whitespaces).isEmpty {
+            list.append("Dê um assunto ao envelope.")
+        }
+        return list + fills.flatMap { $0.problems(capabilities: capabilities) }
+    }
+
+    func load(_ app: AppModel) async {
+        do {
+            let detail = try await app.api.template(id: id)
+            template = detail
+            subject = PlainText.limited(detail.subject ?? detail.name, to: PlainText.subject)
+            fills = detail.fills(capabilities: app.me?.capabilities)
+            error = nil
+        } catch {
+            self.error = app.message(for: error)
+        }
+    }
+
+    /// Enviar outro documento: o formulário do modelo de novo.
+    func another(_ capabilities: Capabilities?) {
+        sent = nil
+        // Outro documento é outro envio: com a chave de antes, o servidor devolveria o envelope que já saiu.
+        sendKey = SendKey()
+        attempted = false
+        if let template {
+            fills = template.fills(capabilities: capabilities)
+        }
+    }
+
+    func send(_ app: AppModel) async {
+        attempted = true
+        error = nil
+        guard !sending, let template, problems(app.me?.capabilities).isEmpty else { return }
+        sending = true
+        do {
+            let text = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+            let use = TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text)
+            sent = try await app.api.useTemplate(id: template.id, use, key: sendKey.key(for: use))
+            // Saiu: o que vem agora é só atualizar os contadores, e a pessoa já pode enviar outro.
+            sending = false
+            // Saiu da página no meio do envio: a pessoa fica sabendo como terminou.
+            if app.path.last != .useTemplate(id) {
+                app.show(message: "Envelope enviado.")
+            }
+            app.sentCount += 1
+            await app.refreshSummary()
+            await app.loadHome()
+        } catch {
+            sending = false
+            let text = app.sendingMessage(for: error)
+            self.error = text
+            if app.path.last != .useTemplate(id) {
+                app.toast = Toast(message: text, isError: true)
+            }
+        }
+    }
+}
+
 /// Usar modelo: para cada papel, o nome, a forma de envio e o e-mail ou o celular; Enviar manda o envelope e mostra a
 /// confirmação.
 struct UseTemplateView: View {
     @Environment(AppModel.self) private var app
-    let id: String
-    @State private var template: TemplateDetail?
-    @State private var fills: [TemplateFill] = []
-    @State private var subject = ""
-    @State private var attempted = false
-    @State private var sending = false
-    @State private var error: String?
-    @State private var sent: EnvelopeDetail?
-    @State private var sendKey = SendKey<TemplateUse>()
+    @State private var model: UseTemplateModel
 
     init(id: String) {
-        self.id = id
+        _model = State(initialValue: UseTemplateModel(id: id))
     }
 
     private var capabilities: Capabilities? { app.me?.capabilities }
@@ -316,30 +390,17 @@ struct UseTemplateView: View {
     }
 
     /// O modelo só com o documento, sem papéis: quem recebe é dito aqui, como em Preparar.
-    private var choosesPeople: Bool { template?.recipients.isEmpty ?? false }
+    private var choosesPeople: Bool { model.template?.recipients.isEmpty ?? false }
 
-    private var problems: [String] {
-        guard attempted else { return [] }
-        var list: [String] = []
-        if subject.trimmingCharacters(in: .whitespaces).isEmpty {
-            list.append("Dê um assunto ao envelope.")
-        }
-        return list + fills.flatMap { $0.problems(capabilities: capabilities) }
-    }
+    private var problems: [String] { model.problems(capabilities) }
 
     var body: some View {
         Group {
-            if let sent {
+            if let sent = model.sent {
                 SentView(detail: sent) {
                     app.open(.envelope(sent.id))
                 } onNew: {
-                    self.sent = nil
-                    // Outro documento é outro envio: com a chave de antes, o servidor devolveria o envelope que já saiu.
-                    sendKey = SendKey()
-                    attempted = false
-                    if let template {
-                        fills = template.fills(capabilities: capabilities)
-                    }
+                    model.another(capabilities)
                 } onClose: {
                     app.goBack()
                     app.goBack()
@@ -349,33 +410,34 @@ struct UseTemplateView: View {
             }
         }
         .task {
-            if template == nil {
-                await load()
+            if model.template == nil {
+                await model.load(app)
             }
         }
-        .sensoryFeedback(.success, trigger: sent?.id)
+        .sensoryFeedback(.success, trigger: model.sent?.id)
         .workspacePage()
     }
 
     private var form: some View {
-        ScrollView {
+        @Bindable var model = model
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader("Usar modelo", description: template.map { "\($0.name): diga quem \(choosesPeople ? "recebe" : "fica em cada papel")." })
+                PageHeader("Usar modelo", description: model.template.map { "\($0.name): diga quem \(choosesPeople ? "recebe" : "fica em cada papel")." })
                 if !problems.isEmpty {
                     Callout(problems.joined(separator: "\n"), title: "Antes de enviar")
                         .accessibilityIdentifier("use-template-problems")
                 }
-                if let error {
+                if let error = model.error {
                     Callout(error)
                 }
-                if template == nil {
+                if model.template == nil {
                     LoadingView()
                 } else {
-                    ForEach($fills) { $fill in
+                    ForEach($model.fills) { $fill in
                         ContentCard(fill.role, trailing: {
-                            if choosesPeople && fills.count > 1 {
+                            if choosesPeople && model.fills.count > 1 {
                                 IconButton("trash", label: "Remover destinatário", identifier: "use-remove-\(fill.id)") {
-                                    fills.removeAll { $0.id == fill.id }
+                                    model.fills.removeAll { $0.id == fill.id }
                                 }
                             }
                         }, content: {
@@ -389,14 +451,14 @@ struct UseTemplateView: View {
                                 if fill.channel == .email {
                                     OutlinedField("E-mail", text: $fill.email, keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "use-email-\(fill.id)")
                                 } else {
-                                    OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
+                                    OutlinedField("Celular com DDD", text: Binding(get: { fill.phone }, set: { fill.phone = PhoneNumber.typing($0, previous: fill.phone) }), supporting: "O convite vai pelo \(fill.channel.label).", keyboard: .phonePad, content: .telephoneNumber, identifier: "use-phone-\(fill.id)")
                                 }
                             }
                         })
                     }
-                    if choosesPeople && fills.count < TemplateFill.limit {
+                    if choosesPeople && model.fills.count < TemplateFill.limit {
                         Button {
-                            fills.append(TemplateFill(person: (fills.map(\.id).max() ?? 0) + 1, capabilities: capabilities))
+                            model.fills.append(TemplateFill(person: (model.fills.map(\.id).max() ?? 0) + 1, capabilities: capabilities))
                         } label: {
                             ButtonLabel("Adicionar destinatário", symbol: "person.badge.plus")
                         }
@@ -404,15 +466,15 @@ struct UseTemplateView: View {
                         .accessibilityIdentifier("use-add-person")
                     }
                     ContentCard("Mensagem") {
-                        OutlinedField("Assunto", text: Binding(get: { subject }, set: { subject = PlainText.limited($0, to: PlainText.subject) }), supporting: "\(PlainText.count(subject))/100", identifier: "use-subject")
+                        OutlinedField("Assunto", text: Binding(get: { model.subject }, set: { model.subject = PlainText.limited($0, to: PlainText.subject) }), supporting: "\(PlainText.count(model.subject))/100", identifier: "use-subject")
                     }
                     Button {
-                        Task { await send() }
+                        Task { await model.send(app) }
                     } label: {
-                        ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: sending)
+                        ButtonLabel("Enviar para assinatura", symbol: "paperplane.fill", loading: model.sending)
                     }
                     .pill(.filled, fullWidth: true)
-                    .disabled(sending)
+                    .disabled(model.sending)
                     .accessibilityIdentifier("use-template-send")
                 }
             }
@@ -421,43 +483,5 @@ struct UseTemplateView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-    }
-
-    private func load() async {
-        do {
-            let detail = try await app.api.template(id: id)
-            template = detail
-            subject = PlainText.limited(detail.subject ?? detail.name, to: PlainText.subject)
-            fills = detail.fills(capabilities: capabilities)
-            error = nil
-        } catch {
-            self.error = app.message(for: error)
-        }
-    }
-
-    private func send() async {
-        attempted = true
-        error = nil
-        guard let template, problems.isEmpty else { return }
-        sending = true
-        defer { sending = false }
-        do {
-            let text = subject.trimmingCharacters(in: .whitespacesAndNewlines)
-            let use = TemplateUse(recipients: fills.map(\.body), subject: text == template.subject ? nil : text)
-            sent = try await app.api.useTemplate(id: template.id, use, key: sendKey.key(for: use))
-            // Saiu da página no meio do envio: a pessoa fica sabendo como terminou.
-            if app.path.last != .useTemplate(id) {
-                app.show(message: "Envelope enviado.")
-            }
-            app.sentCount += 1
-            await app.refreshSummary()
-            await app.loadHome()
-        } catch {
-            let text = app.sendingMessage(for: error)
-            self.error = text
-            if app.path.last != .useTemplate(id) {
-                app.toast = Toast(message: text, isError: true)
-            }
-        }
     }
 }

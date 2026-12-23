@@ -90,6 +90,10 @@ class UrlConnectionTransportTest {
         }
     }
 
+    /** Na rede móvel muito lenta, o sistema passa mais de um minuto sem aceitar dados com o envio andando. */
+    @Test
+    fun aVerySlowNetworkHasTimeToMove() = assertEquals(180_000L, UrlConnectionTransport().stallMillis)
+
     /** Uma rede lenta, que anda aos poucos, não é uma subida parada. */
     @Test
     fun slowUploadThatMovesIsNotCut() {

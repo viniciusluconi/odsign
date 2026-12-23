@@ -17,6 +17,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import br.com.odsign.core.api.NetworkException
 import br.com.odsign.core.domain.EnvelopeFilter
+import br.com.odsign.core.mock.SampleData
+import br.com.odsign.core.models.AppNotification
+import br.com.odsign.core.models.DataEnvelope
+import br.com.odsign.core.models.EnvelopeDetail
+import br.com.odsign.core.models.JsonCoding
+import br.com.odsign.core.models.NotificationAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -222,6 +228,123 @@ class ListsScreenTest : ScreenTest() {
         live(1_000)
         compose.onNode(far).assertIsDisplayed()
         assertTrue("pediu ${server.calls("GET envelopes").size - before} páginas", server.calls("GET envelopes").size - before <= 5)
+    }
+
+    /** Anulado muito abaixo em Em curso: ao voltar, a linha dele não fica na lista, e as outras continuam. */
+    @Test
+    fun anEnvelopeVoidedFarDownLeavesTheListInProgress() {
+        var voided = false
+        val number = 150
+        val server = TestServer(total = 0)
+        fun time(i: Int) = "2026-12-01T%02d:%02d:00+00:00".format(23 - i / 60, 59 - i % 60)
+        server.answer = { request, route ->
+            when {
+                request.method == "GET" && route == "envelopes" -> {
+                    val rows = (1..400).filter { !voided || it != number }
+                    val page = request.query["page"]?.toInt() ?: 1
+                    val data = rows.drop((page - 1) * 20).take(20).joinToString(",") {
+                        """{"id":"${TestServer.envelopeId(it)}","subject":"Envelope $it","status":"sent","status_label":"Em curso","recipients":"Ana","progress":0,"updated_at":"${time(it)}"}"""
+                    }
+                    TestServer.json("""{"data":[$data],"meta":{"page":$page,"per_page":20,"total":${rows.size},"last_page":20}}""")
+                }
+                route == "envelopes/${TestServer.envelopeId(number)}" || route.endsWith("/void") -> {
+                    if (request.method == "POST") voided = true
+                    val sample = SampleData.detail(SAMPLE)!!
+                    val detail = sample.copy(
+                        id = TestServer.envelopeId(number), status = if (voided) "voided" else "sent", updatedAt = java.time.Instant.parse(if (voided) "2026-12-02T10:00:00Z" else "2026-12-01T21:29:00Z"),
+                        permissions = sample.permissions.copy(manage = true, void = !voided, sign = false),
+                    )
+                    TestServer.json(JsonCoding.json.encodeToString(DataEnvelope.serializer(EnvelopeDetail.serializer()), DataEnvelope(detail)))
+                }
+                else -> null
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        compose.runOnIdle { app.showEnvelopes(EnvelopeFilter.WAITING) }
+        waitForTag("row-${TestServer.envelopeId(1)}")
+        fun row(i: Int) = hasTestTag("row-${TestServer.envelopeId(i)}")
+        waitUntil(60_000) { runCatching { compose.onNodeWithTag("envelopes").performScrollToNode(row(170)) }.isSuccess }
+        scrollTo("envelopes", row(number))
+        compose.onNode(row(number)).performClick()
+        waitForTag("envelope")
+        tap("envelope-more")
+        tap("void")
+        waitForTag("void-reason")
+        compose.onNodeWithTag("void-reason").performTextInput("Valor errado")
+        compose.onNodeWithTag("confirm-void").performClick()
+        waitFor("Envelope anulado")
+        waitUntil { !hasTag("void-reason") }
+        val before = server.calls("GET envelopes").size
+        pressBack()
+        waitUntil { server.calls("GET envelopes").size >= before + 5 }
+        live(500)
+        scrollTo("envelopes", row(149))
+        assertFalse("o anulado saiu de Em curso", hasTag("row-${TestServer.envelopeId(number)}"))
+        scrollTo("envelopes", row(151))
+        waitUntil(60_000) { runCatching { compose.onNodeWithTag("envelopes").performScrollToNode(row(201)) }.isSuccess }
+    }
+
+    /** Voltar de um modelo e de um envelope aberto pela busca: a pessoa continua onde estava. Aberta de novo, a busca começa vazia. */
+    @Test
+    fun templatesAndSearchKeepThePlace() {
+        val app = launch(TestServer(latency = 30))
+        waitFor("Visão geral")
+        compose.runOnIdle { app.navigate(Destination.TEMPLATES) }
+        waitForTag("template-modelo-1")
+        scrollToTheEnd("templates", "template-modelo-45")
+        compose.runOnIdle { app.push(Route.Template("modelo-45")) }
+        waitUntil { !hasTag("templates") }
+        compose.runOnIdle { app.back() }
+        waitForTag("templates")
+        live(600)
+        assertTrue("o último modelo continua na tela", hasTag("template-modelo-45"))
+
+        compose.runOnIdle { app.push(Route.Search) }
+        waitForTag("search-field")
+        compose.onNodeWithTag("search-field").performTextInput("Envelope")
+        waitForTag("row-${TestServer.envelopeId(1)}")
+        scrollToTheEnd("search-results", "row-${TestServer.envelopeId(45)}")
+        compose.runOnIdle { app.push(Route.Envelope(SAMPLE)) }
+        waitForTag("envelope")
+        compose.runOnIdle { app.back() }
+        waitForTag("search-results")
+        live(600)
+        assertTrue(hasTag("row-${TestServer.envelopeId(45)}"))
+        compose.runOnIdle { app.back() }
+        compose.runOnIdle { app.push(Route.Search) }
+        waitFor("Pesquise os seus envelopes")
+    }
+
+    /** A exclusão de um aviso muito abaixo falhou: ele volta ao lugar, porque ainda existe. */
+    @Test
+    fun aNotificationThatWasNotDeletedComesBack() {
+        val server = TestServer()
+        val sample = JsonCoding.json.encodeToString(AppNotification.serializer(), SampleData.notifications().first())
+        server.answer = { request, route ->
+            when {
+                request.method == "GET" && route == "notifications" -> {
+                    val page = request.query["cursor"]?.substringBefore("-")?.toInt() ?: 1
+                    val data = ((page - 1) * 20 + 1..page * 20).joinToString(",") { sample.replaceFirst(Regex("\"id\":\\s*\\d+"), "\"id\":$it") }
+                    TestServer.json("""{"data":[$data],"next":"${page + 1}-0","summary":{"unseen":0,"unread":0}}""")
+                }
+                request.method != "GET" && route.startsWith("notifications") -> TestServer.json("""{"message":"Erro"}""", 500)
+                else -> null
+            }
+        }
+        val app = launch(server)
+        waitFor("Visão geral")
+        val model = br.com.odsign.app.ui.notifications.NotificationsModel()
+        var done = false
+        app.launch {
+            model.load(app)
+            repeat(7) { model.pages.loadMore(app) }
+            assertEquals(160, model.items.size)
+            model.apply(NotificationAction.DELETE, listOf(150), app)
+            done = true
+        }
+        waitUntil { done }
+        assertEquals((1..160).toList(), model.items.map { it.id })
     }
 
     /** Trocar de situação, de período ou de página antes de a resposta chegar não é erro. */

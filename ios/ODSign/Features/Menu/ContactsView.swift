@@ -7,7 +7,6 @@ struct ContactsView: View {
     @Environment(AppModel.self) private var app
     @State private var list = PagedList<Contact, String>()
     @State private var search = ""
-    @State private var loading = true
     @State private var error: String?
     @State private var editing: EditingContact?
 
@@ -35,19 +34,19 @@ struct ContactsView: View {
                         Task { await load() }
                     }
                 }
-                if loading && items.isEmpty {
-                    LoadingView()
+                if list.isEmpty {
+                    ContentCard {
+                        if search.isEmpty {
+                            EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
+                                editing = EditingContact(contact: nil)
+                            }
+                        } else {
+                            EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
+                        }
+                    }
                 } else if items.isEmpty {
                     if error == nil {
-                        ContentCard {
-                            if search.isEmpty {
-                                EmptyState(symbol: "person.2", title: "Nenhum contato ainda", message: "Adicione as pessoas com quem você assina com frequência.", actionTitle: "Adicionar contato") {
-                                    editing = EditingContact(contact: nil)
-                                }
-                            } else {
-                                EmptyState(symbol: "magnifyingglass", title: "Nada encontrado para “\(search)”", message: "Busque pelo nome, pelo e-mail ou pela empresa.")
-                            }
-                        }
+                        LoadingView()
                     }
                 } else {
                     ContentCard(padded: false) {
@@ -132,19 +131,23 @@ struct ContactsView: View {
     private func load() async {
         let search = search
         list.want(search)
-        loading = true
-        // A busca de antes termina depois desta começar: só a que a tela quer desliga o carregando.
-        defer { if list.wanted == search { loading = false } }
+        if !list.answered {
+            error = nil
+        }
         do {
             let page = try await app.api.contacts(search: search)
             if Task.isCancelled { return }
             list.first(search, page.slice)
-            error = nil
+            if list.wanted == search {
+                error = nil
+            }
         } catch is CancellationError {
             // Outra busca começou antes desta terminar.
         } catch {
-            list.fail(search)
-            self.error = app.message(for: error)
+            let text = app.message(for: error)
+            if list.fail(search) {
+                self.error = text
+            }
         }
     }
 
@@ -245,7 +248,7 @@ struct ContactEditorView: View {
                     }
                     OutlinedField("Nome", text: $input.name, error: errors["name"], content: .name, capitalization: .words, identifier: "contact-name")
                     OutlinedField("E-mail (opcional)", text: $input.email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "contact-email")
-                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
+                    OutlinedField("Celular com DDD (opcional)", text: Binding(get: { input.phone }, set: { input.phone = PhoneNumber.typing($0, previous: input.phone) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "contact-phone")
                     OutlinedField("CPF ou CNPJ (opcional)", text: $input.taxId, error: errors["tax_id"], keyboard: .numbersAndPunctuation, capitalization: .characters, identifier: "contact-tax-id")
                     OutlinedField("Empresa (opcional)", text: $input.company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "contact-company")
                     if contact != nil {

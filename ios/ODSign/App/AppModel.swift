@@ -138,7 +138,23 @@ final class AppModel {
     @ObservationIgnored private var finishingLogouts = false
     /// O que chegou de fora do app e ainda não pôde abrir (`Arrivals`).
     @ObservationIgnored private var waitingLink: DeepLink?
-    @ObservationIgnored private var waitingFiles: [UploadFile] = []
+    private var waitingFiles: [UploadFile] = []
+
+    /// Os documentos que abrem depois do envelope em montagem.
+    var waitingNotice: String? { Arrivals.waitingNotice(waitingFiles.map(\.filename)) }
+
+    /// Os envelopes abertos neste aparelho e a última mudança de cada um: a linha antiga deles numa lista não vale mais.
+    @ObservationIgnored private var seen: [String: Date] = [:]
+
+    func saw(_ envelope: EnvelopeDetail) {
+        seen[envelope.id] = envelope.updatedAt
+    }
+
+    func isStale(_ row: EnvelopeRow) -> Bool {
+        guard let listed = row.updatedAt, let current = seen[row.id] else { return false }
+        return listed < current
+    }
+
     /// Link ou aviso tocado com um envelope em montagem: Preparar pergunta antes de descartar.
     var linkToConfirm: DeepLink?
     /// O envelope em montagem quando a sessão caiu, com o usuário dele: volta se a mesma pessoa entrar de novo.
@@ -153,6 +169,8 @@ final class AppModel {
     static let lockKey = "appLockEnabled"
     static let sentKey = "sentFromApp"
     static let installedKey = "installedBefore"
+    /// Quem usou o app por último, para o que chega antes de a conta carregar.
+    static let personKey = "lastPerson"
 
     /// `transport` troca a rede de verdade por um servidor falso nos testes, sem as notificações do sistema.
     init(mock: Bool, transport: HTTPTransport? = nil) {
@@ -247,6 +265,7 @@ final class AppModel {
         keychain.save(session.token)
         tokens.set(session.token)
         me = session.data
+        remember(session.data)
         summary = session.data.notifications
         loginError = nil
         state = .signedIn
@@ -316,10 +335,12 @@ final class AppModel {
     /// A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar.
     private func sessionEnded() {
         guard state != .signedOut else { return }
-        if let person = me?.user.id, let open = newEnvelope, [.editing, .sending].contains(open.model.stage) {
+        // Aberto sem rede, a conta não carregou: o que chegou é de quem usou o app por último.
+        let person = me?.user.id ?? UserDefaults.standard.integer(forKey: Self.personKey)
+        if let open = newEnvelope, [.editing, .sending].contains(open.model.stage) {
             keptEnvelope = (person, open)
         }
-        if let person = me?.user.id, !waitingFiles.isEmpty {
+        if !waitingFiles.isEmpty {
             keptFiles = (person, waitingFiles)
             waitingFiles = []
         }
@@ -332,6 +353,7 @@ final class AppModel {
         firebaseSession.saveFirebase(nil)
         tokens.set(nil)
         me = nil
+        seen = [:]
         summary = .zero
         home = nil
         homeError = nil
@@ -357,8 +379,13 @@ final class AppModel {
     func loadMe() async throws {
         let fresh = try await api.me()
         me = fresh
+        remember(fresh)
         summary = fresh.notifications
         await updateBadge()
+    }
+
+    private func remember(_ person: Me) {
+        UserDefaults.standard.set(person.user.id, forKey: Self.personKey)
     }
 
     /// Conta parada e app desatualizado trocam de tela, já com o motivo.
@@ -680,6 +707,11 @@ final class AppModel {
 
     /// Um arquivo do "Compartilhar"/"Abrir com": abre Preparar, entra no envelope que já está aberto ou espera a vez dele.
     func received(_ file: UploadFile) {
+        // Compartilhou de novo o que já está esperando: ele não entra no envelope aberto, que é de outra pessoa.
+        if draftStage != .none, let notice = waitingNotice, waitingFiles.contains(where: { $0.filename == file.filename && $0.data == file.data }) {
+            show(message: notice)
+            return
+        }
         let step = Arrivals.file(session: sessionStage, draft: draftStage, canSend: me?.user.canSend ?? false)
         switch step {
         case .start: startNewEnvelope(files: [file])
