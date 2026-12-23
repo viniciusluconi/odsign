@@ -77,8 +77,9 @@ public enum PhoneNumber {
             return "+" + digits
         }
         // Colou com o 55 na frente (5511987654321): fica no formato nacional, como no site. No campo já com a máscara,
-        // "(55) 99123-4567" é o DDD 55: o dígito a mais é só ignorado, em vez de virar outro número.
-        let masked = input.hasPrefix("(55) ") && input.dropFirst(5).prefix(4).count == 4 && input.dropFirst(5).prefix(4).allSatisfy(\.isASCIIDigit)
+        // "(55) 99123-4567" é o DDD 55: o dígito a mais é só ignorado, em vez de virar outro número. Tecla a tecla, 5511987654321
+        // também passa por essa máscara, mas não como celular: "(55) 1198", ou "(55) 9198" nos DDDs de 91 a 99.
+        let masked = input.range(of: #"^\(55\) 9[0-9][0-8][0-9]"#, options: .regularExpression) != nil
         let d = String((digits.count > 11 && digits.hasPrefix("55") && !masked ? String(digits.dropFirst(2)) : digits).prefix(11))
         switch d.count {
         case 0: return ""

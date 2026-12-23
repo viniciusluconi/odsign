@@ -13,6 +13,13 @@ test('celular com o DDD 55: um dígito a mais é ignorado, e o número colado co
     expect(maskPhoneInput('(55) 11 3333-4444')).toBe('(11) 3333-4444');
 });
 
+test('celular digitado tecla a tecla com o 55 do país na frente: vale o número certo, em qualquer DDD', () => {
+    for (let ddd = 11; ddd <= 99; ddd++) {
+        const typed = [...`55${ddd}987654321`].reduce((field, key) => maskPhoneInput(field + key), '');
+        expect(typed, `DDD ${ddd}`).toBe(`(${ddd}) 98765-4321`);
+    }
+});
+
 test('código de acesso: o teclado do celular não troca a primeira letra por maiúscula', async ({ visit }) => {
     const [link] = await sendEnvelope({ people: [{ access_code: 'casa123' }] });
     const page = await visit(PHONE);

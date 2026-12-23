@@ -6,6 +6,7 @@ use App\Http\Controllers\Mobile\AccountController;
 use App\Mail\EnvelopeNotification;
 use App\Models\ActivityLog;
 use App\Models\ApiToken;
+use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Models\UserDevice;
@@ -158,6 +159,41 @@ class MobileAppApiTest extends TestCase
         Cache::lock('app-send:'.$sender->id.':'.hash('sha256', 'api/app/envelopes '.$busy).':lock', 300)->get();
         $send($busy)->assertStatus(409)->assertJsonPath('message', 'Este envio ainda está em andamento. Espere um pouco e confira em Envelopes.');
         $this->assertSame(5, $envelopes());
+    }
+
+    /** O servidor falha depois de gravar o envio e antes de responder: a nova tentativa recebe o que saiu. Se nada saiu, começa de novo. */
+    public function test_a_failure_after_the_send_never_leads_to_another_envelope(): void
+    {
+        Mail::fake();
+        $token = $this->device(User::factory()->create());
+        $key = (string) Str::uuid();
+        $send = fn () => $this->as($token)->post('/api/app/envelopes', [
+            'subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana Souza', 'email' => 'ana@externo.test']],
+        ], ['Idempotency-Key' => $key]);
+        $fail = null;
+        Envelope::updated(function (Envelope $e) use (&$fail) {
+            if ($fail === 'antes' && $e->wasChanged('subject')) {
+                throw new \RuntimeException('Falha de teste');
+            }
+        });
+        AuditEvent::creating(function (AuditEvent $e) use (&$fail) {
+            if ($fail === 'depois' && $e->action === 'sent') {
+                throw new \RuntimeException('Falha de teste');
+            }
+        });
+
+        $fail = 'antes';
+        $send()->assertStatus(500);
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->count());
+        $fail = 'depois';
+        $send()->assertStatus(500);
+        $envelope = Envelope::withoutGlobalScopes()->sole();
+        $fail = null;
+        $send()->assertOk()->assertJsonPath('data.id', $envelope->id);
+        $this->assertSame(1, Envelope::withoutGlobalScopes()->count());
+        // Quem ficou sem o convite é chamado pela rotina da hora cheia.
+        $this->artisan('envelopes:process-schedules');
+        Mail::assertQueuedCount(1);
     }
 
     public function test_using_a_template_twice_with_the_same_key_sends_one_envelope(): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\SendOnce;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Recipient;
@@ -122,6 +123,7 @@ class EnvelopeController extends Controller
         }
 
         $e = $this->service->createDraft($user);
+        SendOnce::began($request, $e);
         if ($whatsapp) {
             $e->forceFill(['sign_mode' => 'whatsapp'])->save();
         }
