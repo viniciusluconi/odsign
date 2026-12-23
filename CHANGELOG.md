@@ -35,7 +35,7 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 - Excluir apaga também os dados pessoais das outras tabelas; o cadastro guarda a versão dos Termos aceita
 - Superadmin: cada membro da equipe no que é dele, e toda ação registrada sem o valor de senhas e chaves
 - Telas: nada some em 390 px nem com o maior texto, e tudo funciona pelo teclado e pelo leitor de tela
-- Preparar não perde o que foi digitado; listas grandes em páginas, com pesquisa; celular de outro país continua o mesmo
+- Preparar guarda o que foi digitado quando a sessão vence, a internet cai ou o servidor falha; listas grandes em páginas, com pesquisa; celular de outro país continua o mesmo
 - Apps: o envio repetido não cria outro envelope; na API e nos apps, o limite de 30 MB é dito antes
 - Webhooks em fila própria, com o mesmo X-Delivery em todas as tentativas: o servidor de um cliente que não responde só atrasa as entregas dele
 - Servidor: download lento não segura o site, e o log da aplicação é um arquivo por dia, apagado depois de 14
