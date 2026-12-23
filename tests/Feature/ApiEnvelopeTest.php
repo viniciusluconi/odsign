@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\EnvelopeApiController;
+use App\Http\Middleware\CompleteForm;
 use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\Recipient;
@@ -138,6 +139,8 @@ class ApiEnvelopeTest extends TestCase
     {
         $people = collect(range(1, 50))->map(fn (int $i) => ['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'routing_order' => $i]);
         $fields = collect(range(0, EnvelopeApiController::MAX_FIELDS - 1))->map(fn (int $i) => ['recipient_index' => $i % 50, 'type' => $i < 50 ? 'signature' : 'initials', 'page' => 1 + $i % 2, 'x' => 40, 'y' => 40 + $i]);
+        // O PHP da linha de comando lê 1.000 valores por formulário; o do servidor, 10.000 (UploadLimitsTest confere que cabe).
+        $this->withoutMiddleware(CompleteForm::class);
         $api = $this->api(User::factory()->create());
 
         $api->post('/api/v1/envelopes', $this->payload(['signing_order' => '1', 'recipients' => $people->all(), 'fields' => $fields->all()]))
