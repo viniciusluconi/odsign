@@ -119,7 +119,7 @@ function voidAll() {
                     <tbody>
                         <tr v-for="r in rows.data" :key="r.id">
                             <td>{{ r.line }}</td>
-                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
+                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4">
                                 <BatchPeople :people="r.people" />
                                 <!-- Celular: a situação, o erro e o link do envelope embaixo das pessoas (as colunas ficam escondidas). -->
                                 <div class="mt-1 md:hidden">
@@ -128,13 +128,13 @@ function voidAll() {
                                         <UiBadge v-else :tone="rowTone(r)">{{ r.status_label }}</UiBadge>
                                         <UiButton v-if="r.envelope" variant="link" :href="route('envelopes.show', r.envelope.id)">Abrir<span class="sr-only"> o envelope da linha {{ r.line }}</span></UiButton>
                                     </div>
-                                    <p v-if="r.error" class="mt-1 text-xs text-danger-600">{{ r.error }}</p>
+                                    <p v-if="r.error" class="mt-1 text-xs break-words text-danger-600">{{ r.error }}</p>
                                 </div>
                             </td>
-                            <td class="hidden md:table-cell">
+                            <td class="hidden whitespace-nowrap md:table-cell">
                                 <UiStatus v-if="r.envelope" :status="r.envelope.status" :label="r.envelope.status_label" />
                                 <UiBadge v-else :tone="rowTone(r)">{{ r.status_label }}</UiBadge>
-                                <p v-if="r.error" class="mt-1 max-w-sm text-xs text-danger-600">{{ r.error }}</p>
+                                <p v-if="r.error" class="mt-1 w-56 text-xs break-words whitespace-normal text-danger-600 xl:w-96">{{ r.error }}</p>
                             </td>
                             <td class="hidden md:table-cell">
                                 <UiButton v-if="r.envelope" variant="link" :href="route('envelopes.show', r.envelope.id)"><FileText :size="18" aria-hidden="true" />Abrir<span class="sr-only"> o envelope da linha {{ r.line }}</span></UiButton>

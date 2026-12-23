@@ -61,12 +61,13 @@ function detail(r: Reward): string {
             <UiCard title="Seus meses grátis" :padded="rewards.length === 0">
                 <p v-if="!rewards.length" class="text-sm text-on-surface-variant">Nenhum mês grátis ainda. Ele aparece aqui quando uma empresa indicada fizer o primeiro pagamento.</p>
                 <ul v-else class="divide-y divide-outline-variant">
-                    <li v-for="r in rewards" :key="r.id" class="ods-list-item">
-                        <div class="ods-list-text">
+                    <!-- Sem lugar para os dois (celular, texto maior), a situação vai para baixo do texto. -->
+                    <li v-for="r in rewards" :key="r.id" class="ods-list-item flex-wrap gap-y-2">
+                        <div class="ods-list-text basis-56">
                             <p class="font-medium">{{ roleLabel(r) }}</p>
                             <p class="ods-list-detail">{{ detail(r) }} Ganho em {{ formatDate(r.created_at, false) }}.</p>
                         </div>
-                        <UiBadge :tone="STATUS[r.status].tone" class="shrink-0">{{ STATUS[r.status].label }}</UiBadge>
+                        <UiBadge :tone="STATUS[r.status].tone">{{ STATUS[r.status].label }}</UiBadge>
                     </li>
                 </ul>
             </UiCard>

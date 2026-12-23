@@ -5,7 +5,14 @@ import { DESKTOP, PHONE, expect, login, newAccount, test } from './support';
 
 /** iPhone com a barra do Safari: 390 × 664. */
 const SHORT = { ...PHONE, viewport: { width: 390, height: 664 } };
+const LONG_NAMES = [
+    'Associação dos Moradores e Proprietários do Condomínio Residencial Jardim das Acácias de São José dos Campos',
+    'Ana',
+    'Contratodeprestacaodeservicoscontinuadosdeapoiotecnicoeadministrativocomdedicacaoexclusiva',
+];
 
+/** Tamanho do texto da gaveta do celular (0 a 2), guardado no navegador. */
+const textSize = (page: Page, scale: number) => page.evaluate((s) => localStorage.setItem('odsign.escala', String(s)), scale);
 async function open(page: Page, url: string): Promise<void> {
     await page.goto(url);
     await expect(page.locator('main h1')).toBeVisible();
@@ -35,6 +42,41 @@ test('cobrança vencida: o prazo e o Pagar agora ficam no alto da tela, e todas 
         await open(page, '/configuracoes/plano');
         const [track, card] = await page.locator('.ods-feature-card .ods-progress').first().evaluate((bar) => [bar, bar.closest('.ods-feature-card')!].map((e) => getComputedStyle(e).backgroundColor));
         expect(track, theme).not.toBe(card);
+    }
+});
+
+test('preferências de notificação e indicação cabem no celular com qualquer tamanho de texto', async ({ visit }) => {
+    const page = await visit();
+    await enter(page, { rewards: 1 }, '/configuracoes/notificacoes');
+    for (const scale of [0, 1, 2]) {
+        await textSize(page, scale);
+        for (const width of [360, 390]) {
+            await page.setViewportSize({ width, height: 700 });
+            await open(page, '/configuracoes/notificacoes');
+            const past = await page.locator('main .ods-panel').first().evaluate((card) => Math.max(...[...card.querySelectorAll('label')].map((e) => e.getBoundingClientRect().right - card.getBoundingClientRect().right)));
+            expect(past, `${width} px, texto ${scale}`).toBeLessThanOrEqual(0);
+        }
+        await open(page, '/configuracoes/indique-e-ganhe');
+        const text = page.locator('.ods-list-item', { hasText: 'Por indicar uma empresa' }).locator('.ods-list-text');
+        expect(await text.evaluate((e) => e.getBoundingClientRect().width), `indicação, texto ${scale}`).toBeGreaterThan(200);
+    }
+});
+
+test('um nome comprido não tira as outras colunas da tela nem as espreme', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    const { lote } = await enter(page, { user: { name: LONG_NAMES[0] }, contacts: LONG_NAMES, batch: { name: LONG_NAMES[0], error: `O celular ${LONG_NAMES[2]} não é válido: confira o DDD e o número.` } }, '/contatos');
+    for (const url of ['/contatos', '/envios-em-massa', `/envios-em-massa/${lote}`]) {
+        for (const width of [390, 768, 1024, 1366, 1920]) {
+            await page.setViewportSize({ width, height: 800 });
+            await open(page, url);
+            const at = `${url} em ${width} px`;
+            expect(await page.locator('.ods-table-scroll').evaluate((e) => e.scrollWidth - e.clientWidth), at).toBeLessThanOrEqual(0);
+            const name = page.locator('.ods-table tbody').getByText(url === `/envios-em-massa/${lote}` ? 'Pessoa 1' : 'Associação dos Moradores').first();
+            expect(await name.evaluate((e) => e.getBoundingClientRect().width), `nome, ${at}`).toBeGreaterThan(110);
+            // A situação fica numa linha só, e o motivo tem largura para ler.
+            for (const badge of await page.locator('.ods-table .ods-badge:visible').all()) expect((await badge.boundingBox())!.height, `situação, ${at}`).toBeLessThan(30);
+            for (const reason of await page.locator('.ods-table p:visible', { hasText: 'confira o DDD' }).all()) expect((await reason.boundingBox())!.width, `motivo, ${at}`).toBeGreaterThan(200);
+        }
     }
 });
 

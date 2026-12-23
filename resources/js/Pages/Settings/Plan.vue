@@ -358,8 +358,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         </thead>
                         <tbody>
                             <tr v-for="p in visiblePayments" :key="p.id">
-                                <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
-                                    <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:whitespace-normal">{{ p.description ?? '—' }}</p>
+                                <td class="w-full max-w-0">
+                                    <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:break-words sm:whitespace-normal">{{ p.description ?? '—' }}</p>
                                     <!-- Celular e tablet: vencimento e situação abaixo da descrição (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-on-surface-variant md:hidden">
                                         <span class="sm:hidden">Vence em {{ formatDate(p.due_date) }}</span>

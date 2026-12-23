@@ -77,35 +77,33 @@ defineExpose({ openCreate });
                     <template #icon><KeyRound :size="48" /></template>
                     <UiButton variant="secondary" @click="openCreate"><Plus :size="18" />Novo token</UiButton>
                 </UiEmptyState>
-                <div v-else class="relative overflow-x-auto">
-                    <table class="ods-table">
-                        <thead>
-                            <tr>
-                                <th>Nome</th>
-                                <th class="hidden sm:table-cell">Criado em</th>
-                                <th class="hidden sm:table-cell">Último uso</th>
-                                <th class="w-12"><span class="sr-only">Ações</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="t in tokens" :key="t.id">
-                                <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
-                                    <div class="flex items-center gap-3">
-                                        <UiIconAvatar :icon="KeyRound" :color-index="t.id" size="md" />
-                                        <div class="min-w-0">
-                                            <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
-                                            <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
-                                            <p class="text-xs text-on-surface-variant sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
-                                        </div>
+                <table v-else class="ods-table">
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th class="hidden sm:table-cell">Criado em</th>
+                            <th class="hidden sm:table-cell">Último uso</th>
+                            <th class="w-12"><span class="sr-only">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="t in tokens" :key="t.id">
+                            <td class="w-full max-w-0">
+                                <div class="flex items-center gap-3">
+                                    <UiIconAvatar :icon="KeyRound" :color-index="t.id" size="md" />
+                                    <div class="min-w-0">
+                                        <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
+                                        <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
+                                        <p class="text-xs text-on-surface-variant sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
                                     </div>
-                                </td>
-                                <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.created_at, false) }}</td>
-                                <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !t.last_used_at }">{{ lastUse(t) }}</td>
-                                <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Revogar o token ${t.name}`" @click="askRevoke(t)">Revogar</UiButton></td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                </div>
+                            </td>
+                            <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.created_at, false) }}</td>
+                            <td class="hidden whitespace-nowrap sm:table-cell" :class="{ 'text-on-surface-variant': !t.last_used_at }">{{ lastUse(t) }}</td>
+                            <td class="text-right"><UiButton size="sm" variant="ghost" :aria-label="`Revogar o token ${t.name}`" @click="askRevoke(t)">Revogar</UiButton></td>
+                        </tr>
+                    </tbody>
+                </table>
             </UiDataTable>
         </div>
 

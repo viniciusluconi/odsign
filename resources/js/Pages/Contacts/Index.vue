@@ -150,22 +150,23 @@ const empty = computed(() => {
                     <tbody>
                         <tr v-for="c in contacts.data" :key="c.id" :data-selected="selected.includes(c.id) || undefined">
                             <td><UiCheckbox v-model="selected" :value="c.id" :aria-label="`Selecionar ${c.name}`" /></td>
-                            <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                            <!-- O nome fica com o espaço que sobra, e as outras colunas têm um limite: um texto comprido ganha reticências, com o resto na dica, e o ⋮ continua à vista. -->
+                            <td class="w-full max-w-0">
                                 <div class="flex min-w-0 items-center gap-3">
                                     <UiAvatar :name="c.name" :color-index="c.id" size="md" />
                                     <div class="min-w-0">
                                         <!-- O nome abre o cadastro para editar. -->
-                                        <button type="button" class="ods-row-link block max-w-full truncate text-left" @click="open(c)">{{ c.name }}</button>
+                                        <button v-tooltip.truncated="c.name" type="button" class="ods-row-link block max-w-full truncate text-left" @click="open(c)">{{ c.name }}</button>
                                         <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->
                                         <span v-if="c.email" class="block truncate text-xs text-on-surface-variant md:hidden">{{ c.email }}</span>
                                         <span v-if="c.phone" class="block truncate text-xs text-on-surface-variant xl:hidden">{{ formatPhone(c.phone) }}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="hidden md:table-cell">{{ c.email ?? '—' }}</td>
+                            <td class="hidden max-w-56 md:table-cell"><span v-tooltip.truncated="c.email ?? ''" class="block truncate">{{ c.email ?? '—' }}</span></td>
                             <td class="hidden whitespace-nowrap xl:table-cell">{{ c.phone ? formatPhone(c.phone) : '—' }}</td>
                             <td class="hidden whitespace-nowrap min-[1400px]:table-cell">{{ c.tax_id ?? '—' }}</td>
-                            <td class="hidden xl:table-cell">{{ c.company ?? '—' }}</td>
+                            <td class="hidden max-w-48 xl:table-cell"><span v-tooltip.truncated="c.company ?? ''" class="block truncate">{{ c.company ?? '—' }}</span></td>
                             <td>
                                 <UiRowMenu :items="menu(c)" :label="`Ações para ${c.name}`" />
                             </td>

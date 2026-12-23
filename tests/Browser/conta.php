@@ -16,6 +16,7 @@ use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
+use App\Models\FeatureOverride;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Referral;
@@ -23,6 +24,7 @@ use App\Models\ReferralReward;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\FeatureManager;
 use App\Support\Dates;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
@@ -85,6 +87,10 @@ if ($b = $o['batch'] ?? null) {
             'data' => ['people' => [['role' => 'Cliente', 'name' => "Pessoa {$line}", 'email' => "pessoa{$line}@example.com", 'channel' => 'email']]]]);
     }
     $out['lote'] = $batch->id;
+}
+if ($o['rewards'] ?? 0) {
+    FeatureOverride::create(['scope' => 'account', 'scope_id' => $account->id, 'feature_key' => 'referral', 'enabled' => true]);
+    app(FeatureManager::class)->flush();
 }
 for ($i = 1; $i <= ($o['rewards'] ?? 0); $i++) {
     $referred = Account::create(['name' => "Indicada {$i}", 'status' => 'active']);

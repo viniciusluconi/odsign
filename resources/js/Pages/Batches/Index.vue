@@ -74,15 +74,15 @@ onBeforeUnmount(() => clearTimeout(typing));
                     </thead>
                     <tbody>
                         <tr v-for="b in batches.data" :key="b.id">
-                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
+                            <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4">
                                 <Link :href="route('batches.show', b.id)" class="ods-row-link block truncate text-sm font-medium" v-tooltip.truncated="b.name">{{ b.name }}</Link>
                                 <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-variant md:hidden">
                                     <BatchStatus :batch="b" /><span>{{ b.sent }} de {{ b.total }}</span><span>{{ formatDate(b.created_at) }}</span>
                                 </p>
                             </td>
-                            <td class="hidden md:table-cell"><BatchStatus :batch="b" /></td>
-                            <td class="hidden lg:table-cell">
-                                <span v-if="b.user" class="flex items-center gap-3 whitespace-nowrap"><UiAvatar :name="b.user" :src="b.user_avatar_url" :color-index="b.user_id ?? 0" size="md" />{{ b.user }}</span>
+                            <td class="hidden whitespace-nowrap md:table-cell"><BatchStatus :batch="b" /></td>
+                            <td class="hidden max-w-44 lg:table-cell xl:max-w-56">
+                                <span v-if="b.user" class="flex items-center gap-3"><UiAvatar :name="b.user" :src="b.user_avatar_url" :color-index="b.user_id ?? 0" size="md" /><span v-tooltip.truncated="b.user" class="truncate">{{ b.user }}</span></span>
                             </td>
                             <td class="hidden whitespace-nowrap md:table-cell">{{ b.sent }} de {{ b.total }}<span v-if="b.failed" class="block text-xs text-danger-600">{{ b.failed }} com erro</span></td>
                             <td class="hidden whitespace-nowrap md:table-cell"><UiDateCell :value="b.created_at" /></td>

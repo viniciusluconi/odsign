@@ -181,17 +181,17 @@ function send() {
                         <tbody>
                             <tr v-for="r in shownRows" :key="r.line">
                                 <td>{{ r.line }}</td>
-                                <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4 md:w-auto md:max-w-none">
+                                <td class="w-full max-w-0 max-md:pr-6 max-sm:pr-4">
                                     <BatchPeople :people="r.people" />
                                     <p v-if="r.subject" class="truncate text-xs text-on-surface-variant">Assunto: {{ r.subject }}</p>
                                     <!-- Celular: erros e avisos da linha embaixo das pessoas (a coluna Situação fica escondida). -->
-                                    <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant md:hidden">{{ w }}</p>
+                                    <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs break-words text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs break-words text-on-surface-variant md:hidden">{{ w }}</p>
                                 </td>
                                 <td class="hidden md:table-cell">
                                     <UiBadge v-if="!r.errors.length" tone="success">Pronta</UiBadge>
-                                    <ul v-else class="space-y-0.5 text-xs text-danger-600"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
-                                    <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-on-surface-variant">{{ w }}</p>
+                                    <ul v-else class="w-56 space-y-0.5 text-xs break-words text-danger-600 xl:w-96"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
+                                    <p v-for="w in r.warnings" :key="w" class="mt-1 w-56 text-xs break-words text-on-surface-variant xl:w-96">{{ w }}</p>
                                 </td>
                             </tr>
                         </tbody>
