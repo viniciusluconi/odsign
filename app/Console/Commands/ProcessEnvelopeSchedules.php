@@ -13,7 +13,7 @@ use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 
-/** Executado a cada hora: pede de novo a conclusão que não saiu, envia lembretes e avisos de expiração (das 8h às 20h) e expira envelopes vencidos. */
+/** Executado a cada hora: pede de novo a conclusão que não saiu, envia lembretes e avisos de expiração (das 8h às 20h) e expira envelopes vencidos; avisa das correções esquecidas. */
 class ProcessEnvelopeSchedules extends Command
 {
     protected $signature = 'envelopes:process-schedules';
@@ -49,7 +49,9 @@ class ProcessEnvelopeSchedules extends Command
             }
         });
 
-        $this->info("Lembretes: {$this->done['reminded']} · Avisos: {$this->done['warned']} · Expirados: {$this->done['expired']} · Concluídos: {$this->done['completed']}");
+        $forgotten = $alerts->forgottenCorrections(); // só no sino do site, sem tocar no celular
+
+        $this->info("Lembretes: {$this->done['reminded']} · Avisos: {$this->done['warned']} · Expirados: {$this->done['expired']} · Concluídos: {$this->done['completed']} · Correções paradas: {$forgotten}");
 
         return self::SUCCESS;
     }

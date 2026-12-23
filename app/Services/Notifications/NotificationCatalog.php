@@ -59,6 +59,8 @@ class NotificationCatalog
             'label' => 'Prazo acabando', 'description' => 'Quando os destinatários recebem o aviso de que o prazo do envelope está acabando.'],
         'envelope.expired' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Clock', 'tone' => 'warning',
             'label' => 'Envelope expirado', 'description' => 'O prazo acabou sem todas as assinaturas.'],
+        'envelope.correction_waiting' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'FilePen', 'tone' => 'warning',
+            'label' => 'Correção parada', 'description' => 'Quando um envelope seu fica 2 dias em correção. Enquanto as correções não são enviadas, ninguém consegue assinar.'],
         'envelope.voided' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
         'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
@@ -309,6 +311,11 @@ class NotificationCatalog
             'envelope.expired' => [
                 'title' => "{$doc} expirou sem ser concluído",
                 'body' => ($pending ? "Não concluíram: {$pending}. " : '').'Para enviar de novo, faça uma cópia do envelope.',
+                'url' => $envelopeUrl,
+            ],
+            'envelope.correction_waiting' => [
+                'title' => "A correção de {$doc} ainda não foi enviada",
+                'body' => 'Em correção desde '.(Dates::date((string) ($v['since'] ?? '')) ?? '2 dias').'. Até você enviar as correções, ninguém consegue assinar.',
                 'url' => $envelopeUrl,
             ],
             'envelope.voided' => [

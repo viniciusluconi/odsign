@@ -8,7 +8,9 @@ use App\Models\Envelope;
 use App\Models\FeatureOverride;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\FeatureManager;
+use App\Services\Notifications\NotificationCatalog;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -267,5 +269,40 @@ class RemindersTest extends TestCase
         }
         $this->assertCount(0, $this->reminders('um@teste.test'));
         $this->assertCount(1, Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => str_starts_with($m->mailSubject, 'Expira em breve: ')));
+    }
+
+    /** Decisão de 23/12/2026: a correção aberta e esquecida avisa quem enviou no sino, uma vez só e nunca em bando. */
+    public function test_a_forgotten_correction_tells_the_sender_once(): void
+    {
+        $env = $this->sentEnvelope($sender = User::factory()->create(), $this->twoSigners());
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertRedirect();
+        $bell = fn () => UserNotification::where('user_id', $sender->id)->where('type', 'envelope.correction_waiting');
+        $sweep = fn () => $this->artisan('envelopes:process-schedules')->assertSuccessful();
+
+        $this->travel(47)->hours();
+        $sweep();
+        $this->assertSame(0, $bell()->count());
+        $this->travel(2)->hours();
+        foreach (range(1, 4) as $_) {
+            $sweep();
+            $this->travel(1)->days();
+        }
+        $notice = NotificationCatalog::present($bell()->sole());
+        $this->assertSame(['A correção de “Contrato com lembretes” ainda não foi enviada', route('envelopes.show', $env, false)], [$notice['title'], $notice['url']]);
+        $this->assertStringEndsWith('Até você enviar as correções, ninguém consegue assinar.', $notice['body']);
+
+        // A primeira execução encontra meses de correções esquecidas: poucos avisos por dia, e nada das mais antigas que o sino.
+        foreach (range(1, 12) as $i) {
+            $env->replicate(['id'])->forceFill(['subject' => "Antigo {$i}", 'status' => 'correct', 'status_changed_at' => now()->subDays(80 + $i)->addHours(1)])->save();
+        }
+        $sweep();
+        $this->assertSame(['Contrato com lembretes', 'Antigo 1', 'Antigo 2', 'Antigo 3', 'Antigo 4', 'Antigo 5'], $bell()->orderBy('id')->get()->map(fn ($n) => $n->data['envelope'])->all());
+        $sweep();
+        $this->assertSame(6, $bell()->count());
+        // Depois que o sino apaga os avisos velhos, nenhum volta.
+        $this->travel(100)->days();
+        $this->artisan('notifications:prune');
+        $sweep();
+        $this->assertSame(0, $bell()->count());
     }
 }

@@ -7,6 +7,7 @@ use App\Models\EnvelopeBatch;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Services\AuditLogger;
 use App\Services\Mail\MailFailure;
@@ -18,7 +19,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Avisos do ciclo do envelope no sino. Para o remetente: abriu, assinou (enquanto falta alguém), concluiu, recusou,
- * prazo acabando, expirou, anulado por outra pessoa e convite que não chegou, por qualquer canal. Para o usuário da conta
+ * prazo acabando, expirou, correção parada, anulado por outra pessoa e convite que não chegou, por qualquer canal. Para o usuário da conta
  * que é destinatário: documento para você assinar, que sai das não lidas quando a parte dele termina ou quando o
  * envelope encerra. Ações da própria pessoa não geram aviso para ela.
  */
@@ -159,6 +160,37 @@ class EnvelopeAlerts
                 ], 'envelope', $e->id, "action:{$e->id}");
             }
         });
+    }
+
+    /** Dias em correção até quem enviou ser lembrado dela. */
+    public const CORRECTION_DAYS = 2;
+
+    /** Avisos de correção parada por pessoa e por dia: na primeira vez, meses de correções esquecidas não chegam todos juntos. */
+    protected const CORRECTIONS_PER_DAY = 5;
+
+    /**
+     * Varredura (envelopes:process-schedules): em correção ninguém assina, e o envelope não expira nem lembra ninguém. Um aviso por
+     * correção, os das mais recentes antes. As mais velhas que o próprio sino ficam de fora: apagado, o aviso sairia de novo.
+     */
+    public function forgottenCorrections(): int
+    {
+        $count = 0;
+        $old = Envelope::withoutGlobalScopes()->where('is_template', false)->where('status', 'correct')
+            ->whereBetween('status_changed_at', [now()->subDays(NotificationCenter::RETENTION_DAYS), now()->subDays(self::CORRECTION_DAYS)])
+            ->with('sender')->orderByDesc('status_changed_at')->orderBy('id');
+        foreach ($old->lazy(200) as $e) {
+            NotificationCenter::safely(function () use ($e, &$count) {
+                $type = 'envelope.correction_waiting';
+                $sender = $this->sender($e);
+                $key = "correction:{$e->id}:".$e->status_changed_at->getTimestamp();
+                $sent = fn () => UserNotification::where('user_id', $sender->id)->where('type', $type);
+                if ($sender && ! $sent()->where('group_key', $key)->exists() && $sent()->where('created_at', '>=', now()->subDay())->count() < self::CORRECTIONS_PER_DAY) {
+                    $count += $this->center->send($sender, $type, $this->base($e) + ['since' => Dates::local($e->status_changed_at)->toDateString()], 'envelope', $e->id, $key, once: true);
+                }
+            });
+        }
+
+        return $count;
     }
 
     /** @var array<string, class-string<WhatsappMessage|SmsMessage>> */
