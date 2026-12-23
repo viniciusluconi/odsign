@@ -452,9 +452,9 @@ E uma linha nova: `Saber se a conversa pelo WhatsApp está aberta, pelo número 
 
 > 5.4. As fotos, inclusive a selfie, ficam guardadas cifradas, só o remetente e os administradores da conta dele podem vê-las (e cada visualização fica registrada na trilha) e são incluídas nos Anexos de autenticação da trilha de assinaturas do documento assinado, que os participantes do envelope recebem.
 
-**Novo, se o prazo não mudar:** no fim, entra `Elas ficam guardadas enquanto o envelope existir.`
+**Novo, se o dono definir o prazo de 30 dias:** no fim, entra `Elas ficam guardadas enquanto o envelope existir. Quando ele termina sem a assinatura (recusado, anulado ou vencido), são apagadas 30 dias depois, e a trilha continua dizendo que a conferência aconteceu.`
 
-**Novo, se o dono definir um prazo de N dias:** no fim, entra `As fotos guardadas à parte são apagadas N dias depois da conclusão; as que estão no documento assinado continuam nele.`
+**Novo, se o prazo não mudar:** no fim, entra `Elas ficam guardadas enquanto o envelope existir.`
 
 **Motivo:** o texto passa a dizer por quanto tempo as fotos ficam.
 
