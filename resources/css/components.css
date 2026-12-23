@@ -2540,6 +2540,8 @@
     .ods-progress[data-tone='success'] { --progress: var(--success-600); --progress-track: var(--success-100); }
     .ods-progress[data-tone='warning'] { --progress: var(--warning-600); --progress-track: var(--warning-100); }
     .ods-progress[data-tone='danger'] { --progress: var(--danger-600); --progress-track: var(--danger-100); }
+    /* No cartão de destaque, que já é o contêiner do primary, o trilho é a superfície: no tom do cartão, ele sumia. */
+    .ods-feature-card .ods-progress[data-tone='accent'] { --progress-track: var(--surface); }
     /* Contínuo (sem medida, enquanto algo carrega): o trecho da barra corre pelo trilho. Com o movimento reduzido, para. */
     .ods-progress--indeterminate > span {
         width: 40%;

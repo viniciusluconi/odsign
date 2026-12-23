@@ -169,6 +169,56 @@ class PaymentPageTest extends TestCase
         $this->assertTrue($this->page()['order']['can_replace'], 'o Pix em aberto dá lugar a outra forma na hora');
     }
 
+    // ---------------------------------------------------------------- Plano e cobrança
+
+    /** O que Plano e cobrança recebe. @return array<string, mixed> */
+    protected function planPage(): array
+    {
+        return $this->actingAs($this->admin->fresh())->get(route('settings.plan'))->assertOk()->viewData('page')['props'];
+    }
+
+    public function test_an_overdue_charge_shows_the_last_day_to_pay_before_the_suspension(): void
+    {
+        $this->contract($this->admin, 'Team', 'boleto');
+        $this->assertNull($this->planPage()['overdue']);
+        while (! ($overdue = $this->planPage()['overdue'])) {
+            $this->nextDay();
+        }
+        $charge = Payment::where('status', 'overdue')->sole();
+        $this->assertEquals(['count' => 1, 'value' => 29.9, 'due_date' => '2027-01-25', 'last_day' => '2027-02-01', 'invoice_url' => $charge->invoice_url], $overdue);
+
+        // Até o último dia a conta funciona; no seguinte, está suspensa.
+        Carbon::setTestNow('2027-02-01 12:00:00');
+        $this->schedule(['billing:suspend-overdue']);
+        $this->assertSame('active', $this->admin->account->fresh()->status);
+        $this->assertEquals($overdue, $this->planPage()['overdue']);
+        Carbon::setTestNow('2027-02-02 03:00:00');
+        $this->schedule(['billing:suspend-overdue']);
+        $this->assertSame('suspended', $this->admin->account->fresh()->status);
+    }
+
+    public function test_with_the_suspension_off_the_overdue_charge_has_no_last_day(): void
+    {
+        config(['services.asaas.overdue_days' => 0]);
+        $sub = $this->contract($this->admin, 'Team');
+        foreach ([[40, 'overdue', 29.9], [10, 'overdue', 29.9], [70, 'canceled', 29.9]] as [$days, $status, $value]) {
+            Payment::create(['account_id' => $sub->account_id, 'subscription_id' => $sub->id, 'asaas_payment_id' => 'pay_x'.$days, 'value' => $value, 'status' => $status, 'due_date' => Carbon::now()->subDays($days)->toDateString(), 'invoice_url' => 'https://asaas.test/i/pay_x'.$days]);
+        }
+        $overdue = $this->planPage()['overdue'];
+        $this->assertSame([2, '2026-11-12', null, 'https://asaas.test/i/pay_x40'], [$overdue['count'], $overdue['due_date'], $overdue['last_day'], $overdue['invoice_url']], 'a mais antiga');
+    }
+
+    public function test_every_charge_can_be_seen(): void
+    {
+        $sub = $this->contract($this->admin, 'Team');
+        for ($i = 1; $i <= 29; $i++) {
+            Payment::create(['account_id' => $sub->account_id, 'subscription_id' => $sub->id, 'value' => 29.9, 'status' => 'received', 'due_date' => Carbon::now()->subMonths($i)->toDateString(), 'description' => "Mensalidade {$i}"]);
+        }
+        $payments = $this->planPage()['payments'];
+        $this->assertCount(30, $payments);
+        $this->assertSame('Mensalidade 29', end($payments)['description']);
+    }
+
     // ---------------------------------------------------------------- plano que saiu de venda
 
     public function test_an_order_already_made_is_paid_after_the_plan_leaves_the_catalog(): void

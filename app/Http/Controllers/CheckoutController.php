@@ -197,7 +197,8 @@ class CheckoutController extends Controller
             ] : null,
             // Uso do mês: a mesma conta do GET /api/v1/account e da tela de consentimento dos aplicativos.
             'usage' => app(AccountUsage::class)->usage($account),
-            'payments' => $account->payments()->latest('due_date')->limit(12)->get()->map(fn ($p) => [
+            'overdue' => $this->overdue($account),
+            'payments' => $account->payments()->latest('due_date')->latest('id')->get()->map(fn ($p) => [
                 'id' => $p->id,
                 'description' => $p->description,
                 'value' => (float) $p->value,
@@ -216,6 +217,29 @@ class CheckoutController extends Controller
             'supportUrl' => self::supportUrl(),
             'today' => Dates::today(),
         ]);
+    }
+
+    /**
+     * A cobrança vencida que a conta deve há mais tempo, para o aviso no topo, com o último dia para pagar antes da suspensão
+     * automática (BillingService::suspendOverdue; null com ela desligada).
+     *
+     * @return array{count: int, value: float, due_date: ?string, last_day: ?string, invoice_url: ?string}|null
+     */
+    protected function overdue(Account $account): ?array
+    {
+        $owed = $account->payments()->where('status', 'overdue')->owed()->orderBy('due_date')->orderBy('id')->get();
+        if (! $oldest = $owed->first()) {
+            return null;
+        }
+        $days = (int) config('services.asaas.overdue_days', 0);
+
+        return [
+            'count' => $owed->count(),
+            'value' => (float) $oldest->value,
+            'due_date' => $oldest->due_date?->toDateString(),
+            'last_day' => $days > 0 ? $oldest->due_date?->copy()->addDays($days)->toDateString() : null,
+            'invoice_url' => $oldest->invoice_url,
+        ];
     }
 
     /** Campos do cartão: nunca voltam para a sessão (old input), para o log nem para o banco. */

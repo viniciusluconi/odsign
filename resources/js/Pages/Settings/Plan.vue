@@ -51,6 +51,8 @@ const props = defineProps<{
     subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
     pending: { id: number; plan: string | null; cycle: string | null; method: 'credit_card' | 'pix' | 'boleto' | 'other'; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
+    /** A cobrança vencida mais antiga, com o último dia para pagar antes da suspensão (null com a suspensão desligada). */
+    overdue: { count: number; value: number; due_date: string | null; last_day: string | null; invoice_url: string | null } | null;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
     // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
     catalog: { offers: Offer[]; max_savings_pct: number | null; comparison?: PlanComparison; included?: Included; unlimited?: PlanUnlimited };
@@ -59,6 +61,8 @@ const props = defineProps<{
     coupon: string | null;
     checkoutAvailable: boolean;
     supportUrl: string | null;
+    /** Hoje, no horário de Brasília (aaaa-mm-dd). */
+    today: string;
     trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
     trialEnded: { plan: string | null } | null;
     trialAvailable: boolean;
@@ -193,6 +197,14 @@ const usageCards = computed(() =>
 /** "Mudar de plano" / "Ver planos": desce até os planos. */
 const showPlans = () => scrollToElement(document.getElementById('planos-titulo'), 'start');
 
+// Mensalidade vencida: até quando pagar (a data que já passou vira "agora"; a conta está para ser suspensa).
+const payBy = computed(() => {
+    const day = props.overdue?.last_day;
+    if (!day) return null;
+    return day > props.today ? `até ${formatDate(day)}` : day === props.today ? 'hoje' : 'agora';
+});
+const dueLabel = computed(() => ((props.subscription?.next_due_date ?? '') < props.today ? 'Venceu em' : 'Próximo vencimento'));
+
 // Cobranças: as 3 mais recentes e as que esperam pagamento; o resto abre em "Ver todas".
 const PAYMENTS_SHOWN = 3;
 const allPayments = ref(false);
@@ -207,6 +219,16 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
     <Head title="Plano e cobrança" />
     <SettingsLayout title="Plano e cobrança">
         <div class="grid grid-cols-1 gap-6">
+            <UiAlert v-if="overdue" tone="danger" :title="overdue.count === 1 ? 'Cobrança vencida' : `${overdue.count.toLocaleString('pt-BR')} cobranças vencidas`">
+                {{ overdue.count === 1 ? 'A cobrança' : 'A mais antiga' }} de <b>{{ money(overdue.value) }}</b> venceu em {{ formatDate(overdue.due_date) }}.
+                <template v-if="payBy">Pague <b>{{ payBy }}</b> para a conta não ser suspensa.</template>
+                <template v-if="!overdue.invoice_url"> Para pagar, fale com o suporte.</template>
+                <template v-if="overdue.invoice_url || supportUrl" #action>
+                    <UiButton v-if="overdue.invoice_url" variant="ghost" external :href="overdue.invoice_url" target="_blank" rel="noopener">Pagar agora<span class="sr-only"> (abre em outra aba)</span></UiButton>
+                    <UiButton v-else variant="ghost" external :href="supportUrl!" target="_blank" rel="noopener">Falar com o suporte<span class="sr-only"> (abre em outra aba)</span></UiButton>
+                </template>
+            </UiAlert>
+
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
                 seu plano atual continua valendo.<template v-if="pending.method === 'boleto'"> Se você já pagou o boleto, aguarde: o banco leva até 3 dias úteis para confirmar.</template>
@@ -299,7 +321,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         </UiDetail>
                         <UiDetail v-if="trial" stacked label="Teste grátis até"><span class="font-medium">{{ formatDate(trial.until) }}</span></UiDetail>
                         <UiDetail v-else-if="canceled" stacked label="Acesso até"><span class="font-medium">{{ formatDate(canceled.until) }}</span></UiDetail>
-                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked label="Próximo vencimento"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" stacked :label="dueLabel"><span class="font-medium">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
                         <UiDetail v-if="subscription.coupon && !trial" stacked label="Cupom">
                             <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
                             <span class="block text-xs text-on-surface-variant">Vale em todas as renovações deste plano e ciclo.</span>
@@ -358,7 +380,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     </table>
                 </div>
                 <template v-if="morePayments" #footer>
-                    <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length} cobranças` }}</UiButton>
+                    <UiButton variant="ghost" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length.toLocaleString('pt-BR')} cobranças` }}</UiButton>
                 </template>
             </UiCard>
 
