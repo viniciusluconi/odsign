@@ -96,6 +96,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Correção esquecida: quem enviou é avisado no sino depois de 2 dias com o envelope em correção, uma vez por correção e no máximo 5 avisos por pessoa em 24 horas | `docs/modulos/envelopes-send.md`, `docs/modulos/central-de-notificacoes.md` |
 | 23/12/2026 | Quem enviou perdeu o acesso (excluído, bloqueado ou em outra conta): os avisos do envelope no sino vão ao administrador ativo mais antigo da conta | `docs/modulos/central-de-notificacoes.md` |
 | 23/12/2026 | A DigiCert emite o carimbo do tempo também quando a FreeTSA está desligada (antes, só quando ela falhava, e os envelopes saíam sem carimbo) | `docs/integracoes/freetsa.md` |
+| 23/12/2026 | Textos do WhatsApp: o modelo de documento concluído diz comprovante, no lugar de certificado, e o pedido de assinatura perde o código de 12 letras, que a Meta lia como código de acesso. Vão à Meta com nome novo, e os aprovados seguem valendo até a troca em Superadmin › WhatsApp › Mensagens | `docs/integracoes/whatsapp.md` |
 
 ## Decisões substituídas
 
