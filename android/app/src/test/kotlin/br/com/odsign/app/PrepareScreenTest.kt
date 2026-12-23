@@ -140,6 +140,36 @@ class PrepareScreenTest : ScreenTest() {
         assertEquals(1, app.sentCount)
     }
 
+    /** Ver envelope com outro documento esperando: abre o envelope que saiu, sem perguntar se descarta nada, e o documento depois. */
+    @Test
+    fun theEnvelopeJustSentOpensBeforeTheFileThatWaits() {
+        val server = TestServer()
+        val post = java.util.concurrent.CountDownLatch(1)
+        val summary = java.util.concurrent.CountDownLatch(1)
+        var sent = false
+        server.answer = { request, route ->
+            if (request.method == "POST" && route == "envelopes") {
+                post.await()
+                sent = true
+            }
+            if (sent && request.method == "GET" && route == "notifications/summary") summary.await()
+            null
+        }
+        val app = prepareAndSend(server, latency = 0)
+        compose.runOnIdle { app.receivedFile(pdf("Contrato do Bruno.pdf")) }
+        waitFor("“Contrato do Bruno.pdf” abre depois deste envelope.")
+        post.countDown()
+        waitForTag("open-sent")
+        // O aviso de baixo cobre o botão enquanto dura.
+        waitUntil { app.toast == null }
+        tap("open-sent")
+        waitFor("Contrato do Bruno.pdf")
+        assertFalse(has("Descartar este envelope?"))
+        assertEquals(null, app.linkToConfirm)
+        assertTrue("${app.stack.toList()}", app.stack.single() is Route.Envelope)
+        summary.countDown()
+    }
+
     /** Na confirmação, os contadores ainda atualizam, mas o envio já terminou: o que chega de fora abre na hora. */
     @Test
     fun theConfirmationIsNotStillSending() {

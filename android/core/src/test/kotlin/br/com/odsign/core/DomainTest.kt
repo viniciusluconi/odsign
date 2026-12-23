@@ -6,6 +6,7 @@ import br.com.odsign.core.domain.EmailAddress
 import br.com.odsign.core.domain.FileNames
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.OneTimeCode
 import br.com.odsign.core.domain.PagePreview
 import br.com.odsign.core.domain.PhoneNumber
 import br.com.odsign.core.domain.PlainText
@@ -285,5 +286,20 @@ class DomainTest {
         assertEquals("5511987654321", recipient.normalizedPhone)
         assertEquals(Channel.WHATSAPP, recipient.channel)
         assertEquals(AuthMethod.SELFIE, recipient.authMethod)
+    }
+
+    /** As caixas do código: sem cursor à vista, cada algarismo entra no fim, e colar um código inteiro troca o que havia. */
+    @Test
+    fun oneTimeCode() {
+        fun typed(input: String, previous: String) = OneTimeCode.typed(input, previous, 6)
+        assertEquals("1", typed("1", ""))
+        assertEquals("1", typed("1a", "1"))
+        assertEquals("a tecla caiu no meio", "12345", typed("12534", "1234"))
+        assertEquals("apagou no meio", "123", typed("134", "1234"))
+        assertEquals("a mais, com o código completo", "123456", typed("1234567", "123456"))
+        assertEquals("987654", typed("987 654", ""))
+        assertEquals("987654", typed("123987654", "123"))
+        assertEquals("trocou o que estava selecionado", "654321", typed("654321", "123456"))
+        assertEquals("", typed("", "123456"))
     }
 }

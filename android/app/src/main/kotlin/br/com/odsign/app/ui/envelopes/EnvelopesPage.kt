@@ -74,7 +74,7 @@ data class EnvelopeQuery(val filter: String, val search: String)
 /** A lista e a busca ficam guardadas ao trocar de página ou voltar de um envelope. */
 class EnvelopeListModel {
     var search by mutableStateOf("")
-    val pages = PagedModel<EnvelopeRow, EnvelopeQuery>({ it.id }) { app, query, cursor ->
+    val pages = PagedModel<EnvelopeRow, EnvelopeQuery>({ it.id }, AppModel::isStale) { app, query, cursor ->
         app.api.envelopes(query.filter, query.search, cursor?.toInt() ?: 1).slice
     }
 }

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  * Uma lista com páginas na tela (envelopes, contatos, modelos, notificações e a busca): a primeira página, o puxar para
  * atualizar e as seguintes ao chegar perto do fim, com as regras do [PagedList].
  */
-class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: suspend (AppModel, K, String?) -> Slice<T>) {
+class PagedModel<T, K : Any>(private val id: (T) -> Any, private val stale: (AppModel, T) -> Boolean = { _, _ -> false }, private val fetch: suspend (AppModel, K, String?) -> Slice<T>) {
     var list by mutableStateOf(PagedList<T, K>())
         private set
     var error by mutableStateOf<String?>(null)
@@ -60,7 +60,7 @@ class PagedModel<T, K : Any>(private val id: (T) -> Any, private val fetch: susp
                 fresh = fresh.asking(cursor).more(key, cursor, fetch(app, key, cursor), id)
                 pages += 1
             }
-            list = if (fresh.items.size < shown) list.startingWith(fresh, id) else list.replacedBy(fresh)
+            list = if (fresh.items.size < shown) list.startingWith(fresh, { stale(app, it) }, id) else list.replacedBy(fresh)
             error = null
             moreError = null
             // Vale no próximo desenho: a carga não espera a lista aparecer nem o dedo que a arrasta.

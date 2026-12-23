@@ -70,6 +70,18 @@ public enum PhoneNumber {
         return text.isEmpty ? nil : text
     }
 
+    /// A máscara enquanto a pessoa corrige o número. No fim dele, a de sempre. No meio, o que ela digitou fica como está: trocar o
+    /// texto levaria o cursor do iPhone para o fim, e a tecla seguinte cairia lá. Com o celular completo, o algarismo a mais no
+    /// meio é ignorado, sem empurrar o último para fora.
+    public static func typing(_ input: String, previous: String) -> String {
+        let digits = input.filter(\.isASCIIDigit), before = previous.filter(\.isASCIIDigit)
+        let atTheEnd = input.hasPrefix(previous) || previous.hasPrefix(input)
+        let keepsTheEnd = input.last?.isASCIIDigit ?? false && input.last == previous.last
+        guard !atTheEnd, keepsTheEnd, input.allSatisfy({ $0.isASCIIDigit || "() -".contains($0) }) else { return typing(input) }
+        if digits.count <= 11 { return input }
+        return digits.count == 12 && before.count == 11 ? previous : typing(input)
+    }
+
     /// Máscara enquanto a pessoa digita: (11) 98765-4321; com "+" na frente (outro país), só os dígitos.
     public static func typing(_ input: String) -> String {
         let digits = input.filter(\.isASCIIDigit)

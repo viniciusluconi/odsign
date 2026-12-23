@@ -17,19 +17,22 @@ import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.domain.SessionStage
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.DeviceUpdate
+import br.com.odsign.core.models.EnvelopeDetail
+import br.com.odsign.core.models.EnvelopeRow
 import br.com.odsign.core.models.Folder
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.UploadFile
+import java.io.File
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import java.util.UUID
 
 sealed class SessionState {
     data object Launching : SessionState()
@@ -176,7 +179,19 @@ class AppModel(
 
     /** O que chegou de fora do app e ainda não pôde abrir ([Arrivals]). */
     private var waitingLink: DeepLink? = null
-    private val waitingFiles = mutableListOf<UploadFile>()
+    private val waitingFiles = mutableStateListOf<UploadFile>()
+
+    /** Os documentos que abrem depois do envelope em montagem. */
+    val waitingNotice: String? get() = Arrivals.waitingNotice(waitingFiles.map { it.filename })
+
+    /** Os envelopes abertos neste aparelho e a última mudança de cada um: a linha antiga deles numa lista não vale mais. */
+    private val seen = mutableMapOf<String, Instant>()
+
+    fun saw(envelope: EnvelopeDetail) {
+        envelope.updatedAt?.let { seen[envelope.id] = it }
+    }
+
+    fun isStale(row: EnvelopeRow): Boolean = row.updatedAt?.let { it < (seen[row.id] ?: it) } ?: false
 
     /** Link ou aviso tocado com um envelope em montagem: Preparar pergunta antes de descartar. */
     var linkToConfirm by mutableStateOf<DeepLink?>(null)
@@ -263,6 +278,7 @@ class AppModel(
     private suspend fun signedIn(session: SessionResponse) {
         tokens.save(session.token)
         me = session.data
+        prefs.set(PERSON_KEY, session.data.user.id)
         summary = session.data.notifications
         state = SessionState.SignedIn
         keptEnvelope?.let { (person, request) ->
@@ -279,7 +295,8 @@ class AppModel(
 
     /** Sair vale na hora, com ou sem rede: o aparelho esquece a conta e desliga o push; o servidor fica sabendo em seguida. */
     fun signOut() {
-        if (!isMock) api.currentSession()?.let { ended.saveEnded(ended.loadEnded() + it) }
+        // Sair não depende de guardar a sessão para encerrar no servidor.
+        if (!isMock) runCatching { api.currentSession()?.let { ended.saveEnded(ended.loadEnded() + it) } }
         waitingLink = null
         waitingFiles.clear()
         keptEnvelope = null
@@ -303,11 +320,12 @@ class AppModel(
     /** A sessão terminou no servidor: a entrada diz o motivo, e o envelope em montagem espera a mesma pessoa voltar. */
     private fun sessionEnded() {
         if (state == SessionState.SignedOut) return
-        val person = me?.user?.id
+        // Aberto sem rede, a conta não carregou: o que chegou é de quem usou o app por último.
+        val person = me?.user?.id ?: prefs.int(PERSON_KEY)
         val open = newEnvelope?.takeIf { it.model.stage == DraftStage.EDITING || it.model.stage == DraftStage.SENDING }
         forgetSession()
-        if (person != null && open != null) keptEnvelope = person to open
-        if (person != null && waitingFiles.isNotEmpty()) {
+        if (open != null) keptEnvelope = person to open
+        if (waitingFiles.isNotEmpty()) {
             keptFiles = person to waitingFiles.toList()
             waitingFiles.clear()
         }
@@ -317,6 +335,7 @@ class AppModel(
     private fun forgetSession() {
         tokens.delete()
         me = null
+        seen.clear()
         summary = NotificationSummary.ZERO
         stack.clear()
         destination = Destination.HOME
@@ -334,6 +353,7 @@ class AppModel(
     suspend fun loadMe() {
         val fresh = api.me()
         me = fresh
+        prefs.set(PERSON_KEY, fresh.user.id)
         summary = fresh.notifications
     }
 
@@ -539,6 +559,12 @@ class AppModel(
             toast = Toast("Não foi possível abrir o arquivo.", isError = true)
             return
         }
+        // Compartilhou de novo o que já está esperando: ele não entra no envelope aberto, que é de outra pessoa.
+        val notice = waitingNotice
+        if (notice != null && draftStage != DraftStage.NONE && waitingFiles.any { it.filename == file.filename && it.data.contentEquals(file.data) }) {
+            show(notice)
+            return
+        }
         val step = Arrivals.file(sessionStage, draftStage, me?.user?.canSend == true)
         when {
             step == Arrivals.File.START -> startNewEnvelope(file)
@@ -598,6 +624,7 @@ class AppModel(
         const val PLATFORM = "android"
         const val LOCK_KEY = "appLockEnabled"
         const val SENT_KEY = "sentFromApp"
+        const val PERSON_KEY = "lastPerson"
         const val LOCK_AFTER_MILLIS = 30_000L
     }
 }
