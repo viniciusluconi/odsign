@@ -787,6 +787,14 @@ const doneInfo = computed(() => {
         default: return null;
     }
 });
+/** Rubricar e Assinar só com o ícone quando o campo não comporta o texto (no celular). */
+const roomy = (f: FieldInfo, scale: number) => f.width * scale >= 56 && f.height * scale >= 28;
+/** Toque na folga em volta do campo (.ods-sheet-field): vale como no próprio campo. */
+function reach(e: MouseEvent) {
+    const control = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input, textarea, button');
+    if (control?.matches('button, [type="checkbox"]')) control.click();
+    else control?.focus();
+}
 const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`, top: `${f.y * scale}px`, width: `${f.width * scale}px`, height: `${f.height * scale}px`, fontSize: `${Math.max(9, f.font_size * scale)}px` });
 /** Ajuda do campo do token: validade e, no e-mail, a caixa de spam. */
 const tokenHelp = computed(() => `O código vale por ${props.auth?.token?.ttl ?? 10} minutos.${tokenMethod.value === 'email' ? ' Não chegou? Confira também a caixa de spam.' : ''}`);
@@ -939,10 +947,11 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <div
                             v-for="f in fields.filter((x) => x.document_id === d.id && x.page === page)"
                             :key="f.id"
-                            class="absolute"
+                            class="ods-sheet-field"
                             :class="unsaved.has(f.id!) && 'rounded-xs outline-2 outline-danger-600'"
                             :style="fieldStyle(f, scale)"
                             :data-field-id="f.id"
+                            @click.self="reach"
                             v-tooltip="unsaved.get(f.id!) || f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
                         >
                             <!-- assinatura / iniciais -->
@@ -958,7 +967,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                                     <img v-if="(f.type === 'signature' ? signaturePreview : initialsPreview)" :src="(f.type === 'signature' ? signaturePreview : initialsPreview)!" alt="Assinatura aplicada" class="max-h-full max-w-full object-contain" />
                                     <span v-else class="font-sig-1 text-lg text-nanquim">{{ f.type === 'signature' ? recipient.name : recipient.initials }}</span>
                                 </template>
-                                <template v-else><span>{{ f.type === 'signature' ? 'Assinar' : 'Rubricar' }}</span><PenLine :size="16" /></template>
+                                <template v-else><span v-if="roomy(f, scale)">{{ f.type === 'signature' ? 'Assinar' : 'Rubricar' }}</span><PenLine :size="16" /></template>
                             </button>
                             <!-- automáticos -->
                             <div v-else-if="isAuto(f.type)" class="flex h-full w-full items-center bg-surface-container-high/60 px-1 text-on-surface-variant">

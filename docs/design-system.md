@@ -112,7 +112,8 @@ secundário e ícones (ink-2); `--outline` contorno de campos (3:1); `--outline-
 `cubic-bezier(.05,.7,.1,1)` (entrada de janelas e painéis), `--motion-exit` 150 ms `cubic-bezier(.3,0,1,1)`.
 
 **Tamanhos.** Controles 36 px (`--control-md`), pequeno 32, grande 40; no toque (`pointer: coarse`) o mínimo de 44 px
-continua (48 no Material para alvos isolados). Menu lateral 256 px (recolhido 68 px), barra superior 54 px (`--topbar-h`); botões 40 px e itens do menu lateral 36 px (16/12/2026, no lugar dos 32 de 12/12/2026, medidas do dono).
+continua (48 no Material para alvos isolados), também na linha das caixas, das opções e dos interruptores (`.ods-choice`, 23/12/2026):
+a área fica em volta do texto, sem mudar o desenho, e as linhas ficam a 24 px uma da outra. Menu lateral 256 px (recolhido 68 px), barra superior 54 px (`--topbar-h`); botões 40 px e itens do menu lateral 36 px (16/12/2026, no lugar dos 32 de 12/12/2026, medidas do dono).
 
 ## Layout (WorkspaceLayout)
 
@@ -196,7 +197,7 @@ etapas com o indicador linear (`.ods-auth-progress`), no mesmo cartão.
 | `.ods-fab` | botão flutuante estendido do M3 (56 px, raio 16, elevação 3): na assinatura, Iniciar, Próximo e, no último passo, **Assinar**, que abre a janela da assinatura |
 
 Espaços: 24 px entre campos e 16 entre colunas (`space-y-6`, `gap-x-4 gap-y-6`), 36 de uma caixa de seleção a outra
-(`gap-4`), 24 entre cartões e 16 entre indicadores.
+(`gap-4`; 44 no toque, `pointer-coarse:gap-6`), 24 entre cartões e 16 entre indicadores.
 
 Regras: as telas usam só os `Ui*` e as classes `ods-*`; nada de raio, sombra ou tamanho de fonte soltos fora da escala
 (`rounded-[…]`, `shadow-[…]`, `text-[…]`). Foco, cursor e dicas continuam definidos uma vez (sem `focus:`,

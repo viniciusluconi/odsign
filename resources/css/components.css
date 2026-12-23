@@ -329,6 +329,27 @@
         }
     }
 
+    /* Campo no documento da assinatura. No celular ele fica com uns 10 px de altura: a folga em volta, até 40 px, também vale
+       como toque nele, atrás dos outros campos. */
+    .ods-sheet-field {
+        position: absolute;
+    }
+    @media (pointer: coarse) {
+        .ods-sheet-field > * {
+            position: relative;
+            z-index: 1;
+        }
+        .ods-sheet-field::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: max(100%, 40px);
+            height: max(100%, 40px);
+            transform: translate(-50%, -50%);
+        }
+    }
+
     /* Botão de ícone do M3 (layout e UiButton variant="icon"): 40 × 40, redondo, on-surface-variant; ligado ou aberto no
        contêiner do primary, com o ícone na mesma cor (o sino aberto do Firebase); desativado a 30%. */
     .ods-icon-button {
@@ -3160,6 +3181,18 @@
         .ods-radio-group--grid label,
         .ods-calendar-grid button {
             min-height: 44px;
+        }
+        /* Caixa, opção e interruptor: 44 px de toque na linha do texto, sem mudar o desenho. A área fica atrás do conteúdo, para
+           um link no texto continuar ao alcance. */
+        .ods-choice:not(.ods-hit) {
+            position: relative;
+            z-index: 0;
+        }
+        .ods-choice:not(.ods-hit)::after {
+            content: '';
+            position: absolute;
+            inset: min(0px, (100% - 44px) / 2) 0;
+            z-index: -1;
         }
         .ods-calendar-grid--wide button {
             height: 44px;

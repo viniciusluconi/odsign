@@ -1171,7 +1171,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
 
                                             <!-- Opções de cada destinatário, sempre à vista -->
                                             <div class="space-y-3">
-                                                <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+                                                <div class="flex flex-wrap items-center gap-x-6 gap-y-3 pointer-coarse:gap-y-6">
                                                     <!-- Agenda de contatos: quem veio dela fica ligado (o CPF ou CNPJ digitado ao assinar vai para o contato); quem não está entra no envio, com a opção marcada. -->
                                                     <template v-if="contactsOn">
                                                         <p v-if="linked(r)" class="flex items-center gap-1.5 text-sm text-on-surface-variant"><Contact :size="18" class="shrink-0 text-on-surface-variant" aria-hidden="true" />Já está nos contatos</p>
