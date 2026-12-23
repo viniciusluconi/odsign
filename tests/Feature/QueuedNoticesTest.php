@@ -490,4 +490,52 @@ class QueuedNoticesTest extends TestCase
         $this->assertSame(['sent', 'whatsapp_sent'], $this->trail($r));
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
+
+    /** O documento concluído que a versão anterior pôs na fila e já tinha registrado: a trilha não o conta duas vezes. */
+    public function test_completed_notice_queued_by_the_previous_version_is_recorded_once(): void
+    {
+        $this->whatsappReady();
+        $env = $this->sent($this->sender, [$this->person('Bia', null, '(11) 98765-4321')]);
+        $this->work();
+        $this->travel(1)->hours();
+        $this->signAs($this->tokenFromText($this->whatsappTexts()->last()));
+        $this->number('FAILED'); // o aviso fica na fila
+        $this->work();
+        $row = DB::table('jobs')->where('payload', 'like', '%SendWhatsAppQrMessage%')->sole();
+        $payload = json_decode($row->payload, true);
+        $job = unserialize(decrypt($payload['data']['command']));
+        unset($job->notice);
+        $payload['data']['command'] = serialize($job);
+        DB::table('jobs')->where('id', $row->id)->update(['payload' => json_encode($payload)]);
+        app(AuditLogger::class)->log($env, 'copy_sent', 'Bia recebeu o documento concluído por WhatsApp', $r = $env->recipients->first());
+        $this->number('WORKING');
+        $this->travel(2)->hours();
+        $this->work();
+        $this->assertCount(2, $this->whatsappTexts());
+        $this->assertSame(1, array_count_values($this->trail($r))['copy_sent']);
+    }
+
+    /** O SMS que ficou sem resposta e o provedor confirma depois de um Reenviar: os dois chegaram, e a trilha conta os dois. */
+    public function test_a_send_confirmed_after_a_resend_is_also_recorded(): void
+    {
+        $silent = true;
+        Http::fake([
+            'smsmais.com/send' => function (HttpRequest $r) use (&$silent) {
+                return $silent ? throw new ConnectionException('cURL error 28: Operation timed out after 15001 milliseconds')
+                : Http::response([['id' => 1002, 'to' => $r['messages'][0]['destinations'][0]['to'], 'msg' => $r['messages'][0]['msg'], 'externalId' => $r['messages'][0]['id']]]);
+            },
+            'smsmais.com/*' => fn (HttpRequest $r) => str_ends_with($r->url(), '/send') ? null : throw new ConnectionException('cURL error 28: Operation timed out'),
+        ]);
+        $this->smsReady(['signing_invite']);
+        $env = $this->sent($this->sender, [$this->person('Hugo', null, '(11) 98765-4321', ['channel' => 'sms'])]);
+        $this->workFor(20);
+        $first = SmsMessage::sole();
+        $this->assertSame('uncertain', $first->status);
+        $silent = false;
+        $this->actingAs($this->sender)->post(route('envelopes.resend', $env));
+        $this->work();
+        $this->travel(5)->minutes();
+        app(SmsService::class)->applyProviderStatus($first->fresh(), 'smsmais', 'Delivered', now());
+        $this->assertSame(['resent', 'sms_sent', 'sent', 'sms_sent'], $this->trail($env->recipients->first()));
+    }
 }

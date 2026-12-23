@@ -1093,7 +1093,7 @@ class WhatsAppService
             if ($data) {
                 $message->update($data);
                 if ($doubt) {
-                    app(QueuedNotices::class)->left($message);
+                    app(QueuedNotices::class)->left($message, confirmed: true);
                 }
                 // Assinatura pelo WhatsApp: "lida" entra na trilha (Documento visualizado no WhatsApp), sem valer para assinar.
                 if ($message->action === 'signing_whatsapp' && isset($data['read_at'])) {
