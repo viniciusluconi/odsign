@@ -41,8 +41,8 @@ next to "Continuar com o Google" (guideline 4.8).
 
 Main features to review:
 1. Side menu (button at the top left, or swipe from the left edge): Enviar documento, Início,
-   Envelopes (by status and folders), Aceite via WhatsApp, Modelos, Contatos, Relatórios and
-   Configurações, the same items as the ODSign website.
+   Envelopes (by status and folders), Modelos, Contatos, Relatórios and Configurações, as on the
+   ODSign website.
 2. Início (Home): upload area, overview counters and quick access.
 3. Envelopes: list by status, folders and search; open one to see recipients, documents (preview),
    history, resend and void.

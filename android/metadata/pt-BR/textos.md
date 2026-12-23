@@ -2,7 +2,8 @@
 
 Textos para colar em Play Console › ODSign › Presença na loja › Página principal da loja › Português (Brasil). Limites do
 Google entre parênteses. Nada de preço, plano, "grátis" ou chamada para contratar (as mesmas regras do iPhone;
-ver `docs/estrategia-app-ios.md`).
+ver `docs/estrategia-app-ios.md`), nem da assinatura feita toda na conversa do WhatsApp, que depende da Cloud API em uso
+(23/12/2026).
 
 ## Nome do app (30)
 
@@ -58,7 +59,7 @@ Versão 1.4.1 (versão 7, ainda não enviada):
 
 Versão 1.4.0 (versão 6, enviada à análise em 17/12/2026):
 
-• Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios), busca e notificações no topo
+• Visual novo, igual ao ODSign no navegador: menu lateral com os itens do site (Envelopes com as pastas, Modelos, Contatos e Relatórios), busca e notificações no topo
 • Meu perfil, senha e verificação em duas etapas direto no app
 • Tema escuro, que acompanha o do aparelho
 • Melhorias e correções

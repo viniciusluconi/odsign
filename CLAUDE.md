@@ -130,6 +130,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 22/12/2026 | Links públicos de teste do documento pessoal e da selfie com documento (`signing:test-links`): envelopes de verdade na mesma página, só com o ícone Começar de novo a mais, sem nenhum aviso; nos envelopes dos clientes nada muda na tela | `docs/modulos/auth-document.md` |
 | 22/12/2026 | Nome do destinatário em Preparar: as sugestões acham o contato sem diferença de acentos e com as palavras em qualquer ordem (`NameSearch`, também na lista de Contatos, na busca global e nos apps), só pelo nome quando o texto tem só letras, com o e-mail e o celular embaixo do nome; depois dos contatos, quem já recebeu envelopes, também só com celular e pela API (o administrador, de toda a conta; os demais, dos próprios envios); sem ninguém com o nome, nada abre | `docs/modulos/contacts.md` |
 | 23/12/2026 | iPhone sem Plano e cobrança e sem nenhuma menção a plano, preço ou compra, também nas mensagens que vêm do servidor (regra 3.1.3 da App Store, no lugar do risco assumido em 16/12/2026); o que a conta não tem fica com o cadeado e o aviso de que não está disponível para ela; no Android nada muda | `docs/modulos/app-ios.md`, `docs/modulos/app-menu-e-configuracoes.md` |
+| 23/12/2026 | Páginas dos apps nas lojas sem anunciar a assinatura feita toda pelo WhatsApp (Aceite via WhatsApp), que só existe com a Cloud API em uso | `ios/metadata`, `android/metadata` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

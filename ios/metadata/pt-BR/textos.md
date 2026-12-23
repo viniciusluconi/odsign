@@ -1,7 +1,8 @@
 # Página do app na App Store (pt-BR)
 
 Textos para colar em App Store Connect › ODSign › a versão em preparo › Português (Brasil). Limites da Apple entre parênteses.
-Nada de preço, plano, "grátis" ou chamada para contratar (regra 3.1.3; ver `docs/estrategia-app-ios.md`).
+Nada de preço, plano, "grátis" ou chamada para contratar (regra 3.1.3; ver `docs/estrategia-app-ios.md`), nem da assinatura
+feita toda na conversa do WhatsApp, que depende da Cloud API em uso (23/12/2026).
 
 ## Nome (30)
 
@@ -58,7 +59,7 @@ assinatura,eletrônica,digital,documento,contrato,PDF,assinar,trilha,WhatsApp,ce
 Versão 1.5.0 (ainda não enviada):
 
 Visual novo, no mesmo desenho do ODSign no computador.
-• Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Aceite via WhatsApp, Modelos, Contatos e Relatórios
+• Menu lateral com os itens do site: Enviar documento, Início, Envelopes por situação e pastas, Modelos, Contatos e Relatórios
 • Busca, notificações e perfil sempre à mão, no topo de todas as telas
 • Meu perfil, senha e verificação em duas etapas direto no app
 • Sessão mais segura: o acesso do aparelho é renovado automaticamente, sem pedir a senha de novo

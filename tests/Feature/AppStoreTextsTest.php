@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\MobileApp;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -39,5 +40,19 @@ class AppStoreTextsTest extends TestCase
         foreach (['Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano.', 'A conta está aguardando a contratação de um plano.', 'Contrate um plano para reativá-la.', 'Volta na hora com um plano maior.'] as $sale) {
             $this->assertStringNotContainsString('plano', MobileApp::neutral($sale));
         }
+    }
+
+    /** A assinatura feita toda pelo WhatsApp não é anunciada nas lojas: ela só existe com a Cloud API em uso (23/12/2026). */
+    #[DataProvider('stores')]
+    public function test_the_store_pages_do_not_announce_what_the_app_may_not_have(string $store): void
+    {
+        $text = file_get_contents(dirname(__DIR__, 2)."/{$store}/metadata/pt-BR/textos.md");
+        $this->assertDoesNotMatchRegularExpression('/(aceite via|assin\w+ (feita )?(toda )?(pelo|no)) WhatsApp/iu', $text);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function stores(): array
+    {
+        return ['App Store' => ['ios'], 'Google Play' => ['android']];
     }
 }
