@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendWhatsAppSigningDocument;
 use App\Models\Account;
 use App\Models\AuditEvent;
 use App\Models\Contact;
@@ -976,6 +977,20 @@ class WhatsAppSigningTest extends TestCase
         $sender->account->plan->update(['max_whatsapp_month' => 3]);
         $remind()->assertSessionHas('error', 'O lembrete não saiu para Maria Teste. Por WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.');
         $this->assertCount(3, $this->sent);
+    }
+
+    /** O pedido que a versão anterior deixou na fila leva o nome do aviso, e o envio já está na trilha: só falta o registro do WhatsApp. */
+    public function test_request_queued_by_the_previous_version_is_recorded_once(): void
+    {
+        $this->ready();
+        $this->fakeMeta();
+        $env = $this->draft($this->sender());
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $trail = fn () => AuditEvent::where('recipient_id', $env->recipients[0]->id)->orderBy('id')->pluck('action')->all();
+        $this->assertSame(['sent', 'whatsapp_signing_sent'], $trail());
+
+        SendWhatsAppSigningDocument::dispatchSync('request', $env->recipients[0]->id, $env->recipients[0]->fresh()->issueToken(), 'Convite');
+        $this->assertSame(['sent', 'whatsapp_signing_sent', 'whatsapp_signing_sent'], $trail());
     }
 
     public function test_the_link_page_still_works_as_the_personal_link(): void

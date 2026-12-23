@@ -74,8 +74,11 @@ final class ErrorPage
         $shown = ! $request->is('api/*') && ! ($status === 500 && config('app.debug'));
         if ($shown && $request->header('X-Inertia') && ! $request->isMethod('GET') && (in_array($status, self::ACTIONS, true) || $e instanceof PlanLocked)) {
             // Recusado antes de a sessão abrir (pedido maior que o PHP aceita, manutenção), o aviso se perderia na volta: vai a própria
-            // resposta, que a tela mostra (httpException em app.ts). 303: o navegador volta sempre com GET.
-            return $request->hasSession() ? back(303)->with('error', $message ?? self::MESSAGES[$status]) : $response;
+            // resposta, que a tela mostra (httpException em app.ts), com a frase no lugar da página em inglês do Laravel: a tela aberta
+            // antes de uma troca de versão a abre numa janela. 303: o navegador volta sempre com GET.
+            $message ??= self::MESSAGES[$status];
+
+            return $request->hasSession() ? back(303)->with('error', $message) : $response->setContent('<p>'.e($message).'</p>');
         }
         if (! $shown || ! in_array($status, self::STATUSES, true) || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
             return $response;

@@ -42,7 +42,7 @@ class PageInk
         File::makeDirectory($dir, 0700);
         $ink = new self($dir);
         $process = new Process([$gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dUseCropBox', '-dPrinted=false', '-sDEVICE=pgmraw', '-r'.self::DPI,
-            '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', "-sOutputFile={$dir}/%d.pgm", $pdf], null, null, null, 120);
+            '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', "-sOutputFile={$dir}/%d.pgm", $pdf], null, ['TMPDIR' => $dir], null, 120); // o que ele guarda no meio do caminho some com a pasta
         try {
             $code = $process->run();
         } catch (\Throwable) {

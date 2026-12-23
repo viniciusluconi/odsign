@@ -957,7 +957,8 @@ class EnvelopeService
             $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
         });
         // O convite que esperava a correção pode ter vencido ou falhado nesse tempo: quem está na vez e não o recebeu é chamado de novo.
-        $started = $envelope->auditEvents()->where('action', 'correction_started')->latest('id')->first()?->created_at;
+        // Com folga: a falha de minutos antes de a correção abrir ainda não tinha ido ao sino (notifications:sweep, a cada 5 minutos).
+        $started = $envelope->auditEvents()->where('action', 'correction_started')->latest('id')->first()?->created_at?->copy()->subMinutes(10);
         foreach ($envelope->load('recipients')->recipients as $r) {
             if ($r->status !== 'created' && $r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order && app(QueuedNotices::class)->lastFailed($r, $started)) {
                 $this->notifier->invitation($envelope, $r->setRelation('envelope', $envelope), $r->repeatToken());

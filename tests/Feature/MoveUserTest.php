@@ -145,6 +145,17 @@ class MoveUserTest extends TestCase
         $this->assertSame($this->stays->id, $env->fresh()->sender_id);
     }
 
+    /** O administrador da conta nova não recebe, nem ouve que recebeu, o que ficou na conta antiga. */
+    public function test_the_administrator_is_told_only_about_the_envelopes_of_the_own_account(): void
+    {
+        $env = $this->contract();
+        $this->ana->update(['account_id' => $this->to->id]);
+        $boss = User::factory()->create(['account_id' => $this->to->id, 'role' => 'admin']);
+
+        $this->actingAs($boss)->delete(route('settings.users.destroy', $this->ana))->assertSessionHas('success', 'Usuário excluído.');
+        $this->assertSame($this->stays->id, $env->fresh()->sender_id);
+    }
+
     /** Quem saiu de uma conta que ficou vazia ainda é o remetente do que deixou lá: a tela diz por que não exclui, e o que fazer. */
     public function test_a_refused_deletion_says_why(): void
     {
@@ -158,7 +169,8 @@ class MoveUserTest extends TestCase
             ->assertSessionHas('error', "0 conta(s) excluída(s). 1 não foi(ram) excluída(s). {$this->to->name}: {$why}");
         $this->asTeam()->delete(route('superadmin.users.destroy', $this->ana))->assertSessionHas('error', $why);
         $boss = User::factory()->create(['account_id' => $this->to->id, 'role' => 'admin']);
-        $this->actingAs($boss)->delete(route('settings.users.destroy', $this->ana))->assertSessionHas('error', $why);
+        $this->actingAs($boss)->delete(route('settings.users.destroy', $this->ana))
+            ->assertSessionHas('error', 'Ana tem envelopes em outra conta. Bloqueie o acesso e fale com o atendimento para excluir.'); // sem o nome da conta
         $this->assertModelExists($this->ana);
         $this->assertSame($this->ana->id, $env->fresh()->sender_id);
     }

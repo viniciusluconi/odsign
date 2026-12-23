@@ -203,6 +203,12 @@ class EnvelopeAlerts
         if ($m::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', $same)->where('id', '>', $m->id)->where('status', '!=', 'canceled')->exists()) {
             return 0;
         }
+        // O convite trocou de canal na correção e já foi pelo novo: se por lá também não chegar, o aviso é o de lá.
+        $now = $r->channel();
+        if ($same === QueuedNotices::ASKS && $now !== $channel && ($now === 'email' || self::MOBILE[$now]::where('envelope_id', $e->id)->where('recipient_id', $r->id)->whereIn('action', $same)
+            ->where('created_at', '>', $m->created_at)->where('status', '!=', 'canceled')->exists())) {
+            return 0;
+        }
         $problem = $this->problem($m);
         if ($problem === 'quota' && $e->account) {
             app(AccountAlerts::class)->channelQuota($e->account, $channel);

@@ -168,9 +168,31 @@ class CompletionQueueTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-12-24 00:00:05', 'America/Sao_Paulo'));
         $this->assertFalse(app(EnvelopeService::class)->expire($env), 'a rotina que leu o envelope antes da última assinatura');
+        $this->assertSame('finalizing', $this->pageState($token), 'a página se atualiza sozinha enquanto a fila não conclui');
         $this->work();
         $this->assertSame('completed', $env->fresh()->status);
         $this->assertSame('completed', $this->pageState($token));
+    }
+
+    /** Quem não recebe um link novo ao concluir: quem enviou e também assina, e a segunda pessoa com o mesmo e-mail. O do convite, vencido, volta a valer. */
+    public function test_every_signer_opens_the_completed_document_by_the_invitation(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20 14:00', 'America/Sao_Paulo'));
+        $rui = User::factory()->create(['name' => 'Rui', 'email' => 'rui@teste.test']);
+        $people = [$this->person('Rui', 'rui@teste.test'), $this->person('Ana', 'casa@teste.test'), $this->person('Bia', 'casa@teste.test'), $this->person('Caio', 'caio@teste.test')];
+        $env = $this->sent($rui, $people, ['expire_enabled' => true, 'expire_after_days' => 3]);
+        $tokens = [...$this->mailsTo('rui@teste.test'), ...$this->mailsTo('casa@teste.test')];
+        $tokens = array_map(fn ($mail) => $this->tokenFrom($mail), $tokens);
+        array_map(fn (string $token) => $this->signAs($token), $tokens);
+        $this->travel(1)->days();
+        // O prazo foi prorrogado numa correção: os links de quem já assinou guardam a validade de antes.
+        $this->actingAs($rui)->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->sendFromScreen($env->fresh(), $this->screenPayload($env->fresh()), ['expire_enabled' => true, 'expire_after_days' => 30])->assertSessionHasNoErrors();
+        $this->travel(9)->days();
+        $this->signAs($this->tokenFrom($this->mailsTo('caio@teste.test')->last()));
+        $this->work();
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame(['completed', 'completed', 'completed'], array_map(fn (string $token) => $this->pageState($token), $tokens));
     }
 
     public function test_an_envelope_that_does_not_complete_never_holds_the_others(): void

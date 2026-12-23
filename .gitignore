@@ -47,3 +47,6 @@ Thumbs.db
 # Testes de navegador (npm run e2e): banco, arquivos e saída de cada execução
 /tests/Browser/.app/
 /tests/Browser/.saida/
+
+# Testes do WAF (docker/waf/teste.py): o que o Python compila
+__pycache__/

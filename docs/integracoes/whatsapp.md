@@ -107,7 +107,8 @@ num contêiner da mesma VPS. Envia as **mesmas ações** como mensagens comuns; 
   "assinar" até a próxima revisão deles. O teste usa o texto salvo. O mesmo texto vale na Cloud API com a conversa aberta (abaixo):
   um editor só (`WaTextEditor.vue`), nos dois métodos.
 - **Freio (`Qr\QrSender`):** com a sessão fora (`WORKING` é a única que envia), o 463 ou o 475, nada sai; no 463/475 a
-  pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Nunca**
+  pausa vai até o fim informado pelo WAHA (ou 6 h) e o Superadmin recebe o aviso `platform.whatsapp_qr`. **Retomar agora**
+  (Conexão) acaba com a pausa e acorda os avisos que esperavam o fim dela (`QrConnection::resume`). **Nunca**
   reinicia nem pareia de novo sozinho. Limites por hora e por dia (padrão 60 e 400), em que a mensagem "Sem confirmação"
   também conta, porque pode ter saído (23/12/2026), e, entre avisos, um intervalo
   sorteado entre `min_interval` e o dobro (padrão 20 a 40 s; `nextSlot`, reservado com trava), conferido de novo na hora

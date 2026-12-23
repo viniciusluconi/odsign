@@ -171,6 +171,20 @@ class ErrorPageTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $this->call('POST', route('settings.signature.save'), [], [], [], ['CONTENT_LENGTH' => (string) (1024 ** 3), 'HTTP_X_INERTIA' => 'true', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_REFERER' => route('settings.signature')])
-            ->assertStatus(413);
+            ->assertStatus(413)->assertDontSee('<html', false)->assertSeeText('O envio passa de 30 MB.');
+    }
+
+    /** Durante a troca de versão, a página que já estava aberta mostra a resposta numa janela: a frase em português, e não "503 Service Unavailable". */
+    public function test_an_action_during_maintenance_answers_in_portuguese(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->artisan('down', ['--retry' => 60]);
+        try {
+            $this->put('/configuracoes/perfil', [], ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+                ->assertStatus(503)->assertHeader('Retry-After', '60')->assertDontSee('<html', false)
+                ->assertSeeText('O ODSign está passando por uma atualização. Tente de novo em alguns minutos.');
+        } finally {
+            $this->artisan('up');
+        }
     }
 }

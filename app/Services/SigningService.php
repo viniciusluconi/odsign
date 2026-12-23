@@ -65,10 +65,12 @@ class SigningService
             $e->status === 'voided' => 'voided',
             $e->status === 'completed' => 'completed',
             $e->status === 'declined' => 'declined',
-            $e->status === 'expired' || ($e->status !== 'correct' && $e->deadline()?->isPast()) => 'expired',
-            $r->status === 'declined' => 'declined',
-            // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina).
+            $e->status === 'expired' => 'expired',
+            // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina). Antes do prazo: quem
+            // assinou no último minuto não lê que ele acabou.
             in_array($r->status, ['signed', 'completed'], true) && $e->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone()) => 'finalizing',
+            $e->status !== 'correct' && $e->deadline()?->isPast() => 'expired',
+            $r->status === 'declined' => 'declined',
             in_array($r->status, ['signed', 'completed'], true) => 'signed',
             $e->status === 'correct' => 'correcting',
             $r->routing_order > $e->current_routing_order => 'waiting',
