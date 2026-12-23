@@ -7,6 +7,7 @@ use App\Models\Field;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
+use App\Models\UserSignature;
 use App\Services\AuditLogger;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofPackage;
@@ -282,15 +283,14 @@ class SigningController extends Controller
         $this->signing->consent($r);
         $this->signing->adopt($r, $data['type'], $data['signature'], $data['initials_image'] ?? null, $data['full_name'], $data['initials']);
 
-        // Usuário logado que é o próprio destinatário pode guardar a assinatura para reutilizar.
+        // Usuário logado que é o próprio destinatário pode guardar a assinatura para reutilizar. Guardar nunca impede de assinar.
         $user = auth()->user();
         if ($user && $user->email === $r->email && ($data['remember'] ?? true)) {
-            $r->refresh();
-            $user->signatures()->update(['is_default' => false]);
-            $user->signatures()->create([
-                'full_name' => $data['full_name'], 'initials' => $data['initials'], 'type' => $data['type'], 'font' => $data['font'] ?? null,
-                'signature_path' => $r->signature_path, 'initials_path' => $r->initials_path, 'is_default' => true,
-            ]);
+            rescue(function () use ($r, $user, $data) {
+                $storage = app(DocumentStorage::class);
+                $r->refresh();
+                UserSignature::replace($user, $data, $storage->get($r->signature_path), $r->initials_path ? $storage->get($r->initials_path) : null);
+            });
         }
 
         return response()->json(['ok' => true, 'fields' => $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values()]);

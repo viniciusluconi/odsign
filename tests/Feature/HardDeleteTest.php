@@ -26,6 +26,7 @@ use Illuminate\Validation\ValidationException;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\Concerns\BillsWithAsaas;
+use Tests\Concerns\SendsEnvelopes;
 use Tests\Support\FakeAsaas;
 use Tests\TestCase;
 
@@ -35,7 +36,7 @@ use Tests\TestCase;
  */
 class HardDeleteTest extends TestCase
 {
-    use BillsWithAsaas;
+    use BillsWithAsaas, SendsEnvelopes;
 
     protected function envelope(User $sender, string $status = 'completed', array $attrs = []): Envelope
     {
@@ -120,6 +121,46 @@ class HardDeleteTest extends TestCase
         };
 
         return $this->app->instance(DocumentStorage::class, $storage);
+    }
+
+    /** A assinatura guardada é uma só e fica na pasta da pessoa; a do documento que ela assinou é do envelope. */
+    public function test_a_saved_signature_belongs_to_the_person_and_leaves_with_them(): void
+    {
+        $admin = User::factory()->create();
+        $bia = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'email' => 'bia@teste.test']);
+        $image = function (int $width): string {
+            ob_start();
+            imagepng(imagecreatetruecolor($width, 20));
+
+            return 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+        };
+        $adopt = function (int $width) use ($admin, $bia, $image): Envelope {
+            $env = $this->sent($admin, [$this->person('Bia', 'bia@teste.test', null, ['auth_method' => 'signature', 'auth_methods' => ['signature']])]);
+            $token = $this->tokenFrom($this->mailsTo('bia@teste.test')->last());
+            $this->actingAs($bia)->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => 'Bia', 'initials' => 'B', 'signature' => $image($width)])->assertOk();
+            $this->post(route('signing.finish', $token))->assertSessionHasNoErrors();
+
+            return $env->fresh();
+        };
+        $mine = fn () => Storage::disk('local')->allFiles("users/{$bia->id}");
+
+        $this->actingAs($bia)->post(route('settings.signature.save'), ['type' => 'draw', 'full_name' => 'Bia', 'initials' => 'B', 'signature' => $image(40), 'initials_image' => $image(20)])->assertSessionHas('success');
+        $first = $mine();
+        $this->assertCount(2, $first);
+
+        // O desenho feito na página de assinatura vira a assinatura guardada, e a anterior sai com as imagens.
+        $signed = $adopt(60);
+        $this->assertSame('completed', $signed->status);
+        $this->assertSame([$bia->signatures()->sole()->signature_path], $mine());
+        $this->assertSame([], array_intersect($first, $mine()));
+
+        // Excluir o envelope não tira a assinatura da pessoa, e excluir a pessoa não tira a do envelope.
+        $this->actingAs($admin)->delete(route('envelopes.destroy', $signed))->assertSessionHas('success');
+        $this->assertCount(1, $mine());
+        $kept = $adopt(80)->recipients()->sole()->signature_path;
+        app(Erasure::class)->user($bia->fresh(), $admin);
+        $this->assertSame([], $mine());
+        Storage::disk('local')->assertExists($kept);
     }
 
     public function test_an_envelope_in_progress_still_has_to_be_voided_first(): void
