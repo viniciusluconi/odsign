@@ -35,6 +35,7 @@ por QR Code e os apps do celular no layout do site), e a revisão completa de 22
 - Telas: nada some em 390 px nem com o maior texto, e tudo funciona pelo teclado e pelo leitor de tela
 - Preparar não perde o que foi digitado; listas grandes em páginas, com pesquisa; celular de outro país continua o mesmo
 - API e apps: o envio repetido não cria outro envelope, e o limite de 30 MB é dito antes
+- Limites de tentativas por minuto contados por tela: usar uma não bloqueia outra
 - Atendimento e central de ajuda do Libredesk desligados por configuração, com o código mantido
 - Testes num navegador de verdade e a suíte também no PHP 8.5 e no PostgreSQL 19; bibliotecas com falha conhecida atualizadas
 

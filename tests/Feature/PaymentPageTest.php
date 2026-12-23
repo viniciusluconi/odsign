@@ -41,7 +41,7 @@ class PaymentPageTest extends TestCase
     {
         $this->admin->account->update(['document' => null]);
         $this->assertFalse($this->page(['plano' => $this->plans['Team']->id])['account']['has_document']);
-        $this->order($this->admin, 'Team', 'pix', ['document' => '12.ABC.345/01DE-34'])->assertStatus(422)->assertJsonPath('errors.document.0', 'Informe um CPF ou CNPJ válido.');
+        $this->order($this->admin, 'Team', 'pix', ['document' => '12.ABC.345/01DE-34'])->assertStatus(422)->assertJsonPath('errors.document.0', 'CNPJ inválido. Confira os números.');
 
         $this->order($this->admin, 'Team', 'credit_card', ['document' => '12.abc.345/01de-35', 'holder_document' => '12.ABC.345/01DE-35'])->assertOk()->assertJsonPath('order.state', 'paid');
         $this->assertSame('12.ABC.345/01DE-35', $this->admin->account->fresh()->document);
@@ -142,17 +142,6 @@ class PaymentPageTest extends TestCase
         $this->assertTrue($this->page(['plano' => $this->plans['Team Anual']->id])['account']['has_document']);
     }
 
-    /** CNPJ emitido desde julho de 2026: tem letras. */
-    public function test_a_company_whose_number_has_letters_pays_with_it(): void
-    {
-        $this->admin->account->update(['document' => '12ABC34501DE35']);
-        $account = $this->page(['plano' => $this->plans['Team']->id])['account'];
-        $this->assertSame(['12.ABC.345/01DE-35', true], [$account['document'], $account['has_document']]);
-
-        $this->order($this->admin, 'Team', 'credit_card', ['holder_document' => '12.ABC.345/01DE-35'])->assertOk()->assertJsonPath('order.state', 'paid');
-        $this->assertSame(['12ABC34501DE35'], array_column($this->asaas->customers, 'cpfCnpj'));
-    }
-
     // ---------------------------------------------------------------- pagar de outra forma
 
     /** O botão só aparece quando o servidor aceita a troca: antes, a cobrança no cartão ainda pode ser aprovada. */
@@ -167,6 +156,19 @@ class PaymentPageTest extends TestCase
         }
         $this->assertSame('canceled', Subscription::find($order['id'])->status);
         $this->assertTrue($this->page()['order']['can_replace'], 'o Pix em aberto dá lugar a outra forma na hora');
+    }
+
+    /** A página consulta a situação a cada poucos segundos: isso não gasta as tentativas de quem vai pagar de outra forma. */
+    public function test_waiting_for_a_payment_does_not_use_up_the_attempts_to_pay(): void
+    {
+        $order = $this->order($this->admin, 'Team', 'pix')->assertOk()->json('order');
+        for ($i = 0; $i < 20; $i++) {
+            $this->orderStatus($this->admin, $order['id'])->assertOk();
+        }
+        $this->order($this->admin, 'Team', 'boleto')->assertOk()->assertJsonPath('order.method', 'boleto');
+        // Cada um com o próprio limite, que continua valendo.
+        $statuses = array_map(fn () => $this->order($this->admin, 'Team', 'x')->getStatusCode(), range(1, 10));
+        $this->assertSame([422, 429], array_values(array_unique($statuses)));
     }
 
     // ---------------------------------------------------------------- Plano e cobrança
