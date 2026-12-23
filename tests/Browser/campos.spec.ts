@@ -62,3 +62,49 @@ test('campo no celular: fica no lugar dele no papel, e rolar não apaga o texto 
     await expect(page.locator('[data-page="6"] canvas')).toBeVisible();
     await expect(field).toHaveValue('Rua das Flores');
 });
+
+test('assinatura adotada com a internet lenta: a tela e o que fica guardado dizem o mesmo', async ({ visit }) => {
+    const labels = ['Autorizo o uso da imagem', 'Aceito a cláusula 5', 'Aceito a cláusula 6'];
+    const box = (label: string, i: number) => ({ type: 'checkbox', page: 1, x: 60, y: 280 + i * 30, width: 14, height: 14, label });
+    const [link] = await sendEnvelope({
+        people: [{}, {}],
+        fields: [...labels.map(box), { ...number, type: 'text', y: 400, width: 200, required: false, label: 'Observação' }, { type: 'signature', page: 1, x: 60, y: 460, width: 200, height: 40, required: true }],
+    });
+    const page = await visit(DESKTOP);
+    await page.goto(link);
+    // Cada pedido demora, e o primeiro da observação cai.
+    let dropped = false;
+    await page.route(/\/campos\/\d+$/, async (route) => {
+        await new Promise((done) => setTimeout(done, 600));
+        if (dropped || !route.request().postData()?.includes('sexta')) return route.fallback();
+        dropped = true;
+        return route.abort('connectionreset');
+    });
+    for (const name of labels) await page.getByRole('checkbox', { name }).check({ force: true });
+    await page.getByRole('textbox', { name: 'Observação' }).fill('Entregar até sexta');
+    await page.locator('[data-field-id]').last().getByRole('button').click();
+    await page.getByRole('dialog').getByRole('button', { name: /Adotar/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const name of labels) await expect(page.getByRole('checkbox', { name })).toBeChecked();
+    await expect(page.getByRole('textbox', { name: 'Observação' })).toHaveValue('Entregar até sexta');
+
+    await header(page).click();
+    await expect(confirm(page)).toBeVisible();
+    await page.reload();
+    for (const name of labels) await expect(page.getByRole('checkbox', { name })).toBeChecked();
+    await expect(page.getByRole('textbox', { name: 'Observação' })).toHaveValue('Entregar até sexta');
+    expect(dropped).toBe(true);
+});
+
+test('código de acesso num envelope com campos: eles aparecem depois do código, sem recarregar', async ({ visit }) => {
+    const [link] = await sendEnvelope({ people: [{ access_code: 'casa123' }, {}], fields: [{ ...number, type: 'text', label: 'Endereço' }] });
+    const page = await visit(DESKTOP);
+    await page.goto(link);
+    await page.getByRole('textbox', { name: 'Código' }).fill('casa123');
+    await page.getByRole('button', { name: 'Validar' }).click();
+    const address = page.getByRole('textbox', { name: 'Endereço' });
+    await address.fill('Rua das Flores, 10');
+    await header(page).click();
+    await confirm(page).click();
+    await expect(page.getByText('Pronto! Você concluiu sua parte.')).toBeVisible();
+});

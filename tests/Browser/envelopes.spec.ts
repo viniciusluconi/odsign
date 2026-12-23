@@ -60,6 +60,33 @@ test('digitar na pesquisa e abrir outra página: a lista não puxa a pessoa de v
     await expect(page).toHaveURL(/\/modelos\?.*q=ana/);
 });
 
+test('pesquisar enquanto o Reenviar ainda responde: a lista filtra', async ({ visit }) => {
+    const owner = await newOwner();
+    await newEnvelope(owner, { subject: 'Contrato A', send: true });
+    await newEnvelope(owner, { subject: 'Locação B', send: true });
+    const page = await visit(DESKTOP);
+    await enter(page, owner, '/envelopes');
+    await page.route('**/reenviar', async (route) => (await new Promise((done) => setTimeout(done, 1500)), route.fallback()));
+    await page.getByRole('button', { name: 'Reenviar' }).first().click();
+    const search = page.getByRole('main').getByRole('searchbox').first();
+    await search.fill('Locação');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/q=Loca/);
+    await expect(page.getByText('Contrato A')).toHaveCount(0);
+});
+
+test('sair do Início enquanto o arquivo sobe: a pessoa fica onde está, e o aviso leva ao envelope', async ({ visit }) => {
+    const page = await visit(DESKTOP);
+    await enter(page, await newOwner(), '/');
+    await page.route(/\/envelopes$/, async (route) => (await new Promise((done) => setTimeout(done, 1500)), route.fallback()));
+    await page.locator('input[type=file]').first().setInputFiles('tests/Fixtures/contrato-teste.pdf');
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Relatórios' }).click();
+    await expect(page.getByText('O envelope está em Envelopes › Rascunhos.')).toBeVisible();
+    await expect(page).toHaveURL(/\/relatorios/);
+    await page.getByRole('button', { name: 'Abrir', exact: true }).click();
+    await expect(page).toHaveURL(/\/envelopes\/[^/]+\/preparar/);
+});
+
 test('anular um envelope que já não está em curso: a janela fecha e o aviso diz o motivo', async ({ visit }) => {
     const owner = await newOwner();
     const page = await visit(DESKTOP);
