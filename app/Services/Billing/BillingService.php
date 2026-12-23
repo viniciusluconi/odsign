@@ -343,7 +343,7 @@ class BillingService
         if ((int) $account->plan_id === (int) $plan->id && $current && ! in_array($current->status, ['canceled', 'trial'], true)) {
             throw new RuntimeException('Sua conta já está neste plano.');
         }
-        if (! preg_replace('/\D/', '', (string) $account->document)) {
+        if (! TaxId::valid($account->document)) {
             throw new RuntimeException('Informe o CPF ou CNPJ da conta para gerar a cobrança.');
         }
         // Cupom: conferido antes de substituir um pedido em aberto (recusado, nada muda). A conferência final é na trava.

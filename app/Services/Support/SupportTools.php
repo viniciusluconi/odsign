@@ -25,6 +25,7 @@ use App\Services\FeatureManager;
 use App\Services\Proofs\ProofManager;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\TaxId;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -325,8 +326,8 @@ class SupportTools
         if (! isset(self::METHODS[$method])) {
             throw new SupportToolDenied('Escolha pix, boleto ou cartao.');
         }
-        if (! preg_replace('/\D/', '', (string) $account->document)) {
-            throw new SupportToolDenied('A conta ainda não tem CPF ou CNPJ, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
+        if (! TaxId::valid($account->document)) {
+            throw new SupportToolDenied('A conta ainda não tem um CPF ou CNPJ válido, que o Pix e o boleto exigem. Passe o link '.route('settings.plan.payment', ['plano' => $plan->id]).': a pessoa informa o documento e paga por lá.');
         }
         $data = ['plano' => $plan->id, 'forma' => $method, 'valor' => $plan->effectivePrice()];
         if ($preview === '') {

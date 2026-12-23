@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -7,6 +8,8 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import PlanLock from '@/Components/Plans/PlanLock.vue';
 import { useFeature } from '@/composables/useFeature';
 import UiButton from '@/Components/ui/UiButton.vue';
+import { focusInvalid } from '@/lib/scroll';
+import { maskTaxId } from '@/lib/taxId';
 
 const { has } = useFeature();
 
@@ -14,23 +17,26 @@ const { has } = useFeature();
 // em Configurações › API (Pages/Settings/Api.vue), junto com os webhooks; o e-mail de abertura do documento, nas
 // Preferências de notificação de cada remetente.
 // Padrões dos envelopes: cada opção numa linha; os prazos aparecem só com a opção ligada (ou com erro neles) e continuam no
-// envio do formulário, como antes. Os dois cartões são um formulário só: o Salvar do rodapé de cada um grava tudo.
+// envio do formulário, como antes. Os dois cartões são um formulário só: o Salvar do rodapé de cada um grava tudo, e um erro
+// no outro cartão leva até ele.
 const props = defineProps<{
     account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number }; ai: { enabled: boolean } };
     /** Envio com IA disponível na plataforma (funcionalidade e integração): só então a opção da conta aparece. */
     aiAvailable?: boolean;
 }>();
 const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration }, ai: { ...props.account.ai } });
+const taxId = computed({ get: () => form.document, set: (v: string | number | null | undefined) => (form.document = maskTaxId(String(v ?? ''), true)) });
+const save = () => form.put(route('settings.account.update'), { preserveScroll: true, onError: () => void nextTick(() => focusInvalid()) });
 </script>
 
 <template>
     <Head title="Dados da empresa" />
     <SettingsLayout title="Dados da empresa" description="Os dados da empresa e os padrões dos envelopes novos valem para toda a conta.">
-        <form class="grid grid-cols-1 gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
+        <form class="grid grid-cols-1 gap-6" @submit.prevent="save">
             <UiCard title="Empresa">
                 <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <div class="sm:col-span-2"><UiInput id="account-name" v-model="form.name" label="Nome" required :error="form.errors.name" /></div>
-                    <UiInput id="account-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
+                    <UiInput id="account-document" v-model="taxId" label="CPF ou CNPJ" maxlength="18" autocomplete="off" spellcheck="false" help="Vai nas cobranças do plano." :error="form.errors.document" />
                     <UiInput id="account-email" v-model="form.email" label="E-mail de cobrança" type="email" help="Recebe as cobranças do plano." :error="form.errors.email" />
                 </div>
                 <div class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-outline-variant pt-4 text-sm">

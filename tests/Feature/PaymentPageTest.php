@@ -127,6 +127,32 @@ class PaymentPageTest extends TestCase
         $this->assertEqualsCanonicalizing(['CREDIT_CARD 2027-02-28', 'PIX 2027-02-28', 'BOLETO 2027-03-03'], $next);
     }
 
+    // ---------------------------------------------------------------- o CPF ou CNPJ da conta
+
+    public function test_a_wrong_document_saved_long_ago_is_asked_again_on_the_page(): void
+    {
+        $this->admin->account->update(['document' => '123']);
+        $account = $this->page(['plano' => $this->plans['Team']->id])['account'];
+        $this->assertSame(['123', false], [$account['document'], $account['has_document']], 'o número guardado volta no campo, para corrigir');
+        $this->order($this->admin, 'Team', 'pix')->assertJsonValidationErrors('document');
+
+        $this->order($this->admin, 'Team', 'pix', ['document' => '11222333000181'])->assertOk();
+        $this->assertSame('11.222.333/0001-81', $this->admin->account->fresh()->document);
+        $this->assertSame(['11222333000181'], array_column($this->asaas->customers, 'cpfCnpj'));
+        $this->assertTrue($this->page(['plano' => $this->plans['Team Anual']->id])['account']['has_document']);
+    }
+
+    /** CNPJ emitido desde julho de 2026: tem letras. */
+    public function test_a_company_whose_number_has_letters_pays_with_it(): void
+    {
+        $this->admin->account->update(['document' => '12ABC34501DE35']);
+        $account = $this->page(['plano' => $this->plans['Team']->id])['account'];
+        $this->assertSame(['12.ABC.345/01DE-35', true], [$account['document'], $account['has_document']]);
+
+        $this->order($this->admin, 'Team', 'credit_card', ['holder_document' => '12.ABC.345/01DE-35'])->assertOk()->assertJsonPath('order.state', 'paid');
+        $this->assertSame(['12ABC34501DE35'], array_column($this->asaas->customers, 'cpfCnpj'));
+    }
+
     // ---------------------------------------------------------------- plano que saiu de venda
 
     public function test_an_order_already_made_is_paid_after_the_plan_leaves_the_catalog(): void

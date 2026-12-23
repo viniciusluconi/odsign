@@ -168,15 +168,7 @@ class ContactController extends Controller implements HasMiddleware
             'name' => ['required', 'string', 'max:150'],
             'email' => ['nullable', 'email:filter', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
-            'tax_id' => ['nullable', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) {
-                if (! TaxId::valid((string) $value)) {
-                    $fail(match (TaxId::kind((string) $value)) {
-                        'cpf' => 'CPF inválido. Confira os números.',
-                        'cnpj' => 'CNPJ inválido. Confira os números.',
-                        default => 'Informe o CPF com 11 números ou o CNPJ com 14 caracteres.',
-                    });
-                }
-            }],
+            'tax_id' => ['nullable', 'string', 'max:30', TaxId::rule()],
             'company' => ['nullable', 'string', 'max:150'],
         ], [], ['tax_id' => 'CPF ou CNPJ', 'phone' => 'celular']);
 

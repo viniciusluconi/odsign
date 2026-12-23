@@ -31,6 +31,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
 use App\Support\RecentPassword;
+use App\Support\TaxId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -300,7 +301,7 @@ class SettingsController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'document' => ['nullable', 'string', 'max:20'],
+            'document' => ['nullable', 'string', 'max:30', TaxId::rule()],
             'email' => ['nullable', 'email:filter', 'max:190'],
             'reminders.enabled' => ['boolean'],
             'reminders.delay' => ['integer', 'min:1', 'max:60'],
@@ -312,7 +313,7 @@ class SettingsController extends Controller
         ]);
         $a = $request->user()->account;
         $a->update([
-            'name' => $data['name'], 'document' => $data['document'] ?? null, 'email' => $data['email'] ?? null,
+            'name' => $data['name'], 'document' => filled($data['document'] ?? null) ? TaxId::format($data['document']) : null, 'email' => $data['email'] ?? null,
             // O aviso de abertura saiu daqui: é só a preferência de cada remetente (Preferências de notificação).
             'settings' => array_merge($a->settings ?? [], [
                 'reminders' => $data['reminders'] ?? [],

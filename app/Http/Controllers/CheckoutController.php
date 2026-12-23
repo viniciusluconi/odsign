@@ -131,7 +131,7 @@ class CheckoutController extends Controller
         $canceled = $current?->canceledButActive() ? $current : null;
 
         return Inertia::render('Settings/Plan', [
-            'account' => ['name' => $account->name, 'has_document' => TaxId::normalize($account->document) !== ''],
+            'account' => ['name' => $account->name, 'has_document' => TaxId::valid($account->document)],
             // Preço do plano atual: o que a assinatura em vigor cobra (com o desconto da época) ou o do plano hoje.
             'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => $current && in_array($current->status, ['active', 'overdue'], true) ? $current->effectiveValue() : $account->plan->effectivePrice(), 'free' => (float) $account->plan->price <= 0] : null,
             'subscription' => $current && $current->status !== 'canceled' ? [
@@ -259,7 +259,8 @@ class CheckoutController extends Controller
         }
 
         return Inertia::render('Settings/Checkout', [
-            'account' => ['name' => $account->name, 'document' => $account->document, 'has_document' => TaxId::normalize($account->document) !== ''],
+            // Só um CPF ou CNPJ certo dispensa o campo: o que o Asaas recusaria volta nele, para corrigir.
+            'account' => ['name' => $account->name, 'document' => $account->document ? TaxId::format($account->document) : null, 'has_document' => TaxId::valid($account->document)],
             'payer' => ['phone' => $user->phone],
             'offer' => collect($offer)->only(['key', 'name', 'description', 'badge', 'monthly', 'yearly', 'highlights'])->all(),
             'planId' => $plan->id,
@@ -326,15 +327,10 @@ class CheckoutController extends Controller
     {
         $account = $request->user()->account;
         $card = $request->input('method') === 'credit_card';
-        $document = function (string $attr, mixed $value, \Closure $fail) {
-            if ($value !== null && $value !== '' && ! TaxId::valid((string) $value)) {
-                $fail('Informe um CPF ou CNPJ válido.');
-            }
-        };
         $data = $request->validate([
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
-            'document' => [Rule::requiredIf(TaxId::normalize($account->document) === ''), 'nullable', 'string', 'max:20', $document],
+            'document' => [Rule::requiredIf(! TaxId::valid($account->document)), 'nullable', 'string', 'max:30', TaxId::rule()],
             'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
                 if ($v !== null && ! self::validCardNumber((string) $v)) {
                     $fail('Confira o número do cartão.');
@@ -347,7 +343,7 @@ class CheckoutController extends Controller
             }],
             'card_cvv' => [Rule::requiredIf($card), 'nullable', 'string', 'regex:/^\d{3,4}$/'],
             'card_name' => [Rule::requiredIf($card), 'nullable', 'string', 'max:100'],
-            'holder_document' => [Rule::requiredIf($card), 'nullable', 'string', 'max:20', $document],
+            'holder_document' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', TaxId::rule()],
             'holder_postal_code' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10', 'regex:/^\d{5}-?\d{3}$/'],
             'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
             'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],

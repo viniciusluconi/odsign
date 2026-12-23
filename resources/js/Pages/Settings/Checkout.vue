@@ -106,12 +106,13 @@ const METHODS: { value: Method; label: string; hint: string; icon: typeof Credit
     { value: 'boleto', label: 'Boleto', hint: 'Até 3 dias úteis', icon: Barcode },
 ];
 const form = reactive({
-    document: '',
+    // Um CPF ou CNPJ errado que já estava na conta volta no campo, para corrigir.
+    document: props.account.has_document ? '' : maskTaxId(props.account.document, true),
     card_number: '',
     card_expiry: '',
     card_cvv: '',
     card_name: '',
-    holder_document: maskTaxId(props.account.document, true),
+    holder_document: props.account.has_document ? maskTaxId(props.account.document, true) : '',
     holder_postal_code: '',
     holder_address_number: '',
     holder_phone: phoneFieldValue(props.payer.phone),
@@ -551,7 +552,7 @@ const appName = computed(() => usePage().props.app.name);
                                 autocomplete="off"
                                 placeholder="000.000.000-00"
                                 :error="errors.document"
-                                help="Vai na cobrança como pagador."
+                                :help="account.document ? 'O número guardado na conta não é válido. Corrija para gerar a cobrança.' : 'Vai na cobrança como pagador.'"
                                 @update:model-value="(v) => onDoc('document', String(v ?? ''))"
                             />
                         </div>
