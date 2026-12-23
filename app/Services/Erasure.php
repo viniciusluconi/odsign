@@ -31,6 +31,9 @@ use RuntimeException;
  */
 class Erasure
 {
+    /** Motivo da anulação que quem ia assinar lê quando a conta é excluída. */
+    public const ACCOUNT_CLOSED = 'A conta que enviou o documento foi encerrada.';
+
     /** O armazenamento não respondeu a esta instância (deleteFiles). */
     protected bool $storageDown = false;
 
@@ -134,7 +137,8 @@ class Erasure
     }
 
     /**
-     * Conta inteira: envelopes e modelos (com os arquivos), usuários, contatos, pastas, assinaturas e cobranças. Só depois
+     * Conta inteira: envelopes e modelos (com os arquivos), usuários, contatos, pastas, assinaturas e cobranças. O envelope em
+     * curso é anulado antes, com o aviso de sempre: quem ia assinar não fica procurando um convite que não existe mais. Só depois
      * que ela saiu mesmo do banco os arquivos são apagados e a assinatura e as cobranças em aberto saem do Asaas, pela fila
      * (uma falha lá nunca impede a exclusão).
      */
@@ -151,6 +155,9 @@ class Erasure
             ...Payment::where('account_id', $account->id)->whereIn('status', ['pending', 'overdue'])->get()->map(fn (Payment $p) => CancelAsaasPayment::of($p, $account->asaas_customer_id)),
         ];
         DB::transaction(function () use ($account, $users) {
+            // Dentro da transação, como os avisos na fila: se a exclusão não terminar, nenhum envelope fica anulado.
+            Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereIn('status', Envelope::IN_PROGRESS)->orderBy('id')->get()
+                ->each(fn (Envelope $e) => app(EnvelopeService::class)->void($e, self::ACCOUNT_CLOSED));
             $this->traces->account($account, $users);
             Envelope::withoutGlobalScopes()->where('account_id', $account->id)->delete();
             $users->each(function (User $u) use ($account) {

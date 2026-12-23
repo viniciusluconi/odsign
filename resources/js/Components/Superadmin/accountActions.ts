@@ -36,7 +36,8 @@ export function confirmBulkSuspend(ids: number[], done?: () => void): ConfirmReq
 }
 
 /** O que a exclusão leva (AccountController::destroy): tudo, de vez, e a assinatura no Asaas cancelada. */
-const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos, contatos e cobranças. A assinatura no Asaas é cancelada.', 'Não dá para desfazer.'];
+const IN_PROGRESS = 'Os envelopes em curso são anulados antes, e quem ia assinar recebe o aviso por e-mail.';
+const DELETE_EFFECT = ['A conta sai de vez com os usuários, envelopes, documentos e contatos. A assinatura no Asaas é cancelada.', IN_PROGRESS, 'Não dá para desfazer.'];
 
 /** Excluir uma conta (lista de Clientes e página da conta). */
 export function confirmDeleteAccount(a: { id: number; name: string; plan?: string | null }, done?: () => void): ConfirmRequest {
@@ -55,7 +56,7 @@ export function confirmBulkDeleteAccounts(ids: number[], done?: () => void): Con
     const n = ids.length;
     return {
         title: `Excluir ${n === 1 ? '1 conta' : `${n.toLocaleString('pt-BR')} contas`}?`,
-        body: n === 1 ? DELETE_EFFECT : ['As contas saem de vez com os usuários, envelopes, documentos, contatos e cobranças. As assinaturas no Asaas são canceladas.', 'Não dá para desfazer.'],
+        body: n === 1 ? DELETE_EFFECT : ['As contas saem de vez com os usuários, envelopes, documentos e contatos. As assinaturas no Asaas são canceladas.', IN_PROGRESS, 'Não dá para desfazer.'],
         confirm: n === 1 ? 'Excluir conta' : 'Excluir contas',
         danger: true,
         run: (close) => router.post(route('superadmin.accounts.bulk'), { action: 'delete', ids }, { preserveScroll: true, onSuccess: () => done?.(), onFinish: close }),

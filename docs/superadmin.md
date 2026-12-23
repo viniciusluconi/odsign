@@ -58,6 +58,9 @@ só volta pelo backup (`docs/backup.md`). Serviço central: `App\Services\Erasur
 
 ### Conta e contatos de cada um (22/12/2026)
 
+- **Excluir conta com envelope em curso** (23/12/2026, `Erasure::account`): cada um é anulado antes, com o motivo "A conta que enviou o
+  documento foi encerrada.", e quem já tinha recebido o convite por e-mail recebe o aviso de anulação de sempre. Quem recebeu só pelo
+  celular não tem esse aviso, como em toda anulação. Se a exclusão falhar, nenhum envelope fica anulado.
 - **Limite de plano mudado** (23/12/2026, `App\Services\Billing\PlanLimits`): a gaveta do plano diz quantas contas mudam antes de salvar. O
   limite maior vale na hora; o menor, para quem já paga, só na renovação de cada uma (`subscriptions.kept_limits`); no gratuito, no
   teste e na cortesia, na hora. Conta com limite próprio não muda.
