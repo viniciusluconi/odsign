@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\SignupService;
 use App\Support\ShortLink;
+use App\Support\Trail;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -296,7 +297,9 @@ class EnvelopeUxTest extends TestCase
         $token = $env->recipients->first()->issueToken();
         auth()->logout();
 
-        $this->get(route('signing.download', [$token, 'original']))->assertNotFound(); // antes de assinar, não
+        // Na vez da pessoa, o que a página mostra; o assinado, só na conclusão.
+        $this->get(route('signing.download', [$token, 'original']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('signing.download', [$token, 'signed']))->assertNotFound();
         $this->post(route('signing.consent', $token))->assertRedirect();
         $this->post(route('signing.finish', $token))->assertRedirect();
         $this->get(route('signing.download', [$token, 'original']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -304,6 +307,22 @@ class EnvelopeUxTest extends TestCase
 
         // Convite para conhecer o ODSign: só com o cadastro público disponível.
         $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'signed')->where('signupUrl', null));
+    }
+
+    /** Baixar antes de assinar (23/12/2026): só o que a pessoa já pode ver. */
+    public function test_the_document_is_downloaded_before_signing_only_in_their_turn(): void
+    {
+        $env = $this->sent(User::factory()->create(), [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test', 'routing_order' => 2]], order: true);
+        [$ana, $bruno] = $env->recipients->sortBy('routing_order')->values()->map(fn ($r) => $r->issueToken())->all();
+        auth()->logout();
+        $shown = $this->get(route('signing.document', [$ana, $env->documents->first()]))->assertOk()->getContent();
+        $this->assertSame($shown, $this->get(route('signing.download', [$ana, 'original']))->assertOk()->getContent());
+        $this->assertStringContainsString('(documento original)', Trail::downloadName((string) $env->auditEvents()->where('action', 'downloaded')->sole()->description));
+        $this->get(route('signing.download', [$bruno, 'original']))->assertNotFound(); // ainda não é a vez
+        foreach (['correct', 'voided', 'declined', 'expired'] as $status) {
+            $env->forceFill(['status' => $status])->save();
+            $this->assertContains($this->get(route('signing.download', [$ana, 'original']))->getStatusCode(), [404, 410], $status);
+        }
     }
 
     public function test_locked_features_name_the_cheapest_plan_that_has_them(): void

@@ -31,6 +31,10 @@ for (const [size, device] of [['390 px', PHONE], ['1280 px', DESKTOP]] as const)
         const signer = await visit({ ...device, acceptDownloads: true });
         await signer.goto(link.url);
         await expect(signer.locator('[data-page] canvas').first()).toBeVisible();
+        // Antes de assinar, dá para guardar o PDF e ler com calma.
+        await signer.getByRole('button', { name: 'Outras ações' }).click();
+        const [before] = await Promise.all([signer.waitForEvent('download'), signer.getByRole('menuitem', { name: 'Baixar o documento' }).click()]);
+        expect(before.suggestedFilename()).toMatch(/-original\.pdf$/);
         await signButton(signer).click();
         await signer.getByRole('dialog').getByRole('textbox').fill(CPF);
         await signer.getByRole('button', { name: 'Continuar' }).click();

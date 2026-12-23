@@ -840,7 +840,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 >
                 <UiRowMenu
                     label="Outras ações"
-                    :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
+                    :items="[{ label: 'Baixar o documento', href: route('signing.download', [token, 'original']) }, { label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
                 />
             </div>
         </header>
