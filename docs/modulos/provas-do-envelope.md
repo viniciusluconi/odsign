@@ -63,13 +63,20 @@ o mesmo arquivo que vai para o documento final:
   `App\Services\Pdf\PageAnnotations` escreve a aparência antes, com a Arial do ODSign, numa atualização incremental do
   arquivo. A que o próprio qpdf gera corta o texto de várias linhas e perde o alinhamento.
 - **Camada desligada** no arquivo (rascunho, versão anterior) fica de fora, como na tela: o arquivo é regravado sem ela pelo
-  Ghostscript. O carimbo ou o campo ligado a uma camada desligada também.
+  Ghostscript. O carimbo ou o campo ligado a uma camada desligada também, e o que a regra de um grupo de camadas esconde mesmo com
+  elas ligadas.
 - **Caixa de seleção e botão de opção:** vale o desenho que o arquivo escolhe (`/AS`), como em todos os leitores, mesmo que o valor
-  do campo diga outra coisa; sem a escolha, o do valor, como na tela.
-- **Comentários, anexos e anotações ocultas**, que a tela não mostra, saem do arquivo no envio: quem assina recebe só o que vê.
-  Também os arquivos embutidos no próprio PDF.
+  do campo diga outra coisa; sem a escolha, ou quando ela não é o nome de nenhum desenho (o LibreOffice grava assim a opção com
+  acento), o do valor. A caixa que vem sem desenho fica com o contorno dela, também vazia; o botão de opção, quando o arquivo diz
+  como ele é (`/MK`). No envelope que estava em curso, vale sempre o que a tela mostrou.
+- **Retângulo e círculo com cor, sem a espessura escrita**, têm contorno de 1 ponto, como em quase todos os leitores. No envelope
+  que estava em curso, só quando a tela o mostrou.
+- **Bit "invisível"** (`/F 1`): só esconde um tipo de anotação que o leitor não conhece. O campo e o carimbo com ele ficam.
+- **Comentários, anexos, anotações e campos ocultos**, que a tela não mostra, saem do arquivo no envio. Também os arquivos embutidos
+  no próprio PDF, mesmo os citados só numa página, num campo ou na estrutura. Não é uma limpeza completa: propriedades do arquivo e
+  dados de formulário que não têm lugar na página podem continuar nele.
 - **Links para fora** continuam funcionando, em todas as páginas (também nas giradas e recortadas): os de site, e-mail e telefone
-  (`OdsFpdi::links`). O que não é endereço (uma variável do modelo que ficou sem trocar) fica só com o texto. Links internos
+  (`OdsFpdi::links`), com o contorno que tinham; o escrito sem o http (`www.`) ganha o `http://`. O que não é endereço (uma variável do modelo que ficou sem trocar) fica só com o texto. Links internos
   (sumário), marcadores e anexos do PDF não vão para o documento final.
 - **Conteúdo em trechos**: o qpdf junta o conteúdo de cada página num trecho só. O FPDI ignora em silêncio o trecho que não
   consegue abrir ou que passa de 32 MB, e a página sairia incompleta.
@@ -97,7 +104,8 @@ número. Quem fixa o arquivo é o envio (`ProofPackage::keepOriginal`):
 - **Vários:** os PDFs juntados na ordem do envelope pelo qpdf, sem refazer as páginas (`PdfService::merge`), e guardados em
   `original-{documentos}-{sha16}.pdf`. Todo download sai com esses bytes. Sem o qpdf, as páginas são importadas uma a uma, e o
   arquivo guardado continua sendo o mesmo.
-- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo.
+- **Correção:** com os mesmos documentos, o número não muda; com documento trocado, o original passa a ser o conjunto novo. O arquivo
+  juntado de antes sai assim que um documento é retirado, mesmo que a correção não seja enviada.
 
 Por que não o arquivo do computador de quem enviou: ele pode ser um Word ou uma foto, ou trazer comentários, camadas desligadas e
 propriedades que quem assina não viu. O original que vale como prova é o PDF mostrado a quem assinou; o arquivo como veio fica

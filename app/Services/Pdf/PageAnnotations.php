@@ -37,11 +37,19 @@ class PageAnnotations
     /** Tudo o que um PDF pode trazer por cima da página, fora os links e os campos. */
     public const TYPES = [...self::MARKUP, 'Text', 'Popup', 'Stamp', 'Caret', 'FileAttachment', 'Redact', 'Sound', 'Movie', 'Screen', 'RichMedia', 'Watermark', '3D'];
 
-    /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons). */
+    /** Sem desenho a juntar à página, ficam no arquivo: links e campos em branco. O resto sai (comentários, anexos, sons), e o oculto também. */
     protected const KEPT = ['Link', 'Widget'];
 
-    /** Bits de /F que tiram a anotação da tela: invisível, oculta e só para impressão. */
-    protected const HIDDEN = 1 | 2 | 32;
+    /** Bits de /F que tiram a anotação da tela: oculta e só para impressão. */
+    protected const HIDDEN = 2 | 32;
+
+    /** O bit "invisível" só esconde um tipo que o leitor não conhece; nestes, a tela o ignora. */
+    protected const INVISIBLE = 1;
+
+    protected const KNOWN = [...self::MARKUP, ...self::KEPT, 'Text', 'Stamp', 'Caret', 'FileAttachment', 'Sound', 'Screen', 'RichMedia'];
+
+    /** Arquivo embutido, no PDF que o qpdf escreveu: a ligação para o conteúdo dele (/EF) e as listas de quem o cita (/AF). */
+    public const EMBEDDED = '~/EF (?:<<[^<>]*>>|\d+ \d+ R)|/AF (?:\[ ?(?:\d+ \d+ R ?)+\]|\d+ \d+ R)~';
 
     protected const MULTILINE = 1 << 12;
 
@@ -85,6 +93,9 @@ class PageAnnotations
 
     /** O formulário manda o leitor desenhar os campos (as aparências guardadas podem estar velhas). */
     protected bool $regenerate = false;
+
+    /** O arquivo tem camadas. */
+    protected bool $layers = false;
 
     /** @var list<int> objetos das camadas desligadas */
     protected array $off = [];
@@ -142,7 +153,7 @@ class PageAnnotations
     {
         $pdf = (string) file_get_contents($this->path);
         if (! $this->objects || ! preg_match_all('/startxref\s+(\d+)/', $pdf, $m)) {
-            return $pdf;
+            return $this->withoutFiles($pdf);
         }
         ksort($this->objects);
         $pdf = rtrim($pdf)."\n";
@@ -156,7 +167,7 @@ class PageAnnotations
         $trailer->value['Prev'] = PdfNumeric::create((int) end($m[1]));
         $start = strlen($pdf);
 
-        return $pdf."xref\n{$table}trailer\n".$this->write($trailer)."\nstartxref\n{$start}\n%%EOF\n";
+        return $this->withoutFiles($pdf."xref\n{$table}trailer\n".$this->write($trailer)."\nstartxref\n{$start}\n%%EOF\n");
     }
 
     // ---------------------------------------------------------------- leitura das páginas
@@ -177,15 +188,19 @@ class PageAnnotations
                 continue;
             }
             $type = $this->name($this->get($annot, 'Subtype'));
+            $flags = (int) $this->number($this->get($annot, 'F'));
             // Oculta, numa camada desligada ou a janela de um comentário: não é conteúdo da página.
-            $off = $this->inHiddenLayer($annot);
-            $shown = $type !== 'Popup' && ! $off && ! ((int) $this->number($this->get($annot, 'F')) & self::HIDDEN);
+            $shown = $type !== 'Popup' && ! $this->inHiddenLayer($annot) && ! ($flags & (in_array($type, self::KNOWN, true) ? self::HIDDEN : self::HIDDEN | self::INVISIBLE));
             $new = match (true) {
                 ! $shown => null,
                 $type === 'Widget' => $this->field($annot),
                 in_array($type, self::MARKUP, true) && ! $this->appearance($annot) => $this->markup($annot, (string) $type),
                 default => null,
             };
+            if ($shown && $flags & self::INVISIBLE && ($new || $this->appearance($annot))) {
+                $new = clone ($new ?? $annot); // o qpdf não leva para a página a anotação com esse bit
+                $new->value['F'] = PdfNumeric::create($flags & ~self::INVISIBLE);
+            }
             if ($new) {
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = $this->write($new);
@@ -196,7 +211,7 @@ class PageAnnotations
             }
             $drawn = $shown && ($new || $this->appearance($annot) !== null);
             $this->visible = $this->visible || $drawn;
-            if (! $drawn && ($off || ! in_array($type, self::KEPT, true))) {
+            if (! $drawn && (! $shown || ! in_array($type, self::KEPT, true))) {
                 unset($list->value[$i]);
                 if ($entry instanceof PdfIndirectObjectReference) {
                     $this->objects[$entry->value] = 'null'; // outras partes do arquivo também apontam para ela
@@ -239,31 +254,39 @@ class PageAnnotations
 
     /**
      * Caixa de seleção e botão de opção: vale o desenho que o arquivo escolhe (/AS), como em todos os leitores, mesmo que o valor do
-     * campo diga outra coisa; sem a escolha, o do valor. A caixa marcada que vem sem desenho ganha um visto; o botão, nada, como na tela.
+     * campo diga outra coisa; sem a escolha, ou quando ela não é o nome de nenhum desenho, o do valor. A caixa que vem sem desenho ganha
+     * o contorno dela e, marcada, um visto; o botão, só quando o arquivo diz como ele é (/MK).
+     *
+     * Num envelope antigo, a tela segue o valor do grupo nos botões que o formulário manda redesenhar, deixa vazia a caixa com a escolha
+     * errada e não mostra o botão sem desenho.
      */
     protected function checkbox(PdfDictionary $annot, bool $radio): ?PdfDictionary
     {
-        $state = (string) $this->name($this->get($annot, 'AS'));
+        $state = $this->get($annot, 'AS');
         $value = $this->inherited($annot, 'V');
-        $value = $this->name($value) ?? $this->text($value);
         $drawings = $this->get($this->get($annot, 'AP'), 'N');
-        if ($drawings instanceof PdfDictionary) {
-            if ($state !== '') {
+        if ($drawings instanceof PdfDictionary && $drawings->value) {
+            $redrawn = $radio && $this->asShown && $this->regenerate;
+            if (! $redrawn && ($this->name($state) === 'Off' || $this->drawing($drawings, $state) !== null)) {
                 return null;
             }
+            $value = $state && $this->asShown && ! $radio ? null : $value;
             $annot = clone $annot;
-            $annot->value['AS'] = PdfName::create(isset($drawings->value[$value]) ? $value : 'Off');
+            $annot->value['AS'] = PdfName::create($this->drawing($drawings, $value) ?? 'Off');
 
             return $annot;
         }
-        $on = $state !== '' ? $state : $value;
-        if ($radio || $drawings instanceof PdfStream || $on === '' || $on === 'Off') {
+        if ($drawings instanceof PdfStream || ($radio && ($this->asShown || ! $this->get($annot, 'MK')))) {
             return null;
         }
         [$w, $h, $matrix] = $this->fieldBox($annot);
+        $frame = $this->fieldFrame($annot, $w, $h);
+        if (in_array($this->text($state ?? ($radio ? null : $value)), ['', 'Off'], true)) { // o valor do grupo não diz qual dos botões é
+            return $frame === '' ? null : $this->withAppearance($annot, [0, 0, $w, $h], $frame, [], $matrix);
+        }
         $tick = $this->ops('0 0 0 RG %s w 1 J 1 j %s %s m %s %s l %s %s l S', max(1, $h / 10), $w * .22, $h * .5, $w * .42, $h * .28, $w * .78, $h * .74);
 
-        return $this->withAppearance($annot, [0, 0, $w, $h], $this->fieldFrame($annot, $w, $h).$tick, [], $matrix);
+        return $this->withAppearance($annot, [0, 0, $w, $h], $frame.$tick, [], $matrix);
     }
 
     /** Marcação sem aparência, com o desenho que os leitores fazem dela. */
@@ -271,7 +294,8 @@ class PageAnnotations
     {
         [$x1, $y1, $x2, $y2] = $this->rect($annot);
         $color = $this->get($annot, 'C');
-        $width = $this->borderWidth($annot, in_array($type, ['Square', 'Circle'], true) ? 0.0 : 1.0); // sem espessura, eles não têm contorno
+        // Sem uma palavra sobre o contorno, a figura com cor o tem em quase todos os leitores; na tela, e na figura sem cor, não.
+        $width = $this->borderWidth($annot, in_array($type, ['Square', 'Circle'], true) && ($this->asShown || ! $color) ? 0.0 : 1.0);
         $stroke = $this->color($color, true) ?? ($color instanceof PdfArray ? null : '0 0 0 RG');
         if ($type === 'FreeText') {
             if ($this->asShown) {
@@ -523,9 +547,13 @@ class PageAnnotations
 
     // ---------------------------------------------------------------- anexos do arquivo
 
-    /** Arquivos embutidos no PDF (uma planilha, por exemplo): a tela não os mostra, e quem assina os receberia sem saber. */
+    /**
+     * Arquivos embutidos no PDF (uma planilha, por exemplo): a tela não os mostra, e quem assina os receberia sem saber. Os citados fora
+     * da lista de anexos (numa página, num campo, na estrutura) perdem a ligação em contents(), e o qpdf não os leva.
+     */
     protected function attachments(PdfDictionary $trailer): void
     {
+        $this->notes = (bool) preg_match(self::EMBEDDED, (string) file_get_contents($this->path));
         $names = $this->get($this->catalog, 'Names');
         $embedded = $this->get($names, 'EmbeddedFiles') !== null;
         if (! $embedded && ! isset($this->catalog->value['AF'])) {
@@ -539,6 +567,12 @@ class PageAnnotations
         }
         $this->objects[(int) $trailer->value['Root']->value] = $this->write($this->catalog);
         $this->notes = true;
+    }
+
+    /** Tira a ligação para cada arquivo embutido, no mesmo número de bytes: o índice do PDF continua valendo. */
+    protected function withoutFiles(string $pdf): string
+    {
+        return preg_replace_callback(self::EMBEDDED, fn (array $m) => str_pad(substr($m[0], 0, 3).' null', strlen($m[0])), $pdf) ?? $pdf;
     }
 
     // ---------------------------------------------------------------- camadas
@@ -562,9 +596,22 @@ class PageAnnotations
 
             return in_array($id, $off, true) || ($base && ! in_array($id, $on, true)) || $view === 'OFF';
         }));
-        $this->hiddenLayers = $hidden !== [];
+        $this->layers = $groups->value !== [];
         $this->off = $ids(PdfArray::create($hidden));
-        if ($this->hiddenLayers && count($hidden) !== count($off)) {
+        // Um grupo pode esconder o conteúdo quando as camadas estão ligadas: nenhuma precisa estar desligada.
+        $pdf = (string) file_get_contents($this->path);
+        $this->hiddenLayers = $hidden || preg_match('~/P /(?:AllOff|AnyOff)\b~', $pdf);
+        // O Ghostscript não lê a regra escrita em /VE: o grupo passa a dizer o resultado dela, pela primeira camada do arquivo.
+        preg_match_all('~\n(\d+) 0 obj\n<<[^\n]*/VE [\[\d]~', $pdf, $found);
+        foreach ($groups->value ? $found[1] ?? [] : [] as $number) {
+            $rule = $this->get($this->resolve(PdfIndirectObjectReference::create((int) $number, 0)), 'VE');
+            if ($rule instanceof PdfArray) {
+                $shows = $this->ruleShows($rule);
+                $this->hiddenLayers = $this->hiddenLayers || ! $shows;
+                $this->objects[(int) $number] = '<< /Type /OCMD /OCGs '.$this->write($groups->value[0]).' /P /'.($shows === in_array($ids($groups)[0], $this->off, true) ? 'AllOff' : 'AnyOn').' >>';
+            }
+        }
+        if ($hidden && count($hidden) !== count($off)) {
             $layers = clone $layers;
             $layers->value['D'] = PdfDictionary::create(['OFF' => PdfArray::create($hidden)]);
             $this->replace($this->catalog, 'OCProperties', $layers, $trailer->value['Root']);
@@ -575,7 +622,7 @@ class PageAnnotations
     protected function inHiddenLayer(PdfDictionary $annot): bool
     {
         $ref = $annot->value['OC'] ?? null;
-        if (! $this->off || ! $ref instanceof PdfType) {
+        if (! $this->layers || ! $ref instanceof PdfType) {
             return false;
         }
         $id = fn (mixed $x) => $x instanceof PdfIndirectObjectReference ? (int) $x->value : 0;
@@ -583,9 +630,12 @@ class PageAnnotations
         if ($this->name($this->get($group, 'Type')) !== 'OCMD') {
             return in_array($id($ref), $this->off, true);
         }
+        if (($rule = $this->get($group, 'VE')) instanceof PdfArray) {
+            return ! $this->ruleShows($rule);
+        }
         $member = $group->value['OCGs'] ?? null;
         $list = $this->resolve($member);
-        $layers = array_map($id, $list instanceof PdfArray ? $list->value : [$member]);
+        $layers = array_filter(array_map($id, $list instanceof PdfArray ? $list->value : [$member]));
         $off = array_intersect($layers, $this->off);
 
         return $layers && match ($this->name($this->get($group, 'P'))) {
@@ -594,6 +644,24 @@ class PageAnnotations
             'AllOff' => count($off) < count($layers),
             default => count($off) === count($layers),
         };
+    }
+
+    /** O resultado da regra de um grupo (/VE): And, Or ou Not de camadas e de outras regras. */
+    protected function ruleShows(PdfArray $rule, int $depth = 0): bool
+    {
+        $operator = $this->name($this->resolve($rule->value[0] ?? null));
+        foreach (array_slice($rule->value, 1) as $item) {
+            $inner = $this->resolve($item);
+            $shown = $inner instanceof PdfArray ? $depth > 9 || $this->ruleShows($inner, $depth + 1) : ! ($item instanceof PdfIndirectObjectReference && in_array((int) $item->value, $this->off, true));
+            if ($operator === 'Not') {
+                return ! $shown;
+            }
+            if ($shown === ($operator === 'Or')) {
+                return $shown;
+            }
+        }
+
+        return $operator !== 'Or';
     }
 
     // ---------------------------------------------------------------- valores do PDF
@@ -632,10 +700,22 @@ class PageAnnotations
     {
         $normal = $this->get($this->get($annot, 'AP'), 'N');
         if ($normal instanceof PdfDictionary) {
-            $normal = $this->get($normal, (string) $this->name($this->get($annot, 'AS')));
+            $normal = $this->get($normal, (string) $this->drawing($normal, $this->get($annot, 'AS')));
         }
 
         return $normal instanceof PdfStream ? $normal : null;
+    }
+
+    /** Nome do desenho deste estado, como está na lista deles: o mesmo nome pode estar escrito de dois jeitos (Sim! e Sim#21). */
+    protected function drawing(PdfDictionary $drawings, ?PdfType $state): ?string
+    {
+        foreach (array_keys($drawings->value) as $name) {
+            if ($this->text(PdfName::create((string) $name)) === $this->text($state)) {
+                return (string) $name;
+            }
+        }
+
+        return null;
     }
 
     /** Valor do campo como o leitor mostra (na lista, o texto da opção e não o código dela). */
@@ -710,15 +790,18 @@ class PageAnnotations
         return $quads ? array_map(fn ($q) => [min($q[0], $q[2], $q[4], $q[6]), min($q[1], $q[3], $q[5], $q[7]), max($q[0], $q[2], $q[4], $q[6]), max($q[1], $q[3], $q[5], $q[7])], array_values($quads)) : [$this->rect($annot)];
     }
 
+    /** Espessura do contorno: a escrita, 1 quando o arquivo diz que há contorno sem a espessura, e $default quando não diz nada. */
     protected function borderWidth(PdfDictionary $annot, float $default): float
     {
-        $style = $this->get($this->get($annot, 'BS'), 'W');
-        if ($style instanceof PdfNumeric) {
-            return (float) $style->value;
-        }
-        $border = $this->numbers($this->get($annot, 'Border'));
+        if ($style = $this->get($annot, 'BS')) {
+            $width = $this->get($style, 'W');
 
-        return $border[2] ?? $default;
+            return $width instanceof PdfNumeric ? (float) $width->value : 1.0;
+        }
+        $border = $this->get($annot, 'Border');
+        $numbers = $this->numbers($border);
+
+        return $border instanceof PdfArray ? $numbers[2] ?? ($numbers ? 1.0 : 0.0) : $default;
     }
 
     /** Operador da cor (cinza, RGB ou CMYK), ou null quando não há cor (lista vazia: transparente). */
