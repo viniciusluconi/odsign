@@ -121,6 +121,6 @@ No VJud, o assistente usa **Responder só pelas próprias instruções**: a base
 e a de outra empresa não pode chegar aos clientes do ODSign.
 
 Mudou o nome, a descrição ou os parâmetros de uma ferramenta? Rode de novo `python3 /root/assistente-odsign/configura_vjud.py`
-para o VJud ler as definições. As instruções e os limites do assistente ficam nessa pasta (`instrucoes.md` e `limites.md`): o script põe os
-dela no lugar dos que estiverem no VJud. `--desligar` tira as conversas novas do assistente, sem mexer no chat, e `--ligar` as devolve.
+para o VJud ler as definições. As instruções, os limites, o modo e os tempos do assistente são os do painel do VJud, e o script não
+mexe neles; só com `--textos` ele põe no lugar os `instrucoes.md` e `limites.md` dessa pasta, que são uma cópia. `--desligar` tira as conversas novas do assistente, sem mexer no chat, e `--ligar` as devolve.
 O `odsign_atende.py` antigo não vale mais.
