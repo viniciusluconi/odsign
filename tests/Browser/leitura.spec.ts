@@ -64,7 +64,7 @@ for (const [screen, name] of [[PHONE, 'celular'], [DESKTOP, 'computador']] as co
         const [viewer, approver] = await sendEnvelope({ people: [{ type: 'viewer' }, { sign_as: ['approve'] }] });
         const page = await visit(screen);
         const items = page.getByRole('menuitem');
-        for (const [link, texts] of [[viewer, ['Terminar mais tarde']], [approver, ['Terminar mais tarde', 'Recusar assinatura']]] as const) {
+        for (const [link, texts] of [[viewer, ['Baixar o documento', 'Terminar mais tarde']], [approver, ['Baixar o documento', 'Terminar mais tarde', 'Recusar assinatura']]] as const) {
             await page.goto(link);
             await page.getByRole('button', { name: 'Outras ações' }).click();
             await expect(items).toHaveText([...texts]);
