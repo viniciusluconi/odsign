@@ -7,6 +7,7 @@ use App\Mail\EnvelopeNotification;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
+use App\Services\Ai\AiReadings;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\Storage\DocumentStorageException;
@@ -67,6 +68,8 @@ class SystemController extends Controller
             'actions' => self::ACTIONS,
             'maintenanceUrl' => self::maintenanceUrl(),
             'deployAgent' => $releases->agentInstalled(),
+            // As faíscas do modal da versão só aparecem com a integração da Anthropic ligada.
+            'releaseAi' => AiReadings::integration() !== null,
             'releases' => AppRelease::with('requester:id,name')->latest('id')->limit(20)->get()->map(fn (AppRelease $r) => [
                 'id' => $r->id,
                 'version' => $r->version,

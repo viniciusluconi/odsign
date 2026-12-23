@@ -31,6 +31,14 @@ return [
     // Leitura sem resposta há mais que isto (minutos) conta como falha (worker reiniciado no meio, por exemplo).
     'stale_minutes' => 5,
 
+    // Faíscas do modal Alterar versão (docs/superadmin.md): o modelo é próprio, e o da integração segue só na leitura dos
+    // documentos. A chave é a mesma da integração.
+    'release_notes' => [
+        'model' => 'claude-sonnet-5-6',
+        'effort' => 'medium',
+        'timeout' => 50,
+    ],
+
     // Preços de tabela da Anthropic, em US$ por milhão de tokens (entrada, saída), só para a estimativa gravada.
     'prices' => [
         'claude-haiku-5-5' => [0.10, 0.50],

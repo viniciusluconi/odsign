@@ -449,6 +449,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/configuracoes/vps/nome-do-host', [Superadmin\SettingsController::class, 'hostname'])->middleware('throttle:10,1')->name('settings.vps.hostname');
             Route::post('/configuracoes/vps/dns', [Superadmin\SettingsController::class, 'dns'])->middleware('throttle:10,1')->name('settings.vps.dns');
             Route::post('/sistema/versoes', [Superadmin\ReleaseController::class, 'store'])->name('system.releases.store');
+            Route::post('/sistema/versoes/ia', [Superadmin\ReleaseController::class, 'write'])->middleware('throttle:10,1')->name('system.releases.write');
             Route::get('/sistema/git', [Superadmin\ReleaseController::class, 'git'])->name('system.git');
             Route::post('/sistema/versoes/{release}/cancelar', [Superadmin\ReleaseController::class, 'cancel'])->name('system.releases.cancel');
             Route::get('/sistema/versoes/status', [Superadmin\ReleaseController::class, 'status'])->name('system.releases.status');

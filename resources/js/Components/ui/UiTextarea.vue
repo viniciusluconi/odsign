@@ -4,6 +4,7 @@ import UiField, { fieldDescription } from './UiField.vue';
 
 /**
  * Campo de texto longo.
+ * O slot `action` põe um botão de ícone pequeno na linha do rótulo, à direita (UiField).
  * Sem `id`, um é gerado, para o rótulo, a ajuda e o erro ficarem ligados ao campo.
  */
 defineOptions({ inheritAttrs: false });
@@ -21,6 +22,7 @@ defineExpose({ focus: () => el.value?.focus(), el });
 
 <template>
     <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
+        <template v-if="$slots.action" #action><slot name="action" /></template>
         <textarea
             :id="fieldId"
             ref="el"

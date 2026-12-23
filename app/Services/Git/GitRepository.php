@@ -286,6 +286,29 @@ class GitRepository
         ];
     }
 
+    /**
+     * O que entrou no código depois da versão no ar: as mensagens dos commits (sem os de merge) e os arquivos mudados. O
+     * ponto de partida é o commit que gravou a versão no arquivo VERSION. Na troca pelo painel, o agente muda o VERSION
+     * depois do deploy e ele entra no commit seguinte, que já é trabalho novo ($bumpIsNew); na publicação à mão, o commit
+     * da versão é ela mesma. A versão ainda sem commit não tem nada depois dela.
+     *
+     * @return array{commits: list<string>, files: list<string>}
+     */
+    public function sinceVersion(string $version, bool $bumpIsNew, int $max): array
+    {
+        $bump = $this->out(['log', '-1', '--first-parent', '--format=%H', '--', 'VERSION']);
+        if ($bump === '' || $this->out(['show', 'HEAD:VERSION']) !== $version) {
+            return ['commits' => [], 'files' => []];
+        }
+        $from = $bumpIsNew ? $this->out(['rev-parse', "{$bump}^"]) : $bump;
+        $log = $this->out(['log', '--no-merges', "--max-count={$max}", '--format=%B%x00', "{$from}..HEAD"]);
+
+        return [
+            'commits' => array_values(array_filter(array_map('trim', explode("\0", $log)))),
+            'files' => array_values(array_filter(explode("\n", $this->out(['diff', '--name-only', $from, 'HEAD'])))),
+        ];
+    }
+
     /** Motivo que impede a troca de versão, ou null quando tudo foi commitado e enviado ao GitHub. */
     public function releaseBlocker(): ?string
     {

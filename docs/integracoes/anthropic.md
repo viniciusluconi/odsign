@@ -82,6 +82,19 @@ de 5 páginas: cerca de R$ 0,15 no Starter e R$ 25 no Enterprise (tabela complet
 mensal do plano do Claude, a chave tem de ser da organização do Console ligada ao plano; vale um espaço de trabalho
 próprio para o ODSign, com teto de gasto, e a recarga automática com teto.
 
+## Notas da versão
+
+Outro uso da mesma integração, só do Superadmin e por decisão do dono de 23/12/2026: as faíscas do modal Alterar versão
+(`docs/superadmin.md` › Troca de versão e redeploy), uma nas Notas da revisão e outra nas Alterações realizadas.
+
+- **O que vai:** as mensagens dos commits desde a versão no ar (até 200, sem autor, coautor nem e-mail) e os nomes dos
+  arquivos mudados. Nada de cliente, de documento, nem o código (`GitRepository::sinceVersion`).
+- **O que volta:** as notas em uma ou duas frases, ou até 8 alterações, uma por linha. O texto entra no campo e nada é
+  guardado até a pessoa confirmar a troca. Falha vira a mensagem do campo, e dá para escrever à mão.
+- **Modelo:** próprio, em `config/ai.php` › `release_notes` (Claude Sonnet 5.6, esforço médio). O modelo da integração
+  segue valendo só para a leitura dos documentos.
+- **Registro:** `system_release_ai` em Atividades, só com o campo. Não entra em `ai_readings`, que é das contas.
+
 ## Teste com documentos reais
 
 `php artisan ai:test-recipients {pasta} [--model=] [--out=relatorio.json]`: lê cada PDF da pasta com o mesmo pedido e

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { ArrowDropDown, ChevronDown, RefreshCw, Rocket } from '@/icons';
+import { ArrowDropDown, ChevronDown, RefreshCw, Rocket, Sparkles } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -67,6 +67,8 @@ export interface SystemData {
     /** Link de acesso durante a manutenção (null fora dela). */
     maintenanceUrl: string | null;
     deployAgent: boolean;
+    /** A integração da Anthropic está ligada: as faíscas aparecem no modal da versão. */
+    releaseAi: boolean;
     releases: Release[];
 }
 /** `section`: a aba do Painel (como no Orvya, 03/12/2026): Visão geral (sistema e erros) ou Versões (histórico e troca). */
@@ -191,7 +193,27 @@ const releaseForm = useForm({
     notes: '',
     changes: '',
 });
+/** Faíscas dos campos: a IA escreve o texto a partir dos commits, no lugar do que estiver no campo, e a pessoa confere. */
+type AiField = 'notes' | 'changes';
+const writing = reactive<Record<AiField, boolean>>({ notes: false, changes: false });
+/** Cada abertura do modal: a resposta que chega depois de fechar não entra no formulário novo. */
+let opening = 0;
+async function writeWithAi(field: AiField) {
+    const mine = opening;
+    writing[field] = true;
+    releaseForm.clearErrors(field);
+    try {
+        const { text } = await http<{ text: string }>(route('superadmin.system.releases.write'), 'POST', { field });
+        if (mine === opening) releaseForm[field] = text;
+    } catch (e) {
+        if (mine === opening) releaseForm.setError(field, e instanceof HttpError ? e.message : 'Não foi possível escrever com a IA. Tente de novo.');
+    } finally {
+        if (mine === opening) writing[field] = false;
+    }
+}
 function openRelease() {
+    opening++;
+    writing.notes = writing.changes = false;
     releaseForm.reset();
     releaseForm.clearErrors();
     releaseForm.version = nextPatch(d.value.details.app_version);
@@ -472,7 +494,12 @@ const showGitFiles = ref(false);
                     :rows="4"
                     :error="releaseForm.errors.notes"
                     placeholder="Resumo da versão: objetivo, impacto para os usuários, observações."
-                />
+                    :readonly="writing.notes"
+                >
+                    <template v-if="d.releaseAi" #action>
+                        <UiButton v-tooltip="'Escrever com a IA'" variant="icon" size="sm" aria-label="Escrever as notas da revisão com a IA" :loading="writing.notes" @click="writeWithAi('notes')"><Sparkles v-if="!writing.notes" :size="20" /></UiButton>
+                    </template>
+                </UiTextarea>
                 <UiTextarea
                     v-model="releaseForm.changes"
                     label="Alterações realizadas"
@@ -481,7 +508,12 @@ const showGitFiles = ref(false);
                     :error="releaseForm.errors.changes"
                     help="Uma alteração por linha. Vai para o CHANGELOG.md e o histórico."
                     placeholder="Logotipo do sistema por upload (PNG/SVG)&#10;Correção no envio de e-mails"
-                />
+                    :readonly="writing.changes"
+                >
+                    <template v-if="d.releaseAi" #action>
+                        <UiButton v-tooltip="'Escrever com a IA'" variant="icon" size="sm" aria-label="Escrever as alterações realizadas com a IA" :loading="writing.changes" @click="writeWithAi('changes')"><Sparkles v-if="!writing.changes" :size="20" /></UiButton>
+                    </template>
+                </UiTextarea>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="releaseOpen = false">Cancelar</UiButton>

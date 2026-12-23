@@ -61,7 +61,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada, sem tag nem cookie no site.', icon: BarChart3 },
-    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA.', icon: Sparkles },
+    { type: 'anthropic', group: 'ai', name: 'Anthropic', title: 'Anthropic (Preencher com IA)', description: 'Lê o documento do envelope e sugere quem assina, só quando quem envia escolhe Preencher com IA. Também escreve as notas da versão em Painel › Versões.', icon: Sparkles },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 

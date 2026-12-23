@@ -127,6 +127,7 @@ no fim da primeira tabela e mude a regra no `CLAUDE.md` e no documento do assunt
 | 23/12/2026 | Páginas dos apps nas lojas sem anunciar a assinatura feita toda pelo WhatsApp (Aceite via WhatsApp), que só existe com a Cloud API em uso | `ios/metadata`, `android/metadata` |
 | 23/12/2026 | Rascunho aberto nos apps diz "Continue este rascunho no site.", com o botão Abrir no site, para quem pode enviar | `docs/modulos/app-ios.md` |
 | 23/12/2026 | Contatos da conta também nos apps: ao digitar o nome do destinatário em Preparar, as sugestões do site aparecem embaixo do campo, e escolher uma preenche a pessoa toda | `docs/modulos/contacts.md` |
+| 23/12/2026 | IA também no modal Alterar versão do Superadmin: faíscas nas Notas da revisão e nas Alterações realizadas, com o texto escrito a partir dos commits, pela integração da Anthropic | `docs/superadmin.md`, `docs/integracoes/anthropic.md` |
 
 ## Decisões substituídas
 

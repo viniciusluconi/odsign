@@ -107,7 +107,7 @@ A integração da Anthropic voltou em 11/12/2026 com outra finalidade, o Preench
 
 Em Painel › **Versões** (ou no cartão Sistema da Visão geral), **Alterar versão**: nova versão (MAIOR.MENOR.CORREÇÃO, maior que a atual), notas da revisão e alterações realizadas (uma por linha).
 
-As notas e as alterações são escritas à mão.
+As notas e as alterações são escritas à mão ou, pelas faíscas na linha do rótulo de cada campo, pela IA (23/12/2026; só com a integração da Anthropic ligada): o texto, curto e direto, sai dos commits feitos desde a versão no ar e entra no lugar do que estiver no campo, para conferir e corrigir antes de confirmar (`App\Services\Ai\ReleaseNotesWriter`, `docs/integracoes/anthropic.md` › Notas da versão).
 
 **Código-fonte (commit e push obrigatórios).** O modal mostra branch, último commit, alterações sem commit e commits a enviar/receber (faz `git fetch` ao abrir, com o token da integração GitHub, e de novo em **Verificar GitHub**). Com `RELEASE_REQUIRE_GIT=true` (padrão), "Alterar versão e fazer redeploy" só é aceito, também no backend, com a árvore limpa e o branch igual ao `origin` (`App\Services\Git\GitRepository::releaseBlocker()`). O commit, o push e o pull são feitos no servidor, fora do painel.
 

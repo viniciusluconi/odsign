@@ -93,6 +93,7 @@ export const ACTION_LABELS: Record<string, string> = {
     git_push: 'enviou o código ao GitHub:',
     git_pull: 'trouxe o código do GitHub:',
     system_release: 'pediu a troca de',
+    system_release_ai: 'escreveu com a IA, na troca de versão:',
     job_retried: 'reprocessou o job com falha',
     job_discarded: 'descartou o job com falha',
     proof_reissued: 'pediu de novo a',

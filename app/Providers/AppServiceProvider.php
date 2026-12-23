@@ -10,6 +10,7 @@ use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Ai\AnthropicReader;
 use App\Services\Ai\DocumentReader;
+use App\Services\Ai\TextWriter;
 use App\Services\Auth\LoginAttempts;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
@@ -46,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
         // Preencher com IA: quem lê o documento (os testes trocam por um leitor falso).
         $this->app->bind(DocumentReader::class, AnthropicReader::class);
+        $this->app->bind(TextWriter::class, AnthropicReader::class);
     }
 
     public function boot(): void

@@ -17,14 +17,32 @@ use Illuminate\Support\Sleep;
 /**
  * Leitura pela API da Anthropic (SDK oficial anthropic-ai/sdk): o PDF vai como bloco de documento (o Claude lê o texto e
  * a imagem das páginas, então o escaneado funciona sem OCR à parte) e a resposta vem na saída estruturada, no esquema
- * pedido. A chave vem da integração (Superadmin › Integrações › Anthropic), lida na hora; nunca vai para o log.
+ * pedido. O mesmo caminho atende o texto curto que não lê documento (TextWriter). A chave vem da integração (Superadmin › Integrações › Anthropic), lida na hora; nunca vai para o log.
  */
-class AnthropicReader implements DocumentReader
+class AnthropicReader implements DocumentReader, TextWriter
 {
     /** Tempo mínimo para valer a pena pedir a leitura de novo, em segundos. */
     protected const RETRY_SECONDS = 20;
 
     public function read(string $apiKey, string $model, string $system, string $pdf, string $instruction, array $schema, int $timeout): array
+    {
+        return $this->ask($apiKey, $model, (string) config('ai.effort', 'medium'), $system, [
+            ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($pdf)]],
+            ['type' => 'text', 'text' => $instruction],
+        ], $schema, $timeout);
+    }
+
+    public function write(string $apiKey, string $model, string $effort, string $system, string $content, array $schema, int $timeout): array
+    {
+        return $this->ask($apiKey, $model, $effort, $system, [['type' => 'text', 'text' => $content]], $schema, $timeout)['data'];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $content
+     * @param  array<string, mixed>  $schema
+     * @return array{data: array<string, mixed>, model: string, input_tokens: int, output_tokens: int}
+     */
+    protected function ask(string $apiKey, string $model, string $effort, string $system, array $content, array $schema, int $timeout): array
     {
         if ($apiKey === '') {
             throw new AiReadingFailed('Chave da API da Anthropic não configurada.');
@@ -34,21 +52,15 @@ class AnthropicReader implements DocumentReader
                 maxTokens: 16000,
                 model: $model,
                 system: $system,
-                messages: [[
-                    'role' => 'user',
-                    'content' => [
-                        ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($pdf)]],
-                        ['type' => 'text', 'text' => $instruction],
-                    ],
-                ]],
-                outputConfig: ['effort' => (string) config('ai.effort', 'medium'), 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+                messages: [['role' => 'user', 'content' => $content]],
+                outputConfig: ['effort' => $effort, 'format' => ['type' => 'json_schema', 'schema' => $schema]],
             ));
         } catch (\Throwable $e) {
             throw new AiReadingFailed(self::describe($e), previous: $e);
         }
 
         if ($message->stopReason === 'refusal') {
-            throw new AiReadingFailed('A IA recusou a leitura deste documento.');
+            throw new AiReadingFailed('A IA recusou este pedido.');
         }
         if ($message->stopReason === 'max_tokens') {
             throw new AiReadingFailed('A resposta da IA passou do tamanho máximo.');
@@ -122,7 +134,7 @@ class AnthropicReader implements DocumentReader
             $e instanceof BadRequestException => 'A Anthropic recusou o pedido: '.mb_substr($e->getMessage(), 0, 200),
             $e instanceof APIStatusException => 'A API da Anthropic respondeu com erro (HTTP '.$e->status.').',
             $e instanceof APIConnectionException => 'Sem resposta da API da Anthropic (tempo esgotado ou falha de conexão).',
-            default => 'Falha na leitura pela IA: '.class_basename($e),
+            default => 'Falha no pedido à IA: '.class_basename($e),
         };
     }
 }

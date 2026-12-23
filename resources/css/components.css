@@ -383,6 +383,18 @@
         color: var(--on-surface-variant);
         font: var(--type-field-label);
     }
+    /* Botão de ícone pequeno (32) na linha do rótulo, à direita, centralizado nela: a altura do campo não muda. */
+    .ods-field-group:has(> .ods-field-action) {
+        position: relative;
+    }
+    .ods-field-group:has(> .ods-field-action) > .ods-label {
+        padding-right: 2.5rem;
+    }
+    .ods-field-action {
+        position: absolute;
+        top: -.375rem;
+        right: 0;
+    }
     .ods-label-row {
         display: flex;
         align-items: center;

@@ -29,6 +29,12 @@ class ReleaseService
         return trim((string) @file_get_contents($this->versionFile ?? base_path('VERSION'))) ?: '1.0.0';
     }
 
+    /** A versão foi ao ar pelo painel (e não à mão, no servidor). */
+    public function deployedByPanel(string $version): bool
+    {
+        return AppRelease::where('version', $version)->where('status', 'success')->exists();
+    }
+
     public function agentInstalled(): bool
     {
         return is_file($this->dir('agent-installed'));

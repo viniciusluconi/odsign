@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
+use App\Services\Ai\AiReadingFailed;
+use App\Services\Ai\ReleaseNotesWriter;
 use App\Services\Deploy\ReleaseService;
 use App\Services\Git\GitRepository;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ReleaseController extends Controller
 {
@@ -36,6 +40,20 @@ class ReleaseController extends Controller
         ActivityLog::record('system_release', $release, ['version' => $release->version, 'previous' => $release->previous_version], 'Troca de versão solicitada');
 
         return back()->with('success', "Versão {$release->version} enviada para redeploy. O sistema pode ficar indisponível por alguns instantes.");
+    }
+
+    /** As faíscas dos campos do modal: o texto escrito pela IA a partir dos commits, para conferir antes de trocar a versão. */
+    public function write(Request $request, ReleaseNotesWriter $writer)
+    {
+        $field = $request->validate(['field' => ['required', Rule::in(ReleaseNotesWriter::FIELDS)]])['field'];
+        try {
+            $text = $writer->write($field);
+        } catch (AiReadingFailed $e) {
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
+        ActivityLog::record('system_release_ai', null, ['field' => $field], $field === 'notes' ? 'Notas da revisão' : 'Alterações realizadas');
+
+        return response()->json(['text' => $text]);
     }
 
     /** Situação do repositório (pendências, commits a enviar/receber) para o modal (JSON). */
