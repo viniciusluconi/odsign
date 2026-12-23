@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Account;
 use App\Models\AuditEvent;
+use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
@@ -13,14 +14,17 @@ use App\Services\AuditLogger;
 use App\Services\CompletionService;
 use App\Services\EnvelopeService;
 use App\Services\Notifications\NotificationCatalog;
+use App\Services\Proofs\ProofPackage;
 use App\Services\SigningService;
 use App\Services\Sms\SmsActions;
 use App\Services\WebhookDispatcher;
 use App\Services\WhatsApp\PlainTexts;
 use App\Support\EnvelopeQuota;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Concerns\FakesSms;
@@ -493,27 +497,36 @@ class EnvelopeLifecycleTest extends TestCase
         $this->travelTo(Carbon::parse('2027-02-01 00:05', 'America/Sao_Paulo'));
         $this->assertSame(0, EnvelopeQuota::sentThisMonth($sender->account_id));
 
-        // Dois envios com um só no saldo: o segundo passou na primeira conferência, antes de o outro terminar.
+        // Dois envios com um só no saldo: o segundo já tinha passado na primeira conferência quando o outro terminou.
         $account = Account::findOrFail($sender->account_id);
         $account->forceFill(['custom_limits' => ['max_envelopes_month' => 1]])->save();
         $second = $this->draft($sender);
         $this->put(route('envelopes.update', $second), ['subject' => 'Segundo', 'recipients' => [$this->person('Bia', 'bia@teste.test')]])->assertSessionHasNoErrors();
-        $service = new class(...$this->serviceParts()) extends EnvelopeService
-        {
-            public ?\Closure $between = null;
+        $proofs = app(ProofPackage::class);
+        $between = fn () => $this->sent($sender, [$this->person('Ana', 'ana2@teste.test')]);
+        $this->partialMock(ProofPackage::class)->shouldReceive('keepOriginal')->twice()->andReturnUsing(function (Envelope $e) use ($proofs, &$between) {
+            [$run, $between] = [$between, null];
+            $run && $run();
 
-            public function sendErrors(Envelope $envelope): array
-            {
-                $errors = parent::sendErrors($envelope);
-                [$run, $this->between] = [$this->between, null];
-                $run && $run();
-
-                return $errors;
-            }
-        };
-        $service->between = fn () => $this->sent($sender, [$this->person('Ana', 'ana2@teste.test')]);
-        $this->assertRefused('Limite de 1 envelopes por mês', fn () => $service->send($second->fresh()));
+            return $proofs->keepOriginal($e);
+        });
+        $this->assertRefused('Limite de 1 envelopes por mês', fn () => app(EnvelopeService::class)->send($second->fresh()));
         $this->assertSame('created', $second->fresh()->status);
+    }
+
+    public function test_a_document_that_could_not_be_saved_leaves_no_file_and_no_technical_message(): void
+    {
+        $env = $this->draft(User::factory()->create());
+        config(['app.debug' => false]); // como na produção
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf(str_repeat('Contrato de prestação de serviços ', 12).'.pdf')]])->assertOk();
+        $this->assertLessThanOrEqual(204, mb_strlen($env->documents()->latest('id')->value('name')), 'o nome longo é cortado');
+
+        $files = Storage::disk('local')->allFiles();
+        Document::creating(fn () => throw new QueryException('pgsql', 'insert into documents', [], new \RuntimeException('SQLSTATE[08006] servidor-interno')));
+        $message = (string) $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertServerError()->json('message');
+        $this->assertSame($files, Storage::disk('local')->allFiles());
+        $this->assertStringNotContainsString('SQLSTATE', $message);
+        $this->assertStringNotContainsString('servidor-interno', $message);
     }
 
     public function test_two_people_with_the_same_email_know_which_link_is_theirs(): void
@@ -558,11 +571,5 @@ class EnvelopeLifecycleTest extends TestCase
         $reason = mb_substr(str_repeat('Não concordo com a cláusula de multa e peço a revisão do valor. ', 10), 0, 500);
         $this->post(route('signing.decline', $t), ['reason' => $reason])->assertRedirect(route('signing.show', $t));
         $this->assertStringContainsString($reason, AuditEvent::where('envelope_id', $env->id)->where('action', 'declined')->value('description'));
-    }
-
-    /** @return list<object> */
-    protected function serviceParts(): array
-    {
-        return array_map(fn ($p) => app($p->getType()->getName()), (new \ReflectionClass(EnvelopeService::class))->getConstructor()->getParameters());
     }
 }
